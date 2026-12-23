@@ -20,12 +20,15 @@ import released_names
 
 ROOT = released_names.ROOT
 _TABLE = re.compile(r"\b(kRenamed\w+)\s*\{\s*\{(.*?)\}\s*\};", re.S)
+_RETIRED = re.compile(r"\bkRetiredParams\s*\{(.*?)\}\s*;", re.S)
+_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
 _PAIR = re.compile(r'\{\s*"((?:[^"\\]|\\.)*)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\}')
 _ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})|\\(.)")
 _HOW = (
     "Keep the old name loading: add {old, new} to kRenamedLabels, kRenamedPresets or kRenamedFavourites "
     '("Category/Name") in products/<slug>/core/include/<ns>/renamed.h, read by the product\'s parser, session '
-    "and favourites, with a product test that loads the old name"
+    "and favourites, with a product test that loads the old name. To retire a parameter on purpose, name its key in "
+    "kRetiredParams there, with a product test that a preset and a session holding it load every other value"
 )
 
 
@@ -41,8 +44,43 @@ def renamed_tables(slug: str, root: Path = ROOT) -> dict[str, dict[str, str]]:
     return tables
 
 
+def retired_params(slug: str, root: Path = ROOT) -> list[str]:
+    """The keys of the parameters the product took out on purpose."""
+    return [
+        _unescape(key)
+        for header in sorted((root / "products" / slug / "core/include").glob("*/renamed.h"))
+        for body in _RETIRED.findall(header.read_text(encoding="utf-8"))
+        for key in _STRING.findall(body)
+    ]
+
+
+def misretired(slug: str, root: Path = ROOT, fixtures: Path = released_names.FIXTURES) -> list[str]:
+    """What is wrong with the product's kRetiredParams: a key its table still has, or one no release shipped as a
+    choice. The second is not judged where neither a fixture nor a release tag is here to read."""
+    retired = retired_params(slug, root)
+    if not retired:
+        return []
+    parameters = json.loads((root / "products" / slug / "docs/parameters.json").read_text(encoding="utf-8"))
+    present = {p["id"] for p in parameters["parameters"]}
+    problems = [
+        f"{slug}: kRetiredParams names {key!r}, which the product still has" for key in retired if key in present
+    ]
+    pinned = released_names.load(slug, fixtures)
+    releases = [pinned] if pinned else []
+    releases += [released_names.shipped(tag, root) for tag in released_names.release_tags(root).get(slug, [])]
+    if releases:
+        known = {key for release in releases for key in release["choices"]}
+        problems += [
+            f"{slug}: kRetiredParams names {key!r}, which no release shipped as a choice"
+            for key in retired
+            if key not in known
+        ]
+    return problems
+
+
 def unloadable(slug: str, released: dict, root: Path = ROOT) -> list[str]:
     tables = renamed_tables(slug, root)
+    retired = retired_params(slug, root)
     params = tables.get("kRenamedParams", {})
     labels = tables.get("kRenamedLabels", {})
     presets = tables.get("kRenamedPresets", {})
@@ -57,7 +95,8 @@ def unloadable(slug: str, released: dict, root: Path = ROOT) -> list[str]:
     for key, olds in released["choices"].items():
         now = choices.get(params.get(key, key))
         if not now:
-            problems.append(f"{slug}: {key} is no longer a choice")
+            if key not in retired:
+                problems.append(f"{slug}: {key} is no longer a choice")
             continue
         problems += [f"{slug}: {key} label {label!r}" for label in olds if labels.get(label, label) not in now]
     for preset in released["presets"]:
@@ -107,6 +146,18 @@ class ReleasedNames(unittest.TestCase):
             self.fail(
                 f"A name a release shipped no longer loads. {_HOW}. Refreshing the fixtures "
                 f"(python3 factory/release/released_names.py) is optional:\n" + "\n".join(problems)
+            )
+
+    def test_a_retired_parameter_was_shipped_and_is_gone(self):
+        slugs = sorted({header.parents[3].name for header in (ROOT / "products").glob("*/core/include/*/renamed.h")})
+        try:
+            problems = [problem for slug in slugs for problem in misretired(slug)]
+        except (OSError, subprocess.CalledProcessError) as error:
+            self.skipTest(f"git is needed to read the release tags: {error}")
+        if problems:
+            self.fail(
+                "kRetiredParams in products/<slug>/core/include/<ns>/renamed.h names only parameters a release shipped "
+                "and the product has since taken out. Correct or remove the key:\n" + "\n".join(problems)
             )
 
     def test_a_refresh_of_every_product_leaves_a_retired_one_out(self):
@@ -268,6 +319,47 @@ class ReleasesInARepository(unittest.TestCase):
             'inline constexpr std::array<Renamed, 1> kRenamedParams{{{"mode", "engine"}}};\n', encoding="utf-8"
         )
         self.assertEqual(unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root), [])
+
+    def retire(self, *keys: str) -> None:
+        listed = ", ".join(f'"{key}"' for key in keys)
+        (self.product / "core/include/dm/renamed.h").write_text(
+            f"inline constexpr std::array<std::string_view, {len(keys)}> kRetiredParams{{{listed}}};\n",
+            encoding="utf-8",
+        )
+
+    def test_only_a_retired_parameter_may_stop_being_a_choice(self):
+        self.release("demo/v1.0.0", ["Saw"], ["Keep"])
+        (self.product / "docs/parameters.json").write_text(json.dumps({"parameters": [{"id": "level"}]}))
+        lost = ["demo: mode is no longer a choice (shipped in demo/v1.0.0)"]
+        self.assertEqual(self.check(), (lost, 1))
+        self.assertIn("kRetiredParams", _HOW)
+        self.retire("level")
+        self.assertEqual(self.check(), (lost, 1))
+        self.retire("mode")
+        self.assertEqual(self.check(), ([], 1))
+        self.assertEqual(misretired("demo", self.root, self.fixtures), [])
+
+    def test_a_parameter_the_product_still_has_cannot_be_retired(self):
+        self.release("demo/v1.0.0", ["Saw", "Spice"], ["Keep"])
+        (self.product / "docs/parameters.json").write_text(
+            json.dumps({"parameters": [{"id": "mode", "choices": ["Saw"]}]})
+        )
+        self.retire("mode")
+        self.assertEqual(
+            misretired("demo", self.root, self.fixtures),
+            ["demo: kRetiredParams names 'mode', which the product still has"],
+        )
+        self.assertEqual(self.check(), (["demo: mode label 'Spice' (shipped in demo/v1.0.0)"], 1))
+
+    def test_a_parameter_no_release_shipped_cannot_be_retired(self):
+        self.release("demo/v1.0.0", ["Saw"], ["Keep"])
+        (self.product / "docs/parameters.json").write_text(json.dumps({"parameters": []}))
+        self.retire("mode", "mdoe")
+        wrong = ["demo: kRetiredParams names 'mdoe', which no release shipped as a choice"]
+        self.assertEqual(misretired("demo", self.root, self.fixtures), wrong)
+        released_names.refresh("demo", self.root, self.fixtures)
+        self.git("tag", "-d", "demo/v1.0.0")
+        self.assertEqual(misretired("demo", self.root, self.fixtures), wrong)
 
 
 if __name__ == "__main__":

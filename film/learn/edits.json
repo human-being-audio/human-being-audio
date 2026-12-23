@@ -1,6 +1,6 @@
 {
   "pole-field": {
-    "name":"Pole Field", "preset":"Ocean Phase Halo", "accent":"#f19dff", "screen":"02-ocean-phase-halo.webp", "focus":[0.18,0.34],
+    "name":"Pole Field", "preset":"Ocean Phase Halo", "accent":"#f19dff", "screen":"1.webp", "focus":[0.18,0.34],
     "cards":[
       ["Make one note talk","Listen for a change in the vowel","Can you hear a word in this bass note?"],
       ["Hold the filter still","Morph X  /  Left",""],
@@ -12,7 +12,7 @@
     ]
   },
   "tract-form": {
-    "name":"Tract Form", "preset":"Throat Formant", "accent":"#6aefdc", "screen":"02-tract-throat-formant.webp", "focus":[0.8,0.78],
+    "name":"Tract Form", "preset":"Mouthprint", "accent":"#6aefdc", "screen":"01-mouthprint.webp", "focus":[0.8,0.78],
     "cards":[
       ["Keep the low note steady","Two parts of one bass sound","Listen underneath the growl. Can you follow the low note?"],
       ["Start with the sub","Silver  /  Low note only",""],
@@ -36,7 +36,7 @@
     ]
   },
   "lumenverb": {
-    "name":"Lumenverb", "preset":"Breathing Vault", "accent":"#77d6ff", "screen":"03-breathing-vault-decay-eq.webp", "focus":[0.81,0.76],
+    "name":"Lumenverb", "preset":"Breathing Vault", "accent":"#77d6ff", "screen":"3.webp", "focus":[0.81,0.76],
     "cards":[
       ["Make room for a chord","Listen between the notes","When the chord stops, how much sound stays behind?"],
       ["Find the gap","Dry  /  No reverb",""],

@@ -284,7 +284,7 @@ std::string blockLabel(const PhraseReport& phrase, int block) {
     const auto& b = phrase.blocks[static_cast<std::size_t>(block)];
     std::string name(kBlockKindNames[static_cast<std::size_t>(
         std::min(static_cast<int>(b.kind), static_cast<int>(BlockKind::count) - 1))]);
-    if (b.cutCount > 1 && b.kind != BlockKind::track && b.kind != BlockKind::grain)
+    if (b.cutCount > 1 && b.kind != BlockKind::track)
         name += " \xc3\x97" + std::to_string(b.cutCount);
     if (b.cutCount > 0) { // a pitch the block ends on
         const auto& last = phrase.cuts[static_cast<std::size_t>(b.firstCut + b.cutCount - 1)];

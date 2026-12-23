@@ -428,89 +428,6 @@ class MultiShaperAdaa2 {
     bool primed_ = false;
 };
 
-class LocalOversampler {
-  public:
-    static int localFactor(int domainFactor, int targetRate = kMaxOversampling) noexcept HBA_NONBLOCKING {
-        const int dom =
-            (domainFactor == 2 || domainFactor == 4 || domainFactor == 8 || domainFactor == 16) ? domainFactor : 1;
-        const int target =
-            (targetRate == 2 || targetRate == 4 || targetRate == 8 || targetRate == 16) ? targetRate : kMaxOversampling;
-        return dom >= 2 && dom < target ? target / dom : 1;
-    }
-
-    void prepare(int domainFactor, int targetRate = kMaxOversampling) {
-        domain_ =
-            (domainFactor == 2 || domainFactor == 4 || domainFactor == 8 || domainFactor == 16) ? domainFactor : 1;
-        factor_ = localFactor(domain_, targetRate);
-        up4_.set_coefs(decimator_coefs::k4.data());
-        up8_.set_coefs(decimator_coefs::k8.data());
-        up16_.set_coefs(decimator_coefs::k16.data());
-        down4_.set_coefs(decimator_coefs::k4.data());
-        down8_.set_coefs(decimator_coefs::k8.data());
-        down16_.set_coefs(decimator_coefs::k16.data());
-        reset();
-    }
-    void reset() noexcept HBA_NONBLOCKING {
-        up4_.clear_buffers();
-        up8_.clear_buffers();
-        up16_.clear_buffers();
-        down4_.clear_buffers();
-        down8_.clear_buffers();
-        down16_.clear_buffers();
-    }
-    int factor() const noexcept HBA_NONBLOCKING { return factor_; }
-
-    void up(float x, float* out) noexcept HBA_NONBLOCKING {
-        out[0] = x;
-        int n = 1;
-        int rate = domain_;
-        // Not zeroed: each pass reads only the n elements it has just copied in.
-        std::array<float, kMaxOversampling> in;
-        while (n < factor_) {
-            rate *= 2;
-            for (int i = 0; i < n; ++i)
-                in[static_cast<std::size_t>(i)] = out[i];
-            for (int i = 0; i < n; ++i) {
-                const float v = in[static_cast<std::size_t>(i)];
-                if (rate == 4)
-                    halfBandUp(up4_, v, out + 2 * i);
-                else if (rate == 8)
-                    halfBandUp(up8_, v, out + 2 * i);
-                else
-                    halfBandUp(up16_, v, out + 2 * i);
-            }
-            n *= 2;
-        }
-    }
-
-    float down(float* in) noexcept HBA_NONBLOCKING {
-        int n = factor_;
-        int rate = domain_ * factor_;
-        while (n > 1) {
-            for (int i = 0; i < n / 2; ++i) {
-                if (rate == 4)
-                    in[i] = halfBand(down4_, in + 2 * i);
-                else if (rate == 8)
-                    in[i] = halfBand(down8_, in + 2 * i);
-                else
-                    in[i] = halfBand(down16_, in + 2 * i);
-            }
-            n /= 2;
-            rate /= 2;
-        }
-        return in[0];
-    }
-
-  private:
-    int domain_ = 1, factor_ = 1;
-    hiir::Upsampler2xFpu<5> up4_;
-    hiir::Upsampler2xFpu<3> up8_;
-    hiir::Upsampler2xFpu<2> up16_;
-    hiir::Downsampler2xFpu<5> down4_;
-    hiir::Downsampler2xFpu<3> down8_;
-    hiir::Downsampler2xFpu<2> down16_;
-};
-
 template <int MaxN = 2048> class RealFft {
   public:
     static constexpr int kDefaultSize = MaxN < 1024 ? MaxN : 1024;
@@ -751,27 +668,6 @@ template <int MaxN = 2048> class StereoStft {
             }
         }
     }
-    template <typename FrameFn> void analyzeSample(float inL, float inR, FrameFn&& analyzeFrame) noexcept {
-        const auto p = static_cast<std::size_t>(pos_);
-        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
-        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
-        pos_ = (pos_ + 1) & mask_;
-        ++hopCounter_;
-        if (hopCounter_ >= hop_) {
-            hopCounter_ = 0;
-            for (int i = 0; i < size_; ++i) {
-                const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
-                const float w = anaWin_[static_cast<std::size_t>(i)];
-                timeL_[static_cast<std::size_t>(i)] = inL_[idx] * w;
-                timeR_[static_cast<std::size_t>(i)] = inR_[idx] * w;
-            }
-            fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
-                               scratchRe_.data(), scratchIm_.data());
-            FrameBuffers fb{reL_.data(), imL_.data(), reR_.data(),    imR_.data(), nullptr, nullptr,
-                            nullptr,     nullptr,     fft_.numBins(), size_,       hop_,    false};
-            analyzeFrame(fb);
-        }
-    }
 
   private:
     RealFft<MaxN> fft_{};
@@ -953,38 +849,6 @@ TEST_CASE("The shaper switcher plays the bits it played before through every mod
     CHECK(diffs == 0);
 }
 
-TEST_CASE("The local oversampler lifts and lowers the bits it did before at every rate", "[dsp]") {
-    std::mt19937_64 rng(41);
-    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
-    for (const int domain : {1, 2, 4, 8, 16, 3}) {
-        for (const int target : {2, 4, 8, 16, 5}) {
-            before::LocalOversampler oldOs;
-            hba::dsp::LocalOversampler newOs;
-            oldOs.prepare(domain, target);
-            newOs.prepare(domain, target);
-            REQUIRE(oldOs.factor() == newOs.factor());
-            std::array<float, hba::dsp::kMaxOversampling> oldUp{}, newUp{};
-            std::size_t diffs = 0;
-            for (int i = 0; i < 6000; ++i) {
-                if (i == 3001) {
-                    oldOs.reset();
-                    newOs.reset();
-                }
-                float x = unit(rng) * (i % 1500 < 200 ? 1.0e-39f : 1.0f);
-                if (i % 1201 == 0)
-                    x = std::numeric_limits<float>::quiet_NaN();
-                oldOs.up(x, oldUp.data());
-                newOs.up(x, newUp.data());
-                for (int k = 0; k < newOs.factor(); ++k)
-                    diffs += bits(oldUp[static_cast<std::size_t>(k)]) != bits(newUp[static_cast<std::size_t>(k)]);
-                diffs += bits(oldOs.down(oldUp.data())) != bits(newOs.down(newUp.data()));
-            }
-            CAPTURE(domain, target);
-            CHECK(diffs == 0);
-        }
-    }
-}
-
 TEST_CASE("RealFft plays the bits it played before across all sizes, directions and stereo packing", "[dsp]") {
     auto oldFft = std::make_unique<before::RealFft<65536>>();
     auto newFft = std::make_unique<hba::dsp::RealFft<65536>>();
@@ -1064,7 +928,7 @@ TEST_CASE("RealFft plays the bits it played before across all sizes, directions 
     }
 }
 
-TEST_CASE("StereoStft plays the bits it played before through wraps, sidechain, resets and analyzeSample", "[dsp]") {
+TEST_CASE("StereoStft plays the bits it played before through wraps, sidechain and resets", "[dsp]") {
     auto oldStft = std::make_unique<before::StereoStft<4096>>();
     auto newStft = std::make_unique<hba::dsp::StereoStft<4096>>();
     std::mt19937_64 rng(61);
@@ -1121,36 +985,8 @@ TEST_CASE("StereoStft plays the bits it played before through wraps, sidechain, 
             for (std::size_t k = 0; k < oLen; ++k)
                 specDiffs += bits(oSpec[k]) != bits(nSpec[k]);
         }
-        // analyzeSample path across multiple wraps.
-        oldStft->reset();
-        newStft->reset();
-        std::size_t anaDiffs = 0;
-        for (int i = 0; i < fftSize * 2 + 19; ++i) {
-            const float inL = unit(rng), inR = unit(rng);
-            std::size_t oLen = 0, nLen = 0;
-            oldStft->analyzeSample(inL, inR, [&](const auto& fb) noexcept {
-                for (int k = 0; k < fb.numBins; ++k) {
-                    oSpec[oLen++] = fb.reL[k];
-                    oSpec[oLen++] = fb.imL[k];
-                    oSpec[oLen++] = fb.reR[k];
-                    oSpec[oLen++] = fb.imR[k];
-                }
-            });
-            newStft->analyzeSample(inL, inR, [&](const auto& fb) noexcept {
-                for (int k = 0; k < fb.numBins; ++k) {
-                    nSpec[nLen++] = fb.reL[k];
-                    nSpec[nLen++] = fb.imL[k];
-                    nSpec[nLen++] = fb.reR[k];
-                    nSpec[nLen++] = fb.imR[k];
-                }
-            });
-            REQUIRE(oLen == nLen);
-            for (std::size_t k = 0; k < oLen; ++k)
-                anaDiffs += bits(oSpec[k]) != bits(nSpec[k]);
-        }
-        CAPTURE(fftSize, outDiffs, specDiffs, anaDiffs);
+        CAPTURE(fftSize, outDiffs, specDiffs);
         CHECK(outDiffs == 0);
         CHECK(specDiffs == 0);
-        CHECK(anaDiffs == 0);
     }
 }

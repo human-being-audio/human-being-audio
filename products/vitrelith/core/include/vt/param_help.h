@@ -98,7 +98,8 @@ inline constexpr std::array<hba::core::ParamHelp, 148> kParamHelp{{
     {"quality", "Selects real-time oversampling factor for nonlinear waveguide, VPM, and filter stages."},
 
     // Setup, Unison, Calibration & Free EG
-    {"unisonVoices", "Stacks one, two, three, or five detuned excitation layers per voice."},
+    {"unisonVoices",
+     "Stacks one, two, three, or five VPM oscillators per voice, spread in stereo; the exciter stays single."},
     {"unisonDetune", "Tunes the stacked layers of the VPM oscillator apart, by up to 32 cents either way."},
     {"excBurstMs", "Controls impulse burst duration for mallet, pick, scrape, and click exciters."},
     {"excNoiseKeyTrk", "Scales how closely the unvoiced noise formant center follows played note pitch."},

@@ -17,6 +17,8 @@ import restore
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 OUTPUT = ROOT / "film/public/sessions"
+# The galleries the films were cut from: a later picture shows a later editor than the takes beside it.
+GALLERIES = "54fb2d5731042e2969afd8ab921209cafee8b105"
 FPS, BAR, BPM = 30, 42, 172
 FRAMES = 8 * BAR
 STRETCH = BAR * BPM / (240 * FPS)
@@ -24,6 +26,14 @@ STRETCH = BAR * BPM / (240 * FPS)
 
 def sessions():
     return json.loads((HERE / "cuts.json").read_text())
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", ROOT, *args], check=True, capture_output=True).stdout
+
+
+def still(slug, name):
+    return git("show", f"{GALLERIES}:web/public/media/{slug}/gallery/{name}")
 
 
 def start(shot):
@@ -151,7 +161,7 @@ def main():
             if isinstance(edit["detail"], str):
                 detail = dest / "detail.webp"
                 if not args.check:
-                    shutil.copyfile(ROOT / "web/public/media" / slug / "gallery" / edit["detail"], detail)
+                    detail.write_bytes(still(slug, edit["detail"]))
                 validate(detail)
             for index, shot in enumerate(edit["shots"], 1):
                 path = dest / f"{index}.mp4"

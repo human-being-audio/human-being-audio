@@ -40,7 +40,6 @@ namespace cr {
 
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
-inline constexpr int kPeerBusCount = 4;
 
 using hba::core::ModScale;
 using hba::core::ModTiming;
@@ -121,7 +120,6 @@ enum class ParamId : std::uint8_t {
     envSource,
     envAttack,
     envRelease,
-    peerBus,
     glide,
 
     mod1On,
@@ -244,10 +242,9 @@ inline constexpr std::array<std::string_view, 2> offOn{"Off", "On"};
 inline constexpr std::array<std::string_view, 4> chirpOrder{"4", "8", "12", "16"};
 inline constexpr std::array<std::string_view, 2> chirpPolarity{"Down", "Split"};
 inline constexpr std::array<std::string_view, 4> clipMode{"Perceptual", "Hard", "Soft", "Warm"};
-inline constexpr std::array<std::string_view, 2> latencyMode{"Direct (0 smp)", "Precision (256 smp)"};
+inline constexpr std::array<std::string_view, 2> latencyMode{"Direct", "Precision"};
 inline constexpr std::array<std::string_view, 3> oversample{"1x", "4x", "8x"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
-inline constexpr std::array<std::string_view, 5> peerBus{"Off", "Peer 1", "Peer 2", "Peer 3", "Peer 4"};
 
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
@@ -527,7 +524,6 @@ inline constexpr ParamSpec kFixedRows[]{
                    3.0f, false),
     detail::ranged(ParamId::envRelease, "envRelease", "Env Release", 15.0f, 800.0f, 140.0f, Unit::ms, 0.0f,
                    Section::output, 3.0f, false),
-    detail::choiceSpec(ParamId::peerBus, "peerBus", "Peer Bus", 0, choices::peerBus, Section::output, false),
     ParamSpec{ParamId::glide,
               "glide",
               "Glide",
@@ -549,7 +545,7 @@ inline constexpr ParamSpec kFixedRows[]{
 inline constexpr auto kParams =
     hba::core::hostTable(hba::core::joinRows(std::to_array(detail::kFixedRows), detail::lane(0), detail::lane(1),
                                              detail::lane(2), detail::lane(3)),
-                         {"latencyMode", "oversample", "mixLock", "delta", "peerBus"});
+                         {"latencyMode", "oversample", "mixLock", "delta"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }

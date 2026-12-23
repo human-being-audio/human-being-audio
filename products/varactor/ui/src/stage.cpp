@@ -1559,6 +1559,7 @@ class StageSeqRibbon final : public visage::Frame, public Live {
             const int stepIdx = baseIdx + i;
             const auto& st = seq.steps[static_cast<std::size_t>(stepIdx)];
             const float cx = gx + static_cast<float>(i) * (cellW + gap);
+            const auto marks = seqMarks(seq, stepIdx, pitchLen, lockLen);
             const bool inPitch = (stepIdx < pitchLen);
             const bool isPitchHead = (snap.seqPitchStep == stepIdx);
             const bool isLockHead = (snap.seqLockStep == stepIdx);
@@ -1574,51 +1575,53 @@ class StageSeqRibbon final : public visage::Frame, public Live {
                 canvas.setColor(cyanLight());
                 canvas.roundedRectangle(cx + ctx_.px(2.0f), gy + ctx_.px(2.0f), cellW - ctx_.px(4.0f), ctx_.px(3.0f),
                                         ctx_.px(1.5f));
-            } else if (stepIdx < lockLen && (std::abs(st.foldLock) > 0.05f || std::abs(st.cutoffLock) > 0.05f)) {
+            } else if (marks.locked && (std::abs(st.foldLock) > 0.05f || std::abs(st.cutoffLock) > 0.05f)) {
                 canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.35f));
                 canvas.rectangle(cx + ctx_.px(3.0f), gy + ctx_.px(2.5f), cellW - ctx_.px(6.0f), ctx_.px(1.8f));
             }
 
+            // The lock lane's hits: one dash per ratchet, gold when accented, tied to the next step by a slide
+            const float hitY = gy + ctx_.px(6.4f);
+            const float hitH = ctx_.px(2.4f);
+            if (marks.accent || marks.ratchet > 1) {
+                const float hitGap = ctx_.px(2.0f);
+                const auto hits = static_cast<float>(marks.ratchet);
+                const float hitW = (cellW - ctx_.px(6.0f) - (hits - 1.0f) * hitGap) / hits;
+                canvas.setColor(marks.accent ? goldLight() : cyanLight());
+                for (int hit = 0; hit < marks.ratchet; ++hit)
+                    canvas.roundedRectangle(cx + ctx_.px(3.0f) + static_cast<float>(hit) * (hitW + hitGap), hitY, hitW,
+                                            hitH, ctx_.px(1.2f));
+            }
+            if (marks.slide) {
+                const float from = cx + cellW - ctx_.px(3.0f);
+                canvas.setColor(cyanLight());
+                canvas.rectangle(from, hitY, (i < 15 ? gap + ctx_.px(6.0f) : ctx_.px(3.0f)), hitH);
+            }
+
             // Pitch bar inside step
-            const float barTop = gy + ctx_.px(10.0f);
+            const float barTop = gy + ctx_.px(12.0f);
             const float barBot = gy + gh - ctx_.px(20.0f);
             const float barSpan = std::max(8.0f, barBot - barTop);
             const float semiNorm = std::clamp((static_cast<float>(st.semi) + 24.0f) / 48.0f, 0.08f, 1.0f);
             const float bh = barSpan * semiNorm;
 
-            if (st.active && inPitch) {
-                const unsigned barCol = st.accent ? goldLight() : (isPitchHead ? 0xffffffffu : acidLight());
+            if (marks.note) {
+                const unsigned barCol = marks.accentedNote ? goldLight() : (isPitchHead ? 0xffffffffu : acidLight());
                 canvas.setColor(hba::ui::colour::withAlpha(barCol, isPitchHead ? 0.95f : 0.72f));
                 canvas.roundedRectangle(cx + ctx_.px(4.0f), barBot - bh, cellW - ctx_.px(8.0f), bh, ctx_.px(2.2f));
-                if (st.slide && i < 15) {
-                    // Glowing Cyan Slide tie bridge into next step
-                    canvas.setColor(cyanLight());
-                    canvas.segment(cx + cellW - ctx_.px(3.0f), barBot - bh * 0.5f, cx + cellW + gap + ctx_.px(3.0f),
-                                   barBot - bh * 0.5f, ctx_.px(2.0f), true);
-                }
             } else if (inPitch) {
                 canvas.setColor(t.inkA(0.12f));
                 canvas.roundedRectangle(cx + ctx_.px(5.0f), barBot - ctx_.px(3.0f), cellW - ctx_.px(10.0f),
                                         ctx_.px(3.0f), ctx_.px(1.5f));
             }
 
-            // Ratchet pips + Accent / Step index footer
-            if (st.ratchet > 1 && st.active && inPitch) {
-                for (int rp = 0; rp < static_cast<int>(st.ratchet); ++rp) {
-                    const float rx = cx + ctx_.px(4.0f) + static_cast<float>(rp) * ctx_.px(5.5f);
-                    canvas.setColor(cyanLight());
-                    canvas.circle(rx, gy + gh - ctx_.px(16.0f), ctx_.px(3.2f));
-                }
-            }
-
             char nbuf[8];
-            if (st.active && inPitch)
+            if (marks.note)
                 std::snprintf(nbuf, sizeof nbuf, "%+d", static_cast<int>(st.semi));
             else
                 std::snprintf(nbuf, sizeof nbuf, "%d", stepIdx + 1);
-            tabular(canvas, ctx_, st.active && st.semi == 0 && inPitch ? "R" : nbuf, cx, gy + gh - ctx_.px(11.5f),
-                    ctx_.px(10.0f), 7.6f, st.active && inPitch ? 0.86f : 0.36f, Weight::regular, visage::Font::kCenter,
-                    cellW);
+            tabular(canvas, ctx_, marks.note && st.semi == 0 ? "R" : nbuf, cx, gy + gh - ctx_.px(11.5f), ctx_.px(10.0f),
+                    7.6f, marks.note ? 0.86f : 0.36f, Weight::regular, visage::Font::kCenter, cellW);
 
             if (isPitchHead) {
                 canvas.setColor(acidLight());
@@ -1633,8 +1636,8 @@ class StageSeqRibbon final : public visage::Frame, public Live {
     void mouseMove(const visage::MouseEvent& e) override {
         if (e.position.y >= ctx_.px(28.0f)) {
             ctx_.hoverTip(*this, static_cast<int>(ParamId::seqMode),
-                          "Click a step to toggle, drag vertically for pitch, or right-click to cycle Accent, Slide, "
-                          "and Ratchet.");
+                          "Click a step to toggle its note, drag vertically for pitch, or right-click to cycle Accent, "
+                          "Slide, and Ratchet, which loop on Lock Steps.");
         } else {
             ctx_.leaveTip(*this);
         }
@@ -1683,7 +1686,8 @@ class StageSeqRibbon final : public visage::Frame, public Live {
             // Cycle Accent -> Slide -> Ratchet 2x -> Ratchet 3x -> Ratchet 4x -> Clean!
             ctx_.model.beginSeqEdit();
             if (!st.accent && !st.slide && st.ratchet == 1) {
-                st.active = true;
+                // With one length the accent falls on this very note, so a rest is given one to accent.
+                st.active |= ctx_.model.get(ParamId::seqPitchLen) == ctx_.model.get(ParamId::seqLockLen);
                 st.accent = true;
             } else if (st.accent && !st.slide && st.ratchet == 1) {
                 st.slide = true;

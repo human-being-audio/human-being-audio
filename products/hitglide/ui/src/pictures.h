@@ -7,6 +7,7 @@
 
 #include <hba/dsp/ballistic.h>
 #include <hba/dsp/filter.h>
+#include <hba/dsp/picture_grid.h>
 #include <hba/kit/graph.h>
 
 #include <array>
@@ -16,7 +17,7 @@
 
 namespace rc::ui {
 
-inline constexpr int kCurvePoints = 160;
+inline constexpr int kCurvePoints = hba::dsp::kPicturePoints;
 inline constexpr float kLowHz = 20.0f;
 inline constexpr float kHighHz = 20000.0f;
 inline constexpr float kFloorDb = -24.0f;

@@ -24,7 +24,7 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
     const double sr = std::clamp(req.sampleRate, 8000.0, 192000.0);
     // The tempos the engine plays, so a synced Orbit or Motion lane runs in the file as it does in the song.
-    const double bpm = std::clamp(req.bpm, 20.0, 300.0);
+    const double bpm = std::clamp(req.bpm, kMinBpm, kMaxBpm);
     const double holdSec = std::clamp(4.0 * 60.0 / bpm, 1.5, 3.0);
     const int releaseFrame = static_cast<int>(std::llround(holdSec * sr));
 

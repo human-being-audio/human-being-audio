@@ -536,7 +536,7 @@ std::unique_ptr<Page> tonePage(Context& ctx, std::shared_ptr<Pictured> pictured)
             canvas.rectangle(graph.plotX(), graph.plotY(), std::max(0.0f, cutX - graph.plotX()), graph.plotH());
             vline(canvas, cutX, graph.plotY(), graph.plotH(), std::max(1.0f, graph.px(1.0f)),
                   hba::ui::colour::withAlpha(oxideColour(), 0.45f));
-            caps(canvas, ctx, "SUB", graph.plotX() + graph.px(6.0f), graph.plotY() + graph.px(6.0f), graph.px(10.0f),
+            caps(canvas, ctx, "SUB", graph.plotX() + graph.px(36.0f), graph.plotY() + graph.px(6.0f), graph.px(10.0f),
                  0.78f, 8.0f, visage::Font::kLeft, 0.0f, oxideColour());
         }
 

@@ -164,12 +164,16 @@ test("without JavaScript the demo and screenshots are plain links to the files",
     .getByRole("link")
     .first();
   const firstShot = PRODUCT_MEDIA["livecut-redux"]?.gallery?.[0]?.src;
-  expect(firstShot).toMatch(/^\/media\/livecut-redux\/gallery\/01-.+\.webp$/u);
+  expect(firstShot).toMatch(/^\/media\/livecut-redux\/gallery\/.+\.webp$/u);
   await expect(first).toHaveAttribute("href", firstShot ?? "");
-  const demoResponse = await page.request.get(
-    "/media/livecut-redux/livecut-redux-demo.mp4"
+  const files = [
+    "/media/livecut-redux/livecut-redux-demo.mp4",
+    firstShot ?? "",
+  ];
+  const responses = await Promise.all(
+    files.map(async (file) => await page.request.get(file))
   );
-  expect(demoResponse.ok()).toBe(true);
+  expect(responses.map((response) => response.ok())).toEqual([true, true]);
   await context.close();
 });
 

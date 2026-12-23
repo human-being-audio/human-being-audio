@@ -26,6 +26,7 @@ namespace {
 
 constexpr int kCols = 320, kRows = 200;
 constexpr double kFloorDb = 30.0; // the field shows 30 dB below its loudest line
+constexpr float kChipTop = 38.0f; // PLAY and the X read-out, up from the bottom: the chords' letters run below them
 using Lines = std::array<manifold::Line, manifold::kMaxLines>;
 
 std::string fmt(const char* f, double v) {
@@ -323,7 +324,7 @@ class Field final : public visage::Frame, public Live {
                     continue;
                 const float y = yOf(midi);
                 hline(canvas, 0.0f, y, w, line, t.inkA(0.06f));
-                if (y > ctx_.px(46.0f))
+                if (y > ctx_.px(46.0f) && y < h - ctx_.px(kChipTop))
                     text(canvas, ctx_, hba::core::midiNoteName(midi, false), ctx_.px(8.0f), y - ctx_.px(13.0f),
                          ctx_.px(40.0f), ctx_.px(12.0f), 8.8f, 0.36f);
             }
@@ -343,7 +344,7 @@ class Field final : public visage::Frame, public Live {
                 if (s == kSceneCount)
                     label += "\xe2\x80\xb2"; // A′: the first chord again, an octave up
                 const float lx = std::clamp(x - ctx_.px(10.0f), ctx_.px(4.0f), w - ctx_.px(24.0f));
-                text(canvas, ctx_, label, lx, h - ctx_.px(16.0f), ctx_.px(20.0f), ctx_.px(12.0f), 9.5f, 0.5f,
+                text(canvas, ctx_, label, lx, h - ctx_.px(15.0f), ctx_.px(20.0f), ctx_.px(12.0f), 9.5f, 0.5f,
                      Weight::semibold, visage::Font::kCenter);
             }
         }
@@ -353,8 +354,9 @@ class Field final : public visage::Frame, public Live {
         if (y > 0.0f && y < h) {
             canvas.setColor(t.accentA(0.16f));
             canvas.rectangle(0.0f, y, w, std::max(1.0f, ctx_.px(1.0f)));
-            text(canvas, ctx_, "MONO BELOW " + fmt("%.0f Hz", split), w - ctx_.px(150.0f), y + ctx_.px(2.0f),
-                 ctx_.px(142.0f), ctx_.px(12.0f), 8.4f, 0.34f, Weight::medium, visage::Font::kRight);
+            const float under = std::min(y + ctx_.px(2.0f), h - ctx_.px(kChipTop + 14.0f));
+            text(canvas, ctx_, "MONO BELOW " + fmt("%.0f Hz", split), w - ctx_.px(150.0f), under, ctx_.px(142.0f),
+                 ctx_.px(12.0f), 8.4f, 0.34f, Weight::medium, visage::Font::kRight);
         }
     }
 
@@ -549,7 +551,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         const auto r =
             padReadout(choiceOf(ctx_, ParamId::padProgram), static_cast<int>(n.mode), dotX_, dotY_, padAmountNow(ctx_));
         pill(canvas, ctx_.px(10.0f), ctx_.px(10.0f), "Y  " + r.yLabel, r.yValue);
-        pill(canvas, w - ctx_.px(196.0f), h - ctx_.px(30.0f), "X  " + r.xLabel, r.xValue);
+        pill(canvas, w - ctx_.px(196.0f), h - ctx_.px(kChipTop), "X  " + r.xLabel, r.xValue);
         drawPlayChip(canvas);
         text(canvas, ctx_, subtitle(n), w - ctx_.px(330.0f), ctx_.px(12.0f), ctx_.px(318.0f), ctx_.px(14.0f), 9.4f,
              0.5f, Weight::regular, visage::Font::kRight);
@@ -813,7 +815,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         bool contains(float px, float py) const { return px >= x && px <= x + w && py >= y && py <= y + h; }
     };
 
-    ChipRect playRect() const { return {ctx_.px(10.0f), height() - ctx_.px(30.0f), ctx_.px(56.0f), ctx_.px(20.0f)}; }
+    ChipRect playRect() const { return {ctx_.px(10.0f), height() - ctx_.px(kChipTop), ctx_.px(56.0f), ctx_.px(20.0f)}; }
 
     void drawPlayChip(visage::Canvas& canvas) {
         const auto& t = ctx_.theme;

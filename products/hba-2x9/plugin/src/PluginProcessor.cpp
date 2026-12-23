@@ -4,12 +4,14 @@
 #include "PluginEditor.h"
 
 #include <hba/host/audio_file_loader.h>
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <span>
+#include <string_view>
 
 namespace vl {
 
@@ -21,10 +23,14 @@ const juce::Identifier kMatrixProp{"HBA2X9Matrix"};
 const juce::Identifier kMatrixMapsProp{"HBA2X9MatrixMaps"};
 const juce::Identifier kUserWavProp{"HBA2X9UserWav"};
 const juce::Identifier kUserWavNameProp{"HBA2X9UserWavName"};
-constexpr std::size_t kMaxStoredWavSamples = 16384; // 32 frames x 512 samples (int16: ~44 KB of base64 in the state)
+// True where the stored samples are a wavetable's cycles; absent for a recording, and from every session saved before
+// wavetable files were read as such.
+const juce::Identifier kUserWavCyclesProp{"HBA2X9UserWavCycles"};
+constexpr std::size_t kMaxStoredWavSamples = kMaxUserWavSamples; // int16: ~44 KB of base64 in the state
 constexpr std::size_t kMinStoredWavSamples = 16;
 constexpr double kMaxImportSampleRate = 384000.0;
-constexpr double kMaxImportSeconds = 8.0;
+constexpr double kMaxImportSeconds = 8.0; // of a recording; a wavetable's length is not a time
+constexpr auto kMaxImportFrames = static_cast<std::int64_t>(kMaxImportSeconds * kMaxImportSampleRate);
 
 // juce::MemoryBlock::fromBase64Encoding allocates whatever byte count precedes the '.', so a forged session
 // could demand gigabytes (or SIZE_MAX from "-1."). Only decode prefixes a real saved user WAV can produce.
@@ -41,6 +47,31 @@ bool decodeStoredWav(const juce::String& encoded, juce::MemoryBlock& out) {
     if (declaredBytes < kMinBytes || declaredBytes > kMaxBytes)
         return false;
     return out.fromBase64Encoding(encoded);
+}
+
+// The start of a WAV file's `clm ` chunk, which marks a wavetable and names its cycle; empty where it has none.
+std::string readClmChunk(const juce::File& file) {
+    constexpr int kMaxChunks = 256;
+    constexpr int kMaxText = 32;
+    juce::FileInputStream in(file);
+    char id[4]{};
+    const auto nextIs = [&](std::string_view wanted) {
+        return in.read(id, 4) == 4 && std::string_view(id, 4) == wanted;
+    };
+    if (!in.openedOk() || !nextIs("RIFF") || !in.setPosition(8) || !nextIs("WAVE"))
+        return {};
+    for (int chunk = 0; chunk < kMaxChunks && !in.isExhausted(); ++chunk) {
+        const bool found = nextIs("clm ");
+        const auto size = static_cast<juce::int64>(static_cast<std::uint32_t>(in.readInt()));
+        if (found) {
+            char text[kMaxText]{};
+            const int read = in.read(text, static_cast<int>(std::min<juce::int64>(size, kMaxText)));
+            return {text, static_cast<std::size_t>(std::max(0, read))};
+        }
+        if (!in.setPosition(in.getPosition() + size + size % 2)) // chunks are padded to an even length
+            break;
+    }
+    return {};
 }
 } // namespace
 
@@ -61,7 +92,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    clock_.reset();
     cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
@@ -121,10 +152,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
     if (hba::host::readHostTransport(getPlayHead(), transport))
         return transport;
     if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 128.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        clock_.advance(transport, sampleRate_, numSamples);
     }
     return transport;
 }
@@ -319,7 +347,7 @@ void PluginProcessor::reloadMatrixFromState() {
 }
 
 bool PluginProcessor::importUserWavFile(const juce::File& file, std::string* error) {
-    auto loaded = hba::host::loadAudioFile(file, {.maxSeconds = kMaxImportSeconds, .mono = true});
+    auto loaded = hba::host::loadAudioFile(file, {.maxFrames = kMaxImportFrames, .mono = true});
     const auto name = file.getFileName().toStdString();
     if (loaded.ok() && loaded.audio.sampleRate > kMaxImportSampleRate)
         loaded.error = name + " has a sample rate above 384 kHz; HBA-2X9 loads files from 8 kHz to 384 kHz.";
@@ -331,25 +359,15 @@ bool PluginProcessor::importUserWavFile(const juce::File& file, std::string* err
         return false;
     }
     auto& mono = loaded.audio.channels[0];
-
-    // Down-sample evenly to at most 16,384 samples so DAW state stays compact
-    userWavPcm_.clear();
-    if (mono.size() <= kMaxStoredWavSamples) {
-        userWavPcm_ = std::move(mono);
+    if (const std::size_t cycle = wavetableCycle(mono, readClmChunk(file)); cycle > 0) {
+        userWav_ = userWavFromCycles(mono, cycle);
     } else {
-        userWavPcm_.resize(kMaxStoredWavSamples);
-        const double step = static_cast<double>(mono.size() - 1u) / static_cast<double>(kMaxStoredWavSamples - 1u);
-        for (std::size_t i = 0; i < kMaxStoredWavSamples; ++i) {
-            const double pos = static_cast<double>(i) * step;
-            const auto i0 = static_cast<std::size_t>(pos);
-            const std::size_t i1 = std::min(i0 + 1u, mono.size() - 1u);
-            const float fr = static_cast<float>(pos - static_cast<double>(i0));
-            userWavPcm_[i] = mono[i0] + fr * (mono[i1] - mono[i0]);
-        }
+        const auto heard = static_cast<std::size_t>(std::ceil(loaded.audio.sampleRate * kMaxImportSeconds));
+        userWav_ = userWavFromRecording(std::span<const float>(mono).first(std::min(mono.size(), heard)));
     }
 
     userWavName_ = std::move(loaded.audio.name);
-    engine_.loadUserWavetable(userWavPcm_.data(), userWavPcm_.size());
+    engine_.loadUserWavetable(userWav_.samples.data(), userWav_.samples.size(), userWav_.cycles);
     syncUserWavToState();
 
     // Auto-select Bank #16 ("User WAV") and Wavetable mode (if currently on non-WT mode) so user hears it immediately
@@ -371,23 +389,28 @@ bool PluginProcessor::importUserWavFile(const juce::File& file, std::string* err
 }
 
 void PluginProcessor::syncUserWavToState() {
-    if (userWavPcm_.empty()) {
+    if (userWav_.samples.empty()) {
         state.state.removeProperty(kUserWavProp, nullptr);
         state.state.removeProperty(kUserWavNameProp, nullptr);
+        state.state.removeProperty(kUserWavCyclesProp, nullptr);
         return;
     }
-    std::vector<std::int16_t> q16(userWavPcm_.size());
-    for (std::size_t i = 0; i < userWavPcm_.size(); ++i) {
-        const float c = std::clamp(userWavPcm_[i], -1.0f, 1.0f);
+    std::vector<std::int16_t> q16(userWav_.samples.size());
+    for (std::size_t i = 0; i < userWav_.samples.size(); ++i) {
+        const float c = std::clamp(userWav_.samples[i], -1.0f, 1.0f);
         q16[i] = static_cast<std::int16_t>(std::lround(c * 32767.0f));
     }
     juce::MemoryBlock mb(q16.data(), q16.size() * sizeof(std::int16_t));
     state.state.setProperty(kUserWavProp, mb.toBase64Encoding(), nullptr);
     state.state.setProperty(kUserWavNameProp, juce::String(userWavName_), nullptr);
+    if (userWav_.cycles)
+        state.state.setProperty(kUserWavCyclesProp, true, nullptr);
+    else
+        state.state.removeProperty(kUserWavCyclesProp, nullptr);
 }
 
 void PluginProcessor::reloadUserWavFromState() {
-    userWavPcm_.clear();
+    userWav_ = {};
     userWavName_.clear();
     if (!state.state.hasProperty(kUserWavProp)) {
         engine_.clearUserWavetable();
@@ -399,14 +422,15 @@ void PluginProcessor::reloadUserWavFromState() {
         return;
     }
     const std::size_t n = std::min(mb.getSize() / sizeof(std::int16_t), kMaxStoredWavSamples);
-    userWavPcm_.resize(n);
+    userWav_.samples.resize(n);
+    userWav_.cycles = static_cast<bool>(state.state.getProperty(kUserWavCyclesProp));
     const auto* src = static_cast<const std::int16_t*>(mb.getData());
     for (std::size_t i = 0; i < n; ++i)
-        userWavPcm_[i] = static_cast<float>(src[i]) / 32767.0f;
+        userWav_.samples[i] = static_cast<float>(src[i]) / 32767.0f;
     userWavName_ = state.state.hasProperty(kUserWavNameProp)
                        ? state.state.getProperty(kUserWavNameProp).toString().toStdString()
                        : "User WAV";
-    engine_.loadUserWavetable(userWavPcm_.data(), userWavPcm_.size());
+    engine_.loadUserWavetable(userWav_.samples.data(), userWav_.samples.size(), userWav_.cycles);
 }
 
 void PluginProcessor::setStateInformation(const void* data, int size) {

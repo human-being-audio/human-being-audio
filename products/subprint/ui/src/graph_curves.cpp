@@ -26,14 +26,16 @@ std::array<float, kCurvePoints> coreWaveCurve(CoreMode mode, float tone01, float
 std::array<float, kCurvePoints> filt1DbCurve(Filt1Mode mode, float cutoffHz, float res01, float tone01, double osRate) {
     std::array<float, kCurvePoints> out{};
     const double sr = std::max(osRate, 44100.0);
+    const double step = hba::dsp::pictureStep(static_cast<double>(kFreqMinHz), static_cast<double>(kFreqMaxHz));
     for (std::size_t i = 0; i < kCurvePoints; ++i) {
         const double hz = static_cast<double>(logFreqAt(i));
         if (mode == Filt1Mode::freqShift) {
             // Bode Hilbert SSB frequency shifter is unity allpass magnitude (0 dB across the passband).
             out[i] = 0.0f;
         } else {
-            const auto h = law::filt1Response(mode, hz, static_cast<double>(cutoffHz), static_cast<double>(res01),
-                                              static_cast<double>(tone01), sr);
+            const double cutoff = static_cast<double>(cutoffHz), res = static_cast<double>(res01);
+            const auto h = law::filt1Response(mode, law::filt1PictureRead(mode, hz, step, cutoff, res, sr).hz, cutoff,
+                                              res, static_cast<double>(tone01), sr);
             out[i] = static_cast<float>(std::clamp(law::toDb(std::abs(h)), -42.0, 24.0));
         }
     }

@@ -1975,14 +1975,10 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     };
     // AdsrEnv reaches idle at 1e-4 (-80 dB) = 1.333 * T60 release time.
     const double relSec = std::clamp(most(ParamId::ampRelease), 10.0, 10000.0) * 0.001 * 1.333;
-    double tankTail = 0.0;
-    if (most(ParamId::tankMix) > 0.005) {
-        const double decay = std::clamp(most(ParamId::tankDecay), 0.0, 0.96);
-        const double fb = std::clamp(0.16 + 0.78 * decay, 0.10, 0.95);
-        const double avgDelaySec = 0.055 * (0.50 + 1.35 * std::clamp(most(ParamId::tankSize), 0.0, 1.0));
-        tankTail = std::min(12.0, -6.907755 / std::log(fb) * avgDelaySec);
-    }
-    const double roomTail = most(ParamId::roomMix) > 0.005 ? 0.12 : 0.0;
+    const double tankTail = most(ParamId::tankMix) > 1.0e-5
+                                ? AcousticChamber::decaySeconds(most(ParamId::tankSize), most(ParamId::tankDecay))
+                                : 0.0;
+    const double roomTail = most(ParamId::roomMix) > 1.0e-5 ? 0.12 : 0.0;
     return relSec + tankTail + roomTail;
 }
 

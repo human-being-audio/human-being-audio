@@ -74,8 +74,8 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
         std::clamp(params.choice(ParamId::quality), 0, static_cast<int>(kQualityFactors.size()) - 1));
     auto engine = std::make_unique<Engine>();
     engine->prepare(rate, kBlock, kQualityFactors[quality]);
-    if (const auto& wav = processor_.userWavPcm(); !wav.empty())
-        engine->loadUserWavetable(wav.data(), wav.size());
+    if (const auto& wav = processor_.userWav(); !wav.samples.empty())
+        engine->loadUserWavetable(wav.samples.data(), wav.samples.size(), wav.cycles);
     engine->setCustomLfoCurves(processor_.curves.all());
     engine->setModMatrix(processor_.modMatrix());
     engine->setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));

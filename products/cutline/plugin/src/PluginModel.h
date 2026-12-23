@@ -49,6 +49,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     ui::ExportState exportState(ui::ExportKind kind) const override;
     void renderExport(ui::ExportKind kind) override;
     void dragExport(ui::ExportKind kind) override;
+    // The last clip written: an invalid File until there is one.
+    const juce::File& exportedFile(ui::ExportKind kind) const { return exported_[static_cast<std::size_t>(kind)]; }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
 

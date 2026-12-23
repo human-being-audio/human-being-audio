@@ -90,8 +90,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
-    int audioLatency_ = law::kPrecisionLatencySamples;
-    std::atomic<int> desiredLatency_{law::kPrecisionLatencySamples};
+    int audioLatency_ = law::precisionLatencySamples(sampleRate_);
+    std::atomic<int> desiredLatency_{audioLatency_};
     std::vector<float> monoScratchR_;
     std::vector<float> inScratchL_, inScratchR_;
     ModCurves audioCurves_ = defaultModCurves();

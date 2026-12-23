@@ -6,11 +6,11 @@ import { ON_RENDER } from "./kit.ts";
 const manual: ProductManual = {
   intro: [
     "Peak Mantle is a four-stage mastering and bus dynamics workstation. It cascades a flat-magnitude dispersive allpass chirp stage, a phase-coherent three-band upward-downward OTT compressor, a 24-band Bark perceptual masking clipper with up to 8× oversampled ADAA2 shaping, and a 4× oversampled inter-sample peak safety limiter.",
-    "The Waveform Horizon and 24-Band Bark Masking display at the top of the window render live from the engine’s audio path, while every stage’s interactive graph is computed directly from the shared equations in crest.h. Run Precision mode for exact 256-sample latency with 257-tap Blackman–Harris FIR crossovers and 4× lookahead limiting, or switch to Direct mode for 0-sample latency tracking.",
+    "The Waveform Horizon and 24-Band Bark Masking display at the top of the window render live from the engine’s audio path, while every stage’s interactive graph is computed directly from the shared equations in crest.h. Run Precision mode for linear-phase crossovers and 4× lookahead limiting at just under 15 ms of latency, which your host compensates, or switch to Direct mode for 0-sample latency tracking.",
   ],
   quickStart: [
     "Insert Peak Mantle on a master bus, drum bus, bass group or vocal track. It processes stereo to stereo, mono to mono, or a mono track widened onto a stereo output, with an optional stereo sidechain input for the envelope follower.",
-    "A new instance opens on Init in Precision mode (256 samples total latency, 8× clipper oversampling) with the safety limiter active at −0.3 dB and eight loudness-compensated macros ready along the foot of the window.",
+    "A new instance opens on Init in Precision mode (698 samples of latency at 48 kHz, 8× clipper oversampling) with the safety limiter active at −0.3 dB and eight loudness-compensated macros ready along the foot of the window.",
     "Raise Dispersion on the Chirp page. Compare the cyan trace with the input in Waveform Horizon. Some peaks will fall as their harmonics spread out in time. Others can rise if the harmonics line up.",
     "Open Multiband to dial in upward-downward OTT density without crossover phase smear, then open Clip to push Perceptual Bark Drive — the 24-band display compares the clipping residual with an estimate of what the music can mask. Check the quietest hits by ear.",
     "Toggle Auto-Gain to audition loudness-matched processing against bypassed audio, or switch on Delta to isolate the exact residual Peak Mantle is removing and shaping.",
@@ -72,7 +72,7 @@ const manual: ProductManual = {
     {
       title: "Multiband",
       body: [
-        "Stage 2 is a phase-coherent three-band upward-downward OTT compressor. In Precision mode it splits Low, Mid and High with 257-tap Blackman–Harris FIR crossovers; in Direct mode it switches to zero-delay Linkwitz–Riley 4th-order crossovers. At 0% Depth both crossover engines null against the latency-aligned dry path below −110 dB.",
+        "Stage 2 is a phase-coherent three-band upward-downward OTT compressor. In Precision mode it splits Low, Mid and High with linear-phase crossovers that land on their settings at every sample rate; in Direct mode it switches to zero-delay Linkwitz–Riley 4th-order crossovers. At 0% Depth both crossover engines null against the latency-aligned dry path below −110 dB.",
         "Switch the centre display between Transfer (showing the exact upward and downward compression curves and live band operating dots) and Bands (showing the Low, Mid and High crossover responses and real-time per-band gain meters). Drag the handles on the Transfer graph for DOWN RATIO / THRESHOLD and UP RATIO / THRESHOLD, or drag the crossovers directly on the Bands graph.",
         "DEPTH scales total OTT compression from 0% to 100%, TIME scales attack and release proportionally from 10% to 400%, and TILT shifts tonal balance smoothly across the three bands without leaving the crossover phase budget.",
       ],
@@ -90,18 +90,18 @@ const manual: ProductManual = {
     {
       title: "Limit",
       body: [
-        "Stage 4 enforces your output ceiling with a 4× inter-sample peak lookahead safety limiter in Precision mode (exact 64-sample stage delay within the 256-sample total budget) and a zero-delay causal inter-sample peak guard in Direct mode.",
+        "Stage 4 enforces your output ceiling with a 4× inter-sample peak lookahead safety limiter in Precision mode (64 samples of the total latency) and a zero-delay causal inter-sample peak guard in Direct mode.",
         "CEILING sets the output limit from −12.0 to 0.0 dB. RELEASE sets the base recovery time (10 to 500 ms), while Auto Rel engages a dual-stage program-dependent release that stays fast on isolated drum peaks and slows smoothly on sustained loud masters to avoid pumping.",
-        `LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget. Presets, Undo and A/B leave both alone, so a track you play through live stays Direct while you browse. ${ON_RENDER}`,
+        `LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (just under 15 ms: 650 samples at 44.1 kHz, 698 at 48 kHz, 1304 at 96 kHz) and Direct (0 samples), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without changing that latency. Presets, Undo and A/B leave both alone, so a track you play through live stays Direct while you browse. ${ON_RENDER}`,
       ],
       sections: ["Limit"],
     },
     {
       title: "Output",
       body: [
-        "Output gathers INPUT and OUTPUT gain staging, dry/wet parallel MIX with session-level Lock Mix, LUFS-matched Auto-Gain, sample-aligned Delta audition, the envelope follower, Peer Bus publishing and MIDI Key GLIDE.",
+        "Output gathers INPUT and OUTPUT gain staging, dry/wet parallel MIX with session-level Lock Mix, LUFS-matched Auto-Gain, sample-aligned Delta audition, the envelope follower and MIDI Key GLIDE.",
         "Turn on Auto-Gain to match momentary BS.1770-4 output loudness back to the post-Input reference so louder processing never tricks your ears during A/B comparisons. Turn on Delta to hear only the difference between Peak Mantle’s processed signal and its latency-matched input — ideal for judging exactly what Chirp, OTT and Bark clipping are touching.",
-        "Lock Mix preserves your dry/wet parallel blend whenever you load or browse presets. Follower Source switches the Env modulator between Input and the external Sidechain bus, and Peer Bus publishes Peak Mantle’s live envelope and band energy to slots Peer 1–4 for cross-track coordination with compatible Human Being Audio plugins.",
+        "Lock Mix preserves your dry/wet parallel blend whenever you load or browse presets. Follower Source switches the Env modulator between Input and the external Sidechain bus.",
       ],
       sections: ["Output"],
     },
@@ -125,12 +125,11 @@ const manual: ProductManual = {
     ottAttack: "Each band’s detector reads its RMS level.",
     clipMode: "All four curves are antialiased with ADAA2.",
     latencyMode:
-      "Precision splits the bands with 257-tap FIR crossovers and catches peaks between samples; Direct uses LR4 crossovers and an instant-attack limiter. Presets, Undo and A/B leave it alone.",
+      "Precision splits the bands with linear-phase crossovers and catches peaks between samples; Direct uses LR4 crossovers and an instant-attack limiter. Presets, Undo and A/B leave it alone.",
     oversample: "Presets, Undo and A/B leave it alone.",
     autoGain: "Loudness is measured to ITU-R BS.1770-4.",
     mixLock: "It is a session setting, left alone by Undo and A/B.",
     delta: "It is left alone by Undo and A/B.",
-    peerBus: "Off, or Peer 1 to Peer 4.",
   },
 };
 

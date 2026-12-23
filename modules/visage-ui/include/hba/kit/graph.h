@@ -148,12 +148,14 @@ class Graph final : public visage::Frame, public Live, public hba::ui::TakesFing
         visage::MouseButton button = visage::kMouseButtonNone;
         float pointerX = 0.0f, pointerY = 0.0f; // where the drag has taken the handle (fine drags lag the pointer)
         float lastX = 0.0f, lastY = 0.0f;
+        JumpPress jump; // brings the handle to the pointer
     };
     Hold* holdOf(int finger);
+    void jumpTo(Hold& hold, visage::Point at);
     bool holds(int handle) const;
     bool press(int finger, const visage::MouseEvent& e);
     void drag(int finger, const visage::MouseEvent& e);
-    void release(int finger);
+    void release(int finger, bool cancelled);
     float unitAlong(const Handle& h, bool horizontal, bool played) const;
     // The nearest handle within reach, leaving out handles another finger holds.
     int nearest(float x, float y, float reach, bool bringable = false) const;

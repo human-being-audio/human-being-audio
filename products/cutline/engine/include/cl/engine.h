@@ -53,6 +53,7 @@ class Engine {
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
 
+    // Prepared again, it first ends, in the next process(), every note it has sounding.
     void prepare(double sampleRate, int maxBlockSize);
     void reset() noexcept HBA_NONBLOCKING;
 
@@ -79,6 +80,7 @@ class Engine {
     // The mod wheel (CC 1, 0..127) and pitch bend (0..16383) played in: the matrix's Mod wheel and Pitch bend sources.
     void inputModWheel(int value) noexcept HBA_NONBLOCKING;
     void inputPitchBend(int value14) noexcept HBA_NONBLOCKING;
+    void inputControls(const PlayedControls& controls) noexcept HBA_NONBLOCKING; // both at once, as an export has them
 
     // A lane's drum struck from the editor (an audition pad): its note goes out at the start of the next block, at
     // `velocity` (1..127), with a short note-off after it, and sounds the audition kit when it is on.
@@ -94,8 +96,9 @@ class Engine {
     // travel the routes make the kit ring longest.
     static double auditionTailSeconds(const Params& params, const ModRoutes& routes) noexcept;
 
-    // Bypass: ends every note Cutline has sounding and the bend it left, in `outMidi` (cleared first), at sample 0, and
-    // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.
+    // Bypass: ends every note Cutline has sounding and the bend it left, in `outMidi` (cleared first), at sample 0,
+    // silences the kit and the stabs, and forgets the transport, so the next process() starts afresh instead of
+    // catching up on the bypassed time or ringing on from before it. The keys, pedal and wheels held stay held.
     void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
 
     // A host's reset: the kit and the stabs fall silent, keys, pedal and wheels go to rest, and the next process()

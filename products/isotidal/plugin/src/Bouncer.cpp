@@ -13,16 +13,12 @@ namespace so {
 Bouncer::Bouncer() : worker_("IsotidalWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
-    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                         .getChildFile("HumanBeingAudio")
-                         .getChildFile("Isotidal");
-    juce::String safeName(presetName.empty() ? "Isotidal" : presetName);
-    safeName = juce::File::createLegalFileName(safeName).trim();
-    if (safeName.isEmpty())
-        safeName = "Isotidal";
-    const auto target =
-        dir.getChildFile(safeName + " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
-                         juce::String(req.audition.bars) + (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));
+    const auto target = hba::host::exportFile("Isotidal", presetName,
+                                              " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
+                                                  juce::String(req.audition.bars) +
+                                                  (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));
+    if (target == juce::File{})
+        return false;
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));
 }
 

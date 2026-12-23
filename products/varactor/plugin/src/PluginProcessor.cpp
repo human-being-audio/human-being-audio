@@ -3,7 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -74,7 +73,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    clock_.reset();
     expression_ = {};
     pendingPing_.store(0.0f, std::memory_order_relaxed);
     touchCmd_.store(kNoTouchCmd, std::memory_order_relaxed);
@@ -100,7 +99,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     learn_.resetWheel();
-    standalonePpq_ = 0.0;
+    clock_.reset();
     expression_ = {};
     pendingPing_.store(0.0f, std::memory_order_relaxed);
     touchCmd_.store(kNoTouchCmd, std::memory_order_relaxed);
@@ -121,19 +120,15 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport tr{};
     if (hba::host::readHostTransport(getPlayHead(), tr)) {
-        if (!(std::isfinite(tr.bpm) && tr.bpm > 20.0 && tr.bpm < 400.0))
-            tr.bpm = 132.0;
         if (!std::isfinite(tr.ppq))
             tr.ppq = 0.0;
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
         return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
-        const double sr = sampleRate_.load(std::memory_order_relaxed);
-        tr.bpm = 132.0;
-        tr.ppq = standalonePpq_;
+        clock_.advance(tr, sampleRate_.load(std::memory_order_relaxed), numSamples);
         // Not playing: the app has no transport to stop, and a latched sequence would start as it opens.
-        standalonePpq_ += (tr.bpm / 60.0 / sr) * static_cast<double>(numSamples);
+        tr.playing = false;
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
     }
     return tr;

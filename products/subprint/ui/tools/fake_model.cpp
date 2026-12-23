@@ -16,12 +16,11 @@ constexpr int kRenderFrames = 24; // about as long as a print takes
 } // namespace
 
 FakeModel::FakeModel(double time) : time_(time) {
-    // What the processor keeps: an on-render step and MPE in the session, and a steady CPU figure.
+    // What the processor keeps: an on-render step and MPE in the session.
     renderQuality = [this] { return renderStep_; };
     setRenderQuality = [this](int step) { renderStep_ = step; };
     mpe = [this] { return mpe_; };
     setMpe = [this](bool on) { mpe_ = on; };
-    cpuLoad = [] { return 0.064f; };
     triggerPrint(false);
     rendering_ = 0;
     remakeDone();

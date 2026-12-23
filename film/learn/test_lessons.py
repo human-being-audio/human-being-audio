@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -25,6 +26,15 @@ class LessonTest(unittest.TestCase):
             name = products[slug]["name"]
             self.assertEqual(edit["name"], name)
             self.assertIn(name, edit["cards"][4][2], "Record the editor cue with the current product name")
+
+    def test_every_still_is_in_its_gallery(self):
+        # The names come from git's index: the checkout CI tests leaves the pictures out.
+        folder = "web/public/media"
+        names = subprocess.check_output(["git", "ls-files", folder], cwd="..", text=True).splitlines()
+        track = json.loads(Path("learn/track/cuts.json").read_text())
+        stills = [f"{slug}/gallery/{edit['screen']}" for slug, edit in teach.edits().items()]
+        for still in [*stills, *(edit["screen"] for edit in track.values())]:
+            self.assertIn(f"{folder}/{still}", names, "Name a picture the product's gallery has today")
 
     def test_voice_guard(self):
         with self.assertRaisesRegex(ValueError, "long"):

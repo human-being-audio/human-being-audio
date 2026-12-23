@@ -18,8 +18,8 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
-    // For screenshots and scripted tests: a station (0 Trajectory, 1 Capture, 2 Fusion, 3 Filter, 4 Space),
-    // Motion (5, with tab 0..3 the modulators, 4 the matrix, 5 the responses) or the library (6).
+    // For screenshots and scripted tests: a station (0 Trajectory, 1 Capture, 2 Fusion, 3 Filter, 4 Space, 5 Output),
+    // Motion (6, with tab 0..3 the modulators, 4 the matrix, 5 the responses) or the library (7).
     void setFocus(int focus, int tab = 0);
     int currentFocus() const;
 

@@ -236,6 +236,14 @@ class CircuitResponse {
         return setting.gain() * (setting.model.instrument() ? instrument_[f][ch](hz) : model_[f][ch](hz));
     }
 
+    // Where a picture whose points are `step` apart reads one filter at `hz` (hba/dsp/picture_grid.h).
+    hba::dsp::PictureRead pictureRead(int which, int channel, double hz, double step) const noexcept {
+        const auto f = index(which);
+        if (circuit_.filter[f].model.instrument())
+            return {hz};
+        return model_[f][index(channel)].pictureRead(hz, step);
+    }
+
     // The circuit, from what it is fed to what it gives, before Mix.
     Complex wet(int channel, double hz) const noexcept {
         const Complex x{1.0, 0.0};

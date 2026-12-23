@@ -42,6 +42,7 @@ struct Rig {
     bool wasActive = false;
     float lastProgress = 0.0f;
     float step = 0.0f, last = 0.0f; // the largest step from one output sample to the next since `step` was cleared
+    std::vector<float> heard;       // the left output since it was cleared
 
     Rig() {
         engine.prepare(kSr, kBlock);
@@ -71,6 +72,7 @@ struct Rig {
                     {peak, std::abs(left[static_cast<std::size_t>(i)]), std::abs(right[static_cast<std::size_t>(i)])});
                 step = std::max(step, std::abs(left[static_cast<std::size_t>(i)] - last));
                 last = left[static_cast<std::size_t>(i)];
+                heard.push_back(last);
             }
         }
         return peak;
@@ -90,6 +92,19 @@ struct Rig {
 // A hit at `hz`, struck as the input starts.
 std::function<float(double)> hitAt(double hz, double amp = 0.7) {
     return [=](double t) { return static_cast<float>(amp * std::sin(6.2831853 * hz * t) * std::exp(-t * 18.0)); };
+}
+
+// How much of `x` is at `hz`: its power there over a Hann window.
+double powerAt(const std::vector<float>& x, double hz) {
+    double re = 0.0, im = 0.0;
+    for (std::size_t i = 0; i < x.size(); ++i) {
+        const double window =
+            0.5 - 0.5 * std::cos(6.2831853 * static_cast<double>(i) / static_cast<double>(x.size() - 1));
+        const double angle = 6.2831853 * hz * static_cast<double>(i) / kSr;
+        re += window * static_cast<double>(x[i]) * std::cos(angle);
+        im += window * static_cast<double>(x[i]) * std::sin(angle);
+    }
+    return re * re + im * im;
 }
 
 // What a captured hit measures from its first `frames` frames alone.
@@ -589,6 +604,121 @@ TEST_CASE("A hit that comes in under a phrase makes no larger step than its own"
                 }
             }
         }
+    }
+}
+
+TEST_CASE("A phrase launched on a hit plays that hit, not what came before it", "[engine][capture]") {
+    // A burst at 600 Hz, and 0.2 s later the hit at 200 Hz, over silence or over a tone at 600 Hz.
+    constexpr double kHitAt = 0.2;
+    const auto track = [](double t, float bed) {
+        const double burst = bed > 0.0f ? bed : t < 0.06 ? 0.7 * std::sin(3.1415927 * t / 0.06) : 0.0;
+        return static_cast<float>(burst * std::sin(6.2831853 * 600.0 * t)) +
+               (t < kHitAt ? 0.0f : hitAt(200.0)(t - kHitAt));
+    };
+    const auto hitOverRest = [](const std::vector<float>& x) {
+        return 10.0 * std::log10(powerAt(x, 200.0) / powerAt(x, 600.0));
+    };
+    const auto played = [&](rc::TriggerMode trigger, double launchAfter, float bed) {
+        Rig rig;
+        rig.transport.playing = false;
+        rig.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::live);
+        rig.params[rc::ParamId::span] = 3.0f;
+        rig.params[rc::ParamId::fusionDrive] = 0.0f;
+        rig.params[rc::ParamId::subLevel] = 0.0f;
+        rig.params[rc::ParamId::dryDuck] = 1.0f;
+        rig.play(kHitAt, [&](double t) { return track(t, bed); });
+        rig.params[rc::ParamId::trigger] = static_cast<float>(trigger);
+        const std::function<float(double)> rest = [&, n = 0](double) mutable { return track(kHitAt + n++ / kSr, bed); };
+        if (trigger != rc::TriggerMode::audio) {
+            rig.play(launchAfter, rest);
+            rig.params[rc::ParamId::fire] = 1.0f;
+        }
+        rig.heard.clear();
+        rig.play(0.4, rest);
+        CHECK(rig.launches == 1);
+        return hitOverRest(rig.heard);
+    };
+    CHECK(played(rc::TriggerMode::audio, 0.0, 0.0f) > 20.0);
+    for (const double after : {0.004, 0.012, 0.032, 0.060}) {
+        CAPTURE(after);
+        CHECK(played(rc::TriggerMode::perform, after, 0.0f) > 20.0);
+    }
+
+    // Over a loud tone the hit launches the phrase without rising far enough to be an onset. The phrase plays the hit
+    // and the tone as the track has them.
+    for (const float bed : {0.05f, 0.3f}) {
+        std::vector<float> hit;
+        for (int i = 0; i < static_cast<int>(rc::CaptureRing::kHitSeconds * kSr); ++i)
+            hit.push_back(track(kHitAt + i / kSr, bed));
+        CAPTURE(bed, hitOverRest(hit));
+        CHECK(played(rc::TriggerMode::audio, 0.0, bed) > hitOverRest(hit) - 3.0);
+    }
+}
+
+TEST_CASE("A phrase launched while a hit comes in leaves the hit whole", "[engine][capture]") {
+    const auto captured = [](double launchAfter, double freezeAfter) {
+        Rig rig;
+        const std::function<float(double)> track = [hit = hitAt(180.0), n = 0](double) mutable {
+            return hit(n++ / kSr);
+        };
+        if (launchAfter > 0.0) {
+            rig.play(launchAfter, track);
+            rig.params[rc::ParamId::fire] = 1.0f;
+        }
+        rig.play(freezeAfter, track);
+        rig.params[rc::ParamId::freeze] = 1.0f;
+        rig.play(0.1, track);
+        rc::UserSample hit;
+        REQUIRE(rig.engine.copyActiveLiveSample(hit));
+        CHECK(rig.engine.telemetry().hitSlotCount == 1);
+        return hit;
+    };
+    const auto whole = captured(0.0, 0.4);
+    for (const double after : {0.004, 0.012, 0.040, 0.152}) {
+        CAPTURE(after);
+        CHECK(captured(after, 0.4).left == whole.left);
+    }
+
+    // Freeze holds what has come in, with its level and its picture.
+    const auto part = captured(0.012, 0.040);
+    CHECK(std::equal(part.left.begin(), part.left.begin() + 2400, whole.left.begin()));
+    CHECK(part.left.back() == 0.0f);
+    CHECK(*std::max_element(part.wave.begin(), part.wave.end()) > 0.99f);
+}
+
+TEST_CASE("A phrase that catches up with the hit it plays makes no larger step than the hit's own",
+          "[engine][capture]") {
+    struct Case {
+        const char* name;
+        float pitch, offset, reverse;
+    };
+    for (const Case c :
+         {Case{"as captured", 0, 0, 0}, Case{"an octave down", -12, 0, 0}, Case{"an octave up", 12, 0, 0},
+          Case{"two octaves up", 24, 0, 0}, Case{"offset", 0, 150, 0}, Case{"reversed", 0, 0, 1},
+          Case{"up and reversed", 24, 0, 1}, Case{"down and reversed", -12, 40, 1}}) {
+        // The phrase over the hit as it comes in, and over the same hit once it is whole.
+        const auto largestStep = [&](bool whole) {
+            Rig rig;
+            rig.transport.playing = false;
+            rig.params[rc::ParamId::span] = 3.0f;
+            rig.params[rc::ParamId::dryDuck] = 1.0f;
+            rig.params[rc::ParamId::fusionDrive] = 0.0f;
+            rig.params[rc::ParamId::subLevel] = 0.0f;
+            rig.params[rc::ParamId::grainPitch] = c.pitch;
+            rig.params[rc::ParamId::captureStart] = c.offset;
+            rig.params[rc::ParamId::reverse] = c.reverse;
+            const std::function<float(double)> track = [hit = hitAt(60.0), n = 0](double) mutable {
+                return hit(n++ / kSr);
+            };
+            rig.play(whole ? 0.5 : 0.012, track);
+            rig.step = 0.0f;
+            rig.params[rc::ParamId::fire] = 1.0f;
+            rig.play(0.5, track);
+            return rig.step;
+        };
+        CAPTURE(c.name);
+        const auto own = static_cast<float>(0.7 * 6.2831853 * 60.0 / kSr * std::exp2(std::max(0.0f, c.pitch) / 12.0));
+        CHECK(largestStep(false) <= std::max(largestStep(true), own) * 1.001f);
     }
 }
 

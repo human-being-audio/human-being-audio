@@ -14,6 +14,7 @@
 #include <hba/host/dry_delay.h>
 #include <hba/host/effect_buses.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/mpe.h>
 #include <hba/host/midi_learn.h>
@@ -102,7 +103,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::MidiExpressionParser midiParser_{2.0f};
     double sampleRate_ = 48000.0;
     int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
+    hba::host::StandaloneClock clock_{172.0};
 
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();

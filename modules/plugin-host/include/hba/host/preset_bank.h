@@ -2,6 +2,7 @@
 // Shared factory & user preset bank scanning, sorting, stepping, and APVTS parameter helpers.
 #pragma once
 
+#include <hba/host/directory.h>
 #include <hba/host/parameters.h>
 #include <hba/host/preset_files.h>
 #include <hba/host/preset_save.h>
@@ -39,15 +40,6 @@ struct PresetSelection {
 
     Listener* listener = nullptr;
 };
-
-// Every product keeps its user files (presets, bounces, captures) in
-// ~/Music/Human Being Audio/<productFolder>/<leafFolder>.
-inline juce::File studioUserDirectory(const juce::String& productFolder, const juce::String& leafFolder) {
-    return juce::File::getSpecialLocation(juce::File::userMusicDirectory)
-        .getChildFile("Human Being Audio")
-        .getChildFile(productFolder)
-        .getChildFile(leafFolder);
-}
 
 // Every product saves the player's presets through this: see hba/host/preset_save.h.
 inline PresetSaveResult writeUserPreset(const juce::File& directory, std::string_view name, std::string_view text,

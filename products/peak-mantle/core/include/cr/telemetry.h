@@ -2,6 +2,7 @@
 // Engine telemetry snapshot published once per block to the UI through a lock-free TelemetryChannel.
 #pragma once
 
+#include "cr/crest.h"
 #include "cr/modulation.h"
 #include "cr/params.h"
 
@@ -20,7 +21,7 @@ struct TelemetrySnapshot {
     float sampleRate = 48000.0f;
     float bpm = 172.0f;
     bool active = false;
-    int latencySamples = 256;
+    int latencySamples = law::precisionLatencySamples(48000.0);
 
     // Live peaks & metering (linear peaks, dB for gain reductions and loudness).
     float inPeakL = 0.0f;

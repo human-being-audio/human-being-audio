@@ -80,7 +80,7 @@ TEST_CASE("Drawn Post Tone & Space response (Filter + 1 kHz Tilt) matches Engine
                 return static_cast<double>(l) * 4.0;
             },
             hz, sr);
-        const double drawnDb = co::postToneMagnitudeDb(hz, model, cutoffHz, res01, shape01, tiltDb, sr);
+        const double drawnDb = co::PostToneResponse(model, cutoffHz, res01, shape01, tiltDb, sr).db(hz);
         CHECK(measuredDb == Catch::Approx(drawnDb).margin(0.05));
     }
 }

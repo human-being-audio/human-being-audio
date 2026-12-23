@@ -64,7 +64,7 @@ export const lessons = [
     ],
     catch:
       "If the vowel is hard to hear, try a brighter source. A pure sine gives a filter very little to pick out.",
-    screenshot: 1,
+    screenshot: 0,
     line: 506,
     code: "const double sX = morphX.step(target(ParamId::morphX), controlCoef);",
     translation:
@@ -110,7 +110,7 @@ export const lessons = [
     catch:
       "If the kick loses its edge, shorten the bass note before the kick. That gives the drum a clean start without changing the tone of the whole phrase.",
     screenshot: 0,
-    line: 1058,
+    line: 1053,
     code: "subMix += sub * sm.subLevel * .62 * gain;",
     translation:
       "The synth gives the sub its own level control. The same note envelope controls the sub and the pitched formants.",
@@ -155,7 +155,7 @@ export const lessons = [
     catch:
       "If the fill feels rushed, leave the kick lane blank in the fill. An untouched lane keeps its regular pattern, so the kick can carry the pulse.",
     screenshot: 1,
-    line: 530,
+    line: 535,
     code: "const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);",
     translation:
       "Cutline asks “is this a fill bar?” The answer is a yes or no, called a bool. The sequencer uses it to pick the hits for this bar. That’s why you can change how often the fill plays without redrawing a single note.",

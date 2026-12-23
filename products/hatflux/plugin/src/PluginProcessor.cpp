@@ -3,7 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -76,7 +75,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    clock_.reset();
     expression_ = {};
     hitCmd_.store(kNoCmd, std::memory_order_relaxed);
     chickVel_.store(0.0f, std::memory_order_relaxed);
@@ -104,7 +103,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     learn_.resetWheel();
-    standalonePpq_ = 0.0;
+    clock_.reset();
     expression_ = {};
     hitCmd_.store(kNoCmd, std::memory_order_relaxed);
     chickVel_.store(0.0f, std::memory_order_relaxed);
@@ -140,11 +139,9 @@ Transport PluginProcessor::readTransport(int numSamples) {
         return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
-        const double sr = sampleRate_.load(std::memory_order_relaxed);
-        tr.bpm = 132.0;
-        tr.ppq = standalonePpq_;
+        clock_.advance(tr, sampleRate_.load(std::memory_order_relaxed), numSamples);
         // Not playing: the app has no transport to stop, and a Top-Loop groove would start as it opens.
-        standalonePpq_ += (tr.bpm / 60.0 / sr) * static_cast<double>(numSamples);
+        tr.playing = false;
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
     }
     return tr;

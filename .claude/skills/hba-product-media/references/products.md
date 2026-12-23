@@ -613,9 +613,9 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   `HitglideModCurves` child with `lane1Curve..lane4Curve`, plus the PARAMs (`setStateInformation` adds missing ones at
   their defaults). preset2state prints `@name`, `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`; Fire, Touch
   Play and Mix Lock are session settings and print off. Macros are host parameters `macro1`..`macro8`, resting at 0.
-- Editor 1280x800 pt; accent #f8719a (sampled), fusion cyan, apex gold. It opens on the Trajectory page. The five
-  stations are AX hotspots titled Trajectory, Capture, Fusion, Filter and Space, at window y ≈ 430 (x ≈ 176, 408, 640,
-  872, 1104); the source tabs (M1..AT) and Matrix (x ≈ 1198) sit at y ≈ 97, and the Fusion station also marks the Fus
+- Editor 1280x800 pt; accent #f8719a (sampled), fusion cyan, apex gold. It opens on the Trajectory page. The six
+  stations are AX hotspots titled Trajectory, Capture, Fusion, Filter, Space and Output, at window y ≈ 430 (x ≈ 157,
+  350, 543, 737, 930, 1123; 1.1.1 had no Output); the source tabs (M1..AT) and Matrix (x ≈ 1198) sit at y ≈ 97, and the Fusion station also marks the Fus
   tab. FIRE, LATCH, TOUCH, the hit pads and the capture history sound or change the capture: leave them alone in a take.
 - Details at (580, 520) show the station row and the deck's picture and values with whole words, once the take's
   `cover` paints out the top graph's foot (`[580, 520, 1920, 180]`), the description's line ends (`[580, 1108, 120,

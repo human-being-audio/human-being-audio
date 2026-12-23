@@ -64,14 +64,16 @@ inline constexpr std::array<double, 8> kSyncedDelayBeats{0.125, 0.1875, 0.25, 0.
 inline double syncedRateHz(double u01, double bpm, double swirl01) noexcept HBA_NONBLOCKING {
     const double effU = std::clamp(u01 * 0.78 + swirl01 * 0.22, 0.0, 1.0);
     const double beats = syncedBeatsFromNorm(effU, kSyncedCyclesBeats);
-    const double bps = std::clamp(bpm, 30.0, 300.0) / 60.0;
-    return std::max(0.03, bps / beats);
+    return std::clamp(bpm, kMinBpm, kMaxBpm) / 60.0 / beats;
 }
+
+// The longest synced time: the longest divisions stop here at slow tempos.
+inline constexpr double kMaxSyncedDelayMs = 920.0;
 
 inline double syncedDelayMs(double u01, double bpm) noexcept HBA_NONBLOCKING {
     const double beats = syncedBeatsFromNorm(u01, kSyncedDelayBeats);
-    const double beatMs = 60000.0 / std::clamp(bpm, 30.0, 300.0);
-    return std::clamp(beats * beatMs, 18.0, 920.0);
+    const double beatMs = 60000.0 / std::clamp(bpm, kMinBpm, kMaxBpm);
+    return std::clamp(beats * beatMs, 18.0, kMaxSyncedDelayMs);
 }
 
 // Phaser-DDL shared voicing (DP/4 algo 0x18: 4/6/8/12 asymmetric stages + re-entrant 3:2 stereo DDL).
@@ -353,18 +355,35 @@ struct EspWetDriveLaw {
 };
 
 // Post Tone & Space composite frequency response (Post Filter + 1 kHz Tilt).
-inline double postToneMagnitudeDb(double hz, hba::dsp::FilterModel model, double cutoffHz, double res01, double shape01,
-                                  double tiltDb, double sampleRate) noexcept {
-    const double sr = std::max(sampleRate, 8000.0);
-    std::complex<double> h{1.0, 0.0};
-    if (model != hba::dsp::FilterModel::thru && hba::dsp::filterInfo(model).response) {
-        const auto rate = hba::dsp::FilterRate::make(sr);
-        hba::dsp::FilterCoefs coefs{};
-        coefs.set({model, cutoffHz, res01, shape01}, rate);
-        h *= hba::dsp::filterResponse(coefs, hz);
+class PostToneResponse {
+  public:
+    PostToneResponse(hba::dsp::FilterModel model, double cutoffHz, double res01, double shape01, double tiltDb,
+                     double sampleRate) noexcept
+        : plays_(model != hba::dsp::FilterModel::thru && hba::dsp::filterInfo(model).response), tiltDb_(tiltDb),
+          sampleRate_(std::max(sampleRate, 8000.0)), filter_(coefs(model, cutoffHz, res01, shape01, sampleRate_)) {}
+
+    double db(double hz) const noexcept {
+        const std::complex<double> tilt = hba::dsp::response::tiltResponse(hz, tiltDb_, sampleRate_);
+        return 20.0 * std::log10(std::max(std::abs(plays_ ? filter_(hz) * tilt : tilt), 1.0e-6));
     }
-    h *= hba::dsp::response::tiltResponse(hz, tiltDb, sr);
-    return 20.0 * std::log10(std::max(std::abs(h), 1.0e-6));
-}
+
+    // What a picture whose points are `step` apart (hba/dsp/picture_grid.h) shows at `hz`.
+    double pictureDb(double hz, double step) const noexcept {
+        return db(plays_ ? filter_.pictureRead(hz, step).hz : hz);
+    }
+
+  private:
+    static hba::dsp::FilterCoefs coefs(hba::dsp::FilterModel model, double cutoffHz, double res01, double shape01,
+                                       double sampleRate) noexcept {
+        const auto rate = hba::dsp::FilterRate::make(sampleRate);
+        hba::dsp::FilterCoefs made{};
+        made.set({model, cutoffHz, res01, shape01}, rate);
+        return made;
+    }
+
+    bool plays_;
+    double tiltDb_, sampleRate_;
+    hba::dsp::FilterResponse filter_;
+};
 
 } // namespace co

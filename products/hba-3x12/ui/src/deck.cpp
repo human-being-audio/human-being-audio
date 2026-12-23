@@ -9,6 +9,7 @@
 #include "hx/spectrum.h"
 #include "hx/vowel.h"
 
+#include <hba/dsp/picture_grid.h>
 #include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
@@ -382,7 +383,7 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
             }
         }
 
-        constexpr int kN = 128;
+        constexpr int kN = hba::dsp::kPicturePoints;
         std::array<float, kN> curveDb{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
@@ -497,7 +498,7 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
                                           upper(choiceText(ctx, ParamId::filt2Model)))
                                        : std::string("BYPASS  ·  SELECT A FILTER 2 MODEL TO ENGAGE"));
 
-        constexpr int kN = 128;
+        constexpr int kN = hba::dsp::kPicturePoints;
         std::array<float, kN> d1{}, d2{}, dBoth{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);

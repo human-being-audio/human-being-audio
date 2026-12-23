@@ -236,7 +236,8 @@ void Engine::releaseVoice(Voice& v) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::trigger(Articulation art, float velocity, float pitchRatio, int note) noexcept HBA_NONBLOCKING {
-    // The voices hold while bypassed: a hit started now would play when the bypass ends, long after it was struck.
+    // The voices stand still while bypassed: a hit started now would play when the bypass ends, long after it was
+    // struck.
     if (cachedParams_.flag(ParamId::bypass))
         return;
 

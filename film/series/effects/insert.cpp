@@ -65,7 +65,7 @@ template <typename Engine, typename Patch> Bus process(const Json& request, cons
 
     int latency = e->latencySamples();
     if constexpr (std::is_same_v<Engine, cr::Engine>)
-        latency = cr::Engine::latencySamplesFor(params);
+        latency = cr::Engine::latencySamplesFor(params, rate);
     const int beat = request.at("beatSamples");
     if (beat <= 0)
         throw std::runtime_error("Send a positive number of samples per quarter note");

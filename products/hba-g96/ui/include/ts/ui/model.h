@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -57,8 +58,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void prepareWavBounce(bool /*force*/ = false) {}
     virtual void startWavDrag() {}
 
-    // Filter frequency response probe directly matching hba::dsp::Filter.
-    virtual double probeFilterMagnitude(const Params& p, double hz) const;
+    // What the filter plays at these settings, in dB, at points evenly spaced on a log axis from lowHz to highHz.
+    void filterCurve(const Params& p, float lowHz, float highHz, std::span<float> db) const;
     double sampleRate() const { return std::max(8000.0, static_cast<double>(visuals().sampleRate)); }
     int oversampling() const { return std::max(1, visuals().oversampling); }
     double filterRate() const { return sampleRate() * static_cast<double>(oversampling()); }

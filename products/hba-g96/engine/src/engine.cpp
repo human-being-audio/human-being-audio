@@ -613,19 +613,38 @@ struct Engine::Impl {
         double coherence = 0.0;
         if (!reverse && !isFirstAttack && refIdx >= 0 && grainMode != GrainMode::cloud) {
             const auto& ref = voice.grains[static_cast<std::size_t>(refIdx)];
-            // A file recorded above 192 kHz is searched for as long in time as one at 192 kHz.
-            const double maxRad = 640.0 * std::max(1.0, terrain.sampleRate / 192000.0);
-            const double searchRad = std::clamp(0.75 * std::max<double>(cell.periodSamples, 64.0), 64.0, maxRad);
+            // As long in time at every file rate: half a cycle either way always holds a start in phase.
+            const double maxRad = 640.0 * std::max(1.0, terrain.sampleRate / 48000.0);
+            // Every place searched is one the grain can start from: limited to the file afterwards, a cell near either
+            // end would lose the alignment, and with it the pitch.
+            const double lastStart = std::max(2.0, maxSafePos - desiredSamples * rate);
+            const double searchRad = std::min(
+                std::clamp(0.75 * std::max<double>(cell.periodSamples, 64.0), 64.0, maxRad), 0.5 * (lastStart - 2.0));
+            startPos = std::clamp(startPos, 2.0 + searchRad, lastStart - searchRad);
             // Align right at the peak of the Hann overlap window (tMid), where constructive/destructive
             // interference actually determines audio smoothness and loudness!
             const double overlapRem = std::max(64.0, ref.lengthSamples - ref.ageSamples);
             const double tMid = std::clamp(0.45 * overlapRem, 32.0, 0.38 * desiredSamples);
             const double refMidPos = ref.readPos + tMid * ref.rate;
             const double candMidPos = startPos + tMid * rate;
-            double corr = 0.0;
-            const double bestMid = hba::dsp::bestWsolaAlignedStart(terrain.mono.data(), terrain.frameCount(), refMidPos,
-                                                                   ref.rate, candMidPos, rate, searchRad, &corr);
-            startPos = std::clamp(bestMid - tMid * rate, 2.0, std::max(2.0, maxSafePos - desiredSamples * rate));
+            // bestWsolaAlignedStart compares 48 points, at steps of at most 8 samples, and reaches 1024 samples either
+            // way. Over less than half a cycle of the note, places out of phase compare as well as those in phase.
+            const double spacing = std::max(1.0, std::min(0.5 * sr / targetHz / 48.0, 8.0 / std::max(rate, ref.rate)));
+            const int spans = std::max(1, static_cast<int>(std::ceil(searchRad / 1024.0)));
+            const double reach = searchRad / spans;
+            double bestMid = candMidPos;
+            double corr = -1.0;
+            for (int span = 0; span < spans; ++span) {
+                double c = 0.0;
+                const double mid = hba::dsp::bestWsolaAlignedStart(
+                    terrain.mono.data(), terrain.frameCount(), refMidPos, ref.rate * spacing,
+                    candMidPos + static_cast<double>(2 * span + 1 - spans) * reach, rate * spacing, reach, &c);
+                if (c > corr) {
+                    corr = c;
+                    bestMid = mid;
+                }
+            }
+            startPos = std::clamp(bestMid - tMid * rate, 2.0, lastStart);
 
             // Empirically measure true stereo pairwise coherence across ALL active overlapping grains
             // (handles vibrato, chorus detuning, golden-angle pan spread, and arbitrary user recordings).
@@ -1081,8 +1100,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             : (*builtInPtr_)[static_cast<std::size_t>(std::clamp<int>(
                   srcKind == SourceKind::userSample ? 0 : static_cast<int>(srcKind), 0, kBuiltInSourceCount - 1))];
 
-    const double bpm =
-        std::clamp(std::isfinite(transport.bpm) && transport.bpm > 20.0 ? transport.bpm : 120.0, 20.0, 300.0);
+    const double bpm = std::clamp(std::isfinite(transport.bpm) ? transport.bpm : 120.0, kMinBpm, kMaxBpm);
     const double beatsPerSec = bpm / 60.0;
     const double dtBlock = static_cast<double>(numSamples) / impl_->sr;
     const double blockPpq = dtBlock * beatsPerSec;
@@ -1757,7 +1775,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double ampRelSec = static_cast<double>(p[ParamId::ampRelease]) * 0.001 * 4.8;
     const double haloMix = static_cast<double>(p[ParamId::haloMix]);
     const double haloSec = (haloMix > 1.0e-3) ? (static_cast<double>(p[ParamId::haloDecay]) * 0.001 * 1.65) : 0.0;
-    return std::clamp(ampRelSec + haloSec + 0.08, 0.10, 45.0);
+    return ampRelSec + haloSec + 0.08;
 }
 
 double Engine::probeFilterMagnitude(const Params& params, double hz) const noexcept {

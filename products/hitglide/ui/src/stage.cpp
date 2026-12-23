@@ -15,7 +15,8 @@
 //         draggable Hit Offset & PSOLA bracket.
 //       * Lower 2D Performance Pad: Filter Cutoff (X) x Fusion Carrier (Y), Touch-Play live ribbon support,
 //         harmonic phase-lock resonance ring, scroll-wheel Sub Anchor, chord badge & live mono sub correlation.
-//   - Bottom strip: Five clickable live-preview stations (Trajectory, Capture, Fusion, Filter, Space) with Hotspots.
+//   - Bottom strip: Six clickable live-preview stations (Trajectory, Capture, Fusion, Filter, Space, Output) with
+//   Hotspots.
 #include "panels.h"
 #include "pictures.h"
 
@@ -73,6 +74,7 @@ constexpr std::array<Station, kStationCount> kStations{{
     {"Fusion", Focus::fusion},
     {"Filter", Focus::filter},
     {"Space", Focus::space},
+    {"Output", Focus::output},
 }};
 
 std::string pct(float v) {
@@ -115,7 +117,10 @@ std::string stationValue(Context& ctx, Focus f) {
     case Focus::filter:
         return choiceText(ctx, ParamId::filterModel) + "  " + hzText(m.get(ParamId::filterCutoff));
     case Focus::space:
-        return pct(m.get(ParamId::spaceMix)) + " spc  " + m.format(ParamId::outputGain, m.get(ParamId::outputGain));
+        return pct(m.get(ParamId::spaceMix)) + "  " + m.format(ParamId::spaceDecay, m.get(ParamId::spaceDecay));
+    case Focus::output:
+        return pct(m.get(ParamId::mix)) + (flagOf(ctx, ParamId::mixLock) ? " lock  " : " mix  ") +
+               m.format(ParamId::outputGain, m.get(ParamId::outputGain));
     default:
         return {};
     }
@@ -1474,7 +1479,7 @@ std::vector<int> stageSources() {
     return list;
 }
 
-// Full Stage container: header telemetry + source strip + Ballistic Hero + Fusion Core Hero + 5 Live Stations.
+// Full Stage container: header telemetry + source strip + Ballistic Hero + Fusion Core Hero + 6 Live Stations.
 class Stage final : public Panel {
   public:
     explicit Stage(Context& ctx)
@@ -1548,7 +1553,7 @@ class Stage final : public Panel {
                       hzText(now.targetHz).c_str(), now.traj.totalHits);
         caps(canvas, context_, head, px(kMarginX), px(18.0f), px(16.0f), 0.72f, 9.6f);
 
-        // Five live-preview stations below the heroes
+        // Six live-preview stations below the heroes
         const float slotW = px(kStageW / static_cast<float>(kStationCount));
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
@@ -1610,7 +1615,7 @@ class Stage final : public Panel {
     }
 
     void drawStationMini(visage::Canvas& canvas, int idx, float x, float y, float w, float h, const Pictures& now,
-                         const TelemetrySnapshot& e, bool selected) const {
+                         const TelemetrySnapshot& e, bool selected) {
         const unsigned col = selected ? crimsonColour() : context_.theme.inkA(0.45f);
         const unsigned sec = selected ? fusionColour() : context_.theme.inkA(0.25f);
 
@@ -1649,15 +1654,15 @@ class Stage final : public Panel {
                                         std::max(px(2.0f), bw - px(4.0f)), bh, px(1.0f));
             }
         } else if (idx == 3) {
-            for (int k = 4; k < kCurvePoints; k += 4) {
-                const float u0 = static_cast<float>(k - 4) / static_cast<float>(kCurvePoints - 1);
-                const float u1 = static_cast<float>(k) / static_cast<float>(kCurvePoints - 1);
-                const float y0 = y + h * (1.0f - dbUnit(now.filterRestDb[static_cast<std::size_t>(k - 4)]));
-                const float y1 = y + h * (1.0f - dbUnit(now.filterRestDb[static_cast<std::size_t>(k)]));
-                canvas.setColor(col);
-                canvas.segment(x + u0 * w, y0, x + u1 * w, y1, px(1.5f), true);
-            }
-        } else {
+            // The box runs past the thumbnail, so that a line along its edge keeps its width.
+            const float pad = px(2.0f), tall = h + 2.0f * pad;
+            if (filterLine_.numPoints() != kCurvePoints)
+                filterLine_.setNumPoints(kCurvePoints);
+            for (int k = 0; k < kCurvePoints; ++k)
+                filterLine_[k] = (pad + (1.0f - dbUnit(now.filterRestDb[static_cast<std::size_t>(k)])) * h) / tall;
+            canvas.setColor(col);
+            canvas.graphLine(filterLine_, x, y - pad, w, tall, px(1.5f));
+        } else if (idx == 4) {
             const float decayNorm = std::clamp(static_cast<float>(now.spaceDecayMs) / 3600.0f, 0.05f, 1.0f);
             for (int k = 1; k <= 24; ++k) {
                 const float u0 = static_cast<float>(k - 1) / 24.0f;
@@ -1669,6 +1674,16 @@ class Stage final : public Panel {
                 canvas.setColor(sec);
                 canvas.segment(x + u0 * w, y + h - a0 * h * 0.85f, x + u1 * w, y + h - a1 * h * 0.85f, px(1.5f), true);
             }
+        } else {
+            const auto& v = context_.model.visuals();
+            const auto bar = [&](float db, float row) {
+                canvas.setColor(context_.theme.inkA(0.10f));
+                canvas.rectangle(x, y + row, w, px(3.0f));
+                canvas.setColor(col);
+                canvas.rectangle(x, y + row, w * std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f), px(3.0f));
+            };
+            bar(v.peakDbLeft, h * 0.28f);
+            bar(v.peakDbRight, h * 0.64f);
         }
     }
 
@@ -1676,6 +1691,7 @@ class Stage final : public Panel {
     hba::kit::SourceStrip sourceStrip_;
     BallisticHero ballisticHero_;
     FusionCoreHero fusionCore_;
+    visage::GraphData filterLine_;
     std::vector<std::unique_ptr<Hotspot>> spots_;
     std::vector<Hotspot*> spotRow_;
     std::array<Smooth, kStationCount> stationHover_{};

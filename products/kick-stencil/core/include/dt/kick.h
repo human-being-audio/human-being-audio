@@ -108,6 +108,7 @@ inline double envelope(const hba::dsp::PreparedEnvelope& ampCurve, double timeSe
 constexpr double hitLengthSec(double lengthMs, double slotLength, double humanizeScale, double tight) noexcept {
     return std::clamp(lengthMs * 0.001 * slotLength * humanizeScale * (1.0 - 0.42 * tight), 0.038, 1.40);
 }
+inline constexpr double kLongestHitSec = 1.415; // Zero-X may add 15 ms
 
 // Zero-X: the length moved (by at most 15 ms, never below 36 ms) so the oscillator ends on a whole number of
 // cycles (at least two) after the start phase: the tail closes on a positive-going zero crossing.
@@ -132,7 +133,7 @@ inline double impactClosure(double remainingSec) noexcept HBA_NONBLOCKING {
     return 0.5 - 0.5 * std::cos(kPi * w);
 }
 
-// The base pitch: Tune moved by the kit slot's offset (and in Chromatic mode the note's distance from C1)
+// The base pitch: Tune moved by the kit slot's offset (and by a Chromatic key's distance from C1)
 // and Humanize's spread, kept within 22..260 Hz.
 inline double baseHz(double tuneHz, double semitones, double humanizePitch) noexcept HBA_NONBLOCKING {
     return std::clamp(tuneHz * std::pow(2.0, semitones / 12.0) * (1.0 + humanizePitch), 22.0, 260.0);

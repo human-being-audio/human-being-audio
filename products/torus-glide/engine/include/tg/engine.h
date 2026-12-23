@@ -23,6 +23,7 @@
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/transport_run.h>
 #include <hba/dsp/va_filter.h>
 
 #include <array>
@@ -249,6 +250,7 @@ class Engine {
     double freePpq_ = 0.0;
     std::optional<double> retrigPpq_; // where on the host's line the last note to open the gate began the loop
     double lastTransportPpq_ = 0.0;
+    hba::dsp::TransportRun run_;
     double prevLoopCycles_ = 0.0;
     bool hasPrevLoopCycles_ = false;
     double padSpiralOffset_ = 0.0;

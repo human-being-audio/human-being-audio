@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Renders or drives the editor without a window, with the real engine playing. The script language is the kit's
-// (hba/kit/script.h); its `note on` plays the demo loop through the effect, `note off` stops it.
+// (hba/kit/script.h); its `note on` plays the demo loop through the effect, and holds a MIDI chord (F A C E) where
+// Chords From is MIDI; `note off` stops both.
 #include "fake_model.h"
 #include "pv/ui/editor.h"
 
@@ -11,7 +12,10 @@ int main(int argc, char** argv) {
     return hba::kit::runSnapshotMain<pv::ui::Editor>(
         argc, argv, model,
         {.name = "pv-ui-snapshot",
-         .note = [&model](bool on) { model.play(on); },
+         .note =
+             [&model](bool on) {
+                 model.play(on, model.get(pv::ParamId::chordSource) == static_cast<float>(pv::ChordSource::midi));
+             },
          // Prism Vein's own keys: a chord slot's pitch classes ("chord.2.mask", 12 bits) and root
          // ("chord.2.root"), and the engine's chord ("playing.slot").
          .value = [&model](const std::string& key) -> std::optional<float> {

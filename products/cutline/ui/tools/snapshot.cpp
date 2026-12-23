@@ -70,7 +70,13 @@ int main(int argc, char** argv) {
     return hba::kit::runSnapshotMain<cl::ui::Editor>(
         argc, argv, model,
         {.name = "cl-ui-snapshot",
-         .note = [&model](bool on) { model.note(on); },
+         .note =
+             [&model](bool on) {
+                 // The MIDI Slicer plays only what is held.
+                 if (on && model.get(cl::ParamId::engineMode) > 0.5f)
+                     model.holdNotes({48, 55, 58, 62});
+                 model.note(on);
+             },
          .value = [&model](const std::string& key) -> std::optional<float> {
              // The grid's own state: "step.LANE.STEP" (the edited scene's stored velocity), "bars", "undo".
              if (key == "undo")
@@ -79,6 +85,17 @@ int main(int argc, char** argv) {
                  model.groove().bank.scenes[static_cast<std::size_t>(std::lround(model.get(cl::ParamId::scene)))];
              if (key == "bars")
                  return static_cast<float>(cl::patternBars(pattern));
+             // The MIDI Slicer's gate: "gate.STEP" (its velocity) and "gateNudge.STEP" (1/96 beats).
+             for (const char* field : {"gate.", "gateNudge."}) {
+                 const std::string prefix = field;
+                 if (key.rfind(prefix, 0) != 0)
+                     continue;
+                 const int step = std::atoi(key.substr(prefix.size()).c_str());
+                 if (step < 0 || step >= cl::kMaxSlicerSteps)
+                     return std::nullopt;
+                 const auto& s = model.groove().bank.slicerSteps[static_cast<std::size_t>(step)];
+                 return static_cast<float>(prefix == "gate." ? s.velocity : s.nudge);
+             }
              // A lane's own settings in the edited scene: "pocket.LANE" (ms), "loop.LANE" (steps), "note.LANE" (its own
              // MIDI note, 0 for the kit map's).
              for (const char* field : {"pocket.", "loop.", "note."}) {

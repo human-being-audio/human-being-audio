@@ -4,7 +4,6 @@
 #include "PluginEditor.h"
 
 #include <hba/core/preset_json.h>
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -112,7 +111,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     // each shorter MPE engine call a block of this size makes.
     const int callsPerBlock = (blockSize_ + kMpeRenderFrames - 1) / kMpeRenderFrames;
     generatedMidi_.ensureSize(static_cast<std::size_t>(std::max(4096, callsPerBlock * OutMidiBuffer::kCapacity * 9)));
-    standalonePpq_ = 0.0;
+    clock_.reset();
     cpuLoad.prepare(sampleRate_);
     prepareEngine();
 }
@@ -182,10 +181,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
     if (hba::host::readHostTransport(getPlayHead(), transport))
         return transport;
     if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 172.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        clock_.advance(transport, sampleRate_, numSamples);
     }
     return transport;
 }

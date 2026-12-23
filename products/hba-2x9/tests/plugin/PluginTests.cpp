@@ -22,6 +22,7 @@
 #include <limits>
 #include <map>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1383,4 +1384,46 @@ TEST_CASE("HBA-2X9's meter rests while the host bypasses it", "[plugin][bypass]"
     CHECK(passed.peakDbLeft == vl::TelemetrySnapshot{}.peakDbLeft);
     CHECK(passed.peakDbRight == vl::TelemetrySnapshot{}.peakDbRight);
     CHECK(passed.gainReductionDb == 0.0f);
+}
+
+TEST_CASE("HBA-2X9 comes back from a bypass where its notes have got to, with none of an old tail",
+          "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    enum class Key { letGoBefore, letGoDuring, held };
+    for (const Key key : {Key::letGoBefore, Key::letGoDuring, Key::held}) {
+        CAPTURE(static_cast<int>(key));
+        const auto bypassed = std::make_unique<vl::PluginProcessor>();
+        const auto played = std::make_unique<vl::PluginProcessor>();
+        for (auto* proc : {bypassed.get(), played.get()})
+            proc->prepareToPlay(48000.0, 480);
+        const int bypassFrom = 51, bypassTo = 251; // blocks of 10 ms: 2 s of bypass
+        const int letGo = key == Key::letGoBefore ? 50 : (key == Key::letGoDuring ? 60 : -1);
+        float before = 0.0f, after = 0.0f, apart = 0.0f;
+        for (int block = 0; block < bypassTo + 10; ++block) {
+            juce::AudioBuffer<float> heard(2, 480), expected(2, 480);
+            for (auto [proc, audio] : {std::pair{bypassed.get(), &heard}, std::pair{played.get(), &expected}}) {
+                juce::MidiBuffer midi;
+                if (block == 0)
+                    midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 0);
+                if (block == letGo)
+                    midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+                if (proc == bypassed.get() && block >= bypassFrom && block < bypassTo)
+                    proc->processBlockBypassed(*audio, midi);
+                else
+                    proc->processBlock(*audio, midi);
+            }
+            if (block < bypassFrom)
+                before = std::max(before, heard.getMagnitude(0, 480));
+            if (block < bypassTo)
+                continue;
+            after = std::max(after, heard.getMagnitude(0, 480));
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 480; ++i)
+                    apart = std::max(apart, std::abs(heard.getSample(ch, i) - expected.getSample(ch, i)));
+        }
+        CAPTURE(before, after, apart);
+        REQUIRE(before > 0.05f);
+        CHECK(apart < 1.0e-5f);
+        CHECK((key == Key::held ? after > 0.05f : after < 1.0e-3f * before));
+    }
 }

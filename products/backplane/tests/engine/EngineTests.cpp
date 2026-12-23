@@ -131,6 +131,47 @@ TEST_CASE("A note already let go in the block it starts in plays its envelope on
     CHECK(after(40) > 0.99);
 }
 
+TEST_CASE("Backplane follows the tempo from 20 to 400 BPM", "[engine][tempo]") {
+    auto p = bn::Params::defaults();
+    p[bn::ParamId::motion] = 0;
+    p[bn::ParamId::splitMode] = static_cast<float>(bn::SplitMode::parallel);
+    const auto audition = [&](double bpm) {
+        return bn::renderAudition(p, bn::ModRoutes{}, bn::defaultModCurves(), bn::defaultLutCurve(),
+                                  bn::AuditionLoop::drumBreak, 24000.0, bpm, 1, 0)
+            .left;
+    };
+    // The drums decay in seconds, so what comes before the second hit is the same.
+    const auto slow = audition(20.0), middle = audition(60.0), fast = audition(400.0);
+    CHECK(slow.size() == 12u * 24000u);
+    CHECK(middle.size() == 4u * 24000u);
+    CHECK(fast.size() == 14400u);
+    const auto firstDifference = [&](const std::vector<float>& take, std::size_t frames) {
+        float apart = 0.0f;
+        for (std::size_t i = 0; i < frames; ++i)
+            apart = std::max(apart, std::abs(take[i] - middle[i]));
+        return apart;
+    };
+    CHECK(firstDifference(slow, 5000) < 1.0e-4f);
+    CHECK(firstDifference(fast, 400) < 1.0e-4f);
+
+    p[bn::ParamId::motion] = 1;
+    p[bn::ParamId::mod1On] = 1;
+    p[bn::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::oneShot);
+    p[bn::ParamId::mod1Rate] = 7; // a quarter note
+    p[bn::ParamId::mod1Sustain] = 1;
+    for (const double bpm : {20.0, 30.0, 300.0, 400.0}) {
+        bn::Engine engine;
+        engine.prepare(48000.);
+        engine.setParams(p);
+        std::vector<float> in(481), left(481), right(481);
+        bn::MidiState midi{};
+        midi.gate = midi.noteOn = true;
+        engine.process(in.data(), in.data(), left.data(), right.data(), 481, {.bpm = bpm}, midi);
+        CAPTURE(bpm);
+        CHECK(static_cast<double>(engine.telemetry().modPhases[0]) == Approx(bpm / 60.0 * 0.01).epsilon(1.0e-3));
+    }
+}
+
 TEST_CASE("3-Way Fuzzy STN reconstructs broadband sines + impulses + noise to < -105 dB", "[engine]") {
     constexpr double sr = 48000.0;
     constexpr int total = 24576;

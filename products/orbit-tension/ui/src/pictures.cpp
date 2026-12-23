@@ -60,14 +60,15 @@ Pictures Pictured::compute(const Params& p) const {
     out.drive = static_cast<double>(p[ParamId::drive]);
 
     const auto satLaw = EspWetDriveLaw::make(out.drive);
+    const PostToneResponse postTone(out.filterModel, out.filterCutoff, out.filterRes, out.filterShape, out.tiltDb,
+                                    out.sr);
+    const double step = hba::dsp::pictureStep(static_cast<double>(kLowHz), static_cast<double>(kHighHz), kCurvePoints);
 
     for (int i = 0; i < kCurvePoints; ++i) {
         const auto ui = static_cast<std::size_t>(i);
         const double hz = static_cast<double>(gridHz(i));
-        out.postToneDb[ui] =
-            static_cast<float>(std::clamp(postToneMagnitudeDb(hz, out.filterModel, out.filterCutoff, out.filterRes,
-                                                              out.filterShape, out.tiltDb, out.sr),
-                                          static_cast<double>(kFloorDb), static_cast<double>(kCeilingDb)));
+        out.postToneDb[ui] = static_cast<float>(
+            std::clamp(postTone.pictureDb(hz, step), static_cast<double>(kFloorDb), static_cast<double>(kCeilingDb)));
 
         const double lpMag = std::abs(hba::dsp::response::lr4Lp(hz, out.subShieldHz, out.sr));
         out.subShieldLpDb[ui] = static_cast<float>(

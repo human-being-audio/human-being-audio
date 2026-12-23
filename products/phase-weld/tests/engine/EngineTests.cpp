@@ -574,6 +574,53 @@ TEST_CASE("A Peer Key is on time again after its reader stops for a while", "[en
     }
 }
 
+TEST_CASE("A Peer Key is on time again after a host plays its reader nothing for a moment", "[engine][peer]") {
+    PeerPair pair;
+    pair.play(100);
+    for (const int blocks : {2, 5, 10, 15, 40}) {
+        INFO(blocks << " blocks not read");
+        pair.play(blocks, false);
+        pair.play(100);
+        CHECK(pair.lateMs() < 0.1);
+    }
+}
+
+TEST_CASE("A Peer Key loses nothing of a sender that plays ahead in bursts or takes turns with its reader",
+          "[engine][peer]") {
+    constexpr int kFrames = 256;
+    constexpr int kPeriod = 64;
+    // Of a steady tone, how many periods of the last 400 blocks are missing where the sender plays `ahead` blocks at a
+    // time and, every `turn`th time, only after its reader.
+    const auto missing = [](int ahead, int turn) {
+        PeerPair pair;
+        std::vector<float> tone(kFrames), left(kFrames), right(kFrames);
+        const std::vector<float> silence(kFrames, 0.0f);
+        for (int i = 0; i < kFrames; ++i)
+            tone[static_cast<std::size_t>(i)] = static_cast<float>(0.5 * std::sin(hba::dsp::kTwoPi * i / kPeriod));
+        const auto send = [&] {
+            for (int b = 0; b < ahead; ++b)
+                pair.sender.process(tone.data(), tone.data(), left.data(), right.data(), kFrames, {}, {});
+        };
+        int holes = 0;
+        for (int block = 0; block < 500; ++block) {
+            const bool due = block % ahead == 0;
+            const bool after = turn > 0 && (block / ahead) % turn == turn - 1;
+            if (due && !after)
+                send();
+            pair.receiver.process(silence.data(), silence.data(), left.data(), right.data(), kFrames, {}, {});
+            for (auto at = left.begin(); block >= 100 && at != left.end(); at += kPeriod)
+                holes += std::all_of(at, at + kPeriod, [](float x) { return std::abs(x) < 0.1f; });
+            if (due && after)
+                send();
+        }
+        return holes;
+    };
+    CHECK(missing(1, 0) == 0);
+    CHECK(missing(8, 0) == 0);
+    CHECK(missing(24, 0) == 0);
+    CHECK(missing(1, 40) == 0);
+}
+
 TEST_CASE("A note already let go in the block it starts in plays its envelope on from Sustain", "[engine][motion]") {
     auto p = cd::Params::defaults();
     p[cd::ParamId::mod1On] = 1.0f;

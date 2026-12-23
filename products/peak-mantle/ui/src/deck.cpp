@@ -2,10 +2,10 @@
 // Peak Mantle's deck: five station pages in the studio's three-column grammar (choices left, the picture that is the
 // control in the centre, compact values right), drawing exclusively from cr/crest.h:
 //   - Chirp     (exact bilinear group delay curve, Sub Anchor protected zone, Focus/Dispersion/Spread handles)
-//   - Multiband (Xover magnitude LR4/257-tap FIR + 3-band OTT upward/downward transfer curves with live dots)
+//   - Multiband (Xover magnitude, LR4 or linear-phase, + 3-band OTT upward/downward transfer curves with live dots)
 //   - Clip      (static waveshaper transfer curve + full-size 24-Band Bark Masking headroom inspector)
 //   - Limit     (4x oversampled ceiling limiter transfer curve + live operating point + dual-stage release)
-//   - Output    (IN/OUT sample peaks, Chirp Delta, Clip Shave, Limiter GR, BS.1770-4 loudness, Peer Bus, Key glide)
+//   - Output    (IN/OUT sample peaks, Chirp Delta, Clip Shave, Limiter GR, BS.1770-4 loudness, Key glide)
 // Followed by the four Motion modulators, the 32-slot Matrix (with via), Responses, and the Library.
 #include "panels.h"
 #include "pictures.h"
@@ -168,7 +168,7 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
     const auto view = std::make_shared<int>(0); // 0 = Xover, 1 = Low, 2 = Mid, 3 = High
     const auto traces = std::make_shared<std::array<Trace, 4>>();
 
-    // Graph 0: 3-Band Crossover Response (LR4 or 257-tap Blackman-Harris FIR)
+    // Graph 0: 3-Band Crossover Response (LR4 or linear-phase)
     auto& gXover = p.display();
     gXover.setInsets(38.0f, 24.0f, 14.0f, 20.0f);
     {
@@ -211,7 +211,7 @@ std::unique_ptr<Page> multibandPage(Context& ctx, std::shared_ptr<Pictured> pict
         const Pictures& now = pictured->now();
         const Axis dbAxis{kXoverFloorDb, kXoverCeilDb};
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), dbAxis, xoverDbLines());
-        hba::kit::drawCaption(canvas, graph, now.precisionMode ? "257-TAP FIR CROSSOVER" : "DYNAMIC LR4 CROSSOVER");
+        hba::kit::drawCaption(canvas, graph, now.precisionMode ? "FIR CROSSOVER" : "DYNAMIC LR4 CROSSOVER");
 
         const std::array<unsigned, 3> bandCols{chirpColour(), amberColour(), maskColour()};
         const auto& eng = ctx.model.visuals().engine;
@@ -507,8 +507,10 @@ std::unique_ptr<Page> clipPage(Context& ctx, std::shared_ptr<Pictured> pictured)
             const float shave = std::max(0.0f, ctx.model.visuals().engine.clipShaveDb);
             char buf[48];
             std::snprintf(buf, sizeof buf, "SHAVE -%.1f DB", static_cast<double>(shave));
-            caps(canvas, ctx, buf, graph.plotX() + graph.plotW() - graph.px(108.0f), graph.plotY() + graph.px(6.0f),
-                 graph.px(10.0f), 0.92f, 8.2f, visage::Font::kRight, graph.px(104.0f), amberColour());
+            // Under the zero line: the curve ends in the corner above it, whatever the drive and threshold.
+            caps(canvas, ctx, buf, graph.plotX() + graph.plotW() - graph.px(108.0f),
+                 graph.toY(bi.unit(0.0f)) + graph.px(6.0f), graph.px(10.0f), 0.92f, 8.2f, visage::Font::kRight,
+                 graph.px(104.0f), amberColour());
         }
     };
     g.describe = [pictured](visage::Point u) {
@@ -840,10 +842,9 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
         return flagOf(ctx, ParamId::delta) ? std::string("Delta") : std::string("Output");
     });
     Page& p = *page;
-    p.setRole("Wet/dry balance, follower, Peer Bus, and Key glide.");
+    p.setRole("Wet/dry balance, follower and Key glide.");
     p.tokens(ParamId::envSource, "FOLLOWER LISTENS TO", 11.0f, 12.0f);
     p.toggle(ParamId::mixLock, "Lock Mix across presets");
-    p.chooser(ParamId::peerBus, "PEER BUS");
     p.leftValue(ParamId::glide, "KEY GLIDE", 170.0f);
 
     auto& levels = p.own<LevelPicture>(ctx);

@@ -564,8 +564,9 @@ class ChordGrid final : public visage::Frame, public Live {
             const float x = left + cw * static_cast<float>(s);
             const Chord c = chords[static_cast<std::size_t>(s)];
             const bool playing = !v.midiChord && v.slot == s;
-            caps(canvas, ctx_, std::to_string(s + 1) + "  " + chordName(c), x + ctx_.px(4.0f), 0.0f, ctx_.px(16.0f),
-                 playing ? 0.95f : 0.5f, 9.0f, visage::Font::kLeft, cw - ctx_.px(8.0f),
+            const float nameW = cw - ctx_.px(8.0f);
+            caps(canvas, ctx_, hba::kit::fitCaps(ctx_, std::to_string(s + 1) + "  " + chordName(c), nameW, 9.0f),
+                 x + ctx_.px(4.0f), 0.0f, ctx_.px(16.0f), playing ? 0.95f : 0.5f, 9.0f, visage::Font::kLeft, nameW,
                  playing ? t.accent : hba::kit::kInk);
             if (playing) {
                 canvas.setColor(t.accentA(0.06f));
@@ -664,6 +665,17 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     p.tokens(ParamId::progression, "PROGRESSION", 11.0f, 11.0f);
     p.tokens(ParamId::chord, "CHORD", 11.0f, 11.0f);
     p.toggle(ParamId::hold, "MIDI hold");
+    const auto slot = [&ctx] { return choiceOf(ctx, ParamId::chord); };
+    auto& capture =
+        p.own<hba::kit::TextButton>(ctx, "Capture to 1", [&ctx, slot] { ctx.model.captureHeldChord(slot()); });
+    capture.setLook(hba::kit::TextButton::Look::framed);
+    p.leftFrame(capture, 22.0f, nullptr, 120.0f);
+    p.onTick = [&ctx, slot, &capture] {
+        capture.setLabel("Capture to " + std::to_string(slot() + 1));
+        capture.setEnabled(ctx.model.visuals().midiChord);
+        return false;
+    };
+    p.onTick();
     auto& grid = p.own<ChordGrid>(ctx);
     p.place(grid, kCentreX, kPlotTop, kCentreW, kPlotH);
     using hba::kit::kRightX, hba::kit::kValueGap, hba::kit::kValuePitch, hba::kit::kValueTop, hba::kit::kValueW;
@@ -687,8 +699,12 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
             "out its harmonics.");
         p.place(input, kRightX, kValueTop + 2.0f * kValuePitch + 38.0f, kValueW, 22.0f);
     }
+    auto& latency = p.own<hba::kit::Chooser>(ctx, ParamId::latencyMode, "LATENCY");
+    p.place(latency, col1, kValueTop + 2.0f * kValuePitch + 64.0f, kValueW, 22.0f);
+    auto& demo = p.own<hba::kit::Toggle>(ctx, ParamId::demo, "Demo loop");
+    p.place(demo, kRightX, kValueTop + 2.0f * kValuePitch + 65.0f, kValueW, 20.0f);
     auto& from = p.own<hba::kit::Chooser>(ctx, ParamId::chordSource, "CHORDS FROM");
-    p.place(from, kRightX, kValueTop + 3.0f * kValuePitch + 12.0f, 296.0f, 22.0f);
+    p.place(from, kRightX, kValueTop + 2.0f * kValuePitch + 96.0f, 296.0f, 22.0f);
     return page;
 }
 
@@ -699,7 +715,8 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     Page& p = *page;
     p.setRole("Where the partials sit: Width spreads them about the chord note, Spin turns each at its own rate.");
     p.setNote("Below Sub Lock the sound is mono\nwith Sub Mono on.");
-    const Axis freq = frequencyAxis();
+    // Up to 20 kHz, past the spectrum's bands: a stretched or shifted partial has a place above them.
+    const Axis freq{frequencyAxis().min, 20000.0f, true};
     auto& g = p.display();
     g.setInsets(40.0f, 18.0f, 8.0f, 18.0f);
     g.watch = [&ctx] { return ctx.model.wiredKey() + static_cast<float>(ctx.model.visuals().spinCycles); };
@@ -709,7 +726,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         const auto& t = ctx.theme;
         const Now n = nowOf(ctx);
         hba::kit::drawGrid(canvas, graph, panAxis, {{-1.0f, "L"}, {0.0f, "C", true}, {1.0f, "R"}}, freq,
-                           hba::kit::frequencyLines(freq.min, freq.max));
+                           hba::kit::frequencyLines(freq.min, frequencyAxis().max));
         const ModeTable modes = modesOf(n);
         double loudest = 1.0e-12;
         for (int i = 0; i < modes.count; ++i)
@@ -718,7 +735,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         for (int i = 0; i < modes.count; ++i) {
             const Mode& m = modes.mode[static_cast<std::size_t>(i)];
             const double g2 = m.gainL * m.gainL + m.gainR * m.gainR;
-            if (g2 <= 1.0e-24)
+            if (g2 <= 1.0e-24 || m.hz > static_cast<double>(freq.max))
                 continue;
             const double pan = (m.gainR * m.gainR - m.gainL * m.gainL) / g2;
             const float x = graph.toX(panAxis.unit(static_cast<float>(pan)));

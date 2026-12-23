@@ -37,9 +37,9 @@ namespace tg::manifold {
 inline double loopBeats(const Params& played) noexcept HBA_NONBLOCKING {
     return kLoopBarBeats[static_cast<std::size_t>(played.choice(ParamId::loopBars))];
 }
-// One loop in seconds at `bpm` (held to the engine's 30..300 BPM).
+// One loop in seconds at `bpm` (held to the engine's kMinBpm..kMaxBpm).
 inline double loopSeconds(const Params& played, double bpm) noexcept HBA_NONBLOCKING {
-    return loopBeats(played) * 60.0 / std::clamp(bpm, 30.0, 300.0);
+    return loopBeats(played) * 60.0 / std::clamp(bpm, kMinBpm, kMaxBpm);
 }
 // The spiral's pitch ratio per cycle, in semitones.
 inline double ratioSemitones(const Params& played) noexcept HBA_NONBLOCKING {

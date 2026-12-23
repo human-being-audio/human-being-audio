@@ -390,6 +390,10 @@ PLATFORM_JOBS = ("realtime", "windows", "windows-modules", "macos", "livecut")
 RELEASED_NAME_INPUTS = re.compile(
     r"products/[^/]+/(?:docs/parameters\.json|presets/[^/]+\.json|core/include/[^/]+/renamed\.h)$"
 )
+# The film's three engine hosts and the interfaces they call. The factory job compiles the hosts.
+FILM_HOST_INPUTS = re.compile(
+    r"film/(?:[^/]+/)*(?:CMakeLists\.txt|[^/]+\.cpp)$|products/[^/]+/(?:core|engine)/include/"
+)
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py,
 # which reads release.py and the catalog it reads).
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), each
@@ -531,6 +535,11 @@ def pr_products(selected: Sequence[str], own: Collection[str]) -> list[str]:
 
 def diptych_filter_header(path: str) -> bool:
     return path.startswith("products/kymogram/core/include/") and Path(path).suffix in HEADERS
+
+
+def showcase_source(path: str) -> bool:
+    """Whether studio-showcase compiles the file, or a header of it."""
+    return path.startswith(SHOWCASE_SOURCES) or diptych_filter_header(path)
 
 
 class _ModuleGraph(TypedDict):
@@ -1179,6 +1188,7 @@ def _selected_checks(
             p.startswith(("factory/", "design/studio/", ".github/workflows/"))
             or "/docs/releases/" in p
             or RELEASED_NAME_INPUTS.match(p)
+            or FILM_HOST_INPUTS.match(p)
             or (
                 p.startswith("products/")
                 and (p.endswith("/CMakeLists.txt") or (p.endswith("/LICENSE") and len(Path(p).parts) == 3))
@@ -1186,7 +1196,7 @@ def _selected_checks(
             or p == "THIRD-PARTY-NOTICES.txt"
             for p in paths
         )
-        or any(p.startswith(SHOWCASE_SOURCES) or diptych_filter_header(p) for p in cross_platform - shared_tests)
+        or any(showcase_source(p) for p in cross_platform - shared_tests)
     ):
         jobs.append("factory")
     platform_ci = changes is None or any(p.startswith(PLATFORM_CI_INPUTS) for p in paths)

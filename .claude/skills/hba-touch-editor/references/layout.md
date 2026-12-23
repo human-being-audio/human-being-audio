@@ -10,9 +10,9 @@ upright, beside them on its side.
 |---|---|---|
 | iPad Pro 11-inch, landscape | 1194 across | `size 93.3` |
 | iPad mini, landscape | 1133 across | `size 88.5` |
-| 12.9-inch, upright | 1024 across | `window 1024 1300` |
-| 11-inch, upright | 834 across | `window 834 1100` |
-| iPad mini, upright | 744 across | `window 744 1000` |
+| 12.9-inch, upright | 1024 across | `size 80` |
+| 11-inch, upright, the deck shown | the widest column, 699 | `window 699 1110` |
+| iPad mini, upright, the deck shown | the same | `window 699 1029` |
 | Half the screen (Split View) | 590 across | `window 590 820` |
 | Slide Over | 375 across | `window 375 700` |
 | A third of the screen | 320 across | `window 320 700` |
@@ -26,7 +26,7 @@ upright, beside them on its side.
 `touch on` comes first: without it, a narrow window shows the desktop's design.
 
 What fingers change at every size: `Context::touch` is true, the kit's pages put their rows a finger apart, and the deck
-grows by 110 design pixels (`kTouchDeckGrowth`) to make room for them.
+grows to make room for them: by 110 design pixels, or more from 78 to 88.5% (`touchDeckGrowth`).
 
 ## Measure
 
@@ -69,7 +69,7 @@ the value stayed. When you give the count, name the rows it can't see. `finger-s
 
 ## The stage gets shorter
 
-The 110 pixels the deck gains come off the bottom of the stage. A stage laid out at fixed design positions keeps its
+What the deck gains comes off the bottom of the stage. A stage laid out at fixed design positions keeps its
 desktop height, so the deck covers whatever stood at its foot. In several products that is the row of page tabs, and
 without them the player can't change page. No desktop picture shows it.
 
@@ -106,9 +106,12 @@ how far the brightest pixel in a box stands above the darkest: near 0 where the 
 
 ## Upright
 
-From 700 points to about 1000 the whole design shows at 55 to 80%. **Nitride itself has about 20 controls a page under
-44 points at 744 and 834 across**, so a product that passes in landscape is not finished for upright. Check that nothing
-overlaps there, report the `touchTargets` counts, and don't claim the size unless they are 0.
+An iPad narrower than 1000 points shows its design only with the deck away. With it, a product that has a narrow column
+shows that at the window's full height (`window 699 1110`), and one without shows the whole design at 55 to 78%, where the
+deck's last rows lie under the macro bar and can't be pressed. A 13-inch iPad shows the design with its deck at 80%.
+**Nitride's own design has controls under 44 points at all of these**, so a product that passes in landscape is not
+finished for upright. Check that nothing overlaps there, report the `touchTargets` counts, and don't claim the size
+unless they are 0.
 
 An app that puts a playing surface under the editor hides the deck to make room (`EditorBase::showDeck(false)`,
 `heightWithoutDeck()`). The script language can't hide the deck, so test that in C++ as

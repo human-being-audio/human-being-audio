@@ -27,10 +27,12 @@ add_executable(hba_modules_tests
     dsp/tests/AdaaTests.cpp
     dsp/tests/AnalyticBankTests.cpp
     dsp/tests/BallisticTests.cpp
+    dsp/tests/BandSpectrumTests.cpp
     dsp/tests/BarkMaskingTests.cpp
     dsp/tests/BitExactTests.cpp
     dsp/tests/CurveTests.cpp
     dsp/tests/DspModulesTests.cpp
+    dsp/tests/DualResponseTests.cpp
     dsp/tests/ExtremaOlaTests.cpp
     dsp/tests/FilterTests.cpp
     dsp/tests/GainTests.cpp
@@ -42,6 +44,7 @@ add_executable(hba_modules_tests
     dsp/tests/SampleReaderTests.cpp
     dsp/tests/ScatteringTests.cpp
     dsp/tests/SpectralEngineTests.cpp
+    dsp/tests/TransportRunTests.cpp
     dsp/tests/TuningTests.cpp
     dsp/tests/VoiceTests.cpp
     dsp/tests/WdfTests.cpp

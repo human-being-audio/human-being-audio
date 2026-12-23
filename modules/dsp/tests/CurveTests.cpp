@@ -286,7 +286,6 @@ TEST_CASE("a baked map table plays exactly what the editor draws", "[dsp][map]")
     MapTable straight;
     straight.build({}, true);
     CHECK(straight(-0.37) == -0.37);
-    CHECK(straight.exactSteps() == 0);
 }
 
 TEST_CASE("a one-shot plays its curve once and holds its ends", "[dsp][curve]") {

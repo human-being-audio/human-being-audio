@@ -11,6 +11,7 @@
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/mpe.h>
@@ -92,7 +93,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     std::atomic<double> sampleRate_{48000.0};
     int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
+    hba::host::StandaloneClock clock_{128.0};
     std::atomic<double> lastBpm_{128.0};
     std::atomic<bool> preparedOffline_{false};
     std::atomic<bool> pendingHistoryClear_{false};

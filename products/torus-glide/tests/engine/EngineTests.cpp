@@ -784,6 +784,51 @@ TEST_CASE("A tempo change moves the note's modulators on at the new tempo, never
     }
 }
 
+TEST_CASE("The loop, the lanes and both exports keep the song's tempo from 20 to 400 BPM",
+          "[engine][export][motion][tempo]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 128, blocks = 50;
+    std::vector<float> L(block), R(block);
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::loopBars, 0.0f); // half a bar: 2 beats
+    p.set(tg::modParam(0, tg::ModField::mode), static_cast<float>(tg::ModMode::sync));
+    p.set(tg::modParam(0, tg::ModField::rate), 0.0f); // 32 bars
+    p.set(tg::modParam(0, tg::ModField::shape), static_cast<float>(tg::ModShape::rampUp));
+    for (const double bpm : {tg::kMinBpm, 25.0, 120.0, 350.0, tg::kMaxBpm}) {
+        for (const bool playing : {true, false}) {
+            CAPTURE(bpm, playing);
+            auto engine = std::make_unique<tg::Engine>();
+            engine->prepare(sr, block, 2);
+            engine->noteOn(41, 0.9f);
+            const double beats = block * bpm / 60.0 / sr; // in one block
+            double from = 0.0;
+            for (int b = 0; b <= blocks; ++b) {
+                engine->process(p, {bpm, playing ? b * beats : 0.0, playing}, L.data(), R.data(), block);
+                if (b == 0)
+                    from = static_cast<double>(engine->telemetry().modPhase[0]);
+            }
+            CHECK(static_cast<double>(engine->telemetry().modPhase[0]) - from ==
+                  Approx(blocks * beats / 128.0).margin(1.0e-6));
+            CHECK(static_cast<double>(engine->telemetry().bpm) == Approx(bpm));
+        }
+        CAPTURE(bpm);
+        CHECK(tg::manifold::loopSeconds(p, bpm) == Approx(120.0 / bpm));
+
+        tg::RenderRequest request;
+        request.params = p;
+        request.bpm = bpm;
+        request.sampleRate = sr;
+        request.oversampling = 2;
+        CHECK(static_cast<double>(tg::renderOfflineLoop(request).size() / 2u) == Approx(120.0 / bpm * sr).margin(1.0));
+
+        const auto smf = tg::exportMpeSmf(p, {}, {}, request.matrix, request.note, bpm);
+        constexpr std::array<std::uint8_t, 3> kTempo{0xff, 0x51, 0x03};
+        const auto at = std::search(smf.begin(), smf.end(), kTempo.begin(), kTempo.end());
+        REQUIRE(smf.end() - at > 6);
+        CHECK((at[3] * 65536 + at[4] * 256 + at[5]) == Approx(60.0e6 / bpm).margin(1.0));
+    }
+}
+
 TEST_CASE("Note Retrig's loop goes on from the note when the host loops back, jumps or starts",
           "[engine][motion][tempo]") {
     constexpr double sr = 48000.0;
@@ -821,6 +866,37 @@ TEST_CASE("Note Retrig's loop goes on from the note when the host loops back, ju
             run(100);
             CHECK(static_cast<double>(engine->telemetry().barPhase) ==
                   Approx((heldOver ? 150 : 100) * beats / tg::manifold::loopBeats(p)).margin(1.0e-4));
+        }
+    }
+}
+
+TEST_CASE("Note Retrig's loop keeps the beats since the note when the tempo halves or doubles inside a block",
+          "[engine][motion][tempo]") {
+    constexpr double sr = 48000.0;
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::retrig, 1.0f);
+    for (const auto& [from, to] : {std::pair{174.0, 87.0}, {87.0, 174.0}, {240.0, 60.0}}) {
+        for (const int block : {512, 4096}) {
+            CAPTURE(from, to, block);
+            const double change = (std::floor(sr / block) + 0.5) * block / sr; // seconds: half way into a block
+            const auto beat = [&](double t) {
+                return (std::min(t, change) * from + std::max(t - change, 0.0) * to) / 60.0;
+            };
+            auto engine = std::make_unique<tg::Engine>();
+            engine->prepare(sr, block, 2);
+            std::vector<float> L(static_cast<std::size_t>(block)), R(static_cast<std::size_t>(block));
+            double noteAt = 0.0, heard = 0.0;
+            for (int b = 0; b * block < 2.0 * sr; ++b) {
+                const double t = b * block / sr, bpm = t < change ? from : to;
+                if (b == 2) {
+                    engine->noteOn(41, 0.9f);
+                    noteAt = heard;
+                }
+                engine->process(p, {bpm, beat(t), true}, L.data(), R.data(), block);
+                heard = beat(t) + (block - 1) / sr * bpm / 60.0;
+            }
+            CHECK(static_cast<double>(engine->telemetry().barPhase) ==
+                  Approx((heard - noteAt) / tg::manifold::loopBeats(p)).margin(2.0e-4));
         }
     }
 }

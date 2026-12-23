@@ -451,8 +451,8 @@ class ChordPanel final : public Panel {
              0.5f, 8.5f);
         const Chord playing =
             v.voiceCount > 0 ? v.chord : context_.model.chords()[static_cast<std::size_t>(editSlot())];
-        text(canvas, context_, chordName(playing), pad - px(1.0f), px(26.0f), width() - 2.0f * pad, px(34.0f), 28.0f,
-             1.0f, Weight::semibold);
+        fittedName(canvas, chordName(playing), pad - px(1.0f), px(26.0f), width() - 2.0f * pad, px(34.0f), 28.0f, 1.0f,
+                   Weight::semibold);
         const std::string from = v.midiChord ? std::string("MIDI") : sourceLine();
         caps(canvas, context_, from, width() - pad, px(14.0f), px(12.0f), 0.45f, 8.5f, visage::Font::kRight,
              width() - 2.0f * pad);
@@ -510,8 +510,8 @@ class ChordPanel final : public Panel {
             }
             caps(canvas, context_, std::to_string(s + 1), r.x + px(8.0f), r.y + px(6.0f), px(11.0f), on ? 0.9f : 0.45f,
                  8.5f, visage::Font::kLeft, 0.0f, on ? t.accent : hba::kit::kInk);
-            text(canvas, context_, chordName(sc), r.x + px(8.0f), r.y + px(19.0f), r.w - px(12.0f), px(16.0f), 12.5f,
-                 on ? 1.0f : (sc.empty() ? 0.3f : 0.7f), on ? Weight::semibold : Weight::medium);
+            fittedName(canvas, chordName(sc), r.x + px(8.0f), r.y + px(19.0f), r.w - px(12.0f), px(16.0f), 12.5f,
+                       on ? 1.0f : (sc.empty() ? 0.3f : 0.7f), on ? Weight::semibold : Weight::medium);
             if (on && v.progressing) {
                 canvas.setColor(t.accent);
                 canvas.rectangle(r.x + px(6.0f), r.y + r.h - px(4.0f), (r.w - px(12.0f)) * v.slotPhase, px(2.0f));
@@ -544,6 +544,16 @@ class ChordPanel final : public Panel {
     }
 
   private:
+    // A chord's name whole in `w` where it can be, in smaller type down to 0.7 of its size ("Ab maj7#11"), then
+    // shortened: a chord with no name of its own lists its notes.
+    void fittedName(visage::Canvas& canvas, const std::string& name, float x, float y, float w, float h, float size,
+                    float alpha, Weight weight) const {
+        float fitted = size;
+        while (fitted > 0.7f * size && hba::kit::textWidth(context_, name, fitted, weight) > w)
+            fitted -= 0.5f;
+        text(canvas, context_, hba::kit::fitText(context_, name, w, fitted, weight), x, y, w, h, fitted, alpha, weight);
+    }
+
     struct Rect {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         bool contains(float px_, float py_) const { return px_ >= x && px_ <= x + w && py_ >= y && py_ <= y + h; }

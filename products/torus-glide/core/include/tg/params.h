@@ -356,6 +356,9 @@ inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Enve
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 // Beats per Spiral loop for each `loopBars` choice: 1/2 bar .. 16 bars.
 inline constexpr std::array<double, 6> kLoopBarBeats{2.0, 4.0, 8.0, 16.0, 32.0, 64.0};
+// The tempos a host's transport can reach the engine with, which the loop, the lanes and the exports follow.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
 inline constexpr std::array<int, 3> kQualityFactors{2, 4, 8};
 // MPE pitch-bend range choices (semitones).
 inline constexpr std::array<float, 3> kMpeRanges{12.0f, 24.0f, 48.0f};

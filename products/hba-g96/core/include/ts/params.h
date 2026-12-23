@@ -314,6 +314,9 @@ inline constexpr std::array<std::string_view, 5> modMode{"Sync", "Retrig", "Enve
 inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
 inline constexpr std::array<float, 5> kBendSemitones{2.0f, 7.0f, 12.0f, 24.0f, 48.0f};
 inline constexpr std::array<double, 5> kOrbitBarQuarters{2.0, 4.0, 8.0, 16.0, 32.0};
+// The tempos a host's transport can reach the engine with, which Orbit and the lanes follow.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 
 using ModMode = hba::dsp::LaneMode;

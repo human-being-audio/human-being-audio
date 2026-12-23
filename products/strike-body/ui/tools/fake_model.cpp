@@ -27,10 +27,9 @@ std::string readFile(const std::string& path) {
 } // namespace
 
 FakeModel::FakeModel() : left_(kFrame), right_(kFrame) {
-    // What the processor keeps: an on-render step in the session, and a steady CPU figure.
+    // What the processor keeps: an on-render step in the session.
     renderQuality = [this] { return renderStep_; };
     setRenderQuality = [this](int step) { renderStep_ = step; };
-    cpuLoad = [] { return 0.064f; };
     engine_.prepare(kRate, kFrame, 4);
     engine_.process(params_, nullptr, nullptr, 0);
     strike();

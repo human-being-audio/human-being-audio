@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Match phase lines up the hit that was heard. The best Start phase against a bass depends on the hit: a softer
-// one sweeps less and lands its sub at another phase, and a Chromatic key plays another pitch. The solver strikes
-// the captured hit (its slot, note and velocity) and must land where a brute-force search of the real output says.
+// one sweeps less and lands its sub at another phase, and a Chromatic key plays another pitch than the pad on its
+// note. The solver strikes the captured hit (its slot, note, velocity and whether a key played it) and must land
+// where a brute-force search of the real output says.
 #include "dt/engine.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -119,9 +120,12 @@ TEST_CASE("Match phase lines up the hit that was heard: its velocity and its Chr
         Strike strike;
     };
     const std::vector<Case> cases{
-        {"a full-velocity pad", defaults, {0, 36, 1.0f, false}}, {"velocity 0.7", defaults, {0, 36, 0.7f, false}},
-        {"velocity 0.5", defaults, {0, 36, 0.5f, false}},        {"velocity 0.3", defaults, {0, 36, 0.3f, false}},
+        {"a full-velocity pad", defaults, {0, 36, 1.0f, false}},
+        {"velocity 0.7", defaults, {0, 36, 0.7f, false}},
+        {"velocity 0.5", defaults, {0, 36, 0.5f, false}},
+        {"velocity 0.3", defaults, {0, 36, 0.3f, false}},
         {"Chromatic D1", chromatic, {0, 38, 1.0f, true}},
+        {"a pad in Chromatic", chromatic, {2, 38, 1.0f, false}},
     };
     std::vector<double> bests;
     for (const auto& c : cases) {

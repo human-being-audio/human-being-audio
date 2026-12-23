@@ -9,6 +9,7 @@
 
 #include "clip_stage.h"
 #include "cr/crest.h"
+#include "fixed_delay.h"
 
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
@@ -35,7 +36,7 @@ class LimitStage {
   public:
     static constexpr int kLookahead = law::kLimiterLookaheadSamples;                            // 37
     static constexpr int kPrecisionDelay = kLookahead - 1 + hba::dsp::TruePeakDetector::kDelay; // 64
-    static_assert(kPrecisionDelay == 64, "Stage 4 precision delay must equal 64 samples");
+    static_assert(kPrecisionDelay == law::kLimiterDelay, "Precision's latency counts Stage 4's lookahead");
     static constexpr double kMarginDb = 0.08;
 
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {

@@ -2,6 +2,8 @@
 // Deterministic multi-genre stereo test signals for offline rendering, macro audits, and listening checks.
 #pragma once
 
+#include "co/params.h"
+
 #include <hba/dsp/control.h>
 #include <hba/dsp/random.h>
 
@@ -55,7 +57,7 @@ inline std::vector<float> testSignal(Source source, int frames, double sr, doubl
         return out;
     }
 
-    const double beatSec = 60.0 / std::max(bpm, 30.0);
+    const double beatSec = 60.0 / std::max(bpm, kMinBpm);
     hba::dsp::XorShift32 rng(0x9e3779b9u);
     const auto nextNoise = [&rng]() noexcept -> double {
         return (static_cast<double>(rng.nextU32() & 0xffffu) / 32768.0) - 1.0;
