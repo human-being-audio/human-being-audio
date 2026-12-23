@@ -255,7 +255,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
     const double sr = sampleRate_;
     const double invSr = 1.0 / sr;
-    const double bpm = std::clamp(transport.bpm, 30.0, 300.0);
+    const double bpm = std::clamp(transport.bpm, kMinBpm, kMaxBpm);
     const double beatsPerSample = (bpm / 60.0) * invSr;
 
     if (transport.playing)

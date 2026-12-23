@@ -227,6 +227,60 @@ TEST_CASE("A route that lengthens the release lengthens the tail, with its sourc
     CHECK(engine.tailSeconds(p, routes) >= plain);
 }
 
+TEST_CASE("The reported tail covers the chamber tank at every size, at the pitches it holds longest",
+          "[engine][tail]") {
+    constexpr double kSr = 48000.0;
+    vt::Params p;
+    for (const auto id : {vt::ParamId::tankMix, vt::ParamId::roomMix, vt::ParamId::ampSustain, vt::ParamId::filtCutoff,
+                          vt::ParamId::outputGain})
+        p[id] = vt::spec(id).max;
+    p[vt::ParamId::tankDamp] = p[vt::ParamId::tankGlide] = p[vt::ParamId::tankSpin] = 0.0f;
+    p[vt::ParamId::ampRelease] = 10.0f;
+    // A macro at rest that can open Tank Decay from halfway to the top tells the host the longest tail too.
+    const auto decay = vt::Matrix::destFor(vt::ParamId::tankDecay);
+    REQUIRE(decay.has_value());
+    vt::ModRoutes opened{};
+    opened[0].source = vt::ModSource::macro1;
+    opened[0].dest = *decay;
+    opened[0].amount = 1.0f;
+    for (const float size : {0.0f, 0.25f, 1.0f}) {
+        for (const float decays : {0.0f, 0.96f}) {
+            for (const int note : {45, 57, 70}) {
+                CAPTURE(size, decays, note);
+                p[vt::ParamId::tankSize] = size;
+                p[vt::ParamId::tankDecay] = decays;
+                vt::Engine engine;
+                engine.prepare(kSr, 256);
+                engine.setOversamplingOverride(1);
+                engine.setRoutes({});
+                std::array<float, 256> l{}, r{};
+                const auto loudest = [&](double seconds) {
+                    float most = 0.0f;
+                    for (int pos = 0; pos < static_cast<int>(seconds * kSr); pos += 256) {
+                        engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 256);
+                        for (std::size_t i = 0; i < 256u; ++i)
+                            most = std::max({most, std::abs(l[i]), std::abs(r[i])});
+                    }
+                    return most;
+                };
+                engine.noteOn(note, 1.0f, 1);
+                loudest(1.5);
+                const float held = loudest(0.5);
+                REQUIRE(held > 0.05f);
+                engine.allNotesOff();
+                const double tail = engine.tailSeconds(p, {});
+                loudest(tail);
+                CHECK(loudest(0.25) < 1.0e-3f * held);
+                if (decays > 0.0f) {
+                    auto rest = p;
+                    rest[vt::ParamId::tankDecay] = 0.5f;
+                    CHECK(engine.tailSeconds(rest, opened) == Catch::Approx(tail));
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("Acoustic Chamber flushes stale diffusion feedback when muted and re-enabled", "[engine]") {
     vt::Engine eng;
     eng.prepare(48000.0, 256);

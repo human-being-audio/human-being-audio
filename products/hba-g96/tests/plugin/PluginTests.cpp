@@ -726,7 +726,7 @@ TEST_CASE("A dragged-out WAV plays at the song's tempo, slow or fast", "[plugin]
     req.params[ts::ParamId::mod1On] = 1.0f;
     req.params[ts::ParamId::mod1Depth] = 1.0f;
     req.routes[0] = {ts::ModSource::mod1, *ts::Matrix::destFor(ts::ParamId::filterCutoff), 1.0f};
-    for (const double bpm : {25.0, 50.0, 120.0, 250.0}) {
+    for (const double bpm : {20.0, 50.0, 120.0, 400.0}) {
         INFO(bpm << " bpm");
         req.bpm = bpm;
         const auto file = ts::renderBounce(req, [] { return false; });

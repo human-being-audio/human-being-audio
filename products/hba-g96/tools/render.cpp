@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
             preset.params[*id] = ts::clampValue(ts::spec(*id), v);
     }
 
-    bpm = std::clamp(bpm, 50.0, 220.0);
+    bpm = std::clamp(bpm, ts::kMinBpm, ts::kMaxBpm);
     const double framesPerBeat = sr / (bpm / 60.0);
     const int totalFrames = static_cast<int>(std::llround(bars * 4.0 * framesPerBeat));
 

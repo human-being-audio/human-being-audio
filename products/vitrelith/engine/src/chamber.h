@@ -10,12 +10,24 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <vector>
 
 namespace vt {
 
 class AcousticChamber {
   public:
+    // The seconds the tank takes to fall 60 dB at the pitch it holds longest, with nothing damped or glided away.
+    static double decaySeconds(double size01, double decay01) noexcept HBA_NONBLOCKING {
+        // The longest line, and its diffuser at a pitch it rings at, where it holds the sound (1 + g) / (1 - g) times
+        // its own length.
+        const double passMs = kTankMs.back() * sizeScale(std::clamp(size01, 0.0, 1.0)) +
+                              kDiffMs.back() * (1.0 + kDiffGain) / (1.0 - kDiffGain);
+        // The last sound in goes round once before it loses anything.
+        const double passes = 1.0 - 3.0 * std::numbers::ln10 / std::log(feedback(decay01));
+        return passes * passMs * 0.001;
+    }
+
     void prepare(double sampleRate) {
         sr_ = std::max(8000.0, sampleRate);
 
@@ -161,8 +173,7 @@ class AcousticChamber {
         double tankOutR = 0.0;
         if (smoothTankMix_ > 1.0e-5 || tankMix > 1.0e-5) {
             const double size = smoothSize_;
-            const double decay = std::clamp(decay01, 0.0, 0.96);
-            const double fb = 0.16 + 0.78 * decay;
+            const double fb = feedback(decay01);
             const double dampHz = 18000.0 * std::pow(900.0 / 18000.0, std::clamp(damp01, 0.0, 1.0));
             const double dampPole = std::clamp(std::exp(-kTwoPi * std::min(dampHz, 0.44 * sr_) / sr_), 0.0, 0.999);
             const double dcPole = std::clamp(std::exp(-kTwoPi * 12.0 / sr_), 0.99, 0.9999);
@@ -172,10 +183,7 @@ class AcousticChamber {
             if (spinPhase_ >= 1.0)
                 spinPhase_ -= 1.0;
 
-            // Mutually prime line times (27..68 ms * size scale) + 4 modulated allpass diffusers.
-            constexpr std::array<double, 4> kTankMs{29.3, 37.9, 49.1, 61.7};
-            constexpr std::array<double, 4> kDiffMs{5.3, 8.9, 13.1, 17.7};
-            const double sizeMult = 0.50 + 1.35 * size;
+            const double sizeMult = sizeScale(size);
 
             std::array<double, 4> tapped{};
             for (int c = 0; c < 4; ++c) {
@@ -196,11 +204,10 @@ class AcousticChamber {
                 auto& db = diffBuf_[cu];
                 const int dw = diffWrite_[cu];
                 const double dTap = static_cast<double>(db[static_cast<std::size_t>((dw - dd) & diffMask_)]);
-                constexpr double gDiff = 0.56;
-                const double dIn = v + gDiff * dTap;
+                const double dIn = v + kDiffGain * dTap;
                 db[static_cast<std::size_t>(dw)] = static_cast<float>(std::clamp(dIn, -4.0, 4.0));
                 diffWrite_[cu] = (dw + 1) & diffMask_;
-                v = dTap - gDiff * dIn;
+                v = dTap - kDiffGain * dIn;
 
                 // HF damping + DC blocker inside feedback loop.
                 tankLp_[cu] = (1.0 - dampPole) * v + dampPole * tankLp_[cu];
@@ -318,6 +325,16 @@ class AcousticChamber {
     }
 
   private:
+    // Mutually prime line times and the allpass diffuser in each line.
+    static constexpr std::array<double, 4> kTankMs{29.3, 37.9, 49.1, 61.7};
+    static constexpr std::array<double, 4> kDiffMs{5.3, 8.9, 13.1, 17.7};
+    static constexpr double kDiffGain = 0.56;
+
+    static double sizeScale(double size) noexcept HBA_NONBLOCKING { return 0.50 + 1.35 * size; }
+    static double feedback(double decay01) noexcept HBA_NONBLOCKING {
+        return 0.16 + 0.78 * std::clamp(decay01, 0.0, 0.96);
+    }
+
     static int nextPow2(int n) noexcept {
         int p = 64;
         while (p < n)

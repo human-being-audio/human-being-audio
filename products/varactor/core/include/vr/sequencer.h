@@ -96,6 +96,57 @@ inline SeqPattern defaultSeqPattern() noexcept {
     return p;
 }
 
+// What a picture marks at one step. The notes loop on Pitch Steps; accent, slide, ratchet and probability loop on Lock
+// Steps beside the locks, so with two lengths they belong to the step the lock lane is on, not to the note they fall
+// on.
+struct SeqMarks {
+    bool note = false;         // the note lane plays here
+    bool accentedNote = false; // and the lock lane accents that note on every pass
+    bool locked = false;       // the lock lane reaches this step: the marks below play
+    bool accent = false;
+    bool slide = false;
+    int ratchet = 1;
+    int prob = 100;
+};
+
+inline SeqMarks seqMarks(const SeqPattern& pattern, int step, int pitchLen, int lockLen) noexcept {
+    const auto& st = pattern.steps[static_cast<std::size_t>(step)];
+    SeqMarks marks{};
+    marks.note = step < pitchLen && st.active;
+    marks.accentedNote = marks.note;
+    for (int pass = 0; pass < lockLen; ++pass)
+        marks.accentedNote &= pattern.steps[static_cast<std::size_t>((step + pass * pitchLen) % lockLen)].accent;
+    marks.locked = step < lockLen;
+    if (marks.locked) {
+        marks.accent = st.accent;
+        marks.slide = st.slide;
+        marks.ratchet = std::clamp<int>(st.ratchet, 1, 4);
+        marks.prob = std::clamp<int>(st.prob, 0, 100);
+    }
+    return marks;
+}
+
+enum class SeqLane : std::uint8_t { notes, locks };
+
+// `pattern` with one lane's loop of `len` steps turned by `by` steps, everything that lane plays with it.
+inline SeqPattern turnedLane(const SeqPattern& pattern, SeqLane lane, int len, int by) noexcept {
+    SeqPattern out = pattern;
+    for (int i = 0; i < len; ++i) {
+        const auto& from = pattern.steps[static_cast<std::size_t>(((i - by) % len + len) % len)];
+        auto& to = out.steps[static_cast<std::size_t>(i)];
+        const SeqStep was = to;
+        if (lane == SeqLane::notes) {
+            to.active = from.active;
+            to.semi = from.semi;
+        } else {
+            to = from;
+            to.active = was.active;
+            to.semi = was.semi;
+        }
+    }
+    return out;
+}
+
 // Convert active sequencer pattern to Standard MIDI File bytes (via hba::core::smf) for drag-to-DAW export.
 std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitchLen, int transposeSt, int rateIdx,
                                             float gateFrac, float swingFrac, double bpm, int lockLen = -1);

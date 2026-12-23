@@ -63,7 +63,7 @@ int renderRaw(int argc, char** argv) {
         else if (arg == "--bars" && more)
             bars = std::clamp(std::atoi(argv[++i]), 1, 32);
         else if (arg == "--bpm" && more)
-            bpm = std::clamp(std::atof(argv[++i]), 30.0, 300.0);
+            bpm = std::clamp(std::atof(argv[++i]), tg::kMinBpm, tg::kMaxBpm);
         else if (arg == "--note" && more)
             note = std::clamp(std::atoi(argv[++i]), 12, 108);
         else if (arg == "--os" && more)

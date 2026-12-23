@@ -765,44 +765,108 @@ TEST_CASE("HBA-G96 routes pressure to the older finger's terrain position alone"
     CHECK(played.voices[1].x > played.voices[0].x + 0.15f);
 }
 
-TEST_CASE("Pitch Lock keeps a recording in tune at every sample rate a file can have", "[engine][truth][pitch]") {
-    constexpr double kSr = 48000.0;
+namespace {
+
+// A recording of one tone at 196 Hz, a second and a half long, as the plug-in hands it to the engine. Gives its cells.
+std::vector<ts::TerrainCell> publishTone(ts::Engine& engine, double fileRate) {
+    auto& ut = engine.writableUserTerrain();
+    const auto frames = static_cast<std::size_t>(1.5 * fileRate);
+    ut.left.resize(frames);
+    ut.sampleRate = fileRate;
+    ut.isUserSample = true;
+    for (std::size_t i = 0u; i < frames; ++i) {
+        const double ph = hba::dsp::kTwoPi * 196.0 * static_cast<double>(i) / fileRate;
+        ut.left[i] = static_cast<float>(0.65 * std::sin(ph) + 0.22 * std::sin(2.0 * ph) + 0.10 * std::sin(3.0 * ph));
+    }
+    ut.right = ut.left;
+    ts::analyzeTerrain(ut, 99u);
+    const std::vector<ts::TerrainCell> cells(ut.cells.begin(), ut.cells.begin() + ut.cellCount);
+    engine.publishUserTerrain();
+    return cells;
+}
+
+ts::Params tunedSilk() {
     ts::Params p;
     p[ts::ParamId::source] = static_cast<float>(ts::SourceKind::userSample);
     p[ts::ParamId::grainMode] = static_cast<float>(ts::GrainMode::silk);
     p[ts::ParamId::pitchLock] = 1.0f;
-    p[ts::ParamId::orbitDepth] = 0.0f;
-    p[ts::ParamId::shimmer] = 0.0f;
-    p[ts::ParamId::haloMix] = 0.0f;
-    p[ts::ParamId::subLevel] = 0.0f;
-    p[ts::ParamId::jitter] = 0.0f;
+    for (const auto id : {ts::ParamId::orbitDepth, ts::ParamId::shimmer, ts::ParamId::haloMix, ts::ParamId::subLevel,
+                          ts::ParamId::jitter})
+        p[id] = 0.0f;
     p[ts::ParamId::filterCutoff] = 18000.0f;
     p[ts::ParamId::ampAttack] = 15.0f;
+    return p;
+}
 
-    for (const double fileRate : {44100.0, 48000.0, 192000.0, 352800.0, ts::kMaxSourceRate}) {
-        ts::Engine engine;
-        engine.prepare(kSr, 256);
-        auto& ut = engine.writableUserTerrain();
-        const auto frames = static_cast<std::size_t>(fileRate);
-        ut.left.resize(frames);
-        ut.sampleRate = fileRate;
-        ut.isUserSample = true;
-        for (std::size_t i = 0u; i < frames; ++i) {
-            const double ph = hba::dsp::kTwoPi * 196.0 * static_cast<double>(i) / fileRate;
-            ut.left[i] =
-                static_cast<float>(0.65 * std::sin(ph) + 0.22 * std::sin(2.0 * ph) + 0.10 * std::sin(3.0 * ph));
+// How far two seconds of a held note stray from its pitch, in cents. The phase of its fundamental, followed from
+// window to window, counts every cycle a splice gains or loses, which the pitch of one window cannot.
+double centsOff(ts::Engine& engine, const ts::Params& p, int note, double sr) {
+    engine.reset();
+    std::vector<float> L, R;
+    renderHold(engine, p, note, static_cast<int>(2.25 * sr), L, R, sr);
+    const double hz = 440.0 * std::pow(2.0, (static_cast<double>(note) - 69.0) / 12.0);
+    const auto window = static_cast<std::size_t>(0.12 * sr), hop = static_cast<std::size_t>(0.03 * sr);
+    const auto phaseAt = [&](std::size_t from) {
+        double re = 0.0, im = 0.0;
+        for (std::size_t i = 0u; i < window; ++i) {
+            const double w =
+                0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(window));
+            const double ph = hba::dsp::kTwoPi * hz * static_cast<double>(from + i) / sr;
+            const double x = w * static_cast<double>(L[from + i] + R[from + i]);
+            re += x * std::cos(ph);
+            im -= x * std::sin(ph);
         }
-        ut.right = ut.left;
-        ts::analyzeTerrain(ut, 99u);
-        engine.publishUserTerrain();
-        for (const int note : {45, 60, 69, 76}) {
-            engine.reset();
-            std::vector<float> L, R;
-            renderHold(engine, p, note, 24000, L, R, kSr);
-            const auto est = hba::dsp::estimateYinPitch(L.data() + 10000, 8192u, kSr, 40.0, 1200.0);
-            const double expectedHz = 440.0 * std::pow(2.0, (static_cast<double>(note) - 69.0) / 12.0);
-            INFO("a file at " << fileRate << " Hz, MIDI " << note << ": " << est.hz << " Hz for " << expectedHz);
-            CHECK(std::abs(1200.0 * std::log2(est.hz / expectedHz)) < 5.0);
+        return std::atan2(im, re);
+    };
+    const auto start = static_cast<std::size_t>(0.25 * sr);
+    double turned = 0.0, before = phaseAt(start);
+    std::size_t at = start;
+    while (at + hop + window <= L.size()) {
+        at += hop;
+        const double now = phaseAt(at);
+        turned += std::remainder(now - before, hba::dsp::kTwoPi);
+        before = now;
+    }
+    const double drift = turned / hba::dsp::kTwoPi / (static_cast<double>(at - start) / sr);
+    return 1200.0 * std::log2((hz + drift) / hz);
+}
+
+} // namespace
+
+TEST_CASE("Pitch Lock keeps a recording in tune at every sample rate a file and a session can have",
+          "[engine][truth][pitch]") {
+    const auto p = tunedSilk();
+    const auto notes = hba::core::test::sweep({55, 36, 60, 84});
+    for (const double sr : hba::core::test::sweep({44100.0, 48000.0, 96000.0})) {
+        ts::Engine engine;
+        engine.prepare(sr, 256);
+        for (const double fileRate : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0, ts::kMaxSourceRate}) {
+            publishTone(engine, fileRate);
+            for (const int note : notes) {
+                INFO("a file at " << fileRate << " Hz in a session at " << sr << " Hz, MIDI " << note);
+                CHECK(std::abs(centsOff(engine, p, note, sr)) < 2.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("Pitch Lock keeps every cell in tune up to a recording's first and last moments", "[engine][truth][pitch]") {
+    constexpr double kSr = 48000.0;
+    auto p = tunedSilk();
+    p[ts::ParamId::radius] = 0.05f;
+    ts::Engine engine;
+    engine.prepare(kSr, 256);
+    const auto cells = publishTone(engine, kSr);
+    REQUIRE(cells.size() > 20u);
+    const auto map = static_cast<std::size_t>(p.choice(ts::ParamId::mapMode));
+    for (const std::size_t cell :
+         {std::size_t{0}, std::size_t{1}, std::size_t{2}, cells.size() / 2u, cells.size() - 2u, cells.size() - 1u}) {
+        const auto& site = cells[cell].maps[map];
+        p[ts::ParamId::cursorX] = site.x;
+        p[ts::ParamId::cursorY] = site.y;
+        for (const int note : hba::core::test::sweep({55, 36, 60, 72, 84})) {
+            INFO("cell " << cell << " of " << cells.size() << ", MIDI " << note);
+            CHECK(std::abs(centsOff(engine, p, note, kSr)) < 2.0);
         }
     }
 }
@@ -851,6 +915,72 @@ TEST_CASE("A Motion lane that starts with the note runs on when the song starts 
         CHECK(apart(phases(mode, true, 0.0, 64.0)) < 1.0e-3f); // the song is moved on
         CHECK(apart(phases(mode, false, 8.0, 0.0)) < 1.0e-3f); // the song starts
     }
+}
+
+TEST_CASE("Orbit and the Motion lanes keep the song's tempo from 20 to 400 BPM, with the transport running or not",
+          "[engine][truth][motion]") {
+    constexpr int kBlock = 256, kBlocks = 40;
+    constexpr double kSr = 48000.0;
+    ts::Params p;
+    p[ts::ParamId::orbitSync] = 1.0f;
+    p[ts::ParamId::orbitBars] = 4.0f; // 32 quarters
+    p[ts::ParamId::mod1On] = p[ts::ParamId::mod2On] = 1.0f;
+    p[ts::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::sync);
+    p[ts::ParamId::mod2Mode] = static_cast<float>(hba::dsp::LaneMode::retrig);
+    p[ts::ParamId::mod1Rate] = p[ts::ParamId::mod2Rate] = 0.0f; // 32 bars
+    p[ts::ParamId::haloMix] = 0.0f;
+    ts::Engine engine;
+    engine.prepare(kSr, kBlock);
+    for (const double bpm : {ts::kMinBpm, 25.0, 120.0, 350.0, ts::kMaxBpm}) {
+        for (const bool playing : {true, false}) {
+            CAPTURE(bpm, playing);
+            engine.reset();
+            std::array<float, kBlock> l{}, r{};
+            ts::TelemetrySnapshot shown;
+            const double quarters = kBlock * bpm / 60.0 / kSr; // in one block
+            engine.noteOn(60, 0.9f);
+            std::array<double, 3> from{};
+            for (int b = 0; b <= kBlocks; ++b) {
+                engine.process(p, {bpm, playing ? b * quarters : 0.0, playing}, {}, l.data(), r.data(), kBlock, &shown);
+                if (b == 0)
+                    from = {shown.orbitPhase, shown.modPhases[0], shown.modPhases[1]};
+            }
+            CHECK(shown.orbitPhase - from[0] == Approx(kBlocks * quarters / 32.0).margin(1.0e-6));
+            CHECK(shown.modPhases[0] - from[1] == Approx(kBlocks * quarters / 128.0).margin(1.0e-6));
+            CHECK(shown.modPhases[1] - from[2] == Approx(kBlocks * quarters / 128.0).margin(1.0e-6));
+        }
+    }
+}
+
+TEST_CASE("The reported tail covers the longest release and Halo there are", "[engine][tail]") {
+    ts::Engine engine;
+    engine.prepare(48000.0, 256);
+    ts::Params p;
+    for (const auto id : {ts::ParamId::ampRelease, ts::ParamId::haloDecay, ts::ParamId::haloDamp, ts::ParamId::haloMix,
+                          ts::ParamId::haloShimmer, ts::ParamId::ampSustain})
+        p[id] = ts::spec(id).max;
+    // Halo's share of the report keeps growing with its time to the end of its travel.
+    auto shorter = p;
+    shorter[ts::ParamId::haloDecay] = 0.5f * p[ts::ParamId::haloDecay];
+    CHECK(engine.tailSeconds(p, {}) - engine.tailSeconds(shorter, {}) ==
+          Approx(0.5 * 1.65 * 0.001 * p[ts::ParamId::haloDecay]).epsilon(1.0e-3));
+
+    std::array<float, 256> l{}, r{};
+    const auto loudest = [&](double seconds) {
+        float most = 0.0f;
+        for (int pos = 0; pos < static_cast<int>(seconds * 48000.0); pos += 256) {
+            engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < 256u; ++i)
+                most = std::max({most, std::abs(l[i]), std::abs(r[i])});
+        }
+        return most;
+    };
+    engine.noteOn(36, 1.0f);
+    const float held = loudest(3.0);
+    REQUIRE(held > 0.05f);
+    engine.allNotesOff();
+    loudest(engine.tailSeconds(p, {}));
+    CHECK(loudest(1.0) < 1.0e-3f * held);
 }
 
 TEST_CASE("A route that holds the release or Halo open lengthens the tail, with its source at rest", "[engine][tail]") {

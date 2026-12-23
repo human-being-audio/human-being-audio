@@ -464,11 +464,13 @@ struct UserWavetable {
 
     void clear() noexcept { valid = false; }
 
-    void buildFromPcm(const float* mono, std::size_t count) {
+    // `cycles`: `mono` is a whole cycle a frame, so each closes on itself and is taken untapered.
+    void buildFromPcm(const float* mono, std::size_t count, bool cycles) {
         if (mono == nullptr || count < 16u) {
             valid = false;
             return;
         }
+        const bool whole = cycles && count == kFrames * kSize;
         hba::dsp::RealFft<kSize> fft;
         std::array<float, kSize> srcRe{};
         std::array<float, kSize> srcIm{};
@@ -482,7 +484,7 @@ struct UserWavetable {
             const double startF = (count > kSize) ? (static_cast<double>(f) / static_cast<double>(kFrames - 1u)) *
                                                         static_cast<double>(count - kSize)
                                                   : 0.0;
-            const auto startIdx = static_cast<std::size_t>(std::max(0.0, startF));
+            const auto startIdx = whole ? f * kSize : static_cast<std::size_t>(std::max(0.0, startF));
             for (std::size_t n = 0; n < kSize; ++n) {
                 double s = 0.0;
                 if (count >= kSize) {
@@ -498,7 +500,7 @@ struct UserWavetable {
                 // Gentle edge taper ensures periodic loop continuity without frame-edge clicks
                 const double edge =
                     0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * static_cast<double>(n) / static_cast<double>(kSize));
-                const double win = 0.25 + 0.75 * std::sqrt(edge);
+                const double win = whole ? 1.0 : 0.25 + 0.75 * std::sqrt(edge);
                 srcRe[n] = static_cast<float>(s * win);
             }
 
