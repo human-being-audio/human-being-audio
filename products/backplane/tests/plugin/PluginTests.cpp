@@ -45,13 +45,13 @@ static_assert(!std::is_same_v<decltype(&bn::PluginModel::modRoute), bn::ModRoute
 
 } // namespace
 
-TEST_CASE("Backplane PluginProcessor exposes 64 automatable parameters, buses, and audio processing", "[plugin]") {
+TEST_CASE("Backplane PluginProcessor exposes musical controls, buses, and audio processing", "[plugin]") {
     bn::PluginProcessor proc;
     int automatable = 0;
     for (auto* p : proc.getParameters())
         if (p->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == 64);
+    REQUIRE(automatable == bn::kAutomatableCount + hba::core::kDepthSlots);
 
     // Stereo and Mono main bus layouts supported; mismatched rejected.
     juce::AudioProcessor::BusesLayout stereo;

@@ -96,6 +96,7 @@ class Engine {
     void setCurves(const hba::dsp::EnvelopeCurve& pitchCurve,
                    const hba::dsp::EnvelopeCurve& ampCurve) noexcept HBA_NONBLOCKING;
     void setPattern(const ComposePattern& pattern) noexcept HBA_NONBLOCKING;
+    void setModWheel(float value) noexcept HBA_NONBLOCKING;
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 

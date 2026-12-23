@@ -37,6 +37,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void reset() override {
+        learn_.resetWheel();
         engine_.reset();
         telemetry.publish({}); // the engine's own report follows from the next hit on
     }
@@ -123,7 +124,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::atomic<std::uint32_t> audRead_{0};
 
     // After `state`, whose parameters it moves.
-    hba::host::MidiLearn learn_{*this, {}};
+    hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)
 };

@@ -1,7 +1,6 @@
 # JUCE 9.0.7's wrappers as the studio ships them: hba_add_juce runs this as JUCE's PATCH_COMMAND, with `cmake -P` in
 # JUCE's source directory. Run again on wrappers it already changed, it changes nothing.
-# - VST3: the Program parameter non-automatable, so Ableton Live, which counts automatable parameters, keeps the
-#   device panel of a product already at 64. A program change loads a whole preset, never something to automate.
+# - VST3: the Program parameter stays non-automatable because a program change loads a whole preset.
 # - AUv3: a host's reset resets the processor, as JUCE's AU wrapper does, so a reset on transport stop silences held
 #   notes and tails. It takes the callback lock the AUv3 render holds.
 

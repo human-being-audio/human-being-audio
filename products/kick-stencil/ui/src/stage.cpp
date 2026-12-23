@@ -278,7 +278,7 @@ class Stage final : public Panel {
                           ctx, std::vector<int>{static_cast<int>(ModSource::env1), static_cast<int>(ModSource::env2),
                                                 static_cast<int>(ModSource::lfo), static_cast<int>(ModSource::velocity),
                                                 static_cast<int>(ModSource::note), static_cast<int>(ModSource::random),
-                                                hba::kit::kNoSource})),
+                                                static_cast<int>(ModSource::wheel), hba::kit::kNoSource})),
           strike_(add<hba::kit::TextButton>(
               ctx, "Strike", [&ctx] { ctx.model.triggerAudition(-1, kFullVelocity); }, 11.5f)),
           link_(add<SubLink>(ctx)),

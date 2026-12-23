@@ -194,8 +194,8 @@ shapes and your own. A sixteen-route matrix takes the macros, the modulators,
 Phrase (how far through its phrase a block starts), Random (a level drawn per
 phrase, the same every pass), the wheel, pressure and slide; every route has a
 response curve. A block of cuts reads its routes once, at its own start, so the
-forecast reads them exactly as the engine does. At most 64 parameters are
-automatable (Live's limit); a macro or a route moves the rest.
+forecast reads them exactly as the engine does. Both Motion lanes and the
+cut controls can be automated directly. Mode and Spectral remain setup choices.
 
 ## Factory content
 

@@ -86,6 +86,7 @@ class ModulationRuntime final : public Cutter::BlockSettingsSource {
     double hostBarPpq = 0.0;  // that bar's line on the host's timeline
     lc::ModSourceValues now{};
     lc::ModConfigs liveMods = lc::modConfigs(lc::Params::defaults());
+    hba::core::ModPlayback<lc::Motion> modPlayback{};
     lc::PhraseClock clockNow;
     std::array<float, lc::kModSlotCount> routeSends{};
     lc::Params blockTimed = lc::Params::defaults();

@@ -28,7 +28,7 @@
 TEST_CASE("Strike Body's parameter table normalises, formats and parses every parameter", "[core]") {
     const auto& specs = sb::paramSpecs();
     REQUIRE(specs.size() == sb::kParamCount);
-    CHECK(sb::kAutomatableCount <= 64);
+    CHECK(sb::kFeaturedCount <= 64);
     for (int k = 0; k < sb::kMacroCount; ++k)
         CHECK(static_cast<int>(sb::macroParam(k)) == k);
 
@@ -108,7 +108,9 @@ TEST_CASE("Time parameters are what their text says", "[core]") {
 }
 
 TEST_CASE("Modulation: sources, destinations and their timing come from the tables", "[core][modulation]") {
-    CHECK(sb::kModSourceCount == 15);
+    CHECK(sb::kModSourceCount == 16);
+    CHECK(sb::findModSource("Wheel") == sb::ModSource::wheel);
+    CHECK_FALSE(sb::modSourceInfo(sb::ModSource::wheel).bipolar);
     CHECK(!sb::modSourceInfo(sb::ModSource::env1).bipolar);
     CHECK(sb::modSourceInfo(sb::ModSource::lfo).bipolar);
     CHECK(sb::modSourceInfo(sb::ModSource::note).bipolar);
@@ -301,7 +303,7 @@ TEST_CASE("Force and Ghost below: what they are, and the default route that driv
     const auto& force = sb::spec(sb::ParamId::force);
     CHECK(force.unit == sb::Unit::percent);
     CHECK(force.def == 1.0f);
-    CHECK(force.automatable);
+    CHECK(force.featured);
     CHECK(force.group == sb::ParamGroup::performance);
     const auto& info = sb::modDestInfo(sb::destOf(sb::ParamId::force));
     CHECK(info.scale == sb::ModScale::linear);
@@ -309,7 +311,7 @@ TEST_CASE("Force and Ghost below: what they are, and the default route that driv
     CHECK(info.timing == sb::ModTiming::hit);
     const auto& ghost = sb::spec(sb::ParamId::ghostBelow);
     CHECK(ghost.def == 0.36f);
-    CHECK(!ghost.automatable);
+    CHECK(!ghost.featured);
     CHECK(!sb::modDestFor(sb::ParamId::ghostBelow));
     CHECK(static_cast<int>(sb::ParamId::force) == static_cast<int>(sb::ParamId::smack) + 1);
 

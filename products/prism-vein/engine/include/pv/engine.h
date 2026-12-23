@@ -149,6 +149,7 @@ class Engine {
     double notePpq_ = 0.0;
     double noteSec_ = 0.0;
     double freeSec_ = 0.0;
+    hba::core::ModPlayback<Motion> modPlayback_{};
     double releasePpq_ = -1.0;
     std::uint32_t hitCount_ = 0;
     std::int64_t lastHitSample_ = -1;

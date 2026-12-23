@@ -187,6 +187,7 @@ struct Engine::Impl {
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
     ModConfigs modCfg{};
     double freeSec = 0.0;
     double noteAgeSec = 0.0;
@@ -409,6 +410,7 @@ struct Engine::Impl {
         useMidiTarget = false;
         tickClock = {};
         freeSec = 0.0;
+        modPlayback = {};
         noteAgeSec = 0.0;
         noteAgePpq = 0.0;
         releaseNotePpq = -1.0;
@@ -575,7 +577,7 @@ struct Engine::Impl {
         for (int m = 0; m < kMacroCount; ++m)
             modSources[static_cast<std::size_t>(macroSource(m))] = static_cast<double>(baseParams[macroParam(m)]);
 
-        modCfg = runModulators(baseParams, routes, curves, tickClock, modSources, motionScale);
+        modCfg = runModulators(baseParams, routes, curves, tickClock, modSources, motionScale, modPlayback);
         modSumsState = modSums(routes, modSources, modSends);
         played = playedParams(baseParams, modSumsState);
 

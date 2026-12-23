@@ -69,13 +69,13 @@ TEST_CASE("Parameter table maps, formats and parses every value back", "[core]")
     CHECK(dp::formatValue(dp::spec(dp::ParamId::mod1Speed), 1.5f) == std::string("\xc3\x97") + "1.5");
 }
 
-TEST_CASE("Host order: eight macros first, a bank for each filter, 40 automatable, the rest setup", "[core]") {
-    int automatable = 0;
+TEST_CASE("Host order: eight macros first, a bank for each filter, 40 featured", "[core]") {
+    int featured = 0;
     for (const auto& s : dp::kParams)
-        automatable += s.automatable ? 1 : 0;
-    CHECK(automatable == dp::kAutomatableCount);
-    CHECK(automatable <= 64);
-    CHECK(automatable % 8 == 0);
+        featured += s.featured ? 1 : 0;
+    CHECK(featured == dp::kFeaturedCount);
+    CHECK(dp::kAutomatableCount == 96);
+    CHECK(featured % 8 == 0);
     for (int k = 0; k < dp::kMacroCount; ++k) {
         CHECK(static_cast<int>(dp::macroParam(k)) == k);
         CHECK(dp::spec(dp::macroParam(k)).def == 0.0f);
@@ -91,8 +91,8 @@ TEST_CASE("Host order: eight macros first, a bank for each filter, 40 automatabl
         CHECK(first.max == second.max);
         CHECK(first.unit == second.unit);
     }
-    CHECK_FALSE(dp::spec(dp::ParamId::quality).automatable);
-    CHECK(dp::spec(dp::ParamId::mod4Speed).automatable);
+    CHECK_FALSE(dp::spec(dp::ParamId::quality).featured);
+    CHECK(dp::spec(dp::ParamId::mod4Speed).featured);
 }
 
 TEST_CASE("A filter can be every model of the studio's catalogue but Thru, by name", "[core]") {

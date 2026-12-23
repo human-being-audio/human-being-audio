@@ -729,6 +729,27 @@ TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases the
     CHECK(eng.telemetry().modPhases[0] > 0.85f);
 }
 
+TEST_CASE("A held note keeps its Free phase through an automated Hz change", "[engine][motion]") {
+    hl::Engine eng;
+    eng.prepare(48000.0, 128);
+    eng.setOversamplingOverride(1);
+    eng.setRoutes({});
+    hl::Params p;
+    p[hl::ParamId::mod1On] = 1.0f;
+    p[hl::ParamId::mod1Mode] = static_cast<float>(hl::ModMode::freeRun);
+    p[hl::ParamId::mod1Hz] = 1.0f;
+    eng.noteOn(60, 0.85f, 1);
+    std::array<float, 128> l{}, r{};
+    const auto play = [&] { eng.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 128); };
+    for (int b = 0; b < 96; ++b)
+        play();
+    p[hl::ParamId::mod1Hz] = 2.0f;
+    play();
+    const auto& t = eng.telemetry();
+    constexpr double change = 96 * 128 / 48000.0;
+    CHECK(t.modPhases[0] == Catch::Approx(change + 2 * (t.modClock[0] - change)).margin(1e-6));
+}
+
 TEST_CASE("Motion telemetry modClock publishes the clock matching each lane's clock mode", "[engine]") {
     hl::Engine eng;
     eng.prepare(48000.0, 256);

@@ -138,6 +138,14 @@ class AccessibleControls final : public juce::Component {
         return Component::createFocusTraverser();
     }
 
+    juce::RangedAudioParameter* findParameter(std::string_view key) const {
+        const auto id = juce::String::fromUTF8(key.data(), static_cast<int>(key.size()));
+        for (auto* item : processor_.getParameters())
+            if (auto* p = dynamic_cast<juce::RangedAudioParameter*>(item); p && p->paramID == id)
+                return p;
+        return nullptr;
+    }
+
   private:
     // `into` is this or a page's group; a proxy's bounds are kept relative to it.
     void visit(visage::Frame& parent, bool visible, juce::Component& into) {
@@ -182,13 +190,6 @@ class AccessibleControls final : public juce::Component {
         }
     }
 
-    juce::RangedAudioParameter* findParameter(std::string_view key) const {
-        const auto id = juce::String::fromUTF8(key.data(), static_cast<int>(key.size()));
-        for (auto* item : processor_.getParameters())
-            if (auto* p = dynamic_cast<juce::RangedAudioParameter*>(item); p && p->paramID == id)
-                return p;
-        return nullptr;
-    }
     visage::Frame& root_;
     juce::AudioProcessor& processor_;
     std::map<visage::Frame*, std::unique_ptr<AccessibleControl>> controls_;

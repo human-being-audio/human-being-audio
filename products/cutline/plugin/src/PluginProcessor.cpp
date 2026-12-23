@@ -46,6 +46,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     cpuLoad.prepare(sampleRate_);
     bypassMidi_.ensureSize(4096);
@@ -86,8 +87,6 @@ void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& 
             engine_.inputSustain(false);
         else if (msg.isAllNotesOff() || msg.isAllSoundOff())
             engine_.inputAllNotesOff();
-        else if (msg.isControllerOfType(1))
-            engine_.inputModWheel(msg.getControllerValue());
         else if (msg.isPitchWheel())
             engine_.inputPitchBend(msg.getPitchWheelValue());
     }
@@ -135,11 +134,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     midi.clear();
     midi.addEvents(releaseMidi_, 0, -1, 0);
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setMotionCurves(audioCurves_);
-    if (matrix.pull(audioRoutes_))
+    if (midiLearn().depths.pull(matrix, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    const auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::modWheel,
+                                    hba::host::MidiLearn::WheelTiming::block);
+    engine_.inputModWheel(juce::roundToInt(127.0f * wheel.patch()));
     for (int lane = 0; lane < kDrumLaneCount; ++lane)
         if (const int velocity = strikes_[static_cast<std::size_t>(lane)].exchange(0, std::memory_order_acq_rel);
             velocity > 0)

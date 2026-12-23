@@ -2,6 +2,8 @@
 // HBA-2X9 canonical parameter catalog, enums, scaling, and formatting.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/nonblocking.h>
@@ -187,7 +189,7 @@ enum class ModSource : std::uint8_t {
     envFilt = 7,
     lfo1 = 8,
     lfo2 = 9,
-    // The eight macros: host-automatable controls whose only job is to move whatever they are routed to.
+    // The eight macros: featured controls whose only job is to move whatever they are routed to.
     macro1 = 10,
     macro2 = 11,
     macro3 = 12,
@@ -599,15 +601,16 @@ struct ParamSpec {
     float def;
     float skew; // 0.0f = logarithmic (min > 0), 1.0f = linear, > 0 = power curve norm^skew
     std::span<const std::string_view> choices{};
-    // Setup choices are not automatable: Live shows an empty device panel past 64 automatable parameters.
-    bool automatable = true;
+    // A featured control is a candidate for a controller bank.
+    bool featured = true;
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 extern const std::array<ParamSpec, kParamCount> kParams;
 struct Params;
-inline constexpr std::size_t kMaxAutomatable = 64;
+inline constexpr std::size_t kMaxFeatured = 64;
 
 inline const ParamSpec& spec(ParamId id) noexcept HBA_NONBLOCKING { return kParams[static_cast<std::size_t>(id)]; }
 

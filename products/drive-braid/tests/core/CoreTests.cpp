@@ -100,13 +100,14 @@ TEST_CASE("SEQ presets move a link to a repeating sixteen-step rhythm without MI
             continue;
         CAPTURE(preset->name);
         shapes.insert(preset->params.choice(xd::ParamId::shape));
+        hba::core::ModPlayback<xd::Motion> modPlayback{};
         std::array<double, 16> pattern{};
         for (int i = 0; i < 32; ++i) {
             hba::dsp::LaneClock clock{};
             clock.hostPpq = (i + .5) * .25;
             xd::ModSourceValues sources{};
             double motion{};
-            xd::runModulators(preset->params, preset->routes, preset->curves, clock, sources, motion);
+            xd::runModulators(preset->params, preset->routes, preset->curves, clock, sources, motion, modPlayback);
             const auto v =
                 xd::Matrix::moved(preset->params, xd::Matrix::sums(preset->routes, sources), xd::ParamId::lowHigh);
             const auto step = static_cast<std::size_t>(i % 16);

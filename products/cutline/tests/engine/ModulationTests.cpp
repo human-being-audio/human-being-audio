@@ -221,6 +221,34 @@ TEST_CASE("A Motion modulator plays on the host's bars and reports its time and 
     }
 }
 
+TEST_CASE("An automated phase edit slews Motion on the matrix and the MIDI grid", "[engine][mod]") {
+    Engine engine;
+    engine.prepare(kSr, kBlock);
+    Params p;
+    p[motionParam(0, MotionField::send)] = static_cast<float>(MotionSend::cc74);
+    p[motionParam(0, MotionField::shape)] = static_cast<float>(hba::dsp::LaneWaveform::sine);
+    p[motionParam(0, MotionField::depth)] = 1.0f;
+    p[motionParam(0, MotionField::phase)] = 90.0f;
+    p[ParamId::ccThinMs] = 0;
+    MidiEventBuffer midi;
+    const auto playTick = [&](int n) { engine.process(p, {120.0, n * 0.002, true}, midi, nullptr, nullptr, 48); };
+    playTick(0);
+    CHECK(engine.modulation().motion[0] == Approx(1.0));
+    p[motionParam(0, MotionField::phase)] = 270.0f;
+    playTick(1);
+    CHECK(engine.modulation().motion[0] == Approx(0.5).margin(0.001));
+    bool between = false;
+    for (int i = 0; i < midi.count; ++i) {
+        const auto& event = midi.events[static_cast<std::size_t>(i)];
+        if ((event.data[0] & 0xf0u) == 0xb0u && event.data[1] == 74)
+            between = event.data[2] > 64 && event.data[2] < 127;
+    }
+    CHECK(between);
+    for (int n = 2; n <= 5; ++n)
+        playTick(n);
+    CHECK(engine.modulation().motion[0] == Approx(-1.0).margin(0.001));
+}
+
 TEST_CASE("A Motion modulator routed to Density moves it per block, as reported", "[engine][mod]") {
     Engine engine;
     engine.prepare(kSr, kBlock);

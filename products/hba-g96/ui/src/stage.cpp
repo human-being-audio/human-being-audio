@@ -588,9 +588,10 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         const auto [u, v] = pixelToMap(e.position.x, e.position.y);
         const auto& terrain = ctx_.model.activeTerrain();
         hoveredCell_ = terrain.nearestCell(u, v, static_cast<MapMode>(lastMapIdx_));
-        ctx_.hoverTip(*this, -1,
-                      "Drag to explore the 2D Voronoi terrain (with TOUCH on, a press plays it). Right-click locks "
-                      "Freeze. Wheel sets Grain Size; Shift+Wheel sets Spatial Radius.");
+        ctx_.hoverTip(
+            *this, -1,
+            "Drag to explore the terrain. Right-click a tile to freeze it. Shift-right-click opens the X and Y menus. "
+            "Scroll for Grain Size or Shift-scroll for Spatial Radius.");
     }
 
     void mouseExit(const visage::MouseEvent&) override {
@@ -604,6 +605,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         const int ci = chipAt(e.position.x, e.position.y);
         if (ci >= 0) {
             if (ci < 3) {
+                if (e.shouldTriggerPopup())
+                    return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::mapMode), e.position);
                 if (!e.isLeftButton())
                     return;
                 ctx_.model.begin(ParamId::mapMode);
@@ -613,6 +616,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 touch_.chipDown(ci == 3 ? TouchChip::play : TouchChip::hold, e, ctx_, *this);
                 return;
             } else if (ci == 5) {
+                if (e.shouldTriggerPopup())
+                    return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::freeze), e.position);
                 if (!e.isLeftButton())
                     return;
                 ctx_.model.begin(ParamId::freeze);
@@ -640,8 +645,12 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             return;
         }
 
-        // Right-click on any Voronoi tile toggles Freeze cleanly at that tile!
-        if (e.isRightButton()) {
+        if (dragging_)
+            return;
+        if (e.shouldTriggerPopup() && e.isShiftDown())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::cursorX),
+                                          static_cast<int>(ParamId::cursorY), e.position);
+        if (e.shouldTriggerPopup()) {
             const auto [u, v] = pixelToMap(e.position.x, e.position.y);
             ctx_.model.beginPair(ParamId::cursorX, ParamId::cursorY);
             ctx_.model.beginJoined(ParamId::freeze);
@@ -653,7 +662,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
             return;
         }
 
-        if (!e.isLeftButton() || dragging_)
+        if (!e.isLeftButton())
             return;
 
         if (e.repeat_click_count >= 2) {
@@ -1123,10 +1132,20 @@ class GrainPrismCard final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton() || dragging_)
+        if (dragging_)
             return;
         ctx_.hideTip();
         const int m = modeAt(e.position.x, e.position.y);
+        if (e.shouldTriggerPopup()) {
+            if (m >= 0)
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::grainMode), e.position);
+            if (takesPress(e.position))
+                return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::grainSizeMs),
+                                              static_cast<int>(ParamId::smoothness), e.position);
+            return;
+        }
+        if (!e.isLeftButton())
+            return;
         if (m >= 0) {
             ctx_.model.begin(ParamId::grainMode);
             ctx_.model.set(ParamId::grainMode, static_cast<float>(m));
@@ -1366,15 +1385,23 @@ class SculptPadCard final : public visage::Frame, public Live {
     void mouseExit(const visage::MouseEvent&) override { ctx_.leaveTip(*this); }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton() || dragging_)
+        if (dragging_)
             return;
         ctx_.hideTip();
+        const ParamId yParam = e.isShiftDown() ? ParamId::filterRes : ParamId::warmth;
+        if (e.shouldTriggerPopup()) {
+            if (takesPress(e.position))
+                return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::filterCutoff),
+                                              static_cast<int>(yParam), e.position);
+            return;
+        }
+        if (!e.isLeftButton())
+            return;
         ctx_.setFocus(Focus::filter);
         if (!takesPress(e.position))
             return;
         dragging_ = true;
         shiftDrag_ = e.isShiftDown();
-        const ParamId yParam = shiftDrag_ ? ParamId::filterRes : ParamId::warmth;
         ctx_.model.beginPair(ParamId::filterCutoff, yParam);
         applyAt(e.position.x, e.position.y);
     }

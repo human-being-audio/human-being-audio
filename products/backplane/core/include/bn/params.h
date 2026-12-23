@@ -3,6 +3,8 @@
 // studio kit UI, modulation destinations, and preset JSON.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
@@ -397,11 +399,12 @@ struct ParamSpec {
     float skew; // 0 = true log scale (min > 0), 1 = linear, else power skew
     Unit unit;
     std::span<const std::string_view> choices;
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     // Share of its range Mutate may move it by at 100% (0: Mutate leaves it alone).
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 namespace detail {
@@ -410,19 +413,18 @@ constexpr ParamSpec mutates(ParamSpec s, float share) {
     return s;
 }
 constexpr ParamSpec cont(std::string_view key, std::string_view name, float min, float max, float def, float skew,
-                         Unit unit, bool automatable = true, ModScale mod = ModScale::automatic,
-                         float modReach = 0.0f) {
-    return {key, name, ParamKind::continuous, min, max, def, skew, unit, {}, automatable, mod, modReach};
+                         Unit unit, bool featured = true, ModScale mod = ModScale::automatic, float modReach = 0.0f) {
+    return {key, name, ParamKind::continuous, min, max, def, skew, unit, {}, featured, mod, modReach};
 }
 
-constexpr ParamSpec tog(std::string_view key, std::string_view name, bool def, bool automatable = true) {
-    return {key,  name,       ParamKind::toggle, 0.0f,        1.0f,           def ? 1.0f : 0.0f,
-            1.0f, Unit::none, kToggleChoices,    automatable, ModScale::none, 0.0f};
+constexpr ParamSpec tog(std::string_view key, std::string_view name, bool def, bool featured = true) {
+    return {key,  name,       ParamKind::toggle, 0.0f,     1.0f,           def ? 1.0f : 0.0f,
+            1.0f, Unit::none, kToggleChoices,    featured, ModScale::none, 0.0f};
 }
 
 template <std::size_t N>
 constexpr ParamSpec pick(std::string_view key, std::string_view name, const std::array<std::string_view, N>& choices,
-                         int def, bool automatable = true) {
+                         int def, bool featured = true) {
     return {key,
             name,
             ParamKind::choice,
@@ -432,17 +434,14 @@ constexpr ParamSpec pick(std::string_view key, std::string_view name, const std:
             1.0f,
             Unit::none,
             choices,
-            automatable,
+            featured,
             ModScale::none,
             0.0f};
 }
 } // namespace detail
 
 namespace detail {
-inline constexpr hba::core::LaneDesign kLaneDesign{.words = {"On", "Length", "Phase", "Depth", "Shape", "Follow",
-                                                             "Ratio", "Mode", "Hz", "Sustain", "Loop", "Feel", "Speed",
-                                                             "Swing"},
-                                                   .hzFloor = hba::dsp::kLaneFloorHz};
+inline constexpr hba::core::LaneDesign kLaneDesign{.hzFloor = hba::dsp::kLaneFloorHz};
 inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
 inline constexpr std::array<hba::core::LaneField, 14> kLaneOrder{
     hba::core::LaneField::on,     hba::core::LaneField::mode,    hba::core::LaneField::rate,
@@ -637,23 +636,26 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.45f, .hz = 1.2f}),
-    detail::lane(1, {.on = 1.0f, .rate = 6, .depth = 0.35f, .shape = 1, .hz = 2.4f}),
-    detail::lane(2, {.rate = 4, .depth = 0.50f, .shape = 3, .hz = 0.5f}),
-    detail::lane(3, {.rate = 7, .depth = 0.40f, .shape = 7, .hz = 3.0f}),
-    detail::lane(4, {.rate = 8, .depth = 0.50f, .hz = 4.0f}),
-    detail::lane(5, {.rate = 3, .depth = 0.50f, .shape = 6, .hz = 0.25f}));
+inline constexpr auto kParams = hba::core::hostTable(
+    hba::core::joinRows(std::to_array(detail::kFixedRows),
+                        detail::lane(0, {.on = 1.0f, .rate = 5, .depth = 0.45f, .hz = 1.2f}),
+                        detail::lane(1, {.on = 1.0f, .rate = 6, .depth = 0.35f, .shape = 1, .hz = 2.4f}),
+                        detail::lane(2, {.rate = 4, .depth = 0.50f, .shape = 3, .hz = 0.5f}),
+                        detail::lane(3, {.rate = 7, .depth = 0.40f, .shape = 7, .hz = 3.0f}),
+                        detail::lane(4, {.rate = 8, .depth = 0.50f, .hz = 4.0f}),
+                        detail::lane(5, {.rate = 3, .depth = 0.50f, .shape = 6, .hz = 0.25f})),
+    {"quality", "auditionLoop"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
-constexpr int countAutomatable() {
+constexpr int countFeatured() {
     int n = 0;
     for (const auto& s : kParams)
-        if (s.automatable)
+        if (s.featured)
             ++n;
     return n;
 }
-inline constexpr int kAutomatableParamCount = countAutomatable();
-static_assert(kAutomatableParamCount == 64, "Backplane ships 8 exact banks of 8 automatable parameters (<= 64)");
+inline constexpr int kFeaturedParamCount = countFeatured();
+static_assert(kFeaturedParamCount == 64, "Backplane ships 8 exact banks of 8 featured parameters");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7,
               "Macros 1-8 must occupy host slots 0-7");
 static_assert(static_cast<int>(ParamId::mod2On) - static_cast<int>(ParamId::mod1On) == kModStride);
@@ -672,7 +674,7 @@ static_assert(detail::startsBank(ParamId::macro1, 0) && detail::startsBank(Param
                   detail::startsBank(ParamId::laneCMod1, 4) && detail::startsBank(ParamId::laneAWidth, 5) &&
                   detail::startsBank(ParamId::filterMode, 6) && detail::startsBank(ParamId::laneCChar2, 7) &&
                   detail::startsBank(ParamId::quality, 8),
-              "Each host bank holds eight parameters: a new automatable parameter goes in a bank with room, and a "
+              "Each host bank holds eight parameters: a new featured parameter goes in a bank with room, and a "
               "bank that grows past eight pushes every later bank off its page");
 static_assert(detail::keyIs(ParamId::macro1, "macro1") && detail::keyIs(ParamId::macro8, "macro8") &&
                   detail::keyIs(ParamId::splitMode, "splitMode") && detail::keyIs(ParamId::outputGain, "outputGain") &&

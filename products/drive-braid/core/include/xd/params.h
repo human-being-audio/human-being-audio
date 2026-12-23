@@ -11,6 +11,8 @@
 // Monitor, Quality and the Motion setup stay off the host surface.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
@@ -171,7 +173,7 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-inline constexpr int kAutomatableCount = 60;
+inline constexpr int kFeaturedCount = 60;
 
 enum class Monitor : std::uint8_t { normal, links, delta };
 enum class Shape : std::uint8_t { classic, fiveCell, uneven, rectify, draw };
@@ -185,7 +187,7 @@ inline constexpr std::array<ParamId, 16> kPoints{
 // The middle point is fixed at the origin to keep every silent band out of the interactions.
 constexpr float pointX(std::size_t i) noexcept { return (static_cast<float>(i) - (i < 8 ? 8.0f : 7.0f)) * 0.125f; }
 
-// A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the automatable bank
+// A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the featured bank
 // 5, so a host can perform it).
 enum class ModField : std::uint8_t {
     on,
@@ -230,7 +232,7 @@ struct ParamSpec {
     // real = min + (max - min) * normalised^skew. Zero means logarithmic.
     float skew = 1.0f;
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     // How a route moves it (automatic: octaves on a log scale, wrapping in degrees, else linear; a choice or
     // toggle is never a destination) and how far at full depth (0: two octaves on a log scale, else half the
     // range). Every destination is read once per control tick.
@@ -238,6 +240,7 @@ struct ParamSpec {
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::links;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -306,7 +309,7 @@ constexpr ParamSpec ranged(ParamId id, std::string_view key, std::string_view na
             .section = section};
 }
 constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view name,
-                           std::span<const std::string_view> list, int def, Section section, bool automatable = true) {
+                           std::span<const std::string_view> list, int def, Section section, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -314,24 +317,24 @@ constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view na
             .max = static_cast<float>(list.size() - 1),
             .def = static_cast<float>(def),
             .choices = list,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec toggle(ParamId id, std::string_view key, std::string_view name, bool def, Section section,
-                           bool automatable = true) {
+                           bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
             .kind = ParamKind::toggle,
             .def = def ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec setup(ParamSpec s) {
-    s.automatable = false;
+    s.featured = false;
     return s;
 }
 constexpr ParamSpec unrouted(ParamSpec s) {
@@ -359,7 +362,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::automatic,
                 .section = Section::motion};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
@@ -517,22 +520,23 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 }
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = detail::makeParamTable();
+inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality", "monitor"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];
 }
 
 namespace detail {
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& s : kParams)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
 constexpr bool automationMatches() {
     for (const auto& s : kParams)
-        if (s.automatable != (s.id < ParamId::quality || (s.id >= ParamId::shape && s.id <= ParamId::point16)))
+        if (s.featured != (s.id < ParamId::quality || (s.id >= ParamId::shape && s.id <= ParamId::point16)))
             return false;
     return true;
 }
@@ -572,9 +576,7 @@ constexpr bool modParamsMatch() {
 }
 } // namespace detail
 static_assert(detail::tableIsValid(), "parameter table is inconsistent (order, ranges, units, unique keys and names)");
-// Ableton Live opens a plug-in with more than 64 automatable parameters to an empty device panel.
-static_assert(detail::automatableCount() == kAutomatableCount && kAutomatableCount <= 64,
-              "at most 64 automatable parameters for Live");
+static_assert(detail::featuredCount() == kFeaturedCount, "the selected performance controls must match the table");
 static_assert(static_cast<int>(ParamId::quality) == 40 && static_cast<int>(ParamId::shape) == 95,
               "keep the first five automation banks and all 55 setup indices intact");
 static_assert(choices::monitor.size() == static_cast<std::size_t>(Monitor::delta) + 1);

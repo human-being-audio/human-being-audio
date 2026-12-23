@@ -192,6 +192,7 @@ struct Engine::Impl {
     ModCurves modCurves = defaultModCurves();
     ModSourceValues modSources{};
     hba::dsp::LaneClock laneClock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     double internalPpq = 0.0;
     double arpPpq = 0.0; // where the arpeggiator's clock has the host
     double internalBarStart = 0.0;
@@ -271,6 +272,7 @@ struct Engine::Impl {
         for (auto& x : modSources)
             x = 0.0;
         laneClock = {};
+        modPlayback = {};
         internalPpq = 0.0;
         arpPpq = 0.0;
         internalBarStart = 0.0;
@@ -839,8 +841,8 @@ struct Engine::Impl {
             laneClock.hostPpq =
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;
-            lastLiveMods =
-                hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
+            lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
+                                                                  motionScale, &modPlayback);
             lastSums = Matrix::sums(routes, modSources, lastSends);
 
             auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {

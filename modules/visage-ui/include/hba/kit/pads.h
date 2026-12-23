@@ -255,15 +255,14 @@ class DragPad final : public visage::Frame {
     void mouseDown(const visage::MouseEvent& e) override {
         if (open_)
             return;
-        const auto id = primary();
-        if (!id)
-            return;
-        if (e.shouldTriggerPopup()) {
-            showControlMenu(ctx_, *this, *id, e.position);
-            return;
-        }
         x_ = pickX_ ? pickX_() : std::nullopt;
         y_ = pickY_ ? pickY_() : std::nullopt;
+        if (!x_ && !y_)
+            return;
+        if (e.shouldTriggerPopup()) {
+            showAxesMenu(ctx_, *this, x_.value_or(-1), y_.value_or(-1), e.position);
+            return;
+        }
         if (x_ && y_ && *x_ == *y_)
             y_.reset();                        // one parameter on both axes
         both_ = pickX_ && pickY_ && !y_ && x_; // ... in which case up-down moves it too

@@ -125,6 +125,16 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
         }
         return true;
     }
+    if (code == Key::Return && !focusCue_.byClick && info_.kind != Kind::continuous) {
+        if (!dragging_ && !key.isRepeat()) {
+            keyboardUsed();
+            if (info_.kind == Kind::choice)
+                showMenu();
+            else
+                commit(value() >= 0.5f ? 0.0f : 1.0f);
+        }
+        return true;
+    }
     if (code != Key::Left && code != Key::Right && code != Key::Up && code != Key::Down)
         return false;
     const float direction = code == Key::Left || code == Key::Down ? -1.0f : 1.0f;
@@ -1770,11 +1780,17 @@ void EnvGraph::draw(visage::Canvas& canvas) {
 }
 
 void EnvGraph::mouseDown(const visage::MouseEvent& e) {
-    if (drag_ >= 0 || e.shouldTriggerPopup())
+    if (drag_ >= 0)
         return; // a second button mid-drag must not open the gesture twice
-    drag_ = nodeAt(e.position.x, e.position.y);
-    if (drag_ < 0)
+    const int node = nodeAt(e.position.x, e.position.y);
+    if (node < 0)
         return;
+    if (e.shouldTriggerPopup()) {
+        if (node == 0)
+            return showControlMenu(context_, *this, ids_[0], e.position);
+        return showAxesMenu(context_, *this, ids_[node == 1 ? 1 : 3], ids_[2], e.position);
+    }
+    drag_ = node;
     button_ = e.button_id;
     for (int id : ids_)
         context_.settle(id); // a tape still gliding on one of these lets go first

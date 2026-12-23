@@ -11,7 +11,7 @@ A twelve-voice additive instrument. Each note has a centred fundamental and up t
 
 ## Record a performance
 
-The first 64 parameters are automatable. A patch changes the labels and routing of its eight macros in the editor. The host keeps Macro 1 through Macro 8 in fixed slots so recorded lanes survive a program change. The [parameter table](docs/parameters.json) lists IDs, ranges, units and defaults.
+All musical controls are available for host automation. A patch changes the labels and routing of its eight macros in the editor. The host keeps Macro 1 through Macro 8 in fixed slots so recorded lanes survive a program change. The [parameter table](docs/parameters.json) lists IDs, ranges, units and defaults.
 
 | Slots | Controls |
 | --- | --- |

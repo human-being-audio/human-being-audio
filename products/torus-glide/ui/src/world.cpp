@@ -9,6 +9,7 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/hit.h>
 #include <hba/kit/hotspot.h>
+#include <hba/kit/mod.h>
 #include <hba/kit/touch.h>
 
 #include <visage/graphics.h>
@@ -584,8 +585,11 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
             touch_.chipDown(hba::kit::TouchAudition::Chip::play, e, ctx_, *this);
             return;
         }
-        if (e.shouldTriggerPopup() || dragging_)
+        if (dragging_)
             return;
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::padX), static_cast<int>(ParamId::padY),
+                                          e.position);
         if (e.repeatClickCount() >= 2) { // back to the middle, one step
             ctx_.model.beginPair(ParamId::padX, ParamId::padY);
             ctx_.model.set(ParamId::padX, fromShare(ctx_.model, ParamId::padX, 0.5f));

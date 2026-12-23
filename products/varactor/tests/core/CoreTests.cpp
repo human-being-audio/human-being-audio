@@ -13,7 +13,7 @@
 #include <string>
 
 TEST_CASE("Varactor parameter catalog, normalization, and formatting round-trip", "[core][params]") {
-    REQUIRE(vr::kAutomatableCount == 64);
+    REQUIRE(vr::kFeaturedCount == 64);
     REQUIRE(vr::kParamHelp.size() == vr::kParamCount);
 
     for (std::size_t i = 0; i < vr::kParamCount; ++i) {

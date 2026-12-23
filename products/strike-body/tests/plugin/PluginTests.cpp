@@ -276,14 +276,14 @@ TEST_CASE("Hosts see the table's automatable parameters, and the setup is not au
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     const auto& params = proc.getParameters();
-    REQUIRE(params.size() == static_cast<int>(sb::kParamCount));
+    REQUIRE(params.size() == static_cast<int>(sb::kParamCount) + hba::core::kDepthSlots);
     int automatable = 0;
     for (auto* param : params)
         automatable += param->isAutomatable() ? 1 : 0;
-    CHECK(automatable == sb::kAutomatableCount);
-    for (const char* setup :
-         {"keyTrack", "chokeMode", "quality", "bypass", "bodyMute", "shellMute", "wireMute", "layerSolo"})
-        CHECK(!proc.state.getParameter(setup)->isAutomatable());
+    CHECK(automatable == sb::kAutomatableCount + hba::core::kDepthSlots);
+    for (const char* setup : {"keyTrack", "chokeMode", "bypass", "bodyMute", "shellMute", "wireMute", "layerSolo"})
+        CHECK(proc.state.getParameter(setup)->isAutomatable());
+    CHECK_FALSE(proc.state.getParameter("quality")->isAutomatable());
 }
 
 TEST_CASE("Typed values reach the host's parameters in the shared spellings", "[plugin][host]") {
@@ -502,7 +502,7 @@ TEST_CASE("A new instance, its session and its history carry the default route, 
     CHECK(b.routes() == routes);
     CHECK(b.currentParams().real(sb::ParamId::force) == Approx(0.8f).margin(1e-6f));
     CHECK(b.currentParams().real(sb::ParamId::ghostBelow) == 0.0f);
-    CHECK(!b.state.getParameter("ghostBelow")->isAutomatable());
+    CHECK(b.state.getParameter("ghostBelow")->isAutomatable());
     CHECK(b.state.getParameter("force")->isAutomatable());
 
     // Undo and A/B carry the matrix and Force.

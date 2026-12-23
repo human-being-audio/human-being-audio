@@ -51,14 +51,14 @@ TEST_CASE("Tract Form keeps prototype automation when a host remaps the VST3 cla
     CHECK(extension->getCompatibleParameterIds({}).empty());
 }
 
-TEST_CASE("TractForm exposes <= 64 automatable parameters, honest latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("TractForm exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == static_cast<int>(tf::kAutomatableCount));
+    REQUIRE(automatable == tf::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == tf::Engine::latencyForOversampling(2));
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

@@ -211,7 +211,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
                                                 keys.emplace_back(s.key);
                                             return keys;
                                         }(),
-                                        {},
+                                        {hba::core::kModWheelCc, hba::core::kSustainCc, hba::core::kSlideCc},
                                         [] {
                                             std::vector<hba::core::MidiLearn::Refused> refused;
                                             for (const auto& s : kParams)

@@ -43,6 +43,7 @@ struct Engine::Impl {
     double releaseNotePpq = -1.0;
     std::uint32_t noteSeed = 0;
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
 
     // What the last control tick worked out. Calls are slices between MIDI events, so the countdown to the next tick
     // and these outlive one.
@@ -164,6 +165,7 @@ struct Engine::Impl {
         keys.clear();
         freePpq = 0.0;
         freeSeconds = 0.0;
+        modPlayback = {};
         noteAgeQuarters = 0.0;
         noteAgeSeconds = 0.0;
         releaseNotePpq = -1.0;
@@ -264,7 +266,7 @@ struct Engine::Impl {
             tickClock =
                 hba::dsp::LaneClock{ppq, noteAgeQuarters, freeSeconds, noteAgeSeconds, releaseNotePpq, noteSeed};
 
-            modCfg = runModulators(params, routes, curves, tickClock, sources, motionScale);
+            modCfg = runModulators(params, routes, curves, tickClock, sources, motionScale, modPlayback);
             const auto sums = modSums(routes, sources, sends);
 
             const auto evalParam = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {

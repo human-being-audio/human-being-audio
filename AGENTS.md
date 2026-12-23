@@ -44,7 +44,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `patches/windows/` for the Visage Win32 fixes
   - `patches/macos/` for the Visage macOS key pass-through, and for characters the embedded fonts lack, drawn in the text's colour (iOS's too)
   - `patches/ios/` for the studio's iOS backend for Visage, which has none: a Metal view inside the host's UIView that hands its fingers to the studio's touch rules and shows the system keyboard while a text field takes typing, keeping the field above it, applied on iOS only, where `hba_add_visage` also builds Visage's shader compiler for the Mac that is building
-  - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so Live's 64-parameter count holds, JUCE's AUv3 reset, which resets the processor so a host's transport stop silences it, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
+  - `patches/juce/` (every platform: CMake scripts run as a patch step, as Windows' `patch` cannot apply a hunk to its CRLF sources) for JUCE's VST3 Program parameter, kept non-automatable so preset selection stays separate from automation, JUCE's AUv3 reset, which resets the processor so a host's transport stop silences it, and for clap-juce-extensions, which reads a host's typed value as UTF-8, plays each block under JUCE's callback lock as the VST3 and AU wrappers do, and reports an infinite tail as CLAP's `INT32_MAX`
 - `modules/`: shared studio C++ libraries consumed by products:
   - `modules/dsp` (`hba_dsp`): header-only real-time DSP primitives:
     - `adaa.h`
@@ -70,7 +70,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `freq_shift.h`
     - `gain.h`
     - `harmonic_phase.h`
-    - `lane_math.h`
+    - `lane_math.h` (shared Motion clocks, phase integration and edit transitions)
     - `limiter.h`
     - `nonblocking.h`
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
@@ -120,6 +120,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `wav.h`
       - `smf.h`
       - `drum_map.h` (Cutline and Afterbar kit layouts, pad names, GM output assignments and the way back in: `origin`, each kit key's GM hit, and `Map::input`)
+      - `depth_controls.h` (matrix route identities and assignable depth controls)
+      - `automation.h` (host automation eligibility, independent of the featured controller banks) and `depth_controls.h` (instance assignments for matrix amounts)
       - `param_math.h`
       - `param_help.h`
       - `note_name.h`
@@ -225,6 +227,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `render_midi_block.h`
       - `accessible_controls.h`
       - `CurveStore<N>` (per-lane properties, child-node properties, or a single packed JSON property, `curve_store.h`)
+      - `DepthAutomation` (`depth_automation.h`, eight bipolar parameter slots per instance, guarded by the route identity)
       - `RouteStore<Codec>` (the matrix's routes and the macros' names in the session, with optional `Codec::routesProperty` / `Codec::namesProperty` overrides, `route_store.h`)
       - `OfflineWavWorker` (optionally cancellable renders via `RenderCancel`) / `writeTempMidiFile`
       - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)
@@ -293,6 +296,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
+  - `factory/release/live_layouts.py` builds the optional Live VST3 defaults and Racks from the parameter references. See [Host Automation](docs/Host-Automation.md).
   - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)
   - verification (`verify_product.py`, `verify_recall.py`)
   - CI/quality tooling (`factory/quality/`)

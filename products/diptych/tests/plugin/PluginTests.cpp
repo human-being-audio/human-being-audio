@@ -302,22 +302,22 @@ TEST_CASE("A new instance plays the preset it shows, and a host restore replaces
     CHECK(proc->macroNames() == dp::defaultMacroNames());
 }
 
-TEST_CASE("Host parameters: the table's order, its automatable ones first in banks of eight", "[plugin]") {
+TEST_CASE("Host parameters: the table's order, each musical control recordable", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
-    REQUIRE(all.size() == dp::kParamCount);
+    REQUIRE(all.size() == dp::kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < all.size(); ++i) {
+    for (int i = 0; i < dp::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID().toStdString() == std::string(dp::kParams[static_cast<std::size_t>(i)].key));
-        CHECK(p->getVersionHint() == (i < static_cast<int>(dp::ParamId::f1Instrument) ? 1 : 2));
+        CHECK(p->getVersionHint() == 1);
         automatable += p->isAutomatable() ? 1 : 0;
-        CHECK(p->isAutomatable() == (i < dp::kAutomatableCount));
+        CHECK(p->isAutomatable() == dp::kParams[static_cast<std::size_t>(i)].automatable);
     }
     CHECK(automatable == dp::kAutomatableCount);
-    CHECK(automatable % 8 == 0);
+    CHECK(automatable == 96);
 }
 
 TEST_CASE("Recorded model automation still selects the shipped Studio filters", "[plugin]") {
@@ -483,6 +483,54 @@ TEST_CASE("MIDI moves the filters through the routes it shows: bend, wheel, slid
     CHECK(playedNow(*proc, dp::ParamId::f1Cutoff) == Catch::Approx(defaults[dp::ParamId::f1Cutoff]).epsilon(0.01));
     CHECK(playedNow(*proc, dp::ParamId::f2Cutoff) == Catch::Approx(defaults[dp::ParamId::f2Cutoff]).epsilon(0.01));
     CHECK(playedNow(*proc, dp::ParamId::f1Res) == Catch::Approx(defaults[dp::ParamId::f1Res]).margin(0.01f));
+}
+
+TEST_CASE("The wheel plays one Diptych cutoff, handing off between the patch and Macro 1 without a host edit",
+          "[plugin][midi-learn][wheel]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    restoreDefaults(*proc);
+    using Mode = hba::core::MidiLearn::WheelMode;
+    auto& table = proc->midiLearn().table();
+    auto* macro = proc->state.getParameter("macro1");
+    REQUIRE(macro != nullptr);
+    macro->setValueNotifyingHost(0.25f);
+    // One octave either way. Reading the two played cutoffs separately catches a wheel that fires twice.
+    constexpr auto first = dp::ParamId::f1Cutoff;
+    constexpr auto second = dp::ParamId::f2Cutoff;
+    const auto defaults = dp::Params::defaults();
+    const float octave = 1.0f / dp::kCutoffReachOctaves;
+    dp::ModRoutes routes{};
+    routes[0] = dp::makeRoute(dp::ModSource::wheel, first, octave);
+    routes[1] = dp::makeRoute(dp::ModSource::macro1, second, octave);
+    proc->setRoutes(routes);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    const auto expect = [&](float wheel, float playedMacro, float base) {
+        for (int i = 0; i < 64; ++i) {
+            audio.clear();
+            proc->processBlock(audio, midi);
+        }
+        CHECK(playedNow(*proc, first) == Catch::Approx(defaults[first] * std::exp2(wheel)).epsilon(0.01));
+        CHECK(playedNow(*proc, second) == Catch::Approx(defaults[second] * std::exp2(playedMacro)).epsilon(0.01));
+        CHECK(macro->getValue() == base);
+    };
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 128);
+    expect(1.0f, 0.25f, 0.25f);
+    table.setWheelMode(Mode::macro);
+    expect(0.0f, 1.0f, 0.25f);
+    table.setWheelMode(Mode::off);
+    expect(0.0f, 0.25f, 0.25f);
+    table.setWheelMode(Mode::automatic);
+    routes[0] = {};
+    proc->setRoutes(routes);
+    expect(0.0f, 1.0f, 0.25f);
+    macro->setValueNotifyingHost(0.5f);
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 64), 32);
+    expect(0.0f, 0.5f + 0.5f * 64.0f / 127.0f, 0.5f);
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 121, 0), 0);
+    expect(0.0f, 0.5f, 0.5f);
 }
 
 TEST_CASE("A learned controller moves its control in a block with no samples, which some hosts send",

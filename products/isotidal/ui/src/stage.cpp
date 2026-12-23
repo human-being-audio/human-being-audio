@@ -308,7 +308,7 @@ class HarmonicField final : public visage::Frame, public Live {
         } else if (hover_) {
             ctx_.hoverTip(*this, static_cast<int>(Id::prism),
                           "Drag right to disperse the overtones and up to push the spectrum forward. "
-                          "Double-click resets both. Right-click for Prism, Shift-right-click for Advection.");
+                          "Double-click resets both. Right-click for the Prism and Advection menus.");
         } else
             ctx_.leaveTip(*this);
     }
@@ -346,15 +346,12 @@ class HarmonicField final : public visage::Frame, public Live {
 
         if (!inField(e.position.x, e.position.y))
             return;
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(e.isShiftDown() ? Id::advection : Id::prism),
-                                      e.position);
-            return;
-        }
+        const auto a = Id::prism, b = Id::advection;
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(a), static_cast<int>(b), e.position);
         if (!e.isLeftButton())
             return;
         drag_ = true;
-        const auto a = Id::prism, b = Id::advection;
         ctx_.settle(a);
         ctx_.settle(b);
         if (e.repeat_click_count >= 2) {

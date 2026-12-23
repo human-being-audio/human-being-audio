@@ -61,8 +61,9 @@ inline double modSend(const Params& params, const ModCurves& curves, int mod,
 // already in `sources`) move the modulators' own settings (phase, depth, rate, sustain, speed, swing); then each
 // modulator's send at `clock` replaces its source in `sources`. Returns the modulators as they played.
 inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                const hba::dsp::LaneClock& clock, ModSourceValues& sources) noexcept HBA_NONBLOCKING {
-    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources);
+                                const hba::dsp::LaneClock& clock, ModSourceValues& sources,
+                                hba::core::ModPlayback<Motion>& playback) noexcept HBA_NONBLOCKING {
+    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, &playback);
 }
 
 } // namespace tg

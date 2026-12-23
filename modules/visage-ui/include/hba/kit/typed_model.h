@@ -240,8 +240,10 @@ template <typename Self, typename Product> class TypedModel : public Model {
     int routeSlots() const final { return static_cast<int>(ModRoutes{}.size()); }
     bool routesVia() const final { return kCarriesVia; }
     // An empty slot shows the destination picked for it before its source, if one was.
+    hba::core::DepthTarget depthKey(int slot) const override { return hba::core::depthTarget(slot, modRoute(slot)); }
     Route route(int slot) const override {
-        const ModRoute r = modRoute(slot);
+        ModRoute r = modRoute(slot);
+        r.amount = this->shownDepth(slot, r.amount);
         if (r.source == ModSource::off && r.dest == typename Matrix::Dest{})
             return {kNoSource, -1, r.amount, r.map};
         return {static_cast<int>(r.source), static_cast<int>(Matrix::destInfo(r.dest).param), r.amount, r.map,
@@ -258,6 +260,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
         ModRoute r{static_cast<ModSource>(route.source), *dest, route.amount, route.map};
         if (kCarriesVia && route.via > kNoSource && route.via < kSourceTotal)
             r.via = static_cast<ModSource>(route.via);
+        this->editDepth(slot, modRoute(slot), r);
         setModRoute(slot, r);
     }
 

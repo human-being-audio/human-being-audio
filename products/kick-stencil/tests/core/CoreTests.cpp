@@ -34,27 +34,27 @@ TEST_CASE("Kick Stencil parameter table round-trips normalised values and format
     CHECK(dt::formatValue(dt::spec(dt::ParamId::tuneHz), 55.0f).find("A1") != std::string::npos);
 }
 
-TEST_CASE("The table follows the kit's conventions: macros first, kit skew, units, at most 64 automatable",
+TEST_CASE("The table follows the kit's conventions: macros first, kit skew, units, at most 64 featured",
           "[core][params]") {
-    int automatable = 0;
+    int featured = 0;
     for (const auto& s : dt::kParamSpecs) {
-        automatable += s.automatable ? 1 : 0;
+        featured += s.featured ? 1 : 0;
         if (s.kind == dt::ParamKind::continuous)
             CHECK(s.unit != dt::Unit::none);
     }
-    CHECK(automatable == 64);
+    CHECK(featured == 64);
     for (int k = 0; k < dt::kMacroCount; ++k) {
         const auto& s = dt::spec(dt::macroParam(k));
         CHECK(static_cast<int>(s.id) == k);
         CHECK(s.key == "macro" + std::to_string(k + 1));
-        CHECK(s.automatable);
+        CHECK(s.featured);
         CHECK(s.unit == dt::Unit::percent);
     }
     // Setup choices are not automated.
     for (const auto id : {dt::ParamId::keyTrack, dt::ParamId::chokeMode, dt::ParamId::zeroCross,
                           dt::ParamId::headroomMode, dt::ParamId::quality, dt::ParamId::refBassMode,
                           dt::ParamId::seqRun, dt::ParamId::seqSteps, dt::ParamId::seqRate})
-        CHECK_FALSE(dt::spec(id).automatable);
+        CHECK_FALSE(dt::spec(id).featured);
     // Frequencies and times that span decades are logarithmic: the middle of the travel is the geometric mean.
     for (const auto id : {dt::ParamId::tuneHz, dt::ParamId::lengthMs, dt::ParamId::beaterTone, dt::ParamId::noiseHz,
                           dt::ParamId::fmDecayMs, dt::ParamId::disperseHz, dt::ParamId::cavityHz}) {

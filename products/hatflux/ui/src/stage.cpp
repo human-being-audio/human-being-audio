@@ -511,9 +511,11 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.isRightButton()) {
+        if (dragging_ || depthDrag_.active())
+            return;
+        if (e.shouldTriggerPopup()) {
             const int c = chipAt(e.position.x, e.position.y);
-            if (c == 0)
+            if (c >= 0 && c != 1 && c != 4)
                 return;
             if (c == 1) {
                 hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::touchPlay), e.position);
@@ -523,8 +525,10 @@ class CymbalDiscStage final : public visage::Frame, public Live {
                 hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::grooveMode), e.position);
                 return;
             }
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::clutchOpen), e.position);
-            return;
+            if (e.isShiftDown())
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::platePitch), e.position);
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::plateStrike),
+                                          static_cast<int>(ParamId::clutchOpen), e.position);
         }
         if (!e.isLeftButton())
             return;
@@ -552,8 +556,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         if (dragShift_) {
             ctx_.model.begin(ParamId::platePitch);
         } else {
-            ctx_.model.begin(ParamId::plateStrike);
-            ctx_.model.begin(ParamId::clutchOpen);
+            ctx_.model.beginPair(ParamId::plateStrike, ParamId::clutchOpen);
             applySurfacePos(e.position.x, e.position.y);
             touch_.press();
         }
@@ -579,6 +582,8 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton() && !e.isCancelled())
+            return;
         if (depthDrag_.active()) {
             depthDrag_.end(ctx_, e.isCancelled());
             redraw();
@@ -593,8 +598,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
             ctx_.model.end(ParamId::platePitch);
         } else {
             touch_.mouseUp(e);
-            ctx_.model.end(ParamId::clutchOpen);
-            ctx_.model.end(ParamId::plateStrike);
+            ctx_.model.endPair(ParamId::plateStrike, ParamId::clutchOpen);
         }
         redraw();
     }
@@ -860,10 +864,14 @@ class ClutchShakerCard final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.isRightButton()) {
-            const bool inClutch = e.position.x < ctx_.px(80.0f);
-            hba::kit::showControlMenu(
-                ctx_, *this, static_cast<int>(inClutch ? ParamId::clutchOpen : ParamId::shakerDensity), e.position);
+        if (dragMode_ != 0)
+            return;
+        if (e.shouldTriggerPopup()) {
+            if (pedalPlot().contains(e.position))
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::clutchOpen), e.position);
+            if (shakerPlot().contains(e.position))
+                return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::shakerDensity),
+                                              static_cast<int>(ParamId::shakerTone), e.position);
             return;
         }
         if (!e.isLeftButton())
@@ -880,8 +888,7 @@ class ClutchShakerCard final : public visage::Frame, public Live {
             ctx_.model.triggerHit(0, 0.82f, ctx_.model.get(ParamId::clutchOpen));
         } else if (shakerPlot().contains(e.position)) {
             dragMode_ = 2;
-            ctx_.model.begin(ParamId::shakerDensity);
-            ctx_.model.begin(ParamId::shakerTone);
+            ctx_.model.beginPair(ParamId::shakerDensity, ParamId::shakerTone);
             applyShakerXY(e.position.x, e.position.y);
             ctx_.model.triggerHit(1, 0.88f);
         }
@@ -896,12 +903,13 @@ class ClutchShakerCard final : public visage::Frame, public Live {
         redraw();
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton() && !e.isCancelled())
+            return;
         if (dragMode_ == 1)
             ctx_.model.end(ParamId::clutchOpen);
         else if (dragMode_ == 2) {
-            ctx_.model.end(ParamId::shakerTone);
-            ctx_.model.end(ParamId::shakerDensity);
+            ctx_.model.endPair(ParamId::shakerDensity, ParamId::shakerTone);
         }
         dragMode_ = 0;
         redraw();
@@ -1154,19 +1162,17 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::metalBpFreq), e.position);
-            return;
-        }
-        if (!e.isLeftButton())
+        if (dragOrb_ >= 0 || depthDrag_.active() || (!e.isLeftButton() && !e.shouldTriggerPopup()))
             return;
         if (inRect(e.position.x, e.position.y, bankRect_)) {
-            cycleBank();
-            return;
+            if (e.shouldTriggerPopup())
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::metalBank), e.position);
+            return cycleBank();
         }
         if (inRect(e.position.x, e.position.y, logicRect_)) {
-            cycleLogic();
-            return;
+            if (e.shouldTriggerPopup())
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::metalLogic), e.position);
+            return cycleLogic();
         }
 
         const Params played = ctx_.model.playedParams();
@@ -1179,6 +1185,10 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         if (!plot().contains(e.position) && std::min(dM, dH) > ctx_.px(kOrbR))
             return;
 
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(
+                ctx_, *this, static_cast<int>(picked == 0 ? ParamId::metalBpFreq : ParamId::hpCutoff),
+                static_cast<int>(picked == 0 ? ParamId::metalBpQ : ParamId::hpRes), e.position);
         if (e.isAltDown()) {
             if (depthDrag_.begin(ctx_, picked == 0 ? ParamId::metalBpFreq : ParamId::hpCutoff, e.position.y)) {
                 redraw();
@@ -1187,11 +1197,9 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         }
         dragOrb_ = picked;
         if (dragOrb_ == 0) {
-            ctx_.model.begin(ParamId::metalBpFreq);
-            ctx_.model.begin(ParamId::metalBpQ);
+            ctx_.model.beginPair(ParamId::metalBpFreq, ParamId::metalBpQ);
         } else {
-            ctx_.model.begin(ParamId::hpCutoff);
-            ctx_.model.begin(ParamId::hpRes);
+            ctx_.model.beginPair(ParamId::hpCutoff, ParamId::hpRes);
         }
         applyOrb(e.position.x, e.position.y);
         redraw();
@@ -1210,17 +1218,17 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (!e.isLeftButton() && !e.isCancelled())
+            return;
         if (depthDrag_.active()) {
             depthDrag_.end(ctx_, e.isCancelled());
             redraw();
             return;
         }
         if (dragOrb_ == 0) {
-            ctx_.model.end(ParamId::metalBpQ);
-            ctx_.model.end(ParamId::metalBpFreq);
+            ctx_.model.endPair(ParamId::metalBpFreq, ParamId::metalBpQ);
         } else if (dragOrb_ == 1) {
-            ctx_.model.end(ParamId::hpRes);
-            ctx_.model.end(ParamId::hpCutoff);
+            ctx_.model.endPair(ParamId::hpCutoff, ParamId::hpRes);
         }
         dragOrb_ = -1;
         redraw();

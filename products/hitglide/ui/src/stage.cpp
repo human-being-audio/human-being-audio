@@ -811,11 +811,17 @@ class BallisticHero final : public Panel {
     void mouseDown(const visage::MouseEvent& e) override {
         if (e.position.y < px(36.0f) || e.position.y > height() - px(21.0f))
             return;
-        if (e.isRightButton()) {
-            const int h = hitTestHandle(e.position);
-            const ParamId pid = (h == 1) ? ParamId::startHz : ((h == 3) ? ParamId::targetNote : ParamId::curve);
-            hba::kit::showControlMenu(context_, *this, static_cast<int>(pid), e.position);
-            return;
+        if (e.shouldTriggerPopup()) {
+            const int hit = hitTestHandle(e.position);
+            if (hit == 1) {
+                const ParamId rate =
+                    choiceOf(context_, ParamId::startRate) == 6 ? ParamId::startHz : ParamId::startRate;
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(rate), e.position);
+            }
+            if (hit == 3)
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::targetNote), e.position);
+            return hba::kit::showAxesMenu(context_, *this, static_cast<int>(ParamId::apex),
+                                          static_cast<int>(ParamId::curve), e.position);
         }
         if (!e.isLeftButton())
             return;
@@ -1272,10 +1278,11 @@ class FusionCoreHero final : public Panel {
         if (e.position.y < px(36.0f))
             return;
         const Rect wr = waveRect();
-        if (e.isRightButton()) {
-            const ParamId pid = (e.position.y <= wr.y + wr.h) ? ParamId::captureStart : ParamId::fusionDrive;
-            hba::kit::showControlMenu(context_, *this, static_cast<int>(pid), e.position);
-            return;
+        if (e.shouldTriggerPopup()) {
+            if (e.position.y <= wr.y + wr.h)
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::captureStart), e.position);
+            return hba::kit::showAxesMenu(context_, *this, static_cast<int>(ParamId::filterCutoff),
+                                          static_cast<int>(ParamId::fusionDrive), e.position);
         }
         if (!e.isLeftButton())
             return;

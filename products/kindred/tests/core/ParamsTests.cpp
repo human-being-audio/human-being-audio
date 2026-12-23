@@ -19,7 +19,7 @@
 using namespace kd;
 using Catch::Matchers::WithinAbs;
 
-TEST_CASE("The 64 automatable parameters are the macros, each pad's live six, the output and the swing", "[params]") {
+TEST_CASE("The 64 featured parameters are the macros, each pad's live six, the output and the swing", "[params]") {
     std::vector<std::string> expected;
     for (int k = 1; k <= kMacroCount; ++k)
         expected.push_back("macro" + std::to_string(k));
@@ -28,12 +28,12 @@ TEST_CASE("The 64 automatable parameters are the macros, each pad's live six, th
             expected.push_back("pad" + std::to_string(p) + field);
     expected.push_back("level");
     expected.push_back("swing");
-    std::vector<std::string> automatable;
+    std::vector<std::string> featured;
     for (const auto& s : kParams)
-        if (s.automatable)
-            automatable.push_back(std::string(s.key));
+        if (s.featured)
+            featured.push_back(std::string(s.key));
     INFO("The host's 64 are fixed by the contract: reach anything else through a macro route");
-    CHECK(automatable == expected);
+    CHECK(featured == expected);
 }
 
 TEST_CASE("Every pad and Motion field names its own parameter", "[params]") {
@@ -82,7 +82,8 @@ TEST_CASE("Every pad has the sample engines' rows, as the shared rows give them"
             CHECK(s.whole == row.whole);
             CHECK(s.choices.data() == row.choices.data());
             CHECK(s.section == Section::engine);
-            CHECK_FALSE(s.automatable);
+            CHECK_FALSE(s.featured);
+            CHECK(s.automatable);
             destinations += modDestFor(id).has_value() ? 1 : 0;
         }
         CHECK(destinations == 19);

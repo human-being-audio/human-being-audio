@@ -15,10 +15,10 @@
 //   them the same way, so the phrase it draws is the phrase that plays.
 // - `block`: read once per processing block (the output's mix and level, the spectral mix, the fade, the swing).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live's first bank), then seven more whole banks of
-// eight automatable parameters (64 in all: Live shows an empty device panel above 64), then the rest, which hosts
-// cannot automate (a macro or a route moves them).
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include "lc/slice_envelope.h"
 
@@ -173,7 +173,7 @@ enum class ParamId : std::uint8_t {
     comb,
     tapeDensity,
 
-    // Not automatable: a macro or a route moves the continuous ones.
+    // Not featured: a macro or a route moves the continuous ones.
     quantize,
     straight,
     sliceCurve,
@@ -252,7 +252,7 @@ enum class ParamId : std::uint8_t {
     smear,
     spectralMix,
 
-    // The two Motion modulators (their Speed sits in bank 8, so a host can perform it).
+    // The two Motion modulators (their Speed sits in bank 8).
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -348,8 +348,8 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
-// The parameters a host may automate: the first 64, in eight banks of eight, the macros first.
-inline constexpr int kAutomatableCount = 64;
+// The featured parameters: the first 64, in eight banks of eight, the macros first.
+inline constexpr int kFeaturedCount = 64;
 
 // A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in bank 8).
 enum class ModField : std::uint8_t { on, rate, phase, depth, shape, mode, hz, sustain, loop, feel, swing, speed };
@@ -383,7 +383,7 @@ struct ParamSpec {
     // real = min + (max - min) * normalised^skew. Zero means logarithmic.
     float skew = 1.0f;
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     // A whole number: the engine plays it rounded, and its text shows the number that plays.
     bool integer = false;
     // How a route moves it (automatic: octaves on a log scale, else linear; a choice or toggle is never a
@@ -394,6 +394,7 @@ struct ParamSpec {
     Section section = Section::phrase;
     // Share of travel a full-amount Mutate may move this control (0: never mutated).
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -512,7 +513,7 @@ constexpr ParamSpec toggle(ParamId id, std::string_view key, std::string_view na
             .section = section};
 }
 constexpr ParamSpec setup(ParamSpec s) {
-    s.automatable = false;
+    s.featured = false;
     return s;
 }
 constexpr ParamSpec unrouted(ParamSpec s) {
@@ -561,7 +562,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::automatic,
                 .timing = ModTiming::block,
                 .section = Section::motion};
@@ -661,8 +662,8 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         // Overlap crossfade & micro-fade floor across slice boundaries.
         detail::perBlock(
             detail::ranged(P::declick, "declick", "De-click", 0.0f, 25.0f, 3.0f, U::ms, 2.0f, S::slice, 10.0f)),
-        detail::vary(detail::perBlock(detail::ranged(P::sliceAttack, "sliceAttack", "Attack", 0.0f, 100.0f, 0.0f, U::ms,
-                                                     2.5f, S::slice, 25.0f)),
+        detail::vary(detail::perBlock(detail::ranged(P::sliceAttack, "sliceAttack", "Slice Attack", 0.0f, 100.0f, 0.0f,
+                                                     U::ms, 2.5f, S::slice, 25.0f)),
                      0.2f),
         detail::vary(detail::perBlock(detail::ranged(P::sliceRelease, "sliceRelease", "Release", 0.0f, 200.0f, 0.0f,
                                                      U::ms, 2.5f, S::slice, 50.0f)),
@@ -688,7 +689,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
                      0.4f),
 
         // Bank 5: SQPusher (quavers and semiquavers, a transcribed fill on every phrase's last bar).
-        detail::vary(detail::amount(P::activity, "activity", "Activity", 0.5f, S::sqPusher), 0.5f),
+        detail::vary(detail::amount(P::activity, "activity", "SQPusher Activity", 0.5f, S::sqPusher), 0.5f),
         // Bounce: triplet bounces against the beat, a ratchet that climbs to close a phrase, the odd halftime bar.
         detail::vary(detail::amount(P::bounce, "bounce", "Bounce", 0.4f, S::bounce), 0.5f),
         detail::vary(detail::amount(P::ratchet, "ratchet", "Ratchet", 0.7f, S::bounce), 0.5f),
@@ -696,8 +697,9 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::vary(detail::amount(P::halftime, "halftime", "Halftime", 0.15f, S::bounce), 0.35f),
         // Rush: the track, and a roll of whole beats into every bar line, even, rushing or dragging.
         detail::vary(detail::whole(P::rollBeats, "rollBeats", "Roll", 1.0f, 4.0f, 3.0f, U::none, S::rush, 3.0f), 0.5f),
-        detail::vary(detail::ranged(P::rollCurve, "rollCurve", "Curve", -1.0f, 1.0f, 0.0f, U::percent, 1.0f, S::rush),
-                     0.5f),
+        detail::vary(
+            detail::ranged(P::rollCurve, "rollCurve", "Rush Curve", -1.0f, 1.0f, 0.0f, U::percent, 1.0f, S::rush),
+            0.5f),
         detail::vary(
             detail::ranged(P::rollPitch, "rollPitch", "Rise", -1200.0f, 1200.0f, 0.0f, U::cents, 1.0f, S::rush, 600.0f),
             0.4f),
@@ -755,11 +757,11 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
             detail::ranged(P::tapeDensity, "tapeDensity", "Stops", 0.0f, 4.0f, 0.0f, U::none, 1.0f, S::tape, 2.0f),
             0.5f),
 
-        // Non-automatable setup preferences.
+        // setup preferences.
         detail::setup(detail::choice(P::quantize, "quantize", "Quantize", choices::quantize, 0, S::phrase)),
         // Every cut on even divisions of the beat: a procedure plays no triplets.
         detail::setup(detail::toggle(P::straight, "straight", "Straight", false, S::phrase)),
-        detail::setup(detail::choice(P::sliceCurve, "sliceCurve", "Curve", choices::sliceCurve, 0, S::slice)),
+        detail::setup(detail::choice(P::sliceCurve, "sliceCurve", "Fade Curve", choices::sliceCurve, 0, S::slice)),
         detail::setup(detail::toggle(P::limiter, "limiter", "Limiter", false, S::output)),
         // Studio: 500 ms of look-ahead, so a cut can start on the input's attack or play backwards.
         detail::setup(detail::choice(P::mode, "mode", "Mode", choices::mode, 0, S::output)),
@@ -810,8 +812,8 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::amount(P::driveMix, "driveMix", "Drive Mix", 1.0f, S::impact)),
         detail::setup(detail::toggle(P::transientOn, "transientOn", "Transient", false, S::impact)),
         detail::setup(detail::amount(P::transientChance, "transientChance", "Transient Chance", 1.0f, S::impact)),
-        detail::setup(detail::ranged(P::transientAttack, "transientAttack", "Attack", -18.0f, 18.0f, 0.0f, U::dB, 1.0f,
-                                     S::impact)),
+        detail::setup(detail::ranged(P::transientAttack, "transientAttack", "Impact Attack", -18.0f, 18.0f, 0.0f, U::dB,
+                                     1.0f, S::impact)),
         detail::setup(detail::ranged(P::transientSustain, "transientSustain", "Sustain", -18.0f, 18.0f, 0.0f, U::dB,
                                      1.0f, S::impact)),
         detail::setup(detail::ranged(P::transientTime, "transientTime", "Response", 10.0f, 200.0f, 40.0f, U::ms, 0.0f,
@@ -824,7 +826,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
             detail::ranged(P::impactDecay, "impactDecay", "Mod Decay", 5.0f, 1000.0f, 80.0f, U::ms, 0.0f, S::impact)),
 
         // Grain effect, Tape cutting mode, and the ring / frequency shift (Glitch).
-        detail::vary(detail::setup(detail::amount(P::grainActivity, "grainActivity", "Activity", 0.5f, S::grain)),
+        detail::vary(detail::setup(detail::amount(P::grainActivity, "grainActivity", "Grain Activity", 0.5f, S::grain)),
                      0.5f),
         detail::vary(detail::setup(detail::ranged(P::grainSize, "grainSize", "Size", 10.0f, 160.0f, 40.0f, U::ms, 0.0f,
                                                   S::grain, 1.0f)),
@@ -846,7 +848,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::vary(detail::setup(
                          detail::ranged(P::tapeEnd, "tapeEnd", "End Speed", 0.0f, 1.0f, 0.0f, U::ratio, 1.0f, S::tape)),
                      0.4f),
-        detail::setup(detail::choice(P::tapeCurve, "tapeCurve", "Curve", choices::tapeCurve, 1, S::tape)),
+        detail::setup(detail::choice(P::tapeCurve, "tapeCurve", "Tape Curve", choices::tapeCurve, 1, S::tape)),
         detail::vary(detail::setup(detail::choice(P::tapeCycle, "tapeCycle", "Cycle", choices::beats, 1, S::tape)),
                      0.35f),
         detail::setup(detail::toggle(P::tapeAlternate, "tapeAlternate", "Alternate", false, S::tape)),
@@ -981,7 +983,8 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 }
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParamSpecs = detail::makeParamTable();
+inline constexpr auto kParamSpecs = hba::core::hostTable(detail::makeParamTable(), {"mode", "spectral"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParamSpecs);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParamSpecs[std::min(static_cast<std::size_t>(id), kParamCount - 1)];
@@ -994,15 +997,15 @@ constexpr bool inOrder() {
             return false;
     return true;
 }
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& s : kParamSpecs)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
-constexpr bool automatableFirst() {
+constexpr bool featuredFirst() {
     for (std::size_t i = 0; i < kParamCount; ++i)
-        if (kParamSpecs[i].automatable != (i < static_cast<std::size_t>(kAutomatableCount)))
+        if (kParamSpecs[i].featured != (i < static_cast<std::size_t>(kFeaturedCount)))
             return false;
     return true;
 }
@@ -1021,9 +1024,9 @@ constexpr bool keysUnique() {
 }
 } // namespace detail
 static_assert(detail::inOrder(), "kParamSpecs must list the parameters in ParamId order");
-static_assert(detail::automatableCount() == kAutomatableCount, "Live shows at most 64 automatable parameters");
-static_assert(detail::automatableFirst(), "the automatable parameters come first, in whole banks of eight");
-static_assert(kAutomatableCount % 8 == 0 && kAutomatableCount <= 64, "whole banks of eight for Push, at most 64");
+static_assert(detail::featuredCount() == kFeaturedCount, "featured bank size differs from the table");
+static_assert(detail::featuredFirst(), "the featured parameters come first, in whole banks of eight");
+static_assert(kFeaturedCount % 8 == 0, "whole banks of eight for Push, at most 64");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7,
               "the macros are host parameters 0..7");
 static_assert(detail::defaultsInRange(), "every default inside its range");

@@ -82,3 +82,56 @@ TEST_CASE("A preset menu still open when its editor closes keeps its look until 
     juce::PopupMenu::dismissAllActiveMenus();
     CHECK(hba::host::runMessageThreadUntil([&] { return menu == nullptr; }));
 }
+
+TEST_CASE("A host menu belongs to the selected parameter and the editor that requested it", "[host][menu]") {
+    struct Menu final : juce::HostProvidedContextMenu {
+        Menu(int& calls, bool empty) : shown(calls), hasItems(!empty) {}
+        juce::PopupMenu getEquivalentPopupMenu() const override {
+            juce::PopupMenu menu;
+            if (hasItems)
+                menu.addItem(1, "Show automation");
+            return menu;
+        }
+        void showNativeMenu(juce::Point<int>) const override { ++shown; }
+        int& shown;
+        bool hasItems;
+    };
+    struct Host final : juce::AudioProcessorEditorHostContext {
+        std::unique_ptr<juce::HostProvidedContextMenu>
+        getContextMenuForParameter(const juce::AudioProcessorParameter* p) const override {
+            requested = p;
+            return std::make_unique<Menu>(shown, empty);
+        }
+        mutable const juce::AudioProcessorParameter* requested = nullptr;
+        mutable int shown = 0;
+        bool empty = true;
+    } host;
+    const hba::host::DesktopTest desktop;
+    std::unique_ptr<juce::AudioProcessor> processor(createPluginFilter());
+    REQUIRE(processor != nullptr);
+    processor->prepareToPlay(48000.0, 512);
+    std::unique_ptr<juce::AudioProcessorEditor> editor(processor->createEditorAndMakeActive());
+    auto* model = dynamic_cast<hba::host::KitModelHost&>(*editor).kitModel();
+    REQUIRE(model != nullptr);
+    REQUIRE(model->paramCount() > 0);
+    const auto key = model->param(0).key;
+    const auto& menu = model->hostParameterMenu;
+    REQUIRE(menu);
+    CHECK_FALSE(menu(key));
+    editor->setHostContext(&host);
+    CHECK_FALSE(menu("missing parameter"));
+    CHECK(host.requested == nullptr);
+    CHECK_FALSE(menu(key));
+    host.empty = false;
+    auto open = menu(key);
+    REQUIRE(open);
+    const auto* requested = dynamic_cast<const juce::RangedAudioParameter*>(host.requested);
+    REQUIRE(requested != nullptr);
+    CHECK(requested->paramID.toStdString() == key);
+    open();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return host.shown == 1; }));
+    open();
+    editor.reset();
+    hba::host::runMessageThread(0.02);
+    CHECK(host.shown == 1);
+}

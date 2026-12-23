@@ -58,6 +58,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
@@ -97,6 +98,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     midiParser_.reset();
     lastBendChoice_ = -1;
     engine_.reset();
@@ -200,7 +202,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -210,12 +212,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     engine_.setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
     if (curves.pull(audioCurves_))
         engine_.setCustomLfoCurves(audioCurves_);
-    if (matrixMailbox_.pull(audioMatrix_))
+    if (midiLearn().depths.pull(matrixMailbox_, audioMatrix_))
         engine_.setModMatrix(audioMatrix_);
+    auto wheel = learn_.wheel(params[ParamId::macro1], audioMatrix_, ModSource::modWheel);
+    engine_.setModWheel(wheel.patch());
     const int bendChoice =
         std::clamp(params.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     if (bendChoice != lastBendChoice_) {
@@ -244,7 +248,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                 seg.ppq += static_cast<double>(offset) * beatsPerSample;
             engine_.process(params, seg, left, right, count);
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message);
+        });
 
     midi.clear();
     auto report = engine_.telemetry();

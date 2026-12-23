@@ -105,6 +105,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     // Room for a full OutMidiBuffer (events take up to 9 bytes in a MidiBuffer) from
@@ -164,6 +165,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     midiParser_.reset();
     engine_.reset();
 }
@@ -266,7 +268,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -281,7 +283,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         params.set(ParamId::bypass, 1.0f);
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
     if (matrix.pull(audioMatrix_))
         engine_.setSceneMatrix(audioMatrix_);
@@ -299,6 +301,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         midiParser_.setMpe(on);
         auditionPlaying_ = false;
     }
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     const int desiredAudNote = 36 + params.choice(ParamId::rootKey); // Octave 2 (e.g., F2 = 41)
     if (wantAudition != auditionPlaying_) {
@@ -352,7 +356,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
                     generatedMidi_.addEvent(ev.data, ev.size, offset + std::clamp(ev.sampleOffset, 0, count - 1));
             }
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message, allowKeySwitch); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message, allowKeySwitch);
+        });
 
     midi.clear();
     if (!generatedMidi_.isEmpty())

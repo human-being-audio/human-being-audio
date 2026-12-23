@@ -412,6 +412,7 @@ struct Voice {
     double releasePpq = -1.0;
     std::uint32_t seed = 0;
     std::array<double, kFuncCount> funcSends{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
 
     SampleEngine engine = SampleEngine::classic;
     bool stereo = false;
@@ -564,6 +565,7 @@ struct Engine::Impl {
     hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     ModSourceValues modSources{};
     hba::dsp::LaneClock laneClock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     double internalPpq = 0.0;
     double freeClockSec = 0.0;
     double motionScale = 1.0;
@@ -643,6 +645,7 @@ struct Engine::Impl {
         for (auto& x : modSources)
             x = 0.0;
         laneClock = {};
+        modPlayback = {};
         internalPpq = 0.0;
         freeClockSec = 0.0;
         decim2L.reset();
@@ -716,6 +719,7 @@ struct Engine::Impl {
         v.noteSec = 0.0;
         v.releasePpq = -1.0;
         v.seed = ++seedCounter;
+        v.modPlayback = modPlayback;
         for (auto& f : v.funcSends)
             f = 0.0;
         v.startRnd01 = static_cast<float>(0.5 + 0.5 * v.nextRandom());
@@ -1535,8 +1539,8 @@ struct Engine::Impl {
                 transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
             laneClock.freeSec = freeClockSec;
             const ModSourceValues heldSources = modSources;
-            lastLiveMods =
-                hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
+            lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
+                                                                  motionScale, &modPlayback);
             lastSums = Matrix::sums(routes, modSources, lastSends);
 
             const auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
@@ -1572,7 +1576,8 @@ struct Engine::Impl {
                     vc.releasePpq = v.releasePpq;
                     vc.seed = v.seed;
                     double voiceMotion = motionScale;
-                    (void)hba::core::runModulators<MotionTraits>(params, routes, modCurves, vc, vs, voiceMotion);
+                    (void)hba::core::runModulators<MotionTraits>(params, routes, modCurves, vc, vs, voiceMotion,
+                                                                 &v.modPlayback);
                     for (int m = 0; m < kLfoCount; ++m)
                         vs[static_cast<std::size_t>(modulatorSource(m))] =
                             modSources[static_cast<std::size_t>(modulatorSource(m))];

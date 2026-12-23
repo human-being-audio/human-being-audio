@@ -106,6 +106,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     noteSamples_ = 0;
     notePpq_ = 0.0;
     freeSamples_ = 0;
+    modPlayback_ = {};
     releasePpq_ = -1.0;
     gateWasOpen_ = false;
     for (auto& x : prevModSends_)
@@ -466,7 +467,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             const hba::dsp::LaneClock clock{ppqNow, notePpq, freeSec, noteSec, releasePpq_, noteCounter_};
             ModConfigs liveCfgs = baseModCfgs;
             if (anyModOn || lastTick) {
-                liveCfgs = runModulators(params, routes_, curves_, clock, src);
+                liveCfgs = runModulators(params, routes_, curves_, clock, src, modPlayback_);
                 for (int m = 0; m < kModCount; ++m) {
                     const auto mi = static_cast<std::size_t>(m);
                     const double send = src[static_cast<std::size_t>(modulatorSource(m))];

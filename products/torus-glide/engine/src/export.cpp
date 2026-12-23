@@ -117,6 +117,7 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& ro
     // A point between ticks plays what the last tick set.
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
     const double tickBeats = static_cast<double>(Engine::kControlInterval) / sr * safeBpm / 60.0;
+    hba::core::ModPlayback<Motion> modPlayback{};
     ModSourceValues lastSends{};
     ModSourceValues tickSources{};
     long long ticksRun = 0; // control ticks run so far, from the pre-roll's start
@@ -133,7 +134,7 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& ro
         for (int m = 0; m < kModCount; ++m)
             src[static_cast<std::size_t>(modulatorSource(m))] = lastSends[static_cast<std::size_t>(modulatorSource(m))];
         const hba::dsp::LaneClock clock{beats, noteBeats, seconds, seconds, -1.0, 1};
-        runModulators(params, routes, curves, clock, src);
+        runModulators(params, routes, curves, clock, src, modPlayback);
         return src;
     };
     // Runs every control tick up to `noteBeats` (beats since the note, the pre-roll included).

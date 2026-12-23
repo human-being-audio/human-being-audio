@@ -8,12 +8,10 @@
 // unless its `mod` says none, with its scale and reach; the engine reads every destination once per control
 // tick (ModTiming::block).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live's device bank map a plug-in's first eight to
-// their first bank), then a whole bank of eight for each filter (the same eight, in the same order), one for
-// the circuit and the output and one for Motion and the follower (40 in all: Live shows an empty device panel
-// above 64), then the setup choices and the four Motion modulators' settings, which hosts cannot automate (a
-// macro or a route moves them).
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -159,11 +157,11 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-// The parameters a host may automate: the first 40, in five banks of eight.
-inline constexpr int kAutomatableCount = 40;
+// The featured parameters: the first 40, in five banks of eight.
+inline constexpr int kFeaturedCount = 40;
 
-// A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the automatable bank
-// 5, so a host can perform it).
+// A Motion modulator's settings, in the order their parameters follow modNOn (Speed sits in the featured bank
+// 5).
 enum class ModField : std::uint8_t {
     on,
     rate, // the length (a note value)
@@ -231,7 +229,7 @@ struct ParamSpec {
     // real = min + (max - min) * normalised^skew. Zero means logarithmic.
     float skew = 1.0f;
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     // How a route moves it (automatic: octaves on a log scale, wrapping in degrees, else linear; a choice or
     // toggle is never a destination) and how far at full depth (0: two octaves on a log scale, else half the
     // range). Every destination is read once per control tick.
@@ -241,6 +239,7 @@ struct ParamSpec {
     Section section = Section::filter1;
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -320,7 +319,7 @@ constexpr ParamSpec ranged(ParamId id, std::string_view key, std::string_view na
             .section = section};
 }
 constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view name,
-                           std::span<const std::string_view> list, int def, Section section, bool automatable = true) {
+                           std::span<const std::string_view> list, int def, Section section, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -328,24 +327,24 @@ constexpr ParamSpec choice(ParamId id, std::string_view key, std::string_view na
             .max = static_cast<float>(list.size() - 1),
             .def = static_cast<float>(def),
             .choices = list,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec toggle(ParamId id, std::string_view key, std::string_view name, bool def, Section section,
-                           bool automatable = true) {
+                           bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
             .kind = ParamKind::toggle,
             .def = def ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec setup(ParamSpec s) {
-    s.automatable = false;
+    s.featured = false;
     return s;
 }
 constexpr ParamSpec unrouted(ParamSpec s) {
@@ -377,7 +376,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::automatic,
                 .section = Section::motion};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
@@ -528,22 +527,23 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 
 #undef DP_FILTER_SPECS
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = detail::makeParamTable();
+inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];
 }
 
 namespace detail {
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& s : kParams)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
-constexpr bool automatableComeFirst() {
+constexpr bool featuredComeFirst() {
     for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (kParams[i].automatable != (i < static_cast<std::size_t>(kAutomatableCount)))
+        if (kParams[i].featured != (i < static_cast<std::size_t>(kFeaturedCount)))
             return false;
     return true;
 }
@@ -583,10 +583,9 @@ constexpr bool modParamsMatch() {
 }
 } // namespace detail
 static_assert(detail::tableIsValid(), "parameter table is inconsistent (order, ranges, units, unique keys and names)");
-// Ableton Live opens a plug-in with more than 64 automatable parameters to an empty device panel.
-static_assert(detail::automatableCount() == kAutomatableCount && kAutomatableCount <= 64 && kAutomatableCount % 8 == 0,
-              "at most 64 automatable parameters, in whole banks of eight");
-static_assert(detail::automatableComeFirst(), "the automatable parameters come first, the setup after them");
+static_assert(detail::featuredCount() == kFeaturedCount && kFeaturedCount % 8 == 0,
+              "at most 64 featured parameters, in whole banks of eight");
+static_assert(detail::featuredComeFirst(), "the featured parameters come first, the setup after them");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7 &&
                   spec(ParamId::macro8).key == "macro8" && spec(macroParam(3)).key == "macro4",
               "the eight macros are the first eight parameters");
@@ -599,7 +598,7 @@ static_assert(spec(filterParam(1, FilterField::cutoff)).key == "f2Cutoff" &&
               "each filter is a whole bank of eight, in FilterField's order");
 static_assert(static_cast<int>(ParamId::routing) == kMacroCount + 2 * kFilterFieldCount &&
                   static_cast<int>(ParamId::motion) == kMacroCount + 3 * kFilterFieldCount &&
-                  static_cast<int>(ParamId::quality) == kAutomatableCount,
+                  static_cast<int>(ParamId::quality) == kFeaturedCount,
               "the circuit and output, then Motion and the follower, each fill a bank of eight after the filters");
 static_assert(choices::model[static_cast<std::size_t>(modelChoice(hba::dsp::FilterModel::ladder24))] == "Ladder 24");
 static_assert(choices::modShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::adsr) + 1);

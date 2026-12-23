@@ -232,6 +232,8 @@ class Tape final : public ParamFrame, public Context::Settler {
     bool mouseWheel(const visage::MouseEvent& e) override;
     bool keyPress(const visage::KeyEvent& key) override;
 
+    void typeValue(); // opens the text field over the read-out
+
   private:
     void paint(visage::Canvas& canvas) override;
     float toTape(float real) const;   // real value -> tape units (display units, or octaves for log)
@@ -247,7 +249,6 @@ class Tape final : public ParamFrame, public Context::Settler {
     float modKey() const; // changes whenever what is drawn about modulation changes
 
     void stepGrid(int direction); // one tick up or down, as one nudge
-    void typeValue();             // opens the text field over the read-out
     bool chooseStep();            // a value of named steps: lists them instead (false: it has none)
     bool onReadout(float x, float y) const;
 

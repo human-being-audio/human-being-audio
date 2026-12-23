@@ -210,7 +210,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     std::shared_ptr<const livecut::spectral::StopHandle> activeStopPublication;
     // The performer's MIDI: the notes held (any holds Cut), the mod wheel, pressure and slide.
     livecut::engine::PadKeys keys;
-    float midiWheel = 0.0f, midiPressure = 0.0f, midiSlide = 0.0f;
+    float midiPressure = 0.0f, midiSlide = 0.0f;
     std::atomic<int> editorPad{-1};
     unsigned strikeNumber = 0;
     std::atomic<bool> editorCutHeld{false};

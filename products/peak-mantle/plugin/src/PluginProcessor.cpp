@@ -10,23 +10,12 @@
 
 namespace cr {
 
-namespace {
-// The AAX automation list has no section headings to distinguish these two releases.
-constexpr auto kAaxParams = [] {
-    auto specs = kParams;
-    specs[static_cast<std::size_t>(ParamId::limRelease)].name = "Limiter Release";
-    specs[static_cast<std::size_t>(ParamId::ottRelease)].name = "Multiband Release";
-    return specs;
-}();
-} // namespace
-
 PluginProcessor::PluginProcessor()
     : StudioProcessor(BusesProperties()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "PeakMantle",
-            hba::host::makeParameterLayout(wrapperType == wrapperType_AAX ? kAaxParams : kParams)),
+      state(*this, nullptr, "PeakMantle", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("PeakMantleModCurves"), true), modulation(state),
       presets(state, curves, modulation), values_(state, kParams) {
     syncReportedLatency();
@@ -39,6 +28,7 @@ PluginProcessor::~PluginProcessor() { stopTimer(); }
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
@@ -106,7 +96,10 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::reset() { engine_.reset(); }
+void PluginProcessor::reset() {
+    learn_.resetWheel();
+    engine_.reset();
+}
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
@@ -163,8 +156,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
 
     const Transport blockStart = readTransport();
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
@@ -199,7 +194,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             }
             analysis.push(inScratchL_.data(), inScratchR_.data(), left, right, count);
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message);
+        });
     midi.clear();
     TelemetrySnapshot snapshot = engine_.telemetry();
     snapshot.gainReductionDb = grDb;

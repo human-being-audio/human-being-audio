@@ -146,7 +146,7 @@ const manual: ProductManual = {
     accent: "Read at the start of each block.",
     pitchMin: "A block’s first cut keeps its pitch.",
     filterCutoff: "Shown with its note.",
-    "mod{n}Speed": "The one modulator setting a host can automate.",
+    "mod{n}Speed": "Multiplies the clock speed of Motion lane {n}.",
     mode: "Studio’s delay is reported to the host as latency.",
     filterType: "Sweep is a high-pass at 30 Hz into a low-pass.",
     "mod{n}Shape":

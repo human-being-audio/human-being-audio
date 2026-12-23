@@ -147,7 +147,7 @@ const manual: ProductManual = {
       title: "Modulators",
       body: [
         "Mod 1 to Mod 6 each have a page. Mod 1 and 2 are on in a new Subprint, a bar and two bars long; Mod 3 to 6 are off. The shapes are Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom (the drawn curve), Drift and ADSR. MODE is Sync, Retrig, Envelope, Free or Free R, and in Envelope mode Loop to sustain plays the shape from its start to the sustain point and round again while the note is held. FOLLOW locks a modulator to another at RATIO.",
-        "Their values are Length (32 bars to 1/32), Rate in Hz for the Free modes, Feel, Speed, Phase, Swing, Sustain and Depth. None of them is a host parameter a host can automate; a macro or a route moves them. Motion on the Play and Core pages scales all six together.",
+        "Their values are Length (32 bars to 1/32), Rate in Hz for the Free modes, Feel, Speed, Phase, Swing, Sustain and Depth. You can automate each of these values in your host. Motion on the Play and Core pages scales all six together.",
       ],
       sections: ["Mod 1", "Mod 2", "Mod 3", "Mod 4", "Mod 5", "Mod 6"],
     },

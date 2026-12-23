@@ -57,6 +57,7 @@ class PluginModel final
 
     const lc::Telemetry& visuals() const override { return *visuals_; }
     void refreshVisuals() override;
+    hba::core::DepthControls* depthControls() const override { return &processor_.midiLearn().depths; }
     hba::core::MidiLearn* midiLearn() const override { return &processor_.midiLearn().table(); }
 
     void setPad(int pad) override { processor_.setPad(pad); }

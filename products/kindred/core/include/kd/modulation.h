@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Kindred's modulation on the studio's shared matrix (hba/core/matrix.h): its sources (the four Motion modulators, the
-// pad's velocity, a random value and its amp envelope, and the eight macros), the destinations derived from the
+// pad's velocity, a random value, its amp envelope, the wheel and the eight macros), the destinations derived from the
 // parameter table, and the routes a new kit starts with.
 //
 // Velocity, Random and Envelope are a pad's own: a route from one of them reads the pad its destination belongs to
@@ -31,9 +31,10 @@ enum class ModSource : std::uint8_t {
     mod2,
     mod3,
     mod4,
-    vel, // the pad's last hit, 0..1
-    rnd, // new at each hit of the pad, -1..1
-    env, // the pad's amp envelope, 0..1
+    vel,   // the pad's last hit, 0..1
+    rnd,   // new at each hit of the pad, -1..1
+    env,   // the pad's amp envelope, 0..1
+    wheel, // CC1, 0..1
     macro1,
     macro2,
     macro3,
@@ -72,6 +73,7 @@ inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Velocity", "Vel", false},
     {"Random", "Rnd", true},
     {"Envelope", "Env", false},
+    {"Wheel", "Whl", false},
     {"Macro 1", "1", false},
     {"Macro 2", "2", false},
     {"Macro 3", "3", false},

@@ -52,23 +52,24 @@ dt::ModRoute envRoute() {
 }
 } // namespace
 
-TEST_CASE("Kick Stencil shows the host its macros first and at most 64 automatable parameters", "[plugin][host]") {
+TEST_CASE("Kick Stencil shows the host its macros first and musical controls", "[plugin][host]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     dt::PluginProcessor proc;
     const auto& params = proc.getParameters();
-    REQUIRE(params.size() == static_cast<int>(dt::kParamCount));
+    REQUIRE(params.size() == static_cast<int>(dt::kParamCount) + hba::core::kDepthSlots);
     int automatable = 0;
     for (auto* p : params)
         automatable += p->isAutomatable() ? 1 : 0;
-    CHECK(automatable <= 64);
-    CHECK(automatable == 64);
+    CHECK(automatable == dt::kAutomatableCount + hba::core::kDepthSlots);
     for (int k = 0; k < dt::kMacroCount; ++k) {
         auto* macro = dynamic_cast<juce::RangedAudioParameter*>(params[k]);
         REQUIRE(macro != nullptr);
         CHECK(macro->paramID == "macro" + juce::String(k + 1));
         CHECK(macro->isAutomatable());
     }
-    for (const char* setup : {"quality", "keyTrack", "chokeMode", "zeroCross", "headroomMode", "refBassMode", "seqRun"})
+    for (const char* musical : {"keyTrack", "chokeMode", "zeroCross", "headroomMode", "seqRun"})
+        CHECK(proc.state.getParameter(musical)->isAutomatable());
+    for (const char* setup : {"quality", "refBassMode"})
         CHECK_FALSE(proc.state.getParameter(setup)->isAutomatable());
 }
 

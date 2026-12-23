@@ -9,13 +9,13 @@
 
 #include <cmath>
 
-TEST_CASE("Parameter table stays within Ableton's 64-parameter automatable limit with macros first", "[core]") {
-    CHECK(cr::kAutomatableCount <= 64);
-    CHECK(cr::kAutomatableCount % 8 == 0);
+TEST_CASE("The featured banks start with the eight macros", "[core]") {
+    CHECK(cr::kFeaturedCount <= 64);
+    CHECK(cr::kFeaturedCount % 8 == 0);
     for (int i = 0; i < 8; ++i) {
         const auto& s = cr::kParams[static_cast<std::size_t>(i)];
         CHECK(s.id == cr::macroParam(i));
-        CHECK(s.automatable);
+        CHECK(s.featured);
     }
     CHECK(!cr::presetCarries(cr::ParamId::mixLock));
     CHECK(!cr::presetCarries(cr::ParamId::delta));

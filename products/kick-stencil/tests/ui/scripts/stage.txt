@@ -117,8 +117,8 @@ expect startPhase 342 1
 # velocity routes and its macros' ten come first).
 focus 1 0
 tick 10
-move 950 80
-down 950 80
+move 915 80
+down 915 80
 drag 960 200
 drag 990 505
 tick 3
@@ -127,6 +127,17 @@ tick 5
 expect route.14.source 1
 expect route.14.dest 8
 expect route.14.amount 0.35 0.001
+# Carry Wheel from the same strip to Tune without replacing Env 1.
+move 1175 80
+down 1175 80
+drag 1110 200
+drag 990 505
+tick 3
+up 990 505
+tick 5
+expect route.15.source 7
+expect route.15.dest 8
+expect route.14.source 1
 # The stations open their pages; the drag-out corner renders a hit on a click.
 move 270 436
 down 270 436

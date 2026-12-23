@@ -133,15 +133,23 @@ TEST_CASE("A session that leaves a parameter out opens it at its default, whatev
     }
 }
 
-TEST_CASE("The host sees the eight macros first and at most 64 automatable parameters", "[formats][parameters]") {
+TEST_CASE("The host sees eight macros first and records every Motion control", "[formats][parameters]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto processor = plugin();
     const auto& parameters = processor->getParameters();
-    const auto automatable =
-        std::count_if(parameters.begin(), parameters.end(), [](auto* parameter) { return parameter->isAutomatable(); });
-    INFO("Live opens a plug-in with more than 64 automatable parameters to an empty device panel: make the rest "
-         "non-automatable (ParamSpec::automatable)");
-    CHECK(automatable <= 64);
+    for (auto* parameter : parameters) {
+        const auto id = parameterId(parameter);
+        for (const auto* prefix : {"mod", "motion", "lfo"}) {
+            if (!id.startsWith(prefix))
+                continue;
+            const auto field = id.substring(juce::String(prefix).length());
+            if ((field.isNotEmpty() && juce::CharacterFunctions::isDigit(field[0])) || id == "lfoPhase" ||
+                id == "lfoRate" || id == "lfoDepth" || id == "lfoMode" || id == "lfoShape" || id == "lfoHz") {
+                CAPTURE(id.toStdString());
+                CHECK(parameter->isAutomatable());
+            }
+        }
+    }
 
     REQUIRE(parameters.size() >= 8);
     for (int k = 0; k < 8; ++k) {

@@ -41,7 +41,7 @@ struct Kit {
     static constexpr int macros = kMacroCount;
     // The tags drawn after a control's label and on the source strip.
     static constexpr std::array<std::string_view, kModSourceCount> tags{
-        "", "Env 1", "Env 2", "LFO", "Vel", "Note", "Rnd", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8",
+        "", "Env 1", "Env 2", "LFO", "Vel", "Note", "Rnd", "Whl", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8",
     };
     static void engrave(const hba::kit::Engrave<ParamId>& engrave);
 };

@@ -909,6 +909,7 @@ struct PadMod {
     ModSourceValues sources{};
     ModConfigs live{};
     hba::dsp::LaneClock clock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     double velocity = 0, random = 0;
     std::uint32_t hits = 0;
     // The source whose voice holds its newest hit, -1 before any.
@@ -967,6 +968,7 @@ struct Sampler::Impl {
     // own at once.
     static constexpr int kTick = 32;
     ModRoutes routes{};
+    float wheel = 0.0f;
     ModCurves curves = defaultModCurves();
     // Whether any route sounds, and whether one reads a source each pad has its own value of.
     bool routed = false, padRoutes = false, modRoutes = false;
@@ -1022,12 +1024,13 @@ struct Sampler::Impl {
         for (int k = 0; k < kMacroCount; ++k)
             src[static_cast<std::size_t>(macroSource(k))] =
                 std::clamp(static_cast<double>(set[macroParam(k)]), 0.0, 1.0);
+        src[static_cast<std::size_t>(ModSource::wheel)] = wheel;
         src[static_cast<std::size_t>(ModSource::vel)] = m.velocity;
         src[static_cast<std::size_t>(ModSource::rnd)] = m.random;
         src[static_cast<std::size_t>(ModSource::env)] = env;
         m.clock.hostPpq = ppq;
         m.clock.freeSec = freeSec;
-        m.live = hba::core::runModulators<MotionTraits>(set, routes, curves, m.clock, src);
+        m.live = hba::core::runModulators<MotionTraits>(set, routes, curves, m.clock, src, &m.modPlayback);
         return sent ? Matrix::sums(routes, src, *sent) : Matrix::sums(routes, src);
     }
     // The values the pad hit last plays, the kit's own included: the routes summed for its view of the sources.
@@ -1148,6 +1151,8 @@ struct Sampler::Impl {
             untilTick = 0;
         advance();
         auto& m = mods[i];
+        if (last != static_cast<int>(i) && (quiet || !eachPad()))
+            m.modPlayback = view().modPlayback;
         const auto hit = m.hits++;
         m.velocity = velocity;
         m.random = static_cast<double>(hitHash(i, hit, 2)) / 2147483647.5 - 1;
@@ -1538,6 +1543,10 @@ void Sampler::makeModels() {
 bool Sampler::analysisAsked() const noexcept HBA_NONBLOCKING {
     return (impl_->partialAsks.load(std::memory_order_relaxed) | impl_->spectrumAsks.load(std::memory_order_relaxed)) !=
            0;
+}
+void Sampler::setWheel(float wheel, float macro1) noexcept HBA_NONBLOCKING {
+    impl_->wheel = wheel;
+    impl_->set[macroParam(0)] = macro1;
 }
 void Sampler::begin(const Params& set, bool offline, const HostClock& host) noexcept HBA_NONBLOCKING {
     auto& a = *impl_;

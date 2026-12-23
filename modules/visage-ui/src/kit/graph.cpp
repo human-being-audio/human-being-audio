@@ -470,8 +470,7 @@ bool Graph::press(int finger, const visage::MouseEvent& e) {
         return false;
     Handle& h = handles_[static_cast<std::size_t>(index)];
     if (e.shouldTriggerPopup()) {
-        if (primary(h) >= 0)
-            showControlMenu(ctx_, *this, primary(h), e.position);
+        showAxesMenu(ctx_, *this, h.x, h.y, e.position);
         return false;
     }
     if (primary(h) < 0)

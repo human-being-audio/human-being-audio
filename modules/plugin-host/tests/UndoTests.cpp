@@ -237,6 +237,23 @@ TEST_CASE("Two controls moving one parameter at once are one host gesture, open 
     CHECK_FALSE(model.canUndo());
 }
 
+TEST_CASE("Closing the editor mid-drag releases each held host parameter once", "[history]") {
+    const auto ids = recordedParams(2);
+    if (ids.size() < 2)
+        SKIP("the product records fewer than two continuous parameters in its history");
+    Session s;
+    HostEars ears(*s.processor);
+    s.model->beginPair(ids[0], ids[1]);
+    s.model->begin(ids[0]);
+    s.model->set(ids[1], farEnd(s.model->param(ids[1]), s.model->get(ids[1])));
+    REQUIRE(ears.begun == 2);
+    REQUIRE(ears.ended == 0);
+    s.editor.reset();
+    CHECK(ears.ended == 2);
+    CHECK(ears.outsideGesture == 0);
+    CHECK(ears.balanced());
+}
+
 TEST_CASE("A burst of nudges is one step, even one that passes back through where it began", "[history]") {
     const auto ids = recordedParams(1);
     if (ids.empty())

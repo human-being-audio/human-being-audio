@@ -6,6 +6,7 @@
 #include "fake_model.h"
 #include "gallery.h"
 #include "pictures.h"
+#include <hba/kit/mod.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 
@@ -69,6 +70,82 @@ TEST_CASE("A script cannot pass by skipping a step or half a drag", "[script-con
     CHECK(run("note on\nexpect gestures 0\nnote off") != 0);
     CHECK(run("note on\nexpect gestures 1\nnote off") == 0);
     CHECK(run("note on") == 2);
+}
+
+TEST_CASE("Keyboard focus activates a switch with Return and leaves Space for the host", "[ui][menu]") {
+    dp::ui::FakeModel model;
+    hba::kit::Context context(model);
+    hba::kit::Toggle toggle(context, dp::ParamId::f1On, "On");
+    using Key = visage::KeyCode;
+    toggle.focusChanged(true, false);
+    CHECK_FALSE(toggle.keyPress({Key::Space, 0, true}));
+    REQUIRE(toggle.keyPress({Key::Return, 0, true}));
+    CHECK(model.get(dp::ParamId::f1On) == 0.0f);
+    toggle.focusChanged(true, true);
+    CHECK_FALSE(toggle.keyPress({Key::Space, 0, true}));
+    CHECK_FALSE(toggle.keyPress({Key::Return, 0, true}));
+    CHECK(model.get(dp::ParamId::f1On) == 0.0f);
+    CHECK(model.openGestures() == 0);
+}
+
+TEST_CASE("A handle offers the two host parameters separately, with typed edits and macro assignment", "[ui][menu]") {
+    dp::ui::FakeModel model;
+    constexpr auto cutoff = dp::ParamId::f1Cutoff, res = dp::ParamId::f1Res;
+    constexpr int x = static_cast<int>(cutoff), y = static_cast<int>(res);
+    model.set(cutoff, 1200.0f);
+    model.set(res, 0.2f);
+    model.setMacroName(7, "Edge");
+    hba::kit::Context context(model);
+    context.keepMenus = true;
+    visage::Frame pad;
+    hba::kit::Shell shell(context, 600.0f, 500.0f);
+    shell.place(&pad, {40.0f, 20.0f, 300.0f, 240.0f});
+    shell.finish();
+    shell.openOffscreen(600, 500);
+    const auto open = [&] { hba::kit::showAxesMenu(context, pad, x, y, {120.0f, 100.0f}); };
+    open();
+    REQUIRE_FALSE(shell.offers("Host menu").has_value());
+    REQUIRE(shell.choose("Edit value"));
+    REQUIRE(shell.typeText("880 Hz"));
+    CHECK(model.get(cutoff) == Catch::Approx(880.0f));
+    CHECK(model.get(res) == 0.2f);
+    CHECK(model.openGestures() == 0);
+
+    int calls = 0;
+    model.hostParameterMenu = [&](std::string_view key) -> hba::kit::Model::HostMenu {
+        if (key == "f1Res")
+            return [&] { ++calls; };
+        return {};
+    };
+    open();
+    REQUIRE(shell.choose("Host menu"));
+    CHECK(calls == 1);
+    open();
+    REQUIRE(context.shownMenu->options().size() == 2);
+    const auto& vertical = context.shownMenu->options()[1];
+    REQUIRE(vertical.name().toUtf8().starts_with("Y"));
+    const auto find = [](const visage::PopupMenu& menu, const std::string& name) -> const visage::PopupMenu& {
+        const auto& options = menu.options();
+        const auto item = std::find_if(options.begin(), options.end(),
+                                       [&](const auto& option) { return option.name().toUtf8() == name; });
+        REQUIRE(item != options.end());
+        return *item;
+    };
+    const auto& macro = find(find(vertical, "Assign to Macro"), "Macro 8 · Edge");
+    REQUIRE(macro.enabled());
+    context.shownMenu->onSelection().callback(macro.id());
+    shell.dismiss();
+    CHECK(context.selectedSource == model.macroSource(7));
+    const auto routes = model.routesTo(y);
+    CHECK(std::any_of(routes.begin(), routes.end(),
+                      [&](const auto& route) { return route.source == model.macroSource(7); }));
+    CHECK(model.openGestures() == 0);
+    open();
+    const auto& assigned = find(find(context.shownMenu->options()[1], "Assign to Macro"), "Macro 8 · Edge");
+    CHECK_FALSE(assigned.enabled());
+    CHECK(assigned.selected());
+    shell.dismiss();
+    shell.release();
 }
 
 TEST_CASE("At rest the routes play the macros where they are set, and a handle stores through them", "[ui]") {

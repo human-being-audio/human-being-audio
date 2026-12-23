@@ -538,6 +538,7 @@ struct Engine::Impl {
     Params params = Params::defaults();
     ModRoutes routes = defaultRoutes();
     ModCurves modCurves = defaultModCurves();
+    hba::core::ModPlayback<Motion> modPlayback{};
     MapCurve lutCurve = defaultLutCurve();
     LutAdaa2Table lutTable{};
     std::uint64_t lutVersion = 1;
@@ -756,6 +757,7 @@ struct Engine::Impl {
             x = 0.0;
         prevSubShieldOn = params.on(ParamId::subShield);
         freeSec = 0.0;
+        modPlayback = {};
         internalBeat = 0.0;
         noteAgeSec = 0.0;
         noteAgeBeats = 0.0;
@@ -992,9 +994,9 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
         for (int m = 0; m < kModCount; ++m) {
             const auto mu = static_cast<std::size_t>(m);
+            const double val = d.modPlayback[mu].send(cfgs, d.modCurves, m, clk, playedMotion);
             const auto lt = hba::dsp::resolveLaneTime(cfgs, m);
             const double ph = hba::dsp::resolveLanePhase(cfgs, m, clk);
-            const double val = hba::dsp::evaluateLaneSend(cfgs, d.modCurves, m, clk, playedMotion);
             double rawClock = clk.hostPpq;
             switch (lt.mode) {
             case hba::dsp::LaneMode::freeRun:

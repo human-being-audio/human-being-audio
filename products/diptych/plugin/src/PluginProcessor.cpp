@@ -16,22 +16,6 @@ namespace dp {
 namespace {
 const juce::String kQualityId{"quality"};
 
-// JUCE sorts AU parameters by version, then ID hash. Give the new selectors a higher version so Logic's
-// recorded automation keeps the same indices.
-auto parameterLayout() {
-    constexpr auto original = static_cast<std::size_t>(ParamId::f1Instrument);
-    static_assert(original + kFilterCount == kParams.size(), "Assign new parameters a higher AU version hint");
-    auto layout = hba::host::makeParameterLayout(std::span{kParams}.first(original));
-    for (const auto& s : std::span{kParams}.subspan(original)) {
-        juce::StringArray labels;
-        for (auto label : s.choices)
-            labels.add(toJuce(label));
-        layout.add(std::make_unique<juce::AudioParameterChoice>(
-            juce::ParameterID{toJuce(s.key), 2}, toJuce(s.name), labels, static_cast<int>(s.def),
-            juce::AudioParameterChoiceAttributes().withAutomatable(s.automatable)));
-    }
-    return layout;
-}
 } // namespace
 
 PluginProcessor::PluginProcessor()
@@ -39,7 +23,7 @@ PluginProcessor::PluginProcessor()
                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)),
-      state(*this, nullptr, "Diptych", parameterLayout()),
+      state(*this, nullptr, "Diptych", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("DiptychModCurves"), true), modulation(state),
       presets(state, curves, modulation), values_(state, kParams) {
     state.addParameterListener(kQualityId, this);
@@ -61,6 +45,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
@@ -125,7 +110,10 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::reset() { engine_.reset(); }
+void PluginProcessor::reset() {
+    learn_.resetWheel();
+    engine_.reset();
+}
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
@@ -161,11 +149,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
     const bool isMono = mainCh == 1;
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
 
     Transport blockStart;
     hba::host::readHostTransport(getPlayHead(), blockStart);
@@ -203,7 +193,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             }
             analysis.push(inScratchL_.data(), inScratchR_.data(), left, right, count);
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message);
+        });
     midi.clear();
     TelemetrySnapshot snapshot = engine_.telemetry();
     snapshot.gainReductionDb = grDb;

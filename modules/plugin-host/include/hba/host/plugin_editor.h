@@ -71,6 +71,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
 #endif
         addChildComponent(about_);
         model_.openHostPresetMenu = [this](visage::Frame& anchor) { openPresetMenu(anchor); };
+        if constexpr (std::is_base_of_v<hba::kit::Model, ModelT>)
+            model_.hostParameterMenu = [this](std::string_view key) { return parameterMenu(key); };
         about_.onClosed = [this] {
             controls_.setVisible(true);
             nativeHost_.setVisible(true);
@@ -131,6 +133,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
             model_.editorScale = {};
             model_.openEditorSizeMenu = {};
         }
+        if constexpr (std::is_base_of_v<hba::kit::Model, ModelT>)
+            model_.hostParameterMenu = {};
         tuningFiles_.reset();
         presetLibrary_.reset();
         programRoute_.reset();
@@ -227,6 +231,25 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
                                      .narrow = narrow()});
         share.height = std::clamp(share.height, 0, getHeight());
         return share;
+    }
+
+    hba::kit::Model::HostMenu parameterMenu(std::string_view key) {
+        auto* context = getHostContext();
+        if (context == nullptr)
+            return {};
+        const auto* parameter = controls_.findParameter(key);
+        if (parameter == nullptr)
+            return {};
+        std::shared_ptr<juce::HostProvidedContextMenu> menu = context->getContextMenuForParameter(parameter);
+        if (!menu || menu->getEquivalentPopupMenu().getNumItems() == 0)
+            return {};
+        const juce::Component::SafePointer<StudioPluginEditor> editor(this);
+        return [editor, menu, at = getMouseXYRelative()] {
+            juce::MessageManager::callAsync([editor, menu, at] {
+                if (editor != nullptr)
+                    menu->showNativeMenu(editor->getLocalBounds().getConstrainedPoint(at));
+            });
+        };
     }
 
     // A control's place in the editor, for a menu to open beside.

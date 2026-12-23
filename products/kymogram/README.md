@@ -30,8 +30,8 @@ from outside the selection out of the loop.
 
 The matrix has **21 new destinations**. Granular has eight, Additive and Spectral have seven
 each and share Formant. Taps and Taper step between choices. Drag a source onto a value, or
-Alt-drag to set its depth. Route a macro to any of these controls for DAW automation. The host
-still sees 64 automatable parameters. Engine selection is a preset and session setting.
+Alt-drag to set its depth. Automate these controls directly or use a macro to move them together.
+Engine selection can also be automated.
 
 A loaded stereo recording keeps both sides for the new engines and a mono mix for Classic.
 The session contains the audio and its Additive analysis. A missing or damaged analysis is rebuilt

@@ -797,6 +797,7 @@ struct Engine::Impl {
 
     // Modulation matrix & curves
     ModCurves modCurves = defaultModCurves();
+    hba::core::ModPlayback<Motion> modPlayback{};
     ModRoutes modRoutes = defaultRoutes();
     std::array<int, kModSlotCount> activeSlots{};
     int activeSlotCount = 0;
@@ -834,6 +835,7 @@ struct Engine::Impl {
     double releasePpq = -1.0;
     std::uint64_t freeSamples = 0;
     std::uint64_t noteSamples = 0;
+    double noteAgeQuarters = 0.0;
     std::uint64_t sampleIndex = 0;
     int scopeWrite = 0;
 
@@ -1074,7 +1076,9 @@ struct Engine::Impl {
         freePpq = 0.0;
         releasePpq = -1.0;
         freeSamples = 0;
+        modPlayback = {};
         noteSamples = 0;
+        noteAgeQuarters = 0.0;
         sampleIndex = 0;
         scopeWrite = 0;
         shaperXfade = 1.0;
@@ -1171,8 +1175,10 @@ struct Engine::Impl {
         }
         if (snapPitch)
             smNoteMidi.reset();
-        if (resetClock && !isLegatoHold)
+        if (resetClock && !isLegatoHold) {
             noteSamples = 0;
+            noteAgeQuarters = 0.0;
+        }
     }
 
     void allocPolyVoice(int note, float vel, int channel = 0) noexcept HBA_NONBLOCKING {
@@ -2091,6 +2097,7 @@ struct Engine::Impl {
                 freePpq += quartersPerSample * static_cast<double>(skip);
             freeSamples += skip;
             noteSamples += skip;
+            noteAgeQuarters += quartersPerSample * static_cast<double>(skip);
             sampleIndex += skip;
             startSample = numSamples - 1;
         }
@@ -2104,7 +2111,8 @@ struct Engine::Impl {
                 freePpq = ppq + quartersPerSample;
             const double freeSec = static_cast<double>(freeSamples) / sampleRate;
             const double noteSec = static_cast<double>(noteSamples) / sampleRate;
-            const double notePpq = static_cast<double>(noteSamples) * quartersPerSample;
+            const double notePpq = noteAgeQuarters;
+            noteAgeQuarters += quartersPerSample;
             if (!gate && releasePpq < 0.0 && ampEnv.releasing())
                 releasePpq = notePpq;
             ++freeSamples;
@@ -2181,8 +2189,7 @@ struct Engine::Impl {
                 }
                 for (int m = 0; m < kModCount; ++m) {
                     const auto mi = static_cast<std::size_t>(m);
-                    const double send =
-                        liveCfgs[mi].on ? hba::dsp::evaluateLaneSend(liveCfgs, modCurves, m, clk, liveMotion) : 0.0;
+                    const double send = modPlayback[mi].send(liveCfgs, modCurves, m, clk, liveMotion);
                     src[static_cast<std::size_t>(modulatorSource(m))] = send;
                     prevModSends[mi] = send;
                     modSends[mi] = static_cast<float>(send);
@@ -3786,6 +3793,7 @@ PrintBuffer Engine::renderPrint(const PrintRecipe& recipe, const PrintBuffer* in
     }
     // Keep smoothers & decimator warm, restart retrig clock & Gen-3 head cleanly at bar 0, and drop exact latency!
     baker.impl_->noteSamples = 0;
+    baker.impl_->noteAgeQuarters = 0.0;
     if (freezeStack) {
         // Carry active warmed-up grain cloud cleanly across sample 0 (zero fade-in hole or DC drop transient)
         baker.impl_->strataHead.freezeScan = 0.0;

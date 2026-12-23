@@ -65,6 +65,7 @@ struct Engine::Impl {
     double releaseNotePpq = -1.0;
     std::uint32_t noteSeed = 0;
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
 
     // Input/sidechain guardrails & follower
     std::array<hba::dsp::Lr4Split, 2> subSplit{};
@@ -302,6 +303,7 @@ struct Engine::Impl {
         noteAgeQuarters = 0.0;
         noteAgeSeconds = 0.0;
         freeSeconds = 0.0;
+        modPlayback = {};
         releaseNotePpq = -1.0;
         noteSeed = 0;
         tickClock = {};
@@ -417,7 +419,7 @@ struct Engine::Impl {
         const double ppq = transport.playing ? lastPpq : freePpq;
         tickClock = hba::dsp::LaneClock{ppq, noteAgeQuarters, freeSeconds, noteAgeSeconds, releaseNotePpq, noteSeed};
 
-        modCfg = runModulators(params, routes, curves, tickClock, sources, motionPlayed);
+        modCfg = runModulators(params, routes, curves, tickClock, sources, motionPlayed, modPlayback);
         const auto sums = modSums(routes, sources, sends);
         played = playedParams(params, sums);
         played[ParamId::motion] = static_cast<float>(motionPlayed);

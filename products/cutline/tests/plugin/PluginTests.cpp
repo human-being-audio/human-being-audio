@@ -866,7 +866,7 @@ TEST_CASE("cutline renders a mono host block beyond the prepared size", "[plugin
 TEST_CASE("The host reads typed values as the editor's fields do", "[plugin][host]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
-    REQUIRE(proc.getParameters().size() == kParamCount);
+    REQUIRE(proc.getParameters().size() == kParamCount + hba::core::kDepthSlots);
     // A host's typed entry reads the way the editor's fields do.
     auto* density = dynamic_cast<juce::RangedAudioParameter*>(proc.state.getParameter("density"));
     REQUIRE(density != nullptr);

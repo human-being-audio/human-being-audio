@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Single source of truth for Hitglide's parameters, choices, ranges, and value formatting.
-// Host parameters 0..7 are always Macro 1..8; automatable parameters come first in banks of 8 (54 <= 64).
+// Host parameters 0..7 are Macro 1..8. Featured controls come first.
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -27,7 +29,7 @@ namespace rc {
 
 inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
-inline constexpr int kAutomatableCount = 58; // 58 <= 64 host-automatable parameters
+inline constexpr int kFeaturedCount = 58; // 58 featured parameters
 inline constexpr int kFilterModelCount = hba::dsp::kFilterModelCount;
 
 using hba::core::ModScale;
@@ -158,7 +160,7 @@ enum class ParamId : std::uint8_t {
     fire,
     latch,
 
-    // Bank 6 (48..57): Motion, Envelope & Ballistic Expression (58 automatable <= 64)
+    // Bank 6 (48..57): Motion, Envelope & Ballistic Expression (58 featured)
     motion,
     envSens,
     mod1Speed,
@@ -170,7 +172,7 @@ enum class ParamId : std::uint8_t {
     releaseMode,
     captureBand,
 
-    // Setup parameters (non-automatable, >= 58)
+    // Setup parameters (non-featured, >= 58)
     subLock,
     envSource,
     envAttack,
@@ -265,7 +267,7 @@ static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId
 static_assert(static_cast<int>(ParamId::shape) == 8 && static_cast<int>(ParamId::targetNote) == 16);
 static_assert(static_cast<int>(ParamId::source) == 24 && static_cast<int>(ParamId::filterModel) == 32);
 static_assert(static_cast<int>(ParamId::spaceMix) == 40 && static_cast<int>(ParamId::motion) == 48);
-static_assert(static_cast<int>(ParamId::subLock) == kAutomatableCount);
+static_assert(static_cast<int>(ParamId::subLock) == kFeaturedCount);
 static_assert(static_cast<int>(ParamId::mod4Swing) - static_cast<int>(ParamId::mod1On) + 1 ==
               kModCount * kModParamStride);
 
@@ -301,21 +303,22 @@ struct ParamSpec {
     float skew = 1.0f; // 0 = logarithmic
     Unit unit = Unit::none;
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     // Share of its range Mutate may move it by at 100% (0: Mutate leaves it alone).
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 constexpr ParamSpec makeCont(ParamId id, std::string_view key, std::string_view name, Section sec, float min, float max,
-                             float def, Unit unit = Unit::none, float skew = 1.0f, bool automatable = true,
+                             float def, Unit unit = Unit::none, float skew = 1.0f, bool featured = true,
                              ModScale mod = ModScale::automatic, float modReach = 0.0f) {
-    return {id, key, name, sec, ParamKind::continuous, min, max, def, skew, unit, {}, automatable, mod, modReach};
+    return {id, key, name, sec, ParamKind::continuous, min, max, def, skew, unit, {}, featured, mod, modReach};
 }
 
 constexpr ParamSpec makeChoice(ParamId id, std::string_view key, std::string_view name, Section sec,
-                               std::span<const std::string_view> ch, int def, bool automatable = true) {
+                               std::span<const std::string_view> ch, int def, bool featured = true) {
     return {id,
             key,
             name,
@@ -327,14 +330,14 @@ constexpr ParamSpec makeChoice(ParamId id, std::string_view key, std::string_vie
             1.0f,
             Unit::none,
             ch,
-            automatable,
+            featured,
             ModScale::none};
 }
 
 constexpr ParamSpec makeToggle(ParamId id, std::string_view key, std::string_view name, Section sec, bool def,
-                               bool automatable = true) {
-    return {id,   key,        name,           sec,         ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
-            1.0f, Unit::none, choices::offOn, automatable, ModScale::none};
+                               bool featured = true) {
+    return {id,   key,        name,           sec,      ParamKind::toggle, 0.0f, 1.0f, def ? 1.0f : 0.0f,
+            1.0f, Unit::none, choices::offOn, featured, ModScale::none};
 }
 
 constexpr ParamSpec mutates(ParamSpec s, float share) {
@@ -343,7 +346,7 @@ constexpr ParamSpec mutates(ParamSpec s, float share) {
 }
 
 namespace detail {
-inline constexpr hba::core::LaneDesign kLaneDesign{.words = hba::core::kLaneKeySuffixes};
+inline constexpr hba::core::LaneDesign kLaneDesign{};
 inline constexpr auto kLaneText = hba::core::laneTexts<kModCount>(kLaneDesign);
 
 constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
@@ -355,7 +358,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::none};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
         s.kind = kind;
@@ -542,7 +545,7 @@ inline constexpr ParamSpec kFixedRows[]{
         0.20f),
     makeChoice(ParamId::captureBand, "captureBand", "Detector Band", Section::capture, choices::captureBand, 0),
 
-    // Setup parameters (non-automatable, >= 58)
+    // Setup parameters (non-featured, >= 58)
     makeToggle(ParamId::subLock, "subLock", "Mono Sub Lock", Section::fusion, true, false),
     makeChoice(ParamId::envSource, "envSource", "Env Source", Section::output, choices::envSource, 0, false),
     makeCont(ParamId::envAttack, "envAttack", "Env Attack", Section::output, 1.0f, 120.0f, 6.0f, Unit::ms, 0.0f, false,
@@ -563,23 +566,26 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows),
-    // Motion modulators (4 x 13 fields)
-    detail::lane(0, {.on = 1.0f, .rate = 5, .hz = 1.0f}), detail::lane(1, {.on = 1.0f, .rate = 5, .hz = 1.0f}),
-    detail::lane(2, {.on = 1.0f, .rate = 5, .hz = 1.0f}), detail::lane(3, {.on = 1.0f, .rate = 5, .hz = 1.0f}));
+inline constexpr auto kParams =
+    hba::core::hostTable(hba::core::joinRows(std::to_array(detail::kFixedRows),
+                                             // Motion modulators (4 x 13 fields)
+                                             detail::lane(0, {.on = 1.0f, .rate = 5, .hz = 1.0f}),
+                                             detail::lane(1, {.on = 1.0f, .rate = 5, .hz = 1.0f}),
+                                             detail::lane(2, {.on = 1.0f, .rate = 5, .hz = 1.0f}),
+                                             detail::lane(3, {.on = 1.0f, .rate = 5, .hz = 1.0f})),
+                         {"mixLock", "touchPlay"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 consteval bool tableIsValid() {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         if (static_cast<std::size_t>(kParams[i].id) != i)
             return false;
-        if (kParams[i].automatable != (static_cast<int>(i) < kAutomatableCount))
+        if (kParams[i].featured != (static_cast<int>(i) < kFeaturedCount))
             return false;
     }
     return true;
 }
-static_assert(tableIsValid(), "kParams order must match ParamId and put automatable params first");
-static_assert(kAutomatableCount <= 64, "Ableton Live shows up to 64 automatable parameters");
+static_assert(tableIsValid(), "kParams order must match ParamId and put featured params first");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 

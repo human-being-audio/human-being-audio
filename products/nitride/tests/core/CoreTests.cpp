@@ -18,15 +18,15 @@
 #include <vector>
 
 TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < hl::kParamCount; ++i) {
         const auto& s = hl::kParams[i];
         REQUIRE(static_cast<std::size_t>(s.id) == i);
         REQUIRE(!s.key.empty());
         REQUIRE(!s.name.empty());
         REQUIRE(hl::findParam(s.key) == s.id);
-        if (s.automatable)
-            ++automatable;
+        if (s.featured)
+            ++featured;
 
         const float normDef = hl::toNormalized(s, s.def);
         REQUIRE(normDef >= -1.0e-5f);
@@ -39,8 +39,8 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
         const auto parsed = hl::parseValue(s, text);
         REQUIRE(parsed.has_value());
     }
-    CHECK(automatable == hl::kAutomatableCount);
-    CHECK(automatable <= 64);
+    CHECK(featured == hl::kFeaturedCount);
+    CHECK(hl::kAutomatableCount == 141);
 }
 
 namespace {

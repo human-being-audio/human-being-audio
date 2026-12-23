@@ -360,17 +360,16 @@ TEST_CASE("Host parameters keep their indices and expose the new controls after 
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
     const auto& all = proc->getParameters();
-    REQUIRE(all.size() == xd::kParamCount);
+    REQUIRE(all.size() == xd::kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < all.size(); ++i) {
+    for (int i = 0; i < xd::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         CHECK(p->getParameterID().toStdString() == std::string(xd::kParams[static_cast<std::size_t>(i)].key));
         automatable += p->isAutomatable() ? 1 : 0;
-        CHECK(p->isAutomatable() == (i < 40 || (i >= 95 && i < 115)));
+        CHECK(p->isAutomatable() == xd::kParams[static_cast<std::size_t>(i)].automatable);
     }
     CHECK(automatable == xd::kAutomatableCount);
-    CHECK(automatable <= 64);
     CHECK(all[95]->getName(100).toStdString() == "Shape");
 }
 

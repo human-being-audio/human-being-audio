@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/kit/controls.h>
 #include <hba/kit/learn.h>
 #include <hba/kit/mod.h>
 
@@ -47,6 +48,8 @@ constexpr int kReset = 3000;
 constexpr int kShowMatrix = 3001;
 constexpr int kRename = 3002;
 constexpr int kMapping = 3003;
+constexpr int kEditValue = 3004;
+constexpr int kHostMenu = 3005;
 constexpr int kOpenPage = 4000; // + source
 constexpr int kRemove = 0, kInvert = 1, kFirstDepth = 2, kResponse = 10;
 constexpr std::array<float, 8> kDepths{0.25f, 0.5f, 0.75f, 1.0f, -0.25f, -0.5f, -0.75f, -1.0f};
@@ -87,10 +90,53 @@ int applyRouteAction(Model& m, int slot, int action, const Route& expected) {
     return r.source;
 }
 
-void resetToDefault(Model& m, int param) {
-    m.begin(param);
-    m.set(param, m.param(param).def);
-    m.end(param);
+void editValue(Context& ctx, visage::Frame& anchor, int param, visage::Point at) {
+    if (auto* tape = dynamic_cast<Tape*>(&anchor); tape && tape->id() == param)
+        return tape->typeValue();
+    const float w = std::min(anchor.width(), ctx.px(116.0f));
+    const float h = std::min(anchor.height(), ctx.px(26.0f));
+    ctx.editText(anchor, std::clamp(at.x - w * 0.5f, 0.0f, anchor.width() - w),
+                 std::clamp(at.y - h * 0.5f, 0.0f, anchor.height() - h), w, h,
+                 ctx.model.format(param, ctx.model.get(param)), 15.0f, [&ctx, param](const std::string& typed) {
+                     if (const auto real = ctx.model.parse(param, typed)) {
+                         ctx.settle(param);
+                         ctx.model.begin(param);
+                         ctx.model.set(param, *real);
+                         ctx.model.end(param);
+                     }
+                 });
+}
+
+auto parameterActions(Context& ctx, visage::PopupMenu& menu, visage::Frame& anchor, int param, visage::Point at) {
+    Model::HostMenu host;
+    if (param >= 0) {
+        const auto& info = ctx.model.param(param);
+        if (ctx.editText && info.kind == Kind::continuous)
+            menu.addOption(kEditValue, "Edit value…");
+        menu.addOption(kReset, "Reset to default");
+        addLearnOptions(ctx, menu, param);
+        if (ctx.model.hostParameterMenu)
+            host = ctx.model.hostParameterMenu(info.key);
+        if (host)
+            menu.addOption(kHostMenu, "Host menu…");
+    }
+    return [&ctx, &anchor, alive = anchor.aliveToken(), param, at, host = std::move(host),
+            learnAt = learnPlace(ctx, anchor, at)](int option) {
+        if (alive.expired())
+            return true;
+        if (option == kHostMenu && host)
+            host();
+        else if (option == kEditValue && ctx.editText)
+            editValue(ctx, anchor, param, at);
+        else if (option == kReset) {
+            ctx.settle(param);
+            ctx.model.begin(param);
+            ctx.model.set(param, ctx.model.param(param).def);
+            ctx.model.end(param);
+        } else
+            return takeLearnOption(ctx, param, option, learnAt);
+        return true;
+    };
 }
 
 } // namespace
@@ -101,12 +147,14 @@ std::string percent(float amount) {
     return buf;
 }
 
-void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Point at) {
+namespace {
+visage::PopupMenu controlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Point at, bool nested) {
     Model& model = ctx.model;
     const bool isDest = model.reach(param) > 0.0f;
     const auto routes = model.routesTo(param);
     visage::PopupMenu menu;
-    menu.addOption(-2, std::string(model.param(param).name)).enable(false);
+    if (!nested)
+        menu.addOption(-2, std::string(model.param(param).name)).enable(false);
 
     for (const RouteView& r : routes) {
         const std::string name = tagOf(model, r.source);
@@ -118,32 +166,43 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
     }
 
     if (isDest) {
+        bool free = false;
+        for (int slot = 0; slot < model.routeSlots(); ++slot)
+            free = free || model.route(slot).source == kNoSource;
+        visage::PopupMenu macros("Assign to Macro");
         visage::PopupMenu add("Modulate with");
         for (int s = 1; s < model.sourceCount(); ++s) {
-            bool taken = false;
-            for (const RouteView& r : routes)
-                taken = taken || (r.slot >= 0 && r.source == s);
-            add.addOption(kAddBase + s, tagOf(model, s)).enable(!taken);
+            const bool taken = std::any_of(routes.begin(), routes.end(),
+                                           [s](const RouteView& r) { return r.slot >= 0 && r.source == s; });
+            const int macro = model.source(s).macro;
+            if (macro >= 0) {
+                std::string label = "Macro " + std::to_string(macro + 1);
+                if (const auto name = model.macroName(macro); !name.empty())
+                    label += " · " + name;
+                macros.addOption(kAddBase + s, label).select(taken).enable(free && !taken);
+            } else
+                add.addOption(kAddBase + s, tagOf(model, s)).select(taken).enable(free && !taken);
         }
-        menu.addSubMenu(std::move(add));
+        if (macros.hasOptions())
+            menu.addSubMenu(std::move(macros));
+        if (add.hasOptions())
+            menu.addSubMenu(std::move(add));
+        if (!free)
+            menu.addOption(-3, "Modulation matrix full").enable(false);
         if (!routes.empty() && !ctx.touch) // a finger has no Alt: its depths are in each route's row above
             menu.addOption(-3, "Alt-drag the control to set depth").enable(false);
-    } else if (model.sourceCount() > 0) {
-        menu.addOption(-3, "A choice, not a modulation target").enable(false);
     }
-    menu.addBreak();
-    menu.addOption(kReset, "Reset to default");
-    addLearnOptions(ctx, menu, param);
+    if (menu.hasOptions())
+        menu.addBreak();
+    auto parameter = parameterActions(ctx, menu, anchor, param, at);
     if (model.routeSlots() > 0 && ctx.showMatrix)
         menu.addOption(kShowMatrix, "Show the matrix");
 
-    menu.onSelection() = [&ctx, param, isDest, routes, learnAt = learnPlace(ctx, anchor, at)](int option) {
-        Model& m = ctx.model;
-        if (takeLearnOption(ctx, param, option, learnAt))
+    menu.onSelection() = [&ctx, param, isDest, routes, parameter = std::move(parameter)](int option) {
+        if (parameter(option))
             return;
-        if (option == kReset) {
-            resetToDefault(m, param);
-        } else if (option == kShowMatrix) {
+        Model& m = ctx.model;
+        if (option == kShowMatrix) {
             if (ctx.showMatrix)
                 ctx.showMatrix();
         } else if (option >= kOpenPage) {
@@ -169,6 +228,48 @@ void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Poi
             if (left != kNoSource)
                 ctx.selectedSource = left;
         }
+    };
+    return menu;
+}
+
+// Visage sends selections from every submenu to the root by id.
+constexpr int kYAxis = 100000;
+void appendYAxis(visage::PopupMenu& target, const visage::PopupMenu& source) {
+    for (const auto& item : source.options()) {
+        if (item.isBreak())
+            target.addBreak();
+        else if (item.hasOptions()) {
+            visage::PopupMenu sub(item.name());
+            appendYAxis(sub, item);
+            target.addSubMenu(std::move(sub));
+        } else
+            target.addOption(kYAxis + item.id(), item.name()).select(item.selected()).enable(item.enabled());
+    }
+}
+} // namespace
+
+void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Point at) {
+    auto menu = controlMenu(ctx, anchor, param, at, false);
+    ctx.showMenu(menu, anchor, at);
+}
+
+void showAxesMenu(Context& ctx, visage::Frame& anchor, int x, int y, visage::Point at) {
+    if (x < 0 && y < 0)
+        return;
+    if (x < 0 || y < 0 || x == y)
+        return showControlMenu(ctx, anchor, x >= 0 ? x : y, at);
+    auto horizontal = controlMenu(ctx, anchor, x, at, true);
+    auto vertical = controlMenu(ctx, anchor, y, at, true);
+    visage::PopupMenu menu;
+    menu.addSubMenu({"X · " + std::string(ctx.model.param(x).name), -1, horizontal.options()});
+    visage::PopupMenu sub("Y · " + std::string(ctx.model.param(y).name));
+    appendYAxis(sub, vertical);
+    menu.addSubMenu(std::move(sub));
+    menu.onSelection() = [xAction = horizontal.onSelection(), yAction = vertical.onSelection()](int option) {
+        if (option >= kYAxis)
+            yAction.callback(option - kYAxis);
+        else
+            xAction.callback(option);
     };
     ctx.showMenu(menu, anchor, at);
 }
@@ -196,24 +297,19 @@ void showMacroMenu(Context& ctx, visage::Frame& anchor, int macroSource, visage:
     if (ctx.openMapping && !routes.empty())
         menu.addOption(kMapping, "Edit responses\xe2\x80\xa6");
     menu.addOption(kRename, "Rename");
-    menu.addOption(kReset, "Set to zero");
     const int macro = model.source(macroSource).macro;
     const int param = macro >= 0 ? model.macroParam(macro) : -1;
-    addLearnOptions(ctx, menu, param);
+    auto parameter = parameterActions(ctx, menu, anchor, param, at);
     if (ctx.showMatrix)
         menu.addOption(kShowMatrix, "Show the matrix");
-    menu.onSelection() = [&ctx, macroSource, routes, rename = std::move(rename), param,
-                          learnAt = learnPlace(ctx, anchor, at)](int option) {
-        Model& m = ctx.model;
-        if (takeLearnOption(ctx, param, option, learnAt))
+    menu.onSelection() = [&ctx, macroSource, routes, rename = std::move(rename),
+                          parameter = std::move(parameter)](int option) {
+        if (parameter(option))
             return;
+        Model& m = ctx.model;
         if (option == kRename) {
             if (rename)
                 rename();
-        } else if (option == kReset) {
-            const int k = m.source(macroSource).macro;
-            if (k >= 0)
-                resetToDefault(m, m.macroParam(k));
         } else if (option == kShowMatrix) {
             if (ctx.showMatrix)
                 ctx.showMatrix();

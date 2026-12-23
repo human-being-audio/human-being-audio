@@ -26,14 +26,14 @@ struct GuiSession {
 };
 } // namespace
 
-TEST_CASE("Nitride exposes <= 64 automatable parameters, honest latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("Nitride exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == static_cast<int>(hl::kAutomatableCount));
+    REQUIRE(automatable == hl::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == hl::Engine::latencyForOversampling(2));
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

@@ -5,13 +5,13 @@ right 1
 down 950 682
 up 950 682
 right 0
-choose 1
+choose Macro 1
 tick 10
 right 1
 down 600 705
 up 600 705
 right 0
-choose 1
+choose Macro 1
 tick 10
 param macro1 1
 tick 10
@@ -39,7 +39,7 @@ right 1
 down 1110 625
 up 1110 625
 right 0
-choose 1
+choose Macro 1
 tick 10
 down 753 548
 tick 5

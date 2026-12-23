@@ -181,7 +181,13 @@ class MatrixEditor final : public Panel {
                              r.y + r.h * 0.5f - px(7.0f), r.mapW, px(14.0f), hot ? 1.0f : 0.7f);
             }
             char buf[16];
-            std::snprintf(buf, sizeof buf, "%+d%%", static_cast<int>(std::lround(slot.amount * 100.0f)));
+            auto* depths = m.depthControls();
+            const int assigned = depths ? depths->find(m.depthKey(i)) : -1;
+            const auto value = static_cast<int>(std::lround(slot.amount * 100.0f));
+            if (assigned >= 0)
+                std::snprintf(buf, sizeof buf, "%d·%+d%%", assigned + 1, value);
+            else
+                std::snprintf(buf, sizeof buf, "%+d%%", value);
             text(canvas, context_, on ? buf : "", r.x + r.w - px(52.0f), r.y, px(52.0f), r.h, 11.5f, 0.95f,
                  Weight::regular, visage::Font::kRight);
         }
@@ -217,6 +223,10 @@ class MatrixEditor final : public Panel {
         if (h.slot < 0)
             return;
         Route s = context_.model.route(h.slot);
+        if (h.zone == 2 && e.isRightButton() && context_.model.depthControls()) {
+            automationMenu(h.slot);
+            return;
+        }
         if (context_.narrow) { // any press but a depth's may turn into a scroll, so it picks as it lifts
             const bool depth = h.zone == 2 && s.source != kNoSource;
             if (!depth && (e.isRightButton() || !lifted_.keep(context_, e)))
@@ -332,6 +342,64 @@ class MatrixEditor final : public Panel {
             if (!dests.empty())
                 s.dest = dests.front();
         }
+    }
+
+    void automationMenu(int slot) {
+        const Model& model = context_.model;
+        auto& controls = *model.depthControls();
+        const auto key = model.depthKey(slot);
+        const int assigned = controls.find(key);
+        visage::PopupMenu menu;
+        if (assigned >= 0)
+            menu.addOption(assigned, "Remove from Route Depth " + std::to_string(assigned + 1));
+        visage::PopupMenu missing("Missing targets");
+        bool anyMissing = false;
+        for (int i = 0; i < hba::core::kDepthSlots; ++i) {
+            const auto target = controls.target(i);
+            const std::string title = "Route Depth " + std::to_string(i + 1);
+            if (!target) {
+                if (key && assigned < 0)
+                    menu.addOption(i, "Assign to " + title);
+                continue;
+            }
+            const auto row = static_cast<int>(target & 0xffff);
+            if (row >= slots_ || model.depthKey(row) != target) {
+                missing.addOption(i, "Clear " + title + "   " + controls.label(i));
+                anyMissing = true;
+            }
+        }
+        if (anyMissing)
+            menu.addSubMenu(std::move(missing));
+        if (assigned < 0 && key)
+            menu.addOption(100, "Reset depth");
+        else if (!key && !anyMissing)
+            return;
+        std::array<hba::core::DepthTarget, hba::core::kDepthSlots> before{};
+        for (int i = 0; i < hba::core::kDepthSlots; ++i)
+            before[static_cast<std::size_t>(i)] = controls.target(i);
+        menu.onSelection() = [this, slot, key, before](int i) {
+            auto& m = context_.model;
+            auto& depths = *m.depthControls();
+            if (m.depthKey(slot) != key)
+                return;
+            auto route = m.route(slot);
+            if (i == 100 && key) {
+                route.amount = 0.0f;
+                m.beginMatrixEdit();
+                m.setRoute(slot, route);
+                m.endMatrixEdit();
+            } else if (i >= 0 && i < hba::core::kDepthSlots &&
+                       depths.target(i) == before[static_cast<std::size_t>(i)]) {
+                if (depths.target(i))
+                    depths.assign(i, 0, {}, 0.0f);
+                else if (key)
+                    depths.assign(i, key, std::string(m.source(route.source).name) + " → " + m.destName(route.dest),
+                                  route.amount);
+            }
+            redraw();
+        };
+        const Row r = row(slot);
+        context_.showMenu(menu, *this, {r.x + r.w - px(140.0f), r.y + r.h});
     }
 
     // The whole list at once, with the current choice marked.

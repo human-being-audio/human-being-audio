@@ -4,6 +4,7 @@
 // harness); every kit control and menu works through it. Parameters and modulation sources are plain
 // indices, as JUCE's own parameters are, so the kit compiles once for every product.
 #pragma once
+#include <hba/core/depth_controls.h>
 
 #include <hba/core/mutate.h>
 #include <hba/core/user_library.h>
@@ -152,6 +153,27 @@ class Model {
     // order), and the order of their groups (default: as they first appear in that list).
     virtual std::vector<int> destinations() const;
     virtual std::vector<std::string> destGroupOrder() const;
+    virtual hba::core::DepthControls* depthControls() const { return nullptr; }
+    virtual hba::core::DepthTarget depthKey(int) const { return 0; }
+
+    float shownDepth(int slot, float base) const {
+        if (auto* controls = depthControls())
+            if (const int i = controls->find(depthKey(slot)); i >= 0)
+                return controls->amount(i);
+        return base;
+    }
+
+    // While assigned, move the host's depth and leave the patch's amount intact.
+    template <class R> void editDepth(int slot, const R& current, R& next) {
+        const auto key = hba::core::depthTarget(slot, current);
+        if (auto* controls = depthControls(); controls && key && hba::core::depthTarget(slot, next) == key)
+            if (const int i = controls->find(key); i >= 0) {
+                if (controls->amount(i) != next.amount)
+                    controls->move(i, next.amount);
+                next.amount = current.amount;
+            }
+    }
+
     virtual int routeSlots() const { return 0; }
     // Whether a route can be scaled by a second source (Route::via): the matrix then shows a "by" cell on every
     // row. A product whose routes carry none leaves it false and its matrix is as it was.
@@ -325,6 +347,8 @@ class Model {
     std::function<void(visage::Frame& anchor)> openEditorSizeMenu;
     // Set by the plug-in's editor: the host's preset menu, which a right-click on the preset's name opens.
     std::function<void(visage::Frame& anchor)> openHostPresetMenu;
+    using HostMenu = std::function<void()>;
+    std::function<HostMenu(std::string_view key)> hostParameterMenu;
 
     // Set by the plug-in's editor before it builds the editor, where the processor keeps them: the step of the
     // voicing's Quality the host's offline renders play at (hba/core/render_quality.h; kRenderAsLive for the live
