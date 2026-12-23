@@ -106,7 +106,7 @@ const manual: ProductManual = {
     {
       title: "Drive",
       body: [
-        "The drive is a shaper between the filters; it turns its level down as Drive rises, so pushing it changes the tone more than the loudness. Its curves are Tube, Fold, West Fold, Sine, Clip, Parabolic, Asym Soft, Asym Tube, Wrap, Rectifier and Bounce, anti-aliased, and Mid Drive and Metal Fuzz, two overdrive pedal models. Asymmetry drives one side of the wave harder than the other. The display draws the curve.",
+        "The drive is a shaper between the filters; it turns its level down as Drive rises, so pushing it changes the tone more than the loudness. Its curves are Tube, Fold, West Fold, Sine, Clip, Parabolic, Asym Soft, Asym Tube, Wrap, Rectifier and Bounce, anti-aliased; Mid Drive and Metal Fuzz, two overdrive pedal models; and Key Crush, a sample-rate crush that follows the note. Asymmetry drives one side of the wave harder than the other. The display draws the curve.",
         "Post Drive and Post Tone shape the Strata print (or, in Re-Sculpt, the sound after the chain): Post Drive drives it through a soft shaper and Post Tone tilts it darker or brighter. Output and Ceiling sit here too.",
       ],
       sections: ["Drive"],

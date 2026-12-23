@@ -259,8 +259,8 @@ void PluginModel::applyArchetype(int archetypeIndex) {
 }
 
 hba::core::Level PluginModel::hitLevel(const Params& params) const {
-    // Long enough for the longest hit at its default rate; the same span before and after, so a longer tail
-    // reads as more energy rather than a lower average.
+    // The same span before and after, so a longer tail reads as more energy rather than a lower average. All but the
+    // last 0.2 s of the longest hit.
     constexpr double kSeconds = 1.2;
     const double rate = processor_.engineSampleRate() > 8000.0 ? processor_.engineSampleRate() : 48000.0;
     const ClickSample click = processor_.clickStore.copySample();

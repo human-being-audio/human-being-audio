@@ -523,6 +523,17 @@ TEST_CASE("Clip Slice replays every captured note in every bar, also across bar 
     CHECK(backbeats == 4); // beats 5, 9, 13, 17
 }
 
+TEST_CASE("A host's reset keeps the clip Clip Slice captured", "[engine][slicer][reset]") {
+    Engine eng;
+    eng.prepare(kSr, kBlock);
+    eng.inputNoteOn(36, 118, 0.0);
+    eng.inputNoteOff(36, 0.25);
+    eng.inputNoteOn(38, 114, 1.0); // held at the reset
+    REQUIRE(eng.capturedClipCount() == 2);
+    eng.silence();
+    CHECK(eng.capturedClipCount() == 2);
+}
+
 TEST_CASE("Clip Slice keeps each captured length when a pitch repeats", "[engine][slicer]") {
     Engine eng;
     eng.prepare(kSr, kBlock);

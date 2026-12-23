@@ -958,3 +958,56 @@ TEST_CASE("Split sends the voiced carriers to F1 and only unvoiced noise to F2",
     CHECK(energy(1.f, 0.f) < 1.e-9);
     CHECK(energy(1.f, 1.f) > .02);
 }
+
+TEST_CASE("One note's echo dies away with Diffusion and Echo Feedback at the top", "[engine]") {
+    using P = tf::ParamId;
+    constexpr int block = 480; // 10 ms
+    tf::Params p;
+    p[P::echoMix] = 1.f;
+    p[P::echoSync] = 0.f;
+    p[P::echoTime] = 40.f;
+    p[P::echoFeedback] = .9f;
+    p[P::echoDiffusion] = 1.f;
+    p[P::echoDamp] = 0.f;
+    tf::Engine e;
+    e.prepare(48000., block);
+    std::array<float, block> l{}, r{};
+    const auto peak = [&](int blocks) {
+        float top = 0.f;
+        for (int i = 0; i < blocks; ++i) {
+            e.process(p, {}, {}, l.data(), r.data(), block);
+            top = std::max({top, e.telemetry().peakL, e.telemetry().peakR});
+        }
+        return top;
+    };
+    e.noteOn(48, .9f);
+    CHECK(peak(25) > .05f);
+    e.noteOff(48);
+    (void)peak(300);
+    const float early = peak(100), late = [&] {
+        (void)peak(700);
+        return peak(100);
+    }();
+    CHECK(early < .02f);
+    CHECK(late < .5f * early);
+}
+
+TEST_CASE("The tail counts the echo's feedback as it plays", "[engine]") {
+    using P = tf::ParamId;
+    tf::Engine e;
+    e.prepare(48000., 128);
+    tf::Params p;
+    p[P::echoMix] = 1.f;
+    p[P::echoSync] = 0.f;
+    p[P::echoTime] = 1000.f;
+    p[P::echoFeedback] = .9f;
+    p[P::echoDamp] = 0.f;
+    p[P::echoDiffusion] = .5f;
+    const double open = e.tailSeconds(p, {});
+    p[P::echoDiffusion] = 1.f;
+    const double full = e.tailSeconds(p, {});
+    CHECK(full < open);
+    tf::ModRoutes routes{};
+    routes[0] = tf::Matrix::route(tf::ModSource::wheel, P::echoDiffusion, -1.f);
+    CHECK(e.tailSeconds(p, routes) == Catch::Approx(open));
+}

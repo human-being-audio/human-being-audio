@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <numbers>
 #include <vector>
@@ -249,4 +250,38 @@ TEST_CASE("A bypassed effect meters what passes on both sides and its engine at 
         CHECK(visuals.peakDbRight == Catch::Approx(db(0.25f)).margin(0.001));
         CHECK(visuals.gainReductionDb == 0.0f);
     }
+}
+
+TEST_CASE("One infinite sample reads the meters' ceiling, which then fall as from any peak", "[analysis]") {
+    using Channel = hba::host::StereoAnalysisChannel<SpectrumVisuals, hba::host::SpectrumOf::output>;
+    auto channel = std::make_unique<Channel>();
+    std::vector<float> audio(4096, 0.0f);
+    audio[100] = std::numeric_limits<float>::infinity();
+    SpectrumVisuals visuals;
+    channel->push(audio.data(), audio.data(), audio.data(), audio.data(), 4096);
+    channel->update(visuals, 0.0f);
+    CHECK(visuals.inPeakDbLeft == 60.0f);
+    CHECK(visuals.peakDbRight == 60.0f);
+
+    audio[100] = 0.0f;
+    for (int second = 0; second < 6; ++second) {
+        channel->push(audio.data(), audio.data(), audio.data(), audio.data(), 4096);
+        channel->update(visuals, 1.0f);
+    }
+    CHECK(visuals.inPeakDbLeft == -100.0f);
+    CHECK(visuals.peakDbRight == -100.0f);
+    CHECK(*std::ranges::max_element(visuals.spectrumDb) == -100.0f);
+}
+
+TEST_CASE("One infinite peak in the report leaves the meter it reads", "[analysis]") {
+    using Channel = hba::host::StereoAnalysisChannel<MeterVisuals, hba::host::SpectrumOf::none,
+                                                     hba::host::MeterSource::none, hba::host::MeterSource::telemetry>;
+    Channel channel;
+    channel.setTelemetry(peaks(0.0f, 0.0f, std::numeric_limits<float>::infinity(), 0.5f));
+    MeterVisuals visuals;
+    channel.update(visuals, 0.0f);
+    CHECK(visuals.peakDbLeft == 60.0f);
+    channel.setTelemetry(peaks(0.0f, 0.0f, 0.5f, 0.5f));
+    channel.update(visuals, 6.0f);
+    CHECK(visuals.peakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
 }

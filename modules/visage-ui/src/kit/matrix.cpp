@@ -224,6 +224,12 @@ class MatrixEditor final : public Panel {
             if (!depth || e.isRightButton())
                 return;
         }
+        // A held finger comes back as a right-click, which must open the list a tap opens and not step the route back.
+        if (context_.touch && (h.zone < 2 || (h.zone == 4 && s.source != kNoSource))) {
+            if (e.isRightButton() || !lifted_.keep(context_, e))
+                pick(h);
+            return;
+        }
         if (h.zone == 3) {
             openResponse(h.slot);
             return;
@@ -272,12 +278,7 @@ class MatrixEditor final : public Panel {
             dragSlot_ = h.slot;
             button_ = e.button_id;
             lastX_ = e.position.x;
-            if (s.source == kNoSource) {
-                s.source = 1; // a bar dragged on an empty slot gives it the first source
-                withDest(s);
-                context_.model.setRoute(h.slot, s);
-            }
-            dragRoute_ = context_.model.route(h.slot);
+            dragRoute_ = s;
         }
         redraw();
     }
@@ -294,7 +295,13 @@ class MatrixEditor final : public Panel {
         }
         const Row r = row(dragSlot_);
         const float delta = (e.position.x - lastX_) / (r.amtW * 0.5f) * (e.isShiftDown() ? 0.1f : 1.0f);
+        if (delta == 0.0f)
+            return;
         lastX_ = e.position.x;
+        if (s.source == kNoSource) {
+            s.source = 1; // a bar dragged on an empty slot gives it the first source
+            withDest(s);
+        }
         s.amount = std::clamp(s.amount + delta, -1.0f, 1.0f);
         context_.model.setRoute(dragSlot_, s);
         dragRoute_ = context_.model.route(dragSlot_);
@@ -592,7 +599,7 @@ class MatrixEditor final : public Panel {
     std::vector<std::unique_ptr<Hotspot>> spots_; // one a page
     std::vector<Hotspot*> spotRow_;
     std::vector<std::unique_ptr<Hotspot>> depthSpots_; // one a row of a narrow column
-    LiftedPress lifted_;                               // on anything in such a row but its depth
+    LiftedPress lifted_; // on anything in such a row but its depth, and on a wide row's names
     float lastX_ = 0.0f;
     bool primed_ = false, wasLive_ = false;
     bool via_ = false; // the product's routes can be scaled by a second source

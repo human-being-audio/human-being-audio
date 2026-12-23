@@ -1150,3 +1150,56 @@ TEST_CASE("Vowel bypass sleeps after a smooth fade and forgets the last sound", 
     CHECK(l == 0.);
     CHECK(r == 0.);
 }
+
+TEST_CASE("One note's echo dies away with Diffusion and Echo Feedback at the top", "[engine]") {
+    using P = hx::ParamId;
+    constexpr int block = 480; // 10 ms
+    hx::Params p;
+    p[P::echoMix] = 1.f;
+    p[P::echoSync] = 0.f;
+    p[P::echoTime] = 40.f;
+    p[P::echoFeedback] = .9f;
+    p[P::echoDiffusion] = 1.f;
+    p[P::echoDamp] = 0.f;
+    hx::Engine e;
+    e.prepare(48000., block);
+    std::array<float, block> l{}, r{};
+    const auto peak = [&](int blocks) {
+        float top = 0.f;
+        for (int i = 0; i < blocks; ++i) {
+            e.process(p, {}, {}, l.data(), r.data(), block);
+            top = std::max({top, e.telemetry().peakL, e.telemetry().peakR});
+        }
+        return top;
+    };
+    e.noteOn(48, .9f);
+    CHECK(peak(25) > .05f);
+    e.noteOff(48);
+    (void)peak(300);
+    const float early = peak(100), late = [&] {
+        (void)peak(700);
+        return peak(100);
+    }();
+    CHECK(early < .02f);
+    CHECK(late < .5f * early);
+}
+
+TEST_CASE("The tail counts the echo's feedback as it plays", "[engine]") {
+    using P = hx::ParamId;
+    hx::Engine e;
+    e.prepare(48000., 128);
+    hx::Params p;
+    p[P::echoMix] = 1.f;
+    p[P::echoSync] = 0.f;
+    p[P::echoTime] = 1000.f;
+    p[P::echoFeedback] = .9f;
+    p[P::echoDamp] = 0.f;
+    p[P::echoDiffusion] = .5f;
+    const double open = e.tailSeconds(p, {});
+    p[P::echoDiffusion] = 1.f;
+    const double full = e.tailSeconds(p, {});
+    CHECK(full < open);
+    hx::ModRoutes routes{};
+    routes[0] = hx::Matrix::route(hx::ModSource::wheel, P::echoDiffusion, -1.f);
+    CHECK(e.tailSeconds(p, routes) == Catch::Approx(open));
+}

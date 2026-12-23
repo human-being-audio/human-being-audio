@@ -174,7 +174,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `Graph`, a display that is the control (handles that move one or two parameters, live modulation, GPU-drawn `Trace` curves (`setTint` for a second colour), grid and axes; `graph.h`), beside which values sit as compact tapes (`Tape::setCompact`)
       - the modulation gestures (right-click menu on any control, source strip, carrying a source onto a control, overlay; `mod.h`)
       - the macro bar (`macros.h`)
-      - matrix page (with a via column where the product's `Model::routesVia()` says its routes can be scaled by a second source), curve editor and shape shelf (`motion.h`)
+      - matrix page (with a via column where the product's `Model::routesVia()` says its routes can be scaled by a second source; its tests are `modules/visage-ui/tests/MatrixTests.cpp`, which Diptych's UI tests build), curve editor and shape shelf (`motion.h`)
       - preset library with search, favourites and product-measured fingerprints (`library.h`)
       - top bar (`top_bar.h`, with Mutate and its amount where the product's table marks parameters `ParamInfo::mutate`, which `Model::mutate` varies as one undo step; with fingers it is laid out from the meter leftwards, so nothing in it meets; its tests are `modules/visage-ui/tests/TopBarTests.cpp`, which Diptych's UI tests build)
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
@@ -206,6 +206,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the message thread run until what a test waits for holds (`message_thread.h`)
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
+      - an instrument run as JUCE's player runs its app, and what it plays with nobody touching it (`standalone_probe.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_INFINITE_TAIL` as making the tail infinite
     - JUCE host bridge helpers:
@@ -219,7 +220,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `MidiExpressionParser`
       - `mpe.h` (the session’s MPE switch, which `StudioProcessor` detects when reporting host capability)
       - `test/mpe_probe.h` (`probeMemberIsolation`, the instrument processor test for channel-local pedals and panic)
-      - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite)
+      - `tuning.h` (`TuningHost`: ODDSound MTS-ESP client, MIDI Tuning Standard SysEx, session-embedded Scala `.scl`/`.kbm`, and `TuningFiles` async pickers; `test/tuning_probe.h`: shared empirical audio-fundamental microtuning test suite; when it tells the product of a change is tested in `modules/plugin-host/tests/TuningHostTests.cpp`, which Diptych's plug-in tests build)
       - `parameters.h` (`makeParameterLayout`, which given only a product's table reads it through the table's own `fromNormalised`, `toNormalised`, `formatValue` and `parseValueText`, and whose ranges snap each value to where a host's 0..1 round trip leaves it (`withRoundTripSnap`), `ParameterReadout`, the engine's read of one parameter's own value, `ParameterSnapshotter`, and `defaultMissingParameters`, which fills absent parameter rows before session restore where the product opts in)
       - `render_midi_block.h`
       - `accessible_controls.h`
@@ -239,7 +240,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - a product's presets as one bank: factory and the player's, the session's name, load, step and save (`studio_preset_bank.h`: `StudioPresetBank<Traits>`, the traits naming the product's preset, stores, name property, opening preset (and whether the bank loads it) and the factory's and player's orders)
       - a model's parameters with host gestures and undo, two fingers on one parameter included (`parameter_gestures.h`: `ParameterGestureModel`, which the next one builds on and Livecut Redux's model uses directly)
       - the editor model every product's `PluginModel` derives from: parameters with gestures, Undo, Redo and A/B, presets and the save conversation, favourites and shapes, MIDI learn, the Mutate amount, and the matrix's routes and the Motion curves where the product keeps them (`studio_plugin_model.h`: `StudioPluginModel<Model, Processor, Id>`)
-      - the processor every product's `PluginProcessor` derives from: the product's name, an editor, MIDI in, the factory presets as the host's programs, MIDI learn's host, and the session written and read back as XML (`studio_processor.h`: `StudioProcessor<Processor>`)
+      - the processor every product's `PluginProcessor` derives from: the product's name, an editor, MIDI in, the factory presets as the host's programs, MIDI learn's host, an instrument's bypass (its block played unheard, so nothing let go meanwhile hangs), and the session written and read back as XML (`studio_processor.h`: `StudioProcessor<Processor>`)
       - the update a processor posts from any thread, the audio thread's included, as an atomic the message thread reads 30 times a second (`realtime_updater.h`: `RealtimeAsyncUpdater`, which every processor is in place of `juce::AsyncUpdater`, whose post can block)
       - a released product's Motion lanes from before the matrix read from an older session as Motion and routes (`legacy_lanes.h`: `migrateLegacyLanes`)
       - the factory bank as the host's program list (`host_programs.h`: `HostPrograms`, in `presets/programs.txt`'s order, and `ProgramRoute`, which makes a host's pick one undo step while the editor is open)
@@ -322,7 +323,9 @@ Until 2027 `web/lib/listing.ts`'s `PAID_PRODUCTS_LISTED` is `false`: the website
 ## Real-Time Audio Safety & Compiler Rules
 - Every engine `process()` path MUST be zero-allocation, lock-free, syscall-free, and pass Clang `-Wfunction-effects -Werror=function-effects` (`[[clang::nonblocking]]`) plus RealtimeSanitizer (`cmake --workflow --preset rtsan`, Linux only).
 - RealtimeSanitizer runs every engine test. A slow one samples its sweeps there with `hba/core/test/sweep.h`; none is compiled out under `HBA_RTSAN`, and `hba_realtime_suite` leaves out only the tests that read a clock (`"~[timing]"`) and Livecut Redux's two tags that play no engine.
-- Every product's `hba_program_tests` plays every program at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples, through its bypass too, with a rolling transport and a SysEx longer than a plug-in reserves (`modules/plugin-host/tests/RenderTests.cpp`). On Linux each block plays from a nonblocking function under RealtimeSanitizer (`hba_realtime_probe`, `cmake/StudioHelpers.cmake`), so `processBlock`, `processBlockBypassed` and every shared piece under them are checked as the plug-in ships.
+- Every product's `hba_program_tests` (`modules/plugin-host/tests/RenderTests.cpp`):
+  - plays every program at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples, through its bypass too, with a rolling transport and a SysEx longer than a plug-in reserves. On Linux each block plays from a nonblocking function under RealtimeSanitizer (`hba_realtime_probe`, `cmake/StudioHelpers.cmake`), so `processBlock`, `processBlockBypassed` and every shared piece under them are checked as the plug-in ships.
+  - holds a key and the pedal through a bypass and through a host's reset: neither may leave a note sounding, a pedal down or a wheel moved, and an instrument is silent while bypassed, its sidechain fed.
 - Only pull requests can request `HBA_TEST_DEPTH=quick`. The queue and main run at full depth, with the same RealtimeSanitizer sampling described above. `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
 - Processor owns Undo/Redo & A/B `hba::core::History` so history persists across closing/reopening the editor.
 

@@ -39,6 +39,9 @@ using kick::kHarmonicPartials;
 using kick::kMembraneModes;
 
 inline constexpr int kMaxVoices = 4;
+// With all kMaxVoices busy, the oldest fades out over kStealFadeMs while the new hit plays on one of these.
+inline constexpr int kReleaseVoices = 2;
+inline constexpr double kStealFadeMs = 2.0;
 inline constexpr int kDisperserPairs = kick::kDisperserPairs;
 inline constexpr int kScRingSize = 4096;
 // The Sub-Link root finder reads its ring at about 48 kHz whatever the host rate (it decimates above it), so
@@ -695,6 +698,11 @@ struct Voice {
     }
 };
 
+// The tempo the clocks run at: the host's, or 172 BPM where there is none.
+inline double tempo(double bpm) noexcept HBA_NONBLOCKING {
+    return bpm > 0.0 ? std::clamp(bpm, kMinBpm, kMaxBpm) : 172.0;
+}
+
 // The phase rotator's smoothing per sample at `fs`.
 inline double rotateSmoothCoef(double fs) noexcept { return hba::dsp::onePoleCoef(kRotateSmoothSec, 1.0 / fs); }
 
@@ -711,7 +719,7 @@ struct Engine::Impl {
     ModCurves modCurves = defaultModCurves();
     Modulation mod;
 
-    std::array<Voice, kMaxVoices> voices{};
+    std::array<Voice, kMaxVoices + kReleaseVoices> voices{};
     std::uint64_t triggerCounter = 0;
     std::uint32_t randSeed = 0x13579BDFu;
 
@@ -740,6 +748,18 @@ struct Engine::Impl {
     hba::dsp::PhaseRotator rotL, rotR;
     std::array<hba::dsp::AllpassPair, kDisperserPairs> dispL{}, dispR{};
     double dispSetHz = -1.0;
+    bool rotating = false, dispersing = false;
+
+    void clearRotator() noexcept HBA_NONBLOCKING {
+        rotL.reset();
+        rotR.reset();
+    }
+    void clearDisperser() noexcept HBA_NONBLOCKING {
+        for (auto& ap : dispL)
+            ap.reset();
+        for (auto& ap : dispR)
+            ap.reset();
+    }
 
     // True-peak meter (4x oversampled) on the kick bus
     hba::dsp::TruePeakDetector truePeak;
@@ -819,12 +839,9 @@ struct Engine::Impl {
         for (auto& v : voices)
             v.reset(fs);
         shaper.reset();
-        rotL.reset();
-        rotR.reset();
-        for (auto& ap : dispL)
-            ap.reset();
-        for (auto& ap : dispR)
-            ap.reset();
+        clearRotator();
+        clearDisperser();
+        rotating = dispersing = false;
         dispSetHz = -1.0;
         truePeak.reset();
         for (auto& x : scLowRing)
@@ -874,17 +891,28 @@ struct Engine::Impl {
 
         if (choke == static_cast<int>(ChokeMode::mono)) {
             // Choke all sounding voices over 1.2 ms, then take the first free voice (else the oldest)
-            for (int i = 0; i < kMaxVoices; ++i) {
-                if (voices[static_cast<std::size_t>(i)].active)
-                    voices[static_cast<std::size_t>(i)].beginChoke(fs, 1.2);
-            }
+            for (auto& v : voices)
+                v.beginChoke(fs, 1.2);
         } else if (choke == static_cast<int>(ChokeMode::splitSub)) {
             // Fade the sub of older voices out over 1.2 ms while their body and click/air tails ring on
             for (auto& v : voices)
                 v.beginSubFade(fs, 1.2);
         }
+        int busy = 0;
+        Voice* oldest = nullptr;
+        for (auto& v : voices) {
+            if (!v.active || v.choking)
+                continue;
+            ++busy;
+            if (oldest == nullptr || v.age < oldest->age)
+                oldest = &v;
+        }
+        if (busy >= kMaxVoices)
+            oldest->beginChoke(fs, kStealFadeMs);
+        // A free voice, else the one furthest into its fade.
         const std::size_t chosen = hba::dsp::chooseVoice(
-            voices, [](const Voice& v) { return !v.active; }, [](const Voice& v) { return v.age; });
+            voices, [](const Voice& v) { return !v.active; },
+            [](const Voice& v) { return v.choking ? v.chokeGain : 2.0; });
 
         ++triggerCounter;
         randSeed = randSeed * 1664525u + 1013904223u;
@@ -1004,10 +1032,10 @@ struct Engine::Impl {
     int newestActive() const noexcept HBA_NONBLOCKING {
         int best = -1;
         std::uint64_t age = 0;
-        for (int i = 0; i < kMaxVoices; ++i) {
-            const auto& v = voices[static_cast<std::size_t>(i)];
+        for (std::size_t i = 0; i < voices.size(); ++i) {
+            const auto& v = voices[i];
             if (v.active && (best < 0 || v.age > age)) {
-                best = i;
+                best = static_cast<int>(i);
                 age = v.age;
             }
         }
@@ -1060,8 +1088,7 @@ struct Engine::Impl {
         const int seqLen = p.choice(ParamId::seqSteps) == 1 ? 32 : 16;
         const int seqRateIdx = p.choice(ParamId::seqRate);
         const double stepsPerBeat = (seqRateIdx == 0) ? 4.0 : (seqRateIdx == 1 ? 6.0 : 8.0);
-        const double bpm = std::clamp(tr.bpm > 20.0 ? tr.bpm : 172.0, 40.0, 260.0);
-        const double ppqPerSample = (bpm / 60.0) / fs;
+        const double ppqPerSample = (tempo(tr.bpm) / 60.0) / fs;
         const double swing = static_cast<double>(p[ParamId::seqSwing]);
         const int refMode = p.choice(ParamId::refBassMode);
 
@@ -1136,8 +1163,13 @@ struct Engine::Impl {
                 m += (std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0) - m) * macroCoef;
             }
 
-            if (seqOn) {
-                const double rawStep = std::fmod(std::max(0.0, curPpq) * stepsPerBeat, static_cast<double>(seqLen));
+            if (curPpq < 0.0) {
+                // A count-in or pre-roll: silent, and beat 0's step is still to come.
+                lastSeqStep = -1;
+                lastRatchetSub = -1;
+                tel.currentSeqStep = -1;
+            } else if (seqOn) {
+                const double rawStep = std::fmod(curPpq * stepsPerBeat, static_cast<double>(seqLen));
                 const int baseIdx = static_cast<int>(std::floor(rawStep)) % seqLen;
                 double frac = rawStep - std::floor(rawStep);
                 int trigStep = baseIdx;
@@ -1258,13 +1290,21 @@ struct Engine::Impl {
                 phaseCos += (targetCos - phaseCos) * rotateCoef;
                 phaseSin += (targetSin - phaseSin) * rotateCoef;
             }
+            // The rotator and the disperser come back in empty, not with what they held when they left.
+            if (useRot && !rotating)
+                clearRotator();
+            rotating = useRot;
             if (useRot) {
                 outL = rotL.processCosSin(outL, phaseCos, phaseSin);
                 outR = rotR.processCosSin(outR, phaseCos, phaseSin);
             }
 
             const double dispAmt = static_cast<double>(bus[ParamId::disperseAmt]);
-            if (dispAmt > 1.0e-4) {
+            const bool disperse = dispAmt > 1.0e-4;
+            if (disperse && !dispersing)
+                clearDisperser();
+            dispersing = disperse;
+            if (disperse) {
                 double dL = outL;
                 double dR = outR;
                 for (int k = 0; k < kDisperserPairs; ++k) {
@@ -1320,11 +1360,11 @@ struct Engine::Impl {
                 // Ducking envelope: drops to 0 on a kick trigger and recovers with a 45 ms time constant
                 refBassDuck += (1.0 - refBassDuck) * refDuckCoef;
                 double gate = 1.0;
-                const double beatFrac = std::fmod(std::max(0.0, curPpq), 1.0);
+                const double beatFrac = hba::dsp::frac(curPpq);
                 if (refMode == static_cast<int>(RefBassMode::tech132))
                     gate = (beatFrac > 0.35 && beatFrac < 0.92) ? 1.0 : 0.15;
                 else if (refMode == static_cast<int>(RefBassMode::half140))
-                    gate = (std::fmod(std::max(0.0, curPpq), 4.0) > 0.4) ? 0.9 : 0.1;
+                    gate = (4.0 * hba::dsp::frac(curPpq * 0.25) > 0.4) ? 0.9 : 0.1;
 
                 const double refSub =
                     (0.75 * std::sin(refBassPhase) + 0.14 * std::sin(2.0 * refBassPhase)) * 0.34 * refBassDuck * gate;
@@ -1807,7 +1847,7 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
         const int rateIdx = p.choice(ParamId::seqRate);
         const double stepsPerBeat = (rateIdx == 0) ? 4.0 : (rateIdx == 1 ? 6.0 : 8.0);
         const double beats = static_cast<double>(steps) / stepsPerBeat;
-        const double sec = beats * (60.0 / std::clamp(bpm, 40.0, 260.0));
+        const double sec = beats * (60.0 / tempo(bpm));
         totalFrames = std::max(4096, static_cast<int>(std::round((fixedSeconds > 0.0 ? fixedSeconds : sec) * fs)));
     } else {
         p[ParamId::seqRun] = 0.0f;
@@ -1836,7 +1876,7 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
         std::copy(firstL.begin(), firstL.end(), outLeft.begin());
         std::copy(firstR.begin(), firstR.end(), outRight.begin());
     }
-    const double ppqPerSample = (std::clamp(bpm, 40.0, 260.0) / 60.0) / fs;
+    const double ppqPerSample = (tempo(bpm) / 60.0) / fs;
 
     for (int pos = startPos; pos < rendered; pos += 256) {
         if (cancelled && cancelled()) {

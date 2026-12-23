@@ -998,6 +998,40 @@ TEST_CASE("The mod wheel, slide and pressure reach their sources", "[plugin][mid
     CHECK(played < value(*session.processor, P::mix));
 }
 
+TEST_CASE("A host's reset lets go of the keys and drops what is still in the delay", "[plugin][play][reset]") {
+    const auto [studio, spectral] =
+        GENERATE(std::pair{false, false}, std::pair{true, false}, std::pair{false, true}, std::pair{true, true});
+    CAPTURE(studio, spectral);
+    Session session(256);
+    useDefaults(*session.processor);
+    useAudibleCuts(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
+    setParam(*session.processor, P::spectral, spectral ? 1.0f : 0.0f);
+    session.processor->setNonRealtime(true);
+    session.prepare();
+    const auto latency = session.processor->getLatencySamples();
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    session.play(latency + 4 * beat, message(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+    REQUIRE(session.processor->getCutter().isCutting());
+
+    session.processor->reset();
+    const auto start = session.frame;
+    const auto out = session.play(2 * latency + 4 * beat);
+    // The spectral engine resynthesises the input to within rounding once its own delay has passed again.
+    const auto from = spectral ? latency + session.processor->spectralAddedLatencySamples() : latency;
+    float before = 0.0f, apart = 0.0f;
+    for (std::int64_t i = 0; i < static_cast<std::int64_t>(out.size()); ++i) {
+        const float heard = out[static_cast<std::size_t>(i)];
+        if (i < latency)
+            before = std::max(before, std::abs(heard));
+        else if (i >= from)
+            apart = std::max(apart, std::abs(heard - session.input(start + i - latency, 0)));
+    }
+    CHECK(before == 0.0f);
+    CHECK(apart <= (spectral ? 1e-6f : 0.0f));
+}
+
 TEST_CASE("The latency reported is the latency processed, in Live, Studio and with the spectral engine",
           "[plugin][latency]") {
     const auto studio = GENERATE(false, true);

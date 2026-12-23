@@ -137,6 +137,51 @@ TEST_CASE("One muted sample invalidates both Crystal Echo taps and the diffusion
     CHECK(peak == 0.);
 }
 
+TEST_CASE("Crystal Echo's highest decaying feedback dies away, and little more would grow", "[dsp]") {
+    using Echo = hba::dsp::HadamardCrystalEcho;
+    // Quiet enough for the loop's limiters to add nothing: the level in the last second over the level five before it.
+    const auto growth = [](double rate, double seconds, double feedback, double diffusion, double damp) {
+        Echo echo;
+        echo.prepare(rate);
+        const int second = static_cast<int>(rate);
+        double early = 0., late = 0.;
+        for (int n = 0; n < 10 * second; ++n) {
+            const double in = n == 0 ? 0.001 : 0.;
+            double l = in, r = in;
+            echo.process(rate, 1., seconds, feedback, diffusion, damp, l, r);
+            const double energy = (l - in) * (l - in) + (r - in) * (r - in);
+            if (n >= 9 * second)
+                late += energy;
+            else if (n >= 4 * second && n < 5 * second)
+                early += energy;
+        }
+        return std::sqrt(late / early);
+    };
+    struct Loop {
+        double diffusion, damp, seconds;
+    };
+    for (const auto& loop : {Loop{1., 0., .04}, {1., .2, .04}, {1., .42, .1}, {1., .7, .1}, {.95, 0., .04}}) {
+        CAPTURE(loop.diffusion, loop.damp, loop.seconds);
+        const double most = Echo::decayingFeedback(.9, loop.diffusion, loop.damp);
+        CHECK(most < .9);
+        for (const double rate : {44100., 48000.})
+            CHECK(growth(rate, loop.seconds, most, loop.diffusion, loop.damp) < .8);
+        CHECK(growth(48000., loop.seconds, 1.06 * most, loop.diffusion, loop.damp) > 1.);
+    }
+}
+
+TEST_CASE("Crystal Echo leaves feedback alone wherever the repeats already die away", "[dsp]") {
+    using Echo = hba::dsp::HadamardCrystalEcho;
+    for (int step = 0; step <= 20; ++step) {
+        const double damp = step / 20.;
+        CAPTURE(damp);
+        for (const double diffusion : {0., .3, .6, .8, .85})
+            CHECK(Echo::decayingFeedback(.9, diffusion, damp) == .9);
+        CHECK(Echo::decayingFeedback(.77, 1., damp) == .77);
+    }
+    CHECK(Echo::decayingFeedback(.9, 1., 1.) == .9);
+}
+
 TEST_CASE("Every log spectrum hop matches the windowed DFT including the unfinished first window", "[dsp]") {
     constexpr int bins = 13, length = 64;
     hba::dsp::LogSpectrum<bins, length> analyzer;

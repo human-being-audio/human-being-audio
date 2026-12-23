@@ -297,6 +297,7 @@ struct Engine::Impl {
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept HBA_NONBLOCKING;
     void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
+    void silence() noexcept HBA_NONBLOCKING;
     void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
 
     void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING;

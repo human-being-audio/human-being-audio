@@ -32,11 +32,6 @@
 #include <complex>
 #include <cstddef>
 
-namespace tg {
-// The four chord scenes (the name the editor uses).
-using ChordMatrix = SceneMatrix;
-} // namespace tg
-
 namespace tg::manifold {
 
 inline double loopBeats(const Params& played) noexcept HBA_NONBLOCKING {

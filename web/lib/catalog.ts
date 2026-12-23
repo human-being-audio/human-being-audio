@@ -285,7 +285,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "16-Stage Disperser, Modulation Matrix & Drag .wav",
-        "Shape transients with a flat-magnitude 16-stage series all-pass Disperser, Tone Scoop, stereo Studio Room and oversampled ADAA2 clipping. Route envelopes, an LFO, velocity and eight macros to 40 destinations, each with its own response curve, and drag the hit out as a one-shot .wav.",
+        "Shape transients with a flat-magnitude 16-stage series all-pass Disperser, Tone Scoop, stereo Studio Room and oversampled ADAA2 clipping. Route envelopes, an LFO, velocity and eight macros to 45 destinations, each with its own response curve, and drag the hit out as a one-shot .wav.",
       ],
     ],
     credits:

@@ -10,6 +10,7 @@
 #pragma once
 
 #include "cr/crest.h"
+#include "path_fade.h"
 
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/bark_masking.h>
@@ -244,6 +245,8 @@ class ClipStage {
         directRelCoef_ = hba::dsp::onePoleCoef(0.0040, 1.0 / sampleRate_);
         shaveRelCoef_ = hba::dsp::onePoleCoef(0.080, 1.0 / sampleRate_);
         shaveEnvRelCoef_ = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate_);
+        splitFade_.prepare(sampleRate_);
+        dryFade_.prepare(sampleRate_);
         reset();
     }
 
@@ -256,14 +259,10 @@ class ClipStage {
             x = 0.0;
         firPos_ = 0;
 
-        for (auto& s : lr4L_)
-            s.reset();
-        for (auto& s : lr4R_)
-            s.reset();
-        for (auto& a : lr4ApL_)
-            a.reset();
-        for (auto& a : lr4ApR_)
-            a.reset();
+        resetSplits();
+        splitFade_.reset();
+        resetDryAllpasses();
+        dryFade_.reset();
 
         os8L_.reset();
         os8R_.reset();
@@ -318,6 +317,13 @@ class ClipStage {
         shaveOutEnv_ = 0.0;
     }
 
+    // Whether `cfg` moves to another path, whose filters start empty.
+    bool switches(const ClipConfig& cfg) const noexcept HBA_NONBLOCKING {
+        return cfg.enabled != cfg_.enabled || cfg.mode != cfg_.mode || cfg.oversample != cfg_.oversample;
+    }
+
+    const ClipConfig& config() const noexcept HBA_NONBLOCKING { return cfg_; }
+
     void updateConfig(const ClipConfig& cfg) noexcept HBA_NONBLOCKING {
         cfg_ = cfg;
         driveLin_ = hba::dsp::dbToGain(std::clamp(cfg.driveDb, 0.0, 24.0));
@@ -339,10 +345,24 @@ class ClipStage {
         if (barkIn_.processSample(static_cast<float>(rawL), static_cast<float>(rawR)))
             refreshBarkRegions();
 
-        const double dryL = cfg_.precisionMode ? dryAlignL_.process(rawL) : rawL;
-        const double dryR = cfg_.precisionMode ? dryAlignR_.process(rawR) : rawR;
-
         const bool bypassed = !cfg_.enabled || cfg_.mix01 <= 1.0e-6;
+        double dryL = rawL;
+        double dryR = rawR;
+        std::array<double, 4> regL{};
+        std::array<double, 4> regR{};
+        if (cfg_.precisionMode) {
+            dryL = dryAlignL_.process(rawL);
+            dryR = dryAlignR_.process(rawR);
+        } else if (turnsPhase() || !splitFade_.off()) {
+            // Perceptual's four regions sum to the input with its phase turned, so its dry is that sum.
+            if (splitFade_.off())
+                resetSplits();
+            splitDirect(rawL, rawR, regL, regR);
+            const double split = splitFade_.step(turnsPhase());
+            dryL += split * (regL[0] + regL[1] + regL[2] + regL[3] - rawL);
+            dryR += split * (regR[0] + regR[1] + regR[2] + regR[3] - rawR);
+        }
+
         if (bypassed) {
             if (!wasBypassed_) {
                 resetShaperState();
@@ -391,7 +411,7 @@ class ClipStage {
         } else {
             // Direct (0-sample) path.
             if (cfg_.mode == ClipMode::perceptual) {
-                processPerceptualDirect(rawL, rawR, wetL, wetR);
+                processPerceptualDirect(regL, regR, wetL, wetR);
             } else {
                 wetL = law::evalClipTransferLinear(rawL, cfg_.mode, driveLin_, threshLin_, invThresh_, cfg_.knee01);
                 wetR = law::evalClipTransferLinear(rawR, cfg_.mode, driveLin_, threshLin_, invThresh_, cfg_.knee01);
@@ -432,6 +452,25 @@ class ClipStage {
         right = dryR + mix * (wetR - dryR);
     }
 
+    // Turns the plug-in's own dry as Direct's Perceptual split turns the wet, so that the two add without combing.
+    // Left alone while `blended` is false, where nothing but the dry plays.
+    void alignDry(double& left, double& right, bool blended) noexcept HBA_NONBLOCKING {
+        const bool turns = blended && turnsPhase();
+        if (cfg_.precisionMode || (!turns && dryFade_.off()))
+            return;
+        if (dryFade_.off())
+            resetDryAllpasses();
+        double turnedL = left;
+        double turnedR = right;
+        for (std::size_t s = 0; s < 3; ++s) {
+            turnedL = dryApL_[s].process(lr4SplitCoefs_[s], turnedL);
+            turnedR = dryApR_[s].process(lr4SplitCoefs_[s], turnedR);
+        }
+        const double turned = dryFade_.step(turns);
+        left += turned * (turnedL - left);
+        right += turned * (turnedR - right);
+    }
+
     double shaveDb() const noexcept HBA_NONBLOCKING { return shaveDb_; }
     const hba::dsp::BarkMaskingAnalyzer& barkAnalyzer() const noexcept HBA_NONBLOCKING { return barkIn_; }
     const std::array<float, hba::dsp::kBarkCount>& barkHeadroomDb() const noexcept HBA_NONBLOCKING {
@@ -439,6 +478,28 @@ class ClipStage {
     }
 
   private:
+    bool turnsPhase() const noexcept HBA_NONBLOCKING {
+        return !cfg_.precisionMode && cfg_.enabled && cfg_.mix01 > 1.0e-6 && cfg_.mode == ClipMode::perceptual;
+    }
+
+    void resetSplits() noexcept HBA_NONBLOCKING {
+        for (auto& s : lr4L_)
+            s.reset();
+        for (auto& s : lr4R_)
+            s.reset();
+        for (auto& a : lr4ApL_)
+            a.reset();
+        for (auto& a : lr4ApR_)
+            a.reset();
+    }
+
+    void resetDryAllpasses() noexcept HBA_NONBLOCKING {
+        for (auto& a : dryApL_)
+            a.reset();
+        for (auto& a : dryApR_)
+            a.reset();
+    }
+
     void pushFirRing(double l, double r) noexcept HBA_NONBLOCKING {
         firRingL_[static_cast<std::size_t>(firPos_)] = l;
         firRingR_[static_cast<std::size_t>(firPos_)] = r;
@@ -589,10 +650,9 @@ class ClipStage {
         processShaperOversampled(combL, combR, ClipMode::perceptual, outL, outR);
     }
 
-    void processPerceptualDirect(double rawL, double rawR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
-        // Direct (0-sample) mode: 4-region LR4 split with Bark-weighted fast peak reduction.
-        std::array<double, 4> regL{};
-        std::array<double, 4> regR{};
+    // Direct (0-sample) mode's 4-region LR4 split.
+    void splitDirect(double rawL, double rawR, std::array<double, 4>& regL,
+                     std::array<double, 4>& regR) noexcept HBA_NONBLOCKING {
         double hi1L = 0.0, hi1R = 0.0, hi2L = 0.0, hi2R = 0.0;
         lr4L_[0].process(lr4SplitCoefs_[0], rawL, regL[0], hi1L);
         lr4R_[0].process(lr4SplitCoefs_[0], rawR, regR[0], hi1R);
@@ -604,7 +664,11 @@ class ClipStage {
         regR[0] = lr4ApR_[1].process(lr4SplitCoefs_[2], lr4ApR_[0].process(lr4SplitCoefs_[1], regR[0]));
         regL[1] = lr4ApL_[2].process(lr4SplitCoefs_[2], regL[1]);
         regR[1] = lr4ApR_[2].process(lr4SplitCoefs_[2], regR[1]);
+    }
 
+    // Bark-weighted fast peak reduction of the four regions.
+    void processPerceptualDirect(std::array<double, 4> regL, std::array<double, 4> regR, double& outL,
+                                 double& outR) noexcept HBA_NONBLOCKING {
         for (std::size_t r = 0; r < 4; ++r) {
             regL[r] *= driveLin_;
             regR[r] *= driveLin_;
@@ -739,6 +803,10 @@ class ClipStage {
     std::array<hba::dsp::Lr4Split, 3> lr4R_{};
     std::array<hba::dsp::Lr4Allpass, 3> lr4ApL_{};
     std::array<hba::dsp::Lr4Allpass, 3> lr4ApR_{};
+    PathFade splitFade_{};
+    std::array<hba::dsp::Lr4Allpass, 3> dryApL_{};
+    std::array<hba::dsp::Lr4Allpass, 3> dryApR_{};
+    PathFade dryFade_{};
 
     std::array<detail::FixedDelay<kLaDelay>, 4> bandDelayL_{};
     std::array<detail::FixedDelay<kLaDelay>, 4> bandDelayR_{};

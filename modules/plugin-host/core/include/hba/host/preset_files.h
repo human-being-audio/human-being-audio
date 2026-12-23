@@ -132,6 +132,13 @@ inline hba::core::Json parseObject(std::string_view text) {
 }
 } // namespace detail
 
+// The name a file or folder is listed under. A disk can hold one that is not UTF-8, which the favourites' JSON cannot:
+// it is listed as that JSON writes it, so its star is found again.
+inline std::string listedText(const std::filesystem::path& name) {
+    using hba::core::Json;
+    return Json::parse(Json(pathText(name)).dump(-1, ' ', false, Json::error_handler_t::replace)).get<std::string>();
+}
+
 // Every preset file in the player's folder: the folder's own under `topCategory`, then each sub-folder's (and the
 // folders below it) under its name, by name; within a category by file name. Hidden files and folders are left out,
 // as are links to folders below a category's own.
@@ -149,7 +156,7 @@ inline std::vector<UserPresetFile> listUserPresetFiles(const std::filesystem::pa
             continue;
         std::error_code probe;
         if (it->is_directory(probe))
-            categories.emplace_back(pathText(it->path().filename()), it->path());
+            categories.emplace_back(listedText(it->path().filename()), it->path());
         else if (detail::presetFileName(it->path()) && it->is_regular_file(probe))
             top.push_back({it->path(), std::string(topCategory)});
     }
@@ -172,7 +179,7 @@ inline std::vector<UserPresetFile> listUserPresetFiles(const std::filesystem::pa
 inline std::string presetNameIn(std::string_view text, const std::filesystem::path& file) {
     const auto root = detail::parseObject(text);
     auto name = hba::core::jsonStringOr(root, "name");
-    return name.empty() ? pathText(file.stem()) : name;
+    return name.empty() ? listedText(file.stem()) : name;
 }
 
 // `text` with its name set to `name`, everything else as it was and in its order; unchanged when it already
@@ -425,7 +432,7 @@ inline std::string describePresetFile(const PresetFileResult& result, std::strin
     case PresetFileStatus::tooLarge:
         return file + " is too large to be a preset.";
     case PresetFileStatus::notPreset:
-        return file + " isn't a " + named + " preset.";
+        return file + " isn't a preset for " + named + ".";
     case PresetFileStatus::newer:
         return quoted + " was saved by a newer version of " + named + ". Update " + named + " to open it.";
     case PresetFileStatus::failed:

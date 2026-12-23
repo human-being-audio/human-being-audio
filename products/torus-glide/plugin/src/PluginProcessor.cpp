@@ -163,6 +163,11 @@ void PluginProcessor::handleAsyncUpdate() {
         matrix.loadPack(pack);
 }
 
+void PluginProcessor::reset() {
+    midiParser_.reset();
+    engine_.reset();
+}
+
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     if (!layouts.getMainInputChannelSet().isDisabled())
         return false;
@@ -258,25 +263,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
     midiParser_.process(message, Sink{engine_, lastNote_, allowKeySwitch, midiParser_.isMemberChannel(ch) ? ch : 0});
 }
 
-// A learned controller moves its parameter while bypassed too; emit MPE all-notes-off and clear meters.
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-    if (midiParser_.mpe()) {
-        engine_.allNotesOff();
-        auditionPlaying_ = false;
-    }
-    engine_.flushBypass(&outMidi_);
-    for (int i = 0; i < outMidi_.count; ++i) {
-        const auto& ev = outMidi_.events[static_cast<std::size_t>(i)];
-        if (ev.size > 0 && ev.size <= 3)
-            midi.addEvent(ev.data, ev.size, 0);
-    }
-    published_ = engine_.telemetry();
-    telemetry.publish(published_);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -290,7 +276,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
+    if (bypassed()) // one bypass, however the host asks for it: silence, and note-offs for the notes sent
+        params.set(ParamId::bypass, 1.0f);
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
     if (modulation.pull(audioRoutes_))

@@ -101,7 +101,7 @@ std::vector<PresetT> readUserPresets(const juce::File& directory, ParseFn& parse
             continue;
         if (auto parsed = invokeParsePreset(parsePreset, *text)) {
             if (parsed->name.empty())
-                parsed->name = pathText(item.file.stem());
+                parsed->name = listedText(item.file.stem());
             parsed->category = item.category;
             user.push_back(std::move(*parsed));
         }

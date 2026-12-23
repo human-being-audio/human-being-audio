@@ -7,7 +7,7 @@
 namespace dt {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/kick-stencil-logotype-on-dark.svg is 1248.32 x 334: the mark beside "kick-stencil" (brand/build.py).
+    // The width over the height of brand/logo/kick-stencil-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1853.23f / 334.0f);
     cfg.wordmarkData = ui::brand::kick_stencil_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::kick_stencil_logotype_on_dark_svg.size);

@@ -4,7 +4,7 @@
 //   - Stack-only YIN CMNDF fundamental pitch & periodicity estimator with parabolic refinement
 //   - Local extrema keyframe extraction & extrema-density transient estimator
 //   - Rate-aware WSOLA normalized cross-correlation phase alignment (works across differing cell pitches)
-//   - C^2-continuous adaptive Tukey <-> Hann COLA <-> Blackman-Bell windowing with RMS & overlap compensation
+//   - C^1-continuous adaptive Tukey <-> Hann COLA <-> Blackman-Bell windowing with RMS & overlap compensation
 //
 // Zero-allocation on all audio-path functions and [[clang::nonblocking]] clean.
 #pragma once
@@ -52,7 +52,8 @@ struct YinEstimate {
     double confidence = 0.0;    // 0 (aperiodic/noise) .. 1 (pure periodic tone)
 };
 
-// Stack-only YIN pitch estimator (handles up to kMaxLag=2048 samples -> down to ~23.4 Hz @ 48 kHz).
+// Stack-only YIN pitch estimator. In a long enough buffer it reaches down to 25 Hz at 48 kHz; kMaxLag stops it at
+// 47 Hz at 96 kHz and 94 Hz at 192 kHz.
 inline YinEstimate estimateYinPitch(const float* mono, std::size_t count, double sampleRate, double minHz = 45.0,
                                     double maxHz = 1400.0) noexcept HBA_NONBLOCKING {
     YinEstimate out{};
@@ -193,7 +194,7 @@ inline std::size_t findExtremaKeyframes(const float* mono, std::size_t count, Ex
     return written;
 }
 
-// Finds the nearest positive-slope zero-crossing or peak extremum to `targetPos` within `searchRadius`.
+// Finds the nearest positive-slope zero crossing to `targetPos` within `searchRadius`, or `targetPos` without one.
 // Useful as an anchor when no reference continuation grain is active yet.
 inline double snapToNearestExtremaAnchor(const float* mono, std::size_t count, double targetPos,
                                          double searchRadius) noexcept HBA_NONBLOCKING {
@@ -309,7 +310,7 @@ inline double bestWsolaAlignedStart(const float* mono, std::size_t count, double
     return bestPos;
 }
 
-// Content-adaptive C^2-continuous grain window:
+// Content-adaptive C^1-continuous grain window:
 //   - `u` in [0, 1]: normalized grain phase
 //   - `smoothness` in [0, 1]: 0.0 = Tukey flat-top (crisp attacks), 0.5 = exact COLA Hann, 1.0 = Hann^2 liquid bell
 //   - `transientness` in [0, 1]: local extrema density; high transientness widens the flat-top slightly so attacks
@@ -343,7 +344,8 @@ inline double adaptiveGrainWindow(double u, double smoothness, double transientn
     return std::pow(std::max(0.0, hann), p);
 }
 
-// Exact analytical mean-amplitude integral of `adaptiveGrainWindow` for COLA/RMS loudness stabilization.
+// Mean amplitude of `adaptiveGrainWindow` for COLA/RMS loudness stabilization: exact up to Hann and at Hann^2,
+// interpolated between them (within 0.27 dB).
 inline double adaptiveWindowIntegral(double smoothness, double transientness = 0.0) noexcept HBA_NONBLOCKING {
     const double sm = std::clamp(std::isfinite(smoothness) ? smoothness : 0.5, 0.0, 1.0);
     const double tr = std::clamp(std::isfinite(transientness) ? transientness : 0.0, 0.0, 1.0);
@@ -359,7 +361,8 @@ inline double adaptiveWindowIntegral(double smoothness, double transientness = 0
     return 0.5 * (1.0 - t) + 0.375 * t;
 }
 
-// Exact RMS (L2) norm of `adaptiveGrainWindow` for decorrelated cloud power compensation.
+// RMS (L2) norm of `adaptiveGrainWindow` for decorrelated cloud power compensation: exact up to Hann and at
+// Hann^2, interpolated between them (within 0.17 dB).
 inline double adaptiveWindowRms(double smoothness, double transientness = 0.0) noexcept HBA_NONBLOCKING {
     const double sm = std::clamp(std::isfinite(smoothness) ? smoothness : 0.5, 0.0, 1.0);
     const double tr = std::clamp(std::isfinite(transientness) ? transientness : 0.0, 0.0, 1.0);
