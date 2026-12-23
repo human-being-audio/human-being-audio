@@ -8,6 +8,8 @@
 //   - Delta audition, Auto-Gain LUFS matching, tailSeconds() -90 dBFS bound, NaN safety
 #include "cr/engine.h"
 
+#include "../../tools/test_signal.h"
+
 #include <hba/dsp/bark_masking.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
@@ -109,6 +111,37 @@ double measuredTail(double sampleRate, double hz, const Params& p) {
         if (std::abs(l[static_cast<std::size_t>(i)]) > 3.1623e-5f)
             last = i;
     return static_cast<double>(last - burst) / sampleRate;
+}
+
+// Nothing but the chirp, so what the engine plays is what leaves the chirp.
+Params chirpAlone(float dispersion, float focus, float spread, float subAnchor, int order) {
+    Params p = unityParams(LatencyMode::direct);
+    p.set(ParamId::chirpOn, 1.0f);
+    p.set(ParamId::dispersion, dispersion);
+    p.set(ParamId::chirpFocus, focus);
+    p.set(ParamId::chirpSpread, spread);
+    p.set(ParamId::subAnchor, subAnchor);
+    p.set(ParamId::chirpOrder, static_cast<float>(order));
+    return p;
+}
+
+struct ChirpTake {
+    double fellDb = 0.0;     // how far the highest peak of the whole take fell, measured on the audio
+    std::vector<float> read; // what the engine reported after each block
+    std::vector<float> played;
+};
+
+ChirpTake playChirp(Engine& eng, const Params& p, std::vector<float> l, std::vector<float> r, int block) {
+    ChirpTake take;
+    const double in = std::max(peakLin(l), peakLin(r));
+    const int n = static_cast<int>(l.size());
+    for (int pos = 0; pos < n; pos += block) {
+        eng.process(p, Transport{}, l.data() + pos, r.data() + pos, std::min(block, n - pos));
+        take.read.push_back(eng.telemetry().chirpCrestReductionDb);
+    }
+    take.fellDb = hba::dsp::gainToDb(in / std::max(peakLin(l), peakLin(r)));
+    take.played = std::move(l);
+    return take;
 }
 
 } // namespace
@@ -219,7 +252,7 @@ TEST_CASE("Sample-aligned host bypass advanceDryDelay nulls identically to unity
 
 TEST_CASE("Dispersive Chirp lowers 24-harmonic 55 Hz neuro burst crest factor by > 5 dB at unity RMS", "[engine]") {
     constexpr double sr = 48000.0;
-    constexpr int n = 9600;
+    constexpr int n = 24000; // the readout waits the 240 ms a sound can take to come out of the chirp
     std::vector<float> dry(n, 0.0f);
     for (int i = 0; i < n; ++i) {
         double s = 0.0;
@@ -926,4 +959,148 @@ TEST_CASE("Glide takes as long in small blocks as in large ones", "[engine]") {
         INFO("block=" << block);
         CHECK(keyAfter(block) == Catch::Approx(whole).margin(0.0005));
     }
+}
+
+TEST_CASE("The Chirp readout is how far the highest peak really fell, and never more", "[engine][meter]") {
+    const double sr = GENERATE(44100.0, 96000.0);
+    const int block = GENERATE(64, 800);
+    Engine eng;
+    eng.prepare(sr, 800);
+    eng.setRoutes({});
+    const auto at = [&](double seconds) { return static_cast<std::size_t>(seconds * sr); };
+    const auto readAt = [&](const ChirpTake& take, double seconds) {
+        return static_cast<double>(take.read[at(seconds) / static_cast<std::size_t>(block)]);
+    };
+    INFO("rate=" << sr << " block=" << block);
+
+    SECTION("a dry click, whose peak falls") {
+        std::vector<float> click(at(1.8), 0.0f);
+        click[at(0.1)] = 0.8f;
+        const auto take = playChirp(eng, chirpAlone(0.72f, 4000.0f, 0.72f, 90.0f, 2), click, click, block);
+        REQUIRE(take.fellDb > 6.0);
+        CHECK(*std::max_element(take.read.begin(), take.read.end()) < take.fellDb + 0.01);
+        CHECK(readAt(take, 0.5) == Catch::Approx(take.fellDb).margin(0.01));
+        CHECK(readAt(take, 1.7) == Catch::Approx(take.fellDb).margin(0.01));
+    }
+    SECTION("a dispersed click, which the chirp gathers up again") {
+        const Params p = chirpAlone(0.72f, 4000.0f, 0.72f, 90.0f, 2);
+        std::vector<float> click(at(1.0), 0.0f);
+        click[at(0.5)] = 0.8f;
+        auto spread = playChirp(eng, p, click, click, block).played;
+        std::reverse(spread.begin(), spread.end());
+        eng.reset();
+        const auto take = playChirp(eng, p, spread, spread, block);
+        REQUIRE(take.fellDb < -6.0);
+        CHECK(*std::max_element(take.read.begin(), take.read.end()) <= 0.0f);
+        CHECK(static_cast<double>(take.read.back()) == Catch::Approx(take.fellDb).margin(0.01));
+    }
+    SECTION("a drum loop whose peak rises") {
+        const auto drums = tools::makeTestSignal("drums", 1.8, sr, 172.0); // within one horizon
+        const auto take = playChirp(eng, chirpAlone(0.72f, 4000.0f, 0.72f, 90.0f, 1), drums.left, drums.right, block);
+        REQUIRE(take.fellDb < -1.0);
+        CHECK(*std::max_element(take.read.begin(), take.read.end()) <= 0.0f);
+        CHECK(static_cast<double>(take.read.back()) == Catch::Approx(take.fellDb).margin(0.01));
+    }
+    SECTION("a low burst the chirp holds back for longer than any other sound") {
+        std::vector<float> burst(at(1.2), 0.0f);
+        for (std::size_t i = 0; i < at(0.3); ++i) {
+            const double t = static_cast<double>(i) / sr;
+            burst[at(0.1) + i] =
+                static_cast<float>(0.8 * std::sin(hba::dsp::kPi * t / 0.3) * std::sin(hba::dsp::kTwoPi * 88.0 * t));
+        }
+        const auto take = playChirp(eng, chirpAlone(1.0f, 80.0f, 0.0f, 20.0f, 3), burst, burst, block);
+        CHECK(*std::max_element(take.read.begin(), take.read.end()) < std::max(take.fellDb, 0.0) + 0.05);
+        CHECK(readAt(take, 1.1) == Catch::Approx(take.fellDb).margin(0.05));
+    }
+    SECTION("a tail that outlasts the horizon, once the hit it began with has left") {
+        struct Tail {
+            float focus;
+            double hz, fallDbPerSecond;
+        };
+        const auto tail = GENERATE(Tail{4000.0f, 1000.0, 8.7}, Tail{4000.0f, 220.0, 21.7}, Tail{650.0f, 110.0, 14.5});
+        INFO("focus " << tail.focus << ", " << tail.hz << " Hz falling " << tail.fallDbPerSecond << " dB a second");
+        std::vector<float> hit(at(3.6));
+        for (std::size_t i = 0; i < hit.size(); ++i) {
+            const double t = static_cast<double>(i) / sr;
+            hit[i] = static_cast<float>(0.15 * hba::dsp::dbToGain(-tail.fallDbPerSecond * t) *
+                                        std::sin(hba::dsp::kTwoPi * tail.hz * t));
+        }
+        hit[at(0.1)] += 0.8f;
+        const auto take = playChirp(eng, chirpAlone(0.72f, tail.focus, 0.72f, 90.0f, 2), hit, hit, block);
+        REQUIRE(readAt(take, 1.0) > 1.0);
+        // A sine comes out as high as it went in; all the chirp adds is the few ms the tail fell meanwhile.
+        for (double t = 2.25; t < 3.55; t += 0.05) {
+            INFO("at " << t << " s");
+            CHECK(readAt(take, t) < 0.05);
+            CHECK(readAt(take, t) > -0.5);
+        }
+    }
+    SECTION("the peaks on the horizon, whatever the chirp is set to since") {
+        const Params p = chirpAlone(0.72f, 4000.0f, 0.72f, 90.0f, 2);
+        std::vector<float> click(at(0.6), 0.0f);
+        click[at(0.1)] = 0.8f;
+        const double fellDb = playChirp(eng, p, click, click, block).fellDb;
+        Params since = p;
+        since.set(GENERATE(ParamId::dispersion, ParamId::chirpOn), 0.0f);
+        const std::vector<float> silence(at(0.6), 0.0f);
+        for (const float read : playChirp(eng, since, silence, silence, block).read)
+            REQUIRE(static_cast<double>(read) == Catch::Approx(fellDb).margin(0.01));
+    }
+    SECTION("a click cut short, whose sound never leaves the chirp") {
+        const Params p = chirpAlone(0.72f, 650.0f, 0.72f, 90.0f, 2);
+        std::vector<float> click(static_cast<std::size_t>(block), 0.0f);
+        click.back() = 0.8f;
+        (void)playChirp(eng, p, click, click, block);
+        eng.clearAudio();
+        std::vector<float> tone(at(1.0));
+        for (std::size_t i = 0; i < tone.size(); ++i)
+            tone[i] = static_cast<float>(0.05 * std::sin(hba::dsp::kTwoPi * 30.0 * static_cast<double>(i) / sr));
+        const auto take = playChirp(eng, p, tone, tone, block);
+        CHECK(*std::max_element(take.read.begin(), take.read.end()) < 0.1f);
+    }
+}
+
+TEST_CASE("The horizon scrolls on between short hits, and rests once it is empty", "[engine][meter]") {
+    constexpr double sr = 48000.0;
+    const int block = GENERATE(64, 256, 800);
+    INFO("block=" << block);
+    Engine eng;
+    eng.prepare(sr, 800);
+    eng.setRoutes({});
+    const Params p = Params::defaults();
+
+    // A 40 ms snap on each beat at 100 BPM, the last at 1.8 s.
+    std::vector<float> l(static_cast<std::size_t>(6.0 * sr), 0.0f);
+    for (int beat = 0; beat < 4; ++beat)
+        for (int i = 0; i < 1920; ++i)
+            l[static_cast<std::size_t>(beat * 28800 + i)] =
+                static_cast<float>(0.8 * std::exp(-i / 240.0) * std::sin(hba::dsp::kTwoPi * 900.0 * i / sr));
+    auto r = l;
+
+    int rested = 0;
+    std::uint32_t restedAt = 0;
+    for (int pos = 0; pos < static_cast<int>(l.size()); pos += block) {
+        eng.process(p, Transport{}, l.data() + pos, r.data() + pos, std::min(block, static_cast<int>(l.size()) - pos));
+        const auto& t = eng.telemetry();
+        const auto shown = [](const std::array<float, kHorizonHistory>& peaks) {
+            return *std::max_element(peaks.begin(), peaks.end()) > 1.0e-5f;
+        };
+        const bool holdsSound = shown(t.horizonInPeak) || shown(t.horizonChirpPeak) || shown(t.horizonOutPeak);
+        INFO("at " << pos / sr << " s, column " << t.horizonSeq);
+        if (rested == 0 && pos > 0 && !t.active) {
+            rested = pos;
+            restedAt = t.horizonSeq;
+        }
+        if (rested == 0) {
+            // A column every 16 ms: the history moves through the gaps as it does through the hits.
+            REQUIRE(static_cast<int>(t.horizonSeq) == (pos + block) / 768);
+        } else {
+            REQUIRE_FALSE(t.active);
+            REQUIRE_FALSE(holdsSound);
+            REQUIRE(t.horizonSeq == restedAt);
+        }
+    }
+    // The window is 2.05 s, and momentary loudness hears the last snap for 0.4 s more.
+    CHECK(rested / sr > 1.8 + 2.0);
+    CHECK(rested / sr < 1.8 + 2.7);
 }

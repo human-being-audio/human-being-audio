@@ -277,13 +277,11 @@ class HorizonPicture {
             caps(canvas, ctx_, "DELTA  \xc2\xb7  AUDITIONING REMOVED PEAKS", g.plotX() + g.plotW() - g.px(250.0f),
                  badgeY, g.px(10.0f), 0.95f, 8.2f, visage::Font::kRight, g.px(244.0f), t.alert);
         } else if (sounding) {
-            const float cRed = std::max(0.0f, eng.chirpCrestReductionDb);
             const float cShv = std::max(0.0f, eng.clipShaveDb);
             const float lGr = std::max(0.0f, eng.gainReductionDb);
             char badge[96];
-            std::snprintf(badge, sizeof badge,
-                          "CHIRP %s%.1f DB   \xc2\xb7   SHAVE %s%.1f DB   \xc2\xb7   LIM %s%.1f DB",
-                          cRed >= 0.05f ? "-" : "", static_cast<double>(cRed), cShv >= 0.05f ? "-" : "",
+            std::snprintf(badge, sizeof badge, "CHIRP %s DB   \xc2\xb7   SHAVE %s%.1f DB   \xc2\xb7   LIM %s%.1f DB",
+                          chirpPeakText(eng.chirpCrestReductionDb).c_str(), cShv >= 0.05f ? "-" : "",
                           static_cast<double>(cShv), lGr >= 0.05f ? "-" : "", static_cast<double>(lGr));
             caps(canvas, ctx_, badge, g.plotX() + g.plotW() - g.px(320.0f), badgeY, g.px(10.0f), 0.78f, 8.0f,
                  visage::Font::kRight, g.px(314.0f), t.ink);
@@ -589,13 +587,11 @@ class Stage final : public Panel {
             std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(v));
             return std::string(buf);
         };
-        const auto fmtPos = [&](float v, bool minusIfPositive) {
+        const auto fmtPsr = [&](float v) {
             if (!sounding)
                 return std::string("--");
-            const float val = std::max(0.0f, v);
             char buf[16];
-            std::snprintf(buf, sizeof buf, "%s%.1f", (minusIfPositive && val >= 0.05f) ? "-" : "",
-                          static_cast<double>(val));
+            std::snprintf(buf, sizeof buf, "%.1f", static_cast<double>(std::max(0.0f, v)));
             return std::string(buf);
         };
 
@@ -607,8 +603,8 @@ class Stage final : public Panel {
         const std::array<Metric, 4> metrics{{
             {"ST LUFS", fmtLufs(eng.shortTermLufs), amberColour()},
             {"INT LUFS", fmtLufs(eng.integratedLufs), hba::kit::kInk},
-            {"PSR DB", fmtPos(eng.psrDb, false), maskColour()},
-            {"CHIRP \xce\x94", fmtPos(eng.chirpCrestReductionDb, true), chirpColour()},
+            {"PSR DB", fmtPsr(eng.psrDb), maskColour()},
+            {"CHIRP \xce\x94", sounding ? chirpPeakText(eng.chirpCrestReductionDb) : std::string("--"), chirpColour()},
         }};
 
         for (int i = 0; i < 4; ++i) {
