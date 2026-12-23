@@ -44,10 +44,10 @@ void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
-    const int lat = Engine::latencySamplesFor(values_.snapshot());
+    const int lat = Engine::latencySamplesFor(values_.snapshot(), sampleRate_);
     audioLatency_ = lat;
     desiredLatency_.store(lat, std::memory_order_release);
-    dryDelay_.prepare(law::kPrecisionLatencySamples, sampleRate_);
+    dryDelay_.prepare(law::precisionLatencySamples(sampleRate_), sampleRate_);
     dryDelay_.setDelay(lat);
     setLatencySamples(lat);
     analysis.setLatency(lat);
@@ -104,7 +104,7 @@ void PluginProcessor::reset() {
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     learn_.process(midi);
-    const int lat = Engine::latencySamplesFor(values_.snapshot());
+    const int lat = Engine::latencySamplesFor(values_.snapshot(), sampleRate_);
     if (lat != audioLatency_) {
         audioLatency_ = lat;
         dryDelay_.setDelay(lat);
@@ -140,7 +140,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     // that marks a block offline without preparing again.
     params[ParamId::oversample] =
         static_cast<float>(renderQuality.played(params.choice(ParamId::oversample), isNonRealtime()));
-    const int lat = Engine::latencySamplesFor(params);
+    const int lat = Engine::latencySamplesFor(params, sampleRate_);
     if (lat != audioLatency_) {
         audioLatency_ = lat;
         dryDelay_.setDelay(lat);
@@ -218,11 +218,13 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
         return;
+    for (const auto key : kRetiredParams)
+        session.removeChild(session.getChildWithProperty("id", toJuce(key)), nullptr);
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
-    const int lat = Engine::latencySamplesFor(values_.snapshot());
+    const int lat = Engine::latencySamplesFor(values_.snapshot(), sampleRate_);
     desiredLatency_.store(lat, std::memory_order_release);
     syncReportedLatency();
     history = {};

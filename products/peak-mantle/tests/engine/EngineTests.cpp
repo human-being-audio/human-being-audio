@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Quantitative empirical engine verification tests for Peak Mantle:
-//   - Exact reported latency (0 smp Direct, 256 smp Precision) and sample-aligned bypass null
+//   - Exact reported latency in Direct and Precision and sample-aligned bypass null
 //   - 3-band OTT < -110 dB unity null at 0% Depth across both crossover modes and sample rates
 //   - Dispersive Chirp 2-8+ dB crest reduction on 24-harmonic 55 Hz neuro burst with unity RMS
 //   - 24-band Bark Perceptual Clipper >= 4.5 dB lower audible IMD (NMR) than memoryless hard-clip at -6 LUFS
 //   - 4x inter-sample peak safety limiter ceiling integrity under worst-case ISP stress tests
-//   - Delta audition, Auto-Gain LUFS matching, Peer Field Bus, tailSeconds() -90 dBFS bound, NaN safety
+//   - Delta audition, Auto-Gain LUFS matching, tailSeconds() -90 dBFS bound, NaN safety
 #include "cr/engine.h"
-#include "cr/peer_bus.h"
 
 #include <hba/dsp/bark_masking.h>
 #include <hba/dsp/control.h>
@@ -115,24 +114,26 @@ double measuredTail(double sampleRate, double hz, const Params& p) {
 } // namespace
 
 TEST_CASE("Engine reports exact latency and passes impulse at exact sample index", "[engine]") {
-    for (double sr : {44100.0, 48000.0, 96000.0}) {
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0, 384000.0}) {
         for (LatencyMode mode : {LatencyMode::direct, LatencyMode::precision}) {
             Engine eng;
             eng.prepare(sr, 256);
             const Params p = unityParams(mode);
 
-            std::vector<float> l(1024, 0.0f);
-            std::vector<float> r(1024, 0.0f);
+            constexpr int n = 4096;
+            std::vector<float> l(n, 0.0f);
+            std::vector<float> r(n, 0.0f);
             l[300] = 1.0f;
             r[300] = 1.0f;
             processInBlocks(eng, p, l, r, 128);
 
-            const int expected = mode == LatencyMode::precision ? 256 : 0;
+            const int expected = Engine::latencySamplesFor(p, sr);
             CHECK(eng.latencySamples() == expected);
+            CHECK(expected <= (mode == LatencyMode::precision ? 0.015 * sr : 0.0));
 
             int peakIdx = -1;
             float peakVal = 0.0f;
-            for (int i = 0; i < 1024; ++i) {
+            for (int i = 0; i < n; ++i) {
                 if (std::abs(l[static_cast<std::size_t>(i)]) > peakVal) {
                     peakVal = std::abs(l[static_cast<std::size_t>(i)]);
                     peakIdx = i;
@@ -207,7 +208,7 @@ TEST_CASE("Sample-aligned host bypass advanceDryDelay nulls identically to unity
             engBypass.advanceDryDelay(bL.data() + pos, bR.data() + pos, std::min(256, n - pos));
 
         double maxErr = 0.0;
-        for (int i = 512; i < n; ++i) {
+        for (int i = 0; i < n; ++i) {
             const auto ui = static_cast<std::size_t>(i);
             maxErr = std::max(maxErr, std::abs(static_cast<double>(aL[ui] - bL[ui])));
             maxErr = std::max(maxErr, std::abs(static_cast<double>(aR[ui] - bR[ui])));
@@ -347,7 +348,7 @@ TEST_CASE("24-Band Bark Perceptual Clipper achieves >= 4.5 dB lower audible IMD 
     }
     const auto percOut = runPerceptual(0.5 * (loDb + hiDb));
     const double percLufs = measureLufs(percOut);
-    constexpr int delay = law::kPrecisionLatencySamples;
+    constexpr int delay = law::precisionLatencySamples(sr);
     const auto percReport = hba::dsp::measureAudibleDistortion(sig.data(), sig.data(), percOut.data() + delay,
                                                                percOut.data() + delay, n - delay, sr);
 
@@ -501,15 +502,13 @@ TEST_CASE("The reported tail covers a low, dense Chirp and Warm's settling at th
     }
 }
 
-TEST_CASE("Engine handles NaN/Inf inputs cleanly and publishes Peer Field Bus telemetry", "[engine]") {
-    PeerBusRegistry::instance().resetAll();
+TEST_CASE("Engine handles NaN/Inf inputs cleanly", "[engine]") {
     Engine eng;
     eng.prepare(48000.0, 256);
     Params p = Params::defaults();
     p.set(ParamId::dispersion, 0.5f);
     p.set(ParamId::ottDepth, 0.5f);
     p.set(ParamId::clipDrive, 4.0f);
-    p.set(ParamId::peerBus, 1.0f); // Peer 1
 
     std::vector<float> l(2048, 0.2f);
     std::vector<float> r(2048, -0.2f);
@@ -521,10 +520,6 @@ TEST_CASE("Engine handles NaN/Inf inputs cleanly and publishes Peer Field Bus te
         REQUIRE(std::isfinite(l[i]));
         REQUIRE(std::isfinite(r[i]));
     }
-    std::uint64_t hb = 0;
-    int idle = 0;
-    const auto peer = PeerBusRegistry::instance().bus(0).read(hb, idle, 256, 24000);
-    CHECK(peer.active);
 }
 
 TEST_CASE("Feedforward Auto-Gain matches input LUFS stably, respects outputGain, and stays safe under Delta",
@@ -592,15 +587,15 @@ TEST_CASE("Direct mode preserves 0-sample dry alignment across prepare() and mod
     eng.prepare(sr, 512);
     REQUIRE(eng.latencySamples() == 0);
 
-    // In Direct mode at mix = 0.0 (100% dry), an impulse at sample 10 must exit at sample 10 (not 266!).
+    // In Direct mode at mix = 0.0 (100% dry), an impulse at sample 10 must exit at sample 10.
     direct.set(ParamId::mix, 0.0f);
-    std::vector<float> impL(512, 0.0f), impR(512, 0.0f);
+    std::vector<float> impL(1024, 0.0f), impR(1024, 0.0f);
     impL[10] = 0.75f;
     impR[10] = -0.50f;
-    eng.process(direct, Transport{}, impL.data(), impR.data(), 512);
+    eng.process(direct, Transport{}, impL.data(), impR.data(), 1024);
     CHECK(impL[10] == Catch::Approx(0.75f).margin(1.0e-5f));
     CHECK(impR[10] == Catch::Approx(-0.50f).margin(1.0e-5f));
-    CHECK(std::abs(impL[10 + 256]) < 1.0e-6f);
+    CHECK(std::abs(impL[10 + static_cast<std::size_t>(law::precisionLatencySamples(sr))]) < 1.0e-6f);
 }
 
 TEST_CASE("Key Glide smooths MIDI Key source and silent horizon stops advancing horizonSeq", "[engine]") {

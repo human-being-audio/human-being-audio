@@ -75,7 +75,6 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     static const auto kAudio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
     Params p = params;
     p.set(ParamId::delta, 0.0f);
-    p.set(ParamId::peerBus, 0.0f);    // never publish offline probes to the live PeerBusRegistry
     p.set(ParamId::oversample, 0.0f); // 1x for fast offline level measurement
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);

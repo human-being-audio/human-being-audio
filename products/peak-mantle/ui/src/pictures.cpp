@@ -105,10 +105,12 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate) {
     out.downRatio = static_cast<double>(p[ParamId::ottDownRatio]);
     out.upRatio = static_cast<double>(p[ParamId::ottUpRatio]);
 
-    std::array<double, law::kFirOttTaps> firLow{}, firHigh{};
+    law::OttLowTaps lowTaps{};
+    law::OttHighTaps highWindow{}, highTaps{};
     if (out.precisionMode) {
-        law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firLow, loHz, sr);
-        law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firHigh, hiHz, sr);
+        law::designLowSplit(lowTaps, loHz, law::kLowXoverMinHz, sr);
+        law::designSplitWindow(highWindow, law::ottHighHalf(sr));
+        law::designSincSplit(highTaps, highWindow, hiHz, sr);
     }
 
     for (int i = 0; i < kCurvePoints; ++i) {
@@ -116,8 +118,8 @@ void fillPictures(Pictures& out, const Params& p, double sampleRate) {
         const double hz = static_cast<double>(gridHz(i));
         double mLo = 0.0, mHi = 0.0;
         if (out.precisionMode) {
-            mLo = law::firLowpassMagnitude<law::kFirOttHalf>(firLow, hz, sr);
-            mHi = law::firLowpassMagnitude<law::kFirOttHalf>(firHigh, hz, sr);
+            mLo = law::lowSplitResponse(lowTaps, hz, sr);
+            mHi = law::splitResponse(highTaps, hz, sr);
         }
         for (int b = 0; b < 3; ++b) {
             const double mag = out.precisionMode

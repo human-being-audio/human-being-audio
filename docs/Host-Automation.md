@@ -51,6 +51,5 @@ The following exclusions apply only where explicitly declared in a product’s t
 | `audition`, `auditionLoop`, `auditionScene`, `demo`, `refBassMode` | Audition and reference sources that can add test audio. |
 | `monitor`, `monitorTrigger`, `delta` | Monitoring taps for listening to a reference, key or difference signal. |
 | `mixLock` | Preset loading preference. Mix itself remains automatable. |
-| `peerBus` | Inter-instance metering connection. |
 | `midiMode`, `midiMap`, `noteMap`, `keySwitch`, `mpeOut`, `mpeRange` | Input interpretation, outbound note layout, MPE routing or bend range. |
 | `voicingPack` | Replaces four chord scenes at once. |

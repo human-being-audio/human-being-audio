@@ -569,7 +569,7 @@ const PRODUCT_DETAILS = {
     tagline:
       "Dispersive chirp, phase-coherent OTT, 24-band Bark clipping and 4× safety limiting.",
     alt: "Peak Mantle Waveform Horizon, 24-band Bark masking headroom meter, Dispersive Chirp group-delay canvas and four-stage dynamics workstation interface",
-    body: "A four-stage loudness and crest-control workstation built for masters, drum buses, basses and vocals. Condition transient crest factor with flat-magnitude allpass dispersion while Sub Anchor protects low-end phase, compress cleanly through 257-tap FIR phase-coherent OTT, allocate clipping residual beneath a real-time 24-band Zwicker Bark masking floor, and hold output strictly beneath a 4× inter-sample peak safety ceiling.",
+    body: "A four-stage loudness and crest-control workstation built for masters, drum buses, basses and vocals. Condition transient crest factor with flat-magnitude allpass dispersion while Sub Anchor protects low-end phase, compress cleanly through linear-phase OTT, allocate clipping residual beneath a real-time 24-band Zwicker Bark masking floor, and hold output strictly beneath a 4× inter-sample peak safety ceiling.",
     features: [
       [
         "Flat-magnitude Dispersive Chirp & Sub Anchor",
@@ -577,11 +577,11 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Phase-coherent 3-band OTT & 24-band Bark clipper",
-        "Upward-downward RMS multiband compression through 257-tap Blackman–Harris FIR crossovers (nulling below −110 dB at 0% Depth) feeds a 24-band Zwicker Bark perceptual masking clipper with 8× HIIR ADAA2 shaping that slashes audible intermodulation distortion.",
+        "Upward-downward RMS multiband compression through linear-phase crossovers (nulling below −110 dB at 0% Depth) feeds a 24-band Zwicker Bark perceptual masking clipper with 8× HIIR ADAA2 shaping that slashes audible intermodulation distortion.",
       ],
       [
         "4× safety limiting, Precision/Direct & BS.1770-4",
-        "Hold inter-sample peaks strictly below ceiling with dual-stage Auto Release and continuous stereo Link in Precision mode (256 samples), or switch to Direct mode (0 samples) for live monitoring — complete with live LUFS, PSR, Auto-Gain, Delta and Peer Bus.",
+        "Hold inter-sample peaks strictly below ceiling with dual-stage Auto Release and continuous stereo Link in Precision mode (just under 15 ms), or switch to Direct mode (0 samples) for live monitoring — complete with live LUFS, PSR, Auto-Gain and Delta.",
       ],
     ],
     credits:
