@@ -14,6 +14,7 @@ import {
   SHELVES,
 } from "./catalog.ts";
 import { LISTED_GUIDE } from "./guide.ts";
+import { PAID_PRODUCTS_LISTED } from "./listing.ts";
 
 export type CollectionKind = "tier" | "family" | "shelf";
 
@@ -34,6 +35,11 @@ export interface CollectionDefinition {
   readonly shortLabel: string;
   readonly slug: CollectionSlug;
   readonly title: string;
+  // What replaces this copy while the site lists only the free plug-ins.
+  readonly whileFree?: Pick<
+    CollectionDefinition,
+    "description" | "intro" | "name" | "title"
+  >;
 }
 
 export interface StockedCollection extends CollectionDefinition {
@@ -66,6 +72,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "Instruments",
     slug: "instruments",
     title: "Synthesizer & drum instrument plugins",
+    whileFree: {
+      description:
+        "Kick Stencil: a free kick drum synthesizer with sidechain alignment in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "A kick synthesizer that draws the hit as it sounds and lines it up with your bass — free, with public source and native macOS, Windows and Linux builds.",
+      name: "Instrument plugins",
+      title: "Free kick synth plugin (VST3, AU & CLAP)",
+    },
   },
   {
     description:
@@ -79,6 +93,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "Effects",
     slug: "effects",
     title: "Audio effect plugins (VST3, AU & CLAP)",
+    whileFree: {
+      description:
+        "Free morphing filter, tape echo and break slicer plugins in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "Audio effects built around tactile visual controls: a Z-plane morphing filter, a physically modelled tape echo and a live break slicer.",
+      name: "Effect plugins",
+      title: "Free audio effect plugins",
+    },
   },
   {
     description:
@@ -92,6 +114,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "MIDI",
     slug: "midi",
     title: "MIDI sequencer & composer plugins",
+    whileFree: {
+      description:
+        "Afterbar: free audio-to-MIDI transcription and composition in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "Turn a recording into editable MIDI, then ask for the next part. The notes play your own instruments.",
+      name: "MIDI plugins",
+      title: "Free audio-to-MIDI composer plugin",
+    },
   },
   {
     description:
@@ -131,6 +161,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "Drums",
     slug: "drums",
     title: "Drum, kick & percussion synth plugins",
+    whileFree: {
+      description:
+        "Kick Stencil: a free kick drum synthesizer with transient import and sidechain alignment in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "Kicks synthesized from scratch, from tight 808s to club thump, and lined up against your sub.",
+      name: "Kick drum plugins",
+      title: "Free kick drum synth plugin",
+    },
   },
   {
     description:
@@ -144,6 +182,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "Filters & resonators",
     slug: "filters",
     title: "Morphing filter & resonator plugins",
+    whileFree: {
+      description:
+        "Pole Field: a free morphing filter that makes any sound talk, in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "A 14-pole morphing filter that turns static bass notes, drums or pads into talking vowels and moving sweeps.",
+      name: "Filter plugins",
+      title: "Free morphing filter plugin",
+    },
   },
   {
     description:
@@ -157,6 +203,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "Reverb, echo & space",
     slug: "space",
     title: "Reverb, tape echo & space FX plugins",
+    whileFree: {
+      description:
+        "Sendust: a free physically modelled tape echo and tape saturator in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "A tape machine modelled from its magnetic head up: saturation, wow and flutter, and a four-head dub echo.",
+      name: "Echo & space plugins",
+      title: "Free tape echo plugin",
+    },
   },
   {
     description:
@@ -196,6 +250,14 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     shortLabel: "Breaks & fills",
     slug: "breaks",
     title: "Break slicer & rhythm FX plugins",
+    whileFree: {
+      description:
+        "Livecut Redux: a free live beat slicer for drum breaks, fills and drops in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      intro:
+        "Drop it on any drum loop to stutter, roll, ratchet and re-edit the break in time with your song.",
+      name: "Break slicer plugins",
+      title: "Free break slicer plugin",
+    },
   },
 ];
 
@@ -219,6 +281,7 @@ for (const collection of ALL_COLLECTIONS) {
 export const STOCKED_COLLECTIONS: readonly StockedCollection[] =
   ALL_COLLECTIONS.map((collection) => ({
     ...collection,
+    ...(PAID_PRODUCTS_LISTED ? undefined : collection.whileFree),
     products: PRODUCTS.filter(collection.match).toReversed(),
   })).filter(({ products }) => products.length > 0);
 

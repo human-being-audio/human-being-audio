@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import type { StaticImageData } from "next/image";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
@@ -38,7 +36,6 @@ import {
 } from "../../../lib/metadata.ts";
 import type { ProductPresetBank } from "../../../lib/presets.ts";
 import { FACTORY_PRESETS } from "../../../lib/presets.ts";
-import { PRODUCT_IMAGES } from "../../../lib/product-images.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import {
   ALL_FORMATS,
@@ -73,11 +70,7 @@ import FaqLink from "../../faq-link.tsx";
 import FormGlyph from "../../form-glyph.tsx";
 import InstallNotes from "../../install-notes.tsx";
 import JsonLd from "../../json-ld.tsx";
-import {
-  CARD_SIZES,
-  ProductGallery,
-  ProductVideo,
-} from "../../product-media.tsx";
+import { ProductGallery, ProductVideo } from "../../product-media.tsx";
 import { gestureHint } from "../../sculpture/gestures.ts";
 import ShowcasePlayer from "../../showcase-player.tsx";
 import CollectionHub from "../collection-hub.tsx";
@@ -273,14 +266,9 @@ const ProductHero = ({
 interface ProductMediaSectionProps {
   product: Product;
   media: ProductMediaEntry | undefined;
-  fallbackImage: StaticImageData | undefined;
 }
 
-const ProductMediaSection = ({
-  product,
-  media,
-  fallbackImage,
-}: ProductMediaSectionProps) => (
+const ProductMediaSection = ({ product, media }: ProductMediaSectionProps) => (
   <section
     aria-label={`${product.name} demo and screenshots`}
     className="product-section product-media wrap"
@@ -290,16 +278,6 @@ const ProductMediaSection = ({
         name={product.name}
         slug={product.slug}
         video={media.video}
-      />
-    )}
-    {media?.video === undefined && fallbackImage !== undefined && (
-      <Image
-        alt={product.alt}
-        className="studio-interface"
-        fetchPriority="high"
-        loading="eager"
-        sizes={CARD_SIZES}
-        src={fallbackImage}
       />
     )}
     {media?.gallery !== undefined && (
@@ -570,8 +548,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
       run(readSales),
     ]);
   const media = PRODUCT_MEDIA[slug];
-  const fallbackImage = PRODUCT_IMAGES[slug];
-  const picture = media?.video?.poster ?? fallbackImage?.src;
+  const picture = media?.video?.poster;
   const { buy, bundle } = productOffer(product, sales, {
     hasRelease: release !== undefined,
     unavailable: productUnavailable,
@@ -626,11 +603,7 @@ const PluginPage = async ({ params }: PluginPageProps) => {
           sales={sales}
           unavailable={productUnavailable}
         />
-        <ProductMediaSection
-          fallbackImage={fallbackImage}
-          media={media}
-          product={product}
-        />
+        <ProductMediaSection media={media} product={product} />
 
         <section
           aria-labelledby="listen-title"

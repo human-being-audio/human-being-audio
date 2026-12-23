@@ -1,0 +1,64 @@
+// The hub's sound streams, as the plug-ins open and close them, and what a take keeps of them.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { startHub } from "../main/hub.mjs";
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
+
+async function open(t) {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "stage-hub-"));
+  const file = path.join(folder, "hub.json");
+  const hub = await startHub(file, () => {});
+  t.after(async () => { await hub.stop(); await fs.rm(folder, { recursive: true, force: true }); });
+  const { soundPort, token } = JSON.parse(await fs.readFile(file, "utf8"));
+  const stream = async (rate, frame) => {
+    const socket = net.connect(soundPort, "127.0.0.1");
+    socket.write(`${JSON.stringify({ token, id: "song", sound: { channels: 2, frame, rate } })}\n`);
+    await settled();
+    return { play: async (frames, value) => { socket.write(Buffer.from(new Float32Array(frames * 2).fill(value).buffer)); await settled(); }, close: async () => { socket.end(); await settled(); } };
+  };
+  const wav = async (name) => { const bytes = await fs.readFile(path.join(folder, `${name}.wav`)); return { rate: bytes.readUInt32LE(24), values: [...new Set(new Float32Array(bytes.buffer.slice(bytes.byteOffset + 44, bytes.byteOffset + bytes.length)))], frames: (bytes.length - 44) / 8 }; };
+  const header = async (name) => JSON.parse((await fs.readFile(path.join(folder, `${name}.take`), "utf8")).split("\n")[0]);
+  return { hub, folder, stream, wav, header };
+}
+
+test("a take recorded after the sample rate changed has the new rate", async (t) => {
+  const { hub, folder, stream, wav, header } = await open(t);
+  const before = await stream(48000, 0);
+  await before.play(100, 0.25);
+  await before.close();
+  const after = await stream(96000, 100);
+  await hub.record(folder, "a", "song");
+  await after.play(200, 0.5);
+  await hub.finish();
+  assert.deepEqual((await header("a")).sound, { id: "song", file: "a.wav", rate: 96000, channels: 2, frame: 100 });
+  assert.deepEqual(await wav("a"), { rate: 96000, values: [0.5], frames: 200 });
+});
+test("a stream that closes late does not take the new one with it", async (t) => {
+  const { hub, folder, stream, wav } = await open(t);
+  const before = await stream(48000, 0);
+  const after = await stream(96000, 0);
+  await before.close();
+  await hub.record(folder, "a", "song");
+  await after.play(50, 0.5);
+  await hub.finish();
+  assert.equal((await wav("a")).rate, 96000);
+});
+test("a take holds sound at one rate: it ends where the rate changes", async (t) => {
+  const { hub, folder, stream, wav } = await open(t);
+  const first = await stream(48000, 0);
+  await hub.record(folder, "a", "song");
+  await first.play(100, 0.25);
+  await first.close();
+  const second = await stream(96000, 100);
+  await second.play(200, 0.5);
+  await second.close();
+  const third = await stream(48000, 300);
+  await third.play(100, 0.75);
+  await hub.finish();
+  assert.deepEqual(await wav("a"), { rate: 48000, values: [0.25], frames: 100 });
+});

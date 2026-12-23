@@ -157,6 +157,7 @@ _PROSE_ALLOWED = re.compile(
             r"^products/[^/]+/press/",
             r"^docs/[^/]+\.md$",
             r"^TRADEMARKS\.md$",
+            r"^products/stage/app/skill/(SCENE|CUT)\.md$",  # what the app tells the model that writes scenes
         )
     )
 )
@@ -740,6 +741,7 @@ DESCRIBED_PRODUCTS = (
     "hba-2x9",
     "varactor",
     "kymogram",
+    "stage",
 )
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
@@ -2420,12 +2422,48 @@ _NETWORK_CODE = re.compile(
 _JUCE_APP = re.compile(r"\bjuce_add_(?:plugin|gui_app|console_app)\s*\(")
 
 
+# Stage's plug-ins talk to the Stage Screen, an app on the same computer, and its test stands in for that app. A socket
+# may open in these two files alone, and only to or on this computer's own loopback address.
+LOOPBACK_FILES = ("products/stage/plugin/src/ScreenLink.cpp", "products/stage/tests/plugin/fake_screen.h")
+_LOOPBACK_CALL = re.compile(r"\b(connect|createListener|bindToPort)\s*\(([^;]*?)\)")
+_LOOPBACK_NAME = re.compile(r'\bkThisComputer\s*=\s*"127\.0\.0\.1"\s*;')
+_HOST_LITERAL = re.compile(
+    r'"(?:[a-z]+://[^"]*|\d{1,3}(?:\.\d{1,3}){3}|localhost|[\w-]+(?:\.[\w-]+)*\.[a-z]{2,})"', re.I
+)
+
+
+def loopback_hits(path: str, raw: str) -> list[str]:
+    """What a loopback file does beyond a TCP socket to 127.0.0.1: another kind of network code, a call that names no
+    loopback address, or any other host written in it."""
+    code = strip_c(raw)
+    hits = [
+        f"{path}:{line_no}: {line.strip()}"
+        for line_no, line in enumerate(code.split("\n"), 1)
+        if _NETWORK_CODE.search(line.replace("StreamingSocket", ""))
+    ]
+    named = _LOOPBACK_NAME.search(raw) is not None
+    # strip_c blanks the strings a call holds, so the calls are read from the source.
+    for call in _LOOPBACK_CALL.finditer(raw):
+        arguments = call[2]
+        if '"127.0.0.1"' not in arguments and not (named and "kThisComputer" in arguments):
+            hits.append(f"{path}:{raw.count(chr(10), 0, call.start()) + 1}: {call[0]} names no loopback address")
+    hits.extend(
+        f"{path}:{raw.count(chr(10), 0, host.start()) + 1}: {host[0]} is another host"
+        for host in _HOST_LITERAL.finditer(raw)
+        if host[0] != '"127.0.0.1"'
+    )
+    return hits
+
+
 def network_code_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/", "modules/")):
         if not (root / path).is_file():
             continue
         raw = (root / path).read_text(encoding="utf-8", errors="replace")
+        if path in LOOPBACK_FILES:
+            hits.extend(loopback_hits(path, raw))
+            continue
         code = strip_c(raw)
         if path in {"products/afterbar/Provider.mm", "products/afterbar/Curl.cpp"}:
             # The only connected operation is a musician's explicit OpenAI request. Never follow redirects.

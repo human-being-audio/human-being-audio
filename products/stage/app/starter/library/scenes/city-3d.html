@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Signal City</title>
+<script type="application/json" id="scene">
+{ "scene": 1, "name": "Signal City", "backdrop": true,
+  "params": [
+    { "name": "hue", "type": "number", "default": 205, "min": 0, "max": 360 },
+    { "name": "height", "type": "number", "default": 1, "min": 0.3, "max": 2.5 },
+    { "name": "speed", "type": "number", "default": 0.5, "min": 0, "max": 2 }
+  ] }
+</script>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #04060c; }</style>
+<script type="module">
+  import { stage3d, THREE } from "stage/3d";
+  const s = stage3d({ background: 0x04060c, fog: [0x04060c, 14, 62], camera: [0, 5.2, 12], target: [0, 1.5, -12], fov: 58, bloom: 0.75, bloomThreshold: 0.6, environment: 0.35, seed: 5 });
+
+  // Towers on a grid, each tuned to one band of the spectrum. The ground moves under the camera, so the
+  // city never ends; a tower's place in the world, not on screen, decides what it is.
+  const COLUMNS = 36, ROWS = 34, GAP = 1.7, DEPTH = ROWS * GAP;
+  const hash = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); };
+  const box = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const street = (x) => Math.abs(x) < 1.6;
+  let travel = 0;
+  const towers = Array.from({ length: COLUMNS * ROWS }, () => ({ x: 0, z: 0, rand: 0, band: 0, height: 0 }));
+  const survey = (t, i, f) => {
+    const column = i % COLUMNS, row = Math.floor(i / COLUMNS), step = Math.floor(travel / GAP);
+    const x = (column - (COLUMNS - 1) / 2) * GAP, id = row + step;
+    t.x = x; t.z = 6 - (row * GAP - (travel - step * GAP)); t.rand = hash(column, id); t.band = Math.floor(hash(id, column) * 48);
+    t.height = heightOf(t, f);
+  };
+  const heightOf = (t, f) => {
+    if (street(t.x)) return 0.02;
+    const wave = Math.max(0, 1 - Math.abs(-t.z / 40 - (1 - f.kick) * 1.1) * 5) * f.kick;   // the kick runs away down the street
+    return (0.4 + t.rand * t.rand * 4.5) * f.params.height * (0.75 + f.spectrum[t.band] * 0.9) + wave * 3.2;
+  };
+  const walls = s.instances(box, new THREE.MeshStandardMaterial({ color: 0x141a26, metalness: 0.85, roughness: 0.32 }), COLUMNS * ROWS, (o, i, f) => {
+    const t = towers[i];
+    o.position.set(t.x, 0, t.z);
+    o.scale.set(1.15, t.height, 1.15);
+  });
+  // A lit cap on each tower: what the kick throws up and the hats sparkle.
+  const caps = s.instances(box, new THREE.MeshBasicMaterial({ toneMapped: true }), COLUMNS * ROWS, (o, i, f) => {
+    const t = towers[i];
+    o.position.set(t.x, t.height, t.z);
+    o.scale.set(1.18, street(t.x) ? 0.001 : 0.05, 1.18);
+  }, (c, i, f) => {
+    const t = towers[i];
+    c.setHSL(((f.params.hue + t.rand * 50) % 360) / 360, 0.95, 0.55).multiplyScalar(0.25 + f.kick * 1.8 + (t.rand > 0.8 ? f.hat * 2.5 : 0));
+  });
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x070a11, metalness: 0.6, roughness: 0.4 }));
+  s.scene.add(road);
+  // The snare is a flash of light far down the street.
+  const flash = new THREE.PointLight(0xffffff, 0, 90, 1.2);
+  flash.position.set(0, 7, -26);
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(7, 64), new THREE.MeshBasicMaterial({ fog: false }));
+  sun.position.set(0, 6.5, -58);
+  s.scene.add(flash, sun);
+
+  s.frame((f) => {
+    travel = f.age * f.params.speed + DEPTH;
+    towers.forEach((t, i) => survey(t, i, f));
+    walls.update(f);
+    caps.update(f);
+    flash.intensity = f.snare * 520;
+    flash.color.setHSL(((f.params.hue + 150) % 360) / 360, 0.8, 0.7);
+    sun.material.color.setHSL(((f.params.hue + 150) % 360) / 360, 0.95, 0.55).multiplyScalar(0.55 + f.snare * 2.2);
+    s.camera.position.set(Math.sin(f.beat * 0.02) * 0.6, 5.2 - f.kick * 0.35, 12);
+    s.camera.lookAt(0, 1.8, -12);
+  });
+</script>
