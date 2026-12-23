@@ -13,7 +13,8 @@ namespace dt {
 inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"tuneHz",
-     "Sets the pitch the sweep falls to, 28 to 120 Hz, moved by the kit slot's offset and, in Chromatic, the note."},
+     "Sets the pitch the sweep falls to, 28 to 120 Hz, moved by the kit slot's offset and, in Chromatic, the MIDI "
+     "note."},
     {"punchAmt", "Scales how far above Tune the pitch drop starts, from 0.55 to 1.2 times Pitch depth's range."},
     {"lengthMs",
      "Sets how long the hit lasts before Tight, the slot and Zero-X; the pitch and level curves stretch to it."},
@@ -91,8 +92,8 @@ inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"seqSteps", "Sets how many steps the pattern loops: 16 or 32."},
     {"seqRate", "Sets each step's length: a sixteenth, a sixteenth triplet or a thirty-second."},
     {"seqSwing", "Delays every second step by up to half a step."},
-    {"keyTrack", "Kit plays slots A to D on notes 36 to 39 (lower notes A, higher D); Chromatic transposes the chosen "
-                 "slot from note 36."},
+    {"keyTrack", "Kit plays slots A to D on notes 36 to 39; in Chromatic, MIDI notes alone transpose the chosen slot "
+                 "from note 36."},
     {"chokeMode",
      "Mono cuts the last hit in 1.2 ms when the next starts, Split Sub fades only its sub, Poly 4 lets four ring."},
     {"zeroCross", "Moves the hit's end by up to 15 ms so the oscillator stops on a whole cycle, at a zero crossing."},

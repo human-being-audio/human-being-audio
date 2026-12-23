@@ -405,6 +405,29 @@ TEST_CASE("Outlines and silent steps have no ticks; slicer steps tick like drum 
     CHECK(grid::slicerTicks(Step{}, 3, timing).count == 0);
 }
 
+TEST_CASE("A gate step says where it plays, and that it does not past the pattern's end", "[grid]") {
+    GrooveBank bank;
+    bank.slicerLength = 32;
+    bank.slicerSteps[4] = hit(96, Layer::groove);
+    bank.slicerSteps[4].nudge = 6; // 1/16 beat: 31 ms at 120 BPM
+    bank.slicerSteps[20] = bank.slicerSteps[4];
+    Pattern pattern; // one bar
+    const HitTiming timing = grid::tickTimingAtRate(0.0f, 120.0, 1.0);
+    const auto text = [&](int step) { return grid::gateStepText(bank, pattern, step, timing); };
+    CHECK(text(4) == "Gate step 5 · vel 96 · 31 ms late");
+    bank.slicerSteps[4].nudge = -6;
+    CHECK(text(4) == "Gate step 5 · vel 96 · 31 ms early");
+    bank.slicerSteps[4].nudge = 0;
+    bank.slicerSteps[4].ratchet = 2;
+    CHECK(text(4) == "Gate step 5 · vel 96 · ×2 · on the grid");
+    CHECK(text(5) == "Gate step 6 · click to open it");
+    CHECK(text(20) == "Gate step 21 · does not play: the pattern ends at step 16");
+    setPatternBars(pattern, 2);
+    CHECK(text(20) == "Gate step 21 · vel 96 · 31 ms late");
+    bank.slicerLength = 16;
+    CHECK(text(20) == "Past the gate's end: drag its end to lengthen it");
+}
+
 TEST_CASE("The phrase strip shows the phrase that holds the playing bar", "[grid]") {
     grid::PhraseInput in;
     in.patternBars = 2;

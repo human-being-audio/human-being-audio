@@ -30,7 +30,8 @@ namespace dt::ui {
 
 // The next full-velocity hit on the active slot, before it is built: every parameter as it takes them, and what
 // each destination's routes add (in the destination's own domain: octaves or units). A slot is struck on MIDI
-// note 36 + its index (a pad, Strike, or the key in Kit mode), which the Note source reads.
+// note 36 + its index (a pad, Strike, or the key in Kit mode), which the Note source reads; only a Chromatic key
+// moves its pitch by the note.
 struct Rest {
     Params played = Params::defaults();
     std::array<double, kModDestCount> sums{};
@@ -75,7 +76,6 @@ struct Hit {
     hba::dsp::PreparedEnvelope pitch, amp;
     double baseHz = 52.0, startHz = 52.0, lengthSec = 0.145, sweep = 0.0, force = 1.0, velocity = 1.0;
     double endY = 0.0, startPhaseRad = 0.0, boxDepthDb = 0.0;
-    double semis = 0.0; // Tune's move to the base pitch: the slot's offset (and the note's, in Chromatic)
     SlotScales slot{};
     int slotIndex = 0;
     bool sounding = false;
@@ -121,11 +121,7 @@ inline Hit restHit(const Context& ctx) {
     h.slotIndex = h.p.choice(ParamId::activeSlot);
     h.slot = slotScales(ctx.model.pattern(), h.slotIndex, h.v(ParamId::slotMorph));
     h.force = h.v(ParamId::force);
-    // Kit mode plays Tune moved by the slot; Chromatic also moves it by the note's distance from MIDI 36, and a
-    // slot is struck on note 36 + its index.
-    const bool chromatic = h.p.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::chromatic);
-    h.semis = h.slot.tuneSt + (chromatic ? h.slotIndex : 0);
-    h.baseHz = kick::baseHz(h.v(ParamId::tuneHz), h.semis, 0.0);
+    h.baseHz = kick::baseHz(h.v(ParamId::tuneHz), h.slot.tuneSt, 0.0);
     h.lengthSec = kick::hitLengthSec(h.v(ParamId::lengthMs), h.slot.length, 1.0, h.v(ParamId::tight));
     h.endY = lastNodeY(ctx.model.pitchCurve());
     h.sweep = kick::sweepOctaves(h.v(ParamId::pitchDepth), h.v(ParamId::punchAmt), h.force);
@@ -308,15 +304,15 @@ inline float lengthForEnd(const Context& ctx, double endSeconds) {
     return storeFor(ctx, ParamId::lengthMs, length * 1000.0 / shrink);
 }
 
-// Tune to root: the Tune to store so the next hit's base pitch (Tune through the routes, then the slot's offset and,
-// in Chromatic, its note) is the bass's root, or the octave of it nearest that Tune and its routes reach (a root
-// above 120 Hz plays an octave down). Nothing when no octave fits.
+// Tune to root: the Tune to store so the next hit's base pitch (Tune through the routes, then the slot's offset) is
+// the bass's root, or the octave of it nearest that Tune and its routes reach (a root above 120 Hz plays an octave
+// down). Nothing when no octave fits.
 inline std::optional<float> tuneForRoot(const Context& ctx, double rootHz) {
     if (!(rootHz > 0.0) || !std::isfinite(rootHz))
         return std::nullopt;
     const auto& s = spec(ParamId::tuneHz);
     const Hit h = restHit(ctx);
-    const double played = rootHz * std::exp2(-h.semis / 12.0); // the Tune the base pitch needs, as it plays
+    const double played = rootHz * std::exp2(-h.slot.tuneSt / 12.0); // the Tune the base pitch needs, as it plays
     std::optional<float> best;
     double bestOctaves = 99.0;
     for (int k = -4; k <= 4; ++k) {

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace sb {
 
@@ -77,9 +78,8 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
+    silence();
     triggerSeq_ = 0;
-    for (auto& v : voices_)
-        v = {};
     ownPpq_ = 0.0;
     ppqNow_ = 0.0;
     freeSamples_ = 0;
@@ -89,6 +89,12 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     lfoValue_ = 0.0;
     setModWheel(0.0f);
     lfoPhase_ = 0.0;
+    telemetry_ = {};
+}
+
+void Engine::silence() noexcept HBA_NONBLOCKING {
+    for (auto& v : voices_)
+        v = {};
     delBodyL_.reset();
     delBodyR_.reset();
     delShellL_.reset();
@@ -137,7 +143,12 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     lockBandSumSq_ = 0.0;
     lockLpBody_ = 0.0;
     lockLpOther_ = 0.0;
-    telemetry_ = {};
+
+    telemetry_.modeEnergy = {};
+    telemetry_.curvePhase[static_cast<std::size_t>(ModCurve::env1)] = -1.0f;
+    telemetry_.curvePhase[static_cast<std::size_t>(ModCurve::env2)] = -1.0f;
+    telemetry_.peakL = telemetry_.peakR = telemetry_.gainReductionDb = 0.0f;
+    telemetry_.active = false;
 }
 
 void Engine::setModWheel(float value) noexcept HBA_NONBLOCKING {
@@ -332,12 +343,14 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     const double invSr = 1.0 / sr;
     const double qps = std::max(1.0, transport_.bpm) / 60.0 / sr;
     lfoValue_ = lfoAt(transport_.ppq);
-    if (params.flag(ParamId::bypass)) {
+    const bool wasBypassed = std::exchange(bypassed_, params.flag(ParamId::bypass));
+    if (bypassed_) {
+        if (!wasBypassed)
+            silence();
         for (int i = 0; i < numSamples; ++i) {
             outL[i] = 0.0f;
             outR[i] = 0.0f;
         }
-        // The voices hold; the LFO's clocks run on.
         freeSamples_ += numSamples;
         sinceHit_ += numSamples;
         quartersSinceHit_ += static_cast<double>(numSamples) * qps;

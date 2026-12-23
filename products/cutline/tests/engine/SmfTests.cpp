@@ -6,6 +6,7 @@
 #include "cl/smf.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <cstdint>
 #include <vector>
@@ -248,7 +249,9 @@ TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes no no
     CHECK(smf.endTick == 3840u);
 }
 
-TEST_CASE("The MIDI drag-out holds exactly the notes the engine plays, macros and routes included", "[smf][render]") {
+TEST_CASE(
+    "The MIDI drag-out holds exactly the notes the engine plays, macros, routes, mod wheel and pitch bend included",
+    "[smf][render]") {
     // Two bars with every layer and odd steps to swing; no flam or early nudge, so nothing wraps round the clip.
     GrooveBank bank;
     Pattern& pattern = bank.scenes[0];
@@ -274,13 +277,30 @@ TEST_CASE("The MIDI drag-out holds exactly the notes the engine plays, macros an
     ModRoutes routes{};
     routes[0] = {macroSource(0), destOf(ParamId::density), 1.0f, {}};
     routes[1] = {macroSource(0), destOf(ParamId::dynamics), 0.3f, {}};
+    routes[2] = {ModSource::modWheel, destOf(ParamId::density), -0.5f, {}};
+    routes[3] = {ModSource::pitchBend, destOf(ParamId::velocity), 0.5f, {}};
     const double bpm = 120.0, sr = 48000.0;
-    const Smf smf = parse(exportSmf(p, routes, defaultMotionCurves(), HeldNotes{}, bpm, 0, bank));
+    const auto clip = [&](const PlayedControls& controls) {
+        return parse(exportSmf(p, routes, defaultMotionCurves(), HeldNotes{}, bpm, 0, bank, controls));
+    };
+    const bool moved = GENERATE(false, true);
+    INFO("the wheel and the bend " << (moved ? "played in" : "at rest"));
+    const Smf smf = clip(moved ? PlayedControls{1.0, -1.0} : PlayedControls{});
+    if (moved) {
+        const Smf rest = clip({});
+        CHECK(smf.noteOns.size() < rest.noteOns.size());
+        CHECK(smf.noteOns.front().velocity < rest.noteOns.front().velocity);
+        CHECK(smf.controls.empty()); // Cutline sends neither on, so neither is in the clip
+    }
 
     Engine engine;
     engine.prepare(sr, 256);
     engine.setGroove(GrooveState(bank));
     engine.setRoutes(routes);
+    if (moved) {
+        engine.inputModWheel(127);
+        engine.inputPitchBend(0);
+    }
     MidiEventBuffer midi;
     std::vector<SmfNote> played;
     const double beatsPerSample = bpm / 60.0 / sr;

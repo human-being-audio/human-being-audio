@@ -106,7 +106,7 @@ class HitView final : public Panel {
         };
         end.pick = [this, freq](visage::Point u) {
             hold();
-            const double semis = restHit(context_).semis;
+            const double semis = restHit(context_).slot.tuneSt;
             context_.model.set(ParamId::tuneHz,
                                storeFor(context_, ParamId::tuneHz, freq.value(u.y) * std::exp2(-semis / 12.0)));
             // After Tune: with Zero-X the end snaps to the new pitch's crossings.

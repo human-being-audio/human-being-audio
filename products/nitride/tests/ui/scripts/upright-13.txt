@@ -1,0 +1,19 @@
+# A 13-inch iPad held upright shows the design whole, at 80 %: the deck's last rows clear the macro bar, so nothing on the
+# pages with the most rows is out of a finger's reach.
+touch on
+size 80
+tick 10
+focus 0
+tick 4
+touchTargets 38
+focus 4
+tick 4
+touchTargets 38
+focus 6 0
+tick 4
+touchTargets 38
+focus 6 3
+tick 4
+touchTargets 38
+touch off
+tick 4

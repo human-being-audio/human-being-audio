@@ -413,7 +413,7 @@ TEST_CASE("One-shot bounce rings down fully with Metal's longer shell and ignore
     CHECK(sb::renderOneShot(req, [] { return true; }).empty());
 }
 
-TEST_CASE("A hit struck in a bypass is not heard when it ends; one that was sounding carries on", "[engine]") {
+TEST_CASE("Neither a hit struck in a bypass nor one that was sounding is heard when it ends", "[engine]") {
     sb::Engine eng;
     eng.prepare(48000.0, 512, 2);
     auto p = sb::Params::defaults();
@@ -438,10 +438,18 @@ TEST_CASE("A hit struck in a bypass is not heard when it ends; one that was soun
     }
     CHECK(play(false, 200) == 0.0f);
 
+    eng.setModWheel(0.75f);
     eng.noteOn(60, 1.0f, p);
     REQUIRE(play(false, 1) > 0.05f);
-    CHECK(play(true, 100) == 0.0f);
-    CHECK(play(false, 1) > 0.01f);
+    CHECK(play(true, 188) == 0.0f); // 2 s
+    const auto& bypassed = eng.telemetry();
+    CHECK(bypassed.peakL == 0.0f);
+    CHECK_FALSE(bypassed.active);
+    CHECK(bypassed.sinceHit == Catch::Approx(189 * 512 / 48000.0)); // the clocks run on
+    CHECK(play(false, 10) == 0.0f);                                 // 100 ms
+    CHECK(eng.telemetry().source[static_cast<std::size_t>(sb::ModSource::wheel)] == 0.75f);
+    eng.noteOn(60, 1.0f, p);
+    CHECK(play(false, 1) > 0.05f);
 }
 
 TEST_CASE("The room and the scoop raised in silence do not play the last hit", "[engine]") {

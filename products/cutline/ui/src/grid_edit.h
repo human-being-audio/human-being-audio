@@ -163,6 +163,15 @@ inline double shiftBeatsOf(float shiftMs, const HitTiming& timing) noexcept {
 // before its first step.
 CellTicks slicerTicks(const Step& step, int gateStep, const HitTiming& timing) noexcept;
 
+// Whether the phrase reaches a gate step: it is as long as the pattern, and starts the gate over at its end.
+constexpr bool gateStepPlays(const Pattern& pattern, int gateStep) noexcept { return gateStep < patternSteps(pattern); }
+
+// Where a hit starts against the straight grid: "on the grid", "12 ms late", "5 ms early".
+std::string offsetText(double beatsFromCellStart, const HitTiming& timing);
+
+// What a gate step does, as the hover says it: "Gate step 5 · vel 96 · ×2 · strummed · 12 ms late".
+std::string gateStepText(const GrooveBank& bank, const Pattern& pattern, int gateStep, const HitTiming& timing);
+
 // The Density picture: how many note-ons a bar plays (a ratchet counts its hits, a flam two), on average over the
 // pattern's bars, as Density rises: from 0, and at every Density where a step comes in (resolveBar's thresholds).
 struct Ladder {
