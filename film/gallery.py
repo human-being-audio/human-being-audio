@@ -106,6 +106,26 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("berlin-chord-echo", "5"),
         Shot("cathedral-of-ice", "6 0"),
     ),
+    "kick-stencil": (
+        Shot("01-neuro-core-52", "1"),
+        Shot("37-canal-street-sub", "0"),
+        Shot("71-calfskin-club", "2"),
+        Shot("06-asym-bitten", "3 1"),
+        Shot("68-basement-shuffle", "5"),
+        Shot("88-needle-drop", "2 1"),
+        Shot("38-kingston-spring", "6 2"),
+        Shot("54-concrete-cathedral", "6 7"),
+    ),
+    "strike-body": (
+        Shot("01 Neuro Crack 185Hz", "1"),
+        Shot("12 Layered Neuro Clap", "4"),
+        Shot("17 Glass Bell Perc", "2"),
+        Shot("30 Soft Wire Snare", "3"),
+        Shot("02 Steel Snap", "5"),
+        Shot("27 Digital Wrap Cyber Rim", "6"),
+        Shot("21 Timpani Sub Roll", "0"),
+        Shot("104 Laser Triplet", "8 7"),
+    ),
 }
 
 

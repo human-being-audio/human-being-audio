@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import { PRODUCTS } from "../lib/catalog.ts";
 import { lessons } from "../lib/lessons.ts";
+import { PRODUCT_MEDIA } from "../lib/media.ts";
 import nativeSources from "../lib/native-sources.json" with { type: "json" };
 import { buildSitemap } from "../lib/sitemap.ts";
 import { lessonPath } from "../lib/structured-data.ts";
@@ -36,6 +37,17 @@ for (const lesson of lessons) {
     ).split("\n");
     assert.equal(engine[lesson.line - 1]?.trim(), lesson.code, slug);
     assert.ok(lesson.prompt.includes("?"), slug);
+  });
+  void test(`${slug} shows the preset its steps load`, () => {
+    const preset = lesson.steps
+      .join(" ")
+      .match(/Load (?<name>[A-Z][a-z0-9]*(?: [A-Z][a-z0-9]*)*)/u)?.groups?.name;
+    assert.ok(preset, `${slug}: name a preset to load`);
+    const picture = PRODUCT_MEDIA[slug]?.gallery?.[lesson.screenshot];
+    assert.ok(
+      picture?.alt.includes(preset),
+      `${slug}: point screenshot at a gallery picture of ${preset}`
+    );
   });
   void test(`${slug} includes the real loop comparison, film and timed captions`, () => {
     const folder = new URL(`../public/learn/${slug}/`, import.meta.url);
