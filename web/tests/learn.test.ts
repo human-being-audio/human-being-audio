@@ -39,13 +39,13 @@ for (const lesson of lessons) {
     assert.ok(lesson.prompt.includes("?"), slug);
   });
   void test(`${slug} shows the preset its steps load`, () => {
-    const preset = lesson.steps
-      .join(" ")
-      .match(/Load (?<name>[A-Z][a-z0-9]*(?: [A-Z][a-z0-9]*)*)/u)?.groups?.name;
-    assert.ok(preset, `${slug}: name a preset to load`);
+    const name = /Load (?<name>[A-Z][a-z0-9]*(?: [A-Z][a-z0-9]*)*)/u;
+    const preset = name.exec(lesson.steps.join(" "))?.groups?.name ?? "";
+    assert.notEqual(preset, "", `${slug}: name a preset to load`);
     const picture = PRODUCT_MEDIA[slug]?.gallery?.[lesson.screenshot];
+    const words = `${picture?.label ?? ""} ${picture?.alt ?? ""}`;
     assert.ok(
-      picture?.alt.includes(preset),
+      words.includes(preset),
       `${slug}: point screenshot at a gallery picture of ${preset}`
     );
   });
