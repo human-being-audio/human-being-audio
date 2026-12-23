@@ -57,6 +57,7 @@ class ChannelSaturator {
         dcY1_ = 0.0;
         srCounter_ = 0.0;
         srHeld_ = 0.0;
+        srFresh_ = true;
     }
 
     double process(double x, SatType type, double drive01, double voiceFreqHz = 110.0) noexcept HBA_NONBLOCKING {
@@ -120,8 +121,9 @@ class ChannelSaturator {
             // Holds for (1 + 24 d^2) samples of the reference rate (bitRateHoldHz), counted at this rate.
             const double rateDiv = (1.0 + d * d * 24.0) * holdScale_;
             srCounter_ += 1.0;
-            if (srCounter_ >= rateDiv) {
-                srCounter_ -= rateDiv;
+            if (srFresh_ || srCounter_ >= rateDiv) {
+                srCounter_ = srFresh_ ? 0.0 : srCounter_ - rateDiv;
+                srFresh_ = false;
                 if (srCounter_ >= rateDiv) // a hold shorter than a sample (low drive at a low rate)
                     srCounter_ = std::fmod(srCounter_, rateDiv);
                 const double bits = 14.0 - d * 10.2;
@@ -201,6 +203,7 @@ class ChannelSaturator {
     double dcY1_ = 0.0;
     double srCounter_ = 0.0;
     double srHeld_ = 0.0;
+    bool srFresh_ = true; // nothing held yet: the first sample is taken at once
 };
 
 } // namespace vl::detail

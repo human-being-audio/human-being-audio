@@ -10,6 +10,16 @@
 
 namespace hba::dsp {
 
+// The coefficient c of a 1st-order allpass (-c + z^-1) / (1 - c z^-1) that turns `hz` by 90 degrees. The corner keeps
+// to 20 Hz..0.46x the rate, which holds |c| under 1 at every rate.
+inline double allpassCoef(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
+    if (!(sampleRate > 0.0) || !std::isfinite(hz) || !std::isfinite(sampleRate))
+        return 0.0;
+    const double maxHz = 0.46 * sampleRate;
+    const double t = std::tan(kPi * std::clamp(hz, std::min(20.0, maxHz), maxHz) / sampleRate);
+    return (1.0 - t) / (1.0 + t);
+}
+
 // Matched 1st-order allpass pair: H(z) = [(-c + z^-1) / (1 - c * z^-1)]^2.
 // Exact |H(e^jw)| == 1.000 at all frequencies, +1 at DC and +1 at Nyquist.
 struct AllpassPair {
@@ -19,16 +29,7 @@ struct AllpassPair {
 
     void reset() noexcept HBA_NONBLOCKING { z1 = z2 = 0.0; }
 
-    void setFreq(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
-        if (!(sampleRate > 0.0) || !std::isfinite(hz) || !std::isfinite(sampleRate)) {
-            c = 0.0;
-            return;
-        }
-        const double maxHz = 0.46 * sampleRate;
-        const double f = std::clamp(hz, std::min(20.0, maxHz), maxHz);
-        const double t = std::tan(kPi * f / sampleRate);
-        c = std::clamp((1.0 - t) / (1.0 + t), -0.985, 0.995);
-    }
+    void setFreq(double hz, double sampleRate) noexcept HBA_NONBLOCKING { c = allpassCoef(hz, sampleRate); }
 
     double process(double x) noexcept HBA_NONBLOCKING {
         const double y1 = -c * x + z1;

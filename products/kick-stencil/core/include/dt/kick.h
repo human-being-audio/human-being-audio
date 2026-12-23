@@ -5,6 +5,7 @@
 
 #include "dt/params.h"
 
+#include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/envelope_curve.h>
 #include <hba/dsp/limiter.h>
@@ -383,10 +384,7 @@ inline std::complex<double> disperserChain(double hz, double tuneHz, double fs) 
     const std::complex<double> z1 = std::polar(1.0, -kTwoPi * hz / fs);
     std::complex<double> h = 1.0;
     for (int k = 0; k < kDisperserPairs; ++k) {
-        const double maxHz = 0.46 * fs;
-        const double f = std::clamp(disperserStageHz(tuneHz, k), std::min(20.0, maxHz), maxHz);
-        const double t = std::tan(kPi * f / fs);
-        const double c = std::clamp((1.0 - t) / (1.0 + t), -0.985, 0.995);
+        const double c = hba::dsp::allpassCoef(disperserStageHz(tuneHz, k), fs);
         const std::complex<double> stage = (-c + z1) / (1.0 - c * z1);
         h *= stage * stage;
     }

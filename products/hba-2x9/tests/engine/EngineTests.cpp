@@ -1460,6 +1460,21 @@ TEST_CASE("Oversampling leaves the noise, the triangle, the comb and Bit/Rate as
     }
 }
 
+TEST_CASE("Bit Rate and Key Crush sound from a note's first sample", "[engine][saturator]") {
+    for (const auto type : {vl::SatType::bitRate, vl::SatType::rateFollow}) {
+        for (const double rate : {48000.0, 192000.0}) {
+            CAPTURE(static_cast<int>(type), rate);
+            vl::detail::ChannelSaturator sat;
+            sat.prepare(rate);
+            const double first = sat.process(0.4, type, 1.0, 41.2);
+            double loudest = first;
+            for (int i = 0; i < static_cast<int>(0.02 * rate); ++i)
+                loudest = std::max(loudest, sat.process(0.4, type, 1.0, 41.2));
+            CHECK(first > 0.9 * loudest);
+        }
+    }
+}
+
 TEST_CASE("Comb filters tune their lowest tooth to the cutoff, down to 20 Hz at the highest rate", "[engine][comb]") {
     // The highest rate the engine runs: a 384 kHz host (Engine::prepare's ceiling) at 4x.
     constexpr double kTopRate = 384000.0 * 4.0;
