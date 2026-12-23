@@ -29,9 +29,22 @@ class Shot(NamedTuple):
     page: str
     # Harness lines played once the page shows (modules/visage-ui/include/hba/kit/script.h).
     then: tuple[str, ...] = ("tick 51",)
+    # Lines after the picture: a press it holds has to be let go.
+    after: tuple[str, ...] = ()
 
 
 SHOTS: dict[str, tuple[Shot, ...]] = {
+    "cutline": (
+        Shot("darkstep", "0", ("param density 100", "tick 70")),
+        # The fill sounds on the last two beats of bar 2.
+        Shot("ragga", "1", ("param fillEvery 1", "tick 157")),
+        Shot("afro", "2 6", ("tick 70",)),
+        Shot("cold-storage", "3 1"),
+        Shot("torque-wrench", "4", ("tick 15", "down 590 600", "tick 60"), ("up 590 600",)),
+        Shot("slicer-liquid-strum", "5", ("tick 80",)),
+        Shot("clockwork", "6", ("tick 70",)),
+        Shot("tin-roof", "7 2"),
+    ),
     "diptych": (
         Shot("night-bus-dub", "0"),
         # Browse filters opens the bank over the response.
@@ -248,7 +261,7 @@ def run(*command: str | Path) -> None:
 
 def take(harness: Path, slug: str, shot: Shot, png: Path) -> None:
     script = png.with_suffix(".txt")
-    script.write_text("\n".join(("note on", f"focus {shot.page}", *shot.then, f"shot {png}")) + "\n")
+    script.write_text("\n".join(("note on", f"focus {shot.page}", *shot.then, f"shot {png}", *shot.after)) + "\n")
     preset = REPO / "products" / slug / "presets" / f"{shot.preset}.json"
     run(harness, "--script", script, preset, "--display-scale", "2")
 

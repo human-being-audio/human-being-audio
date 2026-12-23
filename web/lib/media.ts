@@ -817,67 +817,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "drum machine with a ring of blue metal fins",
       "Bring up the ghost hits in Darkstep, pitch the Electro kick and roll the Ragga pattern on the play pad. The riff stays put as the kits switch beneath it."
     ),
-    gallery: [
-      {
-        src: "/media/cutline/gallery/01-live-session-grid.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Darkstep",
-        alt: "Cutline in Ableton Live 12 on a MIDI track with no notes, its Density lane ramping up to bar 9 and its Swing lane rising from bar 11, over the Darkstep grid playing at Density 92% on the Groove page",
-      },
-      {
-        src: "/media/cutline/gallery/02-grid-darkstep.webp",
-        width: 2560,
-        height: 1598,
-        label: "Grid · Darkstep",
-        alt: "The Darkstep grid at Density 100% and Swing 0%: every hit drawn at its time and velocity, Core, Groove and Detail by shade, and the Groove page’s Density ladder below at 25 hits a bar",
-      },
-      {
-        src: "/media/cutline/gallery/03-kit-kick.webp",
-        width: 2560,
-        height: 1598,
-        label: "Kit · Electro kick",
-        alt: "Electro’s kick on the Kit station with Zap at 100 and Drive at 61: the Oscillator engine drawn as it sounds, a spectrogram of the next hit under its pitch line, beside Pitch, Decay, Sweep and Sweep Time, the last two marked M5",
-      },
-      {
-        src: "/media/cutline/gallery/04-play-roll.webp",
-        width: 2560,
-        height: 1598,
-        label: "PLAY · Roll",
-        alt: "Ragga with the PLAY pad holding Roll on the snare: the roll’s notes lit on the grid where they land, the pad’s zones (1/8 to 1/32 across, kick, snare and hat up) and audition pads for all eight lanes",
-      },
-      {
-        src: "/media/cutline/gallery/05-grid-up-close.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Grid up close",
-        alt: "The grid up close on Darkstep at Density 100%: the wordmark and preset, scenes A to D, the Core, Groove and Detail brush, lane names with their notes and pockets, mute and solo, bar 1 and the start of bar 2 with every hit at its real time, and the stations below",
-      },
-      {
-        src: "/media/cutline/gallery/06-kit-up-close.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Kit up close",
-        alt: "The Kit station up close on Electro with Zap at 100: the kick’s spectrogram from 50 Hz to 10 kHz over 5 ms to 1 s with its pitch line and two handles, beside Pitch, Decay, Sweep, Sweep Time, Level, Wave, FM, Click and Pan",
-      },
-      {
-        src: "/media/cutline/gallery/07-play-pad-drop.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "PLAY · Drop",
-        alt: "The PLAY pad up close playing Drop on Ragga, its puck in the No Kick column at High-pass: Silence, Kick, Kick + Snare and No Kick across, Low-pass to High-pass up, beside the audition pads",
-      },
-      {
-        src: "/media/cutline/gallery/08-live-session-play.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Ragga",
-        alt: "Cutline in Ableton Live 12 playing Ragga, its pad touch, program, X and Y lanes stepping the PLAY pad through its moves, as Roll plays the snare and the roll’s notes light on the grid",
-      },
-    ],
+    gallery: editorShots("cutline", [
+      [
+        "Groove · Darkstep",
+        "Darkstep on the Groove page with Density at 100 %: 25 hits a bar across six of the eight lanes, and the staircase that shows how many hits each Density brings",
+      ],
+      [
+        "Fill · Ragga",
+        "Ragga on the Fill page as a two-beat fill sounds: its hits in blue on the grid, and the same fill marked at the end of every second bar of the phrase",
+      ],
+      [
+        "Lanes · Afro House",
+        "Afro House on the Lanes page: Perc A loops its first 12 steps against a pattern of 32, with its pocket 2 ms late",
+      ],
+      [
+        "Kit · Cold Storage",
+        "Cold Storage on the Kit page: the snare's next hit as a spectrogram under its pitch line, beside Pitch, Decay, Sweep, Color, Body and Snap",
+      ],
+      [
+        "Play · Torque Wrench",
+        "Torque Wrench with a hand on the Play pad: Roll repeats the snare in sixteenth triplets, and each roll note lights up on the grid where it lands",
+      ],
+      [
+        "Slicer · Liquid Strum",
+        "Liquid Strum on the Slicer page: a held chord of C3, G3, A#3 and D4 strummed through four gate steps, each note 22 ms after the last",
+      ],
+      [
+        "Output · Clockwork",
+        "Clockwork on the Output page: the MIDI key each of the eight lanes sends, on the Live Rack / GM kit map above a keyboard",
+      ],
+      [
+        "Matrix · Tin Roof",
+        "Tin Roof on the Matrix page: sixteen of its thirty-two routes, from the macros and both modulators to drums, density and swing",
+      ],
+    ]),
   },
   vitrelith: {
     video: session(
