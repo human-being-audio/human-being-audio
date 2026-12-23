@@ -83,6 +83,8 @@ struct Pictures {
 float gridHz(int index);
 std::string hzText(double hz);
 std::string dbText(double db, bool plusSign = false);
+// How the chirp moved the peak, from how far the peak fell: "-3.2" where it fell, "+1.3" where it rose.
+std::string chirpPeakText(float reductionDb);
 std::vector<hba::kit::GridLine> xoverDbLines();
 std::vector<hba::kit::GridLine> ottDbLines();
 std::vector<hba::kit::GridLine> horizonDbLines();

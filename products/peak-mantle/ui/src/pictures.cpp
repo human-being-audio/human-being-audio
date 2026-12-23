@@ -30,6 +30,14 @@ std::string dbText(double db, bool plusSign) {
     return buf;
 }
 
+std::string chirpPeakText(float reductionDb) {
+    if (std::abs(reductionDb) < 0.05f)
+        return "0.0";
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%+.1f", static_cast<double>(-reductionDb));
+    return buf;
+}
+
 std::vector<hba::kit::GridLine> xoverDbLines() {
     return {{-24.0f, "-24", false}, {-12.0f, "-12", false}, {0.0f, "0", true}, {12.0f, "+12", false}};
 }

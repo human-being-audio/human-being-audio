@@ -644,6 +644,31 @@ TEST_CASE("A bypassed Peak Mantle meters the audio passing and shows its engine 
     CHECK(rest.shortTermLufs == -120.0f);
 }
 
+TEST_CASE("The editor's horizon scrolls on once the host stops calling Peak Mantle", "[plugin][meter]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 512);
+    cr::PluginModel model(*proc);
+    juce::AudioBuffer<float> buffer(proc->getTotalNumInputChannels(), 512);
+    juce::MidiBuffer midi;
+    for (int b = 0; b < 20; ++b) {
+        for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+            for (int i = 0; i < 512; ++i)
+                buffer.setSample(ch, i, 0.5f * std::sin(0.05f * static_cast<float>(i)));
+        proc->processBlock(buffer, midi);
+    }
+    model.refreshVisuals();
+    REQUIRE(model.sounding());
+    const auto last = model.visuals().engine.horizonSeq;
+    // One refresh counts at most 0.25 s, which each of these sleeps covers.
+    for (int i = 0; i < 3; ++i) {
+        juce::Thread::sleep(300);
+        model.refreshVisuals();
+    }
+    CHECK(model.visuals().engine.horizonSeq ==
+          last + static_cast<std::uint32_t>((0.75 - cr::ui::HorizonHistory::kStandsStill) / cr::kHorizonColumnSeconds));
+}
+
 TEST_CASE("Peak Mantle on a mono track outputs stereo, with or without its sidechain", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     using Set = juce::AudioChannelSet;
