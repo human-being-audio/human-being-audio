@@ -123,7 +123,7 @@ SCENE_GATE = m("Gate", mod2Depth=(1.0, BLOOM), color=-0.43)
 SCENE_ORBIT = m("Orbit", width=1.0, spinRate=0.96, spin=0.84, detune=0.98)
 SCENE_MELT = m("Melt", shield=-1.0, color=0.38, subLockHz=-0.83)
 SCENE_FELT = m("Felt", damp=0.97, drive=-0.65)
-SCENE_TAPE = m("Tape", grit=(0.9, BLOOM), outputDb=-0.11)
+SCENE_FOLD = m("Fold", grit=(0.9, BLOOM), outputDb=-0.11)
 SCENE_BARE = m("Bare", color=-0.99, detune=-0.83)
 SCENE_TRAIL = m("Trail", decay=0.98, shield=-0.87)
 SCENE_CHEST = m("Chest", carrierTilt=-0.97, morph=0.87, shimmer=-0.66)
@@ -188,7 +188,7 @@ MACROS = {
         m("Throat", size=-1.0, talk=0.6),
         SHIFT,
         MELT,
-        m("Tape", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
+        m("Fold", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
         m("Space", width=1.0, decay=1.0, spin=1.0, spinRate=1.0, detune=0.5),
     ],
     "07-silk-strings.json": [
@@ -287,7 +287,7 @@ MACROS = {
         m("Wobble", mod2Depth=1.0),
         DROP,
         PUNCH,
-        m("Tape", grit=(1.0, EARLY), drive=0.4, outputDb=-0.08),
+        m("Fold", grit=(1.0, EARLY), drive=0.4, outputDb=-0.08),
         WEIGHT,
         FOCUS,
     ],
@@ -368,7 +368,7 @@ MACROS = {
         THAW,
         MELT,
         WEIGHT,
-        m("Tape", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
+        m("Fold", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.08),
         FREEZE_FOCUS,
     ],
     "25-glass-halo.json": [
@@ -467,7 +467,7 @@ MACROS = {
         m("Stretch", stretch=1.0, detune=1.0, tilt=0.96, partials=0.6, color=-0.52),
         TUNE,
         RING,
-        m("Tape", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.15),
+        m("Fold", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.15),
         WEIGHT,
         MONO,
     ],
@@ -558,7 +558,7 @@ MACROS = {
         SHIFT,
         m("Cross", morph=1.0, decay=-1.0, carrierTilt=-0.87, color=-0.57),
         m("Shimmer", shimmer=(1.0, EARLY), decay=0.75, carrierTilt=0.9, airDb=0.58),
-        m("Tape", grit=(1.0, EARLY), carrierTilt=0.3, outputDb=-0.08),
+        m("Fold", grit=(1.0, EARLY), carrierTilt=0.3, outputDb=-0.08),
         VOC_SPACE,
     ],
     "44-reese-choir.json": [
@@ -587,7 +587,7 @@ MACROS = {
         m("Stretch", stretch=1.0, tilt=0.96, partials=-0.8, color=-0.52),
         SCENE_LIFT,
         THAW,
-        m("Tape", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.2),
+        m("Fold", grit=(1.0, EARLY), tilt=0.3, outputDb=-0.2),
         WEIGHT,
         m("Space", width=1.0, spin=1.0, spinRate=1.0, detune=1.0, color=-0.72, subLockHz=0.8),
     ],
@@ -688,7 +688,7 @@ MACROS = {
         SCENE_PUMP,
         m("Mallet", damp=0.79, tilt=-0.94, color=-0.62),
         SCENE_ANCHOR,
-        m("Tape", grit=(1.0, EARLY), color=-0.68),
+        m("Fold", grit=(1.0, EARLY), color=-0.68),
         SCENE_FOCUS,
     ],
     "57-bamboo-telegraph.json": [
@@ -718,7 +718,7 @@ MACROS = {
         SCENE_PULL,
         m("Hollow", tilt=-1.0, damp=0.7, color=-0.71),
         SCENE_ANCHOR,
-        m("Tape", grit=(1.0, EARLY), outputDb=-0.11, color=-0.73),
+        m("Fold", grit=(1.0, EARLY), outputDb=-0.11, color=-0.73),
         m("Orbit", spin=1.0, width=0.88, color=-0.8),
     ],
     "60-half-time-glass.json": [
@@ -788,7 +788,7 @@ MACROS = {
         SCENE_PUMP,
         SCENE_FELT,
         SCENE_MELT,
-        SCENE_TAPE,
+        SCENE_FOLD,
         m("Orbit", width=1.0, spinRate=0.96, spin=0.84, color=(-0.91, BLOOM)),
     ],
     "67-copper-coil.json": [
@@ -878,7 +878,7 @@ MACROS = {
         SCENE_GATE,
         SCENE_FELT,
         SCENE_BARE,
-        SCENE_TAPE,
+        SCENE_FOLD,
         SCENE_FOCUS,
     ],
     "76-half-step-teeth.json": [
@@ -928,7 +928,7 @@ MACROS = {
         SCENE_GATE,
         SCENE_CHEST,
         SCENE_BARE,
-        SCENE_TAPE,
+        SCENE_FOLD,
         m("Orbit", width=1.0, spinRate=0.96, spin=0.84, color=(-0.91, BLOOM)),
     ],
     "81-velvet-megaphone.json": [
@@ -968,7 +968,7 @@ MACROS = {
         SCENE_PULL,
         SCENE_HEAD,
         SCENE_MELT,
-        SCENE_TAPE,
+        SCENE_FOLD,
         SCENE_FOCUS,
     ],
     "85-platform-whisper.json": [
@@ -978,7 +978,7 @@ MACROS = {
         SCENE_GATE,
         SCENE_CHEST,
         SCENE_BARE,
-        SCENE_TAPE,
+        SCENE_FOLD,
         SCENE_FOCUS,
     ],
     "86-bunker-hymn.json": [
@@ -1058,7 +1058,7 @@ MACROS = {
         SCENE_GATE,
         m("Hush", tilt=-0.97, width=-0.58),
         SCENE_MELT,
-        m("Tape", grit=(1.0, EARLY), color=-0.73),
+        m("Fold", grit=(1.0, EARLY), color=-0.73),
         SCENE_FOCUS,
     ],
     "94-arctic-sirens.json": [
@@ -1118,7 +1118,7 @@ MACROS = {
         SCENE_PULL,
         m("Hush", tilt=-0.97, width=-0.58),
         SCENE_BARE,
-        SCENE_TAPE,
+        SCENE_FOLD,
         m("Orbit", width=1.0, spinRate=0.96, spin=0.84, color=(-0.91, BLOOM)),
     ],
     "99b-ash-wednesday.json": [

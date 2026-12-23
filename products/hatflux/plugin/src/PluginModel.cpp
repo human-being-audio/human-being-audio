@@ -118,7 +118,7 @@ void PluginModel::startMidiDrag() {
         std::clamp(static_cast<int>(std::lround(p[ParamId::grooveMetLen])), 1, kGrooveSteps),
     };
     const auto bytes = buildGrooveMidiBytes(pat, lens, p.choice(ParamId::grooveRate), p[ParamId::grooveSwing],
-                                            processor_.lastBpm(), 2);
+                                            p[ParamId::grooveHuman], processor_.lastBpm(), 2);
     juce::String safeName(processor_.presets.currentName().empty() ? "Hatflux" : processor_.presets.currentName());
     safeName = juce::File::createLegalFileName(safeName).trim();
     if (safeName.isEmpty())

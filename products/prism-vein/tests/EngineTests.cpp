@@ -3,10 +3,12 @@
 #include "pv/engine.h"
 #include "pv/preset.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/random.h>
 
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -18,6 +20,7 @@
 #include <memory>
 #include <numbers>
 #include <sstream>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -480,6 +483,15 @@ std::vector<float> play(Engine& e, double seconds, double hz, double amplitude) 
 
 double playDb(Engine& e, double seconds, double hz, double amplitude) { return rmsDb(play(e, seconds, hz, amplitude)); }
 
+// The loudest 50 ms, looked for every 10 ms.
+double loudestDb(const std::vector<float>& x) {
+    constexpr std::size_t kWindow = 2 * 2400;
+    double most = -300.0;
+    for (std::size_t at = 0; at + kWindow <= x.size(); at += kWindow / 5)
+        most = std::max(most, rmsDb({x.begin() + static_cast<long>(at), x.begin() + static_cast<long>(at + kWindow)}));
+    return most;
+}
+
 // The left side's largest second difference: a step in the waveform stands out in it.
 double steepest(const std::vector<float>& x) {
     double most = 0.0;
@@ -594,20 +606,74 @@ TEST_CASE("A change of engine arrives near the level it settles at", "[engine]")
             auto e = makeEngine(p);
             (void)play(*e, 3.0, 0.0, 0.2);
             setEngine(*e, p, static_cast<EngineMode>(to));
-            const auto loudest = [](const std::vector<float>& x) { // the loudest 50 ms, every 10 ms
-                constexpr std::size_t kWindow = 2 * 2400;
-                double most = -300.0;
-                for (std::size_t at = 0; at + kWindow <= x.size(); at += kWindow / 5)
-                    most = std::max(
-                        most, rmsDb({x.begin() + static_cast<long>(at), x.begin() + static_cast<long>(at + kWindow)}));
-                return most;
-            };
-            const double arriving = loudest(play(*e, 1.0, 0.0, 0.2));
+            const double arriving = loudestDb(play(*e, 1.0, 0.0, 0.2));
             (void)play(*e, 3.0, 0.0, 0.2);
-            const double settled = loudest(play(*e, 1.0, 0.0, 0.2));
+            const double settled = loudestDb(play(*e, 1.0, 0.0, 0.2));
             INFO("engine " << from << " to " << to << ": loudest 50 ms " << arriving << " dB, settled " << settled);
             CHECK(arriving < settled + 6.0);
         }
+}
+
+TEMPLATE_TEST_CASE_SIG("A step to the next factory preset arrives near the level it settles at", "[engine][preset]",
+                       ((std::size_t kSlice), kSlice), 0, 1, 2, 3) {
+    std::ifstream list(std::filesystem::path(PV_PRESET_DIR) / "programs.txt");
+    std::vector<std::string> bank;
+    for (std::string line; std::getline(list, line);)
+        if (!line.empty())
+            bank.push_back(line);
+    REQUIRE(bank.size() == 100);
+    const auto load = [&bank](Engine& e, std::size_t program, int latency) {
+        std::ifstream file(std::filesystem::path(PV_PRESET_DIR) / bank[program]);
+        std::stringstream json;
+        json << file.rdbuf();
+        const auto preset = parsePresetJson(json.str());
+        REQUIRE(preset.has_value());
+        auto params = preset->params;
+        params.set(ParamId::latencyMode, static_cast<float>(latency)); // the session's, so a preset plays in either
+        e.setParams(params);
+        e.setRoutes(preset->routes);
+        e.setChords(preset->chords);
+        e.setCurves(preset->curves);
+    };
+    for (int latency = 0; latency < 2; ++latency)
+        for (const auto from : hba::core::test::sweepSlice(bank.size() - 1, kSlice, 4, 5)) {
+            auto e = std::make_unique<Engine>();
+            load(*e, from, latency);
+            e->prepare(kFs, 512, 2);
+            (void)play(*e, 3.0, 0.0, 0.2);
+            load(*e, from + 1, latency);
+            const double arriving = loudestDb(play(*e, 1.0, 0.0, 0.2));
+            (void)play(*e, 3.0, 0.0, 0.2);
+            const double settled = loudestDb(play(*e, 1.0, 0.0, 0.2));
+            INFO((latency == 0 ? "Spectral, " : "Zero, ")
+                 << bank[from] << " to " << bank[from + 1] << ": loudest 50 ms " << arriving << " dB, settled "
+                 << settled);
+            CHECK(arriving < settled + 6.0);
+        }
+}
+
+TEST_CASE("A control stepped on sixteenths keeps the colour at its level", "[engine]") {
+    for (int mode = 0; mode < kEngineCount; ++mode) {
+        Params p = colourAlone();
+        p.set(ParamId::engine, static_cast<float>(mode));
+        auto e = makeEngine(p);
+        (void)play(*e, 3.0, 0.0, 0.2);
+        const double still = playDb(*e, 1.0, 0.0, 0.2);
+        const auto step = [&](double seconds) {
+            std::vector<float> out;
+            for (int k = 0; k < static_cast<int>(seconds * 172.0 / 15.0); ++k) {
+                p.set(ParamId::talk, k % 2 == 0 ? 1.0f : 0.0f);
+                e->setParams(p);
+                const auto x = play(*e, 15.0 / 172.0, 0.0, 0.2);
+                out.insert(out.end(), x.begin(), x.end());
+            }
+            return rmsDb(out);
+        };
+        (void)step(4.0);
+        const double stepped = step(2.0);
+        INFO("engine " << mode << ": " << stepped << " dB stepped, " << still << " dB still");
+        CHECK(std::abs(stepped - still) < 3.0);
+    }
 }
 
 TEST_CASE("Sub Mono and Grit's shaper change without a click", "[engine]") {

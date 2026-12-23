@@ -44,8 +44,9 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     engine.syncParams(req.params);
 
     const bool isLoop = (gm != GrooveMode::off);
+    constexpr double kLoopBeats = 8.0;
     const double renderSec =
-        isLoop ? 8.0 * 60.0 / bpm : std::min(engine.tailSeconds(req.params, req.routes), kBounceMaxTailSeconds);
+        isLoop ? kLoopBeats * 60.0 / bpm : std::min(engine.tailSeconds(req.params, req.routes), kBounceMaxTailSeconds);
     const int totalFrames = static_cast<int>(std::llround(renderSec * sr));
 
     if (isLoop) {
@@ -66,6 +67,8 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
             return {};
         const int n = std::min(256, totalFrames - pos);
         Transport tr{bpm, static_cast<double>(pos) * beatsPerSample, true};
+        if (isLoop)
+            tr.loopStart = tr.loopEnd = kLoopBeats; // the file ends there, so nothing after it plays early
         engine.process(req.params, tr, expr, bufL.data(), bufR.data(), n);
         for (int i = 0; i < n; ++i) {
             interleaved[static_cast<std::size_t>(pos + i) * 2u] = bufL[static_cast<std::size_t>(i)];

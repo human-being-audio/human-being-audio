@@ -70,7 +70,7 @@ class Engine {
     // with nothing from before it.
     void clearAudio() noexcept HBA_NONBLOCKING;
 
-    void setParams(const Params& params) noexcept HBA_NONBLOCKING { params_ = params; }
+    void setParams(const Params& params) noexcept HBA_NONBLOCKING;
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { routes_ = routes; }
     void setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { curves_ = curves; }
     void setChords(const Chords& chords) noexcept HBA_NONBLOCKING;
@@ -263,9 +263,10 @@ class Engine {
     double dryFast_ = 0.0; // the dry's power over ~15 ms: has the input stopped?
     double wetPow_ = 0.0;
     bool holdMatch_ = false;
-    // The matcher after an engine change (pv/resonator.h): the engine it knows, the time it averages over (the dry's
-    // power at that length beside the wet's), and the gain it had.
+    // The matcher after a change of sound (pv/resonator.h): the engine it knows, whether the colour's shape jumped, the
+    // time it averages over (the dry's power at that length beside the wet's), and the gain it had.
     std::optional<EngineMode> matchEngine_;
+    bool colourJumped_ = false;
     double matchWindow_ = kMatchSeconds;
     double matchPow_ = 0.0;
     double matchCeiling_ = 1.0;

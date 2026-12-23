@@ -50,10 +50,10 @@ struct BronzeBandSvf {
 };
 
 struct CymbalPlate {
-    static constexpr int kFmPairs = 6;
-    static constexpr int kBands = 16;
-    static constexpr int kPingBands = 3;
-    static constexpr int kRivetModes = 3;
+    static constexpr int kFmPairs = law::kPlateFmPairs;
+    static constexpr int kBands = law::kPlateBands;
+    static constexpr int kPingBands = law::kPlateStickBands;
+    static constexpr int kRivetModes = law::kPlateRivets;
 
     // 6 stereo chaotic cross-FM bronze oscillator pairs (phase accumulators)
     std::array<double, kFmPairs> carPhL{};
@@ -78,9 +78,6 @@ struct CymbalPlate {
     std::array<double, kRivetModes> rivRe{};
     std::array<double, kRivetModes> rivIm{};
 
-    // Live 24-mode energy telemetry for 3D Chladni Cymbal Disc & Cymbal Deck visualizers
-    std::array<double, law::kPlateModeCount> ampPeak{};
-
     // Smooth envelopes & states
     double betaEnv = 0.0;
     double betaAtk = 0.0;
@@ -92,10 +89,7 @@ struct CymbalPlate {
     double sloshEnv = 0.0;
     double rimChatterEnv = 0.0;
     double rivetEnv = 0.0;
-    double lastStrikePos = 0.55;
-    double lastHardness = 0.60;
-    double lastVelocity = 0.85;
-    bool lastIsBrush = false;
+    law::PlateHit hit{};
     double plateHpL = 0.0;
     double plateHpR = 0.0;
     std::uint32_t rng = 0x7a3b91c5u;
@@ -104,7 +98,6 @@ struct CymbalPlate {
     struct BlockCache {
         double fs = 48000.0;
         double invFs = 1.0 / 48000.0;
-        std::size_t ai = 0;
         double open01 = 0.5;
         double shimmerLevel = 0.5;
         double betaMul = 2.0;
@@ -175,8 +168,6 @@ struct CymbalPlate {
             rivRe[um] = 0.0;
             rivIm[um] = 0.0;
         }
-        for (int i = 0; i < law::kPlateModeCount; ++i)
-            ampPeak[static_cast<std::size_t>(i)] = 0.0;
 
         pingImpEnv = 0.0;
         pingRingEnv = 0.0;
@@ -190,10 +181,7 @@ struct CymbalPlate {
         sloshEnv = 0.0;
         rimChatterEnv = 0.0;
         rivetEnv = 0.0;
-        lastStrikePos = 0.55;
-        lastHardness = 0.60;
-        lastVelocity = 0.85;
-        lastIsBrush = false;
+        hit = {};
         plateHpL = 0.0;
         plateHpR = 0.0;
     }
@@ -210,10 +198,11 @@ struct CymbalPlate {
         const double sp = std::clamp(strikePos, 0.0, 1.0);
         const double hard = std::clamp(hardness, 0.0, 1.0);
         const double open01 = std::clamp(clutchOpen, 0.0, 1.0);
-        lastStrikePos = sp;
-        lastHardness = hard;
-        lastVelocity = v;
-        lastIsBrush = isBrush;
+        hit.alloy = alloy;
+        hit.strike = sp;
+        hit.hardness = hard;
+        hit.open = open01;
+        hit.brush = isBrush;
 
         // Randomize starting phases slightly on every strike so consecutive hits sound organically alive
         for (int i = 0; i < kFmPairs; ++i) {
@@ -225,15 +214,9 @@ struct CymbalPlate {
         }
 
         // Excite all 16 frequency-staggered bronze body resonator bands
-        const double openWeight = 0.48 + 0.52 * open01;
-        const double edgeWeight = (alloy == PlateAlloy::bellDome) ? (0.48 + 0.44 * sp) : (0.66 + 0.40 * sp);
         for (int b = 0; b < kBands; ++b) {
             const auto ub = static_cast<std::size_t>(b);
-            const double normB = static_cast<double>(b) / static_cast<double>(kBands - 1);
-            const double strikeTilt = (alloy == PlateAlloy::bellDome)
-                                          ? (1.12 - 0.42 * normB + 0.45 * sp * normB)
-                                          : (0.60 + 0.54 * normB * (0.35 + 0.65 * sp) + 0.24 * hard * normB);
-            const double target = std::min(1.35, v * openWeight * edgeWeight * strikeTilt);
+            const double target = law::plateBandDrive(hit, b, v);
             bandEnv[ub] = std::min(1.40, bandEnv[ub] * 0.28 + target);
             bandAtk[ub] = isBrush ? 0.02 : ((sp > 0.68 && open01 > 0.55) ? 0.14 : 0.70);
             beatPh[ub] = nextWhite() * law::kPi;
@@ -246,7 +229,7 @@ struct CymbalPlate {
         // Excite physical stick-on-bronze impact resonator (silent on wire brushes!)
         if (!isBrush) {
             pingImpEnv = std::min(1.4, pingImpEnv * 0.2 + v * (0.45 + 0.55 * hard));
-            pingRingEnv = std::min(1.2, pingRingEnv * 0.25 + v * (0.42 + 0.58 * open01));
+            pingRingEnv = std::min(1.2, pingRingEnv * 0.25 + v * law::plateStickRing(hit));
         } else {
             pingImpEnv = 0.0;
             pingRingEnv = 0.0;
@@ -264,7 +247,6 @@ struct CymbalPlate {
                       double panSpread) noexcept HBA_NONBLOCKING {
         const double safeFs = std::max(fs, 8000.0);
         const double invFs = 1.0 / safeFs;
-        const auto ai = static_cast<std::size_t>(std::clamp(static_cast<int>(alloy), 0, 4));
         const double open01 = std::clamp(clutchOpen, 0.0, 1.0);
         const double baseDecaySec = std::clamp(decayMs, 25.0, 5000.0) * 0.001 * law::clutchDecayScale(open01);
         const double choke = std::clamp(chokeGain, 0.012, 1.0);
@@ -272,49 +254,32 @@ struct CymbalPlate {
         const double shimmerLevel = std::clamp(shimmerAmt, 0.0, 1.0);
         // Slow enough to leave short plates alone, whose chatter dies by itself.
         bc.strikeDecMul = std::exp(-invFs / std::max(0.8, 2.0 * effDecaySec));
-        const double safePitch = std::clamp(basePitchHz, 120.0, 1600.0);
-        const double nyqLimit = safeFs * 0.435;
-        const double stretchPow = 1.0 + 0.30 * std::clamp(stretch, -0.35, 0.65);
+        const double nyqLimit = law::plateTopHz(safeFs);
+        hit.alloy = alloy;
+        hit.pitchHz = basePitchHz;
+        hit.stretch = stretch;
+        hit.shimmer = shimmerLevel;
+        hit.open = open01;
 
         bc.fs = safeFs;
         bc.invFs = invFs;
-        bc.ai = ai;
         bc.open01 = open01;
         bc.shimmerLevel = shimmerLevel;
         bc.microLpG = 1.0 - std::exp(-law::kTwoPi * 4400.0 * invFs);
-        bc.hpG = 1.0 - std::exp(-law::kTwoPi * 225.0 * invFs);
+        bc.hpG = 1.0 - std::exp(-law::kTwoPi * law::kPlateHighpassHz * invFs);
 
         // Crash bloom rise time: fast snap on hats & ride bows, organic bloom on edge crashes & wire brushes!
-        const double sp = lastStrikePos;
+        const double sp = hit.strike;
         const double bloomRiseSec =
-            lastIsBrush ? 0.038 : ((open01 < 0.45) ? 0.0005 : (0.0012 + 0.0165 * (sp * sp) * (0.4 + 0.6 * open01)));
+            hit.brush ? 0.038 : ((open01 < 0.45) ? 0.0005 : (0.0012 + 0.0165 * (sp * sp) * (0.4 + 0.6 * open01)));
         bc.betaAtkStep = invFs / std::max(0.0004, bloomRiseSec * 1.15);
         bc.betaDecMul = std::exp(-invFs / std::max(0.006, effDecaySec * 0.28));
         bc.betaMul = (1.75 + 3.40 * shimmerLevel * (0.44 + 0.56 * sp)) * (0.56 + 0.44 * open01);
 
         // 1. Alloy-specific Chaotic Cross-FM Bronze Oscillator Clusters (6 stereo pairs = 12 carriers + 12 modulators)
-        constexpr std::array<std::array<double, kFmPairs>, 5> kFmCarBase{{
-            {612.0, 937.0, 1384.0, 1941.0, 2718.0, 3690.0},  // B20 Bronze (ref 380 Hz)
-            {720.0, 1110.0, 1650.0, 2340.0, 3290.0, 4480.0}, // B8 Sheet (ref 440 Hz)
-            {840.0, 1310.0, 1980.0, 2840.0, 3960.0, 5420.0}, // Titanium Dry (ref 480 Hz)
-            {485.0, 742.0, 1090.0, 1525.0, 2140.0, 2980.0},  // Trash Plate China (ref 310 Hz)
-            {920.0, 1480.0, 2190.0, 3120.0, 4340.0, 5880.0}, // Bell Dome (ref 560 Hz)
-        }};
-        constexpr std::array<std::array<double, kFmPairs>, 5> kFmModBase{{
-            {863.0, 1421.0, 2117.0, 3049.0, 4283.0, 5811.0},
-            {1030.0, 1690.0, 2510.0, 3620.0, 5110.0, 6940.0},
-            {1210.0, 1990.0, 3040.0, 4410.0, 6180.0, 8450.0},
-            {695.0, 1120.0, 1680.0, 2410.0, 3420.0, 4760.0},
-            {1380.0, 2240.0, 3360.0, 4820.0, 6680.0, 8950.0},
-        }};
-        constexpr std::array<double, 5> kFmRefPitch{380.0, 440.0, 480.0, 310.0, 560.0};
-        const double fmScale = std::clamp(safePitch / kFmRefPitch[ai], 0.45, 2.20);
-        const double stretchTilt = 1.0 + 0.16 * std::clamp(stretch, -0.35, 0.65);
-
         for (int i = 0; i < kFmPairs; ++i) {
             const auto ui = static_cast<std::size_t>(i);
-            const double fc = std::min(kFmCarBase[ai][ui] * fmScale * std::pow(stretchTilt, 0.22 * i), nyqLimit * 0.90);
-            const double fm = std::min(kFmModBase[ai][ui] * fmScale * std::pow(stretchTilt, 0.25 * i), nyqLimit * 0.90);
+            const auto [fc, fm] = law::plateFmPair(hit, i, safeFs);
             const double det = 1.0 + (0.0028 + 0.0011 * static_cast<double>(i)) * ((i & 1) ? -1.0 : 1.0);
             bc.carIncL[ui] = law::kTwoPi * fc * invFs;
             bc.carIncR[ui] = law::kTwoPi * std::min(fc * det, nyqLimit * 0.92) * invFs;
@@ -323,28 +288,6 @@ struct CymbalPlate {
         }
 
         // 2. 16 Staggered Alloy-Voiced Bronze Body Formant Resonators (musical bronze Q — never static, never pipey!)
-        constexpr std::array<std::array<double, kBands>, 5> kBandRatios{{
-            {1.82, 2.54, 3.31, 4.19, 5.12, 6.28, 7.64, 9.15, 10.88, 12.90, 15.25, 17.90, 21.10, 24.80, 29.20, 34.40},
-            {2.15, 2.98, 3.92, 5.05, 6.32, 7.78, 9.45, 11.30, 13.40, 15.80, 18.55, 21.65, 25.20, 29.10, 33.60, 38.80},
-            {2.35, 3.28, 4.42, 5.72, 7.22, 8.95, 10.90, 13.05, 15.50, 18.20, 21.25, 24.60, 28.35, 32.50, 37.10, 42.20},
-            {1.45, 1.96, 2.52, 3.18, 3.95, 4.82, 5.84, 6.98, 8.35, 9.92, 11.75, 13.85, 16.30, 19.10, 22.40, 26.20},
-            {1.98, 2.42, 2.98, 3.94, 4.79, 5.61, 6.48, 7.51, 8.62, 9.85, 11.18, 12.64, 14.22, 15.95, 17.80, 20.10},
-        }};
-        constexpr std::array<std::array<double, kBands>, 5> kBandQ{{
-            {4.6, 5.0, 5.4, 5.8, 6.2, 6.4, 6.2, 5.9, 5.6, 5.2, 4.8, 4.4, 4.0, 3.6, 3.3, 3.0}, // B20 Bronze
-            {4.4, 4.8, 5.2, 5.6, 5.8, 5.8, 5.5, 5.2, 4.9, 4.6, 4.2, 3.9, 3.6, 3.3, 3.1, 2.9}, // B8 Sheet
-            {5.4, 5.8, 6.2, 6.4, 6.4, 6.2, 5.8, 5.4, 5.0, 4.6, 4.2, 3.9, 3.6, 3.3, 3.1, 2.9}, // Titanium Dry
-            {5.0, 5.4, 5.8, 6.0, 6.2, 6.0, 5.8, 5.4, 5.0, 4.6, 4.3, 4.0, 3.7, 3.4, 3.2, 3.0}, // Trash China
-            {9.5, 9.8, 9.4, 8.8, 8.0, 7.2, 6.6, 6.0, 5.5, 5.0, 4.6, 4.2, 3.9, 3.6, 3.3, 3.0}, // Bell Dome
-        }};
-        constexpr std::array<std::array<double, kBands>, 5> kBandW{{
-            {0.18, 0.30, 0.44, 0.60, 0.80, 0.94, 1.00, 0.96, 0.92, 0.86, 0.80, 0.72, 0.62, 0.50, 0.38, 0.28},
-            {0.14, 0.24, 0.38, 0.56, 0.76, 0.90, 1.00, 1.00, 0.96, 0.92, 0.86, 0.78, 0.68, 0.58, 0.46, 0.34},
-            {0.12, 0.22, 0.38, 0.62, 0.86, 1.00, 0.96, 0.90, 0.82, 0.74, 0.66, 0.56, 0.46, 0.36, 0.28, 0.20},
-            {0.38, 0.58, 0.80, 0.96, 1.00, 0.94, 0.88, 0.80, 0.74, 0.66, 0.58, 0.50, 0.42, 0.34, 0.26, 0.20},
-            {0.82, 0.94, 1.00, 0.90, 0.80, 0.72, 0.64, 0.56, 0.48, 0.42, 0.36, 0.30, 0.25, 0.20, 0.16, 0.13},
-        }};
-
         auto calcSvf = [&](double fc, double q, double& a1, double& a2, double& a3, double& k) {
             const double fSafe = std::clamp(fc, 120.0, nyqLimit);
             const double qSafe = std::clamp(q, 1.5, 28.0);
@@ -357,16 +300,12 @@ struct CymbalPlate {
 
         for (int b = 0; b < kBands; ++b) {
             const auto ub = static_cast<std::size_t>(b);
-            const double baseRatio = std::pow(kBandRatios[ai][ub], stretchPow);
-            const double fc = safePitch * baseRatio * (0.92 + 0.16 * sp);
-            if (fc >= nyqLimit) {
-                bc.bandActive[ub] = false;
+            const auto [fc, q, gain] = law::plateBand(hit, b, safeFs);
+            bc.bandActive[ub] = fc > 0.0;
+            if (!bc.bandActive[ub])
                 continue;
-            }
-            bc.bandActive[ub] = true;
-            const double q = kBandQ[ai][ub] * (1.06 - 0.14 * shimmerLevel);
             calcSvf(fc, q, bc.a1L[ub], bc.a2L[ub], bc.a3L[ub], bc.kL[ub]);
-            calcSvf(std::min(fc * 1.009, nyqLimit), q, bc.a1R[ub], bc.a2R[ub], bc.a3R[ub], bc.kR[ub]);
+            calcSvf(std::min(fc * law::kPlateBandDetune, nyqLimit), q, bc.a1R[ub], bc.a2R[ub], bc.a3R[ub], bc.kR[ub]);
 
             // Physical frequency-dependent cooling: 14 kHz decays ~3x faster than golden 2.5 kHz bronze!
             const double freqNorm = fc / 12000.0;
@@ -378,68 +317,50 @@ struct CymbalPlate {
 
             const double beatHz = 1.65 + 0.46 * static_cast<double>(b);
             bc.beatInc[ub] = law::kTwoPi * beatHz * invFs;
-            bc.bandWeight[ub] = kBandW[ai][ub];
-            const double normB = static_cast<double>(b) / static_cast<double>(kBands - 1);
-            bc.bandPan[ub] = ((b & 1) ? -1.0 : 1.0) * (0.14 + 0.24 * normB) * panSpread;
+            bc.bandWeight[ub] = gain;
+            bc.bandPan[ub] = law::plateBandPan(b, panSpread);
         }
 
         // 3. 3-Band Impact-Excited Stick-on-Bronze Resonator (authentic acoustic ping — zero sine-bell artifact!)
         //    - Bell Dome / Bell hit: singing cast-bronze dome crown excited purely by stick impact
         //    - Ride Bow: crisp, woody/glassy 25..45 ms "TAH / TING" articulation sitting cleanly over bronze wash
         //    - Edge Crash / Closed Hat: subtle bronze shoulder impact with zero chime ring!
-        const bool isBell = (alloy == PlateAlloy::bellDome || sp < 0.22);
-        const bool isBow = (!isBell && sp < 0.68 && open01 > 0.52);
-        const double impMs = (lastHardness > 0.72) ? 0.0014 : 0.0024;
+        const bool isBell = law::plateHitsBell(hit);
+        const bool isBow = law::plateHitsBow(hit);
+        const double impMs = (hit.hardness > 0.72) ? 0.0014 : 0.0024;
         bc.pingImpDecMul = std::exp(-invFs / impMs);
         bc.pingRingDecMul = std::exp(-invFs / std::max(0.008, (isBell ? 0.14 : (isBow ? 0.042 : 0.016)) * choke));
 
-        if (lastIsBrush || open01 < 0.40) {
-            bc.pingLevel = 0.0;
-        } else if (alloy == PlateAlloy::bellDome) {
-            bc.pingLevel = 0.78 * (1.0 - 0.45 * sp);
-        } else if (isBell) {
-            bc.pingLevel = 0.52;
-        } else if (isBow) {
-            bc.pingLevel = (alloy == PlateAlloy::titaniumDry ? 0.48 : 0.36) * std::clamp(1.05 - 0.65 * sp, 0.35, 1.0);
-        } else {
-            bc.pingLevel = 0.14;
-        }
-
-        constexpr std::array<double, kPingBands> kBellR{2.02, 3.38, 5.12};
-        constexpr std::array<double, kPingBands> kBowR{6.15, 9.45, 13.80};
-        constexpr std::array<double, kPingBands> kEdgeR{7.40, 11.80, 16.90};
-        constexpr std::array<double, kPingBands> kBellQ{19.0, 17.5, 14.0};
-        constexpr std::array<double, kPingBands> kBowQ{11.5, 10.5, 8.8};
-        constexpr std::array<double, kPingBands> kEdgeQ{6.5, 5.8, 5.0};
-        constexpr std::array<double, kPingBands> kPGain{0.75, 1.00, 0.68};
-
+        bc.pingLevel = law::plateStickLevel(hit);
         for (int p = 0; p < kPingBands; ++p) {
             const auto up = static_cast<std::size_t>(p);
-            const double ratio = isBell ? kBellR[up] : (isBow ? kBowR[up] : kEdgeR[up]);
-            const double fP = safePitch * ratio * (0.94 + 0.12 * lastHardness);
-            if (fP >= nyqLimit || bc.pingLevel <= 0.001) {
-                bc.pActive[up] = false;
+            const auto [fP, qP, gain] = law::plateStickBand(hit, p, safeFs);
+            bc.pActive[up] = fP > 0.0;
+            if (!bc.pActive[up])
                 continue;
-            }
-            bc.pActive[up] = true;
-            const double baseQ = isBell ? kBellQ[up] : (isBow ? kBowQ[up] : kEdgeQ[up]);
-            const double qP = (alloy == PlateAlloy::bellDome) ? baseQ * 1.15 : baseQ * (isBell ? 0.80 : 1.0);
             calcSvf(fP, qP, bc.pA1L[up], bc.pA2L[up], bc.pA3L[up], bc.pKL[up]);
-            calcSvf(std::min(fP * 1.006, nyqLimit), qP, bc.pA1R[up], bc.pA2R[up], bc.pA3R[up], bc.pKR[up]);
-            bc.pGain[up] = kPGain[up];
+            calcSvf(std::min(fP * law::kPlateStickDetune, nyqLimit), qP, bc.pA1R[up], bc.pA2R[up], bc.pA3R[up],
+                    bc.pKR[up]);
+            bc.pGain[up] = gain;
         }
 
         // 4. Musical Ringing Brass Sizzle Rivet Modes (8.2, 10.9, 13.8 kHz)
-        constexpr std::array<double, kRivetModes> kRivetHz{8240.0, 10980.0, 13850.0};
         constexpr std::array<double, kRivetModes> kRivetTau{0.022, 0.017, 0.013};
         for (int m = 0; m < kRivetModes; ++m) {
             const auto um = static_cast<std::size_t>(m);
-            const double fR = std::min(kRivetHz[um], nyqLimit);
+            const double fR = law::plateRivetHz(m, safeFs);
             const double r = std::exp(-invFs / std::max(0.002, kRivetTau[um] * choke));
             const double w = law::kTwoPi * fR * invFs;
             bc.rivCos[um] = std::cos(w) * r;
             bc.rivSin[um] = std::sin(w) * r;
         }
+    }
+
+    // How loud one band rings now, its slow beat included.
+    double bandLevel(int b) const noexcept HBA_NONBLOCKING {
+        const auto ub = static_cast<std::size_t>(b);
+        const double beat = 1.0 + (0.13 + 0.14 * bc.shimmerLevel) * fastBronzeSin(beatPh[ub]);
+        return bc.bandActive[ub] ? bandAtk[ub] * bandEnv[ub] * beat * bc.bandWeight[ub] : 0.0;
     }
 
     struct Out {
@@ -452,7 +373,6 @@ struct CymbalPlate {
     Out tick(double rivetsAmt, double chokeGain, double exciterIn, double panSpread) noexcept HBA_NONBLOCKING {
         const double invFs = bc.invFs;
         const double open01 = bc.open01;
-        const double shimmerLevel = bc.shimmerLevel;
         const double choke = std::clamp(chokeGain, 0.012, 1.0);
 
         // Advance chaotic FM shimmer & half-open rim-chatter envelopes
@@ -529,8 +449,6 @@ struct CymbalPlate {
         double washL = 0.0;
         double washR = 0.0;
         double energySum = 0.0;
-        const double beatDepth = 0.13 + 0.14 * shimmerLevel;
-
         for (int b = 0; b < kBands; ++b) {
             const auto ub = static_cast<std::size_t>(b);
             bandAtk[ub] = std::min(1.0, bandAtk[ub] + bc.bandAtkStep[ub]);
@@ -541,8 +459,7 @@ struct CymbalPlate {
             beatPh[ub] += bc.beatInc[ub];
             if (beatPh[ub] > law::kTwoPi)
                 beatPh[ub] -= law::kTwoPi;
-            const double beat = 1.0 + beatDepth * fastBronzeSin(beatPh[ub]);
-            const double envNow = bandAtk[ub] * bandEnv[ub] * beat * bc.bandWeight[ub];
+            const double envNow = bandLevel(b);
 
             const double bpL = bandL[ub].tick(chaosL, bc.a1L[ub], bc.a2L[ub], bc.a3L[ub], bc.kL[ub]) * envNow;
             const double bpR = bandR[ub].tick(chaosR, bc.a1R[ub], bc.a2R[ub], bc.a3R[ub], bc.kR[ub]) * envNow;
@@ -550,12 +467,6 @@ struct CymbalPlate {
             washL += bpL * (1.0 - pan);
             washR += bpR * (1.0 + pan);
             energySum += envNow * envNow;
-
-            const int mIdx = std::min(law::kPlateModeCount - 1, (b * 3) / 2);
-            const auto um = static_cast<std::size_t>(mIdx);
-            ampPeak[um] = std::max(ampPeak[um] * 0.994, std::min(1.0, (std::abs(bpL) + std::abs(bpR)) * 1.4));
-            if (mIdx + 1 < law::kPlateModeCount)
-                ampPeak[um + 1u] = std::max(ampPeak[um + 1u] * 0.994, ampPeak[um] * 0.85);
         }
 
         // 3. Impact-Excited 3-Band Stick-on-Bronze Resonator (authentic acoustic ride bow "ting" / cast bell!)
@@ -569,7 +480,7 @@ struct CymbalPlate {
                 if (!bc.pActive[up])
                     continue;
                 // Scale up by sqrt(Q) gently so resonant strike rings naturally at balanced acoustic level
-                const double boost = 1.65 * bc.pGain[up] * pingRingEnv;
+                const double boost = law::kPlateStickGain * bc.pGain[up] * pingRingEnv;
                 pOutL += pingL[up].tick(pInL, bc.pA1L[up], bc.pA2L[up], bc.pA3L[up], bc.pKL[up]) * boost;
                 pOutR += pingR[up].tick(pInR, bc.pA1R[up], bc.pA2R[up], bc.pA3R[up], bc.pKR[up]) * boost;
             }
@@ -583,15 +494,14 @@ struct CymbalPlate {
             const double plateMotion = std::clamp(tankEnergy * 1.35, 0.0, 1.0);
             const double bounceProb = rivetsAmt * plateMotion * (155.0 * invFs);
             if (0.5 * (nextWhite() + 1.0) < bounceProb) {
-                const double kick = (0.14 + 0.34 * plateMotion) * rivetsAmt;
                 rivetEnv = std::min(1.0, rivetEnv + 0.30 + 0.44 * plateMotion);
                 sparkNow = rivetEnv;
                 for (int m = 0; m < kRivetModes; ++m) {
                     const auto um = static_cast<std::size_t>(m);
                     const double ph = nextWhite() * law::kPi;
-                    const double kw = (m == 0 ? 0.32 : (m == 1 ? 0.26 : 0.20));
-                    rivRe[um] += kick * kw * std::cos(ph);
-                    rivIm[um] += kick * kw * std::sin(ph);
+                    const double kick = law::plateRivetKick(m, rivetsAmt, plateMotion);
+                    rivRe[um] += kick * std::cos(ph);
+                    rivIm[um] += kick * std::sin(ph);
                 }
             }
             rivetEnv *= std::exp(-invFs / 0.015);
@@ -610,8 +520,8 @@ struct CymbalPlate {
         }
 
         // Blend liquid bronze body + acoustic stick-on-bronze impact ping + brass sizzle rivets!
-        double outL = (washL * 0.44 + pOutL * bc.pingLevel + rivetL * 0.45) * choke;
-        double outR = (washR * 0.44 + pOutR * bc.pingLevel + rivetR * 0.45) * choke;
+        double outL = (washL * law::kPlateWashGain + pOutL * bc.pingLevel + rivetL * law::kPlateRivetGain) * choke;
+        double outR = (washR * law::kPlateWashGain + pOutR * bc.pingLevel + rivetR * law::kPlateRivetGain) * choke;
 
         // Clean 225 Hz overhead plate body HPF
         plateHpL += bc.hpG * (outL - plateHpL);

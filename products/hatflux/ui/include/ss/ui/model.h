@@ -63,7 +63,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void startMidiDrag() {}
 
     // Exact analytical frequency responses matching ss/dsp_law.h.
-    double sampleRate() const { return 48000.0; }
+    double sampleRate() const { return std::max(8000.0, static_cast<double>(visuals().sampleRate)); }
     int oversampling() const {
         const int q = std::clamp(static_cast<int>(std::lround(get(ParamId::quality))), 0, 2);
         return kQualityFactors[static_cast<std::size_t>(q)];
@@ -72,6 +72,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     double probeMetalBpDb(const Params& p, double hz) const;
     double probeMasterToneDb(const Params& p, double hz) const;
+
+    // The hit ringing on the plate, or while none does, the one the next would make.
+    law::PlateHit plateHit(const Params& p) const;
 
     virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,
                              std::function<std::array<float, 24>()>& /*job*/) const {

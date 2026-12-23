@@ -12,6 +12,7 @@
 #include <hba/dsp/lane_math.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/probe.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/stn.h>
@@ -157,6 +158,19 @@ TEST_CASE("hba::dsp::PhaseRotator rotates 20-400 Hz by exact 0..360 deg with fla
                 double err = std::fmod(deg - targetDeg + 540.0, 360.0) - 180.0;
                 CHECK(std::abs(err) < 0.5);
             }
+        }
+    }
+}
+
+TEST_CASE("An allpass pair turns a wave half a cycle at the corner it is given, at every rate", "[dsp][engine]") {
+    for (const double rate : {44100.0, 96000.0, 192000.0, 768000.0}) {
+        for (const double corner : {20.0, 82.0, 355.0, 5000.0}) {
+            CAPTURE(rate, corner);
+            hba::dsp::AllpassPair pair;
+            pair.setFreq(corner, rate);
+            const auto turned =
+                hba::dsp::probe::responseAt([&](double x) { return pair.process(x); }, corner, rate, 0.1, 8);
+            CHECK(std::abs(turned + 1.0) < 1.0e-3);
         }
     }
 }

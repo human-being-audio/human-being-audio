@@ -6,7 +6,7 @@ catch_discover_tests(vr_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(vr_engine_tests engine/TruthTests.cpp)
 hba_build_for_host_only(vr_engine_tests)
-target_link_libraries(vr_engine_tests PRIVATE vr_engine Catch2::Catch2WithMain vr_warnings)
+target_link_libraries(vr_engine_tests PRIVATE vr_engine hba_core_testing Catch2::Catch2WithMain vr_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(vr_engine_tests "~[benchmark]")
 else()

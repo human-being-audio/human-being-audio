@@ -22,6 +22,8 @@ struct Preset {
     MacroNames macroNames = defaultMacroNames();
 };
 
+// A preset's parameters leave out what belongs to the session: Latency (the delay the track can take), Oversample (the
+// CPU the player gives it), Lock Mix and Delta.
 bool presetCarries(ParamId id) noexcept;
 
 std::optional<Preset> parsePreset(std::string_view json, std::string* error = nullptr);

@@ -9,10 +9,12 @@
 #include "vr/engine.h"
 #include "vr/preset.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -923,4 +925,234 @@ TEST_CASE("The reported tail covers the release, the gate, the delay at the host
         const vr::Engine engine;
         CHECK(engine.tailSeconds(p, {}) < 0.2);
     }
+}
+
+namespace {
+
+struct KeyMove {
+    double seconds = 0.0;
+    enum class Kind { on, off, pedal } kind = Kind::on;
+    int note = 0; // for the pedal, 1 is down
+    int member = 1;
+    float velocity = 0.7f;
+};
+
+// A plain sine through the gate and an open filter, so that a note's level is what the gate lets out of it.
+vr::Params plainPara(vr::LpgMode gate = vr::LpgMode::both, vr::CircuitRoute route = vr::CircuitRoute::lpgToAcid) {
+    vr::Params p;
+    for (auto id : {vr::ParamId::chorusMix, vr::ParamId::delayMix, vr::ParamId::spaceMix, vr::ParamId::fmIndex,
+                    vr::ParamId::fbAmount, vr::ParamId::modLevel, vr::ParamId::subLevel, vr::ParamId::foldAmount,
+                    vr::ParamId::foldMix, vr::ParamId::overdrive, vr::ParamId::acidMix, vr::ParamId::acidKeytrack})
+        p[id] = 0.0f;
+    p[vr::ParamId::oscShape] = 0.0f;
+    p[vr::ParamId::voiceMode] = static_cast<float>(vr::VoiceMode::para);
+    p[vr::ParamId::lpgMode] = static_cast<float>(gate);
+    p[vr::ParamId::circuitRoute] = static_cast<float>(route);
+    p[vr::ParamId::limit] = 0.0f;
+    return p;
+}
+
+constexpr double kParaRate = 48000.0;
+
+std::vector<float> playKeys(vr::Params params, const std::vector<KeyMove>& moves, double seconds,
+                            double polyFrom = 1.0e9) {
+    constexpr int kBlock = 48;
+    auto engine = std::make_unique<vr::Engine>();
+    engine->prepare(kParaRate, kBlock);
+    engine->setOversamplingOverride(1);
+    engine->syncParams(params);
+    std::vector<float> heard;
+    std::array<float, kBlock> l{}, r{};
+    std::size_t next = 0;
+    for (int n = 0; n < seconds * kParaRate; n += kBlock) {
+        for (; next < moves.size() && std::lround(moves[next].seconds * kParaRate) <= n; ++next) {
+            const auto& move = moves[next];
+            if (move.kind == KeyMove::Kind::on)
+                engine->noteOn(move.note, move.velocity, move.member);
+            else if (move.kind == KeyMove::Kind::off)
+                engine->noteOff(move.note, move.member);
+            else
+                engine->setSustain(move.note == 1);
+        }
+        vr::Expression hands{};
+        for (std::size_t i = 0; i < next; ++i)
+            if (moves[i].kind == KeyMove::Kind::pedal)
+                hands.sustain = moves[i].note == 1;
+        if (n >= polyFrom * kParaRate)
+            params[vr::ParamId::voiceMode] = static_cast<float>(vr::VoiceMode::poly);
+        engine->process(params, {120.0, 0.0, false}, hands, l.data(), r.data(), kBlock);
+        heard.insert(heard.end(), l.begin(), l.end());
+    }
+    return heard;
+}
+
+// The level of one key's sine over the 100 ms from `from`.
+double keyLevel(const std::vector<float>& heard, int note, double from) {
+    constexpr int kSpan = 4800;
+    const double w = 2.0 * std::numbers::pi_v<double> * 440.0 * std::exp2((note - 69) / 12.0) / kParaRate;
+    const auto start = static_cast<std::size_t>(std::lround(from * kParaRate));
+    std::complex<double> sum{};
+    for (int i = 0; i < kSpan; ++i) {
+        const double hann = 1.0 - std::cos(2.0 * std::numbers::pi_v<double> * i / kSpan);
+        sum += static_cast<double>(heard.at(start + static_cast<std::size_t>(i))) * std::polar(hann, -w * i);
+    }
+    return 2.0 * std::abs(sum) / kSpan;
+}
+
+double decibels(double ratio) { return 20.0 * std::log10(std::max(ratio, 1.0e-9)); }
+
+// The sharpest corner in the sound between two times: a click is one a sine cannot make.
+double sharpest(const std::vector<float>& heard, double from, double to) {
+    double corner = 0.0;
+    for (auto i = static_cast<std::size_t>(from * kParaRate); i < static_cast<std::size_t>(to * kParaRate); ++i)
+        corner = std::max(corner, std::abs(static_cast<double>(heard[i + 1]) - 2.0 * heard[i] + heard[i - 1]));
+    return corner;
+}
+
+} // namespace
+
+TEST_CASE("A released Para note fades as it does alone, whatever is struck or held beside it", "[engine][para]") {
+    using enum KeyMove::Kind;
+    const auto gate = static_cast<vr::LpgMode>(GENERATE(0, 1, 2, 3));
+    const auto route = static_cast<vr::CircuitRoute>(GENERATE(0, 1, 2, 3));
+    // A sample plays every gate and every route, not every pair.
+    if (hba::core::test::sweepsSampled() && static_cast<int>(route) != static_cast<int>(gate))
+        return;
+    CAPTURE(static_cast<int>(gate), static_cast<int>(route));
+    const auto params = plainPara(gate, route);
+    constexpr int kA3 = 57, kFs4 = 66;
+    const auto alone = playKeys(params, {{0.0, on, kA3}, {0.5, off, kA3}}, 1.6);
+    const double held = keyLevel(alone, kA3, 0.35);
+    REQUIRE(held > 0.01);
+
+    const auto fadesAsAlone = [&](std::vector<KeyMove> moves, double polyFrom = 1.0e9) {
+        const auto heard = playKeys(params, moves, 1.6, polyFrom);
+        // What the other keys' own attacks put at A3.
+        std::erase_if(moves, [](const KeyMove& m) { return m.note == kA3; });
+        const auto others = playKeys(params, moves, 1.6, polyFrom);
+        for (double from : {0.55, 0.7, 0.8, 0.9, 1.1, 1.4}) {
+            CAPTURE(from, decibels(keyLevel(heard, kA3, from) / held), decibels(keyLevel(alone, kA3, from) / held),
+                    decibels(keyLevel(others, kA3, from) / held));
+            CHECK(keyLevel(heard, kA3, from) <
+                  keyLevel(alone, kA3, from) * 1.12 + keyLevel(others, kA3, from) * 1.12 + 1.0e-3 * held);
+        }
+    };
+    SECTION("another key struck after it") { fadesAsAlone({{0.0, on, kA3}, {0.5, off, kA3}, {0.8, on, kFs4}}); }
+    SECTION("another key held through it") { fadesAsAlone({{0.0, on, kFs4}, {0.0, on, kA3}, {0.5, off, kA3}}); }
+    SECTION("keys struck over and over") {
+        std::vector<KeyMove> moves{{0.0, on, kA3}, {0.5, off, kA3}};
+        for (int i = 0; i < 8; ++i) {
+            moves.push_back({0.56 + 0.12 * i, on, kFs4});
+            moves.push_back({0.62 + 0.12 * i, off, kFs4});
+        }
+        fadesAsAlone(moves);
+    }
+    SECTION("the sustain pedal lets it go") {
+        fadesAsAlone({{0.0, on, kA3}, {0.1, pedal, 1}, {0.2, off, kA3}, {0.5, pedal, 0}, {0.8, on, kFs4}});
+    }
+    SECTION("each key on its own MPE channel") {
+        fadesAsAlone({{0.0, on, kA3, 2}, {0.5, off, kA3, 2}, {0.8, on, kFs4, 3}});
+    }
+    SECTION("the voice mode changed to Poly") {
+        fadesAsAlone({{0.0, on, kFs4}, {0.0, on, kA3}, {0.5, off, kA3}}, 0.75);
+    }
+}
+
+TEST_CASE("A held Para chord keeps its level when one of its keys is let go", "[engine][para]") {
+    using enum KeyMove::Kind;
+    const auto gate = static_cast<vr::LpgMode>(GENERATE(0, 1, 2, 3));
+    const int released = GENERATE(57, 64, 73);
+    CAPTURE(static_cast<int>(gate), released);
+    const std::vector<KeyMove> chord{{0.0, on, 57}, {0.0, on, 64}, {0.0, on, 73}};
+    auto moves = chord;
+    moves.push_back({1.2, off, released});
+    const auto kept = playKeys(plainPara(gate), chord, 3.0);
+    const auto left = playKeys(plainPara(gate), moves, 3.0);
+    for (int note : {57, 64, 73})
+        for (double from : {1.2, 1.3, 1.5, 2.0, 2.8}) {
+            CAPTURE(note, from);
+            const double change = decibels(keyLevel(left, note, from) / keyLevel(kept, note, from));
+            if (note != released)
+                CHECK(std::abs(change) < 0.1);
+            else if (from > 2.5)
+                CHECK(change < -50.0);
+        }
+}
+
+TEST_CASE("The shared Para filter stays with the last key played after that key has gone", "[engine][para]") {
+    using enum KeyMove::Kind;
+    const auto gate = static_cast<vr::LpgMode>(GENERATE(0, 1, 2, 3));
+    CAPTURE(static_cast<int>(gate));
+    auto params = plainPara(gate);
+    params[vr::ParamId::acidMix] = 1.0f;
+    params[vr::ParamId::acidKeytrack] = 1.0f;
+    params[vr::ParamId::acidCutoff] = 120.0f;
+    params[vr::ParamId::acidDrive] = 0.0f;
+    params[vr::ParamId::velToLpg] = 1.0f;
+    std::vector<KeyMove> moves{{0.0, on, 45, 1, 0.3f}, {0.0, on, 69, 1, 0.8f}};
+    const auto kept = playKeys(params, moves, 3.0);
+    moves.push_back({1.2, off, 69});
+    const auto left = playKeys(params, moves, 3.0);
+    for (double from : {1.2, 1.5, 2.0, 2.8}) {
+        CAPTURE(from);
+        // The filter saturates a little less without the second key.
+        CHECK(std::abs(decibels(keyLevel(left, 45, from) / keyLevel(kept, 45, from))) < 0.5);
+    }
+}
+
+TEST_CASE("A Para key let go or stolen leaves the shared gate without a click", "[engine][para]") {
+    using enum KeyMove::Kind;
+    const auto gate = static_cast<vr::LpgMode>(GENERATE(0, 1, 2, 3));
+    const auto route = static_cast<vr::CircuitRoute>(GENERATE(0, 1, 2, 3));
+    // A sample plays every gate and every route, not every pair.
+    if (hba::core::test::sweepsSampled() && static_cast<int>(route) != static_cast<int>(gate))
+        return;
+    CAPTURE(static_cast<int>(gate), static_cast<int>(route));
+    auto params = plainPara(gate, route);
+    params[vr::ParamId::ampAttack] = 30.0f;
+    params[vr::ParamId::lpgStrike] = 0.0f;
+    params[vr::ParamId::lpgCutoff] = 60.0f; // nearly shut, so that what goes in is far louder than what comes out
+    params[vr::ParamId::ampSustain] = 0.4f;
+    params[vr::ParamId::subLevel] = 0.5f;
+    constexpr int kGone = 36;
+    std::vector<KeyMove> moves;
+    for (int i = 0; i < vr::kMaxVoices; ++i)
+        moves.push_back({0.0, on, kGone + i});
+    // A strike is sharp by itself: on what the filter holds, and as the new key's own attack.
+    double strike = 0.0;
+    const auto strikeOf = [&](const std::vector<KeyMove>& kept) {
+        strike = std::max(strike, sharpest(playKeys(params, kept, 0.7), 0.545, 0.69));
+    };
+    const auto steal = [&] {
+        auto again = moves, room = moves;
+        again.push_back({0.6, on, kGone + 1});
+        std::erase_if(room, [](const KeyMove& m) { return m.note == kGone; });
+        room.push_back({0.6, on, 60});
+        strikeOf(again);
+        strikeOf(room);
+        moves.push_back({0.6, on, 60});
+    };
+    SECTION("let go") {
+        strikeOf(moves);
+        moves.push_back({0.6, off, kGone});
+    }
+    SECTION("let go and struck again") {
+        auto again = moves;
+        again.push_back({0.62, on, kGone});
+        strikeOf(again);
+        moves.push_back({0.6, off, kGone});
+        moves.push_back({0.62, on, kGone});
+    }
+    SECTION("stolen while held") { steal(); }
+    SECTION("stolen while it fades") {
+        moves.push_back({0.55, off, kGone});
+        steal();
+    }
+    // A stolen key runs down in a straight line over 4 ms, which bends the sound by its level over that many samples.
+    const auto alone = playKeys(params, {moves.front()}, 0.7);
+    double level = 0.0;
+    for (auto n = static_cast<std::size_t>(0.545 * kParaRate); n < alone.size(); ++n)
+        level = std::max(level, std::abs(static_cast<double>(alone[n])));
+    CAPTURE(strike, level);
+    CHECK(sharpest(playKeys(params, moves, 0.7), 0.545, 0.69) < 1.5 * (strike + level / (0.004 * kParaRate)));
 }

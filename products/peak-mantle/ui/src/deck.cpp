@@ -746,7 +746,7 @@ class LevelPicture final : public visage::Frame, public Live {
         Key k;
         k(v.peakDbLeft)(v.peakDbRight)(v.inPeakDbLeft)(v.inPeakDbRight)(v.gainReductionDb)(static_cast<double>(
             v.latencySamples))(v.engine.chirpCrestReductionDb)(v.engine.clipShaveDb)(v.engine.momentaryLufs)(
-            v.engine.shortTermLufs)(v.engine.integratedLufs)(v.engine.plrDb)(v.engine.active ? 1.0 : 0.0)(
+            v.engine.shortTermLufs)(v.engine.integratedLufs)(v.engine.psrDb)(v.engine.active ? 1.0 : 0.0)(
             v.engine.autoGainDb)(ctx_.model.sampleRate())(ctx_.model.played(static_cast<int>(ParamId::ceiling)))(
             ctx_.model.get(ParamId::limitOn))(ctx_.model.get(ParamId::autoGain));
         if (k.asFloat() != drawnKey_) {
@@ -816,10 +816,10 @@ class LevelPicture final : public visage::Frame, public Live {
         fmtL(v.engine.shortTermLufs, sBuf, sizeof sBuf);
         fmtL(v.engine.integratedLufs, iBuf, sizeof iBuf);
         if (v.engine.active)
-            std::snprintf(pBuf, sizeof pBuf, "%.1f", static_cast<double>(std::max(v.engine.plrDb, 0.0f)));
+            std::snprintf(pBuf, sizeof pBuf, "%.1f", static_cast<double>(std::max(v.engine.psrDb, 0.0f)));
         else
             std::snprintf(pBuf, sizeof pBuf, "--");
-        std::snprintf(buf1, sizeof buf1, "M %s  \xc2\xb7  S %s  \xc2\xb7  I %s LUFS  \xc2\xb7  PLR %s DB", mBuf, sBuf,
+        std::snprintf(buf1, sizeof buf1, "M %s  \xc2\xb7  S %s  \xc2\xb7  I %s LUFS  \xc2\xb7  PSR %s DB", mBuf, sBuf,
                       iBuf, pBuf);
         caps(canvas, ctx_, buf1, 0.0f, ctx_.px(192.0f), ctx_.px(12.0f), 0.68f, 8.4f);
 

@@ -130,6 +130,12 @@ Transport PluginProcessor::readTransport(int numSamples) {
             tr.bpm = 132.0;
         if (!std::isfinite(tr.ppq))
             tr.ppq = 0.0;
+        if (const auto position = getPlayHead()->getPosition(); position && position->getIsLooping())
+            if (const auto loop = position->getLoopPoints();
+                loop && std::isfinite(loop->ppqStart) && std::isfinite(loop->ppqEnd) && loop->ppqStart < loop->ppqEnd) {
+                tr.loopStart = loop->ppqStart;
+                tr.loopEnd = loop->ppqEnd;
+            }
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
         return tr;
     }
@@ -271,7 +277,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         [&](int offset, int count, float* left, float* right) {
             Transport seg = transportStart;
             if (seg.playing)
-                seg.ppq += static_cast<double>(offset) * beatsPerSample;
+                seg.ppq = transportStart.ppqAfter(static_cast<double>(offset) * beatsPerSample);
             engine_.process(params, seg, expression_, left, right, count);
             processed = true;
         },

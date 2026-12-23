@@ -6,6 +6,7 @@
 #include "ln/params.h"
 
 #include <hba/dsp/adaa.h>
+#include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
@@ -47,12 +48,9 @@ inline constexpr std::array<FormantVowel, 5> kFormantVowels{{
 
 inline constexpr std::array<double, kPhaserStages> kPhaserRatios{0.34, 0.62, 1.05, 1.72, 2.75, 4.20};
 
-// Single 1st-order allpass matching hba::dsp::AllpassPair: (-c + z^-1) / (1 - c z^-1), c = clamp((1 - t)/(1 + t))
+// One of hba::dsp::AllpassPair's two sections: (-c + z^-1) / (1 - c z^-1).
 inline std::complex<double> allpass1(double hz, double cutoff, double sr) noexcept {
-    const double maxHz = 0.46 * sr;
-    const double safeFc = std::clamp(cutoff, std::min(20.0, maxHz), maxHz);
-    const double t = std::tan(kPi * safeFc / sr);
-    const double c = std::clamp((1.0 - t) / (1.0 + t), -0.985, 0.995);
+    const double c = hba::dsp::allpassCoef(cutoff, sr);
     const double w = kTwoPi * hz / sr;
     const std::complex<double> zInv = std::polar(1.0, -w);
     return (-c + zInv) / (1.0 - c * zInv);

@@ -56,7 +56,7 @@ const manual: ProductManual = {
   ],
   layout: [
     "Peak Mantle follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline summarises the active chain (Chirp order and dispersion, OTT depth, Clipper mode and drive, and Limiter ceiling). On the left sits the Waveform Horizon scrolling over the past three seconds: raw input peak in faint ink, post-Chirp dispersed peak in ice cyan, final limited output in warm amber, and momentary ITU-R BS.1770-4 loudness in emerald, with draggable Clip Threshold and Limiter Ceiling handles right on the trace.",
-    "On the right of the stage sits the 24-Band Bark Masking and BS.1770-4 Loudness panel: each bar displays available perceptual masking headroom per critical band from 50 Hz to 14 kHz (emerald when safely masked, amber and crimson tips where clipping residual rises toward audibility), above Short-Term LUFS, Integrated LUFS, PLR (Peak-to-Loudness Ratio), Chirp peak reduction Δ, and the Auto-Gain and Delta switches.",
+    "On the right of the stage sits the 24-Band Bark Masking and BS.1770-4 Loudness panel: each bar displays available perceptual masking headroom per critical band from 50 Hz to 14 kHz (emerald when safely masked, amber and crimson tips where clipping residual rises toward audibility), above Short-Term LUFS, Integrated LUFS, PSR (peak over short-term loudness, both over the last 3 seconds), Chirp peak reduction Δ, and the Auto-Gain and Delta switches.",
     "Five live stations run beneath the stage: Chirp, Multiband, Clip, Limit and Output. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Env, Key, Bnd, Whl, Sld, AT and Matrix: modulator chips open their Motion pages, Env opens Output, and the others open the 32-slot matrix. The macro bar’s right readout shows live LUFS, active latency and Key glide time and opens Output. Peak Mantle opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
@@ -92,7 +92,7 @@ const manual: ProductManual = {
       body: [
         "Stage 4 enforces your output ceiling with a 4× inter-sample peak lookahead safety limiter in Precision mode (exact 64-sample stage delay within the 256-sample total budget) and a zero-delay causal inter-sample peak guard in Direct mode.",
         "CEILING sets the output limit from −12.0 to 0.0 dB. RELEASE sets the base recovery time (10 to 500 ms), while Auto Rel engages a dual-stage program-dependent release that stays fast on isolated drum peaks and slows smoothly on sustained loud masters to avoid pumping.",
-        `LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget. ${ON_RENDER}`,
+        `LINK blends stereo gain-reduction linking continuously from 0% (independent dual-mono limiting) to 100% (locked stereo image). LATENCY switches the entire plugin cleanly between Precision (256 smp) and Direct (0 smp), and OVERSAMPLE selects 1×, 4× or 8× HIIR processing inside Stage 3 without altering the 256-sample precision latency budget. Presets, Undo and A/B leave both alone, so a track you play through live stays Direct while you browse. ${ON_RENDER}`,
       ],
       sections: ["Limit"],
     },
@@ -125,7 +125,8 @@ const manual: ProductManual = {
     ottAttack: "Each band’s detector reads its RMS level.",
     clipMode: "All four curves are antialiased with ADAA2.",
     latencyMode:
-      "Precision splits the bands with 257-tap FIR crossovers and catches peaks between samples; Direct uses LR4 crossovers and an instant-attack limiter.",
+      "Precision splits the bands with 257-tap FIR crossovers and catches peaks between samples; Direct uses LR4 crossovers and an instant-attack limiter. Presets, Undo and A/B leave it alone.",
+    oversample: "Presets, Undo and A/B leave it alone.",
     autoGain: "Loudness is measured to ITU-R BS.1770-4.",
     mixLock: "It is a session setting, left alone by Undo and A/B.",
     delta: "It is left alone by Undo and A/B.",

@@ -6,7 +6,7 @@
 //     guides, and two direct-manipulation handles (Clip Drive x Threshold, and Ceiling).
 //   - Right hero (24-Band Bark Masking & BS.1770-4 Loudness Panel): live 24-band critical-band level + Zwicker/
 //     Johnston masking threshold ticks + Emerald-masked vs Amber/Alert audible distortion headroom bars, 4-cell
-//     BS.1770-4 loudness strip (Short-Term, Integrated, PLR, Chirp Crest Delta), and tactile Auto-Gain & Delta toggles.
+//     BS.1770-4 loudness strip (Short-Term, Integrated, PSR, Chirp Crest Delta), and tactile Auto-Gain & Delta toggles.
 //   - Bottom strip: five live stations (Chirp, Multiband, Clip, Limit, Output) with mini curves and readouts.
 #include "panels.h"
 #include "pictures.h"
@@ -565,7 +565,7 @@ class Stage final : public Panel {
         const auto& v = m.visuals();
         for (const float db :
              {v.peakDbLeft, v.peakDbRight, v.inPeakDbLeft, v.inPeakDbRight, v.gainReductionDb, v.engine.shortTermLufs,
-              v.engine.integratedLufs, v.engine.plrDb, v.engine.chirpCrestReductionDb})
+              v.engine.integratedLufs, v.engine.psrDb, v.engine.chirpCrestReductionDb})
             k(std::round(static_cast<double>(std::max(db, -90.0f)) * 10.0));
         return k.asFloat();
     }
@@ -607,7 +607,7 @@ class Stage final : public Panel {
         const std::array<Metric, 4> metrics{{
             {"ST LUFS", fmtLufs(eng.shortTermLufs), amberColour()},
             {"INT LUFS", fmtLufs(eng.integratedLufs), hba::kit::kInk},
-            {"PLR DB", fmtPos(eng.plrDb, false), maskColour()},
+            {"PSR DB", fmtPos(eng.psrDb, false), maskColour()},
             {"CHIRP \xce\x94", fmtPos(eng.chirpCrestReductionDb, true), chirpColour()},
         }};
 

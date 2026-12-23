@@ -148,12 +148,7 @@ class SpiceOverdrive {
 // MIDI pitch strictly in tune for melodic metallic neuro/riddim textures.
 class KeyTrackRateReducer {
   public:
-    void reset() noexcept HBA_NONBLOCKING {
-        phase_ = 0.0;
-        held_ = 0.0;
-        prevHeld_ = 0.0;
-        smooth_ = 0.0;
-    }
+    void reset() noexcept HBA_NONBLOCKING { *this = {}; }
 
     // clockHz: effective sample-and-hold clock (clamped to [80 Hz, sampleRate]).
     // mix: blends from clean dry (0) to full sample-and-hold crush (1).
@@ -164,7 +159,7 @@ class KeyTrackRateReducer {
         const double clk = std::clamp(clockHz, 80.0, sr);
         const double inc = clk / sr;
         phase_ += inc;
-        if (phase_ >= 1.0) {
+        if (fresh_ || phase_ >= 1.0) {
             phase_ -= std::floor(phase_);
             prevHeld_ = held_;
             double q = x;
@@ -173,6 +168,9 @@ class KeyTrackRateReducer {
                 q = std::round(x * levels) / levels;
             }
             held_ = q;
+            if (fresh_)
+                prevHeld_ = smooth_ = q;
+            fresh_ = false;
         }
         // Subtle 1-sample stair-edge smoothing keeps DC/ultrasonic glare musical without dulling metallic bite
         const double wet = 0.86 * held_ + 0.14 * prevHeld_;
@@ -186,6 +184,7 @@ class KeyTrackRateReducer {
     double held_ = 0.0;
     double prevHeld_ = 0.0;
     double smooth_ = 0.0;
+    bool fresh_ = true; // nothing held yet: the first sample is taken at once, or a low note would start silent
 };
 
 } // namespace hba::dsp
