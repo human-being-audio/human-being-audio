@@ -119,8 +119,8 @@ const readValue = (
   text: string
 ): { kind: string; value: number } | undefined => {
   const [number = "", name = ""] = text
-    .replace("−", "-")
-    .replace("%", " %")
+    .replaceAll("−", "-")
+    .replaceAll("%", " %")
     .split(/ +/u);
   const unit = UNITS.get(name);
   return unit && { kind: unit.kind, value: Number(number) * unit.scale };

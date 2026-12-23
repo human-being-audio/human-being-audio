@@ -162,8 +162,7 @@ const manual: ProductManual = {
       "Selects among 23 studio filter topologies (SVF, Ladder 6–24 dB, Sallen-Key, Vari-state, Vowel, Stagger 5, Comb+, Comb−, FreqShift and Thru).",
     filterCutoff:
       "Resting cutoff or tuning frequency of the upper-band studio filter, from 20.0 Hz to 20.0 kHz.",
-    filterRes:
-      "Filter resonance, feedback or emphasis amount, from 0% to 95%.",
+    filterRes: "Filter resonance, feedback or emphasis amount, from 0% to 95%.",
     filterShape:
       "Secondary model-dependent parameter (Morph state, Vowel formant, Stagger spread or Comb damping).",
     filterFusion:
