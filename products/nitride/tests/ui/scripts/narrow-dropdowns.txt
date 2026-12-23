@@ -1,0 +1,353 @@
+# In a narrow column a finger that moves on a dropdown scrolls the column and opens nothing, and a tap opens the
+# dropdown as the finger lifts: every dropdown of every page on an iPhone upright. Each is swiped 60 down, then tapped
+# where that puts it. The first swipe begins in the blank beside VOICE's words and above them.
+touch on
+window 402 482
+tick 10
+focus 4
+tick 20
+scroll 5000
+scroll -60
+tick 4
+finger 1 down 400 122
+finger 1 drag 400 149
+finger 1 drag 400 204
+finger 1 up 400 204
+tick 30
+lacks Poly
+finger 1 down 80 204
+finger 1 up 80 204
+tick 30
+offers Poly
+choose Mono
+tick 30
+expect voiceMode 1
+focus 4
+tick 20
+scroll 5000
+tick 4
+finger 1 down 400 127
+finger 1 drag 400 147
+finger 1 drag 400 187
+finger 1 up 400 187
+tick 30
+lacks Legato
+finger 1 down 80 187
+finger 1 up 80 187
+tick 30
+offers Legato
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 100 176
+finger 1 drag 100 196
+finger 1 drag 100 236
+finger 1 up 100 236
+tick 30
+lacks ±2 st
+finger 1 down 100 236
+finger 1 up 100 236
+tick 30
+offers ±2 st
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 300 176
+finger 1 drag 300 196
+finger 1 drag 300 236
+finger 1 up 300 236
+tick 30
+lacks Off
+finger 1 down 200 236
+finger 1 up 200 236
+tick 30
+offers Off
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 100 225
+finger 1 drag 100 245
+finger 1 drag 100 285
+finger 1 up 100 285
+tick 30
+lacks 0 oct
+finger 1 down 100 285
+finger 1 up 100 285
+tick 30
+offers 0 oct
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 400 275
+finger 1 drag 400 295
+finger 1 drag 400 335
+finger 1 up 400 335
+tick 30
+lacks Load Scala
+finger 1 down 80 335
+finger 1 up 80 335
+tick 30
+greyed Load Scala
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 100 324
+finger 1 drag 100 344
+finger 1 drag 100 384
+finger 1 up 100 384
+tick 30
+lacks 2×
+finger 1 down 100 384
+finger 1 up 100 384
+tick 30
+offers 2×
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 400 324
+finger 1 drag 400 344
+finger 1 drag 400 384
+finger 1 up 400 384
+tick 30
+lacks As live
+finger 1 down 220 384
+finger 1 up 220 384
+tick 30
+offers As live
+dismiss
+tick 30
+focus 0
+tick 20
+scroll 5000
+tick 4
+finger 1 down 400 223
+finger 1 drag 400 243
+finger 1 drag 400 283
+finger 1 up 400 283
+tick 30
+lacks Crystal Glass
+finger 1 down 120 283
+finger 1 up 120 283
+tick 30
+offers Crystal Glass
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 400 272
+finger 1 drag 400 292
+finger 1 drag 400 332
+finger 1 up 400 332
+tick 30
+lacks WaveWrap
+finger 1 down 120 332
+finger 1 up 120 332
+tick 30
+offers WaveWrap
+dismiss
+tick 30
+focus 1
+tick 20
+scroll 5000
+tick 4
+finger 1 down 400 164
+finger 1 drag 400 184
+finger 1 drag 400 224
+finger 1 up 400 224
+tick 30
+lacks Sine
+finger 1 down 120 224
+finger 1 up 120 224
+tick 30
+offers Sine
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 400 263
+finger 1 drag 400 283
+finger 1 drag 400 323
+finger 1 up 400 323
+tick 30
+lacks Tine
+finger 1 down 120 323
+finger 1 up 120 323
+tick 30
+offers Tine
+dismiss
+tick 30
+focus 2
+tick 20
+scroll 5000
+tick 4
+finger 1 down 400 227
+finger 1 drag 400 247
+finger 1 drag 400 287
+finger 1 up 400 287
+tick 30
+lacks Sine LP 24
+finger 1 down 160 287
+finger 1 up 160 287
+tick 30
+offers Sine LP 24
+dismiss
+tick 30
+focus 3
+tick 20
+scroll 5000
+tick 4
+finger 1 down 400 226
+finger 1 drag 400 246
+finger 1 drag 400 286
+finger 1 up 400 286
+tick 30
+lacks Morph 12
+finger 1 down 160 286
+finger 1 up 160 286
+tick 30
+offers Morph 12
+dismiss
+tick 30
+focus 5
+tick 20
+scroll 5000
+tick 4
+finger 1 down 400 226
+finger 1 drag 400 246
+finger 1 drag 400 286
+finger 1 up 400 286
+tick 30
+lacks 1/8D
+finger 1 down 120 286
+finger 1 up 120 286
+tick 30
+offers 1/8D
+dismiss
+tick 30
+focus 6
+tick 20
+scroll 5000
+tick 4
+finger 1 down 100 306
+finger 1 drag 100 326
+finger 1 drag 100 366
+finger 1 up 100 366
+tick 30
+lacks Own
+finger 1 down 100 366
+finger 1 up 100 366
+tick 30
+offers Own
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 400 306
+finger 1 drag 400 326
+finger 1 drag 400 366
+finger 1 up 400 366
+tick 30
+lacks ×2
+finger 1 down 290 366
+finger 1 up 290 366
+tick 30
+offers ×2
+dismiss
+tick 30
+# The curve's grid, drawn on its tool bar.
+scroll -5000
+scroll 390
+tick 4
+finger 1 down 159 276
+finger 1 drag 159 296
+finger 1 drag 159 336
+finger 1 up 159 336
+tick 30
+lacks 1/8
+finger 1 down 159 336
+finger 1 up 159 336
+tick 30
+offers 1/8
+dismiss
+tick 30
+scroll -5000
+scroll 390
+tick 4
+finger 1 hold 159 276
+tick 30
+offers 1/8
+dismiss
+tick 30
+# A finger that rests before it moves still scrolls, one that rests and lifts still opens a dropdown that has no other
+# menu, and one held on a parameter's opens that parameter's menu.
+focus 4
+tick 20
+scroll 5000
+tick 4
+finger 1 down 300 176
+tick 40
+finger 1 drag 300 196
+finger 1 drag 300 236
+finger 1 up 300 236
+tick 30
+lacks Off
+finger 1 down 200 236
+finger 1 up 200 236
+tick 30
+offers Off
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 200 176
+tick 40
+finger 1 up 200 176
+tick 30
+offers Off
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 80 275
+tick 40
+finger 1 up 80 275
+tick 30
+greyed Load Scala
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 down 220 324
+tick 40
+finger 1 up 220 324
+tick 30
+offers As live
+dismiss
+tick 30
+scroll 5000
+tick 4
+finger 1 hold 80 127
+tick 30
+lacks Legato
+offers Reset
+dismiss
+tick 30
+# The octave is a number a pointer drags: with fingers its row lists its steps.
+expect octave 0
+scroll 5000
+tick 4
+finger 1 down 100 225
+finger 1 up 100 225
+tick 30
+marked 0 oct
+choose -1 oct
+tick 30
+expect octave -1
+expect voiceMode 1
+expect gestures 0

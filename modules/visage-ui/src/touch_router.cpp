@@ -255,7 +255,8 @@ void TouchRouter::down(long long id, visage::Point at) {
     if (finger.frame != nullptr && takes == nullptr && pressed(finger.frame))
         finger.frame = nullptr;
     finger.opens = dynamic_cast<const HasNoMenu*>(aimed.control) == nullptr;
-    finger.mayPan = aimed.control == nullptr && aimed.frame != nullptr && scrolls && scrolls(*aimed.frame);
+    const bool taps = finger.frame != nullptr && dynamic_cast<const TappedOnly*>(aimed.control) != nullptr;
+    finger.mayPan = (aimed.control == nullptr || taps) && aimed.frame != nullptr && scrolls && scrolls(*aimed.frame);
     if (finger.frame == nullptr) {
         fingers_.push_back(finger);
         return;

@@ -65,6 +65,9 @@ A finger held for half a second opens the control's menu, as a right-click does.
   `mouseDrag`, `lift` in `mouseUp`.
 - **A note that sounds while it is held opens no menu**: `TouchAudition` sets `hba::ui::HeldPress::sounds` as its note
   starts, and the router then leaves that finger alone. With Touch Play off the same press opens the stage's menu.
+- **A control with nothing to drag** that acts on release derives from `hba::ui::TappedOnly`: a finger that moves on it
+  then scrolls a narrow column. The kit's dropdowns do (`narrow-dropdowns.txt`). One whose held finger has no menu to
+  open derives from `HasNoMenu` too, or a slow tap does nothing.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
   action undone.
 - **A list a finger can drag chooses as the finger lifts**, and only if it never moved past `TouchRouter::kSlop`. The

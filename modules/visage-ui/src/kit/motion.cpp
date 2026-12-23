@@ -4,6 +4,7 @@
 // product's LaneTime and the shared lane functions the engine plays, so the picture is the sound.
 #include <hba/core/hash.h>
 #include <hba/kit/anim.h>
+#include <hba/kit/controls.h>
 #include <hba/kit/motion.h>
 #include <hba/kit/text.h>
 
@@ -153,7 +154,8 @@ class CurveEditor final : public Panel {
             return;
         const float mx = e.position.x, my = e.position.y;
         if (const int item = hitItem(mx, my); item >= 0) {
-            if (!e.shouldTriggerPopup())
+            // A held finger comes back as a right-click: it opens the grid's list, the one item that has a menu.
+            if (e.shouldTriggerPopup() ? context_.touch && item == kGrid : !finger_.keep(context_, e))
                 pressItem(item);
             return;
         }
@@ -197,6 +199,7 @@ class CurveEditor final : public Panel {
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
+        finger_.drag(e);
         const auto inner = innerArea(plotArea());
         const bool free = e.isShiftDown();
         if (painting_) {
@@ -219,6 +222,11 @@ class CurveEditor final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
+        if (const auto pressed = finger_.lift(e)) {
+            if (const int item = hitItem(pressed->position.x, pressed->position.y); item >= 0)
+                pressItem(item);
+            return;
+        }
         if (e.button_id != pressButton_ && !e.isCancelled())
             return;            // only the button that started it ends it
         if (e.isCancelled()) { // the window lost the pointer: keep what was drawn, add nothing more
@@ -965,6 +973,7 @@ class CurveEditor final : public Panel {
     edit::Pos lineFrom_{}, lineTo_{};
     int randomCount_ = 0;
     int pressButton_ = -1;
+    DraggedPress finger_; // on the tool bar
     std::string note_;
     double noteUntil_ = 0.0;
     std::uint64_t drawnKey_ = 0;
