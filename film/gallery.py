@@ -139,10 +139,10 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
     "orbit-tension": (
         Shot("72-string-machine", "0"),
         Shot("80-crystal-rain", "1"),
-        Shot("74-ferris-wheel", "2"),
+        Shot("78-mirror-canon", "2"),
         Shot("94-saturn-rings", "3"),
-        Shot("70-cathedral-rotor", "4"),
-        Shot("36-kingston-relay", "5"),
+        Shot("14-cross-matrix-melt", "4"),
+        Shot("87-laser-staircase", "5"),
         Shot("71-four-corners", "6"),
         Shot("88-underwater-cut", "7"),
     ),

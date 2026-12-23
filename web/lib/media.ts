@@ -997,67 +997,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "modulation effects with a spiral of violet fins",
       "Hear a dry Reese, then follow the moving notches of the phaser. Three nodes feed into each other on open fifths and Slow Orbit Halo stretches short chords into swells."
     ),
-    gallery: [
-      {
-        src: "/media/orbit-tension/gallery/01-live-session-phaser.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Phaser-DDL Neuro Split",
-        alt: "Orbit Tension in Ableton Live 12 on the reese track: the Morph and Swirl automation lanes, and the Phaser-DDL Neuro Split editor on its Node C page with the orb at 59 % · 50 % and delays of 318 / 212 ms",
-      },
-      {
-        src: "/media/orbit-tension/gallery/02-phaser-ddl-morph.webp",
-        width: 2560,
-        height: 1596,
-        label: "Node C · Phaser-DDL Neuro Split",
-        alt: "Phaser-DDL Neuro Split on the Node C page in the Dual topology: Morph at 85 % and Swirl at 62 %, the orb in the Orbital Morph Arena at 61 % · 62 %, and the six-stage Phaser-DDL draws three notches with delays of 316 / 211 ms",
-      },
-      {
-        src: "/media/orbit-tension/gallery/03-cross-fb-cavity.webp",
-        width: 2560,
-        height: 1596,
-        label: "Node A · Cross-FB Acid Cavity",
-        alt: "Cross-FB Acid Cavity on the Node A page in the Cross topology: the Tunable Cavity's three resonances at 483 / 1440 / 14568 Hz, with Scale at 85 % and Peak at 95 %",
-      },
-      {
-        src: "/media/orbit-tension/gallery/04-non-lin-halo-suction.webp",
-        width: 2560,
-        height: 1596,
-        label: "Node B · Slow Orbit Halo",
-        alt: "Slow Orbit Halo on the Node B page with Spring armed: the Non-Lin Halo at Reverse Suction, its envelope swelling toward the end of the window, with Contour at +90 % and Size at 80 %",
-      },
-      {
-        src: "/media/orbit-tension/gallery/05-orbital-morph-arena.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Orbital Morph Arena · Phaser-DDL Neuro Split",
-        alt: "Detail of the Orbital Morph Arena: Phaser-DDL on nodes A and C, nodes B and D muted, and the orb at 70 % · 67 % above the Node A to Routing stations",
-      },
-      {
-        src: "/media/orbit-tension/gallery/06-tunable-cavity-response.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Tunable Cavity · Cross-FB Acid Cavity",
-        alt: "Detail of the Tunable Cavity response: resonances at 310 / 924 / 9352 Hz, with Scale at 82 % and Peak at 97 %, below the Node C to Output stations",
-      },
-      {
-        src: "/media/orbit-tension/gallery/07-halo-gated-slam.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Gated Slam · Slow Orbit Halo",
-        alt: "Detail of the Non-Lin Halo at Gated Slam: the envelope falls away from 100 % at the start of the window, with Contour at −60 % and Size at 88 %",
-      },
-      {
-        src: "/media/orbit-tension/gallery/08-live-session-halo.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Slow Orbit Halo",
-        alt: "Orbit Tension in Ableton Live 12 on the stabs track: the Node B Feedback and Node B Rate lanes, which the Non-Lin Halo shows as Contour and Size, and the Slow Orbit Halo editor on its Node B page at Reverse Suction with Contour at +90 %",
-      },
-    ],
+    gallery: editorShots("orbit-tension", [
+      [
+        "Node A · String Machine",
+        "String Machine on the Node A page: the eight voices of an Octa-Chorus drawn above and below the line, with Depth at 42 %, Spread at 92 % and Level at 93 %",
+      ],
+      [
+        "Node B · Crystal Rain",
+        "Crystal Rain on the Node B page: Micro-Pitch copies the sound up a fifth and an octave, with four nodes joined by the Cross topology above",
+      ],
+      [
+        "Node C · Mirror Canon",
+        "Mirror Canon on the Node C page: six Vortex echoes spread over 262 ms and synced to the song, with the orb between nodes A and C in the Quad topology",
+      ],
+      [
+        "Node D · Saturn Rings",
+        "Saturn Rings on the Node D page: the swell of a Non-Lin Halo from its bloom to its cut, with Size at 72 %, Density at 87 % and Contour at +18 %",
+      ],
+      [
+        "Routing · Cross-Matrix Melt",
+        "Cross-Matrix Melt on the Routing page: the curve of the saturator in the feedback bus, with B to A at -34 % and Spiral at +32 %, while Mod 1 pulls the orb",
+      ],
+      [
+        "Tone · Laser Staircase",
+        "Laser Staircase on the Tone page: a comb at 420 Hz with every tooth drawn up to 20 kHz, beside the mono crossover at 110 Hz",
+      ],
+      [
+        "Output · Four Corners",
+        "Four Corners on the Output page: the envelope follower's last 1.6 seconds as a line, with Mix at 62 %, Attack at 6.00 ms and the safety limiter on",
+      ],
+      [
+        "Motion · Underwater Cut",
+        "Underwater Cut on the Motion page: Mod 1's two-bar sine with its playhead and drawing tools, under a chorus that feeds a Non-Lin Halo in series",
+      ],
+    ]),
   },
   "torus-glide": {
     video: session(
