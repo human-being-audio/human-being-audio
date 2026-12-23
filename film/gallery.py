@@ -54,6 +54,48 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("100-mpe-palm-catch", "6"),
         Shot("02-tight-club-ticker", "0"),
     ),
+    "kick-stencil": (
+        Shot("01-neuro-core-52", "1"),
+        Shot("37-canal-street-sub", "0"),
+        Shot("71-calfskin-club", "2"),
+        Shot("06-asym-bitten", "3 1"),
+        Shot("68-basement-shuffle", "5"),
+        Shot("88-needle-drop", "2 1"),
+        Shot("38-kingston-spring", "6 2"),
+        Shot("54-concrete-cathedral", "6 7"),
+    ),
+    "kymogram": (
+        Shot("26-crystal-field", "0"),
+        Shot("03-steel-snarl", "4"),
+        Shot("10-twelve-bit-rollers", "3", ("tick 14",)),
+        Shot("60-glass-spindles", "2"),
+        Shot("68-copper-keys", "2", ("tick 24",)),
+        Shot("80-chapel-organ", "2"),
+        Shot("49-frozen-choir", "8 0"),
+        Shot("03-steel-snarl", "8 6"),
+    ),
+    "livecut-redux": (
+        # Seven bars of the break in: the strip of recent bars is full.
+        Shot("glitch-warpcut-drill", "0", ("tick 545",)),
+        Shot("breaks-kick-snare-trade", "0", ("tick 700",)),
+        Shot("groove-borrow-the-hats", "0", ("tick 540",)),
+        Shot("pad-rush-drop", "0", ("tick 465",)),
+        Shot("breaks-folding-snare", "0", ("tick 575",)),
+        Shot("pad-suction-pump", "2", ("tick 520",)),
+        Shot("resonance-chordal", "4", ("tick 540",)),
+        Shot("glitch-ring-shift-metal", "3 1", ("tick 520",)),
+    ),
+    "lumenverb": (
+        Shot("half-bar-inhale", "0"),
+        Shot("breathing-vault", "1"),
+        # Decay EQ, the other view of the network's delay lines.
+        Shot("breathing-vault", "1", ("tick 40", "down 772 479", "up 772 479", "tick 20")),
+        Shot("nonlinear-cathedral", "2"),
+        Shot("velvet-hammer", "0"),
+        Shot("northern-lights", "1", ("tick 45", "down 1091 330", "up 1091 330", "tick 30")),  # Freeze
+        Shot("club-plate", "3"),
+        Shot("ice-in-reverse", "5 4"),
+    ),
     "pole-field": (
         Shot("ocean-phase-halo", "0"),
         Shot("parallel-choir", "1"),
@@ -63,6 +105,37 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("imprint-glass-harp", "5"),
         Shot("free-drift-choir", "7 0"),
         Shot("side-phase-halo", "7 4"),
+    ),
+    "resolvent": (
+        # The Field draws the last three seconds.
+        Shot("tune-chord-snap", "0", ("tick 180",)),
+        Shot("echo-chord-echo", "3", ("tick 180",)),
+        Shot("stack-strummed-glass", "2", ("tick 180",)),
+        Shot("choir-paper-saints", "1", ("tick 180",)),
+        Shot("harmonics-overtone-drone", "1", ("tick 180",)),
+        Shot("echo-octave-ladder", "3", ("tick 180",)),
+        Shot("broken-tin-foil-break", "0", ("tick 180",)),
+        Shot("mirage-neon-rain", "5 4", ("tick 180",)),
+    ),
+    "sendust": (
+        Shot("spring-dub-chamber", "2"),
+        Shot("re201-four-head-wash", "1"),
+        Shot("ferric-bus-glue", "0"),
+        Shot("reverse-spring-swell", "3"),
+        Shot("octave-cascade", "2"),
+        Shot("spring-dub-chamber", "3", ("tick 45", "down 1167 316", "up 1167 316", "tick 8")),  # Brake
+        Shot("berlin-chord-echo", "5"),
+        Shot("cathedral-of-ice", "6 0"),
+    ),
+    "strike-body": (
+        Shot("01 Neuro Crack 185Hz", "1"),
+        Shot("12 Layered Neuro Clap", "4"),
+        Shot("17 Glass Bell Perc", "2"),
+        Shot("30 Soft Wire Snare", "3"),
+        Shot("02 Steel Snap", "5"),
+        Shot("27 Digital Wrap Cyber Rim", "6"),
+        Shot("21 Timpani Sub Roll", "0"),
+        Shot("104 Laser Triplet", "8 7"),
     ),
 }
 
@@ -89,7 +162,7 @@ def take_all(slug: str, folder: Path, pool: ThreadPoolExecutor) -> list[Path]:
         tests = str(build / "tests" / "afterbar-tests")
         subprocess.run([tests, case], check=True, env={**os.environ, "AB_SHOTS": str(folder)})
         return sorted((folder / "website").glob("*.png"))
-    harness = next((build / "ui").glob("*-ui-snapshot"), None)
+    harness = next((h for folder in (build / "ui", build) for h in folder.glob("*-ui-snapshot")), None)
     if harness is None:
         raise SystemExit(f"Build {slug}'s editor-harness first; the top of this file has the commands.")
     pngs = [folder / f"{number}.png" for number in range(1, len(SHOTS[slug]) + 1)]
