@@ -125,13 +125,13 @@ bool ParamFrame::keyPress(const visage::KeyEvent& key) {
         }
         return true;
     }
-    if (code == Key::Return && !focusCue_.byClick && info_.kind != Kind::continuous) {
+    if (code == Key::Return && !focusCue_.byClick && stepped()) {
         if (!dragging_ && !key.isRepeat()) {
             keyboardUsed();
-            if (info_.kind == Kind::choice)
-                showMenu();
-            else
+            if (info_.kind == Kind::toggle)
                 commit(value() >= 0.5f ? 0.0f : 1.0f);
+            else
+                showMenu();
         }
         return true;
     }
@@ -151,6 +151,13 @@ void ParamFrame::mouseEnter(const visage::MouseEvent&) {
 void ParamFrame::mouseExit(const visage::MouseEvent&) {
     hovered_ = false;
     redraw();
+}
+
+std::optional<visage::MouseEvent> LiftedPress::pull(const visage::MouseEvent& e) {
+    if (!press_ ||
+        std::hypot(e.position.x - press_->position.x, e.position.y - press_->position.y) <= hba::ui::TouchRouter::kSlop)
+        return std::nullopt;
+    return std::exchange(press_, std::nullopt);
 }
 
 std::optional<visage::MouseEvent> LiftedPress::lift(const visage::Frame& frame, const visage::MouseEvent& e) {
@@ -197,17 +204,21 @@ void ParamFrame::mouseDown(const visage::MouseEvent& e) {
         return; // a second button mid-drag must not open the gesture twice
     if (e.shouldTriggerPopup())
         return showControlMenu(context_, *this, id_, e.position);
-    if (info_.kind != Kind::continuous) {
+    if (stepped()) {
         if (!press_.keep(context_, e))
             choose(e);
         return;
     }
     if (e.repeatClickCount() >= 2)
         return commit(info_.def);
+    startDrag(e);
+}
+
+void ParamFrame::startDrag(const visage::MouseEvent& press) {
     dragging_ = true;
-    button_ = e.button_id;
+    button_ = press.button_id;
     dragPosition_ = normalised();
-    lastY_ = e.position.y;
+    lastY_ = press.position.y;
     context_.model.begin(id_);
     redraw();
 }
@@ -225,7 +236,7 @@ void ParamFrame::mouseDrag(const visage::MouseEvent& e) {
 void ParamFrame::choose(const visage::MouseEvent& press) {
     if (press.repeatClickCount() >= 2)
         return commit(info_.def);
-    if (info_.kind == Kind::choice)
+    if (info_.kind != Kind::toggle)
         return showMenu();
     commit(value() >= 0.5f ? 0.0f : 1.0f);
 }
@@ -261,9 +272,8 @@ void ParamFrame::commit(float real) {
 void ParamFrame::nudge(float normalisedDelta) {
     if (dragging_)
         return;
-    const float target = info_.kind == Kind::continuous
-                             ? fromNormal(std::clamp(normalised() + normalisedDelta, 0.0f, 1.0f))
-                             : value() + (normalisedDelta > 0.0f ? 1.0f : -1.0f);
+    const float target = stepped() ? std::round(value()) + (normalisedDelta > 0.0f ? 1.0f : -1.0f)
+                                   : fromNormal(std::clamp(normalised() + normalisedDelta, 0.0f, 1.0f));
     context_.model.beginNudge(id_);
     context_.model.set(id_, clampReal(target));
     context_.model.end(id_);

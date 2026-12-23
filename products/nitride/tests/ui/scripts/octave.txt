@@ -1,0 +1,74 @@
+# OCTAVE is a whole number drawn as a dropdown, and answers a pointer and the keyboard as its neighbours do.
+focus 4
+tick 30
+# A click anywhere on it, the arrow too, lists its steps.
+down 175 657
+up 175 657
+tick 10
+marked 0 oct
+offers -2 oct
+offers +2 oct
+choose +1 oct
+tick 5
+expect octave 1
+# So does one whose hand shook, and it moves nothing.
+down 140 657
+drag 143 652
+up 143 652
+tick 10
+expect octave 1
+marked +1 oct
+dismiss
+tick 5
+# The wheel and the arrow keys move it one octave, and stop at the end.
+wheel 140 657 1
+tick 5
+expect octave 2
+wheel 140 657 1
+tick 5
+expect octave 2
+wheel 140 657 -1
+wheel 140 657 -1
+wheel 140 657 -1
+tick 5
+expect octave -1
+key Up
+tick 5
+expect octave 0
+key Down
+tick 5
+expect octave -1
+key Up
+# From the keyboard alone, Return lists the steps.
+down 120 603
+up 120 603
+tick 5
+dismiss
+tick 5
+key Tab
+key Tab
+key Tab
+tick 5
+focused Octave
+key Return
+tick 10
+marked 0 oct
+choose -2 oct
+tick 5
+expect octave -2
+# A pointer still drags it, 45 pixels an octave, and that opens nothing.
+down 140 657
+drag 140 635
+drag 140 567
+up 140 567
+tick 5
+expect octave 0
+lacks +1 oct
+expect gestures 0
+# A press the window takes away does nothing.
+down 175 657
+cancel 175 657
+tick 5
+lacks +1 oct
+expect octave 0
+expect gestures 0
