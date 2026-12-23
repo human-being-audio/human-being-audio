@@ -219,14 +219,14 @@
       {"file": "hba-2x9/v2/takes/horizon.mov", "onset": 1.336058, "sha256": "2a87f3426f239060db16bdbe63e302d857887da66626b960d774cd4e5482213d", "bar": 5}
     ]
   },
-  "vernier": {
+  "kymogram": {
     "xy": [2480, 1156],
     "focus": [32, 122, 2500, 716],
     "detail": "06-z-plane-pole-map.webp",
     "shots": [
-      {"file": "vernier/v1/takes/converter.mov", "onset": 2.087444, "sha256": "522da47f519690c5bbfe2f9464e1717df42dde7bafd0086c73b76443aef65b2c", "bar": 5},
-      {"file": "vernier/v1/takes/scan.mov", "onset": 0.839719, "sha256": "d6955965c44cefa632b00882dd2ad0fcf41bcb85c697b482eab3bb0583aaf6ac", "bar": 3},
-      {"file": "vernier/v1/takes/zplane.mov", "onset": 2.207136, "sha256": "1e04d9af4c994b6d2e3f64b3c1725d6a5646a01bd2515cec0df85ffd4530a5ba", "bar": 5}
+      {"file": "kymogram/v1/takes/converter.mov", "onset": 2.087444, "sha256": "522da47f519690c5bbfe2f9464e1717df42dde7bafd0086c73b76443aef65b2c", "bar": 5},
+      {"file": "kymogram/v1/takes/scan.mov", "onset": 0.839719, "sha256": "d6955965c44cefa632b00882dd2ad0fcf41bcb85c697b482eab3bb0583aaf6ac", "bar": 3},
+      {"file": "kymogram/v1/takes/zplane.mov", "onset": 2.207136, "sha256": "1e04d9af4c994b6d2e3f64b3c1725d6a5646a01bd2515cec0df85ffd4530a5ba", "bar": 5}
     ]
   }
 }

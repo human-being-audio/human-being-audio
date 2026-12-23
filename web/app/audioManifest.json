@@ -9617,7 +9617,7 @@
       ]
     }
   ],
-  "vernier": [
+  "kymogram": [
     {
       "id": "01-jungle-rinse",
       "title": "Jungle Rinse",
@@ -9626,7 +9626,7 @@
       "key": "F min",
       "note": "The Jungle Break's slices re-chopped and rolled at 172 as the Crush macro pulls the converter's clock and bits down",
       "duration": 6.0,
-      "src": "/audio/vernier/01-jungle-rinse.mp3",
+      "src": "/audio/kymogram/01-jungle-rinse.mp3",
       "peaks": [
         89,
         60,
@@ -9702,7 +9702,7 @@
       "key": "F min",
       "note": "Reese Sub through the Warm Tape LP z-plane filter on a 24 kHz, 14-bit clock, the Wobble macro bringing in an eighth-note sweep of the filter",
       "duration": 6.0,
-      "src": "/audio/vernier/02-midnight-reese.mp3",
+      "src": "/audio/kymogram/02-midnight-reese.mp3",
       "peaks": [
         74,
         80,
@@ -9778,7 +9778,7 @@
       "key": "C min",
       "note": "Two-step Vocal Chop stabs through the Vocal Ah-Ee z-plane model, the Vowel macro morphing it from one vowel to the next",
       "duration": 6.0,
-      "src": "/audio/vernier/03-garage-chop.mp3",
+      "src": "/audio/kymogram/03-garage-chop.mp3",
       "peaks": [
         8,
         8,
@@ -9854,7 +9854,7 @@
       "key": "F min",
       "note": "Triplet slice chops on a 20 kHz, 12-bit clock, the Stutter macro shortening each slice's window into a stutter",
       "duration": 6.0,
-      "src": "/audio/vernier/04-juke-stutter.mp3",
+      "src": "/audio/kymogram/04-juke-stutter.mp3",
       "peaks": [
         100,
         89,
@@ -9930,7 +9930,7 @@
       "key": "C min",
       "note": "Off-beat Minor 9 Stab on a 22.05 kHz, 12-bit converter into the dub delay, the Crush macro taking the clock and bits down",
       "duration": 6.0,
-      "src": "/audio/vernier/05-warehouse-stab.mp3",
+      "src": "/audio/kymogram/05-warehouse-stab.mp3",
       "peaks": [
         8,
         8,
@@ -10006,7 +10006,7 @@
       "key": "F min",
       "note": "Spectral Metal Wavescan chords through the Phase Shift z-plane model into the room, the Scan macro moving through the table's frames",
       "duration": 6.0,
-      "src": "/audio/vernier/06-metal-bloom.mp3",
+      "src": "/audio/kymogram/06-metal-bloom.mp3",
       "peaks": [
         21,
         32,

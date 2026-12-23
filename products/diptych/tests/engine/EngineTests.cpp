@@ -638,7 +638,7 @@ TEST_CASE("Diptych's reported tail covers a resonant burst's decay to -90 dBFS w
         Case{"Nitride Sine LP 24 at full resonance", instrument(1), 20.0},
         Case{"Nitride Morph 12 with real poles", instrument(5, 0.0f), 20.0},
         Case{"Nitride Phase Warp at full feedback", instrument(6), 75.0},
-        Case{"Vernier Dual Resonator at minimum bandwidth", instrument(14), 79.0},
+        Case{"Kymogram Dual Resonator at minimum bandwidth", instrument(14), 79.0},
         Case{"Comb+ on its lowest tooth, full feedback", alone(FilterModel::combPos, 20.0f, 1.0f), 20.0},
         Case{"Comb- on its lowest tooth, full feedback", alone(FilterModel::combNeg, 20.0f, 1.0f), 20.0},
         Case{"LP 12 at 20 Hz, full resonance", alone(FilterModel::lp12, 20.0f, 1.0f), 20.0},
@@ -714,7 +714,7 @@ TEST_CASE("Diptych's tail reads no parameter but Engine::kTailParams", "[engine]
     setFilter(sloped, 1, FilterModel::combPos, 200.0f, 0.6f);
     auto played = still();
     setRouting(played, dp::Routing::serial);
-    played[dp::ParamId::f1Instrument] = static_cast<float>(dp::kFirstVernier);
+    played[dp::ParamId::f1Instrument] = static_cast<float>(dp::kFirstKymogram);
     played[dp::ParamId::f2Instrument] = 6.0f;
     const std::array bases{
         Base{"the defaults", dp::Params::defaults(), dp::defaultRoutes()},

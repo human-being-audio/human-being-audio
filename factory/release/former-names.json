@@ -74,6 +74,14 @@
       "pluginCode": "Dtm1"
     }
   ],
+  "kymogram": [
+    {
+      "slug": "vernier",
+      "name": "Vernier",
+      "bundle": "com.humanbeingmusic.vernier",
+      "pluginCode": "Vrnr"
+    }
+  ],
   "lumenverb": [
     {
       "slug": "aperture",

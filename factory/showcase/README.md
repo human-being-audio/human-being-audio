@@ -28,7 +28,7 @@ The other 108 clips come from the remaining 18 products' own renderers. This too
 - `hba-g96/` — 6 clips rendered by `ts-render` from `ts_engine` (`Glacial Choir`, `Neuro Voronoi Reese`, `Micro Crystal Loom`, `UKG Velvet Chords`, `Neo-Soul Tines`, and `Dreamwave Cloud`).
 - `orbit-tension/` — 6 clips rendered by `co-render` from `co_engine` (`Reese VDP Snarl`, `94 Amens Phaser-DDL`, `Vortex Cycloid Scatter`, `Ducking Warehouse Halo`, `Memphis Cowbell Cavity`, and `Velvet Vortex Cloud`).
 - `nitride/` — 6 clips rendered by `hl-render` from `hl_engine` (`Ultraviolet Veil`, `Silver Tines`, `Comb Marimba`, `Liquid Sine Lead`, `Quartic Reese`, and `Dub Quartz Stab`).
-- `vernier/` — 6 clips rendered by `vn-render` from `vn_engine`, each a factory preset with one of its macros moving across the clip (`Jungle Rinse`, `Midnight Reese`, `Garage Chop`, `Juke Stutter`, `Warehouse Stab`, and `Metal Bloom`), levelled to about −14.5 LUFS under a −1.5 dBTP ceiling.
+- `kymogram/` — 6 clips rendered by `vn-render` from `vn_engine`, each a factory preset with one of its macros moving across the clip (`Jungle Rinse`, `Midnight Reese`, `Garage Chop`, `Juke Stutter`, `Warehouse Stab`, and `Metal Bloom`), levelled to about −14.5 LUFS under a −1.5 dBTP ceiling.
 - `vitrelith/` — 6 clips rendered by `vt-render` from `vt_engine` (`Berlin Pipe Stab`, `Sub Vitrelith Reese`, `Rose Crystal EP`, `Stretched Latex Snap`, `Bowed Crystal Cathedral`, and `Cyber Cello MPE`).
 - `hba-3x12/` — 6 clips rendered from its engine (`Night Ferry`, `Triptych`, `Glass Orchard`, `Satin Sub`, `Catapult`, and `Kingfisher`).
 - `isotidal/` — 6 clips rendered from its engine (`Tidal Glass`, `Pressure Hull`, `Felt and Wire`, `Humming Wires`, `Meteor Shower`, and `Snarling Dog`).

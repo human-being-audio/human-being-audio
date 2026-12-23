@@ -242,6 +242,17 @@ def studio_products(root: Path = ROOT) -> list[str]:
     return list(catalog.products(root))
 
 
+def slug_gaps(root: Path = ROOT) -> list[str]:
+    """Products whose slug is not their name in lower case with hyphens. The slug names the folder, the targets and
+    the page's address, so a second name for one product would need a lookup everywhere the two meet."""
+    gaps: list[str] = []
+    for slug, item in catalog.products(root).items():
+        expected = re.sub(r"[^a-z0-9]+", "-", item["name"].lower()).strip("-")
+        if slug != expected:
+            gaps.append(f"{slug} is named {item['name']}: its slug is {expected}")
+    return gaps
+
+
 def preset_products(root: Path = ROOT) -> list[str]:
     """The studio parameter table, preset bank and modulation matrix apply to instruments and effects.
     A composer saves a score and tests its session recall."""
@@ -728,7 +739,7 @@ DESCRIBED_PRODUCTS = (
     "tract-form",
     "hba-2x9",
     "varactor",
-    "vernier",
+    "kymogram",
 )
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
@@ -2587,7 +2598,7 @@ def motion_parameter_range_gaps(slugs: Iterable[str], root: Path = ROOT) -> list
 # A press on a stage's pad shapes the notes a keyboard or a clip is playing; it plays one of its own only once the
 # player turns Touch Play on. Where the surface is the instrument itself, it may start on or have no switch at all.
 TOUCH_PLAY_ON_AT_START: dict[str, str] = {
-    "vernier": "a sampler's stage plays its sample",
+    "kymogram": "a sampler's stage plays its sample",
 }
 PAD_WITHOUT_TOUCH_PLAY: dict[str, str] = {
     "cutline": "the PLAY pad is a performance surface: playing it is what it is for",

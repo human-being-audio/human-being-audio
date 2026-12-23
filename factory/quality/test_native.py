@@ -631,7 +631,7 @@ class NativeQualityTests(unittest.TestCase):
             (studio, retired, [], []),
             (studio, pair, [], ["kick-stencil", "afterbar"]),
             (previous, studio, ["products/kick-stencil/tests/test.cpp"], ["kick-stencil", "afterbar"]),
-            (previous, studio, ["products/vernier/core/include/vn/filter.h"], ["diptych", "vernier", "afterbar"]),
+            (previous, studio, ["products/kymogram/core/include/vn/filter.h"], ["diptych", "kymogram", "afterbar"]),
         ):
             root = self.record_fixture("studio.json", before, after)
             plans = {}
@@ -1632,9 +1632,9 @@ class NativeQualityTests(unittest.TestCase):
         self.assertNotIn("factory", kick_stencil_plan["jobs"])
 
     def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
-        filters = ("products/vernier/core/include/vn/zplane_law.h", "products/vernier/core/include/vn/biquad.h")
+        filters = ("products/kymogram/core/include/vn/zplane_law.h", "products/kymogram/core/include/vn/biquad.h")
         marks = [
-            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("nitride", "vernier", "tract-form", "hba-2x9")
+            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("nitride", "kymogram", "tract-form", "hba-2x9")
         ]
         for path in (*filters, *marks, "products/nitride/core/include/hl/params.h"):
             with self.subTest(path=path):
@@ -1645,7 +1645,7 @@ class NativeQualityTests(unittest.TestCase):
         for path in (
             "products/nitride/engine/src/engine.cpp",
             "products/nitride/core/include/hl/filter_law.h",
-            "products/vernier/engine/src/space.h",
+            "products/kymogram/engine/src/space.h",
             "products/nitride/brand/logo/nitride-mark-on-light.svg",
             "products/hba-2x9/ui/src/pages.cpp",
         ):
@@ -1753,7 +1753,7 @@ class NativeQualityTests(unittest.TestCase):
         # Real-repo narrow headers select only their true transitive consumers.
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/grain_engine.h"]),
-            ["livecut-redux", "vernier", "kindred"],
+            ["livecut-redux", "kymogram", "kindred"],
         )
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/dsp/include/hba/dsp/modal.h"]),
@@ -1765,7 +1765,7 @@ class NativeQualityTests(unittest.TestCase):
         )
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/core/testing/allocations.cpp"]),
-            ["vernier", "kindred"],
+            ["kymogram", "kindred"],
         )
         # Headers included via a product's shared module test source (e.g. pole-field -> DspModulesTests.cpp) are caught.
         self.assertEqual(
@@ -1797,15 +1797,15 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(mods["jobs"], ["modules", "windows-modules"])
         self.assertEqual((mods["products"], mods["realtime"], mods["windows"], mods["macos"]), ([], [], [], []))
         # UI/plugin-only product edits skip RealtimeSanitizer; engine and preset edits keep it.
-        ui_edit = native.plan_checks(CATALOGUE, ["products/vernier/ui/src/stage.cpp"], event="merge_group")
+        ui_edit = native.plan_checks(CATALOGUE, ["products/kymogram/ui/src/stage.cpp"], event="merge_group")
         self.assertNotIn("realtime", ui_edit["jobs"])
         self.assertEqual(ui_edit["realtime"], [])
-        eng_edit = native.plan_checks(CATALOGUE, ["products/vernier/engine/src/engine.cpp"], event="merge_group")
+        eng_edit = native.plan_checks(CATALOGUE, ["products/kymogram/engine/src/engine.cpp"], event="merge_group")
         self.assertIn("realtime", eng_edit["jobs"])
-        self.assertEqual(eng_edit["realtime"], ["vernier"])
-        preset_edit = native.plan_checks(CATALOGUE, ["products/vernier/presets/01-init.json"], event="merge_group")
+        self.assertEqual(eng_edit["realtime"], ["kymogram"])
+        preset_edit = native.plan_checks(CATALOGUE, ["products/kymogram/presets/01-init.json"], event="merge_group")
         self.assertIn("realtime", preset_edit["jobs"])
-        self.assertEqual(preset_edit["realtime"], ["vernier"])
+        self.assertEqual(preset_edit["realtime"], ["kymogram"])
         # Plugin-host and visage-ui headers never trigger RealtimeSanitizer.
         mpe_plan = native.plan_checks(CATALOGUE, ["modules/plugin-host/include/hba/host/mpe.h"], event="merge_group")
         self.assertNotIn("realtime", mpe_plan["jobs"])

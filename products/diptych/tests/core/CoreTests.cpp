@@ -365,7 +365,7 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps and vias, macro 
     CHECK(dp::parseMacroNames(dp::serialiseMacroNames(p.macroNames)) == p.macroNames);
 }
 
-TEST_CASE("Instrument choices name the native Nitride and Vernier models in playback order", "[core]") {
+TEST_CASE("Instrument choices name the native Nitride and Kymogram models in playback order", "[core]") {
     constexpr auto& nitride = dp::kNitrideModels;
     const auto& names = dp::choices::instrument;
     REQUIRE(names.size() == 1 + nitride.size() + vn::zplane::kModels.size());

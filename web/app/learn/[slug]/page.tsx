@@ -5,11 +5,7 @@ import { notFound } from "next/navigation";
 import type { CSSProperties } from "react";
 
 import { LISTED_COURSE } from "../../../lib/blind-corner.ts";
-import {
-  PRODUCTS_BY_SLUG,
-  productUrlSlug,
-  STUDIO,
-} from "../../../lib/catalog.ts";
+import { PRODUCTS_BY_SLUG, STUDIO } from "../../../lib/catalog.ts";
 import { LISTED_LESSONS } from "../../../lib/lessons.ts";
 import { manualPath } from "../../../lib/manuals.ts";
 import { PRODUCT_MEDIA } from "../../../lib/media.ts";
@@ -30,7 +26,7 @@ import PoleFieldGuide from "../pole-field/pole-field-guide.tsx";
 import "../learn.css";
 
 export const generateStaticParams = () =>
-  LISTED_LESSONS.map(({ slug }) => ({ slug: productUrlSlug(slug) }));
+  LISTED_LESSONS.map(({ slug }) => ({ slug }));
 export const dynamicParams = false;
 
 interface PageProps {
@@ -38,9 +34,7 @@ interface PageProps {
 }
 const read = async ({ params }: PageProps) => {
   const { slug } = await params;
-  return (
-    LISTED_LESSONS.find((ch) => productUrlSlug(ch.slug) === slug) ?? notFound()
-  );
+  return LISTED_LESSONS.find((ch) => ch.slug === slug) ?? notFound();
 };
 export const generateMetadata = async (props: PageProps): Promise<Metadata> => {
   const { seoDescription, slug, title } = await read(props);

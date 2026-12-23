@@ -724,6 +724,21 @@ class CatalogueNameTests(unittest.TestCase):
                 ],
             )
 
+    def test_every_product_is_filed_under_its_name(self):
+        gaps = repo_rules.slug_gaps()
+        if gaps:
+            self.fail(
+                "A product's slug is its name in lower case with hyphens. Rename the folder, targets and identifiers "
+                'with it (factory/release/README.md, "Rename a product\'s slug"):\n' + "\n".join(gaps)
+            )
+
+    def test_slug_gaps_name_each_product_filed_under_another_name(self):
+        studio = {"products": {"old": {"name": "New Name"}, "ab-3x12": {"name": "AB-3X12"}, "cd": {"name": "Cd"}}}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {"studio.json": json.dumps(studio)})
+            self.assertEqual(repo_rules.slug_gaps(root), ["old is named New Name: its slug is new-name"])
+
     def test_no_product_takes_an_identifier_a_renamed_one_had(self):
         gaps = repo_rules.former_name_gaps()
         if gaps:
@@ -3316,11 +3331,11 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "products/d/docs/parameters.json": ref(touch_off, pad),
                     "products/e/docs/parameters.json": ref(),
                     "products/e/ui/include/e/ui/model.h": "virtual void setTouchPlay(bool active) = 0;\n",
-                    "products/vernier/docs/parameters.json": ref(touch_off),
+                    "products/kymogram/docs/parameters.json": ref(touch_off),
                     "products/cutline/docs/parameters.json": ref(pad, touch_off),
                 },
             )
-            gaps = repo_rules.touch_play_gaps(["a", "b", "c", "d", "e", "vernier", "cutline"], root)
+            gaps = repo_rules.touch_play_gaps(["a", "b", "c", "d", "e", "kymogram", "cutline"], root)
         self.assertEqual(
             [g.split(":")[0] for g in gaps],
             [
@@ -3328,7 +3343,7 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                 "products/b/docs/parameters.json",
                 "products/c/docs/parameters.json",
                 "products/e/docs/parameters.json",
-                "products/vernier/docs/parameters.json",
+                "products/kymogram/docs/parameters.json",
                 "products/cutline/docs/parameters.json",
             ],
         )

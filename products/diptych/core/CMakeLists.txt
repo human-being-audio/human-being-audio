@@ -15,5 +15,5 @@ target_include_directories(dp_core PUBLIC include)
 target_compile_features(dp_core PUBLIC cxx_std_20)
 target_link_libraries(dp_core PUBLIC hba_dsp hba_core PRIVATE dp_warnings)
 
-# Vernier's pole map drives both the engine and the response.
-target_include_directories(dp_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../vernier/core/include")
+# Kymogram's pole map drives both the engine and the response.
+target_include_directories(dp_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../kymogram/core/include")

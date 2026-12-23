@@ -431,7 +431,7 @@ def nitride():
     ]
 
 
-def vernier():
+def kymogram():
     slices = [
         [0, 1, 2, 3, 4, 5, 6, 7],
         [0, 5, 2, 3, 4, 1, 6, 2],
@@ -468,19 +468,19 @@ def vernier():
     )
     return [
         play(
-            "vernier",
+            "kymogram",
             0,
             breaks,
             {"dacClock": [0.94, 0.67, 0.49, 0.14, 0.2], "bits": [0.52, 0.36, 0.17, 0.12, 0.27], "macro7": 0.14},
         ),
         play(
-            "vernier",
+            "kymogram",
             1,
             clouds,
             {"start": [0.08, 0.67, 0.37, 0.87, 0.13], "macro3": 0.51, "macro6": 0.22, "macro8": 0.3},
         ),
         play(
-            "vernier",
+            "kymogram",
             2,
             snarl,
             {

@@ -690,11 +690,11 @@ double hilbertDelaySamples(const hba::dsp::HilbertCoefs& hilbert, double hz, dou
     return std::max(chain[0], chain[1]);
 }
 
-// The slowest pole at the oversampled rate. Vernier's bandwidth is exponential in both
+// The slowest pole at the oversampled rate. Kymogram's bandwidth is exponential in both
 // Morph and Frequency, so the narrowest section lies at one of the travel endpoints.
 Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
-    if (spec.instrument >= kFirstVernier) {
-        const auto design = vn::zplane::design(spec.vernier(), rate);
+    if (spec.instrument >= kFirstKymogram) {
+        const auto design = vn::zplane::design(spec.kymogram(), rate);
         const double radius = vn::zplane::maxPoleRadius(design);
         return {-1.0 / (rate * std::log(radius)), vn::zplane::kStageCeiling, design.count, false};
     }
@@ -856,7 +856,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
         const bool sloped = model == hba::dsp::FilterModel::variLp || model == hba::dsp::FilterModel::variHp ||
                             model == hba::dsp::FilterModel::variBp;
         const int cutoffs = hzHigh > hzLow ? 17 : 1;
-        const int shapes = shapeHigh <= shapeLow ? 1 : (choice.instrument() >= kFirstVernier ? 2 : (sloped ? 5 : 1));
+        const int shapes = shapeHigh <= shapeLow ? 1 : (choice.instrument() >= kFirstKymogram ? 2 : (sloped ? 5 : 1));
         for (int i = 0; i < cutoffs; ++i) {
             const double hz =
                 cutoffs > 1 ? hzLow * std::pow(hzHigh / hzLow, static_cast<double>(i) / (cutoffs - 1)) : hzLow;
