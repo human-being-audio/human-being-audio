@@ -2,7 +2,6 @@ import afterbar from "../../products/afterbar/docs/parameters.json" with { type:
 import backplane from "../../products/backplane/docs/parameters.json" with { type: "json" };
 import cutline from "../../products/cutline/docs/parameters.json" with { type: "json" };
 import diptych from "../../products/diptych/docs/parameters.json" with { type: "json" };
-import halide from "../../products/halide/docs/parameters.json" with { type: "json" };
 import hatflux from "../../products/hatflux/docs/parameters.json" with { type: "json" };
 import hba2x9 from "../../products/hba-2x9/docs/parameters.json" with { type: "json" };
 import hba3x12 from "../../products/hba-3x12/docs/parameters.json" with { type: "json" };
@@ -13,6 +12,7 @@ import kickStencil from "../../products/kick-stencil/docs/parameters.json" with 
 import kindred from "../../products/kindred/docs/parameters.json" with { type: "json" };
 import livecutRedux from "../../products/livecut-redux/docs/parameters.json" with { type: "json" };
 import lumenverb from "../../products/lumenverb/docs/parameters.json" with { type: "json" };
+import nitride from "../../products/nitride/docs/parameters.json" with { type: "json" };
 import orbitTension from "../../products/orbit-tension/docs/parameters.json" with { type: "json" };
 import peakMantle from "../../products/peak-mantle/docs/parameters.json" with { type: "json" };
 import phaseWeld from "../../products/phase-weld/docs/parameters.json" with { type: "json" };
@@ -33,7 +33,6 @@ import afterbarManual from "./manuals/afterbar.ts";
 import backplaneManual from "./manuals/backplane.ts";
 import cutlineManual from "./manuals/cutline.ts";
 import diptychManual from "./manuals/diptych.ts";
-import halideManual from "./manuals/halide.ts";
 import hatfluxManual from "./manuals/hatflux.ts";
 import hba2x9Manual from "./manuals/hba-2x9.ts";
 import hba3x12Manual from "./manuals/hba-3x12.ts";
@@ -44,6 +43,7 @@ import kickStencilManual from "./manuals/kick-stencil.ts";
 import kindredManual from "./manuals/kindred.ts";
 import livecutReduxManual from "./manuals/livecut-redux.ts";
 import lumenverbManual from "./manuals/lumenverb.ts";
+import nitrideManual from "./manuals/nitride.ts";
 import orbitTensionManual from "./manuals/orbit-tension.ts";
 import peakMantleManual from "./manuals/peak-mantle.ts";
 import phaseWeldManual from "./manuals/phase-weld.ts";
@@ -197,7 +197,7 @@ export const PARAMETER_REFERENCES: Record<ProductSlug, ParameterReference> = {
   cutline: normalizeReference(cutline),
   "kick-stencil": normalizeReference(kickStencil),
   diptych: normalizeReference(diptych),
-  halide: normalizeReference(halide),
+  nitride: normalizeReference(nitride),
   subprint: normalizeReference(subprint),
   "livecut-redux": normalizeReference(livecutRedux),
   "pole-field": normalizeReference(poleField),
@@ -230,7 +230,7 @@ export const MANUALS: Partial<Record<ProductSlug, ProductManual>> = {
   cutline: cutlineManual,
   "kick-stencil": kickStencilManual,
   diptych: diptychManual,
-  halide: halideManual,
+  nitride: nitrideManual,
   subprint: subprintManual,
   "livecut-redux": livecutReduxManual,
   "pole-field": poleFieldManual,

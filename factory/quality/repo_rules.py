@@ -711,7 +711,7 @@ DESCRIBED_PRODUCTS = (
     "cutline",
     "kick-stencil",
     "diptych",
-    "halide",
+    "nitride",
     "kindred",
     "subprint",
     "livecut-redux",
@@ -3149,7 +3149,7 @@ _MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
 ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
     ("products/backplane/ui/src/deck.cpp", "lanePage"),
     ("products/backplane/ui/src/deck.cpp", "masterPage"),
-    ("products/halide/ui/src/deck.cpp", "envelopesPage"),
+    ("products/nitride/ui/src/deck.cpp", "envelopesPage"),
     ("products/subprint/ui/src/deck.cpp", "strataPage"),
     ("products/varactor/ui/src/deck.cpp", "voicingPage"),
 )

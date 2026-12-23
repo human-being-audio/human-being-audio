@@ -365,15 +365,15 @@ TEST_CASE("Preset JSON round-trips parameters, routes with maps and vias, macro 
     CHECK(dp::parseMacroNames(dp::serialiseMacroNames(p.macroNames)) == p.macroNames);
 }
 
-TEST_CASE("Instrument choices name the native Halide and Vernier models in playback order", "[core]") {
-    constexpr auto& halide = dp::kHalideModels;
+TEST_CASE("Instrument choices name the native Nitride and Vernier models in playback order", "[core]") {
+    constexpr auto& nitride = dp::kNitrideModels;
     const auto& names = dp::choices::instrument;
-    REQUIRE(names.size() == 1 + halide.size() + vn::zplane::kModels.size());
+    REQUIRE(names.size() == 1 + nitride.size() + vn::zplane::kModels.size());
     CHECK(names.front() == "Studio");
-    for (std::size_t i = 0; i < halide.size(); ++i)
-        CHECK(names[1 + i] == hl::choices::filt1Model[static_cast<std::size_t>(halide[i])]);
+    for (std::size_t i = 0; i < nitride.size(); ++i)
+        CHECK(names[1 + i] == hl::choices::filt1Model[static_cast<std::size_t>(nitride[i])]);
     for (std::size_t i = 0; i < vn::zplane::kModels.size(); ++i)
-        CHECK(names[1 + halide.size() + i] == vn::zplane::kModels[i].name);
+        CHECK(names[1 + nitride.size() + i] == vn::zplane::kModels[i].name);
 }
 
 TEST_CASE("Instrument filters travel by name and leave Studio preset bytes alone", "[core][preset]") {

@@ -57,7 +57,7 @@ const VIDEO_UPLOAD_DATES: Readonly<Record<ProductSlug, string>> = {
   cutline: "2026-11-28T03:03:33Z",
   "kick-stencil": "2026-11-28T04:19:30Z",
   diptych: "2026-12-08T05:29:07Z",
-  halide: "2026-12-08T22:11:32Z",
+  nitride: "2026-12-08T22:11:32Z",
   subprint: "2026-11-28T04:03:07Z",
   "livecut-redux": "2026-12-20T08:14:16Z",
   "pole-field": "2026-11-28T02:43:09Z",
@@ -1530,44 +1530,44 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       },
     ],
   },
-  halide: {
+  nitride: {
     video: session(
-      "halide",
+      "nitride",
       "Watch it play",
       "wavetable and FM synth with a violet wave of metal fins",
       "Scan a wavetable under a chord, deepen the through-zero FM on the chimes and open the filter on an acid line. Hear the chimes against the bass riff in the final bars."
     ),
     gallery: [
       {
-        src: "/media/halide/gallery/01-live-session-wave.webp",
+        src: "/media/nitride/gallery/01-live-session-wave.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Wavetable",
         alt: "Nitride in Ableton Live 12 on the Crystalline Horizon track: a MIDI clip of pad chords, with the automation lanes for its Wave Pos and Warp",
       },
       {
-        src: "/media/halide/gallery/02-crystalline-horizon-wavetable.webp",
+        src: "/media/nitride/gallery/02-crystalline-horizon-wavetable.webp",
         width: 2560,
         height: 1598,
         label: "Crystalline Horizon",
         alt: "Crystalline Horizon on the Osc A page: the Crystal Glass wavetable drawn as stacked frames on the stage, the PhaseBend modifier, and the Wave Pos, Warp, Level and Detune values",
       },
       {
-        src: "/media/halide/gallery/03-zero-chimes-thru-zero-fm.webp",
+        src: "/media/nitride/gallery/03-zero-chimes-thru-zero-fm.webp",
         width: 2560,
         height: 1598,
         label: "Zero Chimes",
         alt: "Zero Chimes on the Osc B page: the sine modulator and the frequency-modulated wave it makes, beside the Ratio, TZ-FM Depth at 95 %, Ring Mod, Feedback and Strike values",
       },
       {
-        src: "/media/halide/gallery/04-diode-acid-filter-1.webp",
+        src: "/media/nitride/gallery/04-diode-acid-filter-1.webp",
         width: 2560,
         height: 1598,
         label: "Diode Acid",
         alt: "Diode Acid on the Filter 1 page: the Diode 18 filter's response over the live spectrum with its resonant peak near 3 kHz, the Cubic inter-stage shaper chosen, and the cutoff, resonance and Shaper Drive values",
       },
       {
-        src: "/media/halide/gallery/05-wavetable-and-warp.webp",
+        src: "/media/nitride/gallery/05-wavetable-and-warp.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1575,7 +1575,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Osc A page up close: the played Crystal Glass frame with its PhaseBend warp, beside Wave Pos at 90 %, Warp, Osc A Level, Pan, Detune and Octave",
       },
       {
-        src: "/media/halide/gallery/06-thru-zero-fm-depth.webp",
+        src: "/media/nitride/gallery/06-thru-zero-fm-depth.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1583,7 +1583,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Osc B page up close: the sine modulator over Osc A's thru-zero modulated wave, beside TZ-FM Depth at 95 %, Ratio, Ring Mod, Osc B Level, Feedback and the Strike exciter",
       },
       {
-        src: "/media/halide/gallery/07-diode-filter-and-shaper.webp",
+        src: "/media/nitride/gallery/07-diode-filter-and-shaper.webp",
         width: 1920,
         height: 1080,
         detail: true,
@@ -1591,7 +1591,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         alt: "The Filter 1 page up close: the Diode 18 response with the Cubic shaper's transfer curve above it, beside F1 Cutoff at 2.99 kHz, resonance 74 %, Diode Bias and Shaper Drive",
       },
       {
-        src: "/media/halide/gallery/08-live-session-acid.webp",
+        src: "/media/nitride/gallery/08-live-session-acid.webp",
         width: 2560,
         height: 1440,
         label: "In Live · Diode Acid",

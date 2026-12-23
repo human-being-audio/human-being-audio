@@ -304,7 +304,7 @@ TEST_CASE("Every gallery choice selects the named filter and refreshes the respo
             CHECK_FALSE(v.title.empty());
             if (const int id = choice.instrument()) {
                 CHECK(v.title == choices::instrument[static_cast<std::size_t>(id)]);
-                CHECK(v.source == (id >= kFirstVernier ? ui::Source::vernier : ui::Source::halide));
+                CHECK(v.source == (id >= kFirstVernier ? ui::Source::vernier : ui::Source::nitride));
             }
             const CircuitResponse expected(Circuit::of(model.restParams()), model.filterRate());
             const auto& picture = cached.rest();

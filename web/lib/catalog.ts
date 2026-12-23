@@ -640,7 +640,7 @@ const PRODUCT_DETAILS = {
     credits:
       "Includes 100 factory presets with eight named macros each, a 32-slot via-scaled modulation matrix, MPE, Mutate, Undo/Redo and A/B compare.",
   },
-  halide: {
+  nitride: {
     kind: "Wavetable, thru-zero FM & dual nonlinear-filter synthesizer",
     hue: 278,
     bpm: 120,
@@ -1003,7 +1003,7 @@ const SHELF: Record<ProductSlug, ShelfId> = {
   "torus-glide": "synths",
   "hba-2x9": "synths",
   "hba-g96": "synths",
-  halide: "synths",
+  nitride: "synths",
   vernier: "synths",
   "hba-3x12": "synths",
   isotidal: "synths",
@@ -1157,7 +1157,7 @@ const LISTED_BY_URL_SLUG = new Map<string, ProductSlug>(
 export const productUrlSlug = (slug: ProductSlug): string =>
   PRODUCTS_BY_SLUG[slug].urlSlug;
 
-// Resolves a public brand URL slug (e.g. "nitride") to the listed internal ProductSlug ("halide").
+// Resolves a public brand URL slug (e.g. "kymogram") to the listed internal ProductSlug ("vernier").
 export const resolveProductSlug = (param: string): ProductSlug | undefined =>
   LISTED_BY_URL_SLUG.get(param);
 

@@ -38,7 +38,7 @@ An instrument whose own editor plays it needs, in its processor:
 - `hba::host::MpeSwitch mpe;`, because a playing surface gives each finger a channel of its own. `git grep -l MpeSwitch
   -- 'products/*/plugin/*'` lists the instruments that have one. An instrument without MPE needs that first.
 
-Copy Nitride's `processBlock` and `processBlockBypassed` (`products/halide/plugin/src/PluginProcessor.cpp`), and its
+Copy Nitride's `processBlock` and `processBlockBypassed` (`products/nitride/plugin/src/PluginProcessor.cpp`), and its
 test ("plays what its editor plays"). Two parts are easy to leave out:
 
 - **`drain` returns false when a message was lost.** One of the lost may be a note-off, so call `allNotesOff`.

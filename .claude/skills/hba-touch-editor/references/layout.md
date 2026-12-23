@@ -65,7 +65,7 @@ The 110 pixels the deck gains come off the bottom of the stage. A stage laid out
 desktop height, so the deck covers whatever stood at its foot. In several products that is the row of page tabs, and
 without them the player can't change page. No desktop picture shows it.
 
-Lay the stage out from `height()`. `StagePanel::resized` in `products/halide/ui/src/stage.cpp` is the model: the cards
+Lay the stage out from `height()`. `StagePanel::resized` in `products/nitride/ui/src/stage.cpp` is the model: the cards
 share what is lost, and the strips keep their size. At the full height the sums must give the desktop's numbers exactly,
 or every desktop picture moves.
 

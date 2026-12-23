@@ -48,7 +48,7 @@
     "metal": "bloom",
     "say": "Every point on this map has a sound."
   },
-  "halide": {
+  "nitride": {
     "role": "Wavetable and FM",
     "tint": "#b8a5ff",
     "metal": "flare",

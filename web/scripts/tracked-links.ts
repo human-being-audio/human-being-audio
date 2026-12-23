@@ -10,7 +10,7 @@ import { CREATOR_PREFIX, mediumOf, SOURCES, trackedLink } from "../lib/utm.ts";
 //   [--content <name>] [--checkout]
 // Prints the tracked link to the bundle and every plugin's page for each channel in lib/utm.ts,
 // or for one. The campaign is what the link promotes (the plugin's slug or "bundle") unless
-// --campaign names one, such as launch-halide or newsletter-2027-01. --checkout prints links
+// --campaign names one, such as launch-nitride or newsletter-2027-01. --checkout prints links
 // straight to the paid items' checkouts instead, for a "Buy now" in an email.
 const { values } = parseArgs({
   options: {

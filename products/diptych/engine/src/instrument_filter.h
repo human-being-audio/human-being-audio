@@ -16,7 +16,7 @@ namespace dp {
 class InstrumentFilter {
   public:
     void reset() noexcept HBA_NONBLOCKING {
-        halide_.reset();
+        nitride_.reset();
         for (auto& section : sections_)
             section.reset();
         target_.instrument = 0;
@@ -30,13 +30,13 @@ class InstrumentFilter {
             rate_ = rate;
             target_ = spec;
             if (spec.instrument < kFirstVernier)
-                halideSpec_ = spec.halide();
+                nitrideSpec_ = spec.nitride();
             else
                 current_ = design(spec, rate);
             return;
         }
         if (spec.instrument < kFirstVernier) {
-            halideSpec_ = spec.halide();
+            nitrideSpec_ = spec.nitride();
             return;
         }
         if (remaining_ == 0) {
@@ -51,7 +51,7 @@ class InstrumentFilter {
 
     double process(double x) noexcept HBA_NONBLOCKING {
         if (target_.instrument < kFirstVernier)
-            return halide_.process(halideSpec_, rate_, x);
+            return nitride_.process(nitrideSpec_, rate_, x);
         for (std::size_t i = 0; i < sections_.size(); ++i) {
             x = sections_[i].mixed(current_[i].svf, x, current_[i].mix);
             if (i + 1 < sections_.size())
@@ -109,8 +109,8 @@ class InstrumentFilter {
 
     InstrumentSpec target_{};
     double rate_ = 0.0;
-    dual::FilterSpec halideSpec_{};
-    dual::VoiceFilter halide_{};
+    dual::FilterSpec nitrideSpec_{};
+    dual::VoiceFilter nitride_{};
     std::array<hba::dsp::SvfState, vn::zplane::kMaxSections> sections_{};
     Bank current_{}, next_{};
     int remaining_ = 0;

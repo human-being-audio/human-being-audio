@@ -85,7 +85,7 @@ unsigned tint(Source source) {
 struct Marks {
     std::array<visage::Svg, kSources> svg{
         visage::Svg(brand::hba_2x9_mark_on_dark_svg), visage::Svg(brand::tract_form_mark_on_dark_svg),
-        visage::Svg(brand::diptych_mark_on_dark_svg), visage::Svg(brand::halide_mark_on_dark_svg),
+        visage::Svg(brand::diptych_mark_on_dark_svg), visage::Svg(brand::nitride_mark_on_dark_svg),
         visage::Svg(brand::vernier_mark_on_dark_svg)};
     void draw(visage::Canvas& canvas, Source source, float x, float y, float size) {
         auto& mark = svg[static_cast<std::size_t>(source)];

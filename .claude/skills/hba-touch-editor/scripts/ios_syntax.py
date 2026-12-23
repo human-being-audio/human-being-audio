@@ -73,7 +73,7 @@ def ios_command(command: str, moved: dict[str, str], sdk: str) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("product", type=lambda given: Path(given).name, help="its folder, such as halide")
+    parser.add_argument("product", type=lambda given: Path(given).name, help="its folder, such as nitride")
     parser.add_argument("--build", type=Path, help="its build folder (products/<product>/build/dev)")
     parser.add_argument("--all", action="store_true", help="every kit, plug-in host and product UI source")
     args = parser.parse_args()

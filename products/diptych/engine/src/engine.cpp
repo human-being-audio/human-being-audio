@@ -697,7 +697,7 @@ Ring instrumentRing(InstrumentSpec spec, double rate) noexcept {
         return {-1.0 / (rate * std::log(radius)), vn::zplane::kStageCeiling, design.count, false};
     }
     using M = dual::FilterModel;
-    const auto h = spec.halide();
+    const auto h = spec.nitride();
     const double g = dual::filterTptG(h.cutoffHz, rate);
     const auto pole = [g](std::complex<double> s) { return std::abs((1.0 + g * s) / (1.0 - g * s)); };
     if (h.model == M::morph12) {
