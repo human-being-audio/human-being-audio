@@ -3,6 +3,7 @@
 #include "cr/modulation.h"
 #include "cr/params.h"
 #include "cr/preset.h"
+#include "cr/renamed.h"
 
 #include <hba/core/preset_json.h>
 
@@ -115,6 +116,33 @@ TEST_CASE("A preset holds no Latency or Oversample, and an older file that does 
         ++files;
     }
     CHECK(files >= 34);
+}
+
+TEST_CASE("A preset saved with a retired parameter still loads, without it", "[core][preset]") {
+    cr::Preset p{};
+    p.name = "Linked";
+    p.params.set(cr::ParamId::glide, 120.0f);
+    auto json = hba::core::Json::parse(cr::serialisePreset(p));
+    for (const auto key : cr::kRetiredParams)
+        json["params"][std::string(key)] = "Peer 2";
+    std::string error;
+    const auto old = cr::parsePreset(json.dump(), &error);
+    INFO(error);
+    REQUIRE(old.has_value());
+    CHECK(error.empty());
+    CHECK(old->params.values == p.params.values);
+    for (const auto key : cr::kRetiredParams)
+        CHECK_FALSE(hba::core::Json::parse(cr::serialisePreset(*old))["params"].contains(std::string(key)));
+}
+
+TEST_CASE("Latency reads by the names its releases showed", "[core][preset]") {
+    const auto& s = cr::spec(cr::ParamId::latencyMode);
+    for (const auto& renamed : cr::kRenamedLabels) {
+        INFO(renamed.was);
+        const auto now = hba::core::readParamJson(s, hba::core::Json(renamed.is), cr::clampValue);
+        REQUIRE(now.has_value());
+        CHECK(hba::core::readParamJson(s, hba::core::Json(renamed.was), cr::clampValue, cr::kRenamedLabels) == now);
+    }
 }
 
 TEST_CASE("Pitch bend source normalizes full +-2 semitone travel to +-1.0", "[core]") {

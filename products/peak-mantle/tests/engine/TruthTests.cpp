@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Sine-probe truth tests holding every drawn UI curve in Peak Mantle to the engine's actual sound:
 //   - Stage 1 Chirp: ±0.001 dB magnitude flatness across 20 Hz..20 kHz, and phase matching cr::law::chirpResponse
-//   - Stage 2 OTT: LR4 and 257-tap Blackman-Harris FIR crossover magnitude within 0.05 dB, plus steady-state
-//     upward and downward OTT gain matching cr::law::ottBandGainDb within 0.05 dB
+//   - Stage 2 OTT: LR4 and linear-phase crossover magnitude within 0.05 dB, Precision's splits on their settings at
+//     every rate, plus steady-state upward and downward OTT gain matching cr::law::ottBandGainDb within 0.05 dB
 //   - Stage 3 Clipper: Hard, Soft, Warm, and Perceptual static transfer curves matching cr::law::evalClipTransfer
 #include "chirp_stage.h"
 #include "clip_stage.h"
@@ -14,8 +14,12 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -89,8 +93,7 @@ TEST_CASE("Chirp closed-form analytical group delay matches numerical phase deri
     }
 }
 
-TEST_CASE("OTT crossover drawn curves match sine-probed LR4 and 257-tap Blackman-Harris FIR within 0.05 dB",
-          "[truth][ott]") {
+TEST_CASE("OTT crossover drawn curves match sine-probed LR4 and linear-phase splits within 0.05 dB", "[truth][ott]") {
     constexpr double sr = 48000.0;
     constexpr double loX = 180.0;
     constexpr double hiX = 2600.0;
@@ -118,7 +121,7 @@ TEST_CASE("OTT crossover drawn curves match sine-probed LR4 and 257-tap Blackman
         }
     }
 
-    // 2) Precision 257-tap Blackman-Harris FIR crossover truth check.
+    // 2) Precision's linear-phase crossover truth check.
     OttStage ott;
     ott.prepare(sr);
     OttConfig cfg{};
@@ -127,19 +130,17 @@ TEST_CASE("OTT crossover drawn curves match sine-probed LR4 and 257-tap Blackman
     cfg.lowXoverHz = loX;
     cfg.highXoverHz = hiX;
     ott.updateConfig(cfg);
-    const auto& kLo = ott.firLoKernel();
-    const auto& kHi = ott.firHiKernel();
+    law::OttLowTaps lowTaps{};
+    law::OttHighTaps highWindow{}, highTaps{};
+    law::designLowSplit(lowTaps, loX, law::kLowXoverMinHz, sr);
+    law::designSplitWindow(highWindow, law::ottHighHalf(sr));
+    law::designSincSplit(highTaps, highWindow, hiX, sr);
 
     for (double hz : kTestHz) {
-        // Measure low band by setting lowGain=0, mid/high=-60 dB? Better: probe the exact FIR kernel directly
-        // AND verify OttStage with lowGain=+6 dB matches!
-        const double drawnLo = law::firLowpassMagnitude<law::kFirOttHalf>(kLo, hz, sr);
-        const double drawnHi = law::firLowpassMagnitude<law::kFirOttHalf>(kHi, hz, sr);
+        const double drawnLo = law::lowSplitResponse(lowTaps, hz, sr);
+        const double drawnHi = law::splitResponse(highTaps, hz, sr);
         const double drawnMid = drawnHi - drawnLo;
         const double drawnTop = 1.0 - drawnHi;
-        // Exact algebraic unity sum of all 3 linear-phase bands!
-        CHECK((drawnLo + drawnMid + drawnTop) == Catch::Approx(1.0).margin(1.0e-12));
-
         // Probe OttStage with +6 dB on Low band only (0% OTT dynamics) -> matches 2*Lo + Mid + High!
         OttConfig eqCfg = cfg;
         eqCfg.bandGainDb = {6.0, 0.0, 0.0};
@@ -156,6 +157,102 @@ TEST_CASE("OTT crossover drawn curves match sine-probed LR4 and 257-tap Blackman
         const double expectedDb = hba::dsp::probe::toDb(std::abs(gLow * drawnLo + drawnMid + drawnTop));
         INFO("FIR eq hz=" << hz << " meas=" << measDb << " expected=" << expectedDb);
         CHECK(std::abs(measDb - expectedDb) < 0.05);
+    }
+}
+
+TEST_CASE("Precision's splits play their settings at every rate, and the bands sum to a delay", "[truth][ott]") {
+    // What the stage plays of an impulse with one band raised, once its gains have settled.
+    const auto play = [](double lowHz, double highHz, std::array<double, 3> gainDb, double sr) {
+        auto ott = std::make_unique<OttStage>();
+        ott->prepare(sr);
+        OttConfig cfg{};
+        cfg.linearPhase = true;
+        cfg.lowXoverHz = lowHz;
+        cfg.highXoverHz = highHz;
+        cfg.bandGainDb = gainDb;
+        ott->updateConfig(cfg);
+        for (int i = 0; i < static_cast<int>(0.4 * sr); ++i) {
+            double l = 0.0, r = 0.0;
+            ott->process(l, r);
+        }
+        std::vector<double> out(static_cast<std::size_t>(0.025 * sr));
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            double l = i == 0 ? 1.0 : 0.0;
+            double r = l;
+            ott->process(l, r);
+            out[i] = l;
+        }
+        return out;
+    };
+    // Where a band, the difference its gain makes, is half its input.
+    const auto corner = [&](const std::vector<double>& raised, const std::vector<double>& flat, double hz, double sr,
+                            bool below) {
+        std::vector<double> band(flat.size());
+        for (std::size_t i = 0; i < band.size(); ++i)
+            band[i] = (raised[i] - flat[i]) / (hba::dsp::dbToGain(6.0) - 1.0);
+        double lo = 0.2 * hz, hi = std::min(20.0 * hz, 0.49 * sr);
+        for (int it = 0; it < 40; ++it) {
+            const double mid = std::sqrt(lo * hi);
+            const bool passes = std::abs(hba::dsp::probe::spectrumAt(band.data(), band.size(), mid, sr)) > 0.5;
+            (passes == below ? lo : hi) = mid;
+        }
+        return lo;
+    };
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        for (auto [lowHz, highHz] :
+             {std::pair{60.0, 1000.0}, std::pair{80.0, 1300.0}, std::pair{100.0, 1800.0}, std::pair{160.0, 2600.0},
+              std::pair{250.0, 4000.0}, std::pair{350.0, 7000.0}, std::pair{500.0, 10000.0}}) {
+            const auto flat = play(lowHz, highHz, {0.0, 0.0, 0.0}, sr);
+            const double low = corner(play(lowHz, highHz, {6.0, 0.0, 0.0}, sr), flat, lowHz, sr, true);
+            const double high = corner(play(lowHz, highHz, {0.0, 0.0, 6.0}, sr), flat, highHz, sr, false);
+            INFO("sr=" << sr << " Low Xover " << lowHz << " plays " << low << ", High Xover " << highHz << " plays "
+                       << high);
+            CHECK(low == Catch::Approx(lowHz).epsilon(0.01));
+            CHECK(high == Catch::Approx(highHz).epsilon(0.01));
+
+            // Every band raised alike: the sum of the three, each filtered, is the input raised and delayed.
+            const auto all = play(lowHz, highHz, {6.0, 6.0, 6.0}, sr);
+            double worst = 0.0;
+            for (std::size_t i = 0; i < all.size(); ++i)
+                worst = std::max(worst, std::abs(all[i] - hba::dsp::dbToGain(6.0) * flat[i]));
+            CHECK(worst < 1.0e-9);
+            CHECK(std::ranges::count(flat, 1.0) == 1);
+        }
+    }
+}
+
+TEST_CASE("Precision's Bark splits play 220, 1200 and 4500 Hz at every rate", "[truth][clip]") {
+    for (double sr : {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0}) {
+        const int lowHalf = law::lowSplitHalf(law::kBarkClipSplitsHz[0], sr);
+        const int sincHalf = law::clipSincHalf(1, sr);
+        for (int split = 0; split < 3; ++split) {
+            using Line = cr::detail::LinearSplitLine<law::kClipLowMaxHalf, law::kClipSincMaxHalf,
+                                                     law::clipSplitDelay(law::kMaxSplitRate)>;
+            auto line = std::make_unique<Line>();
+            line->prepare(sr, lowHalf, sincHalf);
+            const double hz = law::kBarkClipSplitsHz[static_cast<std::size_t>(split)];
+            law::ClipLowTaps low{};
+            law::ClipSincTaps window{}, sinc{};
+            law::designLowSplit(low, hz, law::kBarkClipSplitsHz[0], sr);
+            law::designSplitWindow(window, law::clipSincHalf(split, sr));
+            law::designSincSplit(sinc, window, hz, sr);
+            auto lowKernel = std::make_unique<cr::detail::RingKernel<law::kClipLowMaxHalf>>();
+            auto sincKernel = std::make_unique<cr::detail::RingKernel<law::kClipSincMaxHalf>>();
+            lowKernel->set(low, lowHalf, cr::detail::ringLength(lowHalf));
+            sincKernel->set(sinc, sincHalf, cr::detail::ringLength(sincHalf));
+            const auto played = hba::dsp::probe::impulseResponse(
+                [&](double x) {
+                    (void)line->push(x);
+                    return split == 0 ? line->low(*lowKernel) : line->sinc(*sincKernel);
+                },
+                sr, 0.5);
+            REQUIRE(played.diedAway);
+            INFO("sr=" << sr << " split=" << hz);
+            CHECK(played.gainDbAt(hz * 0.97) > hba::dsp::probe::toDb(0.5));
+            CHECK(played.gainDbAt(hz * 1.03) < hba::dsp::probe::toDb(0.5));
+            const double drawn = split == 0 ? law::lowSplitResponse(low, hz, sr) : law::splitResponse(sinc, hz, sr);
+            CHECK(played.gainDbAt(hz) == Catch::Approx(hba::dsp::probe::toDb(drawn)).margin(0.001));
+        }
     }
 }
 

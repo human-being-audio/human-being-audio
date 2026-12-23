@@ -664,6 +664,17 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     p.tokens(ParamId::progression, "PROGRESSION", 11.0f, 11.0f);
     p.tokens(ParamId::chord, "CHORD", 11.0f, 11.0f);
     p.toggle(ParamId::hold, "MIDI hold");
+    const auto slot = [&ctx] { return choiceOf(ctx, ParamId::chord); };
+    auto& capture =
+        p.own<hba::kit::TextButton>(ctx, "Capture to 1", [&ctx, slot] { ctx.model.captureHeldChord(slot()); });
+    capture.setLook(hba::kit::TextButton::Look::framed);
+    p.leftFrame(capture, 22.0f, nullptr, 120.0f);
+    p.onTick = [&ctx, slot, &capture] {
+        capture.setLabel("Capture to " + std::to_string(slot() + 1));
+        capture.setEnabled(ctx.model.visuals().midiChord);
+        return false;
+    };
+    p.onTick();
     auto& grid = p.own<ChordGrid>(ctx);
     p.place(grid, kCentreX, kPlotTop, kCentreW, kPlotH);
     using hba::kit::kRightX, hba::kit::kValueGap, hba::kit::kValuePitch, hba::kit::kValueTop, hba::kit::kValueW;
@@ -687,8 +698,12 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
             "out its harmonics.");
         p.place(input, kRightX, kValueTop + 2.0f * kValuePitch + 38.0f, kValueW, 22.0f);
     }
+    auto& latency = p.own<hba::kit::Chooser>(ctx, ParamId::latencyMode, "LATENCY");
+    p.place(latency, col1, kValueTop + 2.0f * kValuePitch + 64.0f, kValueW, 22.0f);
+    auto& demo = p.own<hba::kit::Toggle>(ctx, ParamId::demo, "Demo loop");
+    p.place(demo, kRightX, kValueTop + 2.0f * kValuePitch + 65.0f, kValueW, 20.0f);
     auto& from = p.own<hba::kit::Chooser>(ctx, ParamId::chordSource, "CHORDS FROM");
-    p.place(from, kRightX, kValueTop + 3.0f * kValuePitch + 12.0f, 296.0f, 22.0f);
+    p.place(from, kRightX, kValueTop + 2.0f * kValuePitch + 96.0f, 296.0f, 22.0f);
     return page;
 }
 

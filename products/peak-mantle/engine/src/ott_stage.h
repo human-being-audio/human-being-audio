@@ -2,11 +2,12 @@
 // Stage 2: Phase-Coherent 3-Band Upward-Downward OTT.
 //   - Direct mode (0 samples): LR4 phase-matched unity-sum crossover (ThreeBandSplit) with clean
 //     bypass when Depth == 0 and static band gains == 0 dB so 0% Depth nulls to < -140 dB.
-//   - Precision mode (128 samples): 257-tap Blackman-Harris symmetric FIR 3-band split whose bands
-//     sum algebraically to x[n - 128] (< -140 dB unity null at 0% Depth at every crossover).
+//   - Precision mode (law::ottSplitDelay): linear-phase 3-band split whose bands sum algebraically to
+//     the delayed input (< -140 dB unity null at 0% Depth at every crossover).
 #pragma once
 
 #include "cr/crest.h"
+#include "linear_split.h"
 #include "path_fade.h"
 
 #include <hba/dsp/control.h>
@@ -39,14 +40,17 @@ struct OttConfig {
 
 class OttStage {
   public:
-    static constexpr int kPrecisionDelay = law::kFirOttHalf; // 128 samples
-
     void prepare(double sampleRate) noexcept HBA_NONBLOCKING {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         lastLoHz_ = -1.0;
         lastHiHz_ = -1.0;
         lastFirLoHz_ = -1.0;
         lastFirHiHz_ = -1.0;
+        lowHalf_ = law::lowSplitHalf(law::kLowXoverMinHz, sampleRate_);
+        highHalf_ = law::ottHighHalf(sampleRate_);
+        splitL_.prepare(sampleRate_, lowHalf_, highHalf_);
+        splitR_.prepare(sampleRate_, lowHalf_, highHalf_);
+        law::designSplitWindow(highWindow_, highHalf_);
         updateFilters(160.0, 2600.0, true);
         splitFade_.prepare(sampleRate_);
         dryFade_.prepare(sampleRate_);
@@ -63,11 +67,8 @@ class OttStage {
             a.reset();
         dryFade_.reset();
         turnsPhase_ = false;
-        for (auto& x : ringL_)
-            x = 0.0;
-        for (auto& x : ringR_)
-            x = 0.0;
-        ringPos_ = 0;
+        splitL_.reset();
+        splitR_.reset();
         for (auto& x : envSq_)
             x = 0.0;
         for (auto& x : dynGainDb_)
@@ -117,16 +118,10 @@ class OttStage {
         double split = 1.0;
 
         if (cfg_.linearPhase) {
-            // Write current stereo sample into 257-tap circular ring.
-            ringL_[static_cast<std::size_t>(ringPos_)] = left;
-            ringR_[static_cast<std::size_t>(ringPos_)] = right;
-
-            const int centerIdx = (ringPos_ - kPrecisionDelay + law::kFirOttTaps) % law::kFirOttTaps;
-            const double centerL = ringL_[static_cast<std::size_t>(centerIdx)];
-            const double centerR = ringR_[static_cast<std::size_t>(centerIdx)];
+            const double centerL = splitL_.push(left);
+            const double centerR = splitR_.push(right);
 
             if (isUnity) {
-                ringPos_ = (ringPos_ + 1) % law::kFirOttTaps;
                 const double lvl = 0.5 * (centerL * centerL + centerR * centerR);
                 for (std::size_t b = 0; b < 3; ++b) {
                     envSq_[b] += rmsCoef_[b] * (lvl * 0.333333333333 - envSq_[b]);
@@ -139,32 +134,10 @@ class OttStage {
                 return;
             }
 
-            // Exploit even symmetry of the 257-tap linear-phase kernels (128 symmetric pairs + center tap).
-            const double cLo = firLo_[static_cast<std::size_t>(kPrecisionDelay)];
-            const double cHi = firHi_[static_cast<std::size_t>(kPrecisionDelay)];
-            double loL = cLo * centerL;
-            double loR = cLo * centerR;
-            double loMidL = cHi * centerL;
-            double loMidR = cHi * centerR;
-
-            for (int m = 1; m <= kPrecisionDelay; ++m) {
-                int iA = centerIdx - m;
-                if (iA < 0)
-                    iA += law::kFirOttTaps;
-                int iB = centerIdx + m;
-                if (iB >= law::kFirOttTaps)
-                    iB -= law::kFirOttTaps;
-                const double sumL = ringL_[static_cast<std::size_t>(iA)] + ringL_[static_cast<std::size_t>(iB)];
-                const double sumR = ringR_[static_cast<std::size_t>(iA)] + ringR_[static_cast<std::size_t>(iB)];
-                const double wLo = firLo_[static_cast<std::size_t>(kPrecisionDelay + m)];
-                const double wHi = firHi_[static_cast<std::size_t>(kPrecisionDelay + m)];
-                loL += wLo * sumL;
-                loR += wLo * sumR;
-                loMidL += wHi * sumL;
-                loMidR += wHi * sumR;
-            }
-
-            ringPos_ = (ringPos_ + 1) % law::kFirOttTaps;
+            const double loL = splitL_.low(lowKernel_);
+            const double loR = splitR_.low(lowKernel_);
+            const double loMidL = splitL_.sinc(highKernel_);
+            const double loMidR = splitR_.sinc(highKernel_);
 
             bandL[0] = loL;
             bandR[0] = loR;
@@ -246,8 +219,6 @@ class OttStage {
     }
     const std::array<double, 3>& bandDb() const noexcept HBA_NONBLOCKING { return bandDb_; }
     const std::array<double, 3>& gainDb() const noexcept HBA_NONBLOCKING { return gainDb_; }
-    const std::array<double, law::kFirOttTaps>& firLoKernel() const noexcept HBA_NONBLOCKING { return firLo_; }
-    const std::array<double, law::kFirOttTaps>& firHiKernel() const noexcept HBA_NONBLOCKING { return firHi_; }
 
   private:
     void updateFilters(double loHz, double hiHz, bool linearPhase) noexcept HBA_NONBLOCKING {
@@ -260,8 +231,10 @@ class OttStage {
         if (linearPhase && (std::abs(loHz - lastFirLoHz_) >= 0.05 || std::abs(hiHz - lastFirHiHz_) >= 0.05)) {
             lastFirLoHz_ = loHz;
             lastFirHiHz_ = hiHz;
-            law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firLo_, loHz, sampleRate_);
-            law::designBlackmanHarrisLowpass<law::kFirOttHalf>(firHi_, hiHz, sampleRate_);
+            law::designLowSplit(lowTaps_, loHz, law::kLowXoverMinHz, sampleRate_);
+            law::designSincSplit(highTaps_, highWindow_, hiHz, sampleRate_);
+            lowKernel_.set(lowTaps_, lowHalf_, detail::ringLength(lowHalf_));
+            highKernel_.set(highTaps_, highHalf_, detail::ringLength(highHalf_));
         }
     }
 
@@ -282,11 +255,17 @@ class OttStage {
     std::array<hba::dsp::Lr4Allpass, 2> dryApR_{};
     PathFade dryFade_{};
 
-    std::array<double, law::kFirOttTaps> firLo_{};
-    std::array<double, law::kFirOttTaps> firHi_{};
-    std::array<double, law::kFirOttTaps> ringL_{};
-    std::array<double, law::kFirOttTaps> ringR_{};
-    int ringPos_ = 0;
+    using SplitLine =
+        detail::LinearSplitLine<law::kOttLowMaxHalf, law::kOttHighMaxHalf, law::ottSplitDelay(law::kMaxSplitRate)>;
+    law::OttLowTaps lowTaps_{};
+    law::OttHighTaps highWindow_{};
+    law::OttHighTaps highTaps_{};
+    detail::RingKernel<law::kOttLowMaxHalf> lowKernel_{};
+    detail::RingKernel<law::kOttHighMaxHalf> highKernel_{};
+    SplitLine splitL_{};
+    SplitLine splitR_{};
+    int lowHalf_ = 0;
+    int highHalf_ = 0;
 
     std::array<double, 3> rmsCoef_{0.01, 0.01, 0.01};
     std::array<double, 3> attCoef_{0.01, 0.01, 0.01};

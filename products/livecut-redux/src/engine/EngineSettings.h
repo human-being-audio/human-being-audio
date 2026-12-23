@@ -66,7 +66,7 @@ struct Settings {
     CrusherParameters crusher;
     CombParameters comb;
     ImpactParameters impact;
-    FractureParameters fracture; // the reader: Cut (classic), Grain or Tape
+    FractureParameters fracture; // the reader, Cut (classic) or Tape, and the Grain effect's Activity
     FrequencyParameters frequency;
     ResonatorParameters resonance;
     EffectRoute effectRoute = EffectRoute::impactResonatorFrequency;

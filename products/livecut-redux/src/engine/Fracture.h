@@ -21,7 +21,7 @@
 namespace livecut::engine
 {
 
-// Family override: the original four-value Procedure stays unchanged.
+// What reads a cut: Classic or Tape. grainCut is the Grain effect's reader (PrintEffects), never a cut's.
 enum class FractureProcedure { classic, grainCut, tapeCut };
 
 struct FractureParameters

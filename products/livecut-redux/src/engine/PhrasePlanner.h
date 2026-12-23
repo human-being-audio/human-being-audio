@@ -35,7 +35,7 @@ struct PhraseCarry {
     // Loops: the start of the pass the phrase begins in was heard in this transport epoch, so the phrase captures
     // its loop (false after a transport start, a loop or a jump that lands mid-pass).
     bool loopHeard = true;
-    // Grain and Tape: the ordinal of the phrase's first cut (Tape's Alternate swaps the speeds of odd ones).
+    // Tape: the ordinal of the phrase's first cut (Tape's Alternate swaps the speeds of odd ones).
     std::uint64_t fractureOrdinal = 0;
     bool operator==(const PhraseCarry&) const = default;
 };
@@ -76,7 +76,7 @@ class PhrasePlanner {
                      const CombParameters&) noexcept HBA_NONBLOCKING;
 
     const CutList& cuts() const noexcept HBA_NONBLOCKING { return list; }
-    // The seed the phrase started with: Grain's and Tape's draws and the effects' cut identities use it.
+    // The seed the phrase started with: Tape's draws and the effects' cut identities use it.
     std::uint32_t phraseImpactSeed() const noexcept HBA_NONBLOCKING { return impactSeed; }
 
     // A performance can change the next beat's seed without restarting a four-bar take.
@@ -96,8 +96,8 @@ class PhrasePlanner {
     }
 
   private:
-    PlannedBlock chooseFracture(const BlockContext&, FractureProcedure, const CutParameters&, const FractureParameters&,
-                                std::int64_t phraseBar, bool afterSilence) noexcept HBA_NONBLOCKING;
+    PlannedBlock chooseTape(const BlockContext&, const CutParameters&, const FractureParameters::Tape&,
+                            std::int64_t phraseBar, bool afterSilence) noexcept HBA_NONBLOCKING;
 
     Random random;
     CutProc11 cutProc11;
@@ -114,7 +114,7 @@ class PhrasePlanner {
 };
 
 // A cut's read speed as it plays: a classic cut's pitch (a block's first cut plays the input live, so it honours
-// only a pitch below the original), a grain's centre, a tape's speed at its start.
+// only a pitch below the original), a tape's speed at its start.
 double cutRate(const Cut&, std::size_t index, FractureProcedure, const FractureParameters::Tape&,
                std::uint64_t ordinal) noexcept HBA_NONBLOCKING;
 

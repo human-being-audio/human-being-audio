@@ -11,7 +11,7 @@
 
 namespace cr {
 
-inline constexpr std::array<hba::core::ParamHelp, 68> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 67> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"dispersion", "Brings in the chirp's allpass sections one by one, delaying some frequencies against others to "
                    "spread a transient."},
@@ -90,7 +90,7 @@ inline constexpr std::array<hba::core::ParamHelp, 68> kParamHelp{{
     {"ottRelease", "Sets how fast a band's gain eases back as compression or lift lets go, times Time; lows slower, "
                    "highs faster."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},
-    {"latencyMode", "Direct adds no delay; Precision adds 256 samples for linear-phase bands, oversampled clipping "
+    {"latencyMode", "Direct adds no delay; Precision adds up to 15 ms for linear-phase bands, oversampled clipping "
                     "and look-ahead."},
     {"oversample", "Runs the clipper's curve at 1, 4 or 8 times the sample rate in Precision latency: higher aliases "
                    "less, costs more."},
@@ -100,8 +100,6 @@ inline constexpr std::array<hba::core::ParamHelp, 68> kParamHelp{{
      "Chooses what the follower hears: the input before Input, or the host's sidechain when one is connected."},
     {"envAttack", "Sets how fast Env rises toward a louder level: the time it takes to go 90% of the way."},
     {"envRelease", "Sets how fast Env falls toward a quieter level: the time it takes to go 90% of the way."},
-    {"peerBus", "Shares this instance's loudness, headroom and 24-band spectrum on one of four slots; the sound is "
-                "unchanged."},
     {"glide", "Sets how slowly the Key source slides to a new note: the time it takes to go about 63% of the way."},
     {"mod{n}On", "Starts or stops the modulator; stopped, it sends nothing to its routes."},
     {"mod{n}Rate",

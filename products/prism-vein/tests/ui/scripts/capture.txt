@@ -1,0 +1,31 @@
+# The Chords page keeps the chord held on MIDI in the selected slot, and carries Latency and the demo loop.
+param progression 0
+param chord 2
+focus 1
+tick 10
+# Nothing is held: Capture is dimmed and leaves the slot as it was.
+down 120 727
+up 120 727
+expect chord.3.root 8
+# F A C E, held on MIDI, is what Capture to 3 stores.
+param chordSource 1
+note on
+tick 10
+shot build/shots/script-capture-held.png
+down 120 727
+up 120 727
+expect chord.3.mask 561
+expect chord.3.root 5
+expect chord.2.root 1
+note off
+tick 10
+# Latency goes from Spectral to Zero, and the switch plays the demo loop.
+expect latencyMode 0
+wheel 1150 675 1
+expect latencyMode 1
+expect demo 0
+down 936 675
+up 936 675
+expect demo 1
+tick 10
+shot build/shots/script-capture-setup.png

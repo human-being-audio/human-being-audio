@@ -3,7 +3,7 @@
 
 #include "chirp_stage.h"
 #include "clip_stage.h"
-#include "cr/peer_bus.h"
+#include "fixed_delay.h"
 #include "limit_stage.h"
 #include "ott_stage.h"
 
@@ -28,7 +28,8 @@ static_assert(std::is_trivially_copyable_v<ClipStage>,
 struct Engine::Impl {
     double sampleRate = 48000.0;
     int maxBlockSize = 512;
-    int latencySamples = law::kPrecisionLatencySamples;
+    bool precision = true;
+    int latencySamples = law::precisionLatencySamples(sampleRate);
 
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
@@ -84,8 +85,8 @@ struct Engine::Impl {
     LimitStage limit{};
 
     // Exact dry alignment line for Mix, Delta audition, and sample-aligned host bypass.
-    detail::FixedDelay<law::kPrecisionLatencySamples> dryL{};
-    detail::FixedDelay<law::kPrecisionLatencySamples> dryR{};
+    detail::FixedDelay<law::kMaxPrecisionLatency> dryL{};
+    detail::FixedDelay<law::kMaxPrecisionLatency> dryR{};
 
     // ITU-R BS.1770-4 input, pre-compensation wet, and final output loudness meters.
     // Feedforward Auto-Gain compares wetLoudness against inLoudness so it never oscillates,
@@ -126,6 +127,7 @@ struct Engine::Impl {
         wetLoudness.prepare(sampleRate);
         outLoudness.prepare(sampleRate);
 
+        latencySamples = precision ? law::precisionLatencySamples(sampleRate) : 0;
         dryL.setDelay(latencySamples);
         dryR.setDelay(latencySamples);
         reset();
@@ -187,8 +189,9 @@ struct Engine::Impl {
     }
 
     void syncLatencyMode(const Params& params) noexcept HBA_NONBLOCKING {
-        const int target = Engine::latencySamplesFor(params);
+        const int target = Engine::latencySamplesFor(params, sampleRate);
         if (target != latencySamples) {
+            precision = target != 0;
             latencySamples = target;
             dryL.setDelay(latencySamples);
             dryR.setDelay(latencySamples);
@@ -222,7 +225,6 @@ struct Engine::Impl {
             return;
 
         syncLatencyMode(params);
-        const bool precision = latencySamples == law::kPrecisionLatencySamples;
 
         const double bpm = std::clamp(std::isfinite(transport.bpm) ? transport.bpm : 172.0, 20.0, 400.0);
         const double transportPpq = std::isfinite(transport.ppq) ? transport.ppq : freePpq;
@@ -346,7 +348,7 @@ struct Engine::Impl {
                 clipCfg.oversample = clip.config().oversample;
             } else if (clip.switches(clipCfg)) {
                 clipFrom = clip;
-                clipFade.restart(precision ? ClipStage::kPrecisionDelay : 0);
+                clipFade.restart(precision ? clip.precisionDelay() : 0);
             }
             clip.updateConfig(clipCfg);
 
@@ -565,17 +567,6 @@ struct Engine::Impl {
                                      : time.mode == ModMode::sync       ? tickClock.hostPpq
                                                                         : tickClock.notePpq;
         }
-
-        // Optional lock-free Peer Field Bus publish (slots 1..4).
-        const int peerChoice = params.choice(ParamId::peerBus);
-        if (peerChoice > 0) {
-            const float ceilDb = played[ParamId::ceiling];
-            const float outPkDb = static_cast<float>(
-                hba::dsp::gainToDb(std::max(static_cast<double>(std::max(blockOutPeakL, blockOutPeakR)), 1.0e-6)));
-            PeerBusRegistry::instance()
-                .bus(peerChoice - 1)
-                .publish(telemetry.momentaryLufs, ceilDb - outPkDb, telemetry.barkBandDb);
-        }
     }
 };
 
@@ -654,7 +645,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     // Covers exact latency + worst-case Chirp allpass decay (up to 16 sections @ 75 Hz) +
     // crossover/OTT release + Limiter auto-release down to -90 dBFS.
     const double sr = std::max(impl_->sampleRate, 8000.0);
-    const double latSec = static_cast<double>(latencySamplesFor(params)) / sr;
+    const double latSec = static_cast<double>(latencySamplesFor(params, sr)) / sr;
 
     // Worst-case modulated dispersion & release.
     double maxDisp = static_cast<double>(params[ParamId::dispersion]);
@@ -676,8 +667,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     // 16 sections at Focus 80 Hz and Spread 0 ring down by 90 dB in 240 ms, and by 8 ms more for each 10 dB the
     // stages after them add, which the terms below leave room for.
     const double chirpRingSec = (params.on(ParamId::chirpOn) && maxDisp > 1.0e-4) ? 0.25 : 0.015;
-    // LR4 crossover at 60 Hz settles to -90 dBFS in ~55 ms; 257-tap FIR settles in 257/sr (~6 ms). Warm's 12 Hz DC
-    // blocker takes ~140 ms.
+    // LR4 crossover at 60 Hz settles to -90 dBFS in ~55 ms; Precision's splits, which play for as long again after the
+    // latency as within it, in ~15 ms. Warm's 12 Hz DC blocker takes ~140 ms.
     const bool warm =
         params.on(ParamId::clipOn) && params.choice(ParamId::clipMode) == static_cast<int>(ClipMode::warm);
     const double settleSec = warm ? 0.14 : 0.065;

@@ -60,7 +60,6 @@ constexpr Family blockFamily(BlockKind kind) {
         return Family::roll;
     case fill:
         return Family::exchange;
-    case grain:
     case halftime:
         return Family::stretch;
     case tape:

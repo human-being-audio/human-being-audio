@@ -494,7 +494,7 @@ struct Browser::Work {
             }
             if (job.prepare && !sampler.publish(job.ticket, bank, job.labels, keys, &out->sounds) &&
                 job.ticket == kitId.load())
-                out->error = "Kit could not be prepared. Check the audio device and rescan.";
+                out->error = "Kit could not be prepared. Check the audio device, then choose Map again in Maps.";
         } catch (const std::exception& e) {
             out->error = Text::fromUTF8(e.what());
         }
@@ -527,7 +527,8 @@ struct Browser::Work {
                     }
                 }
                 if (!engine.publishBank(job.bank, bank) && job.ticket == bankId.load() && out->error.isEmpty())
-                    out->error = "Could not prepare these previews. Check the audio device and rescan.";
+                    out->error =
+                        "Could not prepare these previews. Check the audio device, then choose Map again in Maps.";
             }
         } catch (const std::exception& e) {
             out->error = Text::fromUTF8(e.what());

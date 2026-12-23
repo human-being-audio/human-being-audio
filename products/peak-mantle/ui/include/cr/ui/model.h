@@ -30,7 +30,7 @@ struct Visuals {
     float inPeakDbLeft = -100.0f;
     float inPeakDbRight = -100.0f;
     float gainReductionDb = 0.0f;
-    int latencySamples = law::kPrecisionLatencySamples;
+    int latencySamples = law::precisionLatencySamples(48000.0);
 };
 
 // What the studio kit reads of Peak Mantle beyond its tables (hba/kit/typed_model.h).
