@@ -170,6 +170,8 @@ class CaptureRing {
         if (freeze && !frozen_ && hasLiveSignal_) {
             if (!hasLatchedHit_)
                 latchCurrent();
+            if (captureActive_)
+                finaliseSlotMetadata(captureSlot_);
             frozen_ = true;
             captureActive_ = false;
             snapshotDirty_ = true;
@@ -236,10 +238,7 @@ class CaptureRing {
         if (refractory_ > 0) {
             --refractory_;
         } else if (fastRms > 0.008 && fastRms > slowRms * 2.15) {
-            lastOnsetWritePos_ = std::max<std::int64_t>(0, writePos_ - preRollSamples_);
-            refractory_ = refractorySamples_;
-            if (!frozen_)
-                beginStreamingCapture(lastOnsetWritePos_);
+            beginHit();
         }
 
         // Independent threshold-crossing trigger so the quiet capture pre-edge never blocks Audio trigger mode.
@@ -255,21 +254,27 @@ class CaptureRing {
     }
 
     // Snapshots the most recent crisp onset (or recent audio window if continuous pad/synth) into latched slot. Where
-    // that window is silence, the hit latched before it stays.
+    // that window is silence, the hit latched before it stays. A hit still coming in goes on coming in, and is read as
+    // it does.
     void latchCurrent() noexcept HBA_NONBLOCKING {
         if ((frozen_ || lockedSlot_ >= 0) && hasLatchedHit_)
             return;
-        if (writePos_ < 64)
+        if (writePos_ < 64 || captureActive_)
             return;
         std::int64_t start = std::max<std::int64_t>(0, writePos_ - hitLen_);
         const std::int64_t age = lastOnsetWritePos_ >= 0 ? writePos_ - lastOnsetWritePos_ : ringSize_;
-        if (age >= ringSize_ - hitLen_) {
-            if (hasLatchedHit_ && ringRms(start) < kActivityRms)
-                return;
-        } else if (age >= static_cast<int>(0.035 * sampleRate_)) {
+        if (age < ringSize_ - hitLen_)
             start = lastOnsetWritePos_;
-        }
+        else if (hasLatchedHit_ && ringRms(start) < kActivityRms)
+            return;
         latchFromRing(start);
+    }
+
+    // The hit whose level has just launched a phrase: one over a loud track can rise too little to be an onset, and is
+    // captured from here.
+    void latchLoud() noexcept HBA_NONBLOCKING {
+        if (refractory_ == 0 && !frozen_ && lockedSlot_ < 0)
+            beginHit();
     }
 
     // Restores a frozen live hit on the audio thread from a pre-resampled UserSample (zero allocation).
@@ -331,6 +336,13 @@ class CaptureRing {
         dst.wave = src.wave;
         dst.imprint = src.imprint;
         return true;
+    }
+
+    // The furthest into a slot's hit that has come in, for one still coming in.
+    double newestPosition(int slot) const noexcept HBA_NONBLOCKING {
+        constexpr int kReadAhead = 3; // what readHermite takes past a position
+        return captureActive_ && slot == captureSlot_ ? static_cast<double>(std::max(0, captureWriteIdx_ - kReadAhead))
+                                                      : std::numeric_limits<double>::infinity();
     }
 
     void readHermite(int slot, double pos, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
@@ -425,6 +437,13 @@ class CaptureRing {
         rms_ = toward(rms_, hit.rms, 1.0e-6);
         for (std::size_t b = 0; b < imprint_.size(); ++b) // nearer than this, a step is too small to move a float
             imprint_[b] = static_cast<float>(toward(imprint_[b], hit.imprint[b], 2.0e-5));
+    }
+
+    void beginHit() noexcept HBA_NONBLOCKING {
+        lastOnsetWritePos_ = std::max<std::int64_t>(0, writePos_ - preRollSamples_);
+        refractory_ = refractorySamples_;
+        if (!frozen_)
+            beginStreamingCapture(lastOnsetWritePos_);
     }
 
     void beginStreamingCapture(std::int64_t startWritePos) noexcept HBA_NONBLOCKING {
