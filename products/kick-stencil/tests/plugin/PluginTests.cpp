@@ -537,3 +537,29 @@ TEST_CASE("Kick Stencil's meter rests while the host bypasses it", "[plugin][byp
     CHECK(passed.truePeakDb == dt::TelemetrySnapshot{}.truePeakDb);
     CHECK(passed.limiterGrDb == 0.0f);
 }
+
+TEST_CASE("Kick Stencil comes back from a bypass with none of the hit it was playing", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owned = std::make_unique<dt::PluginProcessor>();
+    auto& proc = *owned;
+    hba::host::setParameter(proc, "lengthMs", 900.0f);
+    proc.prepareToPlay(48000.0, 480);
+    juce::AudioBuffer<float> audio(proc.getTotalNumOutputChannels(), 480);
+    juce::MidiBuffer midi;
+    const auto play = [&](int blocks, bool bypassed) {
+        float peak = 0.0f;
+        for (int block = 0; block < blocks; ++block) {
+            audio.clear();
+            bypassed ? proc.processBlockBypassed(audio, midi) : proc.processBlock(audio, midi);
+            midi.clear();
+            peak = std::max(peak, audio.getMagnitude(0, 480));
+        }
+        return peak;
+    };
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(110)), 0);
+    REQUIRE(play(10, false) > 0.1f); // 100 ms of the hit
+    play(200, true);                 // 2 s
+    CHECK(play(10, false) < 1.0e-5f);
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(110)), 0);
+    CHECK(play(10, false) > 0.1f);
+}

@@ -126,7 +126,7 @@ class Engine {
 
     // Sub-Link: the Start phase (0..360 deg) that lines the kick up with the bass captured on the sidechain. `hit`
     // is the hit the scope was captured after (TelemetrySnapshot::scopeHit): the solver strikes the same slot on the
-    // same note at the same velocity, so a soft hit or a Chromatic note is matched as it was played.
+    // same note at the same velocity, so a soft hit or a Chromatic key is matched as it was played.
     static float solveSubLinkPhase(const Params& params, const Patch& patch,
                                    const std::array<float, kScopePoints>& sidechainScope, const HitReport& hit,
                                    float* outBestCorr = nullptr);
@@ -137,7 +137,8 @@ class Engine {
     static void autoAlignClick(const Params& params, const Patch& patch, ClickSample& sample);
 
     // Offline WAV renderer (one hit at sample 0, or the pattern loop) at kBounceOversampling. The oversampler's
-    // latency is removed, so a one-shot starts at sample 0. `cancelled` is polled every block; once it returns
+    // latency is removed, so a one-shot starts at sample 0. A loop is one pass of the pattern with the tails of the
+    // pass before it, so the file's end runs into its start. `cancelled` is polled every block; once it returns
     // true the render stops and both outputs come back empty. A one-shot runs `fixedSeconds` when that is
     // positive, else its hit's length plus 45 ms.
     static void renderOffline(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate,

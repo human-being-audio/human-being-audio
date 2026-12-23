@@ -299,6 +299,10 @@ struct Engine::Impl {
     void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept HBA_NONBLOCKING;
+    // No hit, tail or filter memory of the kit's or the stabs' is left to sound.
+    void clearAudio() noexcept HBA_NONBLOCKING;
+    // Every note still sounding ends at the next block's first sample, and no strike waiting is played.
+    void releaseAtNextBlock() noexcept HBA_NONBLOCKING;
     void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void silence() noexcept HBA_NONBLOCKING;
     void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;

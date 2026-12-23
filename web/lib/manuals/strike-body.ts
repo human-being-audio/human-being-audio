@@ -119,7 +119,7 @@ const manual: ProductManual = {
       body: [
         "The room adds early reflections from four delay lines, 8.3 to 31.9 ms long, that put the layers in one space. It is fed the hit high-passed at 220 Hz, so the sub stays dry, and its lines lose their top above 7.2 kHz. Room sets its level and how long it rings, and Tight shortens or lengthens it too; below 0.3% the room is off. The display draws the room’s first arrivals against the dry hit at 0 dB; drag the handle for Room. HUMANIZE is on this page as well.",
         "Mono below 120 Hz sums the lows to mono through a 24 dB/octave crossover. A DC blocker at 22 Hz follows, then OUTPUT, the level into the limiter. Limiter holds the output under −0.35 dBFS, measuring peaks between samples at 4×; its look-ahead is reported to the host as latency. With Limiter off, a soft guard begins at −0.35 dBFS and never lets a peak past +1.9 dBFS.",
-        "Bypass is the host’s bypass switch, and the editor does not show it. While it is on, Strike Body is silent and its hits hold where they are. Quality and Bypass belong to the session: presets, Undo and A/B leave them alone.",
+        "Bypass is the host’s bypass switch, and the editor does not show it. While it is on, Strike Body is silent; a hit that was sounding ends there and does not carry on when you turn it off. Quality and Bypass belong to the session: presets, Undo and A/B leave them alone.",
       ],
       sections: ["Output", "Host"],
     },

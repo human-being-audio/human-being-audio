@@ -71,8 +71,9 @@ class Engine {
     void allNotesOff() noexcept HBA_NONBLOCKING;
 
     // Audio thread. With numSamples <= 0 or a null buffer it only stores `params` and the song position for the next
-    // trigger(), so a block's first hit reads its own. While the Bypass parameter is on it writes silence and the
-    // voices do not advance. Without a transport, the LFO's Sync mode runs on a clock of its own at 120 BPM.
+    // trigger(), so a block's first hit reads its own. While the Bypass parameter is on it writes silence; the
+    // hits it found sounding end there, and the LFO's clocks run on. Without a transport, the LFO's Sync mode runs on
+    // a clock of its own at 120 BPM.
     void process(const Params& params, const Transport& transport, float* outL, float* outR,
                  int numSamples) noexcept HBA_NONBLOCKING;
     void process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING;
@@ -208,6 +209,8 @@ class Engine {
         double humStrikeOff = 0.0;
     };
 
+    // Every hit and all the audio still in the effects gone; the clocks, the mod wheel and the matrix stay.
+    void silence() noexcept HBA_NONBLOCKING;
     void startVoice(Voice& v, Articulation art, double vel, double pitchRatio, int midiNote,
                     const Params& params) noexcept HBA_NONBLOCKING;
     double nextNoise(std::uint32_t& state) noexcept HBA_NONBLOCKING;
@@ -237,6 +240,7 @@ class Engine {
     // [0, kMaxVoices) take new hits; the rest are release slots for stolen voices.
     std::array<Voice, kMaxVoices + kReleaseVoices> voices_{};
     Params cachedParams_ = Params::defaults();
+    bool bypassed_ = false; // the Bypass parameter at the last block
 
     // The matrix (a new engine has the default patch's: Velocity -> Force), its routes sorted by when they
     // are read, and the curves.

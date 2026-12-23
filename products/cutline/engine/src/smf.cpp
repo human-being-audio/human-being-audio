@@ -32,7 +32,8 @@ struct ClipNote {
 } // namespace
 
 std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& routes, const MotionCurves& curves,
-                                    const HeldNotes& held, double bpm, int scene, const GrooveBank& bank) {
+                                    const HeldNotes& held, double bpm, int scene, const GrooveBank& bank,
+                                    const PlayedControls& playedControls) {
     const double safeBpm = std::clamp(bpm, 20.0, 400.0);
     const auto sceneIdx = static_cast<std::size_t>(std::clamp(scene, 0, kSceneCount - 1));
     const bool drum = params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
@@ -56,6 +57,7 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
     engine->setGroove(GrooveState(bank));
     engine->setRoutes(routes);
     engine->setMotionCurves(curves);
+    engine->inputControls(playedControls);
     // Clip Slice replays a clip the plug-in captured from its input, which an export cannot have: it writes no notes.
     const bool clip = !drum && params.choice(ParamId::slicerStyle) == static_cast<int>(SlicerStyle::clipSlice);
     for (int i = 0; i < held.count && !clip; ++i)

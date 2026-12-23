@@ -6,11 +6,13 @@
 #include "played.h"
 
 #include <hba/core/test/sweep.h>
+#include <hba/dsp/lane_math.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <string>
@@ -93,4 +95,34 @@ TEST_CASE("The next hit the editor draws matches macros, Velocity and performanc
     model.set(ParamId::metal, 0.4f);
     model.set(ParamId::smack, 0.3f);
     checkRestIsPlayed(model, true);
+}
+
+TEST_CASE("The LFO's page draws and edits the shape the LFO plays", "[ui][motion]") {
+    using hba::dsp::LaneWaveform;
+    FakeModel model;
+    model.set(ParamId::lfoMode, static_cast<float>(LfoMode::retrig));
+    const int lfo = static_cast<int>(ModCurve::lfo);
+    for (std::size_t s = 0; s < choices::lfoShape.size(); ++s) {
+        model.set(ParamId::lfoShape, static_cast<float>(s));
+        INFO(choices::lfoShape[s]);
+        CHECK(model.stockName(lfo) == choices::lfoShape[s]);
+        float drawn = 0.0f;
+        if (static_cast<LaneWaveform>(s) == LaneWaveform::drift) { // a random walk has no one cycle to draw
+            CHECK_FALSE(model.stockValue(lfo, 0.3, drawn));
+            continue;
+        }
+        const std::array<hba::dsp::LaneConfig, 1> lanes{lfoConfig(model.setValues())};
+        const std::array<hba::dsp::Curve, 1> curves{model.modCurve(lfo)};
+        const hba::dsp::Curve start = model.stockCurve(lfo);
+        for (int k = 0; k < 16; ++k) {
+            hba::dsp::LaneClock clock;
+            clock.notePpq = (k + 0.37) / 16.0 * lanes[0].rates[static_cast<std::size_t>(lanes[0].rateIndex)];
+            const double phase = hba::dsp::resolveLanePhase(lanes, 0, clock);
+            const double plays = hba::dsp::evaluateLaneOutput(lanes, curves, 0, clock);
+            INFO("phase " << phase);
+            REQUIRE(model.stockValue(lfo, phase, drawn));
+            CHECK(drawn == Approx(plays).margin(1.0e-6));
+            CHECK(hba::dsp::evaluate(start, phase) == Approx(plays).margin(0.01));
+        }
+    }
 }

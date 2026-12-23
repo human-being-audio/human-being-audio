@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
 
 namespace cl::ui::grid {
 
@@ -206,6 +207,32 @@ CellTicks slicerTicks(const Step& step, int gateStep, const HitTiming& timing) n
             if (cell.ticks[static_cast<std::size_t>(i)].outside < 0)
                 cell.ticks[static_cast<std::size_t>(i)] = Tick{};
     return cell;
+}
+
+std::string offsetText(double beatsFromCellStart, const HitTiming& timing) {
+    const double ms = beatsFromCellStart / timing.beatsPerMs;
+    if (std::abs(ms) < 0.5)
+        return "on the grid";
+    char out[32];
+    std::snprintf(out, sizeof out, "%.0f ms %s", std::abs(ms), ms > 0.0 ? "late" : "early");
+    return out;
+}
+
+std::string gateStepText(const GrooveBank& bank, const Pattern& pattern, int gateStep, const HitTiming& timing) {
+    if (gateStep >= static_cast<int>(bank.slicerLength))
+        return "Past the gate's end: drag its end to lengthen it";
+    std::string out = "Gate step " + std::to_string(gateStep + 1);
+    if (!gateStepPlays(pattern, gateStep))
+        return out + " · does not play: the pattern ends at step " + std::to_string(patternSteps(pattern));
+    const Step& s = bank.slicerSteps[static_cast<std::size_t>(gateStep)];
+    if (!s.on())
+        return out + " · click to open it";
+    out += " · vel " + std::to_string(s.velocity);
+    if (s.ratchet > 1)
+        out += " · ×" + std::to_string(s.ratchet);
+    if (s.flam)
+        out += " · strummed";
+    return out + " · " + offsetText(slicerTicks(s, gateStep, timing).ticks[0].beats, timing);
 }
 
 Phrase phraseOf(const PhraseInput& in) noexcept {

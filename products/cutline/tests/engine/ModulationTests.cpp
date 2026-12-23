@@ -412,6 +412,38 @@ TEST_CASE("The WAV drag-out is the clip exactly, as a loop", "[engine][render]")
     CHECK(peak > 0.01f);
 }
 
+TEST_CASE("A rendered clip is what the kit plays with the mod wheel and the pitch bend where they are",
+          "[engine][render]") {
+    RenderRequest request;
+    request.bank = busyBank();
+    request.bpm = 120.0;
+    request.routes[0] = {ModSource::modWheel, destOf(voiceParam(0, kit::Field::pitch)), 0.5f, {}};
+    request.routes[1] = {ModSource::pitchBend, destOf(voiceParam(4, kit::Field::level)), 0.5f, {}};
+    const auto rest = renderAudio(request, 4.0);
+    request.controls = {.modWheel = 1.0, .pitchBend = -1.0};
+    const auto clip = renderAudio(request, 4.0);
+    REQUIRE(clip.size() == rest.size());
+    CHECK_FALSE(std::equal(clip.begin(), clip.end(), rest.begin()));
+
+    Engine engine;
+    engine.prepare(kSr, 64);
+    engine.setGroove(GrooveState(request.bank));
+    engine.setRoutes(request.routes);
+    engine.inputModWheel(127);
+    engine.inputPitchBend(0);
+    MidiEventBuffer midi;
+    std::array<float, 64> l{}, r{};
+    double worst = 0.0;
+    for (std::size_t done = 0; done < clip.size() / 2; done += 64) {
+        engine.process(request.params, {120.0, static_cast<double>(done) * 2.0 / kSr, true}, midi, l.data(), r.data(),
+                       64);
+        for (std::size_t i = 0; i < 64 && done + i < clip.size() / 2; ++i)
+            worst = std::max({worst, std::abs(static_cast<double>(clip[(done + i) * 2] - l[i])),
+                              std::abs(static_cast<double>(clip[(done + i) * 2 + 1] - r[i]))});
+    }
+    CHECK(worst == 0.0);
+}
+
 TEST_CASE("The clip loops over the fill's cycle: the pattern and the fill schedule both come round",
           "[engine][render]") {
     GrooveBank bank = busyBank(); // two bars

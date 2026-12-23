@@ -10,6 +10,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -669,8 +670,10 @@ TEST_CASE("Bypass sends a note-off for every sounding note, then passes MIDI thr
     }
 }
 
-TEST_CASE("A host's reset ends every note Cutline sent and every sound of its own, whether it plays on or stops",
+TEST_CASE("A host that resets Cutline, or prepares it again, ends every note it sent and every sound of its own",
           "[plugin][reset]") {
+    const bool prepares = GENERATE(false, true);
+    INFO("the host " << (prepares ? "prepares again" : "resets"));
     const juce::ScopedJuceInitialiser_GUI gui;
     for (const bool slicer : {false, true})
         for (const bool stops : {false, true}) {
@@ -710,7 +713,10 @@ TEST_CASE("A host's reset ends every note Cutline sent and every sound of its ow
             REQUIRE_FALSE(sounding.empty());
             REQUIRE(buf.getMagnitude(0, 256) > 0.0f);
 
-            proc.reset();
+            if (prepares)
+                proc.prepareToPlay(96000.0, 512);
+            else
+                proc.reset();
             host.playing = !stops;
             host.rolling.ppq += 120.0 / 60.0 / 48000.0 * 256;
             midi.clear();
@@ -725,6 +731,35 @@ TEST_CASE("A host's reset ends every note Cutline sent and every sound of its ow
             CHECK(buf.getMagnitude(0, 256) == 0.0f);
             proc.setPlayHead(nullptr);
         }
+}
+
+TEST_CASE("Cutline comes back from a bypass with none of the drum it was sounding", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    FakePlayHead head;
+    head.ppq = 0.1; // past the kit's first hits: only the struck pad sounds
+    proc.setPlayHead(&head);
+    proc.prepareToPlay(48000.0, 480);
+    const auto play = [&](int blocks, bool bypassed) {
+        float peak = 0.0f;
+        for (int i = 0; i < blocks; ++i) {
+            juce::AudioBuffer<float> buf(2, 480);
+            juce::MidiBuffer midi;
+            if (bypassed)
+                proc.processBlockBypassed(buf, midi);
+            else
+                proc.processBlock(buf, midi);
+            peak = std::max(peak, buf.getMagnitude(0, 480));
+        }
+        return peak;
+    };
+    proc.strikeLane(0, 110);
+    REQUIRE(play(1, false) > 0.05f);
+    CHECK(play(200, true) == 0.0f); // 2 s
+    CHECK(play(10, false) == 0.0f);
+    proc.strikeLane(0, 110);
+    CHECK(play(1, false) > 0.05f);
+    proc.setPlayHead(nullptr);
 }
 
 TEST_CASE("The model hands the UI every note the engine sent, once", "[plugin]") {
@@ -968,6 +1003,52 @@ TEST_CASE("A macro routed to Density plays, and the engine reports it played", "
     // Stopped: the model applies the routes as the engine reads them.
     CHECK(model.played(static_cast<int>(ParamId::density)) == Approx(0.5f).margin(1e-4f));
     CHECK(model.playedParams()[ParamId::density] == Approx(0.5f).margin(1e-4f));
+}
+
+TEST_CASE("A dragged clip is played with the mod wheel and the pitch bend where the player has them",
+          "[plugin][host]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    PluginModel model(proc);
+    model.setModRoute(0, {ModSource::modWheel, destOf(ParamId::velocity), -0.5f, {}});
+    model.setModRoute(1, {ModSource::pitchBend, destOf(voiceParam(0, kit::Field::level)), 0.5f, {}});
+    // What the editor's corner writes, read back and taken away again.
+    const auto clip = [&](ui::ExportKind kind) {
+        model.renderExport(kind);
+        juce::MemoryBlock bytes;
+        model.exportedFile(kind).loadFileAsData(bytes);
+        model.exportedFile(kind).deleteFile();
+        REQUIRE(bytes.getSize() > 0);
+        return bytes;
+    };
+    const auto play = [&](const juce::MidiMessage& message) {
+        juce::AudioBuffer<float> audio(2, 512);
+        juce::MidiBuffer midi;
+        midi.addEvent(message, 0);
+        proc.processBlock(audio, midi);
+        model.refreshVisuals();
+    };
+    const auto midiAtRest = clip(ui::ExportKind::midi);
+    const auto wavAtRest = clip(ui::ExportKind::wav);
+    play(juce::MidiMessage::controllerEvent(1, 1, 127));
+    CHECK(bool(clip(ui::ExportKind::midi) != midiAtRest));
+    play(juce::MidiMessage::controllerEvent(1, 1, 0));
+    CHECK(bool(clip(ui::ExportKind::midi) == midiAtRest));
+    play(juce::MidiMessage::pitchWheel(1, 0));
+    CHECK(bool(clip(ui::ExportKind::wav) != wavAtRest));
+    play(juce::MidiMessage::pitchWheel(1, 8192));
+
+    // With no route from the wheel, it plays Macro 1.
+    model.setModRoute(0, {macroSource(0), destOf(ParamId::velocity), -0.5f, {}});
+    play(juce::MidiMessage::controllerEvent(1, 1, 0));
+    CHECK(bool(clip(ui::ExportKind::midi) == midiAtRest));
+    play(juce::MidiMessage::controllerEvent(1, 1, 127));
+    const auto wheelUp = clip(ui::ExportKind::midi);
+    CHECK(bool(wheelUp != midiAtRest));
+    play(juce::MidiMessage::controllerEvent(1, 1, 0));
+    model.set(macroParam(0), 1.0f);
+    CHECK(bool(clip(ui::ExportKind::midi) == wheelUp));
 }
 
 TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage Hold", "[plugin]") {

@@ -1032,6 +1032,32 @@ TEST_CASE("releaseAll sends a note-off for every sounding note and does not catc
         CHECK(eng.activeNotesLowMask() == 0);
         CHECK(eng.sentNotes().empty());
     }
+    SECTION("Neither the kit nor the stabs ring on") {
+        for (const bool slicer : {false, true}) {
+            INFO((slicer ? "a chord held in MIDI Slicer" : "drums"));
+            Params p;
+            p[ParamId::engineMode] = static_cast<float>(slicer ? EngineMode::slicer : EngineMode::drum);
+            Engine eng;
+            eng.prepare(kSr, kBlock);
+            if (slicer)
+                for (const int note : {48, 51, 55})
+                    eng.inputNoteOn(note, 110);
+            eng.process(p, {kBpm, 0.0, true}, midi, l.data(), r.data(), kBlock);
+            const auto peak = [&] {
+                float most = 0.0f;
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    most = std::max({most, std::abs(l[i]), std::abs(r[i])});
+                return most;
+            };
+            REQUIRE(peak() > 0.01f);
+            eng.releaseAll(midi);
+            for (int blk = 0; blk < 10; ++blk) {
+                eng.process(p, {kBpm, block, false}, midi, l.data(), r.data(), kBlock);
+                CHECK(peak() == 0.0f);
+            }
+            CHECK(eng.activeHeldNotes().count == (slicer ? 3 : 0)); // the keys still held are not let go
+        }
+    }
     SECTION("The bypassed block's notes are not sent late") {
         // Bypassed for the one block that holds the hat on beat 0.5, then processing again on the next block.
         Engine eng;
