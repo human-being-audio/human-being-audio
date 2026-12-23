@@ -1,0 +1,127 @@
+# A handle moves with the pointer whatever a macro adds: every drag below is made once with the macros down and once
+# with them up, when it stores that less what the routes add. Macro 6 is first routed to Speed, Morph, the delay's
+# Feedback and the room's Size.
+param preamp 0.3
+focus 1
+tick 12
+right 1
+down 960 498
+up 960 498
+right 0
+choose 6
+focus 4
+tick 12
+right 1
+down 960 498
+up 960 498
+right 0
+choose 6
+focus 6
+tick 12
+right 1
+down 1110 498
+up 1110 498
+right 0
+choose 6
+right 1
+down 1110 556
+up 1110 556
+right 0
+choose 6
+tick 5
+param zMorph 0.3
+param zFreq 0.5
+# Speed.
+focus 1
+tick 12
+down 517 504
+drag 640 520
+up 640 520
+expect timeSpeed 0.440 0.004
+# The converter's Clock and Bits, then its Preamp.
+focus 3
+tick 12
+down 610 620
+drag 600 610
+up 600 610
+expect dacClock 4898 20
+expect bits 11.93 0.05
+down 800 640
+drag 800 600
+up 800 600
+expect preamp 0.536 0.004
+# The z-plane's Frequency and Morph, on the Filter page.
+focus 4
+tick 12
+down 660 600
+drag 680 590
+up 680 590
+expect zFreq 0.430 0.004
+expect zMorph 0.600 0.004
+# The delay's Feedback, the room's Size and Mix.
+focus 6
+tick 12
+down 446 600
+drag 446 560
+up 446 560
+expect delayFeedback 0.650 0.004
+down 737 640
+drag 760 526
+up 760 526
+expect roomSize 0.676 0.004
+expect roomMix 0.379 0.004
+# The z-plane again, on the stage.
+down 1120 200
+drag 1140 190
+up 1140 190
+expect zFreq 0.427 0.004
+expect zMorph 0.447 0.004
+# The same drags with five macros up.
+param macro2 0.3
+param macro3 0.3
+param macro4 0.3
+param macro6 0.4
+param macro8 0.3
+tick 3
+param zMorph 0.3
+param zFreq 0.5
+focus 1
+tick 12
+down 517 504
+drag 640 520
+up 640 520
+expect timeSpeed 0.300 0.004
+focus 3
+tick 12
+down 610 620
+drag 600 610
+up 600 610
+expect dacClock 7580 20
+expect bits 14.63 0.05
+down 800 640
+drag 800 600
+up 800 600
+expect preamp 0.356 0.004
+focus 4
+tick 12
+down 660 600
+drag 680 590
+up 680 590
+expect zFreq 0.565 0.004
+expect zMorph 0.460 0.004
+focus 6
+tick 12
+down 446 600
+drag 446 560
+up 446 560
+expect delayFeedback 0.535 0.004
+down 737 640
+drag 760 526
+up 760 526
+expect roomSize 0.536 0.004
+expect roomMix 0.244 0.004
+down 1120 200
+drag 1140 190
+up 1140 190
+expect zFreq 0.562 0.004
+expect zMorph 0.307 0.004

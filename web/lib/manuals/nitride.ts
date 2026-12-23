@@ -65,7 +65,7 @@ const manual: ProductManual = {
       title: "Osc A (Wavetable & Unison)",
       body: [
         "Use BANK to switch between Original and Contrast. Each of the 16 families has a different wavetable in each bank. The ribbon marks Contrast with II. The bank is saved in presets and sessions, while Wavetable automation selects the same family in either bank.",
-        "Choose from 16 band-limited mip-mapped wavetables per bank (Analog Pure, Crystal Glass, Tine Electric, Hollow Organ, Formant Choir, Brass Horn, Resonant Sweep, Digital Glaze, Pluck String, Metallic Bell, Sync Edge, Woody Reed, Sub Fold, Pulse Lush, Transwave Air, and Liquid Metal), each holding 16 frames of 256 samples with smooth linear morphing.",
+        "Choose from 16 band-limited mip-mapped wavetables per bank (Analog Pure, Crystal Glass, Tine Electric, Hollow Organ, Formant Choir, Brass Horn, Resonant Sweep, Digital Glaze, Pluck String, Metallic Bell, Sync Edge, Woody Reed, Sub Fold, Pulse Lush, Transwave Air, and Liquid Metal), each holding 16 frames of 1024 samples with smooth linear morphing.",
         "MODIFIER reshapes phase or amplitude in Clean, PhaseBend, HardSync, WaveWrap, EdgeXOR, or Tilt mode, controlled by WARP. UNISON stacks 1, 2, 3, or 5 detuned strands with equal-power stereo panning that holds exact 0 dB center unity.",
       ],
       sections: ["Oscillators"],

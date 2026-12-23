@@ -1,0 +1,9 @@
+# The live spectrum's lowest band starts at 22.4 Hz, not at the axis's 20: on the Filter page and on the z-plane card
+# its first bar starts there and leaves the ground before it empty.
+focus 4
+note on
+tick 60
+expect contrast.404.690.4.25 0 6
+expect contrast.404.690.6.25 35 20
+expect contrast.979.240.3.3 18 14
+note off

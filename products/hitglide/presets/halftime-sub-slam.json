@@ -196,7 +196,7 @@
         {
             "source": "Macro 1",
             "dest": "outputGain",
-            "amount": -0.128
+            "amount": -0.148
         },
         {
             "source": "Macro 2",
@@ -207,6 +207,11 @@
             "source": "Macro 2",
             "dest": "apex",
             "amount": -0.45
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.032
         },
         {
             "source": "Macro 3",

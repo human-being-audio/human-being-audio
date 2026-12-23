@@ -77,7 +77,13 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     syncQualityLatency();
 }
 
-void PluginProcessor::reset() { engine_.reset(); }
+void PluginProcessor::reset() {
+    expression_ = {};
+    midiParser_.reset();
+    lastBendChoice_ = -1;
+    engine_.reset();
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+}
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     if (!layouts.getMainInputChannelSet().isDisabled())
@@ -168,12 +174,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_, expression_, member, bendDiv});
 }
 
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -230,8 +230,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         [&](const juce::MidiMessage& message) { handleMidi(message); });
 
     midi.clear();
-    if (processed)
-        telemetry.publish(engine_.telemetry());
+    if (!processed)
+        return;
+    auto shown = engine_.telemetry();
+    if (bypassed()) // the voices as they play on, the meter as it is heard
+        shown.peakL = shown.peakR = shown.limiterGrDb = 0.0f;
+    telemetry.publish(shown);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }

@@ -1,0 +1,14 @@
+# A drag on the shaper's graph that the window loses, as when the host takes the focus, ends there and closes its
+# gestures.
+tick 5
+down 660 360
+drag 700 340
+expect gestures 2
+cancel 700 340
+expect gestures 0
+expect driveAmt 0.323 0.003
+down 700 340
+drag 640 340
+up 640 340
+expect gestures 0
+expect driveAmt 0.126 0.003

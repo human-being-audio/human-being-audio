@@ -138,8 +138,10 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
 }
 
 bool PluginModel::loadSampleFile(const juce::File& file) {
-    if (!processor_.samples.loadAudioFile(file))
+    if (const std::string error = processor_.samples.loadAudioFile(file); !error.empty()) {
+        tell("Audio file not loaded", hba::host::toJuce(error));
         return false;
+    }
     begin(ParamId::source);
     set(ParamId::source, static_cast<float>(SourceMode::sample));
     end(ParamId::source);
@@ -197,7 +199,10 @@ std::uint64_t PluginModel::currentBounceKey() const {
         }
     }
     h.add(static_cast<float>(processor_.samples.version()));
-    h.add(static_cast<float>(std::round(processor_.currentBpm() * 10.0)));
+    const auto source = static_cast<SourceMode>(p.choice(ParamId::source));
+    if (source == SourceMode::automatic || source == SourceMode::live)
+        h.add(processor_.liveHitVersion());
+    h.add(processor_.currentBpm());
     h.add(static_cast<float>(processor_.getSampleRate()));
     return h.value();
 }
@@ -252,12 +257,10 @@ void PluginModel::renderPhraseWav() {
 void PluginModel::dragPhraseWav() {
     if (dragSource_ == nullptr)
         return;
-    const auto file = processor_.bouncer.wavFile();
-    if (!file.existsAsFile()) {
+    if (wavExportStatus().ready)
+        hba::host::dragExternalFile(processor_.bouncer.wavFile(), dragSource_);
+    else
         renderPhraseWav();
-        return;
-    }
-    hba::host::dragExternalFile(file, dragSource_);
 }
 
 void PluginModel::dragPhraseMidi() {

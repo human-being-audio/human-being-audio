@@ -545,7 +545,13 @@ struct Params {
         const int maxIdx = std::max(0, static_cast<int>(s.choices.size()) - 1);
         return std::clamp(static_cast<int>(std::lround((*this)[id])), 0, maxIdx);
     }
+
+    bool operator==(const Params&) const = default;
 };
+
+// The tempos a host can send.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
 
 constexpr int stftSizeFor(const Params& p) noexcept {
     return p.choice(ParamId::quality) == static_cast<int>(QualityMode::fast1x) ? 1024 : 2048;

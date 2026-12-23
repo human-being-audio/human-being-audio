@@ -18,15 +18,18 @@ bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
 }
 
 std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::host::RenderCancel& cancel) {
+    return renderBounce(req, [&cancel] { return cancel.requested(); });
+}
+
+std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
     const double sr = std::clamp(req.sampleRate, 8000.0, 192000.0);
-    const double bpm = std::clamp(req.bpm, 60.0, 200.0);
+    // The tempos the engine plays, so a synced delay or Motion lane runs in the file as it does in the song.
+    const double bpm = std::clamp(req.bpm, 20.0, 400.0);
     const double holdSec = std::clamp(4.0 * 60.0 / bpm, 1.5, 3.0);
-    const double tailSec =
-        std::clamp(req.params[ParamId::ampRelease] * 0.001 +
-                       (req.params[ParamId::delayMix] > 0.05f || req.params[ParamId::roomMix] > 0.05f ? 1.6 : 0.4),
-                   0.5, 2.5);
-    const int totalFrames = static_cast<int>(std::llround((holdSec + tailSec) * sr));
     const int releaseFrame = static_cast<int>(std::llround(holdSec * sr));
+    // Until the keys lift the file is sized for the longest tail; the engine then says how long this one is.
+    int totalFrames = releaseFrame + static_cast<int>(std::llround(kBounceMaxTailSeconds * sr));
+    double fadeSec = kBounceEndFadeSeconds;
 
     Engine engine;
     engine.prepare(sr, 256);
@@ -56,20 +59,24 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     std::vector<float> interleaved(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);
     std::array<float, 256> bufL{}, bufR{};
     const Expression expr{};
-    bool released = false;
     const double beatsPerSample = (bpm / 60.0) / sr;
 
     for (int pos = 0, n = 0; pos < totalFrames; pos += n) {
-        if (cancel.requested())
+        if (cancelled())
             return {};
-        n = std::min(256, totalFrames - pos);
-        if (slicing && !released && nextSlice * eighth > pos)
-            n = std::min(n, nextSlice * eighth - pos); // each slice starts on its sample
-        if (!released && pos >= releaseFrame) {
-            released = true;
+        const bool held = pos < releaseFrame;
+        if (pos == releaseFrame) {
             engine.allNotesOff();
+            // Asked here, once the engine has played at this tempo: a synced delay's tail is as long as its beats.
+            const double tailSec = engine.tailSeconds(req.params, req.routes);
+            if (tailSec > kBounceMaxTailSeconds)
+                fadeSec = kBounceCutFadeSeconds;
+            totalFrames = pos + static_cast<int>(std::llround(std::min(tailSec, kBounceMaxTailSeconds) * sr));
         }
-        if (slicing && !released && pos >= nextSlice * eighth) {
+        n = std::min(256, (held ? releaseFrame : totalFrames) - pos);
+        if (slicing && held && nextSlice * eighth > pos)
+            n = std::min(n, nextSlice * eighth - pos); // each slice starts on its sample
+        if (slicing && held && pos >= nextSlice * eighth) {
             const int key = kSliceBaseNote + nextSlice;
             if (nextSlice > 0)
                 engine.noteOff(key - 1);
@@ -82,6 +89,15 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
             interleaved[static_cast<std::size_t>(pos + i) * 2u] = bufL[static_cast<std::size_t>(i)];
             interleaved[static_cast<std::size_t>(pos + i) * 2u + 1u] = bufR[static_cast<std::size_t>(i)];
         }
+    }
+    interleaved.resize(static_cast<std::size_t>(totalFrames) * 2u);
+
+    const int fadeFrames = std::min(totalFrames, static_cast<int>(std::llround(fadeSec * sr)));
+    for (int i = 0; i < fadeFrames; ++i) {
+        const double gain = 0.5 * (1.0 + std::cos(3.14159265358979323846 * (i + 1) / static_cast<double>(fadeFrames)));
+        const auto frame = static_cast<std::size_t>(totalFrames - fadeFrames + i);
+        interleaved[frame * 2u] = static_cast<float>(interleaved[frame * 2u] * gain);
+        interleaved[frame * 2u + 1u] = static_cast<float>(interleaved[frame * 2u + 1u] * gain);
     }
     return interleaved;
 }

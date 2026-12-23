@@ -475,3 +475,149 @@ TEST_CASE("Toggling Monitor Key off -> on -> off gates HIIR key path cleanly wit
     CHECK(maxDeltaOff < 0.05f);
     CHECK(settledOffPeak < 1.0e-5f);
 }
+
+namespace {
+
+constexpr int kPeerBlock = 512;
+
+// One Phase Weld sends a track on Peer 1 and another takes it as its Key and passes that through.
+struct PeerPair {
+    PeerPair() {
+        cd::FieldBusRegistry::instance().resetAll();
+        auto sends = unityParams();
+        sends[cd::ParamId::peerSendBus] = static_cast<float>(cd::PeerSendBus::peer1);
+        sender.setParams(sends);
+        sender.prepare(48000.0, kPeerBlock);
+        receives[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::peer1);
+        receives[cd::ParamId::monitorTrigger] = 1.0f;
+        receiver.setParams(receives);
+        receiver.prepare(48000.0, kPeerBlock);
+    }
+    ~PeerPair() { cd::FieldBusRegistry::instance().resetAll(); }
+
+    void set(cd::ParamId id, int choice) {
+        receives[id] = static_cast<float>(choice);
+        receiver.setParams(receives);
+    }
+
+    void play(int blocks, bool receiving = true) {
+        for (int b = 0; b < blocks; ++b)
+            block(0.0f, receiving);
+    }
+
+    // How late, in ms, the receiver plays a click the sender has just sent, its own latency taken off.
+    double lateMs() {
+        float peak = 0.0f;
+        int at = -1;
+        for (int b = 0; b < 60; ++b) {
+            block(b == 0 ? 1.0f : 0.0f, true);
+            for (int i = 0; i < kPeerBlock; ++i)
+                if (const float x = std::abs(left[static_cast<std::size_t>(i)]); x > peak) {
+                    peak = x;
+                    at = b * kPeerBlock + i;
+                }
+        }
+        CHECK(peak > 0.1f);
+        return (at - receiver.latencySamples()) / 48.0;
+    }
+
+    cd::Engine sender, receiver;
+
+  private:
+    void block(float click, bool receiving) {
+        std::vector<float> in(kPeerBlock, 0.0f);
+        const std::vector<float> silence(kPeerBlock, 0.0f);
+        in[0] = click;
+        sender.process(in.data(), in.data(), left.data(), right.data(), kPeerBlock, {}, {});
+        if (receiving)
+            receiver.process(silence.data(), silence.data(), left.data(), right.data(), kPeerBlock, {}, {});
+    }
+
+    cd::Params receives = unityParams();
+    std::vector<float> left = std::vector<float>(kPeerBlock), right = std::vector<float>(kPeerBlock);
+};
+
+} // namespace
+
+TEST_CASE("A Peer Key is on time again after its reader stops for a while", "[engine][peer]") {
+    PeerPair pair;
+    pair.play(100);
+    // A sender's own bus shows as live to it too, which the editor's Link button has to pass over.
+    CHECK(pair.sender.telemetry().peerActive[0]);
+    CHECK(pair.lateMs() < 0.1);
+    for (const int blocks : {1, 5, 10, 15, 40}) {
+        INFO(blocks << " blocks not read");
+        // The plug-in's bypass plays no engine and clears its audio on the way back.
+        pair.play(blocks, false);
+        pair.receiver.clearAudio();
+        pair.play(100);
+        CHECK(pair.lateMs() < 0.1);
+
+        pair.set(cd::ParamId::triggerSource, static_cast<int>(cd::TriggerSource::sidechain));
+        pair.play(blocks);
+        pair.set(cd::ParamId::triggerSource, static_cast<int>(cd::TriggerSource::peer1));
+        pair.play(100);
+        CHECK(pair.lateMs() < 0.1);
+
+        pair.set(cd::ParamId::triggerSource, static_cast<int>(cd::TriggerSource::peer2));
+        pair.play(blocks);
+        pair.set(cd::ParamId::triggerSource, static_cast<int>(cd::TriggerSource::peer1));
+        pair.play(100);
+        CHECK(pair.lateMs() < 0.1);
+
+        // The Demo plays in the Key's place.
+        pair.set(cd::ParamId::auditionScene, static_cast<int>(cd::AuditionScene::kickSub));
+        pair.play(blocks);
+        pair.set(cd::ParamId::auditionScene, static_cast<int>(cd::AuditionScene::off));
+        pair.play(400);
+        CHECK(pair.lateMs() < 0.1);
+    }
+}
+
+TEST_CASE("A note already let go in the block it starts in plays its envelope on from Sustain", "[engine][motion]") {
+    auto p = cd::Params::defaults();
+    p[cd::ParamId::mod1On] = 1.0f;
+    p[cd::ParamId::mod1Mode] = static_cast<float>(cd::ModMode::oneShot);
+    p[cd::ParamId::mod1Rate] = 7.0f; // a quarter note
+    p[cd::ParamId::mod1Sustain] = 0.5f;
+    cd::Engine engine;
+    engine.setParams(p);
+    engine.prepare(48000.0, 480);
+    std::vector<float> in(480), left(480), right(480);
+    // 10 ms a block at 120 BPM: 0.02 of the quarter note.
+    const auto play = [&](bool noteOn, bool gate, int blocks = 1) {
+        for (int b = 0; b < blocks; ++b)
+            engine.process(in.data(), in.data(), left.data(), right.data(), 480, {.bpm = 120.0},
+                           {.gate = gate, .noteOn = noteOn});
+        return static_cast<double>(engine.telemetry().modPhases[0]);
+    };
+    CHECK(play(true, false) == Catch::Approx(0.5).margin(0.002));
+    CHECK(play(false, false, 10) == Catch::Approx(0.7).margin(0.002));
+    CHECK(play(false, false, 40) > 0.99);
+    // Held, it stops at Sustain until it is let go.
+    CHECK(play(true, true) == Catch::Approx(0.0).margin(0.002));
+    CHECK(play(false, true, 60) == Catch::Approx(0.5).margin(0.002));
+    CHECK(play(false, false, 40) > 0.99);
+}
+
+TEST_CASE("Phase Weld keeps a host's tempo from 20 to 400 BPM", "[engine][tempo]") {
+    std::vector<float> in(480), left(480), right(480);
+    for (const double bpm : {20.0, 30.0, 120.0, 260.0, 320.0, 360.0, 400.0}) {
+        INFO(bpm << " BPM");
+        auto p = cd::Params::defaults();
+        p[cd::ParamId::mod1On] = 1.0f;
+        p[cd::ParamId::mod1Mode] = static_cast<float>(cd::ModMode::sync);
+        cd::Engine engine;
+        engine.setParams(p);
+        engine.prepare(48000.0, 480);
+        // The clock a stopped host leaves running: 100 blocks of 10 ms, read at the start of the last.
+        for (int b = 0; b <= 100; ++b)
+            engine.process(in.data(), in.data(), left.data(), right.data(), 480, {.bpm = bpm}, {});
+        CHECK(engine.telemetry().modClocks[0] == Catch::Approx(bpm / 60.0).margin(1.0e-6));
+
+        // Two bars are as long as two bars of the host's.
+        const auto wav =
+            cd::renderAudition(p, {}, cd::defaultModCurves(), cd::AuditionScene::kickSub, 8000.0, bpm, 2, 0);
+        CHECK(static_cast<double>(wav.left.size()) == Catch::Approx(8.0 * 60.0 / bpm * 8000.0).margin(1.0));
+    }
+}

@@ -17,6 +17,7 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <cstdint>
 #include <memory>
 
 namespace rc {
@@ -51,6 +52,8 @@ class Engine {
     void clearUserSample();
     void restoreFrozenLiveSample(const UserSample& sample);
     bool copyActiveLiveSample(UserSample& out) const;
+    // Changes whenever copyActiveLiveSample's hit does.
+    std::uint32_t liveHitVersion() const noexcept;
     void selectHitSlot(int slot) noexcept; // -1 = auto newest, 0..3 = lock history slot
     void auditionHit() noexcept;
 
@@ -69,7 +72,10 @@ class Engine {
 
     int latencySamples() const noexcept HBA_NONBLOCKING;
     double sampleRate() const noexcept HBA_NONBLOCKING;
+    // How long it sounds once the input and the notes end, a phrase they launched included.
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
+    // How long it rings once a phrase has landed.
+    double releaseSeconds(const Params& params, const ModRoutes& routes) const noexcept;
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:

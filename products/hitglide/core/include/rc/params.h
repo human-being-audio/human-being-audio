@@ -35,7 +35,6 @@ using hba::core::ModTiming;
 using hba::core::Unit;
 using ModMode = hba::dsp::LaneMode;
 using ModShape = hba::dsp::LaneWaveform;
-using ModFeel = hba::dsp::LaneFeel;
 using Shape = hba::dsp::BallisticShape;
 
 inline constexpr double kFollowerTimeConstants = 2.302585092994046; // ln(10) -> 90% settling
@@ -278,10 +277,6 @@ constexpr ParamId modParam(int mod, ModField field) noexcept {
     const int f = static_cast<int>(field);
     const int idx = f < static_cast<int>(ModField::speed) ? f : f - 1;
     return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + m * kModParamStride + idx);
-}
-
-constexpr ParamId modSpeedParam(int mod) noexcept {
-    return static_cast<ParamId>(static_cast<int>(ParamId::mod1Speed) + std::clamp(mod, 0, kModCount - 1));
 }
 
 constexpr bool isModSpeed(ParamId id) noexcept {
@@ -600,12 +595,16 @@ constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
     return {s.unit, sign, note};
 }
 
+// The tempos a host can send.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
+
 // Shared core helper: converts startRate/startHz/bpm into exact starting pulse frequency in Hz.
 inline double resolvedStartHz(int startRateChoice, double startHzFree, double bpm) noexcept HBA_NONBLOCKING {
     const int idx = std::clamp(startRateChoice, 0, static_cast<int>(choices::startRate.size()) - 1);
     if (idx >= static_cast<int>(choices::startRatePerBeat.size()))
         return std::clamp(startHzFree, 2.0, 28.0);
-    const double safeBpm = std::clamp(bpm, 30.0, 300.0);
+    const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     return std::clamp(choices::startRatePerBeat[static_cast<std::size_t>(idx)] * (safeBpm / 60.0), 1.5, 40.0);
 }
 
@@ -644,7 +643,6 @@ inline double ballisticDynamicsGain(double u, double dynamics) noexcept HBA_NONB
 }
 
 std::optional<ParamId> findParam(std::string_view key) noexcept;
-std::string_view sectionName(Section section) noexcept;
 std::string formatValue(const ParamSpec& s, float value);
 std::optional<float> parseValueText(const ParamSpec& s, std::string_view text);
 
@@ -684,5 +682,10 @@ struct Params {
 
     friend bool operator==(const Params&, const Params&) = default;
 };
+
+// The tempo phrases play at: the host's while it rolls, the internal one otherwise.
+inline double playedBpm(const Params& p, bool playing, double hostBpm) noexcept HBA_NONBLOCKING {
+    return playing && hostBpm >= kMinBpm && hostBpm <= kMaxBpm ? hostBpm : static_cast<double>(p[ParamId::internalBpm]);
+}
 
 } // namespace rc

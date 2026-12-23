@@ -51,6 +51,9 @@ struct GrainVoice {
     bool reverse = false;
     bool windowed = false;
     int kitIndex = 0;
+    int slot = 0;       // the captured hit it plays
+    int formerSlot = 0; // the one it played before that
+    double taken = 1.0; // how far it has gone from the one to the other
     double pos = 0.0;
     double step = 1.0;
     double envPos = 0.0;
@@ -208,7 +211,7 @@ struct Engine::Impl {
     float lastParamTargetNote = 41.0f;
     float pitchBendSemitones = 0.0f;
     float modWheel = 0.0f;
-    float timbre = 0.0f;
+    float timbre = 0.5f;
     float aftertouch = 0.0f;
 
     hba::dsp::BallisticSolver solver{};
@@ -226,6 +229,7 @@ struct Engine::Impl {
     hba::dsp::SampleExchange<UserSample> frozenRestoreExchange{};
     hba::dsp::SampleExchange<UserSample> liveSnapshotExchange{};
     std::atomic<bool> hasLiveSnapshot{false};
+    std::atomic<std::uint32_t> liveHitVersion{0};
     std::atomic<int> requestedHitSlot{-1};
     std::atomic<std::uint32_t> hitSlotReqSeq{0};
     std::uint32_t hitSlotSeenSeq = 0;
@@ -250,7 +254,12 @@ struct Engine::Impl {
     bool prevFireParam = false;
     bool prevLatchParam = false;
     bool prevInAutoWindow = false;
+    double prevCyclePos = 0.0;
     double freePpq = 0.0;
+
+    // What the reported tail counts of the phrases: the tempo now, and what is left of the one playing.
+    std::atomic<double> tempoNow{static_cast<double>(spec(ParamId::internalBpm).def)};
+    std::atomic<double> phraseLeftSeconds{0.0};
 
     // Smoothers & DSP states
     double phraseGate = 0.0;
@@ -306,6 +315,11 @@ struct Engine::Impl {
 
     TelemetrySnapshot tel{};
 
+    void liveSnapshotChanged(bool held) noexcept HBA_NONBLOCKING {
+        hasLiveSnapshot.store(held, std::memory_order_release);
+        liveHitVersion.fetch_add(1, std::memory_order_release);
+    }
+
     void prepareLiveSnapshotSlots() {
         const std::lock_guard<std::mutex> lock(snapshotReadMutex);
         const int hitLen = capture.hitLength();
@@ -321,7 +335,7 @@ struct Engine::Impl {
             liveSnapshotExchange.publish();
             (void)liveSnapshotExchange.pull();
         }
-        hasLiveSnapshot.store(false, std::memory_order_release);
+        liveSnapshotChanged(false);
     }
 
     void prepare(double sr, int maxBlock) {
@@ -341,7 +355,10 @@ struct Engine::Impl {
     }
 
     // What sounds now: the hits playing, the space, the filters, saturation and followers. The captured hits stay.
+    // A phrase is timed to the bar it was launched in and a note let go is over, so neither plays on later.
     void clearAudio() noexcept HBA_NONBLOCKING {
+        solver.stop();
+        midiTriggerPending = midiTriggerPending && noteHeld;
         space.reset();
         for (auto& v : voices)
             v = {};
@@ -402,7 +419,9 @@ struct Engine::Impl {
         prevFireParam = false;
         prevLatchParam = false;
         prevInAutoWindow = false;
+        prevCyclePos = 0.0;
         freePpq = 0.0;
+        phraseLeftSeconds.store(0.0, std::memory_order_relaxed);
         noteStack.clear();
         noteHeld = false;
         midiTriggerPending = false;
@@ -415,7 +434,12 @@ struct Engine::Impl {
         modSources = {};
         modSumsState = {};
         modSends = {};
-        hasLiveSnapshot.store(false, std::memory_order_release);
+        pitchBendSemitones = 0.0f;
+        modWheel = 0.0f;
+        timbre = 0.5f;
+        aftertouch = 0.0f;
+        if (!capture.hasLiveHit())
+            liveSnapshotChanged(false);
         tel = {};
         tel.sampleRate = static_cast<float>(sampleRate);
         tel.hitWave = kit.wavePreview(0);
@@ -501,6 +525,8 @@ struct Engine::Impl {
         v.reverse = rev;
         v.windowed = (fusion > 0.02 || rev);
         v.kitIndex = p.choice(ParamId::kitHit);
+        v.slot = capture.activeSlot();
+        v.taken = 1.0;
         v.step = step;
         v.envPos = 0.0;
         v.envLen = std::max(64.0, envLen);
@@ -528,17 +554,36 @@ struct Engine::Impl {
         v.panR = std::sin(angle) * 1.41421356237;
     }
 
+    // Reads a grain of the captured hit. A new hit takes over the grains already playing, over a few milliseconds so
+    // that they make no click; a grain finishes one such move before the next.
+    void readLive(GrainVoice& v, double step, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
+        if (v.taken >= 1.0 && v.slot != capture.activeSlot()) {
+            v.formerSlot = v.slot;
+            v.slot = capture.activeSlot();
+            v.taken = 0.0;
+        }
+        capture.readHermite(v.slot, v.pos, outL, outR);
+        if (v.taken < 1.0) {
+            double formerL = 0.0, formerR = 0.0;
+            capture.readHermite(v.formerSlot, v.pos, formerL, formerR);
+            outL = formerL + v.taken * (outL - formerL);
+            outR = formerR + v.taken * (outR - formerR);
+            v.taken += step;
+        }
+    }
+
     void launchPhrase(const Params& p, double bpm, double durationBeats) noexcept HBA_NONBLOCKING {
         if (!p.flag(ParamId::freeze))
             capture.latchCurrent();
-        const double safeBpm = std::clamp(bpm, 30.0, 300.0);
-        const double durSec = std::max(0.05, durationBeats * 60.0 / safeBpm);
+        if (phraseGate <= 1.0e-5)
+            capture.settle();
+        const double durSec = std::max(0.05, durationBeats * 60.0 / bpm);
         const auto durFrames =
             std::max<std::int64_t>(128, static_cast<std::int64_t>(std::llround(durSec * sampleRate)));
         const double noteUse =
             useMidiTarget ? std::clamp(smoothTargetNote + static_cast<double>(pitchBendSemitones), 24.0, 84.0)
                           : (static_cast<double>(p[ParamId::targetNote]) + static_cast<double>(pitchBendSemitones));
-        const auto bp = p.ballisticParams(safeBpm, noteUse);
+        const auto bp = p.ballisticParams(bpm, noteUse);
         solver.launch(durFrames, bp);
         midiSustaining = false;
         ringEnv = 0.0;
@@ -674,9 +719,7 @@ struct Engine::Impl {
             triggerAudition = true;
         }
 
-        const double bpm = (transport.playing && transport.bpm >= 30.0 && transport.bpm <= 300.0)
-                               ? transport.bpm
-                               : static_cast<double>(baseParams[ParamId::internalBpm]);
+        const double bpm = playedBpm(baseParams, transport.playing, transport.bpm);
         const double beatsPerSample = bpm / 60.0 / sampleRate;
 
         const double envAtkAlpha =
@@ -690,6 +733,7 @@ struct Engine::Impl {
             static_cast<EnvSource>(baseParams.choice(ParamId::envSource)) == EnvSource::sidechain && scLeft != nullptr;
 
         const double gateAlpha = 1.0 - std::exp(-1.0 / (0.0025 * sampleRate));
+        const double takeOverStep = 1.0 / (0.005 * sampleRate);
         const double fgAtkAlpha = 1.0 - std::exp(-1.0 / (0.001 * sampleRate));
         const double fgRelAlpha = 1.0 - std::exp(-1.0 / (0.025 * sampleRate));
         const double dynAlpha = 1.0 - std::exp(-1.0 / (0.0020 * sampleRate));
@@ -767,14 +811,16 @@ struct Engine::Impl {
             midiTriggerPending = false;
             const bool heldNow = fireNow || latchNow || noteHeld;
 
-            // Auto Bar window detection: final spanBeats of each cycleBeats.
+            // Auto Bar window detection: final spanBeats of each cycleBeats. A new cycle or the host's loop can start
+            // the window again without leaving it, which shows as the position falling back.
             double cycPos = std::fmod(ppqNow, cycleBeats);
             if (cycPos < 0.0)
                 cycPos += cycleBeats;
             const double winStart = std::max(0.0, cycleBeats - spanBeats);
             const bool inAutoWin = (trigMode == TriggerMode::autoBar) && (cycPos >= winStart);
-            const bool enteredAutoWin = inAutoWin && !prevInAutoWindow;
+            const bool enteredAutoWin = inAutoWin && (!prevInAutoWindow || prevCyclePos - cycPos > 0.25);
             prevInAutoWindow = inAutoWin;
+            prevCyclePos = cycPos;
 
             if (fireEdge) {
                 double durBeats = spanBeats;
@@ -922,7 +968,7 @@ struct Engine::Impl {
                     double sL = 0.0;
                     double sR = 0.0;
                     if (v.source == ActiveSource::live)
-                        capture.readHermite(v.pos, sL, sR);
+                        readLive(v, takeOverStep, sL, sR);
                     else if (v.source == ActiveSource::sample && userSample.valid())
                         userSample.readHermite(v.pos, sL, sR);
                     else
@@ -1106,9 +1152,14 @@ struct Engine::Impl {
             auto& dst = liveSnapshotExchange.writable();
             if (capture.copyActiveTo(dst)) {
                 liveSnapshotExchange.publish();
-                hasLiveSnapshot.store(true, std::memory_order_release);
+                liveSnapshotChanged(true);
             }
         }
+
+        tempoNow.store(bpm, std::memory_order_relaxed);
+        phraseLeftSeconds.store(
+            solver.active() ? static_cast<double>(solver.totalFrames() - solver.frame()) / sampleRate : 0.0,
+            std::memory_order_relaxed);
 
         const double blockDecay = std::pow(meterDecay, static_cast<double>(numSamples));
         outPeakL = std::max(blockMaxOutL, outPeakL * blockDecay);
@@ -1221,6 +1272,8 @@ void Engine::restoreFrozenLiveSample(const UserSample& sample) {
         }
         resampled.sampleRate = dstSr;
     }
+    // Until a block takes this hit up, the one held before it is not the engine's any more.
+    impl_->liveSnapshotChanged(false);
     impl_->frozenRestoreExchange.writable() = std::move(resampled);
     impl_->frozenRestoreExchange.publish();
 }
@@ -1237,6 +1290,8 @@ bool Engine::copyActiveLiveSample(UserSample& out) const {
     out.name = "Live Capture";
     return true;
 }
+
+std::uint32_t Engine::liveHitVersion() const noexcept { return impl_->liveHitVersion.load(std::memory_order_acquire); }
 
 void Engine::selectHitSlot(int slot) noexcept {
     impl_->requestedHitSlot.store(slot, std::memory_order_relaxed);
@@ -1305,6 +1360,14 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     if (static_cast<TriggerMode>(params.choice(ParamId::trigger)) == TriggerMode::autoBar ||
         params.flag(ParamId::fire) || params.flag(ParamId::latch))
         return std::numeric_limits<double>::infinity();
+    // The last hit or note can launch a phrase as the input ends, or has launched one at another tempo.
+    const double phrase = std::max(resolvedSpanBeats(params.choice(ParamId::span)) * 60.0 /
+                                       impl_->tempoNow.load(std::memory_order_relaxed),
+                                   impl_->phraseLeftSeconds.load(std::memory_order_relaxed));
+    return phrase + releaseSeconds(params, routes);
+}
+
+double Engine::releaseSeconds(const Params& params, const ModRoutes& routes) const noexcept {
     double maxSpaceMix = static_cast<double>(params[ParamId::spaceMix]);
     double maxDecayMs = static_cast<double>(params[ParamId::spaceDecay]);
     const auto mixDest = modDestFor(ParamId::spaceMix);

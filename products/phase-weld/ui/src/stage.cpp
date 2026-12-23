@@ -5,6 +5,7 @@
 #include "cd/dsp_law.h"
 
 #include <hba/kit/controls.h>
+#include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
 #include <hba/kit/pads.h>
 #include <hba/kit/play.h>
@@ -16,11 +17,14 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace cd::ui {
 
 namespace {
+
+using hba::kit::Hotspot;
 
 constexpr float kPadX = 24.0f;
 constexpr float kTopY = 12.0f;
@@ -34,6 +38,17 @@ int choiceInt(const Model& m, ParamId id) { return static_cast<int>(std::lround(
 unsigned withAlpha(unsigned argb, float alpha) {
     const auto a = static_cast<unsigned>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f + 0.5f);
     return (a << 24u) | (argb & 0x00ffffffu);
+}
+
+// A line on the stage as a screen reader says it: its dots are pauses and its arrows lead to something.
+std::string spoken(std::string line) {
+    const auto swap = [&line](std::string_view drawn, std::string_view said) {
+        for (auto at = line.find(drawn); at != std::string::npos; at = line.find(drawn, at + said.size()))
+            line.replace(at, drawn.size(), said);
+    };
+    swap(" \xc2\xb7 ", ", ");
+    swap("\xe2\x86\x92", "to");
+    return line;
 }
 
 // Warm gold-amber key color (OKLCH hue 68°) contrasts crisply with Magnetic Emerald (148°) and cool ink.
@@ -110,8 +125,8 @@ class PhaseRadarPanel final : public Panel {
         canvas.ring(cx - innerR, cy - innerR, 2.0f * innerR, std::max(1.0f, px(1.0f)));
 
         // Crosshair axes (0 deg at top = -pi/2 in screen coords)
-        hline(canvas, cx - dialR, cy, cx + dialR, 1.0f, t.inkA(0.06f));
-        vline(canvas, cx, cy - dialR, cy + dialR, 1.0f, t.inkA(0.06f));
+        hline(canvas, cx - dialR, cy, 2.0f * dialR, 1.0f, t.inkA(0.06f));
+        vline(canvas, cx, cy - dialR, 2.0f * dialR, 1.0f, t.inkA(0.06f));
 
         canvas.setColor(t.accentA(0.92f));
         canvas.roundedRectangle(cx - px(1.5f), cy - dialR - px(3.0f), px(3.0f), px(7.0f), px(1.5f));
@@ -186,56 +201,59 @@ class PhaseRadarPanel final : public Panel {
     float lastKey_ = -1.0f;
 };
 
-// KEY (receive), SEND (broadcast) and THRU (dry sender) are each one click.
+// KEY (receive), SEND (broadcast) and THRU (dry sender) are each one click, and the arrow keys step along them.
 class PeerBusMatrix final : public Panel {
   public:
-    explicit PeerBusMatrix(Context& ctx) : Panel(ctx) {}
+    explicit PeerBusMatrix(Context& ctx) : Panel(ctx) {
+        const auto spot = [&](auto name, auto press) {
+            spots_.push_back(&add<Hotspot>(ctx, std::move(name), std::move(press)));
+            spots_.back()->setRow(&spots_);
+        };
+        spot([this] { return std::string("Thru, dry signal only") + (isThru() ? ", on" : ", off"); },
+             [this] { toggleThru(); });
+        for (int row = 0; row < kPeerBusCount; ++row) {
+            const std::string bus = "Peer " + std::to_string(row + 1);
+            spot(
+                [this, row, bus] {
+                    return "Key from " + bus + ", " + std::string(sender(row)) + (isKey(row) ? ", on" : ", off");
+                },
+                [this, row] { takeKey(row); });
+            spot([this, row, bus] { return "Send to " + bus + (isSend(row) ? ", on" : ", off"); },
+                 [this, row] { toggleSend(row); });
+        }
+    }
+
+    void resized() override {
+        const auto place = [](Hotspot& spot, const Box& b) { spot.setBounds(b.x, b.y, b.w, b.h); };
+        place(*spots_[0], thruBox());
+        for (int row = 0; row < kPeerBusCount; ++row) {
+            const auto at = static_cast<std::size_t>(1 + 2 * row);
+            place(*spots_[at], keyBox(row));
+            place(*spots_[at + 1], sendBox(row));
+        }
+    }
 
     void mouseDown(const visage::MouseEvent& e) override {
         if (!e.isLeftButton())
             return;
-        const float w = width();
-        // Header THRU pill (toggles dry pass-through Mix=0% / 100% for transparent Key Senders!)
-        const float thruX = w - px(48.0f);
-        if (e.position.y < px(22.0f) && e.position.x >= thruX && e.position.x <= w - px(8.0f)) {
-            const bool isThru = context_.model.get(ParamId::mix) <= 0.01f;
-            context_.model.begin(ParamId::mix);
-            context_.model.set(ParamId::mix, isThru ? 1.0f : 0.0f);
-            context_.model.end(ParamId::mix);
-            redraw();
+        const float x = e.position.x;
+        const bool lastColumn = x >= thruBox().x && x <= width() - px(8.0f);
+        if (e.position.y < px(22.0f) && lastColumn) {
+            toggleThru();
             return;
         }
-
-        const float top = px(23.0f);
-        const float rowGap = px(3.0f);
-        const float rowH = (height() - top - px(7.0f) - rowGap * static_cast<float>(kPeerBusCount - 1)) /
-                           static_cast<float>(kPeerBusCount);
-        const float rowStep = std::max(rowH + rowGap, 1.0f);
-        const float relY = e.position.y - top;
-        const int row = static_cast<int>(std::floor(relY / rowStep));
-        const float inRowY = relY - static_cast<float>(row) * rowStep;
-        if (relY >= 0.0f && row >= 0 && row < kPeerBusCount && inRowY <= rowH) {
-            // Rightmost SEND pill toggles broadcasting this track on Peer (row + 1)
-            const float sendX = w - px(48.0f);
-            if (e.position.x >= sendX && e.position.x <= w - px(8.0f)) {
-                const int curSend = std::clamp(choiceInt(context_.model, ParamId::peerSendBus), 0, 4);
-                const float nextSend = (curSend == row + 1) ? 0.0f : static_cast<float>(row + 1);
-                context_.model.begin(ParamId::peerSendBus);
-                context_.model.set(ParamId::peerSendBus, nextSend);
-                context_.model.end(ParamId::peerSendBus);
-                redraw();
-                return;
-            }
-            // Clicking KEY pill or left/middle of row sets this track to follow Peer (row + 1)
-            const float target = static_cast<float>(static_cast<int>(TriggerSource::peer1) + row);
-            context_.model.begin(ParamId::triggerSource);
-            context_.model.set(ParamId::triggerSource, target);
-            context_.model.end(ParamId::triggerSource);
-            redraw();
-        } else {
-            context_.setFocus(Focus::peerBus);
-            redraw();
+        for (int row = 0; row < kPeerBusCount; ++row) {
+            const float top = rowTop(row);
+            if (e.position.y < top || e.position.y > top + rowHeight())
+                continue;
+            if (lastColumn)
+                toggleSend(row);
+            else
+                takeKey(row);
+            return;
         }
+        context_.setFocus(Focus::peerBus);
+        redraw();
     }
 
     void tick() override {
@@ -250,6 +268,8 @@ class PeerBusMatrix final : public Panel {
         }
         if (std::abs(key - lastKey_) > 1.0e-3f) {
             lastKey_ = key;
+            for (auto* spot : spots_)
+                spot->sync();
             redraw();
         }
     }
@@ -261,7 +281,7 @@ class PeerBusMatrix final : public Panel {
         const float h = height();
         const float r = px(6.0f);
         const bool sel = context_.focus == Focus::peerBus;
-        const bool isThru = context_.model.get(ParamId::mix) <= 0.01f;
+        const bool thru = isThru();
 
         canvas.setColor(t.inkA(sel ? 0.048f : 0.022f));
         canvas.roundedRectangle(0.0f, 0.0f, w, h, r);
@@ -271,34 +291,26 @@ class PeerBusMatrix final : public Panel {
         caps(canvas, context_, "PEER FIELD BUS", px(12.0f), px(7.0f), px(11.0f), sel ? 0.94f : 0.68f, 9.0f);
         const int myRole = std::clamp(choiceInt(context_.model, ParamId::peerRole), 0, 7);
         const int sendBus = std::clamp(choiceInt(context_.model, ParamId::peerSendBus), 0, 4);
-        const int trigSrc = std::clamp(choiceInt(context_.model, ParamId::triggerSource), 0, 5);
         std::string myBadge = std::string(kPeerRoleChoices[static_cast<std::size_t>(myRole)]);
         if (sendBus > 0)
             myBadge += " \xe2\x86\x92 P" + std::to_string(sendBus);
         text(canvas, context_, myBadge, w - px(142.0f), px(7.0f), px(88.0f), px(11.0f), 8.2f, 0.55f, Weight::medium,
              visage::Font::kRight);
 
-        const float thruX = w - px(48.0f);
-        const float thruW = px(40.0f);
-        const float thruY = px(4.5f);
-        const float thruH = px(14.5f);
-        canvas.setColor(isThru ? keyColor(0.24f) : t.inkA(0.04f));
+        const auto [thruX, thruY, thruW, thruH] = thruBox();
+        canvas.setColor(thru ? keyColor(0.24f) : t.inkA(0.04f));
         canvas.roundedRectangle(thruX, thruY, thruW, thruH, px(3.0f));
-        canvas.setColor(isThru ? keyColor(0.80f) : t.inkA(0.14f));
+        canvas.setColor(thru ? keyColor(0.80f) : t.inkA(0.14f));
         canvas.roundedRectangleBorder(thruX, thruY, thruW, thruH, px(3.0f), std::max(1.0f, px(0.9f)));
-        text(canvas, context_, "THRU", thruX, thruY, thruW, thruH, 7.6f, isThru ? 0.96f : 0.48f, Weight::semibold,
+        text(canvas, context_, "THRU", thruX, thruY, thruW, thruH, 7.6f, thru ? 0.96f : 0.48f, Weight::semibold,
              visage::Font::kCenter);
 
-        const float top = px(23.0f);
-        const float rowGap = px(3.0f);
-        const float rowH =
-            (h - top - px(7.0f) - rowGap * static_cast<float>(kPeerBusCount - 1)) / static_cast<float>(kPeerBusCount);
-
+        const float rowH = rowHeight();
         for (int i = 0; i < kPeerBusCount; ++i) {
             const auto iu = static_cast<std::size_t>(i);
-            const float ry = top + static_cast<float>(i) * (rowH + rowGap);
-            const bool isRx = (trigSrc == static_cast<int>(TriggerSource::peer1) + i);
-            const bool isTx = (sendBus == i + 1);
+            const float ry = rowTop(i);
+            const bool isRx = isKey(i);
+            const bool isTx = isSend(i);
             const bool active = v.peerActive[iu];
 
             canvas.setColor(isRx ? t.accentA(0.13f) : t.inkA(active ? 0.038f : 0.018f));
@@ -313,17 +325,12 @@ class PeerBusMatrix final : public Panel {
             canvas.circle(px(14.0f), ry + (rowH - dotD) * 0.5f, dotD);
 
             char pLabel[32];
-            const int rIdx = std::clamp(v.peerRole[iu], 0, 7);
-            const char* roleName = active ? kPeerRoleChoices[static_cast<std::size_t>(rIdx)].data() : "Idle";
-            std::snprintf(pLabel, sizeof pLabel, "P%d %s", i + 1, roleName);
+            std::snprintf(pLabel, sizeof pLabel, "P%d %s", i + 1, sender(i).data());
             text(canvas, context_, pLabel, px(23.0f), ry + (rowH - px(11.0f)) * 0.5f, px(76.0f), px(11.0f), 8.9f,
                  active ? 0.92f : 0.42f, isRx ? Weight::semibold : Weight::regular);
 
-            const float keyBtnX = w - px(88.0f);
-            const float sendBtnX = w - px(48.0f);
-            const float btnW = px(36.0f);
-            const float btnH = std::max(px(13.0f), rowH - px(5.0f));
-            const float btnY = ry + (rowH - btnH) * 0.5f;
+            const auto [keyBtnX, btnY, btnW, btnH] = keyBox(i);
+            const auto [sendBtnX, sendBtnY, sendBtnW, sendBtnH] = sendBox(i);
 
             const float barX = px(102.0f);
             const float barW = std::max(px(18.0f), keyBtnX - barX - px(6.0f));
@@ -345,21 +352,81 @@ class PeerBusMatrix final : public Panel {
                  visage::Font::kCenter);
 
             canvas.setColor(isTx ? keyColor(0.28f) : t.inkA(0.04f));
-            canvas.roundedRectangle(sendBtnX, btnY, px(38.0f), btnH, px(2.5f));
+            canvas.roundedRectangle(sendBtnX, sendBtnY, sendBtnW, sendBtnH, px(2.5f));
             canvas.setColor(isTx ? keyColor(0.85f) : t.inkA(0.14f));
-            canvas.roundedRectangleBorder(sendBtnX, btnY, px(38.0f), btnH, px(2.5f), std::max(1.0f, px(0.8f)));
-            text(canvas, context_, "SEND", sendBtnX, btnY, px(38.0f), btnH, 7.6f, isTx ? 0.98f : 0.48f,
+            canvas.roundedRectangleBorder(sendBtnX, sendBtnY, sendBtnW, sendBtnH, px(2.5f), std::max(1.0f, px(0.8f)));
+            text(canvas, context_, "SEND", sendBtnX, sendBtnY, sendBtnW, sendBtnH, 7.6f, isTx ? 0.98f : 0.48f,
                  Weight::semibold, visage::Font::kCenter);
         }
     }
 
   private:
+    struct Box {
+        float x, y, w, h;
+    };
+    float rowHeight() const {
+        return (height() - px(30.0f) - px(3.0f) * static_cast<float>(kPeerBusCount - 1)) /
+               static_cast<float>(kPeerBusCount);
+    }
+    float rowTop(int row) const { return px(23.0f) + static_cast<float>(row) * (rowHeight() + px(3.0f)); }
+    Box thruBox() const { return {width() - px(48.0f), px(4.5f), px(40.0f), px(14.5f)}; }
+    Box keyBox(int row) const {
+        const float h = std::max(px(13.0f), rowHeight() - px(5.0f));
+        return {width() - px(88.0f), rowTop(row) + (rowHeight() - h) * 0.5f, px(36.0f), h};
+    }
+    Box sendBox(int row) const {
+        const auto key = keyBox(row);
+        return {width() - px(48.0f), key.y, px(38.0f), key.h};
+    }
+
+    bool isThru() const { return context_.model.get(ParamId::mix) <= 0.01f; }
+    bool isKey(int row) const {
+        return choiceInt(context_.model, ParamId::triggerSource) == static_cast<int>(TriggerSource::peer1) + row;
+    }
+    bool isSend(int row) const { return choiceInt(context_.model, ParamId::peerSendBus) == row + 1; }
+    // What sends on a bus.
+    std::string_view sender(int row) const {
+        const auto& v = context_.model.visuals();
+        const auto bus = static_cast<std::size_t>(row);
+        return v.peerActive[bus] ? kPeerRoleChoices[static_cast<std::size_t>(std::clamp(v.peerRole[bus], 0, 7))]
+                                 : "Idle";
+    }
+
+    void set(ParamId id, float value) {
+        context_.model.begin(id);
+        context_.model.set(id, value);
+        context_.model.end(id);
+        redraw();
+    }
+    void toggleThru() { set(ParamId::mix, isThru() ? 1.0f : 0.0f); }
+    void takeKey(int row) {
+        set(ParamId::triggerSource, static_cast<float>(static_cast<int>(TriggerSource::peer1) + row));
+    }
+    void toggleSend(int row) { set(ParamId::peerSendBus, isSend(row) ? 0.0f : static_cast<float>(row + 1)); }
+
+    std::vector<Hotspot*> spots_; // Thru, then each bus's Key and Send
     float lastKey_ = -1.0f;
 };
 
 class ForceFieldRadar final : public Panel {
   public:
-    explicit ForceFieldRadar(Context& ctx) : Panel(ctx) {}
+    explicit ForceFieldRadar(Context& ctx) : Panel(ctx) {
+        for (std::size_t i = 0; i < kMostActions; ++i) {
+            actionSpots_.push_back(&add<Hotspot>(
+                ctx,
+                [this, i] {
+                    const auto actions = quickActions();
+                    return i < actions.size() ? spoken(actions[i].label) : std::string("Quick start");
+                },
+                [this, i] {
+                    runQuickAction(static_cast<int>(i));
+                    placeActions();
+                    redraw();
+                }));
+            actionSpots_.back()->setRow(&shownSpots_);
+        }
+        placeActions();
+    }
     ~ForceFieldRadar() override {
         if (draggingXY_) {
             draggingXY_ = false;
@@ -425,11 +492,14 @@ class ForceFieldRadar final : public Panel {
         context_.model.endPair(ParamId::perfX, ParamId::perfY);
     }
 
+    void resized() override { placeActions(); }
+
     void tick() override {
         const auto& v = context_.model.visuals();
         float key =
             context_.model.effective(ParamId::force) * 19.0f + context_.model.effective(ParamId::parting) * 23.0f +
             context_.model.effective(ParamId::perfX) * 13.0f + context_.model.effective(ParamId::perfY) * 17.0f +
+            context_.model.get(ParamId::perfX) * 47.0f + context_.model.get(ParamId::perfY) * 59.0f +
             context_.model.effective(ParamId::focusLowHz) * 0.03f +
             context_.model.effective(ParamId::focusHighHz) * 0.005f +
             context_.model.effective(ParamId::subFreq) * 0.07f + context_.model.effective(ParamId::partFreqHz) * 0.02f +
@@ -447,6 +517,7 @@ class ForceFieldRadar final : public Panel {
         }
         if (std::abs(key - lastKey_) > 1.0e-3f) {
             lastKey_ = key;
+            placeActions();
             redraw();
         }
     }
@@ -498,17 +569,17 @@ class ForceFieldRadar final : public Panel {
         if (fHiX > fLoX + 2.0f) {
             canvas.setColor(t.accentA(0.032f));
             canvas.rectangle(fLoX, y0, fHiX - fLoX, plotH);
-            vline(canvas, fLoX, y0, y1, 1.0f, t.accentA(0.20f));
-            vline(canvas, fHiX, y0, y1, 1.0f, t.accentA(0.20f));
+            vline(canvas, fLoX, y0, plotH, 1.0f, t.accentA(0.20f));
+            vline(canvas, fHiX, y0, plotH, 1.0f, t.accentA(0.20f));
         }
 
         const float subX = x0 + logHzToNorm(context_.model.effective(ParamId::subFreq)) * plotW;
-        vline(canvas, subX, y0, y1, 1.0f, t.inkA(0.18f));
+        vline(canvas, subX, y0, plotH, 1.0f, t.inkA(0.18f));
         text(canvas, context_, "SUB", subX + px(3.0f), y0 + px(3.0f), px(28.0f), px(10.0f), 7.8f, 0.44f,
              Weight::medium);
 
         const float partX = x0 + logHzToNorm(context_.model.effective(ParamId::partFreqHz)) * plotW;
-        vline(canvas, partX, y0, y1, 1.0f, t.accentA(0.26f));
+        vline(canvas, partX, y0, plotH, 1.0f, t.accentA(0.26f));
         text(canvas, context_, "PART", partX + px(3.0f), y0 + px(3.0f), px(32.0f), px(10.0f), 7.8f, 0.50f,
              Weight::medium);
 
@@ -525,12 +596,12 @@ class ForceFieldRadar final : public Panel {
         }};
         for (const auto& [hz, lbl] : kGridHz) {
             const float gx = x0 + logHzToNorm(hz) * plotW;
-            vline(canvas, gx, y0, y1, 1.0f, t.inkA(0.048f));
+            vline(canvas, gx, y0, plotH, 1.0f, t.inkA(0.048f));
             text(canvas, context_, lbl, gx - px(16.0f), y1 + px(5.0f), px(32.0f), px(12.0f), 8.4f, 0.42f,
                  Weight::regular, visage::Font::kCenter);
         }
 
-        hline(canvas, x0, horizonY, x1, 1.0f, t.inkA(0.16f));
+        hline(canvas, x0, horizonY, plotW, 1.0f, t.inkA(0.16f));
         text(canvas, context_, "0 dB", x0 + px(2.0f), horizonY - px(12.0f), px(28.0f), px(10.0f), 8.0f, 0.36f,
              Weight::regular);
 
@@ -608,17 +679,29 @@ class ForceFieldRadar final : public Panel {
         }
 
         // Draggable Performance Morph XY Puck (X = Force Repel<->Attract, Y = Parting Tight<->Wide)
-        const float pxNorm = 0.5f + 0.5f * std::clamp(context_.model.effective(ParamId::perfX), -1.0f, 1.0f);
-        const float pyNorm = 0.5f - 0.5f * std::clamp(context_.model.effective(ParamId::perfY), -1.0f, 1.0f);
-        const float padX = px(22.0f);
-        const float padY = px(18.0f);
-        const float ux = x0 + padX + pxNorm * std::max(1.0f, plotW - 2.0f * padX);
-        const float uy = y0 + padY + pyNorm * std::max(1.0f, plotH - 2.0f * padY);
+        const auto placeAt = [&](float x, float y) {
+            const float padX = px(22.0f);
+            const float padY = px(18.0f);
+            return visage::Point(
+                x0 + padX + (0.5f + 0.5f * std::clamp(x, -1.0f, 1.0f)) * std::max(1.0f, plotW - 2.0f * padX),
+                y0 + padY + (0.5f - 0.5f * std::clamp(y, -1.0f, 1.0f)) * std::max(1.0f, plotH - 2.0f * padY));
+        };
+        const auto [ux, uy] = placeAt(context_.model.get(ParamId::perfX), context_.model.get(ParamId::perfY));
+        // Where modulation plays it, trailing from where it is set, as every Graph's handle shows it.
+        const auto [liveX, liveY] =
+            placeAt(context_.model.effective(ParamId::perfX), context_.model.effective(ParamId::perfY));
 
         if (draggingXY_ || std::abs(context_.model.get(ParamId::perfX)) > 0.01f ||
             std::abs(context_.model.get(ParamId::perfY)) > 0.01f) {
-            vline(canvas, ux, y0, y1, 1.0f, t.accentA(0.18f));
-            hline(canvas, x0, uy, x1, 1.0f, t.accentA(0.18f));
+            vline(canvas, ux, y0, plotH, 1.0f, t.accentA(0.18f));
+            hline(canvas, x0, uy, plotW, 1.0f, t.accentA(0.18f));
+        }
+
+        if (std::hypot(liveX - ux, liveY - uy) > px(1.5f)) {
+            canvas.setColor(t.accentA(0.55f));
+            canvas.segment(ux, uy, liveX, liveY, px(1.0f), true);
+            canvas.setColor(t.accent);
+            canvas.circle(liveX - px(2.6f), liveY - px(2.6f), px(5.2f));
         }
 
         const float outerR = px(draggingXY_ ? 13.0f : 11.0f);
@@ -698,6 +781,7 @@ class ForceFieldRadar final : public Panel {
 
   private:
     enum class QuickActionId { useSelf, linkPeer, sendPeer1, playDemo, resumeFx };
+    static constexpr std::size_t kMostActions = 3;
 
     struct QuickAction {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
@@ -741,10 +825,11 @@ class ForceFieldRadar final : public Panel {
         if (trigIdx == static_cast<int>(TriggerSource::self))
             return out;
 
-        // Detect if another Phase Weld instance is already broadcasting live on Peer 1..4!
+        // The first bus another Phase Weld sends on: this one's own Send shows as live too.
+        const int ownSend = choiceInt(context_.model, ParamId::peerSendBus) - 1;
         int livePeer = -1;
         for (int p = 0; p < kPeerBusCount; ++p) {
-            if (v.peerActive[static_cast<std::size_t>(p)]) {
+            if (p != ownSend && v.peerActive[static_cast<std::size_t>(p)]) {
                 livePeer = p;
                 break;
             }
@@ -768,6 +853,20 @@ class ForceFieldRadar final : public Panel {
         }
         out.push_back({x3, btnY, w3, btnH, QuickActionId::playDemo, 0, "Play 2-Track Demo", false, false});
         return out;
+    }
+
+    void placeActions() {
+        const auto actions = quickActions();
+        shownSpots_.clear();
+        for (std::size_t i = 0; i < kMostActions; ++i) {
+            auto& spot = *actionSpots_[i];
+            spot.setVisible(i < actions.size());
+            if (i < actions.size()) {
+                spot.setBounds(actions[i].x, actions[i].y, actions[i].w, actions[i].h);
+                spot.sync();
+                shownSpots_.push_back(&spot);
+            }
+        }
     }
 
     int hitQuickAction(visage::Point pt) const {
@@ -829,6 +928,7 @@ class ForceFieldRadar final : public Panel {
         redraw();
     }
 
+    std::vector<Hotspot*> actionSpots_, shownSpots_;
     bool draggingXY_ = false;
     int hoverAction_ = -1;
     visage::MouseButton button_ = visage::kMouseButtonNone;
@@ -840,7 +940,17 @@ class StationPlate final : public Panel {
     StationPlate(Context& ctx, Focus target, std::string title, std::function<std::string()> detail,
                  std::function<bool()> activeDot)
         : Panel(ctx), target_(target), title_(std::move(title)), detail_(std::move(detail)),
-          activeDot_(std::move(activeDot)) {}
+          activeDot_(std::move(activeDot)),
+          spot_(add<Hotspot>(
+              ctx,
+              [this] {
+                  return title_ + " page" + (context_.focus == target_ ? ", open" : "") + ", " + spoken(detail_());
+              },
+              [this] { open(); })) {}
+
+    Hotspot& spot() { return spot_; }
+
+    void resized() override { spot_.setBounds(0.0f, 0.0f, width(), height()); }
 
     void mouseEnter(const visage::MouseEvent&) override {
         hovered_ = true;
@@ -851,13 +961,8 @@ class StationPlate final : public Panel {
         redraw();
     }
     void mouseDown(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton())
-            return;
-        if (target_ == Focus::motion)
-            context_.setMotion(context_.motionTab);
-        else
-            context_.setFocus(target_);
-        redraw();
+        if (e.isLeftButton())
+            open();
     }
 
     void tick() override {
@@ -868,6 +973,7 @@ class StationPlate final : public Panel {
             lastSel_ = sel;
             lastAct_ = act;
             lastDet_ = det;
+            spot_.sync();
             redraw();
         }
     }
@@ -902,10 +1008,19 @@ class StationPlate final : public Panel {
     }
 
   private:
+    void open() {
+        if (target_ == Focus::motion)
+            context_.setMotion(context_.motionTab);
+        else
+            context_.setFocus(target_);
+        redraw();
+    }
+
     Focus target_;
     std::string title_;
     std::function<std::string()> detail_;
     std::function<bool()> activeDot_;
+    Hotspot& spot_;
     bool hovered_ = false;
     bool lastSel_ = false;
     bool lastAct_ = false;
@@ -943,7 +1058,7 @@ class Stage final : public Panel {
         addChild(&dragOut_);
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::field, "FIELD",
+            ctx, Focus::field, "Field",
             [this] {
                 const float f = context_.model.get(ParamId::force);
                 const char* dir = f < -0.02f ? "Repel " : (f > 0.02f ? "Attract " : "Flat ");
@@ -952,7 +1067,7 @@ class Stage final : public Panel {
             [this] { return std::abs(context_.model.get(ParamId::force)) > 0.01f; }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::parting, "PARTING",
+            ctx, Focus::parting, "Parting",
             [this] {
                 const int pm = std::clamp(choiceInt(context_.model, ParamId::partMode), 0, 3);
                 return std::string(kPartModeChoices[static_cast<std::size_t>(pm)]) + " \xc2\xb7 " +
@@ -961,7 +1076,7 @@ class Stage final : public Panel {
             [this] { return context_.model.get(ParamId::parting) > 0.01f; }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::subPhase, "SUB PHASE",
+            ctx, Focus::subPhase, "Sub Phase",
             [this] {
                 return "Lock " + formatValue(spec(ParamId::subLock), context_.model.get(ParamId::subLock)) +
                        " \xc2\xb7 " + formatValue(spec(ParamId::subFreq), context_.model.get(ParamId::subFreq));
@@ -969,7 +1084,7 @@ class Stage final : public Panel {
             [this] { return context_.model.get(ParamId::subLock) > 0.01f; }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::stnGlue, "STN & GLUE",
+            ctx, Focus::stnGlue, "STN & Glue",
             [this] {
                 return "STN " + formatValue(spec(ParamId::stnFocus), context_.model.get(ParamId::stnFocus)) +
                        " \xc2\xb7 Drive " + formatValue(spec(ParamId::drive), context_.model.get(ParamId::drive));
@@ -980,7 +1095,7 @@ class Stage final : public Panel {
             }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::peerBus, "PEER BUS",
+            ctx, Focus::peerBus, "Peer Bus",
             [this] {
                 const int r = std::clamp(choiceInt(context_.model, ParamId::peerRole), 0, 7);
                 const int sb = std::clamp(choiceInt(context_.model, ParamId::peerSendBus), 0, 4);
@@ -993,7 +1108,7 @@ class Stage final : public Panel {
             }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::master, "MASTER",
+            ctx, Focus::master, "Master",
             [this] {
                 static constexpr std::array<const char*, 4> kShort{"LP", "BP", "HP", "Notch"};
                 const int fm = std::clamp(choiceInt(context_.model, ParamId::filterMode), 0, 3);
@@ -1003,7 +1118,7 @@ class Stage final : public Panel {
             [this] { return context_.model.get(ParamId::limit) >= 0.5f; }));
 
         stations_.push_back(std::make_unique<StationPlate>(
-            ctx, Focus::motion, "MOTION",
+            ctx, Focus::motion, "Motion",
             [this] {
                 int active = 0;
                 for (int s = 0; s < kModSlotCount; ++s)
@@ -1014,8 +1129,11 @@ class Stage final : public Panel {
             },
             [this] { return context_.model.get(ParamId::motion) > 0.01f; }));
 
-        for (auto& st : stations_)
+        for (auto& st : stations_) {
             addChild(st.get());
+            stationSpots_.push_back(&st->spot());
+            st->spot().setRow(&stationSpots_);
+        }
     }
 
     void resized() override {
@@ -1075,6 +1193,7 @@ class Stage final : public Panel {
     PeerBusMatrix peerMatrix_;
     hba::kit::DragOut dragOut_;
     std::vector<std::unique_ptr<StationPlate>> stations_;
+    std::vector<Hotspot*> stationSpots_;
 };
 
 } // namespace

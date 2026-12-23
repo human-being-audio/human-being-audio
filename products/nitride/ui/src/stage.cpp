@@ -639,11 +639,12 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float xR = plotX + lerp(0.86f, 0.96f, pos) * plotW;
         const float xNorm = std::clamp((px - xL) / std::max(16.0f, xR - xL), 0.0f, 1.0f);
 
-        ctx_.model.set(ParamId::oscAPos, pos);
+        ctx_.model.set(ParamId::oscAPos, ctx_.model.throughRoutes(ParamId::oscAPos, pos));
         if (shiftDrag_)
-            ctx_.model.set(ParamId::oscBFmAmt, xNorm);
+            ctx_.model.set(ParamId::oscBFmAmt, ctx_.model.throughRoutes(ParamId::oscBFmAmt, xNorm));
         else
-            ctx_.model.set(ParamId::oscAWarp, std::clamp((xNorm - 0.5f) / 0.42f, -1.0f, 1.0f));
+            ctx_.model.set(ParamId::oscAWarp, ctx_.model.throughRoutes(
+                                                  ParamId::oscAWarp, std::clamp((xNorm - 0.5f) / 0.42f, -1.0f, 1.0f)));
         redraw();
     }
 
@@ -1116,7 +1117,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const float v = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
         const ParamId cutId = cutoffOf(orb), resId = resonanceOf(orb);
         ctx_.model.set(cutId, ctx_.model.throughRoutes(cutId, static_cast<double>(unitToFreq(u))));
-        ctx_.model.set(resId, v);
+        ctx_.model.set(resId, ctx_.model.throughRoutes(resId, v));
         redraw();
     }
 
@@ -1345,7 +1346,7 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             applyDrag(e.position.x, e.position.y);
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!dragging_ || !e.isLeftButton())
+        if (!dragging_ || (!e.isLeftButton() && !e.isCancelled()))
             return;
         dragging_ = false;
         ctx_.model.endPair(ParamId::driveAmt, ParamId::filt1FmAmt);

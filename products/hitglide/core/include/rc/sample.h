@@ -37,6 +37,11 @@ struct ImprintCoefs {
     }
 };
 
+// The frames of a hit its spectral imprint is read from.
+inline int imprintFrames(double sampleRate) noexcept HBA_NONBLOCKING {
+    return std::clamp(static_cast<int>(0.048 * std::max(sampleRate, 8000.0)), 64, 1024);
+}
+
 // Extracts a normalized 8-harmonic timbre profile from up to 64 ms of a stereo transient.
 // Uses a gentle Hann window and perceptual tilt compensation so the Matched carrier tracks
 // whether a transient is dark/woody, midrange-snappy, or bright/metallic without losing punch.
@@ -48,8 +53,7 @@ inline void computeSpectralImprint(const float* left, const float* right, int le
         return;
     }
 
-    const int maxN = std::clamp(static_cast<int>(0.048 * std::max(sampleRate, 8000.0)), 64, 1024);
-    const int n = std::min(length, maxN);
+    const int n = std::min(length, imprintFrames(sampleRate));
     // Stride if sample rate is very high so we always stay <= 512 Goertzel steps (~4096 MACs).
     const int step = std::max(1, n / 384);
     const int steps = std::max(1, n / step);

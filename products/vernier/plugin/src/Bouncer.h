@@ -7,8 +7,10 @@
 
 #include <hba/host/offline_export.h>
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace vn {
 
@@ -22,7 +24,18 @@ struct BounceRequest {
     int oversampling = 2;
     int rootMidi = 48;
     std::shared_ptr<const SampleData> userSample; // the player's own, kept alive for the render
+    bool operator==(const BounceRequest&) const = default;
 };
+
+// The longest a dragged-out file plays on after its keys lift. A tail the engine reports longer than this is faded
+// out over kBounceCutFadeSeconds; any other file ends on a kBounceEndFadeSeconds fade, so every file ends at zero.
+inline constexpr double kBounceMaxTailSeconds = 8.0;
+inline constexpr double kBounceCutFadeSeconds = 0.5;
+inline constexpr double kBounceEndFadeSeconds = 0.02;
+
+// The dragged-out file's audio, interleaved stereo: a bar of a chord, or of slices in turn, then the engine's own
+// tail. Empty when `cancelled` says so.
+std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled);
 
 class Bouncer {
   public:

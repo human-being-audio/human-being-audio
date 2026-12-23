@@ -35,7 +35,18 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     prepareEngine();
 }
 
+UserSample PluginProcessor::frozenLive() const {
+    if (!currentParams().flag(ParamId::freeze))
+        return {};
+    UserSample frozen;
+    if (engine_.copyActiveLiveSample(frozen) && frozen.valid())
+        return frozen;
+    const juce::ScopedLock scoped(frozenLock_);
+    return pendingFrozenLive_;
+}
+
 void PluginProcessor::prepareEngine() {
+    UserSample frozen = frozenLive();
     engine_.prepare(sampleRate_, blockSize_);
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     engine_.setModCurves(curves.all());
@@ -43,6 +54,7 @@ void PluginProcessor::prepareEngine() {
     samples.republish();
     {
         const juce::ScopedLock scoped(frozenLock_);
+        pendingFrozenLive_ = std::move(frozen);
         if (pendingFrozenLive_.valid())
             engine_.restoreFrozenLiveSample(pendingFrozenLive_);
     }
@@ -91,7 +103,10 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_});
 }
 
-void PluginProcessor::reset() { engine_.reset(); }
+void PluginProcessor::reset() {
+    engine_.reset();
+    midiParser_.reset(12.0f);
+}
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
@@ -141,10 +156,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setRoutes(audioRoutes_);
 
     const Transport blockStart = readTransport();
-    if (blockStart.playing && blockStart.bpm >= 30.0 && blockStart.bpm <= 300.0)
-        lastBpm_.store(blockStart.bpm, std::memory_order_relaxed);
-    else
-        lastBpm_.store(static_cast<double>(params[ParamId::internalBpm]), std::memory_order_relaxed);
+    lastBpm_.store(playedBpm(params, blockStart.playing, blockStart.bpm), std::memory_order_relaxed);
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
     const int maxChunk = static_cast<int>(monoScratchR_.size());
     if (maxChunk <= 0) {
@@ -186,16 +198,8 @@ juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginE
 void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     auto tree = state.copyState();
     samples.appendState(tree);
-    if (currentParams().flag(ParamId::freeze)) {
-        UserSample frozen;
-        if (engine_.copyActiveLiveSample(frozen) && frozen.valid()) {
-            SampleStore::appendSampleNode(tree, "HitglideFrozenLive", frozen);
-        } else {
-            const juce::ScopedLock scoped(frozenLock_);
-            if (pendingFrozenLive_.valid())
-                SampleStore::appendSampleNode(tree, "HitglideFrozenLive", pendingFrozenLive_);
-        }
-    }
+    if (const UserSample frozen = frozenLive(); frozen.valid())
+        SampleStore::appendSampleNode(tree, "HitglideFrozenLive", frozen);
     writeSession(std::move(tree), destination);
 }
 

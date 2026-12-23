@@ -103,6 +103,54 @@ void test("each manual teaches track examples from shipped sounds and links the 
   }
 });
 
+// "from 20.0 ms to 1.20 s", or "from −18.0 to +12.0 dB": the first value takes the second's unit where it has none.
+const RANGE =
+  /\bfrom (?<from>[+−]?[\d.]+) ?(?<fromUnit>kHz|Hz|ms|s|dB|%)? to (?<to>[+−]?[\d.]+) ?(?<unit>kHz|Hz|ms|s|dB|%)/u;
+const UNITS = new Map([
+  ["%", { kind: "%", scale: 1 }],
+  ["dB", { kind: "dB", scale: 1 }],
+  ["Hz", { kind: "Hz", scale: 1 }],
+  ["kHz", { kind: "Hz", scale: 1000 }],
+  ["ms", { kind: "ms", scale: 1 }],
+  ["s", { kind: "ms", scale: 1000 }],
+]);
+
+const readValue = (
+  text: string
+): { kind: string; value: number } | undefined => {
+  const [number = "", name = ""] = text
+    .replace("−", "-")
+    .replace("%", " %")
+    .split(/ +/u);
+  const unit = UNITS.get(name);
+  return unit && { kind: unit.kind, value: Number(number) * unit.scale };
+};
+
+void test("a range a manual gives a parameter is the one the plug-in has", () => {
+  for (const { slug } of RELEASED_PRODUCTS) {
+    for (const parameter of PARAMETER_REFERENCES[slug].parameters) {
+      const said = RANGE.exec(
+        moreAbout(MANUALS[slug], parameter.id) ?? ""
+      )?.groups;
+      if (said === undefined || parameter.kind !== "continuous") {
+        continue;
+      }
+      for (const [written, real] of [
+        [`${said.from} ${said.fromUnit ?? said.unit}`, parameter.min],
+        [`${said.to} ${said.unit}`, parameter.max],
+      ].map((pair) => pair.map(readValue))) {
+        assert.ok(
+          written === undefined ||
+            real === undefined ||
+            written.kind !== real.kind ||
+            Math.abs(written.value - real.value) <= Math.abs(real.value) / 100,
+          `lib/manuals/${slug}.ts gives ${parameter.id} ${said.from} to ${said.to} ${said.unit}: the plug-in has ${rangeText(parameter)}`
+        );
+      }
+    }
+  }
+});
+
 void test("every plug-in has a parameter reference generated for it, readable as the manual lists it", () => {
   assert.deepEqual(
     Object.keys(PARAMETER_REFERENCES).toSorted(),

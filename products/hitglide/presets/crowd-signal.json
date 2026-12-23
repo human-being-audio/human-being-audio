@@ -300,6 +300,11 @@
             "amount": -0.24
         },
         {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.022
+        },
+        {
             "source": "Macro 7",
             "dest": "character",
             "amount": 0.78

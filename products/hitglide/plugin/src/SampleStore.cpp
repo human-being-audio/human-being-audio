@@ -15,17 +15,20 @@ SampleStore::SampleStore(PublishFn onPublish, ClearFn onClear)
 
 SampleStore::~SampleStore() { *alive_ = false; }
 
-bool SampleStore::loadAudioFile(const juce::File& file) {
+std::string SampleStore::loadAudioFile(const juce::File& file) {
+    const auto fail = [&file](const char* why) { return file.getFileName().toStdString() + why; };
     // Read slightly past kMaxSeconds so leading-silence trim still preserves up to 2.0 s of content.
     const auto loaded = hba::host::loadAudioFile(
         file, {.maxSeconds = UserSample::kMaxSeconds + 0.5, .maxFrames = UserSample::kMaxFrames});
-    if (!loaded.ok() || !UserSample::supportedRate(loaded.audio.sampleRate))
-        return false;
+    if (!loaded.ok())
+        return loaded.error;
+    if (!UserSample::supportedRate(loaded.audio.sampleRate))
+        return fail(" has a sample rate above 384 kHz; Hitglide plays files from 8 kHz to 384 kHz.");
     const double rate = loaded.audio.sampleRate;
     const auto maxSecondsFrames = static_cast<std::int64_t>(std::ceil(rate * UserSample::kMaxSeconds));
     const int numRead = static_cast<int>(loaded.audio.frames());
     if (numRead < 64)
-        return false;
+        return fail(" is too short to play.");
     const auto& inL = loaded.audio.channels[0];
     const auto& inR = loaded.audio.channels[1];
 
@@ -37,7 +40,7 @@ bool SampleStore::loadAudioFile(const juce::File& file) {
         globalPeak = std::max({globalPeak, std::abs(inL[ii]), std::abs(inR[ii])});
     }
     if (globalPeak < 1.0e-5f)
-        return false;
+        return fail(" is silent.");
 
     const float trimThresh = std::max(0.004f, globalPeak * 0.015f);
     for (int i = 0; i < numRead; ++i) {
@@ -53,7 +56,7 @@ bool SampleStore::loadAudioFile(const juce::File& file) {
         static_cast<int>(std::min<std::int64_t>({static_cast<std::int64_t>(numRead - firstAudible), maxSecondsFrames,
                                                  static_cast<std::int64_t>(UserSample::kMaxFrames)}));
     if (trimmedLen < 64)
-        return false;
+        return fail(" is too short to play.");
 
     UserSample s;
     s.sampleRate = rate;
@@ -81,7 +84,7 @@ bool SampleStore::loadAudioFile(const juce::File& file) {
 
     s.analyse();
     replace(std::move(s));
-    return true;
+    return {};
 }
 
 void SampleStore::browseLoadAsync(std::function<void(const juce::File&)> onChosen) {

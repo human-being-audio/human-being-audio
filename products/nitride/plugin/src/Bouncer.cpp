@@ -23,7 +23,8 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
 
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
     const double sr = std::clamp(req.sampleRate, 8000.0, 192000.0);
-    const double bpm = std::clamp(req.bpm, 60.0, 200.0);
+    // The tempos the engine plays, so a synced echo or Motion lane runs in the file as it does in the song.
+    const double bpm = std::clamp(req.bpm, 20.0, 400.0);
     const double holdSec = std::clamp(4.0 * 60.0 / bpm, 1.5, 3.0);
     const int releaseFrame = static_cast<int>(std::llround(holdSec * sr));
     // Until the keys lift the file is sized for the longest tail; the engine then says how long this one is.
@@ -61,8 +62,7 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         if (pos == releaseFrame) {
             engine.allNotesOff();
             // Asked here, once the engine has played at this tempo: a synced echo's tail is as long as its beats.
-            // A route can lengthen the release or turn on echo even after the keys lift.
-            const double tailSec = engine.tailSeconds(Matrix::ends(req.params, req.routes).second);
+            const double tailSec = engine.tailSeconds(req.params, req.routes);
             if (tailSec > kBounceMaxTailSeconds)
                 fadeSec = kBounceCutFadeSeconds;
             totalFrames = pos + static_cast<int>(std::llround(std::min(tailSec, kBounceMaxTailSeconds) * sr));

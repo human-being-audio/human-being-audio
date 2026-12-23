@@ -1015,7 +1015,7 @@ struct PairedAuditionSynth {
         const double dt = 1.0 / sr;
         const double beatIn2Bars = std::fmod(std::max(0.0, barBeat), 8.0);
         const double beatInBar = std::fmod(beatIn2Bars, 4.0);
-        const double secPerBeat = 60.0 / std::clamp(bpm, 40.0, 260.0);
+        const double secPerBeat = 60.0 / std::clamp(bpm, kMinBpm, kMaxBpm);
 
         switch (scene) {
         case AuditionScene::kickSub: {
@@ -1295,6 +1295,7 @@ struct Engine::Impl {
     std::array<float, kMaxBlockScratch> peerKeyL{};
     std::array<float, kMaxBlockScratch> peerKeyR{};
     std::array<std::uint64_t, kPeerBusCount> peerReadCursor{};
+    int readingPeer = -1; // the bus the Key is read from, below 0 for none
     std::array<std::uint64_t, kPeerBusCount> peerReadHb{};
     std::array<int, kPeerBusCount> peerStaleSamples{};
     std::array<std::uint64_t, kPeerBusCount> peerSeenHb{};
@@ -1363,6 +1364,7 @@ struct Engine::Impl {
         for (auto& x : keyDelayR)
             x = 0.0;
         delayPos = 0;
+        readingPeer = -1;
         mainLr4L.reset();
         mainLr4R.reset();
         keyLr4.reset();
@@ -1445,8 +1447,6 @@ struct Engine::Impl {
         noteSeed = 0;
         prevGate = false;
         const int initStale = static_cast<int>(sr);
-        for (auto& x : peerReadCursor)
-            x = 0;
         for (auto& x : peerReadHb)
             x = 0;
         for (auto& x : peerStaleSamples)
@@ -1493,7 +1493,7 @@ struct Engine::Impl {
         if (midi.noteOn) {
             noteAgeSec = 0.0;
             noteAgeBeats = 0.0;
-            releasePpq = -1.0;
+            releasePpq = midi.gate ? -1.0 : 0.0; // a note can start here already let go
             ++noteSeed;
         }
         if (prevGate && !midi.gate)
@@ -1681,7 +1681,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
     const double sr = impl_->sr;
     const double dt = 1.0 / sr;
-    const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 320.0) : 128.0;
+    const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, kMinBpm, kMaxBpm) : 128.0;
     const auto scene = static_cast<AuditionScene>(impl_->params.choice(ParamId::auditionScene));
     const auto trigSrc = static_cast<TriggerSource>(impl_->params.choice(ParamId::triggerSource));
     const auto partMode = static_cast<PartMode>(impl_->params.choice(ParamId::partMode));
@@ -1831,8 +1831,13 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
         // Read per-bus Field Bus peer audio if TriggerSource == Peer 1..4 and Audition is Off.
         bool peerHasAudio = false;
-        if (scene == AuditionScene::off && static_cast<int>(trigSrc) >= static_cast<int>(TriggerSource::peer1)) {
-            const int busIdx = static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1);
+        const int busIdx =
+            scene == AuditionScene::off ? static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1) : -1;
+        // A bus taken up again after a gap is read from what it holds now, not from where it was left.
+        if (busIdx >= 0 && busIdx != impl_->readingPeer)
+            impl_->peerReadCursor[static_cast<std::size_t>(busIdx)] = 0;
+        impl_->readingPeer = busIdx;
+        if (busIdx >= 0) {
             const auto bu = static_cast<std::size_t>(busIdx);
             peerHasAudio = FieldBusRegistry::instance().bus(busIdx).readAudio(
                 impl_->peerKeyL.data(), impl_->peerKeyR.data(), chunk, impl_->peerReadCursor[bu], impl_->peerReadHb[bu],
@@ -2293,7 +2298,7 @@ RenderResult renderAudition(const Params& params, const ModRoutes& routes, const
                             const std::function<bool()>& shouldCancel) {
     RenderResult out{};
     const double sr = std::clamp(sampleRate, 8000.0, 384000.0);
-    const double safeBpm = std::clamp(bpm, 40.0, 260.0);
+    const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     const int safeBars = std::clamp(bars, 1, 16);
 
     Params p = params;

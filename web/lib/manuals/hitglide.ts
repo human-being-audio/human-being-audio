@@ -85,7 +85,7 @@ const manual: ProductManual = {
       title: "Filter",
       body: [
         "Filter shapes the upper ballistic band (> Sub Split) through Human Being Audio’s shared 23-model filterbank (SVF LP/HP/BP/Notch/Peak/Allpass/Morph, Ladder 6–24 dB, Sallen-Key, Vari-state, Vowel, Stagger 5, Comb+, Comb−, FreqShift and Thru), followed by analytic RMS-compensated ADAA2 tanh saturation and flat-magnitude allpass Dispersion + air sheen.",
-        "The solid curve plots the filter’s resting frequency response while the translucent ghost trace shows the exact response at full fusion, calculated directly from FilterResponse. Drag the handle horizontally for CUTOFF (20 Hz to 18 kHz) and vertically for RESONANCE.",
+        "The solid curve plots the filter’s resting frequency response while the translucent ghost trace shows the exact response at full fusion, calculated directly from FilterResponse. Drag the handle horizontally for CUTOFF (20 Hz to 20 kHz) and vertically for RESONANCE.",
         "FUSION SWEEP moves filter cutoff bidirectionally up to ±4 octaves as the ballistic trajectory crosses the 30 Hz fusion horizon, ADAA DRIVE saturates smoothly from clean warmth to aggressive neuro growl without aliasing or loudness jumps, and DISPERSION blends flat-magnitude allpass phase smear and top-end air.",
       ],
       sections: ["Filter"],
@@ -93,7 +93,7 @@ const manual: ProductManual = {
     {
       title: "Space",
       body: [
-        "Space & Output pairs a sub-safe 4×4 unitary Hadamard stereo diffusion bloom (> Sub Split) with stereo grain width, automatic dry groove ducking, input/output trim, parallel Mix with session Mix Lock, and a linked C² 0-sample safety ceiling.",
+        "Space & Output pairs a sub-safe 4×4 unitary Hadamard stereo diffusion bloom (> Sub Split) with stereo grain width, automatic dry groove ducking, output trim, parallel Mix with session Mix Lock, and a linked C² 0-sample safety ceiling.",
         "Drag the handle on the diffusion tail plot horizontally for DECAY (60 ms to 3.60 s) and vertically for SPACE MIX (0% to 100%). Because the Hadamard bloom runs strictly above Sub Split and rings across Beat 1 after the phrase finishes, soaring rises dissolve smoothly into the next bar’s downbeat while the mono sub stays dry and centred.",
         "DRY DUCK automatically ducks the incoming dry drum loop during active ballistic bursts so fills cut cleanly through dense breaks without double-triggering. FOLLOWER switches the Env modulation source between Input and Sidechain, and Lock Mix preserves your send/return blend across preset loads.",
       ],
@@ -161,9 +161,9 @@ const manual: ProductManual = {
     filterModel:
       "Selects among 23 studio filter topologies (SVF, Ladder 6–24 dB, Sallen-Key, Vari-state, Vowel, Stagger 5, Comb+, Comb−, FreqShift and Thru).",
     filterCutoff:
-      "Resting cutoff or tuning frequency of the upper-band studio filter, from 20.0 Hz to 18.0 kHz.",
+      "Resting cutoff or tuning frequency of the upper-band studio filter, from 20.0 Hz to 20.0 kHz.",
     filterRes:
-      "Filter resonance, feedback or emphasis amount, from 0% to 100%.",
+      "Filter resonance, feedback or emphasis amount, from 0% to 95%.",
     filterShape:
       "Secondary model-dependent parameter (Morph state, Vowel formant, Stagger spread or Comb damping).",
     filterFusion:
@@ -179,11 +179,11 @@ const manual: ProductManual = {
     spaceDecay:
       "RT60 decay time of the Hadamard stereo diffusion tail, from 60 ms to 3.60 s.",
     spaceDamp:
-      "Low-pass damping cutoff inside the Hadamard diffusion loop, from 800 Hz to 16.0 kHz.",
+      "Low-pass damping cutoff inside the Hadamard diffusion loop, from 1.20 to 18.0 kHz.",
     dryDuck:
       "Automatically ducks the dry input audio while a ballistic phrase is sounding, from 0% to 100%.",
     mix: "Overall wet/dry blend between the dry input and Hitglide’s ballistic output, from 0% to 100%.",
-    outputGain: "Post-chain output trim from −24.0 to +12.0 dB.",
+    outputGain: "Post-chain output trim from −18.0 to +12.0 dB.",
     fire: "Momentary performance trigger that launches a ballistic phrase immediately while pressed or automated.",
     latch:
       "Latches continuous triggering (and sustains fused pitch in MIDI/Stutter modes) until toggled off.",
@@ -196,15 +196,15 @@ const manual: ProductManual = {
     envAttack:
       "Attack time of the Env modulation follower, from 1.0 to 120 ms.",
     envRelease:
-      "Release time of the Env modulation follower, from 15.0 to 800 ms.",
-    inputGain: "Pre-capture input trim from −24.0 to +24.0 dB.",
+      "Release time of the Env modulation follower, from 20.0 ms to 1.20 s.",
+    inputGain: "Pre-capture input trim from −18.0 to +18.0 dB.",
     limit: "Engages the 0-sample linked C² output safety ceiling.",
     ceiling:
       "Ceiling threshold of the linked output safety clipper, from −12.0 to 0.0 dB.",
     mixLock:
       "Session-level toggle that preserves your current Mix percentage when loading presets (excluded from Undo and A/B).",
     audioThresh:
-      "Onset detection threshold for Audio trigger mode and automatic live transient capture, from −48.0 to −3.0 dB.",
+      "Level that launches a phrase in Audio trigger mode, from −48.0 to −3.0 dB.",
     dynamics:
       "Ballistic amplitude contour across the phrase from −100% (natural bouncing-ball gravity decay) through 0% (even) to +100% (dramatic club crescendo); modulatable in the matrix.",
     chordMode:
@@ -245,7 +245,7 @@ const manual: ProductManual = {
     "mod{n}Feel":
       "Rhythmic subdivision multiplier for synced Motion modulator {n}: Straight, Dotted or Triplet.",
     "mod{n}Swing":
-      "Swing displacement applied to rhythmic steps in Motion modulator {n}, from 0% to 100%.",
+      "Swing displacement applied to rhythmic steps in Motion modulator {n}, from 50% (straight) to 75%.",
   },
 };
 

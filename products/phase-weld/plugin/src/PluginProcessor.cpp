@@ -44,6 +44,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     standaloneClock_.reset();
     midiParser_.reset(2.0f);
     midiState_ = {};
+    presses_ = {};
     notes_.clear();
     cpuLoad.prepare(sr);
     prepareEngine();
@@ -51,6 +52,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     engine_.reset();
+    presses_ = {};
     notes_.clear();
     midiState_ = {};
 }
@@ -102,20 +104,31 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         MidiState& state;
+        std::array<int, 128>& presses;
         hba::dsp::NoteStack& notes;
+        void letGo() noexcept {
+            state.gate = false;
+            presses = {};
+            notes.clear();
+        }
         void onNoteOn(int note, float) noexcept {
             const int n = std::clamp(note, 0, 127);
+            ++presses[static_cast<std::size_t>(n)];
             notes.push(n);
             state.lastNote = n;
             state.gate = true;
             state.noteOn = true;
         }
+        // A note held on two channels, as an MPE controller can, is held until both let go.
         void onNoteOff(int note) noexcept {
-            notes.remove(std::clamp(note, 0, 127));
-            if (!notes.empty())
-                state.lastNote = notes.top();
+            int& count = presses[static_cast<std::size_t>(std::clamp(note, 0, 127))];
+            if (count == 0 || --count > 0)
+                return;
+            notes.remove(note);
+            if (notes.empty())
+                letGo();
             else
-                state.gate = false;
+                state.lastNote = notes.top();
         }
         void onPitchBend(float) noexcept {}
         void onPitchBendRange(float) noexcept {}
@@ -127,15 +140,11 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onResetControllers() noexcept {
             state.wheel = 0.0f;
             state.pressure = 0.0f;
-            state.gate = false;
-            notes.clear();
+            letGo();
         }
-        void onAllNotesOff() noexcept {
-            state.gate = false;
-            notes.clear();
-        }
+        void onAllNotesOff() noexcept { letGo(); }
     };
-    midiParser_.process(message, Sink{midiState_, notes_});
+    midiParser_.process(message, Sink{midiState_, presses_, notes_});
 }
 
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -200,7 +209,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     TransportState baseTr;
     if (standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, baseTr, sr, numSamples))
         lastBpm_.store(baseTr.bpm, std::memory_order_relaxed);
-    const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
+    const double beatsPerSample = (std::clamp(baseTr.bpm, kMinBpm, kMaxBpm) / 60.0) / std::max(sr, 8000.0);
 
     juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
 

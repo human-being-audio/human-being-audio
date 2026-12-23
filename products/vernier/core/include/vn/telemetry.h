@@ -11,6 +11,7 @@
 #include <hba/dsp/lane_math.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 namespace vn {
@@ -19,11 +20,16 @@ inline constexpr int kTelemetryWavePts = 128;
 inline constexpr int kTelemetrySpecBins = 48;
 inline constexpr int kTelemetryDacPts = 96;
 
+// Where the output spectrum's band `band` is centred: 24 Hz to 18 kHz in equal steps of pitch, so a band runs from
+// band - 0.5 to band + 0.5.
+inline double spectrumBandHz(double band) noexcept {
+    return 24.0 * std::pow(750.0, band / static_cast<double>(kTelemetrySpecBins - 1));
+}
+
 struct VoiceTelemetry {
     bool active = false;
     int midiNote = 60;
     float ampEnv = 0.0f;
-    float fltEnv = 0.0f;
     float playhead = 0.0f;    // where the voice reads, as a fraction of the source
     float windowStart = 0.0f; // its loop window as played, fractions of the source
     float windowEnd = 1.0f;
@@ -45,15 +51,8 @@ struct TelemetrySnapshot {
     float ampEnvPeak = 0.0f;
     float fltEnvPeak = 0.0f;
 
-    // The lead voice's settings as modulated, and what the filter's frequency was scaled by (keytrack, envelope,
-    // velocity), so the editor draws the filter the voice plays.
-    float start = 0.0f;
-    float loopLength = 1.0f;
-    float dacClock = 32000.0f;
-    float bits = 16.0f;
-    float zMorph = 0.0f;
-    float zFreq = 0.75f;
-    float zTransform = 0.5f;
+    // What the lead voice's filter frequency was scaled by (keytrack, envelope, velocity), so the editor draws the
+    // filter the voice plays.
     float zScale = 1.0f;
 
     int activeVoices = 0;
@@ -61,7 +60,6 @@ struct TelemetrySnapshot {
     float sampleRate = 48000.0f;
     float filterRate = 96000.0f; // the rate the voices run at (the host's times the oversampling)
     int oversampling = 2;
-    int sourceIndex = 0;
     std::uint32_t userGeneration = 0; // changes when a new sample is loaded
 
     std::array<VoiceTelemetry, kMaxVoices> voices{};
@@ -87,7 +85,6 @@ struct TelemetrySnapshot {
     std::array<float, kTelemetryWavePts> outWaveR{};
     std::array<float, kTelemetrySpecBins> spectrum{};
 
-    ModSends modSends{};
     std::array<float, kModSourceCount> source{};
     std::array<float, kModCount> modPhases{};
     std::array<float, kModCount> modValues{};

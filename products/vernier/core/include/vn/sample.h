@@ -58,7 +58,6 @@ struct SampleData {
 
     bool scan() const noexcept HBA_NONBLOCKING { return frames > 0; }
     int frameLength(int mip) const noexcept HBA_NONBLOCKING { return kScanFrameLength >> mip; }
-    int mipLength(int mip) const noexcept HBA_NONBLOCKING { return length >> mip; }
     double seconds() const noexcept HBA_NONBLOCKING { return rate > 0.0 ? static_cast<double>(length) / rate : 0.0; }
     // Where slice `i` starts and ends, at mip 0.
     int sliceStart(int i) const noexcept HBA_NONBLOCKING {

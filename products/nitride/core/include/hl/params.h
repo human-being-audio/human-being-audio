@@ -229,7 +229,6 @@ enum class ModField : std::uint8_t {
     speed,
     swing
 };
-inline constexpr int kModFieldCount = 14;
 inline constexpr int kModParamStride = 13;
 
 constexpr ParamId modParam(int mod, ModField field) noexcept {
@@ -770,6 +769,7 @@ struct Params {
         return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
                           std::max(0, static_cast<int>(s.choices.size()) - 1));
     }
+    bool operator==(const Params&) const = default;
 };
 
 // Osc B's pitch as a multiple of Osc A's: how many cycles it makes in one of Osc A's.

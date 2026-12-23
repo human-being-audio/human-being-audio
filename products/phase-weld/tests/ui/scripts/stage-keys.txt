@@ -1,0 +1,211 @@
+# Tab walks the stage in reading order after its top strip: the quick start's buttons while they show, Thru, each
+# bus's Key and Send, the WAV corner, then the seven plates. Return or Space presses each, and its name says what it
+# is and what it holds.
+focus 0 0
+param mix 1
+param triggerSource 0
+param peerSendBus 0
+tick 10
+named
+key Tab
+focused Previous preset
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused Delta
+key Tab
+focused Thru, dry signal only, off
+key Return
+tick 4
+expect mix 0 0.01
+focused Thru, dry signal only, on
+key Space
+tick 4
+expect mix 1 0.01
+focused Thru, dry signal only, off
+key Tab
+focused Key from Peer 1, Kick, off
+key Return
+tick 4
+expect triggerSource 2 0.01
+focused Key from Peer 1, Kick, on
+key Tab
+focused Send to Peer 1, off
+key Space
+tick 4
+expect peerSendBus 1 0.01
+focused Send to Peer 1, on
+key Return
+tick 4
+expect peerSendBus 0 0.01
+focused Send to Peer 1, off
+key Tab
+focused Key from Peer 2, Vocal, off
+key Return
+tick 4
+expect triggerSource 3 0.01
+focused Key from Peer 2, Vocal, on
+key Tab
+focused Send to Peer 2, off
+key Space
+tick 4
+expect peerSendBus 2 0.01
+focused Send to Peer 2, on
+key Return
+tick 4
+expect peerSendBus 0 0.01
+focused Send to Peer 2, off
+key Tab
+focused Key from Peer 3, Idle, off
+key Return
+tick 4
+expect triggerSource 4 0.01
+focused Key from Peer 3, Idle, on
+key Tab
+focused Send to Peer 3, off
+key Space
+tick 4
+expect peerSendBus 3 0.01
+focused Send to Peer 3, on
+key Return
+tick 4
+expect peerSendBus 0 0.01
+focused Send to Peer 3, off
+key Tab
+focused Key from Peer 4, Idle, off
+key Return
+tick 4
+expect triggerSource 5 0.01
+focused Key from Peer 4, Idle, on
+key Tab
+focused Send to Peer 4, off
+key Space
+tick 4
+expect peerSendBus 4 0.01
+focused Send to Peer 4, on
+key Return
+tick 4
+expect peerSendBus 0 0.01
+focused Send to Peer 4, off
+# The arrow keys step along the bus's places.
+key Left
+focused Key from Peer 4, Idle, on
+key Right
+key Right
+focused Thru, dry signal only, off
+key Left
+focused Send to Peer 4, off
+key Tab
+focused Drag
+key Tab
+focused Field page, open, Repel
+key Return
+tick 4
+focused Field page, open, Repel
+key Tab
+focused Parting page, Center Out, 
+key Return
+tick 4
+focused Parting page, open, Center Out, 
+key Tab
+focused Sub Phase page, Lock 70%, 100 Hz
+key Return
+tick 4
+focused Sub Phase page, open, Lock 70%, 100 Hz
+key Tab
+focused STN & Glue page, STN 58%, Drive 12%
+key Return
+tick 4
+focused STN & Glue page, open, STN 58%, Drive 12%
+key Tab
+focused Peer Bus page, Pad to Off
+key Return
+tick 4
+focused Peer Bus page, open, Pad to Off
+key Tab
+focused Master page, LP
+key Return
+tick 4
+focused Master page, open, LP
+key Tab
+focused Motion page, 27 routes, 100%
+key Return
+tick 4
+focused Motion page, open, 27 routes, 100%
+# The arrow keys step along the plates, and a name follows its values however they change.
+key Right
+focused Field page, Repel
+param force 0
+tick 4
+focused Field page, Flat
+key Left
+key Left
+focused Master page, LP
+# While no Key arrives, the quick start's buttons come before Thru.
+param peerSendBus 0
+param mix 1
+param triggerSource 5
+tick 4
+shift 1
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused Thru
+key Tab
+focused Play 2-Track Demo
+shift 0
+key Left
+focused Link P1 (Kick)
+key Left
+focused Use This Track (Self)
+key Left
+focused Play 2-Track Demo
+key Left
+key Return
+tick 4
+expect triggerSource 2 0.01
+# They go once the Key arrives, and a track that only sends has one: Resume FX.
+named
+param triggerSource 5
+param peerSendBus 3
+param mix 0
+tick 4
+named
+key Tab
+focused Previous preset
+# Undo has something to take back now, so it is a stop too.
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+key Tab
+focused Resume FX
+key Space
+tick 4
+expect mix 1 0.01

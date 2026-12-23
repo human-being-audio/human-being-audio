@@ -162,11 +162,12 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
         h.follow = true;
         h.place = [pictured](bool played) {
             const Pictures& now = played ? pictured->now() : pictured->rest();
-            return visage::Point{std::clamp(static_cast<float>(now.captureStartMs) / 150.0f, 0.0f, 1.0f),
+            return visage::Point{std::clamp(kHitAxis.unit(static_cast<float>(now.captureStartMs)), 0.0f, 1.0f),
                                  std::clamp((static_cast<float>(now.grainWidth) - 0.50f) / 2.0f, 0.0f, 1.0f)};
         };
         h.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::captureStart, ctx.model.throughRoutes(ParamId::captureStart, u.x * 150.0));
+            const double ms = std::clamp(static_cast<double>(kHitAxis.value(u.x)), 0.0, kMaxHitOffsetMs);
+            ctx.model.set(ParamId::captureStart, ctx.model.throughRoutes(ParamId::captureStart, ms));
             ctx.model.set(ParamId::grainWidth, ctx.model.throughRoutes(ParamId::grainWidth, 0.50 + u.y * 2.0));
         };
         g.addHandle(std::move(h));
@@ -180,7 +181,6 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
         const auto& t = ctx.theme;
         const Pictures& now = pictured->now();
         const auto& e = ctx.model.visuals().engine;
-        const Axis timeMs{0.0f, 260.0f};
         const std::vector<hba::kit::GridLine> xLines{{0.0f, "0 ms", false},
                                                      {65.0f, "65", false},
                                                      {130.0f, "130", false},
@@ -188,7 +188,7 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
                                                      {260.0f, "260 ms", false}};
         const Axis ampAx{-1.0f, 1.0f};
         const std::vector<hba::kit::GridLine> yLines{{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}};
-        hba::kit::drawGrid(canvas, graph, timeMs, xLines, ampAx, yLines);
+        hba::kit::drawGrid(canvas, graph, kHitAxis, xLines, ampAx, yLines);
         const bool isLive = (e.activeSourceKind == 1 && e.capturedLive);
         const bool isSample = (e.activeSourceKind == 2 && ctx.model.hasUserSample());
         hba::kit::drawCaption(
@@ -211,10 +211,9 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
         }
 
         // Draw PSOLA Tukey-Hann window overlay starting at captureStartMs
-        const float startU = std::clamp(static_cast<float>(now.captureStartMs) / 260.0f, 0.0f, 0.72f);
-        const float winLenU = std::clamp(static_cast<float>(now.grainWidth) * 0.14f, 0.06f, 1.0f - startU);
-        const float sx = graph.toX(startU);
-        const float ex = graph.toX(startU + winLenU);
+        const GrainSpan grain = grainSpan(now.captureStartMs, now.grainWidth);
+        const float sx = graph.toX(grain.start);
+        const float ex = graph.toX(grain.start + grain.length);
         canvas.setColor(hba::ui::colour::withAlpha(crimsonColour(), 0.15f));
         canvas.rectangle(sx, graph.toY(1.0f), ex - sx, halfH * 2.0f);
         vline(canvas, sx, graph.toY(1.0f), halfH * 2.0f, 1.8f, crimsonColour());
@@ -238,7 +237,8 @@ std::unique_ptr<Page> capturePage(Context& ctx, std::shared_ptr<Pictured> pictur
     };
     g.describe = [](visage::Point u) {
         char buf[64];
-        std::snprintf(buf, sizeof buf, "Offset %.0f ms  \xc2\xb7  Window %d%%", u.x * 150.0f,
+        std::snprintf(buf, sizeof buf, "Offset %.0f ms  \xc2\xb7  Window %d%%",
+                      std::min(static_cast<double>(kHitAxis.value(u.x)), kMaxHitOffsetMs),
                       static_cast<int>(std::lround((0.50f + u.y * 2.0f) * 100.0f)));
         return std::string(buf);
     };

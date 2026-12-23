@@ -74,7 +74,7 @@ inline AdsrCoefs makeAdsrCoefs(double sr, double atkMs, double decMs, double sus
 // The attack aims a quarter past full, the decay lands on the sustain level and the release frees the voice at -80 dB.
 inline constexpr hba::dsp::AdsrShape kAdsrShape{.attackAim = 1.25, .snapToSustain = true, .freeLevel = 1.0e-4};
 
-// A log-spaced 48-bin spectrum (24 Hz .. 18 kHz) of the output, refreshed every 128 samples.
+// The output's spectrum at spectrumBandHz, refreshed every 128 samples.
 struct LogSpectrum {
     std::array<float, kSpecFftSize> ring{};
     std::array<float, kTelemetrySpecBins> smoothed{};
@@ -93,9 +93,7 @@ struct LogSpectrum {
             hann[static_cast<std::size_t>(n)] = static_cast<float>(
                 0.5 - 0.5 * std::cos(kTwoPi * static_cast<double>(n) / static_cast<double>(kSpecFftSize - 1)));
         for (int b = 0; b < kTelemetrySpecBins; ++b) {
-            const double t = static_cast<double>(b) / static_cast<double>(kTelemetrySpecBins - 1);
-            const double hz = 24.0 * std::pow(18000.0 / 24.0, t);
-            const double w = kTwoPi * std::min(hz, 0.48 * fs) / fs;
+            const double w = kTwoPi * std::min(spectrumBandHz(static_cast<double>(b)), 0.48 * fs) / fs;
             cosStep[static_cast<std::size_t>(b)] = std::cos(w);
             sinStep[static_cast<std::size_t>(b)] = std::sin(w);
         }
@@ -450,7 +448,7 @@ struct Voice {
     int driftCountdown = 0;
 
     bool zInit = false;
-    double zMorph = 0.0, zFreq = 0.5, zTransform = 0.5, zScaleLog = 0.0, zDrive = 0.0, preampAmt = 0.0;
+    double zMorph = 0.0, zFreq = 0.5, zTransform = 0.5, zScaleLog = 0.0, zDrive = 0.0;
 
     VoiceSmooth sm;
 
@@ -486,7 +484,6 @@ struct VoiceRun {
     const float* mipData = nullptr;
     int mipLen = 0;
     int frameLen = kScanFrameLength;
-    double transposeRatio = 1.0; // Slice: the pitch without the key
     dac::Preamp pre{};
     double preampBiasOut = 0.0;
     Drive drive{};
@@ -1387,7 +1384,7 @@ struct Engine::Impl {
 
         const double osSr = sampleRate * static_cast<double>(os);
         const double bpm =
-            (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
+            (transport.bpm >= 20.0 && transport.bpm <= 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
         lastBpm.store(bpm, std::memory_order_relaxed);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
@@ -1435,7 +1432,6 @@ struct Engine::Impl {
 
         ModConfigs lastLiveMods{};
         ModSums lastSums{};
-        ModSends lastSends{};
         Params modParams = params;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
@@ -1537,7 +1533,7 @@ struct Engine::Impl {
             const ModSourceValues heldSources = modSources;
             lastLiveMods =
                 hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources, motionScale);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
 
             const auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
                 return Matrix::moved(params, lastSums, id);
@@ -1754,22 +1750,10 @@ struct Engine::Impl {
                 for (std::size_t pi = 0; pi < kParamCount; ++pi)
                     modParams.values[pi] =
                         static_cast<float>(Matrix::moved(params, lastSums, static_cast<ParamId>(pi)));
-                const VoiceChunk& leadChunk =
-                    leadVoice >= 0 ? voiceChunk[static_cast<std::size_t>(leadVoice)] : sharedChunk;
-                telemetry.start = static_cast<float>(leadChunk.start);
-                telemetry.loopLength = static_cast<float>(leadChunk.loopLength);
-                telemetry.dacClock = static_cast<float>(leadChunk.clockHz);
-                telemetry.bits = static_cast<float>(leadChunk.bits);
                 if (leadVoice >= 0) {
                     const auto& lv = voices[static_cast<std::size_t>(leadVoice)];
-                    telemetry.zMorph = static_cast<float>(lv.zMorph);
-                    telemetry.zFreq = static_cast<float>(lv.zFreq);
-                    telemetry.zTransform = static_cast<float>(lv.zTransform);
                     telemetry.zScale = static_cast<float>(std::exp2(std::clamp(lv.zScaleLog, -8.0, 8.0)));
                 } else {
-                    telemetry.zMorph = static_cast<float>(leadChunk.zMorph);
-                    telemetry.zFreq = static_cast<float>(leadChunk.zFreq);
-                    telemetry.zTransform = static_cast<float>(leadChunk.zTransform);
                     telemetry.zScale = 1.0f;
                 }
             }
@@ -2068,7 +2052,6 @@ struct Engine::Impl {
             tv.active = v.active;
             tv.midiNote = v.midiNote;
             tv.ampEnv = static_cast<float>(v.ampEnv.level());
-            tv.fltEnv = static_cast<float>(v.fltEnv.level());
             const SampleData* s = sourceAt(v.srcIndex);
             const double len = s ? static_cast<double>(std::max(1, s->length)) : 1.0;
             const bool scanTable = s && s->scan() && playMode == PlayMode::wavescan;
@@ -2133,7 +2116,6 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.filterRate = static_cast<float>(osSr);
         telemetry.oversampling = activeOs;
-        telemetry.sourceIndex = currentSource;
         telemetry.userGeneration = userGen;
         telemetry.spectrum = spectrum.smoothed;
         for (int i = 0; i < kTelemetryWavePts; ++i) {
@@ -2147,7 +2129,6 @@ struct Engine::Impl {
             telemetry.dacSmooth[static_cast<std::size_t>(i)] = dacSmoothRing[srcIdx];
         }
         telemetry.modulated = modParams;
-        telemetry.modSends = lastSends;
         for (int s = 0; s < kModSourceCount; ++s)
             telemetry.source[static_cast<std::size_t>(s)] = static_cast<float>(modSources[static_cast<std::size_t>(s)]);
         for (int m = 0; m < kModCount; ++m) {
@@ -2270,17 +2251,16 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     double tail = 0.0;
     if (most(ParamId::delayMix) > 0.01) {
         const double fb = std::clamp(most(ParamId::delayFeedback), 0.0, 0.95);
-        const double rawBpm = impl_->lastBpm.load(std::memory_order_relaxed);
-        const double bpm = (rawBpm > 20.0 && rawBpm < 400.0) ? rawBpm : 120.0;
+        const double bpm = impl_->lastBpm.load(std::memory_order_relaxed);
         const double delaySec =
             kDelayDivQuarters[static_cast<std::size_t>(std::clamp(params.choice(ParamId::delayDiv), 0, 8))] *
             (60.0 / bpm);
-        const double repeats = (fb > 0.02) ? std::min(24.0, -3.0 / std::log10(std::max(0.05, fb))) : 1.0;
+        const double repeats = fb > 0.0 ? 1.0 + std::ceil(-3.0 / std::log10(fb)) : 1.0;
         tail = std::max(tail, delaySec * repeats);
     }
     if (most(ParamId::roomMix) > 0.01)
         tail = std::max(tail, ShimmerRoom::decaySeconds(most(ParamId::roomSize)) * (1.0 + most(ParamId::roomShimmer)));
-    return std::clamp(relSec + tail + 0.05, 0.05, 20.0);
+    return relSec + tail + 0.05;
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }

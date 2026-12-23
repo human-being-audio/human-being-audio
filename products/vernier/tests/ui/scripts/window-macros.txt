@@ -1,0 +1,48 @@
+# The window's jaws are taken where they are drawn. With macros 1 and 5 half up the window at rest starts 31 % in and
+# ends two thirds in, though Start is set to 20 % and Loop Length to 100 %.
+param start 0.2
+param macro1 0.5
+param macro5 0.5
+tick 5
+expect contrast.249.125.6.3 200 80
+expect contrast.494.125.6.3 200 80
+# The right jaw from where it stands: Loop Length moves, Start does not, and the jaw stays under the pointer.
+down 497 240
+drag 450 240
+up 450 240
+tick 5
+expect start 0.2 0.001
+expect loopLength 0.810 0.005
+expect contrast.447.125.6.3 200 80
+# The left jaw: Start moves and the end stays.
+down 252 240
+drag 300 240
+up 300 240
+tick 5
+expect start 0.269 0.005
+expect loopLength 0.615 0.005
+expect contrast.297.125.6.3 200 80
+expect contrast.447.125.6.3 200 80
+# The body: Start alone, by as far as the pointer went.
+down 370 240
+drag 378 240
+drag 420 240
+up 420 240
+tick 5
+expect start 0.342 0.005
+expect loopLength 0.615 0.005
+expect contrast.347.125.6.3 200 80
+expect contrast.497.125.6.3 200 80
+# The Source page's seam: its end later, then its start earlier.
+focus 0
+tick 12
+down 500 580
+drag 540 580
+up 540 580
+expect start 0.342 0.005
+expect loopLength 0.681 0.005
+down 780 580
+drag 760 580
+up 760 580
+expect start 0.330 0.005
+expect loopLength 0.714 0.005

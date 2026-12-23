@@ -1,0 +1,167 @@
+# A handle stays under the pointer whatever a macro adds: every drag below is made once with the macros down, storing
+# where the pointer is, and once with them up, storing that less what the routes add. Macro 1 is first routed to the
+# echo's Feedback, Diffusion and Time.
+tick 5
+param filt2Model 1
+param echoMix 0.5
+focus 5
+tick 12
+right 1
+down 960 695
+up 960 695
+right 0
+choose 1
+right 1
+down 600 705
+up 600 705
+right 0
+choose 1
+param echoSync 0
+tick 5
+right 1
+down 1110 635
+up 1110 635
+right 0
+choose 1
+tick 5
+# The ribbon: Position and Warp, then Position and FM with Shift.
+down 300 267
+drag 330 230
+up 330 230
+expect oscAPos 0.626 0.003
+expect oscAWarp 0.145 0.003
+shift 1
+down 330 230
+drag 450 280
+up 450 280
+shift 0
+expect oscAPos 0.317 0.003
+expect oscBFmAmt 0.877 0.003
+# The filter display: each orb's Resonance.
+param filt1Cutoff 200
+param filt2Cutoff 8000
+tick 3
+down 700 200
+drag 720 180
+up 720 180
+expect filt1Res 0.526 0.003
+down 1200 200
+drag 1180 180
+up 1180 180
+expect filt2Res 0.526 0.003
+# The handles of the oscillator, filter and Space pages.
+focus 0
+tick 12
+down 640 600
+drag 680 580
+up 680 580
+expect oscAPos 0.640 0.003
+expect oscAWarp 0.294 0.003
+focus 1
+tick 12
+down 640 600
+drag 680 580
+up 680 580
+expect oscBFmAmt 0.640 0.003
+expect oscBFeedback 0.649 0.003
+focus 2
+tick 12
+down 640 600
+drag 600 560
+up 600 560
+expect filt1Cutoff 409 2
+expect filt1Res 0.743 0.003
+focus 3
+tick 12
+down 640 600
+drag 600 560
+up 600 560
+expect filt2Cutoff 409 2
+expect filt2Res 0.743 0.003
+focus 5
+param echoSync 1
+tick 12
+down 640 600
+drag 660 560
+up 660 560
+expect echoDiffusion 0.572 0.003
+expect echoFeedback 0.567 0.003
+param echoSync 0
+tick 5
+down 640 600
+drag 560 560
+up 560 560
+expect echoTime 832 5
+expect echoFeedback 0.564 0.003
+# The same drags with four macros up.
+param macro1 0.5
+param macro2 0.5
+param macro3 0.5
+param macro6 0.3
+tick 3
+down 300 267
+drag 330 230
+up 330 230
+expect oscAPos 0.338 0.003
+expect oscAWarp -0.143 0.003
+shift 1
+down 330 230
+drag 450 280
+up 450 280
+shift 0
+expect oscAPos 0.029 0.003
+expect oscBFmAmt 0.571 0.003
+param filt1Cutoff 200
+param filt2Cutoff 8000
+tick 3
+down 700 200
+drag 720 180
+up 720 180
+expect filt1Res 0.249 0.003
+down 1200 200
+drag 1180 180
+up 1180 180
+expect filt2Res 0.403 0.003
+focus 0
+tick 12
+down 640 600
+drag 680 580
+up 680 580
+expect oscAPos 0.352 0.003
+expect oscAWarp 0.006 0.003
+focus 1
+tick 12
+down 640 600
+drag 680 580
+up 680 580
+expect oscBFmAmt 0.334 0.003
+expect oscBFeedback 0.470 0.003
+focus 2
+tick 12
+down 640 600
+drag 600 560
+up 600 560
+expect filt1Cutoff 1548 5
+expect filt1Res 0.466 0.003
+focus 3
+tick 12
+down 640 600
+drag 600 560
+up 600 560
+expect filt2Cutoff 186 2
+expect filt2Res 0.621 0.003
+focus 5
+param echoSync 1
+tick 12
+down 640 600
+drag 660 560
+up 660 560
+expect echoDiffusion 0.415 0.003
+expect echoFeedback 0.427 0.003
+param echoSync 0
+tick 5
+down 640 600
+drag 560 560
+up 560 560
+expect echoTime 653 5
+expect echoFeedback 0.424 0.003

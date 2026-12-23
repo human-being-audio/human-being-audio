@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace rc {
@@ -26,6 +27,7 @@ class CaptureRing {
     static constexpr double kRingSeconds = 2.0;
     static constexpr double kHitSeconds = 0.26;
     static constexpr int kHistorySlots = 4;
+    static constexpr double kActivityRms = 0.002; // -54 dBFS: below it the track is silent
 
     void prepare(double sampleRate) {
         sampleRate_ = std::max(sampleRate, 8000.0);
@@ -36,6 +38,7 @@ class CaptureRing {
         ringSize_ = pow2;
         ringMask_ = pow2 - 1;
         hitLen_ = std::max(256, static_cast<int>(std::llround(kHitSeconds * sampleRate_)));
+        levelFrames_ = std::min(hitLen_, std::max(64, static_cast<int>(0.060 * sampleRate_)));
 
         ringL_.assign(static_cast<std::size_t>(ringSize_), 0.0f);
         ringR_.assign(static_cast<std::size_t>(ringSize_), 0.0f);
@@ -48,6 +51,7 @@ class CaptureRing {
             s.peak = 0.0f;
             s.valid = false;
         }
+        frozen_ = false;
 
         // Band-selective onset detector filters (sidechain only; captured audio remains full-band).
         lowCoefs_ = hba::dsp::BiquadCoefs::lowpass(std::min(180.0, 0.40 * sampleRate_), 0.7071, sampleRate_);
@@ -58,16 +62,38 @@ class CaptureRing {
         fastAlpha_ = 1.0 - std::exp(-1.0 / (0.0018 * sampleRate_));
         slowAlpha_ = 1.0 - std::exp(-1.0 / (0.040 * sampleRate_));
         activityAlpha_ = 1.0 - std::exp(-1.0 / (0.35 * sampleRate_));
+        glideAlpha_ = 1.0 - std::exp(-1.0 / (0.0025 * sampleRate_));
         refractorySamples_ = std::max(64, static_cast<int>(0.065 * sampleRate_));
         preRollSamples_ = std::max(16, static_cast<int>(0.002 * sampleRate_));
         reset();
     }
 
+    // Empties the ring and the detector. The captured hits go too, unless Freeze holds them.
     void reset() noexcept HBA_NONBLOCKING {
         for (auto& x : ringL_)
             x = 0.0f;
         for (auto& x : ringR_)
             x = 0.0f;
+        lowState_ = {};
+        midState_ = {};
+        highState_ = {};
+        lastBand_ = CaptureBand::full;
+        writePos_ = 0;
+        lastOnsetWritePos_ = -1;
+        newestSlotStart_ = -1;
+        captureActive_ = false;
+        captureSlot_ = 0;
+        captureWriteIdx_ = 0;
+        fastPow_ = 0.0;
+        slowPow_ = 0.0;
+        activityPow_ = 0.0;
+        detectorPeakEnv_ = 0.0;
+        refractory_ = 0;
+        audioTrigRefractory_ = 0;
+        if (frozen_) {
+            settle();
+            return;
+        }
         for (auto& s : slots_) {
             for (auto& x : s.left)
                 x = 0.0f;
@@ -80,40 +106,30 @@ class CaptureRing {
             s.peak = 0.0f;
             s.valid = false;
         }
-        lowState_ = {};
-        midState_ = {};
-        highState_ = {};
-        lastBand_ = CaptureBand::full;
-        writePos_ = 0;
-        lastOnsetWritePos_ = -1;
-        captureActive_ = false;
-        captureSlot_ = 0;
-        captureWriteIdx_ = 0;
         newestSlot_ = 0;
         nextRoundRobin_ = 0;
         lockedSlot_ = -1;
         validSlotCount_ = 0;
         hasLiveSignal_ = false;
         hasLatchedHit_ = false;
-        frozen_ = false;
-        fastPow_ = 0.0;
-        slowPow_ = 0.0;
-        activityPow_ = 0.0;
-        detectorPeakEnv_ = 0.0;
-        refractory_ = 0;
-        audioTrigRefractory_ = 0;
         snapshotDirty_ = false;
+        settle();
+    }
+
+    // Takes the active hit's own level and imprint at once, for a moment when nothing sounds.
+    void settle() noexcept HBA_NONBLOCKING {
+        const auto& hit = slots_[static_cast<std::size_t>(activeSlot())];
+        rms_ = hit.rms;
+        imprint_ = hit.imprint;
     }
 
     void setLockedSlot(int slot) noexcept HBA_NONBLOCKING {
-        if (slot < 0 || slot >= kHistorySlots) {
+        const int before = activeSlot();
+        if (slot < 0 || slot >= kHistorySlots)
             lockedSlot_ = -1;
-            return;
-        }
-        if (slots_[static_cast<std::size_t>(slot)].valid) {
+        else if (slots_[static_cast<std::size_t>(slot)].valid)
             lockedSlot_ = slot;
-            snapshotDirty_ = true;
-        }
+        snapshotDirty_ = snapshotDirty_ || activeSlot() != before;
     }
 
     int lockedSlot() const noexcept HBA_NONBLOCKING { return lockedSlot_; }
@@ -146,9 +162,9 @@ class CaptureRing {
         if (ringSize_ <= 0)
             return false;
 
-        const int w = writePos_ & ringMask_;
-        ringL_[static_cast<std::size_t>(w)] = l;
-        ringR_[static_cast<std::size_t>(w)] = r;
+        const std::size_t w = ringIndex(writePos_);
+        ringL_[w] = l;
+        ringR_[w] = r;
         ++writePos_;
 
         if (freeze && !frozen_ && hasLiveSignal_) {
@@ -168,6 +184,9 @@ class CaptureRing {
                 dst.left[static_cast<std::size_t>(captureWriteIdx_)] = l;
                 dst.right[static_cast<std::size_t>(captureWriteIdx_)] = r;
                 ++captureWriteIdx_;
+                if (captureWriteIdx_ <= levelFrames_)
+                    capturePower_ += 0.5 * (static_cast<double>(l) * l + static_cast<double>(r) * r);
+                measureSoFar();
                 if (captureWriteIdx_ == hitLen_) {
                     captureActive_ = false;
                     finaliseSlotMetadata(captureSlot_);
@@ -181,7 +200,7 @@ class CaptureRing {
         const double fullPow = 0.5 * (static_cast<double>(l) * l + static_cast<double>(r) * r);
         activityPow_ += activityAlpha_ * (fullPow - activityPow_);
         const double actRms = std::sqrt(std::max(activityPow_, 0.0));
-        if (actRms > 0.002) // > -54 dBFS
+        if (actRms > kActivityRms)
             hasLiveSignal_ = true;
 
         // Band-selective detector sidechain (full-band audio in ringL_/ringR_ is never filtered!).
@@ -217,7 +236,7 @@ class CaptureRing {
         if (refractory_ > 0) {
             --refractory_;
         } else if (fastRms > 0.008 && fastRms > slowRms * 2.15) {
-            lastOnsetWritePos_ = std::max(0, writePos_ - preRollSamples_);
+            lastOnsetWritePos_ = std::max<std::int64_t>(0, writePos_ - preRollSamples_);
             refractory_ = refractorySamples_;
             if (!frozen_)
                 beginStreamingCapture(lastOnsetWritePos_);
@@ -231,20 +250,24 @@ class CaptureRing {
             audioTrigRefractory_ = refractorySamples_;
         }
 
+        glide();
         return audioTrigger;
     }
 
-    // Snapshots the most recent crisp onset (or recent audio window if continuous pad/synth) into latched slot.
+    // Snapshots the most recent crisp onset (or recent audio window if continuous pad/synth) into latched slot. Where
+    // that window is silence, the hit latched before it stays.
     void latchCurrent() noexcept HBA_NONBLOCKING {
         if ((frozen_ || lockedSlot_ >= 0) && hasLatchedHit_)
             return;
         if (writePos_ < 64)
             return;
-        int start = writePos_ - std::min(writePos_, hitLen_);
-        if (lastOnsetWritePos_ >= 0) {
-            const int age = writePos_ - lastOnsetWritePos_;
-            if (age >= static_cast<int>(0.035 * sampleRate_) && age < ringSize_ - hitLen_)
-                start = lastOnsetWritePos_;
+        std::int64_t start = std::max<std::int64_t>(0, writePos_ - hitLen_);
+        const std::int64_t age = lastOnsetWritePos_ >= 0 ? writePos_ - lastOnsetWritePos_ : ringSize_;
+        if (age >= ringSize_ - hitLen_) {
+            if (hasLatchedHit_ && ringRms(start) < kActivityRms)
+                return;
+        } else if (age >= static_cast<int>(0.035 * sampleRate_)) {
+            start = lastOnsetWritePos_;
         }
         latchFromRing(start);
     }
@@ -269,6 +292,7 @@ class CaptureRing {
         captureWriteIdx_ = 0;
         dst.valid = true;
         newestSlot_ = 0;
+        newestSlotStart_ = -1;
         nextRoundRobin_ = 1;
         validSlotCount_ = std::max(validSlotCount_, 1);
         hasLiveSignal_ = true;
@@ -279,13 +303,11 @@ class CaptureRing {
 
     bool hasLiveHit() const noexcept HBA_NONBLOCKING { return hasLatchedHit_ && hasLiveSignal_; }
     int hitLength() const noexcept HBA_NONBLOCKING { return hitLen_; }
-    double latchedRms() const noexcept HBA_NONBLOCKING { return slots_[static_cast<std::size_t>(activeSlot())].rms; }
+    double latchedRms() const noexcept HBA_NONBLOCKING { return rms_; }
     const std::array<float, TelemetrySnapshot::kWaveBins>& wavePreview() const noexcept HBA_NONBLOCKING {
         return slots_[static_cast<std::size_t>(activeSlot())].wave;
     }
-    const std::array<float, 8>& imprint() const noexcept HBA_NONBLOCKING {
-        return slots_[static_cast<std::size_t>(activeSlot())].imprint;
-    }
+    const std::array<float, 8>& imprint() const noexcept HBA_NONBLOCKING { return imprint_; }
     float detectorEnvDb() const noexcept HBA_NONBLOCKING {
         return static_cast<float>(std::clamp(hba::dsp::gainToDb(std::max(detectorPeakEnv_, 1.0e-4)), -60.0, 6.0));
     }
@@ -311,13 +333,13 @@ class CaptureRing {
         return true;
     }
 
-    void readHermite(double pos, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
+    void readHermite(int slot, double pos, double& outL, double& outR) const noexcept HBA_NONBLOCKING {
         if (!hasLatchedHit_ || hitLen_ < 4 || pos < 0.0 || pos >= static_cast<double>(hitLen_ - 1)) {
             outL = 0.0;
             outR = 0.0;
             return;
         }
-        const auto& src = slots_[static_cast<std::size_t>(activeSlot())];
+        const auto& src = slots_[static_cast<std::size_t>(slot)];
         const int i1 = static_cast<int>(pos);
         const double t = pos - static_cast<double>(i1);
         const int i0 = std::max(0, i1 - 1);
@@ -357,7 +379,55 @@ class CaptureRing {
         return pick;
     }
 
-    void beginStreamingCapture(int startWritePos) noexcept HBA_NONBLOCKING {
+    std::size_t ringIndex(std::int64_t frame) const noexcept HBA_NONBLOCKING {
+        return static_cast<std::size_t>(frame & ringMask_);
+    }
+
+    // The level of the ring from `start` to now.
+    double ringRms(std::int64_t start) const noexcept HBA_NONBLOCKING {
+        double sum = 0.0;
+        for (std::int64_t at = start; at < writePos_; ++at) {
+            const double l = ringL_[ringIndex(at)];
+            const double r = ringR_[ringIndex(at)];
+            sum += 0.5 * (l * l + r * r);
+        }
+        return std::sqrt(sum / static_cast<double>(std::max<std::int64_t>(1, writePos_ - start)));
+    }
+
+    // A hit's level from the power of its first `frames` frames; one too quiet to measure gets the level of a rested
+    // slot.
+    static double levelOf(double power, int frames) noexcept HBA_NONBLOCKING {
+        const double rms = std::sqrt(power / static_cast<double>(std::max(1, frames)));
+        return rms >= 0.002 ? std::clamp(rms, 0.02, 0.70) : 0.20;
+    }
+
+    // Measures a hit still coming in from what has come of it, by the sums the whole hit is measured by: the imprint
+    // each time the hit is twice as long, until it has all the frames an imprint is read from.
+    void measureSoFar() noexcept HBA_NONBLOCKING {
+        auto& hit = slots_[static_cast<std::size_t>(captureSlot_)];
+        if (captureWriteIdx_ <= levelFrames_)
+            hit.rms = levelOf(capturePower_, captureWriteIdx_);
+        if (captureWriteIdx_ >= nextImprint_) {
+            computeSpectralImprint(hit.left.data(), hit.right.data(), captureWriteIdx_, imprintCoefs_, sampleRate_,
+                                   hit.imprint);
+            const int whole = imprintFrames(sampleRate_);
+            nextImprint_ = captureWriteIdx_ < whole ? std::min(2 * captureWriteIdx_, whole) : hitLen_ + 1;
+        }
+    }
+
+    // One step of the level and the imprint a phrase reads toward the active hit's own, landing on them exactly: going
+    // from one hit to the next in a few milliseconds makes no click.
+    void glide() noexcept HBA_NONBLOCKING {
+        const auto& hit = slots_[static_cast<std::size_t>(activeSlot())];
+        const auto toward = [this](double from, double to, double near) noexcept HBA_NONBLOCKING {
+            return std::abs(to - from) < near ? to : from + glideAlpha_ * (to - from);
+        };
+        rms_ = toward(rms_, hit.rms, 1.0e-6);
+        for (std::size_t b = 0; b < imprint_.size(); ++b) // nearer than this, a step is too small to move a float
+            imprint_[b] = static_cast<float>(toward(imprint_[b], hit.imprint[b], 2.0e-5));
+    }
+
+    void beginStreamingCapture(std::int64_t startWritePos) noexcept HBA_NONBLOCKING {
         if (captureActive_ && captureWriteIdx_ >= 64) {
             captureActive_ = false;
             finaliseSlotMetadata(captureSlot_);
@@ -367,11 +437,13 @@ class CaptureRing {
         dst.peak = 0.0f;
         for (auto& x : dst.wave)
             x = 0.0f;
-        const int pre = std::clamp(writePos_ - startWritePos, 0, hitLen_);
+        const int pre = static_cast<int>(std::clamp<std::int64_t>(writePos_ - startWritePos, 0, hitLen_));
+        capturePower_ = 0.0;
         for (int i = 0; i < pre; ++i) {
-            const int idx = (startWritePos + i) & ringMask_;
-            dst.left[static_cast<std::size_t>(i)] = ringL_[static_cast<std::size_t>(idx)];
-            dst.right[static_cast<std::size_t>(i)] = ringR_[static_cast<std::size_t>(idx)];
+            const std::size_t idx = ringIndex(startWritePos + i);
+            const double l = dst.left[static_cast<std::size_t>(i)] = ringL_[idx];
+            const double r = dst.right[static_cast<std::size_t>(i)] = ringR_[idx];
+            capturePower_ += 0.5 * (l * l + r * r);
         }
         for (int i = pre; i < hitLen_; ++i) {
             dst.left[static_cast<std::size_t>(i)] = 0.0f;
@@ -380,8 +452,11 @@ class CaptureRing {
         captureSlot_ = slotIdx;
         captureWriteIdx_ = pre;
         captureActive_ = (pre < hitLen_);
+        nextImprint_ = 0;
+        measureSoFar();
         dst.valid = true;
         newestSlot_ = slotIdx;
+        newestSlotStart_ = startWritePos;
         hasLatchedHit_ = true;
         recountValidSlots();
         if (!captureActive_)
@@ -398,18 +473,15 @@ class CaptureRing {
 
     void finaliseSlotMetadata(int slotIdx) noexcept HBA_NONBLOCKING {
         auto& dst = slots_[static_cast<std::size_t>(slotIdx)];
-        const int refN = std::min(hitLen_, std::max(64, static_cast<int>(0.060 * sampleRate_)));
         double sumSq = 0.0;
         float peakAbs = 0.0f;
-        for (int i = 0; i < refN; ++i) {
+        for (int i = 0; i < levelFrames_; ++i) {
             const double l = dst.left[static_cast<std::size_t>(i)];
             const double r = dst.right[static_cast<std::size_t>(i)];
             sumSq += 0.5 * (l * l + r * r);
             peakAbs = std::max(peakAbs, static_cast<float>(std::max(std::abs(l), std::abs(r))));
         }
-        const double rms = std::sqrt(sumSq / static_cast<double>(std::max(1, refN)));
-        if (rms >= 0.002)
-            dst.rms = std::clamp(rms, 0.02, 0.70);
+        dst.rms = levelOf(sumSq, levelFrames_);
         dst.peak = std::clamp(peakAbs, 0.0f, 1.0f);
 
         float maxPeak = 1.0e-4f;
@@ -434,25 +506,31 @@ class CaptureRing {
             snapshotDirty_ = true;
     }
 
-    void latchFromRing(int startWritePos) noexcept HBA_NONBLOCKING {
-        const int available = std::clamp(writePos_ - startWritePos, 0, hitLen_);
+    void latchFromRing(std::int64_t startWritePos) noexcept HBA_NONBLOCKING {
+        const int available = static_cast<int>(std::clamp<std::int64_t>(writePos_ - startWritePos, 0, hitLen_));
         if (available < 32)
             return;
-        const int slotIdx = allocateNextSlot();
+        const bool again = startWritePos == newestSlotStart_;
+        if (again && captureWriteIdx_ == hitLen_)
+            return;
+        const int slotIdx = again ? newestSlot_ : allocateNextSlot();
         auto& dst = slots_[static_cast<std::size_t>(slotIdx)];
         for (int i = 0; i < hitLen_; ++i) {
             if (i < available) {
-                const int idx = (startWritePos + i) & ringMask_;
-                dst.left[static_cast<std::size_t>(i)] = ringL_[static_cast<std::size_t>(idx)];
-                dst.right[static_cast<std::size_t>(i)] = ringR_[static_cast<std::size_t>(idx)];
+                const std::size_t idx = ringIndex(startWritePos + i);
+                dst.left[static_cast<std::size_t>(i)] = ringL_[idx];
+                dst.right[static_cast<std::size_t>(i)] = ringR_[idx];
             } else {
                 dst.left[static_cast<std::size_t>(i)] = 0.0f;
                 dst.right[static_cast<std::size_t>(i)] = 0.0f;
             }
         }
+        captureSlot_ = slotIdx;
+        captureWriteIdx_ = available;
         captureActive_ = false;
         dst.valid = true;
         newestSlot_ = slotIdx;
+        newestSlotStart_ = startWritePos;
         hasLatchedHit_ = true;
         recountValidSlots();
         finaliseSlotMetadata(slotIdx);
@@ -475,11 +553,20 @@ class CaptureRing {
     CaptureBand lastBand_ = CaptureBand::full;
     ImprintCoefs imprintCoefs_{};
 
-    int writePos_ = 0;
-    int lastOnsetWritePos_ = -1;
+    // Frames heard since the last reset, and where in that count the last onset and the newest slot's hit begin.
+    std::int64_t writePos_ = 0;
+    std::int64_t lastOnsetWritePos_ = -1;
+    std::int64_t newestSlotStart_ = -1;
+    static_assert(std::numeric_limits<decltype(writePos_)>::max() / 192000 > 86400LL * 365,
+                  "a host plays an instance for days without a reset: count its frames in 64 bits");
     bool captureActive_ = false;
     int captureSlot_ = 0;
     int captureWriteIdx_ = 0;
+    int levelFrames_ = 0;       // the frames a hit's level is read from
+    double capturePower_ = 0.0; // of those that have come of the hit still coming in
+    int nextImprint_ = 0;       // how long it must be for its imprint to be read again
+    double rms_ = 0.20;
+    std::array<float, 8> imprint_{0.92f, 0.56f, 0.38f, 0.28f, 0.21f, 0.16f, 0.12f, 0.09f};
     int newestSlot_ = 0;
     int nextRoundRobin_ = 0;
     int lockedSlot_ = -1;
@@ -492,6 +579,7 @@ class CaptureRing {
     double fastAlpha_ = 0.01;
     double slowAlpha_ = 0.001;
     double activityAlpha_ = 0.0001;
+    double glideAlpha_ = 0.01;
     int refractorySamples_ = 3000;
     int preRollSamples_ = 96;
     double fastPow_ = 0.0;
