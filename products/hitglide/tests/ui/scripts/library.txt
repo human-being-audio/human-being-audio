@@ -1,6 +1,6 @@
 # The library's file actions on the player's own presets (a scratch folder: one at the top, two in a "Drops"
 # sub-folder, which reads as a category). The harness answers the dialogs: a rename adds " Renamed".
-focus 6
+focus 7
 tick 30
 expect presets.in.Drops 2
 expect presets.in.User 1

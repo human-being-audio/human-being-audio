@@ -1296,7 +1296,11 @@ struct Engine::Impl {
     std::array<float, kMaxBlockScratch> peerKeyL{};
     std::array<float, kMaxBlockScratch> peerKeyR{};
     std::array<std::uint64_t, kPeerBusCount> peerReadCursor{};
-    int readingPeer = -1; // the bus the Key is read from, below 0 for none
+    int readingPeer = -1;              // the bus the Key is read from, below 0 for none
+    int peerReadFrames = 0;            // since it last looked for a gap; in them:
+    std::uint64_t peerLeastBehind = 0; // the nearest the reader came to the sender
+    std::uint64_t peerMostWritten = 0; // the most the sender wrote between two reads
+    std::uint64_t peerWritten = 0;
     std::array<std::uint64_t, kPeerBusCount> peerReadHb{};
     std::array<int, kPeerBusCount> peerStaleSamples{};
     std::array<std::uint64_t, kPeerBusCount> peerSeenHb{};
@@ -1350,6 +1354,30 @@ struct Engine::Impl {
         limiter.prepare(sr);
         audition.prepare(sr);
         reset();
+    }
+
+    // A sender whose host plays it ahead is caught up with inside half a ring. A reader still behind by then, and by
+    // more than the sender writes in one go, which is as far as taking turns can part two tracks, was left there while
+    // its host did not play it.
+    void skipPeerGap(const FieldBusSlot& bus, std::uint64_t& cursor, int frames) noexcept HBA_NONBLOCKING {
+        if (cursor == 0) {
+            peerReadFrames = 0;
+            return;
+        }
+        const std::uint64_t written = std::max(bus.written(), cursor);
+        if (peerReadFrames == 0) {
+            peerLeastBehind = written;
+            peerMostWritten = 0;
+        }
+        peerLeastBehind = std::min(peerLeastBehind, written - cursor);
+        peerMostWritten = std::max(peerMostWritten, written - std::min(written, peerWritten));
+        peerWritten = written;
+        peerReadFrames += frames;
+        if (peerReadFrames < static_cast<int>(FieldBusSlot::kRingSize / 2))
+            return;
+        if (peerLeastBehind > peerMostWritten)
+            cursor += peerLeastBehind;
+        peerReadFrames = 0;
     }
 
     // What the field holds of its input: the analysis, delays, splits, oversamplers, saturation, filters and limiter.
@@ -1836,14 +1864,18 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         const int busIdx =
             scene == AuditionScene::off ? static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1) : -1;
         // A bus taken up again after a gap is read from what it holds now, not from where it was left.
-        if (busIdx >= 0 && busIdx != impl_->readingPeer)
+        if (busIdx >= 0 && busIdx != impl_->readingPeer) {
             impl_->peerReadCursor[static_cast<std::size_t>(busIdx)] = 0;
+            impl_->peerReadFrames = 0;
+        }
         impl_->readingPeer = busIdx;
         if (busIdx >= 0) {
             const auto bu = static_cast<std::size_t>(busIdx);
-            peerHasAudio = FieldBusRegistry::instance().bus(busIdx).readAudio(
-                impl_->peerKeyL.data(), impl_->peerKeyR.data(), chunk, impl_->peerReadCursor[bu], impl_->peerReadHb[bu],
-                impl_->peerStaleSamples[bu], maxPeerStale);
+            const auto& bus = FieldBusRegistry::instance().bus(busIdx);
+            peerHasAudio =
+                bus.readAudio(impl_->peerKeyL.data(), impl_->peerKeyR.data(), chunk, impl_->peerReadCursor[bu],
+                              impl_->peerReadHb[bu], impl_->peerStaleSamples[bu], maxPeerStale);
+            impl_->skipPeerGap(bus, impl_->peerReadCursor[bu], chunk);
         }
 
         // Publish raw Main audio to Field Bus if peerSendBus != Off.

@@ -713,6 +713,10 @@ struct Params {
     }
 };
 
+// The tempos a host can send.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
+
 constexpr int stftSizeFor(const Params& params) noexcept {
     return params.choice(ParamId::quality) == static_cast<int>(QualityMode::fast1x) ? 1024 : 2048;
 }

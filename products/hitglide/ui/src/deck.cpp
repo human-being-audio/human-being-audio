@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Hitglide's deck: five station pages in the studio's three-column grammar (choices left, drawn control
+// Hitglide's deck: six station pages in the studio's three-column grammar (choices left, drawn control
 // picture in the centre, compact tapes right), followed by Motion Mod 1..4, 32-slot Matrix (with via
 // and Fusion source), Responses, and Library.
 #include "panels.h"
@@ -464,18 +464,14 @@ std::unique_ptr<Page> filterPage(Context& ctx, std::shared_ptr<Pictured> picture
     return page;
 }
 
-// 5. Space & Output Page: Stereo diffusion tail, grain width, dry ducking, limiter & voicing.
+// 5. Space Page: Stereo diffusion tail and grain width.
 std::unique_ptr<Page> spacePage(Context& ctx, std::shared_ptr<Pictured> pictured) {
-    auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  OUTPUT & DUCKING", [&ctx] {
+    auto page = std::make_unique<Page>(ctx, "SPACE  \xc2\xb7  STEREO DIFFUSION", [&ctx] {
         return std::to_string(static_cast<int>(std::lround(ctx.model.get(ParamId::spaceMix) * 100.0f))) + "%  " +
-               ctx.model.format(ParamId::outputGain, ctx.model.get(ParamId::outputGain));
+               ctx.model.format(ParamId::spaceDecay, ctx.model.get(ParamId::spaceDecay));
     });
     Page& p = *page;
-    p.setRole("Sub-safe stereo diffusion bloom, dry groove ducking, 0-sample safety ceiling, and glide.");
-    p.tokens(ParamId::envSource, "FOLLOWER", 10.8f, 10.0f);
-    p.toggle(ParamId::mixLock, "Lock Mix (Send mode)");
-    p.toggle(ParamId::limit, "Ceiling Limit");
-    hba::kit::voicingColumn(p, voicing());
+    p.setRole("A stereo bloom above Sub Split that rings on past Beat 1 while the sub stays dry and centred.");
 
     auto& g = p.display();
     g.setInsets(38.0f, 24.0f, 12.0f, 20.0f);
@@ -494,15 +490,9 @@ std::unique_ptr<Page> spacePage(Context& ctx, std::shared_ptr<Pictured> pictured
         };
         g.addHandle(std::move(h));
     }
-    g.watch = [&ctx, pictured] {
-        const auto& v = ctx.model.visuals();
-        return ctx.model.wiredKey() + pictured->key() +
-               (v.engine.active ? (v.peakDbLeft + v.gainReductionDb * 7.0f) : 0.0f);
-    };
-    g.onPaint = [&ctx, pictured](visage::Canvas& canvas, Graph& graph) {
-        const auto& t = ctx.theme;
+    g.watch = [&ctx, pictured] { return ctx.model.wiredKey() + pictured->key(); };
+    g.onPaint = [pictured](visage::Canvas& canvas, Graph& graph) {
         const Pictures& now = pictured->now();
-        const auto& v = ctx.model.visuals();
         const Axis timeAx{0.0f, 3.6f};
         const std::vector<hba::kit::GridLine> xLines{{0.0f, "0 s", false},
                                                      {0.9f, "0.9", false},
@@ -551,16 +541,6 @@ std::unique_ptr<Page> spacePage(Context& ctx, std::shared_ptr<Pictured> pictured
               hba::ui::colour::withAlpha(crimsonColour(), 0.42f));
         hline(canvas, x0, graph.toY(mixLvl), graph.toX(rtU) - x0, 1.0f,
               hba::ui::colour::withAlpha(crimsonColour(), 0.28f));
-
-        // Live IN/OUT/GR bar readout along top-right of plot
-        char meter[96];
-        std::snprintf(meter, sizeof meter, "OUT %.1f / %.1f dB   \xc2\xb7   GR %.1f dB   \xc2\xb7   DUCK %d%%",
-                      static_cast<double>(std::max(-60.0f, v.peakDbLeft)),
-                      static_cast<double>(std::max(-60.0f, v.peakDbRight)), static_cast<double>(v.gainReductionDb),
-                      static_cast<int>(std::lround(now.dryDuck * 100.0)));
-        canvas.setColor(t.inkA(0.55f));
-        canvas.text(meter, hba::kit::font(ctx, 8.6f, Weight::regular), visage::Font::kRight, graph.toX(0.18f),
-                    graph.toY(0.95f), graph.toX(1.0f) - graph.toX(0.18f) - graph.px(4.0f), graph.px(13.0f));
     };
     g.describe = [](visage::Point u) {
         char buf[64];
@@ -574,10 +554,97 @@ std::unique_ptr<Page> spacePage(Context& ctx, std::shared_ptr<Pictured> pictured
     p.valueAt(ParamId::spaceDecay, "DECAY", 1, 0);
     p.valueAt(ParamId::spaceDamp, "DAMP", 0, 1);
     p.valueAt(ParamId::stereoWidth, "WIDTH", 1, 1);
-    p.valueAt(ParamId::dryDuck, "DUCK", 0, 2);
-    p.valueAt(ParamId::mix, "MIX", 1, 2);
-    p.valueAt(ParamId::outputGain, "OUTPUT", 0, 3);
-    p.valueAt(ParamId::ceiling, "CEIL", 1, 3);
+    return page;
+}
+
+// The output's sample peaks against the ceiling, with the follower and what the ceiling takes off below them.
+class LevelPicture final : public visage::Frame, public hba::kit::Live {
+  public:
+    explicit LevelPicture(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
+    ~LevelPicture() override { std::erase(ctx_.live, static_cast<hba::kit::Live*>(this)); }
+    void tick() override {
+        if (!isDrawing())
+            return;
+        const auto& v = ctx_.model.visuals();
+        Key k;
+        k(v.peakDbLeft)(v.peakDbRight)(v.gainReductionDb)(v.engine.envLevel)(
+            ctx_.model.played(static_cast<int>(ParamId::ceiling)))(ctx_.model.get(ParamId::limit));
+        if (k.asFloat() != drawnKey_) {
+            drawnKey_ = k.asFloat();
+            redraw();
+        }
+    }
+    void draw(visage::Canvas& canvas) override {
+        const auto& t = ctx_.theme;
+        const auto& v = ctx_.model.visuals();
+        const float lo = -60.0f, hi = 6.0f;
+        const float x0 = ctx_.px(44.0f), x1 = width() - ctx_.px(10.0f);
+        const auto xAt = [&](float db) { return x0 + (x1 - x0) * (std::clamp(db, lo, hi) - lo) / (hi - lo); };
+        caps(canvas, ctx_, "OUTPUT  \xc2\xb7  SAMPLE PEAK, DBFS", 0.0f, ctx_.px(4.0f), ctx_.px(12.0f), 0.5f, 8.5f);
+        for (float db : {-60.0f, -48.0f, -36.0f, -24.0f, -12.0f, -6.0f, 0.0f}) {
+            vline(canvas, xAt(db), ctx_.px(24.0f), ctx_.px(68.0f), 1.0f, t.inkA(db == 0.0f ? 0.2f : 0.06f));
+            char buf[8];
+            std::snprintf(buf, sizeof buf, "%.0f", static_cast<double>(db));
+            text(canvas, ctx_, buf, xAt(db) - ctx_.px(16.0f), ctx_.px(94.0f), ctx_.px(32.0f), ctx_.px(12.0f), 8.5f,
+                 0.4f, Weight::regular, visage::Font::kCenter);
+        }
+        const bool limiting = ctx_.model.get(ParamId::limit) >= 0.5f;
+        const float ceiling = ctx_.model.played(static_cast<int>(ParamId::ceiling));
+        if (limiting) {
+            vline(canvas, xAt(ceiling), ctx_.px(24.0f), ctx_.px(68.0f), std::max(1.0f, ctx_.px(1.2f)), t.accentA(0.6f));
+            caps(canvas, ctx_, "CEILING", xAt(ceiling) - ctx_.px(60.0f), ctx_.px(112.0f), ctx_.px(10.0f), 0.55f, 8.0f,
+                 visage::Font::kRight, ctx_.px(60.0f));
+        }
+        const auto bar = [&](const char* label, float y, float h, float x, unsigned colour) {
+            caps(canvas, ctx_, label, 0.0f, ctx_.px(y + 0.5f * h - 5.0f), ctx_.px(10.0f), 0.5f, 8.0f);
+            canvas.setColor(t.inkA(0.06f));
+            canvas.rectangle(x0, ctx_.px(y), x1 - x0, ctx_.px(h));
+            canvas.setColor(colour);
+            canvas.rectangle(x0, ctx_.px(y), x - x0, ctx_.px(h));
+        };
+        const auto level = [&](float db) { return db >= 0.0f ? t.alert : t.accentA(0.9f); };
+        bar("OUT L", 36.0f, 12.0f, xAt(v.peakDbLeft), level(v.peakDbLeft));
+        bar("OUT R", 62.0f, 12.0f, xAt(v.peakDbRight), level(v.peakDbRight));
+
+        const float env = std::clamp(v.engine.envLevel, 0.0f, 1.0f);
+        const float gr = std::clamp(v.gainReductionDb, 0.0f, 24.0f);
+        bar("ENV", 142.0f, 8.0f, x0 + (x1 - x0) * env, fusionColour());
+        bar("GR", 164.0f, 8.0f, x0 + (x1 - x0) * gr / 24.0f, t.inkA(0.75f));
+        char buf[96];
+        std::snprintf(buf, sizeof buf, "ENV %.0f%%   \xc2\xb7   GAIN REDUCTION %.1f DB",
+                      static_cast<double>(env) * 100.0, static_cast<double>(gr));
+        caps(canvas, ctx_, buf, 0.0f, ctx_.px(196.0f), ctx_.px(12.0f), 0.55f, 8.5f);
+        caps(canvas, ctx_, limiting ? "CEILING LIMIT ON: SOFT CLIP AT THE CEILING, NO DELAY" : "CEILING LIMIT OFF",
+             0.0f, ctx_.px(216.0f), ctx_.px(12.0f), 0.4f, 8.5f);
+    }
+
+  private:
+    Context& ctx_;
+    float drawnKey_ = -1.0f;
+};
+
+// 6. Output Page: Mix and trims, dry ducking, the Env follower, the ceiling & voicing.
+std::unique_ptr<Page> outputPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "OUTPUT  \xc2\xb7  DUCKING", [&ctx] {
+        return ctx.model.format(ParamId::mix, ctx.model.get(ParamId::mix)) + "  " +
+               ctx.model.format(ParamId::outputGain, ctx.model.get(ParamId::outputGain));
+    });
+    Page& p = *page;
+    p.setRole("Wet/dry mix, dry ducking under a phrase, the Env follower, and a ceiling that adds no delay.");
+    p.tokens(ParamId::envSource, "FOLLOWER LISTENS TO", 10.8f, 10.0f);
+    p.toggle(ParamId::mixLock, "Lock Mix (Send mode)");
+    p.toggle(ParamId::limit, "Ceiling Limit");
+    hba::kit::voicingColumn(p, voicing());
+    auto& levels = p.own<LevelPicture>(ctx);
+    p.place(levels, kCentreX, 12.0f, kCentreW, 256.0f);
+    p.valueAt(ParamId::mix, "MIX", 0, 0);
+    p.valueAt(ParamId::outputGain, "OUTPUT", 1, 0);
+    p.valueAt(ParamId::dryDuck, "DUCK", 0, 1);
+    p.valueAt(ParamId::envSens, "SENS", 1, 1);
+    p.valueAt(ParamId::envAttack, "ATTACK", 0, 2);
+    p.valueAt(ParamId::envRelease, "RELEASE", 1, 2);
+    p.valueAt(ParamId::inputGain, "INPUT", 0, 3);
+    p.valueAt(ParamId::ceiling, "CEILING", 1, 3);
     return page;
 }
 
@@ -635,6 +702,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(fusionPage(ctx, pictured));
         addPage(filterPage(ctx, pictured));
         addPage(spacePage(ctx, pictured));
+        addPage(outputPage(ctx));
         for (int m = 0; m < kModCount; ++m)
             addPage(modPage(ctx, m));
         addPage(matrixPage(ctx));

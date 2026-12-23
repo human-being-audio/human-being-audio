@@ -24,7 +24,7 @@ int Context::sourcePage(int source) const {
 
 std::optional<Focus> Context::sourceStation(int source) const {
     if (source == static_cast<int>(ModSource::env))
-        return Focus::space;
+        return Focus::output;
     if (source == static_cast<int>(ModSource::fusion))
         return Focus::fusion;
     return std::nullopt;

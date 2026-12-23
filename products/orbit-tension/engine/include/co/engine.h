@@ -15,6 +15,8 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <array>
+#include <cstddef>
 #include <memory>
 
 namespace co {
@@ -60,7 +62,23 @@ class Engine {
     int latencySamples() const noexcept HBA_NONBLOCKING;
     int oversamplingFactor() const noexcept HBA_NONBLOCKING;
     double sampleRate() const noexcept HBA_NONBLOCKING;
+    // How long it sounds once its input stops, at any point of the routes' travel: infinite where a loop, a filter or
+    // Freeze holds it. Reads the last block's tempo and, of the parameters, only kTailParams.
     double tailSeconds(const Params& params, const ModRoutes& routes) const noexcept;
+    double lastBpm() const noexcept HBA_NONBLOCKING;
+    static constexpr auto kTailParams = [] {
+        constexpr std::array fields{NodeField::engine, NodeField::rate,     NodeField::depth,
+                                    NodeField::spread, NodeField::feedback, NodeField::level};
+        std::array<ParamId, 12 + kNodeCount * fields.size()> ids{
+            ParamId::freeze,      ParamId::topology,     ParamId::morph,     ParamId::swirl,
+            ParamId::tempoSync,   ParamId::fbBtoA,       ParamId::fbDtoC,    ParamId::fbSpiral,
+            ParamId::filterModel, ParamId::filterCutoff, ParamId::filterRes, ParamId::filterShape};
+        std::size_t next = 12;
+        for (int n = 0; n < kNodeCount; ++n)
+            for (const auto field : fields)
+                ids[next++] = nodeParam(n, field);
+        return ids;
+    }();
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING;
 
   private:

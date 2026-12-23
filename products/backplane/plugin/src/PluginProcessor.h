@@ -19,6 +19,7 @@
 #include <hba/host/midi_learn.h>
 #include <hba/host/parameters.h>
 #include <hba/host/peak_meter.h>
+#include <hba/host/render_midi_block.h>
 #include <hba/host/render_quality.h>
 #include <hba/host/studio_processor.h>
 #include <hba/host/telemetry_channel.h>

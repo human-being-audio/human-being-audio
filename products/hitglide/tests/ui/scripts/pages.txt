@@ -1,4 +1,4 @@
-# Walk all five stations, Motion, Matrix, Responses, and Library.
+# Walk all six stations, Motion, Matrix, Responses, and Library.
 focus 0
 tick 20
 focus 1
@@ -9,12 +9,14 @@ focus 3
 tick 20
 focus 4
 tick 20
-focus 5 0
+focus 5
 tick 20
-focus 5 4
+focus 6 0
 tick 20
-focus 5 5
+focus 6 4
 tick 20
-focus 6
+focus 6 5
+tick 20
+focus 7
 tick 20
 expect gestures 0

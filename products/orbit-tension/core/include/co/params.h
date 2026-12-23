@@ -41,6 +41,10 @@ inline constexpr int kModCount = 4;
 inline constexpr int kNodeCount = 4;
 inline constexpr int kNodeParamStride = 6;
 
+// The tempos a host can send.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
+
 using hba::core::ModScale;
 using hba::core::ModTiming;
 using hba::core::Unit;

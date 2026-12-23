@@ -64,14 +64,16 @@ inline constexpr std::array<double, 8> kSyncedDelayBeats{0.125, 0.1875, 0.25, 0.
 inline double syncedRateHz(double u01, double bpm, double swirl01) noexcept HBA_NONBLOCKING {
     const double effU = std::clamp(u01 * 0.78 + swirl01 * 0.22, 0.0, 1.0);
     const double beats = syncedBeatsFromNorm(effU, kSyncedCyclesBeats);
-    const double bps = std::clamp(bpm, 30.0, 300.0) / 60.0;
-    return std::max(0.03, bps / beats);
+    return std::clamp(bpm, kMinBpm, kMaxBpm) / 60.0 / beats;
 }
+
+// The longest synced time: the longest divisions stop here at slow tempos.
+inline constexpr double kMaxSyncedDelayMs = 920.0;
 
 inline double syncedDelayMs(double u01, double bpm) noexcept HBA_NONBLOCKING {
     const double beats = syncedBeatsFromNorm(u01, kSyncedDelayBeats);
-    const double beatMs = 60000.0 / std::clamp(bpm, 30.0, 300.0);
-    return std::clamp(beats * beatMs, 18.0, 920.0);
+    const double beatMs = 60000.0 / std::clamp(bpm, kMinBpm, kMaxBpm);
+    return std::clamp(beats * beatMs, 18.0, kMaxSyncedDelayMs);
 }
 
 // Phaser-DDL shared voicing (DP/4 algo 0x18: 4/6/8/12 asymmetric stages + re-entrant 3:2 stereo DDL).

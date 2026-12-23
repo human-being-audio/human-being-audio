@@ -519,15 +519,19 @@ TEST_CASE("A route that raises a node's feedback or the cross feedback lengthens
     params.set(co::ParamId::fbSpiral, 0.0f);
     const double plain = engine.tailSeconds(params, {});
 
+    // Node A alone: beside the others its own repeats are not what sounds last.
+    auto alone = params;
+    for (int n = 1; n < co::kNodeCount; ++n)
+        alone.set(co::nodeParam(n, co::NodeField::level), 0.0f);
+    const double aloneAtRest = engine.tailSeconds(alone, {});
     co::ModRoutes feedback{};
     feedback[0] = co::makeRoute(co::ModSource::mod1, co::ParamId::nodeAFeedback, 0.8f);
-    const double lane = engine.tailSeconds(params, feedback);
-    INFO("Mod 1 moves Node A's Feedback from 0.1 to 0.9 and back; resting, the tail is " << plain << " s");
-    CHECK(lane > plain + 0.5);
+    INFO("Mod 1 moves Node A's Feedback from 0.1 to 0.9 and back; resting, the tail is " << aloneAtRest << " s");
+    CHECK(engine.tailSeconds(alone, feedback) > 1.5 * aloneAtRest);
 
     co::ModRoutes cross{};
     cross[0] = co::makeRoute(co::ModSource::macro3, co::ParamId::fbSpiral, 0.9f);
-    CHECK(engine.tailSeconds(params, cross) > 1.5 * plain);
+    CHECK(engine.tailSeconds(params, cross) > plain + 0.5);
 }
 
 TEST_CASE("Vortex Echo-to-Resonator morph glides from tempo-synced echo down to metallic resonator", "[engine]") {
@@ -909,5 +913,181 @@ TEST_CASE("All 8 node engines remain finite and balanced across 44.1, 48, and 96
         INFO("Sample rate " << sr << " RMS = " << rms);
         CHECK(rms > 0.02);
         CHECK(rms < 1.5);
+    }
+}
+
+namespace {
+
+// Nodes A and B in a loop, fully wet, and nothing after them.
+co::Params nodeLoop(co::NodeEngine a, co::NodeEngine b, float crossFeedback, float feedback) {
+    auto p = co::Params::defaults();
+    for (const auto id : {co::ParamId::subLock, co::ParamId::duck, co::ParamId::motion, co::ParamId::limit,
+                          co::ParamId::drive, co::ParamId::fbDtoC, co::ParamId::fbSpiral})
+        p.set(id, 0.0f);
+    p.set(co::ParamId::mix, 1.0f);
+    p.set(co::ParamId::morph, 0.5f);
+    p.set(co::ParamId::topology, static_cast<float>(co::Topology::serial));
+    p.set(co::ParamId::filterModel, static_cast<float>(hba::dsp::FilterModel::thru));
+    p.set(co::ParamId::fbBtoA, crossFeedback);
+    for (int n = 0; n < co::kNodeCount; ++n) {
+        p.set(co::nodeParam(n, co::NodeField::engine), static_cast<float>(n == 0 ? a : b));
+        p.set(co::nodeParam(n, co::NodeField::level), n < 2 ? 1.0f : 0.0f);
+        p.set(co::nodeParam(n, co::NodeField::rate), 0.5f);
+        p.set(co::nodeParam(n, co::NodeField::depth), 0.7f);
+        p.set(co::nodeParam(n, co::NodeField::spread), 0.5f);
+        p.set(co::nodeParam(n, co::NodeField::feedback), feedback);
+    }
+    return p;
+}
+
+// Two seconds of loud noise, then `seconds` of silence: the peak in dBFS of the quarter second that follows.
+double decibelsAfter(const co::Params& params, double seconds) {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 128;
+    co::Engine engine;
+    engine.prepare(kSr, kBlock, 1);
+    engine.setRoutes({});
+    hba::dsp::XorShift32 noise(7u);
+    std::vector<float> l(kBlock), r(kBlock);
+    const auto play = [&](double length, float level) {
+        float peak = 0.0f;
+        for (int block = static_cast<int>(std::ceil(length * kSr / kBlock)); block > 0; --block) {
+            for (std::size_t i = 0; i < l.size(); ++i)
+                l[i] = r[i] = level * static_cast<float>(noise.nextBipolar());
+            engine.process(params, co::Transport{120.0, 0.0, false}, l.data(), r.data(), kBlock);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                peak = std::max({peak, std::abs(l[i]), std::abs(r[i])});
+        }
+        return peak;
+    };
+    play(2.0, 0.7f);
+    play(seconds, 0.0f);
+    return hba::dsp::gainToDb(std::max(static_cast<double>(play(0.25, 0.0f)), 1.0e-9));
+}
+
+double reportedTail(const co::Params& params) {
+    co::Engine engine;
+    engine.prepare(48000.0, 128, 1);
+    return engine.tailSeconds(params, {});
+}
+
+} // namespace
+
+TEST_CASE("Orbit Tension is under -60 dBFS once its reported tail is over, whichever engines a loop goes through",
+          "[engine][tail]") {
+    using enum co::NodeEngine;
+    const auto loop = GENERATE(hba::core::test::sweep(Catch::Generators::table<co::NodeEngine, co::NodeEngine, float>({
+        {nonLinHalo, nonLinHalo, 0.3f},
+        {phaserDdl, phaserDdl, 0.3f},
+        {doppler, doppler, 0.95f},
+        {vanDerPol, vanDerPol, 0.95f},
+        {cavity, phaserDdl, 0.2f},
+        {octaChorus, vortex, 0.6f},
+        {vortex, vortex, 0.6f},
+        {microPitch, microPitch, 0.95f},
+        {microPitch, nonLinHalo, 0.95f},
+    })));
+    const auto params = nodeLoop(std::get<0>(loop), std::get<1>(loop), std::get<2>(loop), 0.6f);
+    const double tail = reportedTail(params);
+    INFO(co::choices::nodeEngine[static_cast<std::size_t>(std::get<0>(loop))]
+         << " and " << co::choices::nodeEngine[static_cast<std::size_t>(std::get<1>(loop))] << " at B to A "
+         << std::get<2>(loop) << " report " << tail << " s");
+    REQUIRE(std::isfinite(tail));
+    CHECK(decibelsAfter(params, tail) < -60.0);
+}
+
+TEST_CASE("Orbit Tension reports an infinite tail for loops and filters that ring on", "[engine][tail]") {
+    using enum co::NodeEngine;
+    const auto halos = nodeLoop(nonLinHalo, nonLinHalo, 0.95f, 0.6f);
+    const auto phasers = nodeLoop(phaserDdl, phaserDdl, 0.95f, 0.6f);
+    const auto cavities = nodeLoop(cavity, octaChorus, 0.95f, 0.6f);
+    auto singing = nodeLoop(cavity, cavity, 0.0f, 0.0f);
+    singing.set(co::ParamId::filterModel, static_cast<float>(hba::dsp::FilterModel::ms20));
+    singing.set(co::ParamId::filterRes, 1.0f);
+    for (const auto& params : {halos, phasers, cavities, singing}) {
+        CHECK(std::isinf(reportedTail(params)));
+        CHECK(decibelsAfter(params, 18.0) > -60.0);
+    }
+
+    SECTION("and for a route that can bring one about") {
+        co::Engine engine;
+        engine.prepare(48000.0, 128);
+        auto params = cavities;
+        params.set(co::ParamId::fbBtoA, 0.0f);
+        CHECK(std::isfinite(engine.tailSeconds(params, {})));
+        co::ModRoutes routes{};
+        routes[0] = co::makeRoute(co::ModSource::macro1, co::ParamId::fbBtoA, 0.95f);
+        CHECK(std::isinf(engine.tailSeconds(params, routes)));
+    }
+}
+
+TEST_CASE("Orbit Tension's reported tail covers every post filter's own ring", "[engine][tail]") {
+    const auto model = static_cast<hba::dsp::FilterModel>(GENERATE(range(0, hba::dsp::kFilterModelCount)));
+    auto params = nodeLoop(co::NodeEngine::cavity, co::NodeEngine::cavity, 0.0f, 0.0f);
+    params.set(co::ParamId::nodeALevel, 0.0f);
+    params.set(co::ParamId::nodeBLevel, 0.0f);
+    params.set(co::ParamId::filterModel, static_cast<float>(model));
+    for (const float hz : {20.0f, 250.0f})
+        for (const float res : {0.5f, 0.75f, 0.98f}) {
+            params.set(co::ParamId::filterCutoff, hz);
+            params.set(co::ParamId::filterRes, res);
+            const double tail = reportedTail(params);
+            INFO(hba::dsp::filterInfo(model).name << " at " << hz << " Hz and resonance " << res << " reports " << tail
+                                                  << " s");
+            if (std::isfinite(tail))
+                CHECK(decibelsAfter(params, tail) < -60.0);
+            else
+                CHECK((hba::dsp::filter_law::ladderPoles(model) > 0 || decibelsAfter(params, 8.0) > -60.0));
+        }
+}
+
+TEST_CASE("Orbit Tension's tail reads no parameter but Engine::kTailParams", "[engine][tail]") {
+    co::Engine engine;
+    engine.prepare(48000.0, 128);
+    co::ModRoutes routed{};
+    routed[0] = co::makeRoute(co::ModSource::macro1, co::ParamId::nodeAFeedback, 0.4f);
+    routed[1] = co::makeRoute(co::ModSource::mod1, co::ParamId::filterCutoff, -0.4f);
+    routed[2] = co::makeRoute(co::ModSource::mod2, co::ParamId::morph, 0.5f);
+    auto ringing = co::Params::defaults();
+    ringing.set(co::ParamId::filterModel, static_cast<float>(hba::dsp::FilterModel::combPos));
+    ringing.set(co::ParamId::filterCutoff, 60.0f);
+    for (const auto& [params, routes] :
+         {std::pair{co::Params::defaults(), co::defaultRoutes()}, std::pair{ringing, routed}}) {
+        const double tail = engine.tailSeconds(params, routes);
+        REQUIRE(std::isfinite(tail));
+        for (const auto& spec : co::kParams) {
+            if (std::ranges::find(co::Engine::kTailParams, spec.id) != co::Engine::kTailParams.end())
+                continue;
+            for (const float value : {spec.min, spec.max}) {
+                auto moved = params;
+                moved.set(spec.id, value);
+                INFO(spec.key << " at " << value
+                              << ": a parameter the tail reads belongs in Engine::kTailParams, which the plug-in keys "
+                                 "its kept tail on");
+                CHECK(engine.tailSeconds(moved, routes) == tail);
+            }
+        }
+    }
+}
+
+TEST_CASE("Orbit Tension's synced rates and delays follow the tempo from 20 to 400 BPM", "[engine][tempo]") {
+    CHECK(co::syncedRateHz(0.0, 20.0, 0.0) == Catch::Approx(20.0 / 60.0 / 16.0));
+    CHECK(co::syncedRateHz(1.0, 400.0, 1.0) == Catch::Approx(400.0 / 60.0 / 0.25));
+    CHECK(co::syncedDelayMs(0.0, 20.0) == Catch::Approx(375.0));
+    CHECK(co::syncedDelayMs(0.0, 400.0) == Catch::Approx(18.75));
+    CHECK(co::syncedDelayMs(1.0, 20.0) == Catch::Approx(co::kMaxSyncedDelayMs));
+
+    // A Doppler's orbit, by the phase it reaches in a quarter of a second at rest from zero.
+    for (const double bpm : {20.0, 400.0}) {
+        NodeRig rig(co::NodeEngine::doppler);
+        rig.params.set(co::ParamId::nodeARate, 0.5f);
+        rig.params.set(co::ParamId::nodeAFeedback, 0.0f);
+        rig.params.set(co::ParamId::swirl, 0.0f);
+        rig.engine.setRoutes({});
+        std::vector<float> l(12000, 0.1f), r(12000, 0.1f);
+        processBlocks(rig.engine, rig.params, l, r, NodeRig::kSr, bpm);
+        INFO(bpm << " BPM");
+        const double orbit = co::syncedRateHz(0.5, bpm, 0.0) * 0.25;
+        CHECK(rig.engine.telemetry().nodePhase[0] == Catch::Approx(orbit - std::floor(orbit)).margin(0.01));
     }
 }
