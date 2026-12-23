@@ -1191,8 +1191,8 @@ k = int(0.020 * SR)
 g["snap"] = {
     "a": pack(q[0][i : i + k, 0]),
     "b": pack(q[1][i : i + k, 0]),
-    "peakA": top(q[0]),
-    "peakB": top(q[1]),
+    "peakA": one(lufs(q[0])[1]),
+    "peakB": one(lufs(q[1])[1]),
     # the plug-in reads stored samples, and the raw click's highest point falls between two of them
     "samples": one(top(q[1]) - top(read(W / "stems/t-snap.wav"))),
     "lufsA": one(lufs(cut("snap", 1, 3))[0]),
