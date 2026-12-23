@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace {
 std::unique_ptr<co::PluginProcessor> makeProcessor() { return std::make_unique<co::PluginProcessor>(); }
@@ -293,4 +294,67 @@ TEST_CASE("Orbit Tension updates Quality and reported latency without a MessageM
     const int lat4x = proc->getLatencySamples();
     CHECK(lat1x < lat2x);
     CHECK(lat2x < lat4x);
+}
+
+TEST_CASE("Orbit Tension tells the host the engine's tail at its current settings and tempo", "[plugin][tail]") {
+    struct PlayHead final : juce::AudioPlayHead {
+        double bpm = 120.0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(bpm);
+            return info;
+        }
+    };
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    PlayHead head;
+    auto proc = makeProcessor();
+    proc->setPlayHead(&head);
+    proc->prepareToPlay(48000.0, 256);
+    proc->setRoutes(co::ModRoutes{});
+    const auto play = [&](double bpm) {
+        head.bpm = bpm;
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        audio.clear();
+        proc->processBlock(audio, midi);
+    };
+    const auto set = [&proc](co::ParamId id, float value) {
+        auto* param = proc->state.getParameter(juce::String(std::string(co::spec(id).key)));
+        REQUIRE(param != nullptr);
+        param->setValueNotifyingHost(param->convertTo0to1(value));
+    };
+    // An engine of its own, which has played a block at `bpm`.
+    const auto fresh = [&proc](double bpm) {
+        co::Engine engine;
+        engine.prepare(48000.0, 256);
+        std::vector<float> l(256), r(256);
+        engine.process(proc->currentParams(), co::Transport{bpm, 0.0, false}, l.data(), r.data(), 256);
+        return engine.tailSeconds(proc->currentParams(), proc->routes());
+    };
+
+    for (const auto id : {co::ParamId::fbBtoA, co::ParamId::fbDtoC, co::ParamId::fbSpiral, co::ParamId::tempoSync})
+        set(id, id == co::ParamId::tempoSync ? 1.0f : 0.0f);
+    set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::vortex));
+    set(co::ParamId::nodeAFeedback, 0.9f);
+    play(60.0);
+    const double slow = proc->getTailLengthSeconds();
+    CHECK(std::isfinite(slow));
+    CHECK(slow == Catch::Approx(fresh(60.0)));
+    play(240.0);
+    CHECK(proc->getTailLengthSeconds() == Catch::Approx(fresh(240.0)));
+    CHECK(proc->getTailLengthSeconds() < slow);
+
+    set(co::ParamId::freeze, 1.0f);
+    CHECK(std::isinf(proc->getTailLengthSeconds()));
+    set(co::ParamId::freeze, 0.0f);
+    CHECK(std::isfinite(proc->getTailLengthSeconds()));
+
+    // A route counts though its source is at rest.
+    set(co::ParamId::nodeAEngine, static_cast<float>(co::NodeEngine::cavity));
+    set(co::ParamId::nodeAFeedback, 0.6f);
+    co::ModRoutes routes{};
+    routes[0] = co::makeRoute(co::ModSource::macro1, co::ParamId::fbBtoA, 0.95f);
+    const double unrouted = proc->getTailLengthSeconds();
+    proc->setRoutes(routes);
+    CHECK(proc->getTailLengthSeconds() > unrouted);
 }

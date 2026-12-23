@@ -1,6 +1,7 @@
 add_library(co_engine STATIC
     include/co/engine.h
-    src/engine.cpp)
+    src/engine.cpp
+    src/tail.h)
 
 target_include_directories(co_engine
     PUBLIC include

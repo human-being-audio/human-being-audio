@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
         else if (arg == "--seconds" && more)
             seconds = std::clamp(std::atof(argv[++i]), 0.1, 120.0);
         else if (arg == "--bpm" && more)
-            bpm = std::clamp(std::atof(argv[++i]), 30.0, 300.0);
+            bpm = std::clamp(std::atof(argv[++i]), co::kMinBpm, co::kMaxBpm);
         else if (arg == "--source" && more)
             sourceName = argv[++i];
         else if (arg == "--note" && more)
