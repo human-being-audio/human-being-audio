@@ -11,7 +11,7 @@
 
 namespace ln::ui {
 
-inline constexpr std::size_t kCurvePoints = 192;
+inline constexpr std::size_t kCurvePoints = hba::dsp::kPicturePoints;
 inline constexpr float kFreqMinHz = 20.0f;
 inline constexpr float kFreqMaxHz = 20000.0f;
 inline constexpr float kFilterFloorDb = -30.0f;

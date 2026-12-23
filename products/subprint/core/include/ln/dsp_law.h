@@ -9,6 +9,7 @@
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/picture_grid.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/svf_response.h>
 
@@ -134,6 +135,25 @@ inline double disperseStageQ(double disperse01) noexcept HBA_NONBLOCKING {
     return 0.45 + 1.85 * std::pow(d, 1.15);
 }
 
+inline constexpr double kCombWet = 0.85; // how much of the comb's delay is heard beside its input
+
+// Filter 1's comb at `hz`: its delay, and what of the delay goes back in, through the low-pass in the loop.
+struct Filt1Comb {
+    double feedback;
+    std::complex<double> delay, fed;
+};
+inline Filt1Comb filt1Comb(double hz, double cutoffHz, double res01, double osRate) noexcept {
+    const double sr = std::max(osRate, 8000.0);
+    const double safeHz = std::clamp(cutoffHz, 24.0, std::min(8000.0, 0.35 * sr));
+    const double d = std::max(2.0, sr / safeHz);
+    const double w = kTwoPi * hz / sr;
+    const double dFloor = std::floor(d);
+    const double frac = d - dFloor;
+    const double fb = std::clamp(0.15 + 0.78 * std::clamp(res01, 0.0, 1.0), 0.0, 0.93);
+    return {fb, std::polar(1.0 - frac, -w * dFloor) + std::polar(frac, -w * (dFloor + 1.0)),
+            fb * (0.35 / (1.0 - 0.65 * std::polar(1.0, -w)))};
+}
+
 // Small-signal complex response of Filter 1 at `hz` (running at `osRate`).
 inline std::complex<double> filt1Response(Filt1Mode mode, double hz, double cutoffHz, double res01, double tone01,
                                           double osRate) noexcept {
@@ -214,22 +234,33 @@ inline std::complex<double> filt1Response(Filt1Mode mode, double hz, double cuto
         return sum * 1.85 + 0.16;
     }
     case Filt1Mode::comb: {
-        const double safeHz = std::clamp(cutoffHz, 24.0, std::min(8000.0, 0.35 * sr));
-        const double d = std::max(2.0, sr / safeHz);
-        const double w = kTwoPi * hz / sr;
-        const std::complex<double> zInv = std::polar(1.0, -w);
-        const double dFloor = std::floor(d);
-        const double frac = d - dFloor;
-        const std::complex<double> zDel = std::polar(1.0 - frac, -w * dFloor) + std::polar(frac, -w * (dFloor + 1.0));
-        const std::complex<double> hLp = 0.35 / (1.0 - 0.65 * zInv);
-        const double fb = std::clamp(0.15 + 0.78 * r, 0.0, 0.93);
-        const auto loop = 1.0 / (1.0 - fb * hLp * zDel);
-        return ((1.0 + 0.85 * zDel * loop) / (1.0 + 0.75 * fb));
+        const auto comb = filt1Comb(hz, cutoffHz, r, sr);
+        const auto loop = 1.0 / (1.0 - comb.fed * comb.delay);
+        return ((1.0 + kCombWet * comb.delay * loop) / (1.0 + 0.75 * comb.feedback));
     }
     case Filt1Mode::freqShift:
         return {1.0, 0.0};
     }
     return {1.0, 0.0};
+}
+
+// Where a picture whose points are `step` apart (hba/dsp/picture_grid.h) reads Filter 1 at `hz`. The comb peaks where
+// its loop comes round in phase and dips where the loop's numerator does, and the low-pass in the loop parts the two.
+inline hba::dsp::PictureRead filt1PictureRead(Filt1Mode mode, double hz, double step, double cutoffHz, double res01,
+                                              double osRate) noexcept {
+    if (mode != Filt1Mode::comb)
+        return {hz};
+    const auto readBy = [&](bool trough) {
+        const auto round = [&](double at) {
+            const auto comb = filt1Comb(at, cutoffHz, res01, osRate);
+            return (trough ? kCombWet - comb.fed : comb.fed) * comb.delay;
+        };
+        const std::complex<double> here = round(hz);
+        const double turn = std::arg(round(hz * 1.0001) * std::conj(here)) / (hz * 0.0001);
+        return hba::dsp::pictureComb(hz, step, std::arg(here), turn);
+    };
+    const auto read = readBy(false);
+    return read.at == hba::dsp::PictureRead::At::trough ? readBy(true) : read;
 }
 
 // Small-signal complex response of Filter 2 at `hz` (running at `osRate`).

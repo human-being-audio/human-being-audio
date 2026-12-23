@@ -15,7 +15,7 @@
 
 namespace co::ui {
 
-inline constexpr int kCurvePoints = 192;
+inline constexpr int kCurvePoints = hba::dsp::kPicturePoints;
 using CurvePts = std::array<float, kCurvePoints>;
 
 inline constexpr float kLowHz = 20.0f;
