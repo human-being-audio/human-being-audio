@@ -168,7 +168,7 @@ void measure(Analyzer& worker, Sound& sound, Analysis& analysis) {
     for (Index i = 0; i < wave.size(); ++i)
         clip.wave[i] = static_cast<std::uint8_t>(std::lround(255.f * std::pow(wave[i] / peak, .48f)));
     if (!current(sound))
-        throw std::invalid_argument("Changed during indexing. Rescan to include this file.");
+        throw std::invalid_argument("Changed during indexing. Choose Map again in Maps to include this file.");
 }
 
 namespace {
