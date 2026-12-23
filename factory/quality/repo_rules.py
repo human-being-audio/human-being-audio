@@ -3635,20 +3635,16 @@ def ctest_parallel_hits(
     return hits
 
 
-# release.yml is edited by the owner only, so its two loops wait for them.
-PROCESS_SUBSTITUTION_ALLOWED = {".github/workflows/release.yml"}
 _LOOP_FROM_PROCESS = re.compile(r"\bdone\b[^#]*<\s*<\(")
 
 
-def hidden_list_failure_hits(
-    files: Iterable[str], root: Path = ROOT, allowed: Collection[str] = PROCESS_SUBSTITUTION_ALLOWED
-) -> list[str]:
+def hidden_list_failure_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Shell loops fed by `< <(command)`, whose failure neither `set -e` nor `pipefail` sees."""
     hits: list[str] = []
     for path in sorted(files):
         if not path.startswith((".github/", "factory/", "cmake/")) or not path.endswith((".yml", ".yaml", ".sh")):
             continue
-        if path in allowed or not (root / path).is_file():
+        if not (root / path).is_file():
             continue
         for number, line in enumerate((root / path).read_text(encoding="utf-8").splitlines(), 1):
             if _LOOP_FROM_PROCESS.search(line) and not line.lstrip().startswith("#"):

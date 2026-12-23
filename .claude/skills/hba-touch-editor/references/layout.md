@@ -140,11 +140,12 @@ To add it:
    the deck reveals itself once `ctx.revealPage` is set, as `StudioContext` does for the library, the matrix, a source
    and the voicing (`phone-library.txt` in Nitride's scripts).
 
-A finger that lands on no control scrolls the column. A page packed with controls edge to edge can't be scrolled, so
-leave margins. The reverse catches a `Panel` that draws its own controls: the router sees none, so **a drag on one
-scrolls the page instead of moving it**, and `touchTargets` still reports 0. Lay a hotspot over each part a finger drags:
-a `BarHotspot` on a bar, whose slow drags no hold ends and which leaves taps beside it alone, and a `RowHotspot` on a
-part a held finger opens a menu on. Act on taps as they lift (`LiftedPress`), since any press may turn into a scroll.
+A finger that lands on no control scrolls the column, and so does one that moves on a dropdown (`hba::ui::TappedOnly`).
+A page packed edge to edge with controls that drag can't be scrolled, so leave margins. The reverse catches a `Panel`
+that draws its own controls: the router sees none, so **a drag on one scrolls the page instead of moving it**, and
+`touchTargets` still reports 0. Lay a hotspot over each part a finger drags: a `BarHotspot` on a bar, whose slow drags
+no hold ends and which leaves taps beside it alone, and a `RowHotspot` on a part a held finger opens a menu on. Act on
+taps as they lift (`LiftedPress`), since any press may turn into a scroll.
 `mapping.cpp` and `matrix.cpp` in `modules/visage-ui/src/kit` do this, and `narrow-responses.txt` and `narrow-matrix.txt`
 in Nitride's scripts test it.
 

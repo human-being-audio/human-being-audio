@@ -16,11 +16,21 @@
 namespace cr {
 
 inline constexpr int kHorizonHistory = 128;
+inline constexpr double kHorizonColumnSeconds = 0.016;
+// The most columns a sound takes to come out of the chirp: 240 ms, at Focus 80 Hz, Spread 0 and 16 sections.
+inline constexpr int kChirpColumns = 15;
+inline constexpr float kSilentLufs = -60.0f;
+inline constexpr auto kSilentLoudness = [] {
+    std::array<float, kHorizonHistory> lufs{};
+    for (float& x : lufs)
+        x = kSilentLufs;
+    return lufs;
+}();
 
 struct TelemetrySnapshot {
     float sampleRate = 48000.0f;
     float bpm = 172.0f;
-    bool active = false;
+    bool active = false; // while the horizon holds any sound, so a gap between hits is not a rest
     int latencySamples = law::precisionLatencySamples(48000.0);
 
     // Live peaks & metering (linear peaks, dB for gain reductions and loudness).
@@ -30,7 +40,7 @@ struct TelemetrySnapshot {
     float outPeakR = 0.0f;
     float envLevel = 0.0f;
 
-    // Stage 1: Dispersive Chirp crest factor reduction (dB, >= 0 means peaks reduced).
+    // Stage 1: how far the chirp lowers the highest peak on the horizon (dB, below 0 where it raises it).
     float chirpCrestReductionDb = 0.0f;
 
     // Stage 2: 3-Band OTT per-band input levels (dBFS) and dynamic gain changes (dB, signed).
@@ -58,7 +68,7 @@ struct TelemetrySnapshot {
     std::array<float, kHorizonHistory> horizonInPeak{};
     std::array<float, kHorizonHistory> horizonChirpPeak{};
     std::array<float, kHorizonHistory> horizonOutPeak{};
-    std::array<float, kHorizonHistory> horizonLufs{};
+    std::array<float, kHorizonHistory> horizonLufs = kSilentLoudness;
 
     std::array<float, kParamCount> played{};
     std::array<float, kModSourceCount> source{};

@@ -1515,13 +1515,85 @@ TEST_CASE("One finger at a time plays a menu", "[kit][touch][menu]") {
 
 TEST_CASE("The finger that opened a menu picks nothing as it lifts", "[kit][touch][menu]") {
     MenuEditor editor(4, 800.0f, 400.0f, true);
-    editor.shell.finger(1, Pointer::down, 100.0f, 30.0f);
+    int chosen = 0;
+    editor.under.setOnRightClick([&] {
+        visage::PopupMenu menu;
+        for (int option = 1; option <= 3; ++option)
+            menu.addOption(option, "Option " + std::to_string(option));
+        menu.onSelection() = [&](int option) { chosen = option; };
+        editor.context.showMenu(menu, editor.under);
+    });
+    editor.shell.finger(1, Pointer::down, 100.0f, 80.0f);
+    editor.shell.advance(frames(hba::ui::TouchRouter::kHoldSeconds));
     REQUIRE(editor.menu() != nullptr);
     const auto at = MenuEditor::row(*editor.menu()->lists().front(), 2);
     editor.shell.finger(1, Pointer::drag, at.x, at.y);
     editor.shell.finger(1, Pointer::up, at.x, at.y);
-    CHECK(editor.picked == 0);
+    CHECK(chosen == 0);
+    CHECK(editor.pressed == 0);
     CHECK(editor.menu() != nullptr);
+}
+
+TEST_CASE("A dropdown opens as a finger lifts from it, however long it rested, and not once it slid off",
+          "[kit][touch][menu]") {
+    MenuEditor editor(4, 800.0f, 400.0f, true);
+    editor.shell.finger(1, Pointer::down, 100.0f, 30.0f);
+    editor.shell.advance(frames(2.0 * hba::ui::TouchRouter::kHoldSeconds));
+    CHECK(editor.menu() == nullptr);
+    editor.shell.finger(1, Pointer::drag, 100.0f, 200.0f);
+    editor.shell.finger(1, Pointer::up, 100.0f, 200.0f);
+    CHECK(editor.menu() == nullptr);
+
+    editor.shell.finger(1, Pointer::down, 100.0f, 30.0f);
+    editor.shell.advance(frames(2.0 * hba::ui::TouchRouter::kHoldSeconds));
+    editor.shell.finger(1, Pointer::up, 100.0f, 30.0f);
+    CHECK(editor.menu() != nullptr);
+}
+
+TEST_CASE("A finger that moves on a dropdown scrolls a narrow column and opens nothing", "[kit][touch][menu]") {
+    PairModel model;
+    Context context{model};
+    hba::kit::Shell shell{context, 800.0f, 600.0f};
+    ColumnPanel top(context, 50.0f, false), body(context, 900.0f, false);
+    hba::kit::SessionChooser chooser{context,          "Filter",
+                                     [] { return 4; }, [](int i) { return "Model " + std::to_string(i); },
+                                     [] { return 0; }, [](int) {}};
+    body.addChild(&chooser);
+    shell.place(&top, {0.0f, 0.0f, 800.0f, 50.0f});
+    shell.place(&body, {0.0f, 50.0f, 800.0f, 550.0f});
+    shell.host().setNarrow(
+        {{&top, [&](float w) { return top.narrowHeight(w); }}, {&body, [&](float w) { return body.narrowHeight(w); }}});
+    shell.finish();
+    shell.setTouch(true);
+    shell.openOffscreen(400, 600);
+    REQUIRE(context.narrow);
+    chooser.setBounds(20.0f, 300.0f, 360.0f, 22.0f);
+    const auto menu = [&] { return hba::ui::Menu::over(*shell.rootFrame().topParentFrame()); };
+    const float s = context.scale;
+    // On the chooser's blank end, `up` pixels above its middle.
+    const auto finger = [&](int number, Pointer phase, float up) {
+        shell.finger(number, phase, 350.0f / s, (body.y() + 311.0f - up) / s);
+    };
+
+    const float start = body.y();
+    finger(1, Pointer::down, 0.0f);
+    // A second finger on it does nothing, and moves nothing.
+    finger(2, Pointer::down, 0.0f);
+    finger(2, Pointer::drag, 100.0f);
+    CHECK(shell.host().scrolled() == 0.0f);
+    finger(2, Pointer::up, 100.0f);
+    finger(1, Pointer::drag, 100.0f);
+    CHECK(shell.host().scrolled() == 100.0f);
+    CHECK(body.y() == start - 100.0f);
+    finger(1, Pointer::up, 0.0f);
+    CHECK(menu() == nullptr);
+
+    finger(1, Pointer::down, 0.0f);
+    finger(1, Pointer::drag, 5.0f); // no further than a tap wanders
+    finger(1, Pointer::up, 5.0f);
+    CHECK(menu() != nullptr);
+    CHECK(shell.host().scrolled() == 100.0f);
+    shell.release();
 }
 
 TEST_CASE("A menu that loses the keyboard takes no more fingers", "[kit][touch][menu]") {

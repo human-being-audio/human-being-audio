@@ -53,6 +53,13 @@ class HasNoMenu {
     virtual ~HasNoMenu() = default;
 };
 
+// A control a finger only taps, which acts as the finger lifts (hba::kit::LiftedPress): it has nothing to drag, so
+// where the frame under it scrolls (TouchRouter::scrolls) a finger that moves on it scrolls that frame.
+class TappedOnly {
+  public:
+    virtual ~TappedOnly() = default;
+};
+
 class TouchRouter {
   public:
     // In the window's logical pixels, which on an iPad are points.
@@ -110,9 +117,10 @@ class TouchRouter {
     // A frame pressed by something besides the fingers (the desktop tests' pointer): a finger landing on it does
     // nothing, unless it takes many fingers.
     std::function<bool(const visage::Frame*)> pressedElsewhere;
-    // A finger that lands on no control, on a frame that scrolls (an editor's narrow column, never a menu open over
-    // it), presses that frame as any finger does, and once it moves further than kSlop it lets go (a cancelled press)
-    // and scrolls it instead: pan is given how far the finger moved down, in the window's logical pixels.
+    // A finger that lands on no control or on a TappedOnly one, on a frame that scrolls (an editor's narrow column,
+    // never a menu open over it), presses what it lands on as any finger does, and once it moves further than kSlop it
+    // lets go (a cancelled press) and scrolls the frame instead: pan is given how far the finger moved down, in the
+    // window's logical pixels.
     std::function<bool(const visage::Frame&)> scrolls;
     std::function<void(float)> pan;
 
@@ -127,7 +135,7 @@ class TouchRouter {
         int clicks = 1;
         bool moved = false, opened = false;
         bool opens = true;                    // held still, it opens its control's menu
-        bool mayPan = false, panning = false; // landed on no control where the frame scrolls; moved, so it scrolls
+        bool mayPan = false, panning = false; // landed on nothing to drag, where the frame scrolls; now scrolling it
         const visage::Frame* menu = nullptr;  // the open menu it plays
     };
     struct Tap {

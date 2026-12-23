@@ -22,6 +22,11 @@ note on
 tick 140
 expect sounding 1
 shot stage-playing.png
+# The gap after a hit scrolls through the history; the stage rests once the last of it has left
 note off
 tick 30
+expect sounding 1
+shot stage-gap.png
+tick 150
 expect sounding 0
+shot stage-rested.png

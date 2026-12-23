@@ -30,9 +30,10 @@ PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(process
 void PluginModel::refreshVisuals() {
     const auto now = juce::Time::getHighResolutionTicks();
     const double seconds =
-        lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
+        lastUpdateTicks_ == 0 ? 0.0 : std::min(juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_), 0.25);
     lastUpdateTicks_ = now;
-    processor_.analysis.update(visuals_, static_cast<float>(std::min(seconds, 0.25)));
+    processor_.analysis.update(visuals_, static_cast<float>(seconds));
+    horizon_.follow(visuals_, seconds);
     invalidateRest();
 }
 

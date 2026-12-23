@@ -3,6 +3,7 @@
 // what plays at rest and the engine's telemetry.
 #include "cr/ui/model.h"
 
+#include <algorithm>
 #include <cstddef>
 
 namespace cr::ui {
@@ -18,6 +19,53 @@ ModSourceValues heldMidi(const Visuals& visuals) {
 }
 
 } // namespace
+
+void HorizonHistory::push(float in, float chirp, float out, float lufs) {
+    head_ = (head_ + 1) % kHorizonHistory;
+    const auto at = static_cast<std::size_t>(head_);
+    in_[at] = in;
+    chirp_[at] = chirp;
+    out_[at] = out;
+    lufs_[at] = lufs;
+    ++shown_;
+}
+
+void HorizonHistory::follow(Visuals& visuals, double secondsSinceLast) {
+    auto& report = visuals.engine;
+    const std::uint32_t fresh = report.horizonSeq - taken_;
+    taken_ = report.horizonSeq;
+    if (fresh > 0) {
+        still_ = 0.0;
+        silent_ = 0;
+        for (int age = static_cast<int>(std::min<std::uint32_t>(fresh, kHorizonHistory)) - 1; age >= 0; --age) {
+            const auto at = static_cast<std::size_t>((report.horizonHead - age + kHorizonHistory) % kHorizonHistory);
+            push(report.horizonInPeak[at], report.horizonChirpPeak[at], report.horizonOutPeak[at],
+                 report.horizonLufs[at]);
+        }
+    } else if (report.active) {
+        still_ += secondsSinceLast;
+        const double due = std::min((still_ - kStandsStill) / kHorizonColumnSeconds, 1.0 * kHorizonHistory);
+        for (; silent_ < static_cast<int>(due); ++silent_)
+            push(0.0f, 0.0f, 0.0f, kSilentLufs);
+    }
+
+    report.horizonInPeak = in_;
+    report.horizonChirpPeak = chirp_;
+    report.horizonOutPeak = out_;
+    report.horizonLufs = lufs_;
+    report.horizonHead = head_;
+    report.horizonSeq = shown_;
+    if (silent_ > 0) {
+        visuals.gainReductionDb = report.gainReductionDb = 0.0f;
+        report.clipShaveDb = 0.0f;
+        report.momentaryLufs = -120.0f;
+    }
+    if (silent_ >= kHorizonHistory) {
+        report.active = false;
+        report.chirpCrestReductionDb = 0.0f;
+        report.shortTermLufs = -120.0f;
+    }
+}
 
 void Kit::engrave(const hba::kit::Engrave<ParamId>& engrave) {
     engrave(ParamId::inputGain, 6.0f, 1.0f);

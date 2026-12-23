@@ -7,6 +7,7 @@
 #include "chirp_stage.h"
 #include "clip_stage.h"
 #include "cr/crest.h"
+#include "cr/telemetry.h"
 #include "ott_stage.h"
 
 #include <hba/dsp/probe.h>
@@ -370,6 +371,27 @@ TEST_CASE("Clipper static transfer law matches ClipStage DC-stepped output withi
             const double errDb = std::abs(hba::dsp::gainToDb(rmsY) - hba::dsp::gainToDb(rmsE));
             INFO("Warm amp=" << amp << " rmsY=" << rmsY << " rmsE=" << rmsE);
             CHECK(errDb < 0.05);
+        }
+    }
+}
+
+TEST_CASE("The columns the Chirp readout waits hold everything the chirp still has to play", "[truth][chirp]") {
+    for (const double sr : {44100.0, 48000.0, 192000.0}) {
+        for (const int polarity : {0, 1}) {
+            ChirpStage stage;
+            stage.prepare(sr);
+            stage.updatePlan(law::makeChirpPlan(true, 1.0, 80.0, 0.0, 20.0, 3, polarity, sr), true);
+            const auto wait = static_cast<int>(kChirpColumns * kHorizonColumnSeconds * sr);
+            double peak = 0.0;
+            double after = 0.0;
+            for (int i = 0; i < 2 * wait; ++i) {
+                double l = i == 0 ? 1.0 : 0.0;
+                double r = l;
+                stage.process(l, r);
+                (i < wait ? peak : after) = std::max(i < wait ? peak : after, std::abs(l));
+            }
+            INFO("rate=" << sr << " polarity=" << polarity);
+            CHECK(hba::dsp::gainToDb(after / peak) < -60.0);
         }
     }
 }

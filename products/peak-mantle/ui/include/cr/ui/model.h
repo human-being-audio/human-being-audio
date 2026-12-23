@@ -33,6 +33,28 @@ struct Visuals {
     int latencySamples = law::precisionLatencySamples(48000.0);
 };
 
+// The horizon as the editor shows it: the engine's columns as they come. Some hosts stop calling an effect once its
+// track is silent, which leaves the engine's last report standing. The history then takes in silence at the editor's
+// own time, as it would had the host gone on, and comes to rest with the meters no block will move again.
+class HorizonHistory {
+  public:
+    // Longer than the longest block a host plays, 8192 samples at 32 kHz.
+    static constexpr double kStandsStill = 0.3;
+
+    void follow(Visuals& visuals, double secondsSinceLast);
+
+  private:
+    void push(float in, float chirp, float out, float lufs);
+
+    std::array<float, kHorizonHistory> in_{}, chirp_{}, out_{};
+    std::array<float, kHorizonHistory> lufs_ = kSilentLoudness;
+    int head_ = 0;
+    std::uint32_t shown_ = 0;
+    std::uint32_t taken_ = 0;
+    double still_ = 0.0;
+    int silent_ = 0;
+};
+
 // What the studio kit reads of Peak Mantle beyond its tables (hba/kit/typed_model.h).
 struct Kit {
     using Matrix = cr::Matrix;

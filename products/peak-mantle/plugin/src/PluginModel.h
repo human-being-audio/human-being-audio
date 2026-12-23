@@ -28,6 +28,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
   private:
     ui::Visuals visuals_{};
+    ui::HorizonHistory horizon_;
     juce::int64 lastUpdateTicks_ = 0;
 };
 

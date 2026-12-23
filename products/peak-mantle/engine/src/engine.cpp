@@ -95,7 +95,7 @@ struct Engine::Impl {
     hba::dsp::LoudnessMeter wetLoudness{};
     hba::dsp::LoudnessMeter outLoudness{};
 
-    // Waveform Horizon downsampled peak accumulator (~16 ms per column -> ~2 seconds across 128 columns).
+    // Waveform Horizon downsampled peak accumulator (~2 seconds across 128 columns).
     int horizonStride = 768;
     int horizonCounter = 0;
     int horizonSilentCols = kHorizonHistory;
@@ -103,10 +103,8 @@ struct Engine::Impl {
     float horChirpPeak = 0.0f;
     float horOutPeak = 0.0f;
 
-    // Rolling crest-reduction smoothing for Stage 1 telemetry.
-    double chirpInPeakSmooth = 0.0;
-    double chirpOutPeakSmooth = 0.0;
-    double chirpPeakRelCoef = 0.001;
+    double chirpReductionDb = 0.0;
+    int chirpMeasuredAt = -1; // the column of the peak it was measured from, counted from the oldest
 
     // Telemetry snapshot published once per block.
     TelemetrySnapshot telemetry{};
@@ -115,8 +113,7 @@ struct Engine::Impl {
         sampleRate = std::isfinite(sr) ? std::max(sr, 8000.0) : 48000.0;
         maxBlockSize = std::max(1, blockSize);
         ctrlSmoothCoef = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate);
-        chirpPeakRelCoef = hba::dsp::onePoleCoef(0.180, 1.0 / sampleRate);
-        horizonStride = std::max(64, static_cast<int>(std::lround(0.016 * sampleRate)));
+        horizonStride = std::max(64, static_cast<int>(std::lround(kHorizonColumnSeconds * sampleRate)));
 
         chirp.prepare(sampleRate);
         ott.prepare(sampleRate);
@@ -149,7 +146,54 @@ struct Engine::Impl {
         horizonCounter = 0;
         horizonSilentCols = kHorizonHistory;
         horInPeak = horChirpPeak = horOutPeak = 0.0f;
-        chirpInPeakSmooth = chirpOutPeakSmooth = 0.0;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(kHorizonHistory); ++i) {
+            telemetry.horizonInPeak[i] = telemetry.horizonChirpPeak[i] = telemetry.horizonOutPeak[i] = 0.0f;
+            telemetry.horizonLufs[i] = kSilentLufs;
+        }
+        chirpReductionDb = 0.0;
+        chirpMeasuredAt = -1;
+    }
+
+    static bool heard(float inPeak, float chirpPeak, float outPeak) noexcept HBA_NONBLOCKING {
+        return std::max(inPeak, std::max(chirpPeak, outPeak)) > 1.0e-5f;
+    }
+
+    bool horizonEmpty() const noexcept HBA_NONBLOCKING {
+        return horizonSilentCols >= kHorizonHistory && !heard(horInPeak, horChirpPeak, horOutPeak);
+    }
+
+    // How far the chirp lowers the highest peak on the horizon. A sound comes out later than it went in, so a peak at
+    // either edge may be on the horizon without what became of it. Between those edges every sound is here whole, which
+    // bounds the answer from below; the highest peak anywhere bounds it from above. The two meet when that peak is
+    // between the edges, and the reading they give stands while the peak is on the horizon. With no such reading, as in
+    // a long tail whose highest peak is always the one leaving, it is the least the bounds allow.
+    void measureChirp() noexcept HBA_NONBLOCKING {
+        float in = 0.0f;
+        float wholeIn = 0.0f;
+        float out = 0.0f;
+        int wholeAt = -1;
+        for (int i = 0; i < kHorizonHistory; ++i) {
+            const auto at = static_cast<std::size_t>((telemetry.horizonHead + 1 + i) % kHorizonHistory);
+            const float inPeak = telemetry.horizonInPeak[at];
+            in = std::max(in, inPeak);
+            if (i < kChirpColumns)
+                continue;
+            out = std::max(out, telemetry.horizonChirpPeak[at]);
+            if (i < kHorizonHistory - kChirpColumns && inPeak >= wholeIn) {
+                wholeIn = inPeak;
+                wholeAt = i;
+            }
+        }
+        constexpr float kQuietest = 1.0e-4f;
+        chirpMeasuredAt = std::max(chirpMeasuredAt - 1, -1);
+        if (chirpMeasuredAt < 0 || in <= kQuietest)
+            chirpReductionDb = 0.0;
+        if (in <= kQuietest || out <= kQuietest)
+            return;
+        chirpReductionDb = std::clamp(chirpReductionDb, hba::dsp::gainToDb(static_cast<double>(wholeIn / out)),
+                                      hba::dsp::gainToDb(static_cast<double>(in / out)));
+        if (wholeIn >= in)
+            chirpMeasuredAt = wholeAt;
     }
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -182,8 +226,6 @@ struct Engine::Impl {
             x = -120.0f;
         for (auto& x : telemetry.barkHeadroomDb)
             x = 24.0f;
-        for (auto& x : telemetry.horizonLufs)
-            x = -60.0f;
         for (int i = 0; i < kParamCount; ++i)
             telemetry.played[static_cast<std::size_t>(i)] = kParams[static_cast<std::size_t>(i)].def;
     }
@@ -409,19 +451,11 @@ struct Engine::Impl {
             const float preChirpPk = static_cast<float>(std::max(std::abs(xL), std::abs(xR)));
             blockInPeakL = std::max(blockInPeakL, static_cast<float>(std::abs(xL)));
             blockInPeakR = std::max(blockInPeakR, static_cast<float>(std::abs(xR)));
-            chirpInPeakSmooth =
-                static_cast<double>(preChirpPk) > chirpInPeakSmooth
-                    ? static_cast<double>(preChirpPk)
-                    : chirpInPeakSmooth + chirpPeakRelCoef * (static_cast<double>(preChirpPk) - chirpInPeakSmooth);
 
             // Stage 1: Dispersive Allpass Chirp.
             chirp.process(xL, xR);
 
             const float postChirpPk = static_cast<float>(std::max(std::abs(xL), std::abs(xR)));
-            chirpOutPeakSmooth =
-                static_cast<double>(postChirpPk) > chirpOutPeakSmooth
-                    ? static_cast<double>(postChirpPk)
-                    : chirpOutPeakSmooth + chirpPeakRelCoef * (static_cast<double>(postChirpPk) - chirpOutPeakSmooth);
 
             // Stage 2: Phase-Coherent 3-Band OTT.
             ott.process(xL, xR);
@@ -476,8 +510,7 @@ struct Engine::Impl {
             if (++horizonCounter >= horizonStride) {
                 horizonCounter = 0;
                 const float horLufs = static_cast<float>(std::clamp(outLoudness.momentaryLufs(), -60.0, 0.0));
-                const bool columnActive =
-                    horInPeak > 1.0e-5f || horChirpPeak > 1.0e-5f || horOutPeak > 1.0e-5f || horLufs > -59.5f;
+                const bool columnActive = heard(horInPeak, horChirpPeak, horOutPeak) || horLufs > -59.5f;
                 if (columnActive) {
                     horizonSilentCols = 0;
                 }
@@ -492,6 +525,7 @@ struct Engine::Impl {
                     ++telemetry.horizonSeq;
                     if (!columnActive)
                         ++horizonSilentCols;
+                    measureChirp();
                 }
                 horInPeak = horChirpPeak = horOutPeak = 0.0f;
             }
@@ -517,17 +551,9 @@ struct Engine::Impl {
         telemetry.inPeakR = blockInPeakR;
         telemetry.outPeakL = blockOutPeakL;
         telemetry.outPeakR = blockOutPeakR;
-        telemetry.active =
-            (std::max(blockInPeakL, blockInPeakR) > 1.0e-5f || std::max(blockOutPeakL, blockOutPeakR) > 1.0e-5f);
+        telemetry.active = !horizonEmpty();
         telemetry.envLevel = static_cast<float>(std::clamp(envFollower * envSensLin, 0.0, 1.0));
-
-        if (chirpInPeakSmooth > 1.0e-4 && chirpOutPeakSmooth > 1.0e-4 && params.on(ParamId::chirpOn) &&
-            played[ParamId::dispersion] > 1.0e-4f) {
-            telemetry.chirpCrestReductionDb =
-                static_cast<float>(std::clamp(hba::dsp::gainToDb(chirpInPeakSmooth / chirpOutPeakSmooth), -3.0, 12.0));
-        } else {
-            telemetry.chirpCrestReductionDb = 0.0f;
-        }
+        telemetry.chirpCrestReductionDb = static_cast<float>(chirpReductionDb);
 
         ott.refreshBandDb();
         for (std::size_t b = 0; b < 3; ++b) {

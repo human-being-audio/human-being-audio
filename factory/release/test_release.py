@@ -611,7 +611,7 @@ class InstallerPluginTests(unittest.TestCase):
                 '"$PY" factory/release/release.py sign-list "$PRODUCT"',
                 "files: ${{ steps.payload.outputs.files }}",
                 "python factory/release/release.py nsis $env:PRODUCT",
-                'done 3< <(python3 factory/release/release.py plugins "$PRODUCT")',
+                'plugins=$(python3 factory/release/release.py plugins "$PRODUCT")\n',
             ],
             ".github/workflows/bundle.yml": [
                 "PLUGINS: ${{ toJSON(matrix.product.plugins) }}",
@@ -631,7 +631,7 @@ class InstallerPluginTests(unittest.TestCase):
                     )
         workflow = (release.ROOT / ".github/workflows/release.yml").read_text()
         self.assertEqual(
-            workflow.count('done 3< <(python3 factory/release/release.py plugins "$PRODUCT")'),
+            workflow.count('plugins=$(python3 factory/release/release.py plugins "$PRODUCT")\n'),
             2,
             "release.yml validates every plug-in on macOS and on Linux",
         )

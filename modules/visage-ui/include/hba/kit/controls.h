@@ -126,10 +126,10 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     void keyboardUsed();
 
     Context& context_;
-    LiftedPress press_; // of a switch or a row of words: a drag's control acts as it moves
+    LiftedPress press_; // of a switch, a dropdown or a row of words: a drag's control acts as it moves
 
   private:
-    void flip(const visage::MouseEvent& press);
+    void choose(const visage::MouseEvent& press); // a switch's or a dropdown's press
     int id_;
     const ParamInfo& info_;
     float drawn_ = -1.0e30f;

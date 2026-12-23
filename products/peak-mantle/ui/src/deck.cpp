@@ -128,10 +128,9 @@ std::unique_ptr<Page> chirpPage(Context& ctx, std::shared_ptr<Pictured> pictured
         (*traces)[0].draw(canvas, graph, Look::light, 0.0f, 0.95f);
 
         if (ctx.model.sounding()) {
-            const float delta = std::max(0.0f, ctx.model.visuals().engine.chirpCrestReductionDb);
-            char buf[48];
-            std::snprintf(buf, sizeof buf, "CREST %s%.1f DB", delta >= 0.05f ? "-" : "", static_cast<double>(delta));
-            caps(canvas, ctx, buf, graph.plotX() + graph.plotW() - graph.px(110.0f), graph.plotY() + graph.px(6.0f),
+            const std::string crest =
+                "CREST " + chirpPeakText(ctx.model.visuals().engine.chirpCrestReductionDb) + " DB";
+            caps(canvas, ctx, crest, graph.plotX() + graph.plotW() - graph.px(110.0f), graph.plotY() + graph.px(6.0f),
                  graph.px(10.0f), 0.92f, 8.2f, visage::Font::kRight, graph.px(106.0f), chirpColour());
         }
     };
