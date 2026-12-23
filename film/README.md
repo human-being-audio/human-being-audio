@@ -8,6 +8,8 @@ A product’s website gallery, card and press picture come from its editor, off 
 
 The [Field Guides](learn/README.md) pair four shorter lessons with playable examples and downloadable backing tracks.
 
+The [Peak Mantle walkthrough](peak-mantle/README.md) is an eight-minute film recorded in Live 12, in 4K.
+
 The [Kindred walkthrough](kindred/README.md) is an eight-minute film recorded in Live 12.
 
 ## Start with the saved edit
