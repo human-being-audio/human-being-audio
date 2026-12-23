@@ -568,66 +568,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "loudness processor with a ring of bronze metal fins",
       "Listen to the bass attack as different frequencies shift in time. Hear the break compressed in three bands, then compare the full mix at matched loudness with and without Streaming Glue."
     ),
-    gallery: [
-      {
-        src: "/media/peak-mantle/gallery/01-live-session-master.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Streaming Glue",
-        alt: "Peak Mantle in Ableton Live 12 on the Mix track: the premaster mix clip with the Input lane's ramp risen to its +7 dB plateau and the Auto-Gain lane stepping on at bar 9 just ahead of the playhead, and the Streaming Glue editor on the Clip page's Bark 24 view reading −11.1 LUFS short-term",
-      },
-      {
-        src: "/media/peak-mantle/gallery/02-dispersive-weight-chirp.webp",
-        width: 2560,
-        height: 1596,
-        label: "Chirp · Dispersive Weight",
-        alt: "Dispersive Weight on the Chirp page: a 16-order downward chirp at Dispersion 88 %, its group-delay curve peaking near 100 Hz at about 37 ms on a 44 ms scale, beneath the header |H(f)| = 0.00 dB flat, beside Spread, Focus and Sub Anchor, with the reese drawn on the Waveform Horizon",
-      },
-      {
-        src: "/media/peak-mantle/gallery/03-neuro-snap-multiband.webp",
-        width: 2560,
-        height: 1596,
-        label: "Multiband · Neuro Snap",
-        alt: "Neuro Snap on the Multiband page in Precision (256 smp): the 257-tap FIR crossover plot with its splits at 160 Hz and 2.60 kHz, OTT Depth 100 %, Down Ratio 4.00×, Attack 14 ms and Release 85 ms, the Multiband station's three bars showing each band's gain, and the break's hits on the Waveform Horizon",
-      },
-      {
-        src: "/media/peak-mantle/gallery/04-bark-masking-auto-gain.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Bark 24 · Auto-Gain on",
-        alt: "Detail of the Clip page's Bark 24 view with Auto-Gain on: 24 masking bars from 50 Hz to 15 kHz, green where masked and amber to red in the top three bands, Tonality 23 %, beside Drive, Threshold, Knee, Masking, Clip Mix and Clip Tone, with the stage reading −19.1 LUFS short-term",
-      },
-      {
-        src: "/media/peak-mantle/gallery/05-streaming-glue-limit.webp",
-        width: 2560,
-        height: 1596,
-        label: "Limit · Streaming Glue",
-        alt: "Streaming Glue on the Limit page: the Adaptive 4× limiter's transfer curve bending flat at its ceiling, set to −1.0 dB, in the Precision (256 smp) latency mode, beside Release 90 ms, Stereo Link 100 % and Input +7.0 dB, with the output trace's peaks meeting the ceiling line on the Waveform Horizon",
-      },
-      {
-        src: "/media/peak-mantle/gallery/06-output-levels.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Output · Auto-Gain on",
-        alt: "Detail of the Output page with Auto-Gain on: sample-peak bars for the input and output, the shave and limiter reductions, momentary −17.7, short-term −18.9 and integrated −14.5 LUFS, and the readout Auto-Gain −7.8 dB · Latency 256 samples (5.33 ms at 48.0 kHz), beside Mix, Input, Output and Ceiling",
-      },
-      {
-        src: "/media/peak-mantle/gallery/07-motion-matrix.webp",
-        width: 2560,
-        height: 1596,
-        label: "Matrix · Streaming Glue",
-        alt: "Streaming Glue's modulation matrix, routes 1 to 16 of 32: Macro 1 (Warmth) to Tilt, High Gain and Output, Macro 2 (Squeeze) to Depth, Mid Down and High Down, Macro 3 (Drive) to Drive +82 %, Clip Tone +70 % and Output −38 %, Macros 4 and 5 to the band gains and Output, and Macro 6 (Disperse) to Dispersion +92 %, each with its amount and response curve",
-      },
-      {
-        src: "/media/peak-mantle/gallery/08-preset-library.webp",
-        width: 2560,
-        height: 1596,
-        label: "Library",
-        alt: "The preset library open over the stage with Streaming Glue selected: the All tab (34 presets) showing 005 to 028, the Init, Bass / OTT, Creative, Drum Bus, Master and Vocal categories, a measured fingerprint beside each preset, and Import, Export, Rename, Move to Trash and Show Folder",
-      },
-    ],
+    gallery: editorShots("peak-mantle", [
+      [
+        "Clip · Streaming Glue",
+        "Streaming Glue on the Clip page’s Bark 24 view: 24 bands from 20 Hz to 20 kHz, green where the music hides the clipping and orange to red in the top three, with a full mix playing at −13.2 LUFS short-term",
+      ],
+      [
+        "Chirp · Dispersive Weight",
+        "Dispersive Weight on the Chirp page: a 16-order downward chirp that holds the frequencies around 100 Hz back the longest and takes 2.5 dB off the crest as the mix plays",
+      ],
+      [
+        "Multiband · Neuro Snap",
+        "Neuro Snap on the Multiband page in Precision: three bands crossing at 160 Hz and 2.6 kHz, where the two crossover controls are set, with the high band lifted",
+      ],
+      [
+        "Multiband · Breakbeat OTT",
+        "Breakbeat OTT on the Multiband page’s Mid view: the middle band’s curve pulls quiet parts up and loud parts down, a dot marking the level playing now at 1.1 dB of reduction",
+      ],
+      [
+        "Clip · Bark Destroyer",
+        "Bark Destroyer on the Clip page: 10.5 dB of drive into the Perceptual curve with a tight knee, shaving 6.3 dB off the peaks at a 78 % mix",
+      ],
+      [
+        "Limit · Vocal Air OTT",
+        "Vocal Air OTT on the Limit page: the oversampled limiter’s straight line bending flat at a −1.0 dB ceiling, with the chirp and output traces running close together above it",
+      ],
+      [
+        "Output · Club Loudness",
+        "Club Loudness on the Output page: input and output peaks, each stage’s reduction, −12.9 LUFS short-term, and Precision’s latency of 698 samples, 14.54 ms at 48 kHz",
+      ],
+      [
+        "Motion · Laser Chirp",
+        "Laser Chirp’s first modulator: a sine at a sixteenth note and 85 % depth, its playhead near the bottom of the curve and its cycles drawn as they play along the strip below",
+      ],
+    ]),
   },
   "tract-form": {
     video: session(
@@ -1514,67 +1488,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "chord resonator with a fan of turquoise metal fins",
       "Listen for chord tones ringing out of the bass. Compare the dry chords with a spectral freeze and a comb filter on each note, then hear MIDI chords guide the resonators."
     ),
-    gallery: [
-      {
-        src: "/media/prism-vein/gallery/01-live-session-lattice.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Lattice",
-        alt: "Prism Vein in Ableton Live 12 on a dry reese clip, with Iridescent Nines open on its Colour page and the Color, Macro 1 and Macro 5 automation lanes drawn across the clip behind it",
-      },
-      {
-        src: "/media/prism-vein/gallery/02-iridescent-nines-lattice.webp",
-        width: 2560,
-        height: 1596,
-        label: "Lattice · Colour",
-        alt: "Iridescent Nines on the Colour page with the Lattice engine: the output spectrogram with the chord’s notes labelled, the F m9 chord keys above four chord slots (F m9, Db maj7, Ab add9, Eb sus2), the Lattice response and ring plots, and Decay at 1.60 s above the eight macros from Bright to Space",
-      },
-      {
-        src: "/media/prism-vein/gallery/03-endless-cloud-freeze.webp",
-        width: 2560,
-        height: 1596,
-        label: "Freeze · Colour",
-        alt: "Endless Cloud on the Colour page with the Freeze engine and its Freeze toggle on: the held partials drawn as vertical lines, four chord slots (F m7, Db maj7, Eb sus2, C 7), and Decay at 6.00 s above the eight macros from Bright to Focus",
-      },
-      {
-        src: "/media/prism-vein/gallery/04-talking-reese-comb.webp",
-        width: 2560,
-        height: 1596,
-        label: "Comb · Colour",
-        alt: "Talking Reese on the Colour page with the Comb engine: the comb’s response with a peak at the harmonics of each chord note, its ring curve, four chord slots (F m, Db, Eb, C), Decay at 900 ms and Drive at 35 %",
-      },
-      {
-        src: "/media/prism-vein/gallery/05-chord-panel-and-spectrum.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Chord panel, 1:1",
-        alt: "The stage at 1:1 on Iridescent Nines: the output spectrogram with the chord’s notes labelled beside the F m9 chord keys and four chord slots, the Motion sources along the top and the Space, Vowel, Shield, Sub, Tame and Output stations below",
-      },
-      {
-        src: "/media/prism-vein/gallery/06-freeze-held-partials.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Held partials, 1:1",
-        alt: "The Freeze engine page at 1:1: the Lattice, Comb, Vocoder and Freeze tabs with Freeze selected and its toggle on, beside the plot of the held partials, with the Bright and Stretch macros along the bottom",
-      },
-      {
-        src: "/media/prism-vein/gallery/07-comb-response-and-ring.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Comb response, 1:1",
-        alt: "The Comb engine page at 1:1: the comb’s response before the drive and the ring time of the root’s harmonics, beside Color, Decay at 900 ms, Damp, Drive at 35 %, Detune, Shift, Width and Spin",
-      },
-      {
-        src: "/media/prism-vein/gallery/08-live-session-freeze.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Freeze",
-        alt: "Endless Cloud in Ableton Live 12 on a held-chord clip, with its Colour page open on the Freeze engine and the Freeze, Macro 1 and Macro 2 automation lanes drawn across the clip behind it",
-      },
-    ],
+    gallery: editorShots("prism-vein", [
+      [
+        "Lattice · Iridescent Nines",
+        "Iridescent Nines on the Colour page: the demo loop ringing out as chords, its last four seconds in blue and Eb sus2, the fourth of four, playing now, over the Lattice’s tuned peaks",
+      ],
+      [
+        "Chords · Jungle Carillon",
+        "Jungle Carillon on the Chords page: four chords drawn as notes on a grid, changing every half bar in just tuning, with Eb sus2 lit as it plays",
+      ],
+      [
+        "Freeze · Endless Cloud",
+        "Endless Cloud on the Freeze engine: the held partials of C m11 as coloured lines, one colour for each chord note, fading over six seconds",
+      ],
+      [
+        "Comb · Talking Reese",
+        "Talking Reese on the Comb engine: a peak at every harmonic of an Eb chord, a 900 ms ring and 35 % drive inside the loop",
+      ],
+      [
+        "Vocoder · Emergency Broadcast",
+        "Emergency Broadcast on the Vocoder engine: twelve bands of the demo loop in white and the pulse-wave chord that follows them in blue, changing every half bar",
+      ],
+      [
+        "Space · Arctic Sirens",
+        "Arctic Sirens on the Space page: every partial as a dot between left and right, its size its level, spinning at 0.58 Hz up to the top of hearing",
+      ],
+      [
+        "Vowel · Yoi Wobble",
+        "Yoi Wobble on the Vowel page: the three formants of an E at 85 % Talk, with the vowel at rest drawn faintly behind the one the modulator has moved to",
+      ],
+      [
+        "Matrix · Bell Tower Dub",
+        "Bell Tower Dub’s modulation matrix: sixteen of its thirty-two routes, from modulators, hits, wheel, pressure and macros, each with its depth and response curve",
+      ],
+    ]),
   },
   hitglide: {
     video: session(
