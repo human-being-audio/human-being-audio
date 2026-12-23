@@ -87,7 +87,10 @@ std::string stationValue(Context& ctx, Focus f) {
     case Focus::routing:
         return choiceText(ctx, ParamId::topology) + "  " + signedPct(m.get(ParamId::fbSpiral));
     case Focus::tone:
-        return choiceText(ctx, ParamId::filterModel) + "  " + hzText(m.get(ParamId::subShieldHz));
+        return choiceText(ctx, ParamId::filterModel) +
+               (static_cast<hba::dsp::FilterModel>(choiceOf(ctx, ParamId::filterModel)) == hba::dsp::FilterModel::thru
+                    ? std::string()
+                    : "  " + m.format(ParamId::filterCutoff, m.get(ParamId::filterCutoff)));
     case Focus::output:
         return pct(m.get(ParamId::mix)) + (flagOf(ctx, ParamId::mixLock) ? " lock" : "") + "  " +
                m.format(ParamId::outputGain, m.get(ParamId::outputGain));
