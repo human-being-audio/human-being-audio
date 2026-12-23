@@ -96,6 +96,17 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("club-plate", "3"),
         Shot("ice-in-reverse", "5 4"),
     ),
+    "peak-mantle": (
+        # The Waveform Horizon draws the last two seconds. A click on the Clip page's Bark 24 shows the bands.
+        Shot("master-streaming-glue", "2", ("tick 60", "down 821 479", "up 821 479", "tick 135")),
+        Shot("bass-dispersive-weight", "0", ("tick 190",)),
+        Shot("drums-neuro-snap", "1", ("tick 200",)),
+        Shot("drums-breakbeat-ott", "1", ("tick 180", "down 798 479", "up 798 479", "tick 12")),  # Mid
+        Shot("creative-bark-destroyer", "2", ("tick 195",)),
+        Shot("vocal-air-ott", "3", ("tick 185",)),
+        Shot("master-club-loudness", "4", ("tick 210",)),
+        Shot("creative-laser-chirp", "5 0", ("tick 190",)),
+    ),
     "pole-field": (
         Shot("ocean-phase-halo", "0"),
         Shot("parallel-choir", "1"),
@@ -105,6 +116,17 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("imprint-glass-harp", "5"),
         Shot("free-drift-choir", "7 0"),
         Shot("side-phase-halo", "7 4"),
+    ),
+    "prism-vein": (
+        # The spectrogram draws the last four seconds.
+        Shot("01-iridescent-nines", "0", ("tick 300",)),
+        Shot("54-jungle-carillon", "1", ("tick 300",)),
+        Shot("23-endless-cloud", "0", ("tick 330",)),
+        Shot("12-talking-reese", "0", ("tick 290",)),
+        Shot("78-emergency-broadcast", "0", ("tick 310",)),
+        Shot("94-arctic-sirens", "2", ("tick 320",)),
+        Shot("17-yoi-wobble", "3", ("tick 300",)),
+        Shot("59-bell-tower-dub", "8 4", ("tick 300",)),
     ),
     "resolvent": (
         # The Field draws the last three seconds.
