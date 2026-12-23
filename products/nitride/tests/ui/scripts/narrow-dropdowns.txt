@@ -208,7 +208,7 @@ tick 30
 choose Mono
 tick 30
 expect voiceMode 1
-# The octave is a number a pointer drags: with fingers its row lists its steps.
+# The octave is a whole number: its row lists its steps, as the other dropdowns list theirs.
 leaf Tuning
 tick 4
 expect octave 0

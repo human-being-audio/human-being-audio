@@ -33,6 +33,11 @@ class LiftedPress {
             press_ = e;
         return context.touch;
     }
+    // Keeps a pointer's press too, on a control it can also drag.
+    void hold(const visage::MouseEvent& e) { press_ = e; }
+    void drop() { press_.reset(); }
+    // The press, given up, once the pointer has moved further than a click wanders: it drags from where it landed.
+    std::optional<visage::MouseEvent> pull(const visage::MouseEvent& e);
     // The press to act on as `e` lifts it: none for one cancelled or slid off `frame`. One that stayed where it landed
     // counts beside the frame too, where a small control still answers (TouchRouter::kSquare).
     std::optional<visage::MouseEvent> lift(const visage::Frame& frame, const visage::MouseEvent& e);
@@ -118,11 +123,16 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
   protected:
     virtual void paint(visage::Canvas& canvas) = 0;
     bool active() const { return hovered_ || dragging_; }
+    bool dragging() const { return dragging_; }
+    void startDrag(const visage::MouseEvent& press);
+    // Whether the value goes in whole steps: a nudge moves it one, and a press or Return switches it or lists its
+    // steps.
+    virtual bool stepped() const { return info_.kind != Kind::continuous; }
     bool relevant() const { return context_.model.inPlay(id_) && (!relevant_ || relevant_()); }
     void commit(float real);
     // A discrete step: a burst on one control is one undo step.
     void nudge(float normalisedDelta);
-    void showMenu();
+    virtual void showMenu();
     void keyboardUsed();
 
     Context& context_;

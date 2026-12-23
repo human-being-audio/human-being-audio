@@ -47,16 +47,19 @@ class Chooser final : public ParamFrame {
         ParamFrame::tick();
     }
 
+    // A pointer can also drag a whole number, so its press waits to see whether it moves.
     void mouseDown(const visage::MouseEvent& e) override {
-        if (!listsSteps() || e.shouldTriggerPopup())
+        press_.drop();
+        if (context_.touch || !wholeNumber() || e.shouldTriggerPopup() || dragging())
             return ParamFrame::mouseDown(e);
-        press_.keep(context_, e);
+        press_.hold(e);
     }
-    void mouseUp(const visage::MouseEvent& e) override {
-        if (!listsSteps())
-            return ParamFrame::mouseUp(e);
-        if (press_.lift(*this, e))
-            showSteps();
+    void mouseDrag(const visage::MouseEvent& e) override {
+        if (!context_.touch) {
+            if (const auto press = press_.pull(e))
+                startDrag(*press);
+        }
+        ParamFrame::mouseDrag(e);
     }
 
     // Caption, value and the menu's chevron, `h` high; returns where the chevron ends.
@@ -74,10 +77,12 @@ class Chooser final : public ParamFrame {
     }
 
   private:
-    // A whole number shown as a dropdown (OCTAVE) is dragged by a pointer. A finger taps a dropdown, so with fingers it
-    // lists its steps.
-    bool listsSteps() const { return context_.touch && info().kind == Kind::continuous; }
-    void showSteps() {
+    bool stepped() const override { return true; }
+    // OCTAVE: its parameter is a number to the host, and its menu lists the steps.
+    bool wholeNumber() const { return info().kind == Kind::continuous; }
+    void showMenu() override {
+        if (!wholeNumber())
+            return ParamFrame::showMenu();
         const int least = static_cast<int>(std::lround(info().min)), most = static_cast<int>(std::lround(info().max));
         const int now = static_cast<int>(std::lround(value()));
         visage::PopupMenu menu;
