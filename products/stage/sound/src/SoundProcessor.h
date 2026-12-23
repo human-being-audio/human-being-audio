@@ -35,8 +35,8 @@ class SoundProcessor final : public juce::AudioProcessor {
     void setCurrentProgram(int) override {}
     const juce::String getProgramName(int) override { return {}; }
     void changeProgramName(int, const juce::String&) override {}
-    // Nothing to set, so a session has nothing of it to keep.
-    void getStateInformation(juce::MemoryBlock&) override {}
+    // Only its name: there is nothing to set, but a CLAP host takes an empty session for one that failed to load.
+    void getStateInformation(juce::MemoryBlock& destination) override;
     void setStateInformation(const void*, int) override {}
 
     bool screenConnected() const noexcept { return link_.connected(); }

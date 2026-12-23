@@ -111,6 +111,10 @@ void SoundProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     sender_.send(played);
 }
 
+void SoundProcessor::getStateInformation(juce::MemoryBlock& destination) {
+    copyXmlToBinary(juce::XmlElement("StageSound"), destination);
+}
+
 juce::AudioProcessorEditor* SoundProcessor::createEditor() { return new SoundEditor(*this); }
 
 } // namespace st

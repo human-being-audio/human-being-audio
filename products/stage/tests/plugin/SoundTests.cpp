@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "SoundProcessor.h"
+#include "fake_screen.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <memory>
+#include <thread>
 
 namespace {
 juce::AudioBuffer<float> noiseOf(int channels, int samples) {
@@ -60,6 +63,41 @@ TEST_CASE("On a mono track with a stereo output both sides play the input", "[so
     processor.processBlock(played, midi);
     CHECK(same(before, 0, played, 0));
     CHECK(same(before, 0, played, 1));
+}
+
+TEST_CASE("Bypassed, the Screen hears nothing of the song, and hears it again after", "[sound][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const st::test::Screen screen;
+    screen.announce();
+    st::SoundProcessor processor(screen.file.getFile());
+    processor.setRateAndBufferSizeDetails(48000.0, 512);
+    processor.prepareToPlay(48000.0, 512);
+    auto song = noiseOf(2, 512);
+    juce::MidiBuffer midi;
+    const auto sent = [&] { return screen.lines->lines().size(); };
+    processor.processBlock(song, midi);
+    REQUIRE(st::test::waitFor([&] { return sent() == 1; }));
+    CHECK(processor.screenConnected());
+    for (int i = 0; i < 8; ++i)
+        processor.processBlockBypassed(song, midi);
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    CHECK(sent() == 1);
+    processor.processBlock(song, midi);
+    CHECK(st::test::waitFor([&] { return sent() == 2; }));
+}
+
+TEST_CASE("With nothing to set, its session is still never empty", "[sound][state]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    st::SoundProcessor processor;
+    INFO("factory/release/clap-validator.sh leaves param-conversions out for Stage Sound because it has no parameters: "
+         "with one, take that exception out");
+    CHECK(processor.getParameters().isEmpty());
+    juce::MemoryBlock saved, again;
+    processor.getStateInformation(saved);
+    CHECK(saved.getSize() > 0);
+    processor.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    processor.getStateInformation(again);
+    CHECK(again == saved);
 }
 
 TEST_CASE("Its editor opens, and closes before its processor", "[sound][editor]") {

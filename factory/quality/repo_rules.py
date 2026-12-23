@@ -2424,7 +2424,7 @@ _JUCE_APP = re.compile(r"\bjuce_add_(?:plugin|gui_app|console_app)\s*\(")
 
 # Stage's plug-ins talk to the Stage Screen, an app on the same computer, and its test stands in for that app. A socket
 # may open in these two files alone, and only to or on this computer's own loopback address.
-LOOPBACK_FILES = ("products/stage/plugin/src/ScreenLink.cpp", "products/stage/tests/plugin/ScreenLinkTests.cpp")
+LOOPBACK_FILES = ("products/stage/plugin/src/ScreenLink.cpp", "products/stage/tests/plugin/fake_screen.h")
 _LOOPBACK_CALL = re.compile(r"\b(connect|createListener|bindToPort)\s*\(([^;]*?)\)")
 _LOOPBACK_NAME = re.compile(r'\bkThisComputer\s*=\s*"127\.0\.0\.1"\s*;')
 _HOST_LITERAL = re.compile(
