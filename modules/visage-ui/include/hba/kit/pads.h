@@ -9,8 +9,10 @@
 #include "mod.h"
 
 #include <hba/core/param_math.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <optional>
 #include <string>
@@ -18,7 +20,7 @@
 namespace hba::kit {
 
 // A choice with too many options for a token row: caption, current value, and a menu on click.
-class Chooser final : public ParamFrame {
+class Chooser final : public ParamFrame, public hba::ui::TappedOnly {
   public:
     Chooser(Context& context, int id, std::string caption) : ParamFrame(context, id), caption_(std::move(caption)) {}
     template <ParamEnum E>
@@ -45,6 +47,18 @@ class Chooser final : public ParamFrame {
         ParamFrame::tick();
     }
 
+    void mouseDown(const visage::MouseEvent& e) override {
+        if (!listsSteps() || e.shouldTriggerPopup())
+            return ParamFrame::mouseDown(e);
+        press_.keep(context_, e);
+    }
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (!listsSteps())
+            return ParamFrame::mouseUp(e);
+        if (press_.lift(*this, e))
+            showSteps();
+    }
+
     // Caption, value and the menu's chevron, `h` high; returns where the chevron ends.
     static float paintChooser(visage::Canvas& canvas, const Context& ctx, const std::string& caption,
                               const std::string& value, float h, float hover) {
@@ -60,6 +74,19 @@ class Chooser final : public ParamFrame {
     }
 
   private:
+    // A whole number shown as a dropdown (OCTAVE) is dragged by a pointer. A finger's drag scrolls (TappedOnly), so
+    // with fingers it lists its steps.
+    bool listsSteps() const { return context_.touch && info().kind == Kind::continuous; }
+    void showSteps() {
+        const int least = static_cast<int>(std::lround(info().min)), most = static_cast<int>(std::lround(info().max));
+        const int now = static_cast<int>(std::lround(value()));
+        visage::PopupMenu menu;
+        for (int step = least; step <= most; ++step)
+            menu.addOption(step - least, context_.model.format(id(), static_cast<float>(step))).select(step == now);
+        menu.onSelection() = [this, least](int index) { commit(static_cast<float>(least + index)); };
+        context_.showMenu(menu, *this);
+    }
+
     void paint(visage::Canvas& canvas) override {
         const auto& ctx = context_;
         const float h = height();
@@ -78,7 +105,11 @@ class Chooser final : public ParamFrame {
 // value and a menu on click. How many choices it offers, which is chosen and what a pick does come from the product,
 // read as it draws; a choice's label is read again only when the chosen one or the number of choices changes. The
 // arrows step it; Return and Space open the menu, and a screen reader's press steps to the next choice.
-class SessionChooser final : public visage::Frame, public Live, public hba::ui::ActionControl {
+class SessionChooser final : public visage::Frame,
+                             public Live,
+                             public hba::ui::ActionControl,
+                             public hba::ui::TappedOnly,
+                             public hba::ui::HasNoMenu {
   public:
     SessionChooser(Context& context, std::string caption, std::function<int()> count,
                    std::function<std::string(int)> label, std::function<int()> selected, std::function<void(int)> pick,
@@ -123,7 +154,11 @@ class SessionChooser final : public visage::Frame, public Live, public hba::ui::
     }
     void mouseDown(const visage::MouseEvent& e) override {
         context_.hideTip();
-        if (!e.shouldTriggerPopup())
+        if (!e.shouldTriggerPopup() && !press_.keep(context_, e))
+            showMenu();
+    }
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (press_.lift(*this, e))
             showMenu();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
@@ -213,6 +248,7 @@ class SessionChooser final : public visage::Frame, public Live, public hba::ui::
     }
 
     Context& context_;
+    LiftedPress press_;
     std::string caption_;
     std::function<int()> count_;
     std::function<std::string(int)> label_;

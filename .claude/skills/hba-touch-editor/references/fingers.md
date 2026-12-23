@@ -59,6 +59,9 @@ A finger held for half a second opens the control's menu, as a right-click does.
   Mutate for its amounts has already changed the sound. The kit's switches and `TokenRow` do this with fingers, and so
   does `TextButton` once it has `setOnRightClick`. In a control you draw yourself, use `hba::kit::LiftedPress`
   (`controls.h`): `keep` in `mouseDown`, `lift` in `mouseUp`. For a pointer `keep` answers false: act at once.
+- **A control with nothing to drag** that acts on release derives from `hba::ui::TappedOnly`: a finger that moves on it
+  then scrolls a narrow column. The kit's dropdowns do (`narrow-dropdowns.txt`). One whose held finger has no menu to
+  open derives from `HasNoMenu` too, or a slow tap does nothing.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
   action undone.
 - **A list a finger can drag chooses as the finger lifts**, and only if it never moved past `TouchRouter::kSlop`. The

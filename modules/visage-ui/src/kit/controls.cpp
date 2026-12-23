@@ -192,15 +192,13 @@ void ParamFrame::mouseDown(const visage::MouseEvent& e) {
         return; // a second button mid-drag must not open the gesture twice
     if (e.shouldTriggerPopup())
         return showControlMenu(context_, *this, id_, e.position);
-    if (info_.kind == Kind::toggle) {
+    if (info_.kind != Kind::continuous) {
         if (!press_.keep(context_, e))
-            flip(e);
+            choose(e);
         return;
     }
     if (e.repeatClickCount() >= 2)
         return commit(info_.def);
-    if (info_.kind == Kind::choice)
-        return showMenu();
     dragging_ = true;
     button_ = e.button_id;
     dragPosition_ = normalised();
@@ -219,13 +217,17 @@ void ParamFrame::mouseDrag(const visage::MouseEvent& e) {
     redraw();
 }
 
-void ParamFrame::flip(const visage::MouseEvent& press) {
-    commit(press.repeatClickCount() >= 2 ? info_.def : (value() >= 0.5f ? 0.0f : 1.0f));
+void ParamFrame::choose(const visage::MouseEvent& press) {
+    if (press.repeatClickCount() >= 2)
+        return commit(info_.def);
+    if (info_.kind == Kind::choice)
+        return showMenu();
+    commit(value() >= 0.5f ? 0.0f : 1.0f);
 }
 
 void ParamFrame::mouseUp(const visage::MouseEvent& e) {
     if (const auto press = press_.lift(*this, e))
-        return flip(*press);
+        return choose(*press);
     if (!dragging_ || (e.button_id != button_ && !e.isCancelled()))
         return;
     dragging_ = false;

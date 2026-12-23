@@ -154,7 +154,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `KeepsToRow`: a control in a row beside a surface the player drags, pressed above and below only in its own square
       - `KeepsToSquare`: a control beside places a finger taps on the surface they share, pressed only in its own square
       - `HasNoMenu`: a control with nothing to hold for, so a finger that rests on it or drags it slowly keeps its press
-      - `scrolls` and `pan`: a finger that lands on no control in a narrow column scrolls it once it moves
+      - `TappedOnly`: a control with nothing to drag, which acts as the finger lifts; the kit's dropdowns are
+      - `scrolls` and `pan`: a finger that lands on no control in a narrow column, or on a `TappedOnly` one, scrolls it once it moves
     - the menu every editor opens, through `Context::showMenu` (`menu.h`: `Menu`, Visage's popup menu; for fingers its rows are 44 points tall, a finger picks as it lifts, one that moves scrolls a list longer than the window, and one outside closes it and presses nothing)
       - drawn in the editor's type, near-black and accent, with a tick beside each option an editor selects (`visage::PopupMenu::select`, the value chosen now) and a dot beside a submenu selected for holding it (its tests are `modules/visage-ui/tests/MenuTests.cpp`, which Diptych's UI tests build)
       - its colours, measures and marks are `menu_look.h`'s (`MenuLook`, `MenuMeasures`, `MenuMark`), which the desktop's JUCE menus read too

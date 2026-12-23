@@ -168,7 +168,11 @@ constexpr std::string_view kTuningHelp =
 
 // Microtuning selector row in the voicing column: displays active scale / MTS-ESP state and opens a menu
 // to load Scala .scl / .kbm files or reset to 12-TET / MTS-ESP.
-class TuningChooser final : public visage::Frame, public Live, public hba::ui::ActionControl {
+class TuningChooser final : public visage::Frame,
+                            public Live,
+                            public hba::ui::ActionControl,
+                            public hba::ui::TappedOnly,
+                            public hba::ui::HasNoMenu {
   public:
     explicit TuningChooser(Context& ctx) : context_(ctx) {
         setAcceptsKeystrokes(true);
@@ -209,7 +213,11 @@ class TuningChooser final : public visage::Frame, public Live, public hba::ui::A
     }
     void mouseDown(const visage::MouseEvent& e) override {
         context_.hideTip();
-        if (!e.shouldTriggerPopup())
+        if (!e.shouldTriggerPopup() && !press_.keep(context_, e))
+            showMenu();
+    }
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (press_.lift(*this, e))
             showMenu();
     }
     bool keyPress(const visage::KeyEvent& key) override {
@@ -272,6 +280,7 @@ class TuningChooser final : public visage::Frame, public Live, public hba::ui::A
     }
 
     Context& context_;
+    LiftedPress press_;
     std::string shown_;
     Smooth hover_;
     bool hovered_ = false;
