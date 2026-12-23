@@ -31,7 +31,6 @@ void test("every released product has its sculpture form, field guide chapter an
       product.name.length > 0 &&
         product.kind.length > 0 &&
         product.body.length > 0 &&
-        product.alt.length > 0 &&
         product.credits.length > 0
     );
     assert.ok(

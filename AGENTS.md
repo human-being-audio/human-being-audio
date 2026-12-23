@@ -24,6 +24,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `StudioProject.cmake` (every product's top-level setup: `hba_product_setup`, which also links the C and C++ runtimes statically on Windows, `hba_product_plugin`/`hba_product_tests`, the `<NS>_BUILD_PLUGIN`/`<NS>_BUILD_TESTS`/`<NS>_INSTALL_PLUGIN` options and `HBA_ENGINE_ONLY`, and `editor-harness`, the product's `<ns>-ui-snapshot` as the one target the `assertions` preset builds)
   - `StudioProduct.cmake`:
     - `hba_product`
+    - `hba_companion`, which gives a product in development a second plug-in, named in `studio.json`, that opens no Visage editor
     - `hba_clap_plugins`, which wraps each plug-in in a CLAP beside its VST3 and Audio Unit, on every platform but iOS: JUCE builds no CLAP
     - `hba_standalone_devices`, which gives every Linux app JACK beside ALSA, opening libjack only where it is installed, and GPL-3.0 Windows apps (Livecut Redux) ASIO beside WASAPI and DirectSound (non-GPL Windows standalone apps use WASAPI and DirectSound without linking the ASIO SDK)
     - `HBA_AAX`, off by default and in CI, which adds an unsigned AAX on macOS and Windows: each plug-in lists `${HBA_aax_format}` last in its FORMATS beside its `AAX_CATEGORY`, every AAX reports `studio.json`'s `aaxManufacturerCode` and offers no multi-mono, no instrument's AAX registers for AudioSuite, and [the AAX workflow](factory/release/README.md#build-aax-for-pro-tools-developer) builds and checks each bundle with control surface pages from its parameter reference
@@ -294,6 +295,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `varactor` — 12-voice West Coast complex-oscillator, ADAA2 wavefolder, nonlinear CdS vactrol low-pass gate, diode-acid filter & 32-step polymetric parameter-lock sequencer / arpeggiator synthesizer (JUCE 9 + Visage 1.0)
   - `hatflux` — 8-voice MPE physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer (JUCE 9 + Visage 1.0)
   - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map (JUCE 9 + Visage 1.0)
+  - `stage` — Visuals played by a track, in development: notes choose scenes, and the sound, MIDI and Motion play eight controls each scene names. Its companion Stage Sound (`sound/`) sends the mix, and the Stage Screen (`app/`, Electron) draws the scenes and has Claude write them (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - `factory/release/live_layouts.py` builds the optional Live VST3 defaults and Racks from the parameter references. See [Host Automation](docs/Host-Automation.md).

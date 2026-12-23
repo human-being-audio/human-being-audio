@@ -285,3 +285,34 @@ function(hba_seal_plugins)
         endif()
     endforeach()
 endfunction()
+
+# hba_companion(<slug> <target>) reads a second plug-in a product builds beside its own, studio.json's
+# products.<slug>.companions.<target>, into HBA_companion_name, HBA_companion_bundle and HBA_companion_pluginCode. Call
+# it in a folder of the companion's own, after hba_product has run in the product's: the release tools read one plug-in
+# a folder. Build it with FORMATS VST3 AU: this adds the CLAP and the seal hba_product gives the product's plug-in, and
+# ${HBA_aax_format} stays empty, as an AAX's control pages come from the product's own parameters. A companion draws its
+# editor without Visage, whose classes would register twice in a host that loads both (hba_add_sealed_plugin_tests).
+function(hba_companion slug target)
+    file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../studio.json" studio)
+    foreach(key name bundle pluginCode)
+        string(JSON value GET "${studio}" products "${slug}" companions "${target}" ${key})
+        set(HBA_companion_${key} "${value}" PARENT_SCOPE)
+    endforeach()
+    foreach(key publisher website manufacturerCode)
+        if(key STREQUAL "manufacturerCode")
+            string(JSON value GET "${studio}" products "${slug}" ${key})
+        else()
+            string(JSON value GET "${studio}" ${key})
+        endif()
+        set(HBA_${key} "${value}" PARENT_SCOPE)
+    endforeach()
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY HBA_COMPANIONS ${target})
+    string(JSON website GET "${studio}" website)
+    # A deferred call reads its arguments when it runs, in the directory's scope, where this function's are gone.
+    set(HBA_companion_manual "${website}/plugins/${slug}/manual" PARENT_SCOPE)
+    set(HBA_companion_support "${website}/support" PARENT_SCOPE)
+    cmake_language(DEFER CALL hba_clap_plugins "${HBA_companion_manual}" "${HBA_companion_support}")
+    if(APPLE AND NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        cmake_language(DEFER CALL hba_seal_plugins)
+    endif()
+endfunction()

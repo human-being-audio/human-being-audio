@@ -1400,6 +1400,33 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps)
             )
 
+    def test_the_nonblocking_rule_finds_an_engine_that_requires_or_marks_nothing(self):
+        required = "hba_require_nonblocking(x_engine)\n"
+        marked = "void process(float* out, int n) noexcept HBA_NONBLOCKING;\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/good/engine/CMakeLists.txt": required,
+                    "products/good/engine/include/g/engine.h": marked.replace("HBA_", "GD_"),
+                    "products/comments/engine/CMakeLists.txt": "# " + required,
+                    "products/comments/engine/include/c/engine.h": "// "
+                    + marked
+                    + "void process(float* out, int n);\n",
+                    "products/elsewhere/engine/CMakeLists.txt": required,
+                    "products/elsewhere/ui/view.h": marked,
+                },
+            )
+            self.assertEqual(
+                repo_rules.nonblocking_gaps(("good", "comments", "elsewhere"), files, root),
+                [
+                    "comments: no CMakeLists.txt calls hba_require_nonblocking(<engine-target>)",
+                    "comments: no engine header declares process(...) with HBA_NONBLOCKING or <NS>_NONBLOCKING",
+                    "elsewhere: no engine header declares process(...) with HBA_NONBLOCKING or <NS>_NONBLOCKING",
+                ],
+            )
+
     def test_realtime_sanitizer_runs_every_engine_test(self):
         gaps = repo_rules.realtime_suite_gaps(repo_rules.tracked_files())
         if gaps:
@@ -1664,6 +1691,25 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "module code (the failure order follows from it). Microsoft's two-order overload calls a "
                 "helper with a static table, which `-Werror=function-effects` rejects in non-blocking code, "
                 "so the Windows build fails while macOS and Linux pass:\n" + "\n".join(hits)
+            )
+
+    def test_the_compare_exchange_rule_counts_the_orders_of_each_call(self):
+        two = "a.compare_exchange_weak(old, next(old),\n  std::memory_order_acq_rel, std::memory_order_relaxed);\n"
+        one = "a.compare_exchange_strong(old, 1, std::memory_order_acq_rel); b.load(std::memory_order_relaxed);\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "modules/core/include/m.h": one + two,
+                    "products/a/engine/src/e.cpp": "// " + one + two,
+                    "products/a/engine/src/ok.cpp": one,
+                    "products/a/plugin/src/p.cpp": two,
+                },
+            )
+            self.assertEqual(
+                repo_rules.two_order_compare_exchange_hits(files, root),
+                ["modules/core/include/m.h:2", "products/a/engine/src/e.cpp:2"],
             )
 
     def test_nonblocking_code_fills_with_loops(self):
@@ -2466,6 +2512,52 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 + "\n".join(preset_gaps)
             )
 
+    def test_the_macro_rule_finds_each_way_a_preset_breaks_it(self):
+        names = ["Bite", "Air", "Width", "Drive", "Sub", "Move", "Space", "Tone"]
+
+        def preset(**changes):
+            return json.dumps({"macroNames": names, "params": {}, "modMatrix": [], **changes})
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/presets/00-good.json": preset(modMatrix=[{"source": "Macro 1"}] * 13),
+                    "products/a/presets/01-few-names.json": preset(macroNames=names[:7]),
+                    "products/a/presets/02-long-name.json": preset(macroNames=["Two Words", *names[1:]]),
+                    "products/a/presets/03-raised.json": preset(params={"macro3": 0.5}),
+                    "products/a/presets/04-full.json": preset(modMatrix=[{"source": "LFO 1"}] * 14),
+                    "products/a/presets/05-broken.json": "{",
+                    "products/a/presets/notes.txt": "{",
+                    "products/pads/tools/pad_axes.json": json.dumps({"00-pad": [0.5], "01-routed": [0.5]}),
+                    "products/pads/presets/00-pad.json": preset(params={"macro1": 0.5}),
+                    "products/pads/presets/01-routed.json": preset(
+                        params={"macro1": 0.25}, modMatrix=[{"source": "Macro 1"}]
+                    ),
+                },
+            )
+            gaps = repo_rules.preset_macro_gaps(("a", "pads"), files, {"a": 16, "pads": 32}, root)
+            broken = gaps.pop(4)
+            self.assertIn("products/a/presets/05-broken.json: invalid JSON", broken)
+            self.assertEqual(
+                gaps,
+                [
+                    "products/a/presets/01-few-names.json: macroNames must list 8 names",
+                    (
+                        "products/a/presets/02-long-name.json: macro name 'Two Words' must be one capitalised word of "
+                        "at most 9 chars"
+                    ),
+                    "products/a/presets/03-raised.json: macro3 must open at 0",
+                    "products/a/presets/04-full.json: 14 routes in a 16-slot matrix leaves fewer than 3 free",
+                    "products/pads/presets/01-routed.json: macro1 must open at 0.5",
+                    (
+                        "products/pads/presets/01-routed.json: macro1 drives a pad directly and cannot also have a "
+                        "factory route"
+                    ),
+                ],
+            )
+
     def test_factory_choice_indices_do_not_need_clamping(self):
         files = repo_rules.tracked_files()
         gaps = []
@@ -2490,6 +2582,23 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.fail(
                 "Run `python3 products/<slug>/tools/assign_macros.py --rewrite` after changing factory presets "
                 "so presets and the macros table agree:\n" + "\n".join(failures)
+            )
+
+    def test_a_macros_script_that_fails_is_reported_with_its_first_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            check = "import sys\nassert sys.argv[1:] == ['--check']\n"
+            files = _write_tree(
+                root,
+                {
+                    "products/good/tools/assign_macros.py": check,
+                    "products/bad/tools/assign_macros.py": check + "sys.exit('one\\ntwo\\nthree\\nfour')\n",
+                    "products/none/tools/other.py": "raise SystemExit(1)\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.assign_macros_failures(("good", "bad", "none"), files, root),
+                ["products/bad/tools/assign_macros.py --check failed: one | two | three"],
             )
 
     def test_preset_builders_write_the_shipped_bank(self):
@@ -2556,7 +2665,8 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
         if hits:
             self.fail(
-                "Outside Afterbar’s two OpenAI transports, no URL streams, downloads, sockets or HTTP clients in "
+                "Outside Afterbar’s two OpenAI transports and Stage's link to its own app on this computer "
+                "(repo_rules.LOOPBACK_FILES), no URL streams, downloads, sockets or HTTP clients in "
                 "`products/` or `modules/`, and every JUCE target keeps `JUCE_USE_CURL=0` and "
                 "`JUCE_WEB_BROWSER=0`. The one thing allowed is opening a page in the player's browser "
                 "(`juce::HyperlinkButton`, `juce::URL::launchInDefaultBrowser`), as the About page's links "
@@ -2865,6 +2975,24 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "products/a/tests/plugin/PluginTests.cpp:1: bool ok = near(a, b);",
                 ],
             )
+
+    def test_a_loopback_file_reaches_this_computer_and_nowhere_else(self):
+        path = repo_rules.LOOPBACK_FILES[0]
+        named = 'constexpr const char* kThisComputer = "127.0.0.1";\n'
+        fine = named + "juce::StreamingSocket s;\ns.connect(kThisComputer, port, 200);\n"
+        self.assertEqual(repo_rules.loopback_hits(path, fine), [])
+        self.assertEqual(repo_rules.loopback_hits(path, 's.createListener(0, "127.0.0.1");\n'), [])
+        for bad in (
+            named + "s.connect(host, port, 200);\n",
+            "s.connect(kThisComputer, port, 200);\n",
+            'constexpr const char* kThisComputer = "10.0.0.4";\ns.connect(kThisComputer, port, 200);\n',
+            "s.createListener(0);\n",
+            named + "juce::DatagramSocket s;\n",
+            named + 'juce::URL("https://example.com").createInputStream(options);\n',
+            named + 'const char* other = "example.com";\n',
+        ):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(repo_rules.loopback_hits(path, bad), [])
 
     def test_network_rule_allows_files_and_the_browser_and_catches_streams(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -4411,6 +4539,25 @@ class ModuleLicenseTests(unittest.TestCase):
             self.fail(
                 "Every shared source under modules/ must carry `// SPDX-License-Identifier: GPL-3.0-or-later` "
                 "on its first line so GPL-3.0 products can link it cleanly:\n" + "\n".join(gaps)
+            )
+
+    def test_the_module_licence_rule_reads_the_first_line_and_spares_third_party(self):
+        gpl = "// SPDX-License-Identifier: GPL-3.0-or-later\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "modules/dsp/good.h": gpl,
+                    "modules/dsp/late.h": "#pragma once\n" + gpl,
+                    "modules/dsp/empty.cpp": "",
+                    "modules/dsp/third_party/theirs.h": "// MIT\n",
+                    "products/a/engine/ours.h": "// other\n",
+                },
+            )
+            self.assertEqual(
+                [gap.split(":")[0] for gap in repo_rules.module_spdx_gaps(files, root)],
+                ["modules/dsp/empty.cpp", "modules/dsp/late.h"],
             )
 
     def test_every_product_source_names_its_products_licence(self):

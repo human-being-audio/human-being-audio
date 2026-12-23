@@ -1,0 +1,37 @@
+# The faders and the splits are played where they are drawn, and the pages open from the stage.
+tick 8
+expect knob1 0.5 0.001
+# Drag Knob 1's handle up a quarter of the plot, and Knob 3's down.
+down 117 246
+drag 117 193
+up 117 193
+expect knob1 0.75 0.03
+down 289 246
+drag 289 299
+up 289 299
+expect knob3 0.25 0.03
+expect knob2 0.5 0.001
+# The low split goes where the pointer does; the high one stays.
+down 915 246
+drag 960 246
+up 960 246
+expect lowSplit 320 40
+expect highSplit 2800 1
+# Each station's name opens its page.
+down 640 430
+up 640 430
+tick 10
+shot sound.png
+down 1026 430
+up 1026 430
+tick 10
+# What the track plays is picked in words, and is no parameter: nothing else moves.
+expect role 1
+down 79 627
+up 79 627
+expect role 0
+down 304 627
+up 304 627
+expect role 4
+expect knob1 0.75 0.03
+shot track.png
