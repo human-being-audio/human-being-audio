@@ -203,9 +203,8 @@ std::unique_ptr<Page> spiralPage(Context& ctx) {
     p.setRole(
         "Seven copies of the note, a ratio apart, rise together under a bell: the pitch climbs and never arrives.");
     p.tokens(ParamId::spiralDir, nullptr, 12.0f, 16.0f);
-    auto& ratio = p.own<hba::kit::Chooser>(ctx, ParamId::spiralRatio, "RATIO");
-    auto& stack = p.own<hba::kit::Chooser>(ctx, ParamId::spiralStack, "STACK");
-    pairBelow(p, ratio, stack);
+    p.chooser(ParamId::spiralRatio, "RATIO");
+    p.chooser(ParamId::spiralStack, "STACK");
     auto& g = p.display();
     bellGraph(ctx, g, false);
     p.valueAt(ParamId::bellCenter, "BELL CENTER", 0, 0);

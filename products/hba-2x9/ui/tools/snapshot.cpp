@@ -26,7 +26,7 @@ namespace {
 class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl::ParamId> {
   public:
     SnapshotModel() {
-        // What the processor keeps: an on-render step and MPE in the session, and a steady CPU figure.
+        // What the processor keeps: an on-render step and MPE in the session.
         renderQuality = [this] { return renderStep_; };
         setRenderQuality = [this](int step) { renderStep_ = step; };
         mpe = [this] { return mpe_; };
@@ -35,7 +35,6 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
         tuning.status = [] { return std::string("MTS-ESP: No master (12-TET)"); };
         tuning.hasCustom = [] { return false; };
         tuning.mtsOnline = [] { return false; };
-        cpuLoad = [] { return 0.064f; };
         render();
     }
 

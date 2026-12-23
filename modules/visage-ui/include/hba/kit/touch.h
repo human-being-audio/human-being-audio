@@ -7,6 +7,8 @@
 
 #include "model.h"
 
+#include <hba/ui/held_press.h>
+
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -193,6 +195,7 @@ class TouchAudition {
     int wrap(int c) const { return ((c % chords()) + chords()) % chords(); }
 
     void start(bool gated) {
+        hba::ui::HeldPress::sounds = true;
         touching_ = true;
         gated_ = gated;
         sound_(true, chord_);

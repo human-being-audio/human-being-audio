@@ -870,6 +870,37 @@ TEST_CASE("Note Retrig's loop goes on from the note when the host loops back, ju
     }
 }
 
+TEST_CASE("Note Retrig's loop keeps the beats since the note when the tempo halves or doubles inside a block",
+          "[engine][motion][tempo]") {
+    constexpr double sr = 48000.0;
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::retrig, 1.0f);
+    for (const auto& [from, to] : {std::pair{174.0, 87.0}, {87.0, 174.0}, {240.0, 60.0}}) {
+        for (const int block : {512, 4096}) {
+            CAPTURE(from, to, block);
+            const double change = (std::floor(sr / block) + 0.5) * block / sr; // seconds: half way into a block
+            const auto beat = [&](double t) {
+                return (std::min(t, change) * from + std::max(t - change, 0.0) * to) / 60.0;
+            };
+            auto engine = std::make_unique<tg::Engine>();
+            engine->prepare(sr, block, 2);
+            std::vector<float> L(static_cast<std::size_t>(block)), R(static_cast<std::size_t>(block));
+            double noteAt = 0.0, heard = 0.0;
+            for (int b = 0; b * block < 2.0 * sr; ++b) {
+                const double t = b * block / sr, bpm = t < change ? from : to;
+                if (b == 2) {
+                    engine->noteOn(41, 0.9f);
+                    noteAt = heard;
+                }
+                engine->process(p, {bpm, beat(t), true}, L.data(), R.data(), block);
+                heard = beat(t) + (block - 1) / sr * bpm / 60.0;
+            }
+            CHECK(static_cast<double>(engine->telemetry().barPhase) ==
+                  Approx((heard - noteAt) / tg::manifold::loopBeats(p)).margin(2.0e-4));
+        }
+    }
+}
+
 TEST_CASE("Key Glide is the time a new key's pitch takes to come 90% of the way", "[engine][glide]") {
     constexpr double sr = 48000.0;
     auto p = tg::Params::defaults();

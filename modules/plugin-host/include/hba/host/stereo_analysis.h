@@ -2,7 +2,7 @@
 // Shared lock-free multi-channel audio capture ring + stereo goniometer + Hann RMS log spectrum.
 #pragma once
 
-#include <hba/dsp/stft.h>
+#include <hba/dsp/band_spectrum.h>
 
 #include <juce_core/juce_core.h>
 
@@ -34,37 +34,20 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     static constexpr int kFftOrder = FftOrder;
     static constexpr int kFftSize = 1 << FftOrder;
     static constexpr int kSpectrumBands = SpectrumBands;
-    static constexpr float kFloorDb = -100.0f;
-    static constexpr float kCeilingDb = 60.0f; // so a meter falls from a sample that is infinite
+    using Spectrum = hba::dsp::BandSpectrum<std::max(FftOrder, 6), SpectrumBands>;
+    static constexpr float kFloorDb = Spectrum::kFloorDb;
+    static constexpr float kCeilingDb = Spectrum::kCeilingDb;
     static constexpr float kMeterFallDbPerSecond = 30.0f;
-    static constexpr float kSpectrumFallDbPerSecond = 40.0f;
+    static constexpr float kSpectrumFallDbPerSecond = Spectrum::kFallDbPerSecond;
 
     StereoAnalyzerBase() : queue_(kQueueSize) {
         for (auto& ch : queued_)
             ch.assign(static_cast<std::size_t>(kQueueSize), 0.0f);
         for (auto& ch : history_)
             ch.assign(static_cast<std::size_t>(kHistorySize), 0.0f);
-        fft_.prepare(kFftSize);
-        // A symmetric Hann scaled to a mean of 1, so a sine centred on a bin reads its amplitude there.
-        window_.resize(static_cast<std::size_t>(kFftSize));
-        const double span = static_cast<double>(kFftSize - 1);
-        for (int i = 0; i < kFftSize; ++i)
-            window_[static_cast<std::size_t>(i)] = static_cast<float>(
-                (1.0 - std::cos(2.0 * hba::dsp::kPi * static_cast<double>(i) / span)) * kFftSize / span);
-        for (auto* buffer : {&timeL_, &timeR_, &scratchRe_, &scratchIm_})
-            buffer->assign(static_cast<std::size_t>(kFftSize), 0.0f);
-        for (auto* bins : {&reL_, &imL_, &reR_, &imR_})
-            bins->assign(static_cast<std::size_t>(kFftSize / 2 + 1), 0.0f);
-        spectrum_.fill(kFloorDb);
-        for (int idx = 0; idx <= kSpectrumBands; ++idx) {
-            bandEdgeHz_[static_cast<std::size_t>(idx)] =
-                20.0 * std::pow(1000.0, static_cast<double>(idx) / static_cast<double>(kSpectrumBands));
-        }
     }
 
-    static float linearToDb(float linear) noexcept {
-        return linear > 1.0e-5f ? std::min(20.0f * std::log10(linear), kCeilingDb) : kFloorDb;
-    }
+    static float linearToDb(float linear) noexcept { return Spectrum::linearToDb(linear); }
 
     // Audio thread: lock-free copy of `NumChannels` pointers into the FIFO. A null channel fills with 0, or
     // with the mean of sumLeftCh and sumRightCh if it is fallbackSumChannel. Samples that do not fit are dropped.
@@ -145,48 +128,9 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
 
     void computeSpectrum(int leftCh, int rightCh, double sampleRate, float seconds,
                          std::array<float, static_cast<std::size_t>(SpectrumBands)>& outBandsDb) {
-        static_assert(kFftSize >= kSmallestFft, "A spectrum needs FftOrder >= 6: hba::dsp::RealFft's smallest size");
-        for (int i = 0; i < kFftSize; ++i) {
-            const int ago = kFftSize - 1 - i;
-            const auto at = static_cast<std::size_t>(i);
-            timeL_[at] = history(leftCh, ago) * window_[at];
-            timeR_[at] = history(rightCh, ago) * window_[at];
-        }
-        fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
-                           scratchRe_.data(), scratchIm_.data());
-
-        // A sine of amplitude A centred on a bin reads A N / 2 there through the unit-mean window.
-        constexpr float scale = 2.0f / static_cast<float>(kFftSize);
-        const double safeSr = sampleRate > 1000.0 ? sampleRate : 48000.0;
-        const double binHz = safeSr / static_cast<double>(kFftSize);
-        const int lastBin = kFftSize / 2 - 1;
-        const float fall = kSpectrumFallDbPerSecond * seconds;
-
-        const auto binMag = [&](int bin) -> float {
-            const auto b = static_cast<std::size_t>(bin);
-            return std::sqrt(0.5f * (reL_[b] * reL_[b] + imL_[b] * imL_[b] + reR_[b] * reR_[b] + imR_[b] * imR_[b]));
-        };
-
-        const double invBinHz = 1.0 / binHz;
-        for (int band = 0; band < SpectrumBands; ++band) {
-            const double low = bandEdgeHz_[static_cast<std::size_t>(band)] * invBinHz;
-            const double high = bandEdgeHz_[static_cast<std::size_t>(band + 1)] * invBinHz;
-            float magnitude = 0.0f;
-            if (high - low < 1.0) {
-                const double centre = 0.5 * (low + high);
-                const int bin = std::clamp(static_cast<int>(centre), 0, std::max(0, lastBin - 1));
-                const auto fraction = static_cast<float>(std::clamp(centre - static_cast<double>(bin), 0.0, 1.0));
-                magnitude = binMag(bin) * (1.0f - fraction) + binMag(bin + 1) * fraction;
-            } else {
-                const int first = std::clamp(static_cast<int>(low), 0, lastBin);
-                const int last = std::clamp(static_cast<int>(high), first, lastBin);
-                for (int bin = first; bin <= last; ++bin)
-                    magnitude = std::max(magnitude, binMag(bin));
-            }
-            const auto idx = static_cast<std::size_t>(band);
-            spectrum_[idx] = std::max(linearToDb(magnitude * scale), spectrum_[idx] - fall);
-            outBandsDb[idx] = spectrum_[idx];
-        }
+        static_assert(FftOrder >= 6, "A spectrum needs FftOrder >= 6: hba::dsp::RealFft's smallest size");
+        spectrum_.measure([&](int ago) { return history(leftCh, ago); }, [&](int ago) { return history(rightCh, ago); },
+                          sampleRate, seconds, outBandsDb);
     }
 
     void updatePeakMeters(float peakLeft, float peakRight, float seconds, float& outLeftDb,
@@ -204,12 +148,8 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     std::array<std::vector<float>, static_cast<std::size_t>(NumChannels)> history_;
     int historyWrite_ = 0;
 
-    // An analyzer that only meters (FftOrder under 6) draws no spectrum, so its unused transform is the smallest.
-    static constexpr int kSmallestFft = 64;
-    hba::dsp::RealFft<std::max(kFftSize, kSmallestFft)> fft_;
-    std::vector<float> window_, timeL_, timeR_, scratchRe_, scratchIm_, reL_, imL_, reR_, imR_;
-    std::array<double, static_cast<std::size_t>(SpectrumBands) + 1u> bandEdgeHz_{};
-    std::array<float, static_cast<std::size_t>(SpectrumBands)> spectrum_{};
+    // An analyzer that only meters (FftOrder under 6) draws no spectrum, so its unused one is the smallest.
+    Spectrum spectrum_;
     float peakLeftDb_ = kFloorDb;
     float peakRightDb_ = kFloorDb;
 };

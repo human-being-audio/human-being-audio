@@ -7,6 +7,7 @@
 
 #include <hba/dsp/extrema_ola.h>
 #include <hba/dsp/filter.h>
+#include <hba/dsp/picture_grid.h>
 #include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
@@ -379,24 +380,12 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
         }
 
         // Compute exact FilterResponse dB arrays (rest ghost + live).
-        constexpr int kN = 128;
-        std::array<float, kN> curveDb{};
-        for (int i = 0; i < kN; ++i) {
-            const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
-            const double hz = static_cast<double>(kFreqAxis.value(u));
-            const double mag = ctx.model.probeFilterMagnitude(played, hz);
-            curveDb[static_cast<std::size_t>(i)] =
-                std::clamp(static_cast<float>(20.0 * std::log10(std::max(1.0e-5, mag))), kFloorDb, kCeilingDb);
-        }
+        std::array<float, hba::dsp::kPicturePoints> curveDb{};
+        ctx.model.filterCurve(played, kLowHz, kHighHz, curveDb);
         if (snap.active) {
             const Params& rest = ctx.model.restParams();
-            std::array<float, kN> rDb{};
-            for (int i = 0; i < kN; ++i) {
-                const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
-                const double mag = ctx.model.probeFilterMagnitude(rest, static_cast<double>(kFreqAxis.value(u)));
-                rDb[static_cast<std::size_t>(i)] =
-                    std::clamp(static_cast<float>(20.0 * std::log10(std::max(1.0e-5, mag))), kFloorDb, kCeilingDb);
-            }
+            std::array<float, hba::dsp::kPicturePoints> rDb{};
+            ctx.model.filterCurve(rest, kLowHz, kHighHz, rDb);
             restTrace->set(rDb, kFloorDb, kCeilingDb);
             restTrace->draw(canvas, graph, Look::ghost);
         }

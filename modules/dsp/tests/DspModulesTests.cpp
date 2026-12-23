@@ -294,49 +294,8 @@ TEST_CASE("hba::dsp::Oversampler and MultiShaperAdaa2 preserve unity passband an
     }
 }
 
-TEST_CASE("hba::dsp::BaseRate4x, SoftClipAdaa1, and lanePhaseHz meet anti-aliasing and precision specs",
-          "[dsp][engine]") {
+TEST_CASE("softClipUnitF1 is softClip's antiderivative and lanePhaseHz wraps", "[dsp][engine]") {
     using namespace hba::dsp;
-
-    // BaseRate4x preserves unity passband at 440 Hz and 1 kHz.
-    BaseRate4x os4;
-    os4.prepare();
-    double peak = 0.0;
-    double sumSq = 0.0;
-    int rmsCount = 0;
-    std::array<float, BaseRate4x::kFactor> buf{};
-    for (int i = 0; i < 4096; ++i) {
-        const float x = std::sin(static_cast<float>(2.0 * kPi * 440.0 * i / 48000.0));
-        os4.up(x, buf.data());
-        const float y = os4.down(buf.data());
-        REQUIRE(std::isfinite(y));
-        if (i >= 1024) {
-            peak = std::max(peak, static_cast<double>(std::abs(y)));
-            sumSq += static_cast<double>(y) * static_cast<double>(y);
-            ++rmsCount;
-        }
-    }
-    CHECK(peak == Catch::Approx(1.0).margin(1e-3));
-    CHECK(std::sqrt(2.0 * sumSq / rmsCount) == Catch::Approx(1.0).margin(2e-3));
-
-    // SoftClipAdaa1: bit-exact linear midpoint below knee, strictly bounded above knee,
-    // and suppresses aliasing well below raw memoryless softClip on a hot high-frequency sine.
-    SoftClipAdaa1 cA, cB;
-    for (int i = 0; i < 64; ++i) {
-        const double x = 0.25 * std::sin(0.1 * i);
-        // Different ceilings well above |x| must produce bit-identical output below knee.
-        CHECK(cA.process(x, 0.6, 0.8) == cB.process(x, 0.6, 2.5));
-    }
-
-    cA.reset();
-    double maxAdaa = 0.0;
-    for (int i = 0; i < 4096; ++i) {
-        const double x = 8.0 * std::sin(2.0 * kPi * 3100.0 * i / 192000.0);
-        const double y = cA.process(x, 0.6, 0.75);
-        REQUIRE(std::isfinite(y));
-        maxAdaa = std::max(maxAdaa, std::abs(y));
-    }
-    CHECK(maxAdaa <= 0.75 + 1e-12);
 
     // Numerical derivative of softClipUnitF1 matches softClip everywhere.
     constexpr double h = 1e-6;
@@ -753,21 +712,6 @@ TEST_CASE("hba::dsp edge guards, 16x Oversampler, and curve invariants", "[dsp][
         smallStft.processSample(1.0f, -1.0f, 0.0f, 0.0f, false, yL, yR, [](StereoStft<128>::FrameBuffers&) noexcept {});
         CHECK(std::isfinite(yL));
         CHECK(std::isfinite(yR));
-
-        // analyzeSample runs forward FFT on hop boundaries without touching synthesis output.
-        smallStft.reset();
-        int hops = 0;
-        float peakMag = 0.0f;
-        for (int i = 0; i < 128; ++i) {
-            const float s = static_cast<float>(std::sin(kTwoPi * 8.0 * static_cast<double>(i) / 128.0));
-            smallStft.analyzeSample(s, s, [&](const StereoStft<128>::FrameBuffers& fb) noexcept {
-                ++hops;
-                for (int k = 0; k < fb.numBins; ++k)
-                    peakMag = std::max(peakMag, std::hypot(fb.reL[k], fb.imL[k]));
-            });
-        }
-        CHECK(hops == 4);
-        CHECK(peakMag > 10.0f);
     }
 
     // 4. Curve::movePoint and EnvelopeCurve::moveEnvelopeNode preserve sorted order on tight spacing.

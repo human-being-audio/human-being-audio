@@ -82,3 +82,42 @@ TEST_CASE("UI Pictures match exact hba::dsp::FilterResponse and BallisticPreview
     }
     CHECK(pic.traj.totalHits >= 5);
 }
+
+TEST_CASE("The filter picture draws a comb's teeth at the height they play, all the way up", "[ui]") {
+    rc::ui::FakeModel model;
+    rc::ui::Context ctx(model);
+    rc::ui::Pictured pictured(ctx);
+    model.set(rc::ParamId::filterModel, static_cast<float>(hba::dsp::FilterModel::combPos));
+    model.set(rc::ParamId::filterCutoff, 110.0f);
+    model.set(rc::ParamId::filterRes, 0.60f);
+    model.refreshVisuals();
+
+    const auto params = model.restParams();
+    const auto rate = hba::dsp::FilterRate::make(model.sampleRate());
+    hba::dsp::FilterCoefs coefs{};
+    coefs.set({rc::filterModelAt(params.choice(rc::ParamId::filterModel)),
+               static_cast<double>(params[rc::ParamId::filterCutoff]),
+               static_cast<double>(params[rc::ParamId::filterRes]),
+               static_cast<double>(params[rc::ParamId::filterShape])},
+              rate);
+    const hba::dsp::FilterResponse resp(coefs);
+    const auto& drawn = pictured.rest().filterRestDb;
+    for (double low = 200.0; low < 10000.0; low *= 2.0) {
+        double crest = -200.0, trough = 200.0;
+        for (double hz = low; hz < 2.0 * low; hz += 0.5) {
+            crest = std::max(crest, resp.db(hz));
+            trough = std::min(trough, resp.db(hz));
+        }
+        double highest = -200.0, lowest = 200.0;
+        for (int i = 0; i < rc::ui::kCurvePoints; ++i) {
+            const double hz = static_cast<double>(rc::ui::gridHz(i));
+            if (hz < low || hz >= 2.0 * low)
+                continue;
+            highest = std::max(highest, static_cast<double>(drawn[static_cast<std::size_t>(i)]));
+            lowest = std::min(lowest, static_cast<double>(drawn[static_cast<std::size_t>(i)]));
+        }
+        INFO("the octave from " << low << " Hz");
+        CHECK(highest == Catch::Approx(crest).margin(0.5));
+        CHECK(lowest == Catch::Approx(trough).margin(0.5));
+    }
+}

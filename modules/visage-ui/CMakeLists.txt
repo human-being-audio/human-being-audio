@@ -7,6 +7,7 @@ if(NOT TARGET hba_visage_ui)
         include/hba/ui/controls.h
         include/hba/ui/editor_size.h
         include/hba/ui/editor_window.h
+        include/hba/ui/held_press.h
         include/hba/ui/menu.h
         include/hba/ui/menu_look.h
         include/hba/ui/movement_edit.h
@@ -60,6 +61,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/shell.h
         include/hba/kit/snapshot_gestures.h
         include/hba/kit/snapshot_main.h
+        include/hba/kit/snapshot_spectrum.h
         include/hba/kit/studio_context.h
         include/hba/kit/text.h
         include/hba/kit/tip.h

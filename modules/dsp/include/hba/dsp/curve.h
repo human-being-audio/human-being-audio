@@ -261,7 +261,6 @@ class MapTable {
         map_ = map;
         bipolar_ = bipolar;
         straight_ = map.count <= 0;
-        exactSteps_ = 0;
         if (straight_)
             return;
         for (int i = 0; i <= kSteps; ++i)
@@ -291,8 +290,6 @@ class MapTable {
                 }
             }
         }
-        for (const auto e : exact_)
-            exactSteps_ += e;
     }
 
     // What the route sends for a source value (0..1, or -1..1 for a bipolar source): the source itself
@@ -311,9 +308,6 @@ class MapTable {
         return a + (static_cast<double>(table_[static_cast<std::size_t>(i + 1)]) - a) * f;
     }
 
-    // How many of the 256 steps are evaluated exactly (for tests and for judging the cost).
-    int exactSteps() const noexcept HBA_NONBLOCKING { return exactSteps_; }
-
   private:
     double at(double x01) const noexcept HBA_NONBLOCKING {
         return static_cast<double>(evaluateMap(map_, static_cast<float>(x01)));
@@ -322,7 +316,6 @@ class MapTable {
     MapCurve map_{};
     std::array<float, kSteps + 1> table_{};
     std::array<std::uint8_t, kSteps> exact_{};
-    int exactSteps_ = 0;
     bool straight_ = true, bipolar_ = false;
 };
 

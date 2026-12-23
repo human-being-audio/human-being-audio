@@ -251,7 +251,8 @@ class FormantField final : public visage::Frame, public Live {
         const auto label =
             mix < .015f ? std::string(names[a])
                         : (mix > .985f ? std::string(names[a + 1]) : std::string(names[a]) + "  /  " + names[a + 1]);
-        caps(c, ctx_, label, px(1211), px(45), px(12), .66f, 8.5f, visage::Font::kRight, 0);
+        // Beside NOISE: above, the longest pair of names runs through the numbers.
+        caps(c, ctx_, label, px(1211), px(201), px(12), .66f, 8.5f, visage::Font::kRight, 0);
         for (int i = 0; i < 8; ++i) {
             const auto r = routing(i, alg);
             const auto point = node(i, false);

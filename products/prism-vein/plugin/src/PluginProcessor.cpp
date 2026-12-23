@@ -3,7 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/host_transport.h>
 #include <hba/host/peak_meter.h>
 #include <hba/host/legacy_lanes.h>
 
@@ -142,7 +141,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    clock_.reset();
     midiParser_.reset(2.0f);
     midiParser_.setMpe(mpe.on());
     cpuLoad.prepare(sampleRate_);
@@ -204,10 +203,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
     if (hba::host::readHostTransport(getPlayHead(), transport))
         return transport;
     if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 172.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        clock_.advance(transport, sampleRate_, numSamples);
     }
     return transport;
 }

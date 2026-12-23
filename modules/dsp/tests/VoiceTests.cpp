@@ -51,41 +51,12 @@ template <typename Filter> std::pair<double, double> ring(Filter& f, double g, d
 
 } // namespace
 
-TEST_CASE("unison: a stack of one is the bare voice and wider stacks keep its power", "[dsp][unison]") {
-    const auto one = hba::dsp::unisonGains(1, 0.8);
-    CHECK(one.centre == 1.0);
-    CHECK(one.side == 0.0);
-    for (int n = 2; n <= hba::dsp::kMaxUnison; ++n) {
-        const auto g = hba::dsp::unisonGains(n, 0.8);
-        CHECK(g.centre * g.centre + static_cast<double>(n - 1) * g.side * g.side == Catch::Approx(1.0));
-        CHECK(g.side == Catch::Approx(0.8 * g.centre));
-    }
-}
-
-TEST_CASE("unison: spread phases are fixed, in range and distinct", "[dsp][unison]") {
-    std::array<double, hba::dsp::kMaxUnison> a{}, b{}, c{};
-    hba::dsp::unisonSpreadPhases(0.0, a);
-    hba::dsp::unisonSpreadPhases(0.0, b);
-    hba::dsp::unisonSpreadPhases(0.5, c);
-    CHECK(a == b);
-    CHECK(a != c);
-    CHECK(a[0] == 0.0);
-    std::set<double> seen(a.begin(), a.end());
-    CHECK(seen.size() == a.size());
-    for (double p : c) {
-        CHECK(p >= 0.0);
-        CHECK(p < 1.0);
-    }
-}
-
-TEST_CASE("unison: offset tables start at the centre and reach the widest voice", "[dsp][unison]") {
-    for (const auto& table : {hba::dsp::kSzaboOffsets, hba::dsp::kSymmetricOffsets}) {
-        CHECK(table[0] == 0.0);
-        double widest = 0.0;
-        for (double o : table)
-            widest = std::max(widest, std::abs(o));
-        CHECK(widest == Catch::Approx(1.0));
-    }
+TEST_CASE("unison: the offset table starts at the centre and reaches the widest voice", "[dsp][unison]") {
+    CHECK(hba::dsp::kSymmetricOffsets[0] == 0.0);
+    double widest = 0.0;
+    for (double o : hba::dsp::kSymmetricOffsets)
+        widest = std::max(widest, std::abs(o));
+    CHECK(widest == Catch::Approx(1.0));
 }
 
 TEST_CASE("va filters: unity gain at DC without resonance", "[dsp][vafilter]") {

@@ -3,7 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -81,7 +80,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     expression_ = {};
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    clock_.reset();
     cpuLoad.prepare(sampleRate_);
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setRoutes(modulation.routes());
@@ -114,10 +113,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
         return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
-        tr.bpm = 120.0;
-        tr.ppq = standalonePpq_;
-        tr.playing = true;
-        standalonePpq_ += (tr.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
+        clock_.advance(tr, sampleRate_, numSamples);
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
     }
     return tr;

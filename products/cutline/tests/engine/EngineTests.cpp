@@ -966,6 +966,49 @@ TEST_CASE("A step nudged onto its neighbour on the same lane gives one note-on, 
 
 namespace {
 
+using EmittedSteps = std::vector<std::pair<int, std::int64_t>>; // lane, absolute 16th
+
+// Every step the pattern plays from `firstWindowStart` until well inside the run, which ends at `ppq`, is in `emitted`
+// exactly once. Not `placed`: a hit may sound late, on another 16th, so each lane's hits are only counted.
+void requireEveryStepOnce(EmittedSteps emitted, const Pattern& pattern, const Params& p, double firstWindowStart,
+                          double ppq, bool placed = true) {
+    // What the pattern plays: every resolved step whose 16th starts before the last block's start.
+    const double lastBlockStart = ppq - 0.5; // well inside the run, clear of the last window's end
+    EmittedSteps expected;
+    const HitTiming timing{0.0, static_cast<double>(p[ParamId::gateLen]), 0.12};
+    for (std::int64_t bar = 0; static_cast<double>(bar) * 4.0 < lastBlockStart; ++bar) {
+        ResolvedBar resolved;
+        resolveBar(pattern, 0, {p[ParamId::density], p[ParamId::dynamics], false}, resolved);
+        forEachHit(pattern, resolved, static_cast<double>(bar) * 4.0, timing, [&](const Hit& h) {
+            if (h.beat >= firstWindowStart && h.beat < lastBlockStart)
+                expected.emplace_back(h.lane, std::llround(h.beat * 4.0));
+        });
+    }
+    std::erase_if(emitted, [&](const auto& e) { return static_cast<double>(e.second) * 0.25 >= lastBlockStart; });
+    std::sort(expected.begin(), expected.end());
+    std::sort(emitted.begin(), emitted.end());
+    REQUIRE(expected.size() > 100);
+    if (!placed) {
+        const auto perLane = [](const EmittedSteps& steps) {
+            std::array<int, 128> hits{};
+            for (const auto& step : steps)
+                ++hits[static_cast<std::size_t>(step.first)];
+            return hits;
+        };
+        CHECK(perLane(emitted) == perLane(expected));
+        return;
+    }
+    int doubled = 0;
+    for (std::size_t i = 1; i < emitted.size(); ++i)
+        doubled += emitted[i] == emitted[i - 1] ? 1 : 0;
+    EmittedSteps dropped;
+    std::set_difference(expected.begin(), expected.end(), emitted.begin(), emitted.end(), std::back_inserter(dropped));
+    CHECK(doubled == 0);
+    CHECK(dropped.size() == 0u);
+    CHECK(emitted.size() == expected.size());
+    CHECK(emitted == expected);
+}
+
 // Plays the default beat while the tempo ramps by `slope` BPM per second, bouncing between 60 and 240 BPM. The host
 // position integrates the tempo exactly and reports the tempo at each block's start. Each emitted note-on is placed
 // on the 16th it sounds on; every step the pattern plays before `untilBeat` must be emitted exactly once. Shift is
@@ -985,7 +1028,7 @@ void requireEveryStepOnceUnderRamp(int block, double slope, double untilBeat, do
     double bpmStart = 100.0;
     double t = 0.0;
     std::int64_t sample = 0;
-    std::vector<std::pair<int, std::int64_t>> emitted; // lane, absolute 16th
+    EmittedSteps emitted;
     double firstWindowStart = 0.0; // the first block's window, in pattern beats: the run covers from here
     while (ppq < untilBeat) {
         const double dt = static_cast<double>(block) / kSr;
@@ -1016,32 +1059,8 @@ void requireEveryStepOnceUnderRamp(int block, double slope, double untilBeat, do
         sample += block;
     }
 
-    // What the pattern plays: every resolved step whose 16th starts before the last block's start.
-    const double lastBlockStart = ppq - 0.5; // well inside the run, clear of the last window's end
-    std::vector<std::pair<int, std::int64_t>> expected;
-    const HitTiming timing{0.0, static_cast<double>(p[ParamId::gateLen]), 0.12};
-    for (std::int64_t bar = 0; static_cast<double>(bar) * 4.0 < lastBlockStart; ++bar) {
-        ResolvedBar resolved;
-        resolveBar(pattern, 0, {p[ParamId::density], p[ParamId::dynamics], false}, resolved);
-        forEachHit(pattern, resolved, static_cast<double>(bar) * 4.0, timing, [&](const Hit& h) {
-            if (h.beat >= firstWindowStart && h.beat < lastBlockStart)
-                expected.emplace_back(h.lane, std::llround(h.beat * 4.0));
-        });
-    }
-    std::erase_if(emitted, [&](const auto& e) { return static_cast<double>(e.second) * 0.25 >= lastBlockStart; });
-    std::sort(expected.begin(), expected.end());
-    std::sort(emitted.begin(), emitted.end());
     INFO("block " << block << " slope " << slope << " shift " << shiftMs << " sweep " << sweepMs);
-    REQUIRE(expected.size() > 100);
-    int doubled = 0;
-    for (std::size_t i = 1; i < emitted.size(); ++i)
-        doubled += emitted[i] == emitted[i - 1] ? 1 : 0;
-    std::vector<std::pair<int, std::int64_t>> dropped;
-    std::set_difference(expected.begin(), expected.end(), emitted.begin(), emitted.end(), std::back_inserter(dropped));
-    CHECK(doubled == 0);
-    CHECK(dropped.size() == 0u);
-    CHECK(emitted.size() == expected.size());
-    CHECK(emitted == expected);
+    requireEveryStepOnce(std::move(emitted), pattern, p, firstWindowStart, ppq);
 }
 
 } // namespace
@@ -1050,6 +1069,42 @@ TEST_CASE("Under a tempo ramp, consecutive blocks cover every pattern step exact
     for (const int block : {64, 512, 2048}) {
         requireEveryStepOnceUnderRamp(block, 30.0, 96.0);
         requireEveryStepOnceUnderRamp(block, 30.0, 96.0, -15.0);
+    }
+}
+
+TEST_CASE("Every pattern step sounds once when the tempo halves or doubles inside a block", "[engine]") {
+    constexpr double kHold = 1.037; // seconds at each tempo, so the change falls somewhere else in each block
+    for (const auto& [slow, fast] : {std::pair{87.0, 174.0}, {120.0, 121.0}, {60.0, 240.0}}) {
+        for (const int block : {64, 512, 2048, 4096}) {
+            CAPTURE(slow, fast, block);
+            const auto tempo = [&](double t) { return static_cast<int>(t / kHold) % 2 == 0 ? fast : slow; };
+            const auto position = [&](double t) {
+                const double pairs = std::floor(t / (2.0 * kHold)), in = t - pairs * 2.0 * kHold;
+                return (pairs * kHold * (fast + slow) + std::min(in, kHold) * fast + std::max(in - kHold, 0.0) * slow) /
+                       60.0;
+            };
+            const GrooveState groove;
+            const Params p = truthParams();
+            Engine eng;
+            eng.prepare(kSr, block);
+            eng.setGroove(groove);
+            std::vector<float> l(static_cast<std::size_t>(block)), r(static_cast<std::size_t>(block));
+            MidiEventBuffer midi;
+            EmittedSteps emitted;
+            double ppq = 0.0;
+            for (std::int64_t sample = 0; ppq < 96.0; sample += block) {
+                const double t = static_cast<double>(sample) / kSr, bpm = tempo(t);
+                ppq = position(t);
+                eng.process(p, {bpm, ppq, true}, midi, l.data(), r.data(), block);
+                for (int i = 0; i < midi.count; ++i)
+                    if (const auto& ev = midi.events[static_cast<std::size_t>(i)]; ev.isNoteOn())
+                        emitted.emplace_back(ev.noteNumber() - 36,
+                                             std::llround((ppq + ev.sampleOffset / kSr * bpm / 60.0) * 4.0));
+            }
+            // A hit due while the tempo rises, which the engine hears of a block later, sounds at that block's start.
+            const double lateBeats = (fast - slow) / 60.0 * block / kSr;
+            requireEveryStepOnce(std::move(emitted), groove.bank.scenes[0], p, 0.0, ppq, lateBeats < 0.125);
+        }
     }
 }
 

@@ -53,6 +53,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `adsr.h` (the synths' ADSR: one-pole stages toward their own targets, a retrigger rising from where the note is; each product keeps its own rates and `AdsrShape`)
     - `allpass.h`
     - `ballistic.h`
+    - `band_spectrum.h` (`BandSpectrum`: the log-spaced spectrum an effect's editor draws, measured the same in the open plug-in's analyser and the off-screen harness)
     - `bark_bands.h`
     - `bark_masking.h`
     - `biquad.h`
@@ -80,6 +81,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `note_stack.h`
     - `oscillator.h`
     - `oversampling.h`
+    - `picture_grid.h` (how many points an editor draws a filter response with, and where each reads a comb, the response's `pictureRead`, so its teeth stand at their height)
     - `pitch.h`
     - `probe.h` (test-bench measurement, a settled sine a frequency or one impulse response for them all: a picture's truth test)
     - `hit_grid.h` (a one-shot measured as frequency over time, offline: the hit pictures' ground)
@@ -104,6 +106,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `tilt.h` (the first-order tilt pivoted at 1 kHz: `TiltCoefs`, `TiltState`)
     - `transient_split.h`
     - `triangular_shaper.h` (centred integration of a drawn transfer curve)
+    - `transport_run.h` (`TransportRun`: whether the host's position moved on as its tempo says or jumped, a tempo change inside a block allowed for)
     - `tuning.h` (`TuningTable`: per-key Hz, MIDI pitch, unmapped flags, and A4 reference scaling for microtuning)
     - `unison.h`
     - `va_filter.h`
@@ -154,6 +157,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `KeepsToRow`: a control in a row beside a surface the player drags, pressed above and below only in its own square
       - `KeepsToSquare`: a control beside places a finger taps on the surface they share, pressed only in its own square
       - `HasNoMenu`: a control with nothing to hold for, so a finger that rests on it or drags it slowly keeps its press
+      - `HeldPress` (`held_press.h`): a press that sounds while it is held, as Touch Play's does, for which no menu opens
       - `scrolls` and `pan`: a finger that lands on no control in a narrow column scrolls it once it moves
     - the menu every editor opens, through `Context::showMenu` (`menu.h`: `Menu`, Visage's popup menu; for fingers its rows are 44 points tall, a finger picks as it lifts, one that moves scrolls a list longer than the window, and one outside closes it and presses nothing)
       - drawn in the editor's type, near-black and accent, with a tick beside each option an editor selects (`visage::PopupMenu::select`, the value chosen now) and a dot beside a submenu selected for holding it (its tests are `modules/visage-ui/tests/MenuTests.cpp`, which Diptych's UI tests build)
@@ -196,6 +200,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
           - `window W H`, the editor in a window of that many points (its narrow column where it is narrow enough), and `scroll DY`, that column scrolled
         - the check for open or mismatched parameter and matrix gestures (`snapshot_gestures.h`: `SnapshotGestures`)
         - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options, and `--display-scale S`, the display's scale it draws at: 1 unless asked, whatever the machine's screen, so a picture or a test is the same on every machine; 2 draws as a Retina display does, and a test preset asks every `ui.script` test for one through `HBA_DISPLAY_SCALE`)
+        - the spectrum an effect's harness shows, of the sound its engine takes or plays (`snapshot_spectrum.h`: `SnapshotSpectrum`)
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
           - `setCornerInset`, how far an iPad window's own controls reach in from its top-left corner, which the top bar leaves clear
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
@@ -264,7 +269,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - what an open editor tells code handed only its component, its kit model and its menus' and dialogs' look (`kit_model_host.h`: `KitModelHost`, which `StudioPluginEditor` is)
       - a JUCE menu as the kit's, which the preset menu is on iOS, where JUCE's opens a submenu only for a held finger (`kit_menu.h`: `kitMenu`; its tests are `modules/plugin-host/tests/KitMenuTests.cpp`, which Hitglide's plug-in tests build)
       - the audio files a drop or a file chooser takes, every extension that loader decodes on all three systems (`audio_files.h`, in `hba_host_core`: `kAudioFileExtensions`, `isAudioFile`, `audioFileWildcards`, and `audioFileTypes`, the names a hint or tooltip gives them, which a repo rule makes the only list a product's text spells out; the loader's tests fail when the list and JUCE's formats part)
-      - OS file drag-out (`external_file_drag.h`)
+      - OS file drag-out (`external_file_drag.h`, which gives the host its own copy of a temporary WAV in the product's `Bounces` folder: `keepForHost`, `offline_export.h`)
 - `products/`:
   - `tract-form` — Polyphonic formant synthesizer with eight voiced and eight noise operators, sidechain capture and a 16-step sequencer (JUCE 9 + Visage 1.0)
   - `pole-field` — 14-pole Z-plane morphing filterbank (JUCE 9 + Visage 1.0)

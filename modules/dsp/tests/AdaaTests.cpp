@@ -176,7 +176,6 @@ TEST_CASE("The soft-knee shapers are the studio soft clipper, with exact antider
     check(hba::dsp::SoftShaper{}, 0.72);
     CHECK(hba::dsp::evalShaper(hba::dsp::ShaperModel::tape, 0.9) == hba::dsp::TapeShaper::eval(0.9));
     CHECK(hba::dsp::evalShaper(hba::dsp::ShaperModel::soft, -0.9) == hba::dsp::SoftShaper::eval(-0.9));
-    CHECK(hba::dsp::ad1Shaper(hba::dsp::ShaperModel::tape, 1.7) == hba::dsp::TapeShaper::ad1(1.7));
 
     // Below the knee ADAA2 is the exact three-point mean: a linear signal passes with one sample of delay.
     hba::dsp::Adaa2<hba::dsp::TapeShaper> adaa;

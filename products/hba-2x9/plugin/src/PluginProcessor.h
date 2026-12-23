@@ -10,6 +10,7 @@
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
+#include <hba/host/host_transport.h>
 #include <hba/host/midi_expression.h>
 #include <hba/host/midi_learn.h>
 #include <hba/host/mpe.h>
@@ -119,7 +120,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     UserWav userWav_{};
     std::string userWavName_{};
     int blockSize_ = 512;
-    double standalonePpq_ = 0.0;
+    hba::host::StandaloneClock clock_{128.0};
     std::array<float, 1024> monoScratchR_{};
     std::atomic<bool> pendingPrepare_{false};
     int lastBendChoice_ = 0;

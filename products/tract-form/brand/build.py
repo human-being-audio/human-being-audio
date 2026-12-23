@@ -45,7 +45,7 @@ EDGE = "#2a2a2e"
 TEXT = "#f3f1ec"  # the ink: every line of type and line work
 DIM = "#a9a7a2"
 LIGHT = "#1dbbba"  # Tract Form's light: kit::oklchArgb(194), the selected thing
-SECOND = 0.55  # the second voice's stroke steps back, as in the editor's mark
+SECOND = 0.55  # the second letter's stroke steps back, as in the editor's mark
 PAPER = "#f3f5f7"
 
 NAME = "Tract Form"
@@ -80,8 +80,8 @@ def outline(text: str, weight: str = "SemiBold", size: float = 100.0, tracking: 
 # lines with the baseline at y = 0 and up negative.
 #
 # The mark is a "tf" in which the f is the t turned upside down, joined by one
-# bar: the two reese voices as inversions of each other, tied together by the
-# master. The second voice steps back (55 % ink). The logotype is the mark beside
+# bar: the pitched and noise operators as inversions of each other, played in
+# pairs. The second letter steps back (55 % ink). The logotype is the mark beside
 # the name in Inter Medium, in the editor's proportions: the mark 20 px across,
 # the name 15.5 px, 8 px between them, the name centred on the mark.
 
@@ -119,7 +119,7 @@ MARK_STEMS = 132.0  # between the t and the f of the mark
 MARK_OVERHANG = 78.0  # how far the bar runs past each stem
 
 SCHEMES = {
-    # name: (colour, the second voice's opacity)
+    # name: (colour, the second letter's opacity)
     "on-dark": (TEXT, SECOND),
     "on-light": (INK, SECOND),
     "mono-white": ("#ffffff", 1.0),

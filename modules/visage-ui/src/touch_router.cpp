@@ -2,6 +2,7 @@
 #include "hba/ui/touch_router.h"
 
 #include "hba/ui/controls.h"
+#include "hba/ui/held_press.h"
 #include "hba/ui/menu.h"
 
 #include <algorithm>
@@ -282,6 +283,7 @@ void TouchRouter::down(long long id, visage::Point at) {
         f->frame->processMouseMove(event(*f, at, visage::kMouseButtonNone, false));
     if (Finger* f = find(id); f != nullptr && f->frame != nullptr) {
         const visage::MouseEvent e = event(*f, at, visage::kMouseButtonLeft, true);
+        HeldPress::sounds = false;
         if (auto* many = dynamic_cast<TakesFingers*>(f->frame)) {
             const int number = f->number;
             if (!many->fingerDown(number, e))
@@ -290,6 +292,8 @@ void TouchRouter::down(long long id, visage::Point at) {
         } else {
             f->frame->processMouseDown(e);
         }
+        if (Finger* again = find(id); again != nullptr && HeldPress::sounds)
+            again->opens = false;
     }
 }
 

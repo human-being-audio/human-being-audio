@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hba::kit {
@@ -56,6 +57,28 @@ class DraggedPress {
     std::optional<visage::MouseEvent> press_;
     float from_ = 0.0f;
     bool dragging_ = false;
+};
+
+// A press that brings a value to where it landed. A finger resting there opens the menu, so its value comes only once
+// it moves or lifts; a pointer's comes at once.
+class JumpPress {
+  public:
+    // Whether the jump waits for the finger.
+    bool keep(const Context& context, visage::Point at) {
+        waits_ = context.touch;
+        from_ = at;
+        return waits_;
+    }
+    bool waits() const { return waits_; }
+    // Whether the finger, now at `at`, still rests. Once it has moved it no longer waits.
+    bool rests(visage::Point at);
+    // Whether the finger lifted where it landed, so the value comes now.
+    bool lift(bool cancelled) { return std::exchange(waits_, false) && !cancelled; }
+    visage::Point from() const { return from_; }
+
+  private:
+    visage::Point from_;
+    bool waits_ = false;
 };
 
 // A parameter control: keyboard, wheel, double-click reset, focus cue and accessibility.
@@ -233,6 +256,7 @@ class Tape final : public ParamFrame, public Context::Settler {
     bool keyPress(const visage::KeyEvent& key) override;
 
     void typeValue(); // opens the text field over the read-out
+    void toRail(float x, bool free); // the value at a place on the rail, on a tick unless free
 
   private:
     void paint(visage::Canvas& canvas) override;
@@ -273,6 +297,7 @@ class Tape final : public ParamFrame, public Context::Settler {
     bool dragging_ = false;
     bool coasting_ = false;
     bool railDrag_ = false;  // dragging the rail: the value follows the pointer absolutely
+    JumpPress railPress_;
     bool depthDrag_ = false; // Alt-drag: setting how far the selected source moves this control
     visage::MouseButton button_ = visage::kMouseButtonNone;
     bool createdRoute_ = false;

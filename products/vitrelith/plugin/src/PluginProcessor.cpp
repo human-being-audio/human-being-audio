@@ -3,7 +3,6 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/host_transport.h>
 #include <hba/host/render_midi_block.h>
 
 #include <algorithm>
@@ -74,7 +73,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     const double sr = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
-    standalonePpq_ = 0.0;
+    clock_.reset();
     preparedOffline_.store(isNonRealtime(), std::memory_order_relaxed);
     const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
     const int factor = kQualityFactors[static_cast<std::size_t>(qStep)];
@@ -113,11 +112,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
         return tr;
     }
     if (wrapperType == wrapperType_Standalone) {
-        const double sr = sampleRate_.load(std::memory_order_relaxed);
-        tr.bpm = 128.0;
-        tr.ppq = standalonePpq_;
-        tr.playing = true;
-        standalonePpq_ += (tr.bpm / 60.0 / sr) * static_cast<double>(numSamples);
+        clock_.advance(tr, sampleRate_.load(std::memory_order_relaxed), numSamples);
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
     }
     return tr;

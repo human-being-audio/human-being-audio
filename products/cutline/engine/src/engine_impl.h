@@ -11,6 +11,7 @@
 #include "stab_synth.h"
 
 #include <hba/dsp/svf.h>
+#include <hba/dsp/transport_run.h>
 
 #include <array>
 #include <cstdint>
@@ -213,6 +214,7 @@ struct Engine::Impl {
 
     bool wasPlaying = false;
     double expectedNextPpq = 0.0;
+    hba::dsp::TransportRun run;
     double nextWindowStart = 0.0; // window clock: where the last block's window ended
     double lastBlockRate = 0.0;   // the last block's effective rate, which the fill latches were decided at
     double lastTransportPpq = 0.0;

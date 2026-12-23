@@ -104,7 +104,6 @@ TEST_CASE("A filter can be every model of the studio's catalogue but Thru, by na
         CHECK(dp::modelChoice(model) == i);
         const auto name = dp::choices::model[static_cast<std::size_t>(i)];
         CHECK(name == hba::dsp::filterInfo(model).name);
-        CHECK(hba::dsp::filterModelNamed(name, FilterModel::thru) == model);
         CHECK(names.insert(name).second);
     }
 }

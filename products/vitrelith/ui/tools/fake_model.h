@@ -89,6 +89,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void play(bool on) {
         playing_ = on;
         if (on) {
+            engine_.setVoicing(static_cast<VoiceMode>(params_.choice(ParamId::voiceMode)),
+                               static_cast<GlideMode>(params_.choice(ParamId::glideMode)));
             engine_.noteOn(48, 0.88f);
             engine_.noteOn(55, 0.82f);
             engine_.noteOn(58, 0.78f);

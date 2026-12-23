@@ -8,6 +8,7 @@
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/crossover.h>
+#include <hba/dsp/picture_grid.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/spice_drive.h>
 #include <hba/dsp/svf.h>
@@ -157,6 +158,38 @@ TEST_CASE("Filter 1 drawn curves match small-signal DSP probe within 0.25 dB acr
         const double drawn = ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::comb, f, fc, res, tone, sr)));
         CAPTURE("Comb", f, measured, drawn);
         CHECK(std::abs(measured - drawn) < 0.25);
+    }
+}
+
+TEST_CASE("A picture of Filter 1's comb keeps the height of its teeth, all the way up", "[engine]") {
+    constexpr double sr = 96000.0, tone = 0.5;
+    const double step = hba::dsp::pictureStep(20.0, 20000.0);
+    for (const double fc : {55.0, 110.0, 440.0}) {
+        for (const double res : {0.0, 0.5, 0.9}) {
+            const auto playsDb = [&](double hz) {
+                return ln::law::toDb(std::abs(ln::law::filt1Response(ln::Filt1Mode::comb, hz, fc, res, tone, sr)));
+            };
+            for (double low = 2.0 * fc; low < 10000.0; low *= 2.0) {
+                double crest = -200.0, trough = 200.0, highest = -200.0, lowest = 200.0;
+                // A tooth on the octave's edge is drawn just past it.
+                for (double hz = low * 1.03; hz < 2.0 * low / 1.03; hz += 0.5) {
+                    crest = std::max(crest, playsDb(hz));
+                    trough = std::min(trough, playsDb(hz));
+                }
+                double hz = 20.0;
+                for (int i = 0; i < hba::dsp::kPicturePoints; ++i, hz *= step) {
+                    if (hz < low || hz >= 2.0 * low)
+                        continue;
+                    const double drawn =
+                        playsDb(ln::law::filt1PictureRead(ln::Filt1Mode::comb, hz, step, fc, res, sr).hz);
+                    highest = std::max(highest, drawn);
+                    lowest = std::min(lowest, drawn);
+                }
+                CAPTURE(fc, res, low, crest, highest, trough, lowest);
+                CHECK(highest > crest - 0.6);
+                CHECK(lowest < trough + 1.5);
+            }
+        }
     }
 }
 
