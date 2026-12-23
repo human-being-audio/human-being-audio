@@ -98,6 +98,7 @@ void test("every Breakbone research audio demo resolves to a valid lossless FLAC
     urls.size >= 60,
     `Expected at least 60 audio files, got ${urls.size}`
   );
+  const lengths = new Map<string, Set<number>>();
   for (const url of urls) {
     assert.ok(
       url.startsWith("/research/breakbone/audio/") && url.endsWith(".flac"),
@@ -108,6 +109,18 @@ void test("every Breakbone research audio demo resolves to a valid lossless FLAC
       bytes.subarray(0, 4).toString("ascii"),
       "fLaC",
       `${url} is not a valid FLAC file`
+    );
+    const demo = path.posix.dirname(url);
+    lengths.set(
+      demo,
+      (lengths.get(demo) ?? new Set()).add(bytes.readUIntBE(21, 5) % 2 ** 36)
+    );
+  }
+  for (const [demo, frames] of lengths) {
+    assert.equal(
+      frames.size,
+      1,
+      `${demo} has files of different lengths, and one that joins the loop late would drift from the rest`
     );
   }
 });
