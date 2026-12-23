@@ -3,6 +3,7 @@
 #include "vl/engine.h"
 #include "vl/envelope.h"
 #include "vl/preset.h"
+#include "vl/user_wav.h"
 
 #include "adsr.h"
 #include <hba/dsp/comb.h>
@@ -52,9 +53,10 @@ bool allFiniteAndBounded(const std::vector<float>& l, const std::vector<float>& 
     return true;
 }
 
-static_assert(vl::detail::UserWavetable::kFrames * vl::detail::UserWavetable::kSize == 16384,
-              "the plugin stores a User WAV as at most 16384 samples, one cycle per morph frame (PluginTests pins "
-              "that cap): change the cap with the table");
+static_assert(vl::detail::UserWavetable::kFrames == vl::kUserWavFrames &&
+                  vl::detail::UserWavetable::kSize == vl::kUserWavFrameSamples,
+              "a session stores a User WAV as one cycle per morph frame, 16384 samples at most (PluginTests pins that "
+              "cap): change the cap with the table");
 
 // Hann-windowed DFT magnitude at arbitrary fractional bin
 double dftMagAtHz(const std::vector<float>& x, std::size_t start, std::size_t count, double hz, double sampleRate) {
@@ -1877,6 +1879,31 @@ TEST_CASE("The LFOs play the time lfoTime gives them, at the phase the lane arit
                     }
                 }
             }
+        }
+    }
+}
+
+TEST_CASE("The LFOs keep the song's tempo from 20 to 400 BPM, with the transport running or not",
+          "[engine][lfo][truth]") {
+    for (const double bpm : {20.0, 30.0, 120.0, 350.0, 400.0}) {
+        for (const bool playing : {true, false}) {
+            CAPTURE(bpm, playing);
+            vl::Params p;
+            setLfo(p, 0, vl::LfoMode::sync, 7, 0, 1.0f, 0.5f, 0.0f);
+            setLfo(p, 1, vl::LfoMode::retrig, 7, 0, 1.0f, 0.5f, 0.0f);
+            vl::Engine engine;
+            engine.prepare(kLfoFs, kLfoBlock, 1);
+            const double qps = bpm / 60.0 / kLfoFs;
+            std::vector<float> l(kLfoBlock), r(kLfoBlock);
+            engine.noteOn(48, 0.9f);
+            for (int b = 0; b < 50; ++b) {
+                const double at = static_cast<double>(b * kLfoBlock) * qps;
+                engine.process(p, {bpm, playing ? at : 0.0, playing}, l.data(), r.data(), kLfoBlock);
+            }
+            const auto tel = engine.telemetry();
+            const double note = static_cast<double>(50 * kLfoBlock - 1) * qps;
+            CHECK(tel.lfoClock[0] == Catch::Approx(playing ? note : note + qps).margin(1.0e-9));
+            CHECK(tel.lfoClock[1] == Catch::Approx(note).margin(1.0e-9));
         }
     }
 }

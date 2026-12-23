@@ -784,6 +784,51 @@ TEST_CASE("A tempo change moves the note's modulators on at the new tempo, never
     }
 }
 
+TEST_CASE("The loop, the lanes and both exports keep the song's tempo from 20 to 400 BPM",
+          "[engine][export][motion][tempo]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 128, blocks = 50;
+    std::vector<float> L(block), R(block);
+    auto p = tg::Params::defaults();
+    p.set(tg::ParamId::loopBars, 0.0f); // half a bar: 2 beats
+    p.set(tg::modParam(0, tg::ModField::mode), static_cast<float>(tg::ModMode::sync));
+    p.set(tg::modParam(0, tg::ModField::rate), 0.0f); // 32 bars
+    p.set(tg::modParam(0, tg::ModField::shape), static_cast<float>(tg::ModShape::rampUp));
+    for (const double bpm : {tg::kMinBpm, 25.0, 120.0, 350.0, tg::kMaxBpm}) {
+        for (const bool playing : {true, false}) {
+            CAPTURE(bpm, playing);
+            auto engine = std::make_unique<tg::Engine>();
+            engine->prepare(sr, block, 2);
+            engine->noteOn(41, 0.9f);
+            const double beats = block * bpm / 60.0 / sr; // in one block
+            double from = 0.0;
+            for (int b = 0; b <= blocks; ++b) {
+                engine->process(p, {bpm, playing ? b * beats : 0.0, playing}, L.data(), R.data(), block);
+                if (b == 0)
+                    from = static_cast<double>(engine->telemetry().modPhase[0]);
+            }
+            CHECK(static_cast<double>(engine->telemetry().modPhase[0]) - from ==
+                  Approx(blocks * beats / 128.0).margin(1.0e-6));
+            CHECK(static_cast<double>(engine->telemetry().bpm) == Approx(bpm));
+        }
+        CAPTURE(bpm);
+        CHECK(tg::manifold::loopSeconds(p, bpm) == Approx(120.0 / bpm));
+
+        tg::RenderRequest request;
+        request.params = p;
+        request.bpm = bpm;
+        request.sampleRate = sr;
+        request.oversampling = 2;
+        CHECK(static_cast<double>(tg::renderOfflineLoop(request).size() / 2u) == Approx(120.0 / bpm * sr).margin(1.0));
+
+        const auto smf = tg::exportMpeSmf(p, {}, {}, request.matrix, request.note, bpm);
+        constexpr std::array<std::uint8_t, 3> kTempo{0xff, 0x51, 0x03};
+        const auto at = std::search(smf.begin(), smf.end(), kTempo.begin(), kTempo.end());
+        REQUIRE(smf.end() - at > 6);
+        CHECK((at[3] * 65536 + at[4] * 256 + at[5]) == Approx(60.0e6 / bpm).margin(1.0));
+    }
+}
+
 TEST_CASE("Note Retrig's loop goes on from the note when the host loops back, jumps or starts",
           "[engine][motion][tempo]") {
     constexpr double sr = 48000.0;

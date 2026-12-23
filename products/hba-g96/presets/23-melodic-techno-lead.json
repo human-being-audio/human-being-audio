@@ -60,7 +60,7 @@
         "octave": 0,
         "limit": true,
         "ceiling": -0.5,
-        "outputGain": 4.0,
+        "outputGain": 4.8,
         "motion": 1.0,
         "mod1On": true,
         "mod1Rate": "1/4",

@@ -168,6 +168,10 @@ struct Voice {
     double lastOutL = 0.0;
     double lastOutR = 0.0;
     double lastSub = 0.0;
+    // Poly: the gain the voice last played at, and what is left of it above or below the gain of its key struck again.
+    double lastGain = 0.0;
+    double gainSlip = 0.0;
+    bool struckAgain = false;
     // Para: how much of the voice leaves by a gate of its own (lpgL's cell), and not by the shared one. 1 once let go.
     double ownGate = 0.0;
 
@@ -205,6 +209,9 @@ struct Voice {
         lastOutL = 0.0;
         lastOutR = 0.0;
         lastSub = 0.0;
+        lastGain = 0.0;
+        gainSlip = 0.0;
+        struckAgain = false;
         ownGate = 0.0;
     }
 
@@ -548,6 +555,7 @@ struct Engine::Impl {
             }
         }
 
+        v.struckAgain = voiceMode == VoiceMode::poly && sameVoiceNote;
         v.active = true;
         v.gate = true;
         v.sustained = false;
@@ -1041,6 +1049,7 @@ struct Engine::Impl {
                 // tail!).
                 const double punchDecay = std::exp(-1.0 / (0.0075 * sampleRate));
                 const double accentDecay = std::exp(-1.0 / (0.140 * sampleRate));
+                const double gainSlipDecay = std::exp(-1.0 / (0.002 * sampleRate));
                 const double noiseBurstDecay = std::exp(-1.0 / (0.024 * sampleRate));
                 // Subtle per-voice discrete analog thermal pitch & filter tolerance (organic hardware warmth on
                 // chords).
@@ -1151,6 +1160,16 @@ struct Engine::Impl {
                             return std::max(aEnv, std::min(1.0, conductance * 1.35));
                         return lpgMode == LpgMode::lp ? aEnv : std::max(aEnv, floor);
                     };
+                    // A key struck again carries on from the level it had faded to: its own, or the vactrol's
+                    // afterglow.
+                    const double struckGain = envGain(vactrolG, v.gate ? 0.0 : tailFloor) * velAmpScale * 0.60;
+                    if (v.struckAgain) {
+                        v.gainSlip = v.lastGain - struckGain;
+                        v.struckAgain = false;
+                    }
+                    const double polyGain = struckGain + v.gainSlip;
+                    v.lastGain = polyGain;
+                    v.gainSlip *= gainSlipDecay;
                     double heldGain = 0.0;
                     double ownGain = 0.0;
                     double ownVca = 0.0;
@@ -1292,9 +1311,8 @@ struct Engine::Impl {
                                 break;
                             }
 
-                            const double amp = envGain(vactrolG, v.gate ? 0.0 : tailFloor) * velAmpScale * 0.60;
-                            const double vOutL = outVoiceL * amp;
-                            const double vOutR = outVoiceR * amp;
+                            const double vOutL = outVoiceL * polyGain;
+                            const double vOutR = outVoiceR * polyGain;
                             v.lastOutL = vOutL;
                             v.lastOutR = vOutR;
                             osMixL[osSlot] += static_cast<float>(vOutL);

@@ -1568,10 +1568,10 @@ void Engine::setModMatrix(const ModMatrix& matrix) noexcept HBA_NONBLOCKING {
     d.modMatrix = matrix;
 }
 
-void Engine::loadUserWavetable(const float* monoSamples, std::size_t count) {
+void Engine::loadUserWavetable(const float* monoSamples, std::size_t count, bool cycles) {
     const int slot = impl_->nextUserWtWrite_;
     impl_->nextUserWtWrite_ = (impl_->nextUserWtWrite_ + 1) % static_cast<int>(impl_->userWtSlots_.size());
-    impl_->userWtSlots_[static_cast<std::size_t>(slot)].buildFromPcm(monoSamples, count);
+    impl_->userWtSlots_[static_cast<std::size_t>(slot)].buildFromPcm(monoSamples, count, cycles);
     if (impl_->userWtSlots_[static_cast<std::size_t>(slot)].valid)
         impl_->activeUserWt_.store(slot, std::memory_order_release);
 }
@@ -1813,7 +1813,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const double targetOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
     const double targetMonoSubHz = static_cast<double>(params[ParamId::monoSubHz]);
 
-    const double bpm = std::clamp(std::isfinite(transport.bpm) ? transport.bpm : 128.0, 40.0, 300.0);
+    const double bpm = std::clamp(std::isfinite(transport.bpm) ? transport.bpm : 128.0, kMinBpm, kMaxBpm);
     const double beatsPerSample = (bpm / 60.0) * baseDt;
     const double limiterCeil = hba::dsp::dbToGain(-0.3);
 

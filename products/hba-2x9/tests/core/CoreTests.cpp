@@ -3,18 +3,22 @@
 #include "vl/params.h"
 #include "vl/preset.h"
 #include "vl/renamed.h"
+#include "vl/user_wav.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/test/renamed.h>
+#include <hba/dsp/control.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 TEST_CASE("HBA-2X9 parameter table is complete, unique, and round-trips normalization", "[core]") {
     std::set<std::string_view> keys;
@@ -650,4 +654,118 @@ TEST_CASE("A preset that names a renamed choice by its old label loads as by its
         }
         CHECK(choices > 0);
     }
+}
+
+namespace {
+constexpr std::size_t kCycle = 2048;
+
+// Cycles that change from a sine to a saw, its edge where one cycle meets the next or inside each.
+std::vector<float> sawTable(std::size_t cycles, double edge = 0.0) {
+    std::vector<float> out(cycles * kCycle);
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const double phase = static_cast<double>(i % kCycle) / static_cast<double>(kCycle);
+        const double saw = 1.0 - 2.0 * std::fmod(phase + edge, 1.0);
+        const double amount = cycles > 1 ? static_cast<double>(i / kCycle) / static_cast<double>(cycles - 1u) : 0.0;
+        out[i] = static_cast<float>((1.0 - amount) * std::sin(hba::dsp::kTwoPi * phase) + amount * saw);
+    }
+    return out;
+}
+
+// A plucked tone with a bright attack, which no 2048-sample cycle fits.
+std::vector<float> pluck(std::size_t frames) {
+    std::vector<float> out(frames);
+    for (std::size_t i = 0; i < frames; ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        for (int k = 1; k <= 12; ++k)
+            out[i] += static_cast<float>(0.4 / k * std::exp(-t * (1.0 + 0.8 * k)) *
+                                         std::sin(hba::dsp::kTwoPi * 110.0 * k * t));
+    }
+    return out;
+}
+
+std::vector<float> noise(std::size_t frames) {
+    std::vector<float> out(frames);
+    std::uint32_t seed = 1;
+    for (float& x : out) {
+        seed = seed * 1664525u + 1013904223u;
+        x = static_cast<float>(seed) / 2147483648.0f - 1.0f;
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("HBA-2X9 tells a wavetable file from a recording", "[core][import]") {
+    for (std::size_t cycles : {2u, 8u, 64u, 256u}) {
+        INFO(cycles << " cycles");
+        CHECK(vl::wavetableCycle(sawTable(cycles), {}) == kCycle);
+        CHECK(vl::wavetableCycle(sawTable(cycles, 0.1), {}) == kCycle);
+        CHECK(vl::wavetableCycle(pluck(cycles * kCycle), {}) == 0);
+        CHECK(vl::wavetableCycle(noise(cycles * kCycle), {}) == 0);
+    }
+    CHECK(vl::wavetableCycle(std::vector<float>(8u * kCycle), {}) == 0);
+    CHECK(vl::wavetableCycle(sawTable(1), {}) == 0);
+    CHECK(vl::wavetableCycle(sawTable(257), {}) == 0);
+    auto odd = sawTable(8);
+    odd.push_back(0.0f);
+    CHECK(vl::wavetableCycle(odd, {}) == 0);
+
+    // The chunk decides alone, and names the cycle.
+    CHECK(vl::wavetableCycle(sawTable(1), "<!>2048 01000000 wavetable") == kCycle);
+    CHECK(vl::wavetableCycle(noise(8u * kCycle), "<!>2048 11000000 wavetable") == kCycle);
+    CHECK(vl::wavetableCycle(noise(8u * kCycle), "<!>1024 11000000 wavetable") == 1024u);
+    CHECK(vl::wavetableCycle(odd, "<!>2048") == kCycle);
+    CHECK(vl::wavetableCycle(noise(1000), "<!>2048 11000000 wavetable") == 0);
+    for (const char* damaged : {"<!>", "<!>0", "<!>-2048", "<!>99999999999999999999999", "2048", "<!"}) {
+        INFO(damaged);
+        CHECK(vl::wavetableCycle(noise(8u * kCycle), damaged) == 0);
+    }
+}
+
+TEST_CASE("HBA-2X9 spreads a wavetable's cycles over its 32 frames", "[core][import]") {
+    const auto harmonic = [](const std::vector<float>& samples, std::size_t frame, int k) {
+        double re = 0.0, im = 0.0;
+        for (std::size_t n = 0; n < vl::kUserWavFrameSamples; ++n) {
+            const double angle =
+                hba::dsp::kTwoPi * k * static_cast<double>(n) / static_cast<double>(vl::kUserWavFrameSamples);
+            const double x = static_cast<double>(samples[frame * vl::kUserWavFrameSamples + n]);
+            re += x * std::cos(angle);
+            im += x * std::sin(angle);
+        }
+        return std::hypot(re, im);
+    };
+    for (const auto [cycles, size] : {std::pair<std::size_t, std::size_t>{1, 2048},
+                                      {2, 2048},
+                                      {5, 2048},
+                                      {32, 2048},
+                                      {33, 2048},
+                                      {256, 2048},
+                                      {4, 600},
+                                      {4, 256}}) {
+        INFO(cycles << " cycles of " << size);
+        // Harmonic 3's share of the fundamental counts the cycles from 0 to a half.
+        std::vector<float> table(cycles * size);
+        const auto share = [last = cycles - 1u](std::size_t c) {
+            return last > 0 ? 0.5 * static_cast<double>(c) / static_cast<double>(last) : 0.0;
+        };
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            const double phase = hba::dsp::kTwoPi * static_cast<double>(i % size) / static_cast<double>(size);
+            table[i] = static_cast<float>(0.6 * std::sin(phase) + 0.6 * share(i / size) * std::sin(3.0 * phase));
+        }
+        const auto wav = vl::userWavFromCycles(table, size);
+        REQUIRE(wav.cycles);
+        REQUIRE(wav.samples.size() == vl::kMaxUserWavSamples);
+        const double nearest = cycles > vl::kUserWavFrames ? 0.25 / static_cast<double>(cycles - 1u) : 0.0;
+        for (std::size_t f = 0; f < vl::kUserWavFrames; ++f) {
+            INFO("frame " << f);
+            const double one = harmonic(wav.samples, f, 1);
+            const double want = cycles > 1 ? 0.5 * static_cast<double>(f) / 31.0 : 0.0;
+            CHECK(harmonic(wav.samples, f, 3) / one == Catch::Approx(want).margin(nearest + 1.0e-4));
+            CHECK(harmonic(wav.samples, f, 2) / one < 1.0e-4);
+        }
+    }
+
+    // A saw's edges reach over full scale once band-limited; the session keeps 16 bits of [-1, 1].
+    const auto saw = vl::userWavFromCycles(sawTable(8), kCycle);
+    CHECK(std::abs(*std::max_element(saw.samples.begin(), saw.samples.end())) <= 1.0f);
+    CHECK(std::abs(*std::min_element(saw.samples.begin(), saw.samples.end())) <= 1.0f);
 }

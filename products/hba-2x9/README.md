@@ -7,7 +7,7 @@ Dual-filter saw-stack, bandlimited mipmapped wavetable, and inter-filter ADAA2 s
 - **Oscillator 1 & 2 Modes** (8 each):
   - **Saw Stack** (1.0–9.0 continuous saws with expanding detune span, piecewise linear-to-exponential detune curve, exact $1/\sqrt{N}$ constant-power RMS normalization, and stereo spread)
   - **Classic VA** (PolyBLEP Saw, variable PWM Pulse, Triangle, Sine)
-  - **Bandlimited Mipmapped Wavetables** (16 clean-room Fourier-synthesized banks of 32 morph frames × 8 mip levels, cubic Hermite phase interpolation blended across morph frame and mip, plus a `User WAV` bank resynthesized from an imported audio file and stored in the session)
+  - **Bandlimited Mipmapped Wavetables** (16 clean-room Fourier-synthesized banks of 32 morph frames × 8 mip levels, cubic Hermite phase interpolation blended across morph frame and mip, plus a `User WAV` bank made from an imported wavetable or recording and stored in the session)
   - **WavePWM** (`WT(φ) − WT(φ + pw)`) & **Formant** (2-stream staggered Hann-windowed pulsar synthesis)
   - **Pulse Stack** (9-voice detuned pulse), **Grain** (dual staggered pulsar grains), and **TZFM** (linear through-zero FM)
   - **Hard Sync**, **Phase FM**, **Ring Modulation**, phase-coherent **Sub Oscillator**, and stereo **Noise**

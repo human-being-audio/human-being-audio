@@ -158,7 +158,7 @@ int main(int argc, char** argv) {
     }
 
     if (bars > 0.0 && !hasSeconds)
-        durationSec = bars * 4.0 * (60.0 / std::clamp(bpm, 30.0, 300.0));
+        durationSec = bars * 4.0 * (60.0 / std::clamp(bpm, vr::kMinBpm, vr::kMaxBpm));
 
     vr::Preset preset;
     if (!presetPath.empty()) {

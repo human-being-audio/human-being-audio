@@ -1,0 +1,45 @@
+# With 16 pitch steps and 7 lock steps, both step pictures mark accents, slides, ratchets and probability on the seven
+# steps the lock lane plays, and the notes on their sixteen. The first pattern accents steps 1, 5, 10, 13 and 16, slides
+# out of 3, 7, 10 and 14 and rests on 2, 6, 11 and 15.
+param seqLockLen 7
+focus 3
+tick 12
+# The stage: an accent's dash stands at the top of steps 1 and 5, none over the notes of steps 10, 13 and 16.
+expect contrast.670.315.18.5 170 80
+expect contrast.817.315.18.5 170 80
+expect contrast.1001.315.18.5 0 20
+expect contrast.1112.315.18.5 0 20
+expect contrast.1222.315.18.5 0 20
+# A slide ties step 7 to the next, and step 10 to none.
+expect contrast.915.315.6.5 170 80
+expect contrast.1026.315.6.5 0 20
+# The deck shows the same accents, whichever lane it edits.
+expect contrast.504.517.16.5 170 80
+expect contrast.653.517.16.5 0 20
+# The probability lane is seven steps long, and a rest there has its probability too: it plays on other notes.
+down 582 495
+up 582 495
+tick 4
+expect contrast.504.517.16.5 170 80
+expect contrast.406.560.18.40 170 80
+expect contrast.644.560.18.40 0 20
+# Turning that lane one step later takes the accents and slides with it, and leaves the notes.
+down 748 495
+up 748 495
+tick 4
+expect contrast.817.315.18.5 0 20
+expect contrast.854.315.18.5 170 80
+expect contrast.952.315.6.5 0 20
+expect contrast.692.315.6.5 170 80
+expect contrast.696.350.20.20 0 25
+# Turning the notes one step earlier fills the rest on step 2 and leaves the accents.
+down 400 495
+up 400 495
+tick 4
+down 725 495
+up 725 495
+tick 4
+expect contrast.696.350.20.20 170 80
+expect contrast.854.315.18.5 170 80
+expect contrast.670.315.18.5 0 20
+expect contrast.707.315.18.5 170 80

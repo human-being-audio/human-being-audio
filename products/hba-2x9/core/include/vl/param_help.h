@@ -30,8 +30,8 @@ inline constexpr std::array<hba::core::ParamHelp, 69> kParamHelp{{
                 "Stack's widths."},
     {"osc{n}Mode",
      "Picks the engine: saw or pulse stacks, analog waves, or a wavetable read plain, as PWM, formant, grains or FM."},
-    {"osc{n}Wave", "Picks the wavetable the oscillator reads, or your own audio file; Classic VA takes a wave pair, "
-                   "stacks ignore it."},
+    {"osc{n}Wave", "Picks the wavetable read, or your own wavetable or recording; Classic VA takes a wave pair, stacks "
+                   "ignore it."},
     {"hyperSpread", "Widens the oscillators: pans the stack's voices and the Unison voices apart, and splits Formant, "
                     "Grain and TZFM."},
     {"osc1Shape", "Sets pulse width, blends Saw Stack toward a pulse, moves Formant and Grain's formant, sets TZFM's "
