@@ -1,5 +1,5 @@
-// The picture. It is another origin in a frame, so nothing in a scene file can reach the app. The
-// app hands it a port for the plugins' lines, and it reports back what each layer is showing.
+// The picture. It is another origin in a sandboxed frame, so nothing in a scene file can reach the
+// app. The app hands it a port for the plugins' lines, and it reports back what each layer is showing.
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import type { Showing } from "./stage.d";
 
@@ -40,5 +40,6 @@ export function Output({ src, audition, onShowing, ref }: { src: string; auditio
     return () => removeEventListener("message", listen);
   }, [src]);
 
-  return <div className="stage"><iframe ref={frame} key={src} src={src} title="Output" className="screen" /></div>;
+  // Without allow-top-navigation, a click on the picture does not let a scene replace the app's page.
+  return <div className="stage"><iframe sandbox="allow-scripts allow-same-origin" ref={frame} key={src} src={src} title="Output" className="screen" /></div>;
 }

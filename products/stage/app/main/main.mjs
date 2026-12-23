@@ -8,8 +8,9 @@
 //
 // A scene shares the output origin with the engine page, so it can use that page's fetch and read
 // the person's files. What it must not do is send them anywhere. So no page in this app can reach
-// the network at all: every request that is not stage:// is cancelled, and no frame may navigate
-// away or open a window. The only thing that talks to the network is the agent, from this process.
+// the network at all: every request that is not stage:// is cancelled, no frame may navigate away
+// or open a window, and the window itself only ever shows the app's page. The only thing that talks
+// to the network is the agent, from this process.
 import { app, BrowserWindow, ipcMain, safeStorage, session, shell } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -20,6 +21,7 @@ import { openClaude } from "./claude.mjs";
 import { explain, writeFile, SCENE_JOB, CUT_JOB } from "./agent.mjs";
 import { exportTake } from "./export.mjs";
 import { OUTPUT, registerOrigins, serveOrigins } from "./serve.mjs";
+import { APP_PAGE, fromAppPage, isAppPage } from "./app-page.mjs";
 
 const ROOT = path.join(import.meta.dirname, "..");
 // In development the app's own page comes from Vite on localhost. Nothing else is ever allowed.
@@ -41,7 +43,9 @@ app.on("web-contents-created", (_event, contents) => {
   // WebRTC is not an ordinary request, so the filter never sees it. This makes it use the proxy
   // set below, which goes nowhere.
   contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
-  contents.on("will-frame-navigate", (event) => allowed(event.url) || event.preventDefault());
+  // The preload goes to whatever page is on top, so no page may put another one there. The hidden
+  // windows' pages are loaded from this process, which this event does not cover.
+  contents.on("will-frame-navigate", (event) => (event.isMainFrame ? isAppPage(event.url) : allowed(event.url)) || event.preventDefault());
 });
 
 app.whenReady().then(async () => {
@@ -184,10 +188,15 @@ app.whenReady().then(async () => {
     },
     reveal: ({ file }) => shell.showItemInFolder(file),
   };
-  for (const [channel, handler] of Object.entries(handlers)) ipcMain.handle(channel, (event, payload) => handler(payload ?? {}, event.sender));
+  for (const [channel, handler] of Object.entries(handlers)) {
+    ipcMain.handle(channel, (event, payload) => {
+      if (!fromAppPage(event, window)) throw new Error("only the app's own page may call this");
+      return handler(payload ?? {}, event.sender);
+    });
+  }
 
   // One window: when it closes the app is done, whatever hidden windows a job may still hold.
   window.on("closed", () => app.quit());
   app.on("will-quit", () => hub.stop());
-  await window.loadURL(process.env.STAGE_DEV_URL ?? "stage://app/");
+  await window.loadURL(APP_PAGE);
 });
