@@ -1,0 +1,14 @@
+# In a phone's window the page a tap opens is under what shows, so the column scrolls to it: the preset's name to the
+# library, where a finger loads the second preset.
+param filt1Cutoff 1234
+touch on
+window 402 482
+tick 10
+finger 1 down 240 28
+finger 1 up 240 28
+tick 40
+finger 1 down 80 347
+finger 1 up 80 347
+tick 30
+expect filt1Cutoff 3200
+expect gestures 0

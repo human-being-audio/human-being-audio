@@ -49,6 +49,11 @@ def vst3_id(key):
     return h & 0x7FFFFFFF
 
 
+def state_text(blob):
+    hexs = blob.hex().upper()
+    return "\n" + "\n".join(hexs[k : k + 80] for k in range(0, len(hexs), 80)) + "\n"
+
+
 def signed32(word):
     v = int(word, 16)
     return v - (1 << 32) if v & 0x80000000 else v
@@ -224,8 +229,7 @@ def build_device(product, track, spec, ids, cache):
     xml = '<?xml version="1.0" encoding="UTF-8"?> ' + ET.tostring(state, encoding="unicode")
     xb = xml.encode()
     newblob = blob[:4] + len(xb).to_bytes(4, "little") + xb + blob[j:]
-    hexs = newblob.hex().upper()
-    ps.text = "\n" + "\n".join(hexs[k : k + 80] for k in range(0, len(hexs), 80)) + "\n"
+    ps.text = state_text(newblob)
 
     # Live's parameter list: only the parameters the set automates (normalised 0..1 values).
     plist = pd.find("ParameterList")

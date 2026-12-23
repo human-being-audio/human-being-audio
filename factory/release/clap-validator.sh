@@ -47,4 +47,12 @@ fi
 
 # A plug-in may open on a factory preset, as most of the studio's do, so right after it loads its values are that
 # preset's, not its parameters' defaults (the values a host's and the editor's reset go to).
-"$dir/$version/$bin" validate --only-failed --exclude '^param-default-values$' "$@"
+# Each plug-in is validated alone, so what one is excused from is still checked for the others.
+failed=0
+for plugin in "$@"; do
+  exclude='^param-default-values$'
+  # param-conversions divides by the number of parameters, and Stage Sound has none.
+  [[ ${plugin##*/} == 'Stage Sound.clap' ]] && exclude='^param-(default-values|conversions)$'
+  "$dir/$version/$bin" validate --only-failed --exclude "$exclude" "$plugin" || failed=1
+done
+exit "$failed"

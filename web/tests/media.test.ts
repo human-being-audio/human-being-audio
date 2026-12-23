@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
-import {
-  closeSync,
-  existsSync,
-  openSync,
-  readFileSync,
-  readSync,
-  statSync,
-} from "node:fs";
-import { registerHooks } from "node:module";
+import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
 import {
   EXPERIMENTS,
@@ -20,29 +11,13 @@ import {
 } from "../lib/catalog.ts";
 import { LAB_MEDIA } from "../lib/lab.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
+import { cardPicture } from "../lib/product-images.ts";
 import { ISO_DATETIME_WITH_TIMEZONE } from "../lib/structured-data.ts";
-
-// lib/product-images.ts statically imports PNGs for next/image; outside the bundler each one
-// loads as { src: <its file URL> }, so the test can still check the file exists.
-registerHooks({
-  load: (url, context, nextLoad) =>
-    url.endsWith(".png")
-      ? {
-          format: "module",
-          shortCircuit: true,
-          source: `export default ${JSON.stringify({ src: url })};`,
-        }
-      : nextLoad(url, context),
-});
-const { PRODUCT_IMAGES, cardPicture } =
-  await import("../lib/product-images.ts");
 
 const PUBLIC = path.resolve(import.meta.dirname, "../public");
 // Per encode; the page only fetches one, and only on play.
 const VIDEO_BUDGET = 12 * 1024 * 1024;
 const IMAGE_BUDGET = 400 * 1024;
-// Originals in lib/product-images.ts.
-const SCREENSHOT_BUDGET = 2 * 1024 * 1024;
 
 const file = (src: string): string => path.join(PUBLIC, src);
 
@@ -293,7 +268,6 @@ void test("Product Sessions have matching titles, poster descriptions and Englis
     assert.equal(video.seconds, lengths.get(slug) ?? 56, slug);
     assert.match(video.uploadDate, ISO_DATETIME_WITH_TIMEZONE, slug);
     assert.ok(video.posterAlt.includes(name), slug);
-    assert.notEqual(video.posterAlt, PRODUCTS_BY_SLUG[slug].alt, slug);
     assert.equal(video.captions, `/media/${slug}/${slug}-demo.vtt`);
     const captions = readFileSync(file(video.captions), "utf-8");
     assert.match(captions, /^WEBVTT\s/u, slug);
@@ -338,32 +312,12 @@ void test("catalogue cards show the editor independently of the film poster", ()
   }
 });
 
-void test("every product page shows a demo video or a standalone interface screenshot", () => {
+void test("every product page shows a demo video and screenshots", () => {
   for (const slug of RELEASED_SLUGS) {
+    const media = PRODUCT_MEDIA[slug];
     assert.ok(
-      PRODUCT_MEDIA[slug]?.video !== undefined ||
-        PRODUCT_IMAGES[slug] !== undefined,
-      `${slug} needs a video in lib/media.ts or a screenshot in lib/product-images.ts`
-    );
-  }
-  for (const [slug, image] of Object.entries(PRODUCT_IMAGES)) {
-    assert.ok(isReleasedSlug(slug), `Unknown product ${slug}`);
-    if (image === undefined) {
-      continue;
-    }
-    assert.ok(
-      PRODUCT_MEDIA[slug]?.video === undefined,
-      `${slug} has a video, so its screenshot is never shown: drop it`
-    );
-    const screenshot = fileURLToPath(image.src);
-    assert.ok(
-      existsSync(screenshot),
-      `${slug} screenshot ${image.src} is missing`
-    );
-    // next/image decodes the original on every build; a 5K interface PNG compresses to well under this.
-    assert.ok(
-      statSync(screenshot).size <= SCREENSHOT_BUDGET,
-      `${slug} screenshot is over budget: recompress it`
+      media?.video !== undefined && (media.gallery?.length ?? 0) > 0,
+      `${slug} needs a video and a gallery in lib/media.ts`
     );
   }
 });

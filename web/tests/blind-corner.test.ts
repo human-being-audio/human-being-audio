@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
+import { gunzipSync, inflateRawSync } from "node:zlib";
+
+import { Schema } from "effect";
 
 import { locations, stems } from "../lib/arrangement.ts";
 import { course, LISTED_COURSE } from "../lib/blind-corner.ts";
+import { RELEASED_PRODUCTS } from "../lib/catalog.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
 
 const root = new URL("../public/learn/blind-corner/", import.meta.url);
@@ -73,4 +77,85 @@ void test("the session, eight aligned stems, twelve mixes and four narrated vide
     "PK"
   );
   assert.ok(statSync(new URL("blind-corner.m4a", root)).size > 2_000_000);
+});
+
+// The one Live Set in session.zip, as the XML Live reads.
+const liveSet = (): string => {
+  const zip = readFileSync(new URL("session.zip", root));
+  for (let at = 0; zip.readUInt32LE(at) === 0x04_03_4b_50;) {
+    const size = zip.readUInt32LE(at + 18);
+    const nameEnd = at + 30 + zip.readUInt16LE(at + 26);
+    const start = nameEnd + zip.readUInt16LE(at + 28);
+    if (zip.toString("utf-8", at + 30, nameEnd).endsWith(".als")) {
+      const data = zip.subarray(start, start + size);
+      const stored = zip.readUInt16LE(at + 8) === 0;
+      return gunzipSync(stored ? data : inflateRawSync(data)).toString("utf-8");
+    }
+    at = start + size;
+  }
+  throw new Error("session.zip holds no Live Set");
+};
+
+const RENEW =
+  "after a plug-in is renamed, run film/learn/track/live/renew.py (its README says how)";
+
+const Profiles = Schema.fromJsonString(
+  Schema.Struct({
+    products: Schema.Record(
+      Schema.String,
+      Schema.Struct({ root: Schema.String })
+    ),
+  })
+);
+
+const words = (uid: string): string =>
+  [...uid.matchAll(/Value="(?<word>-?\d+)"/gu)]
+    .map(({ groups }) => {
+      const bytes = Buffer.alloc(4);
+      bytes.writeInt32BE(Number(groups?.word));
+      return bytes.toString("hex");
+    })
+    .join("");
+
+void test("the published Live Set names each plug-in, its VST3 and its settings as they are today", () => {
+  const { products } = Schema.decodeSync(Profiles)(
+    readFileSync(
+      new URL(
+        "../../.claude/skills/hba-product-media/scripts/profiles.json",
+        import.meta.url
+      ),
+      "utf-8"
+    )
+  );
+  const devices = [
+    ...liveSet().matchAll(/<Vst3PluginInfo .*?<\/Vst3PluginInfo>/gsu),
+  ].map(([device]) => device);
+  assert.equal(devices.length, 12);
+  for (const device of devices) {
+    const name = /<Name Value="(?<name>[^"]*)" \/>\s*<Uid>/u.exec(device)
+      ?.groups?.name;
+    const product = RELEASED_PRODUCTS.find((entry) => entry.name === name);
+    assert.ok(product !== undefined, `No plug-in is called ${name}: ${RENEW}`);
+    // JUCE's fixed words, then the plug-in's own codes.
+    const id = `abcdef019182faeb${Buffer.from(product.manufacturerCode + product.pluginCode).toString("hex")}`;
+    const ids = [...device.matchAll(/<Uid>.*?<\/Uid>/gsu)].map(([uid]) =>
+      words(uid)
+    );
+    assert.deepEqual(ids, [id, id], `${name}'s VST3: ${RENEW}`);
+    const states = [
+      ...device.matchAll(/<ProcessorState>(?<hex>[^<]*)<\/ProcessorState>/gu),
+    ].map(({ groups }) => {
+      const state = Buffer.from(
+        (groups?.hex ?? "").replaceAll(/\s/gu, ""),
+        "hex"
+      ).toString("latin1");
+      return /\?>\s*<(?<root>\w+)/u.exec(state)?.groups?.root;
+    });
+    const { root: saved } = products[product.slug] ?? {};
+    assert.ok(states.length > 0 && saved !== undefined, product.slug);
+    assert.ok(
+      states.every((state) => state === saved),
+      `${name}'s settings: ${RENEW}`
+    );
+  }
 });

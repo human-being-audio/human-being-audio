@@ -12,6 +12,7 @@ namespace hba::ui {
 struct EditorExtent {
     int width = 0;
     int height = 0;
+    constexpr bool operator==(const EditorExtent&) const = default;
 };
 
 // The size menu's steps, in percent.
@@ -65,16 +66,54 @@ inline constexpr float kNarrowBelow = 700.0f;
 inline constexpr float kNarrowColumn = 440.0f;
 inline constexpr float kNarrowMinScale = 0.75f;
 inline constexpr float kNarrowMaxScale = 1.25f;
+// A window shorter than this (a phone on its side) draws the column no larger than at 1: more of it shows at a time.
+inline constexpr float kShortBelow = 400.0f;
 
-constexpr float narrowScale(float width) {
+constexpr float narrowScale(float width, float height) {
     const float scale = width / kNarrowColumn;
-    return scale < kNarrowMinScale ? kNarrowMinScale : (scale > kNarrowMaxScale ? kNarrowMaxScale : scale);
+    const float most = height < kShortBelow ? 1.0f : kNarrowMaxScale;
+    return scale < kNarrowMinScale ? kNarrowMinScale : (scale > most ? most : scale);
 }
 
 // A third of an 11-inch iPad's screen (320 pt), Slide Over (375 pt) and half the screen (590 pt).
-static_assert(narrowScale(320.0f) == kNarrowMinScale);
-static_assert(narrowScale(375.0f) > 0.85f && narrowScale(375.0f) < 0.86f);
-static_assert(narrowScale(590.0f) == kNarrowMaxScale);
+static_assert(narrowScale(320.0f, 700.0f) == kNarrowMinScale);
+static_assert(narrowScale(375.0f, 700.0f) > 0.85f && narrowScale(375.0f, 381.0f) < 0.86f);
+static_assert(narrowScale(590.0f, 820.0f) == kNarrowMaxScale && narrowScale(699.0f, 321.0f) == 1.0f);
+
+// With fingers, a deck's rows stand a finger apart whatever the scale, and under this one the last of them end up
+// beneath the macro bar.
+inline constexpr float kDeckMinScale = 0.78f;
+
+// What an area shows of an editor, and how big: the design whole in it, or the editor's narrow column, where it has one
+// and the design would be narrower than `least`, for want of width or of height (a phone on its side). `shown` is the
+// design as it is shown there, with its deck away or not. The column has the area's whole height and scrolls. In an
+// area wide but short it stands as wide as a column gets, since the window it is drawn in tells by its width alone.
+struct EditorPart {
+    bool column = false;
+    EditorExtent extent;
+};
+constexpr EditorPart partShown(EditorExtent shown, EditorExtent area, bool hasColumn, float least = kNarrowBelow) {
+    const auto whole = fittedExtent(shown, area);
+    if (!hasColumn || whole.width <= 0 || static_cast<float>(whole.width) >= least)
+        return {false, whole};
+    const int widest = static_cast<int>(kNarrowBelow) - 1;
+    return {true, {area.width < widest ? area.width : widest, area.height}};
+}
+
+// An iPad mini either way up shows the design, Split View and a phone upright the column.
+static_assert(!partShown({1280, 800}, {744, 1113}, true).column && !partShown({1280, 800}, {1133, 724}, true).column);
+static_assert(partShown({1280, 800}, {590, 814}, true).column);
+static_assert(partShown({1280, 800}, {402, 778}, true).extent == EditorExtent{402, 778});
+// A phone on its side shows the column; an unfolded one upright too, and on its side the design, there with its deck
+// away over an app's keys.
+static_assert(partShown({1280, 800}, {750, 381}, true).extent == EditorExtent{699, 381});
+static_assert(partShown({1280, 800}, {669, 917}, true).column && !partShown({1280, 800}, {951, 635}, true).column);
+static_assert(!partShown({1280, 531}, {951, 386}, true).column);
+// With its deck and fingers, an unfolded phone on its side is too small for the design, and an iPad mini is not.
+static_assert(partShown({1280, 800}, {951, 575}, true, kDeckMinScale * 1280).extent == EditorExtent{699, 575});
+static_assert(!partShown({1280, 800}, {1133, 640}, true, kDeckMinScale * 1280).column);
+// An editor without a column shows its design however small.
+static_assert(partShown({1280, 800}, {402, 778}, false).extent == EditorExtent{402, 251});
 
 // A scale read back from a session or a settings file; anything else (a damaged file, NaN) is not one.
 constexpr bool isEditorScale(double scale) {

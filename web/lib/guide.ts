@@ -1,5 +1,6 @@
 import { isProductSlug } from "./catalog.ts";
 import type { ProductSlug } from "./catalog.ts";
+import { PAID_PRODUCTS_LISTED } from "./listing.ts";
 
 export interface PickerEntry {
   readonly slug: ProductSlug;
@@ -10,6 +11,8 @@ export interface PickerGroup {
   readonly id: string;
   readonly title: string;
   readonly summary: string;
+  // What replaces the summary while the site lists only the free plug-ins.
+  readonly summaryWhileFree?: string;
   readonly picks: readonly PickerEntry[];
 }
 
@@ -37,6 +40,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
       },
     ],
     summary: "Weighty low end, moving Reese lines and polyphonic synth bass.",
+    summaryWhileFree: "Bass lines written under your own chords.",
     title: "For bass",
   },
   {
@@ -73,6 +77,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     ],
     summary:
       "Kick and snare design, pattern sequencing and live break slicing.",
+    summaryWhileFree: "Kick design and live break slicing.",
     title: "For drums & rhythm",
   },
   {
@@ -141,6 +146,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     ],
     summary:
       "Talking filters, harmonic resonators and spectral transformations.",
+    summaryWhileFree: "A filter that morphs between vowels.",
     title: "For sound design & colour",
   },
   {
@@ -173,6 +179,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
     ],
     summary:
       "Multiband shaping, automatic track separation and playable reverb.",
+    summaryWhileFree: "Tape saturation and dub echo.",
     title: "For mixing & space",
   },
 ];
@@ -182,6 +189,9 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
 export const LISTED_GUIDE: readonly PickerGroup[] = PICKER_GUIDE.map(
   (group) => ({
     ...group,
+    summary:
+      (PAID_PRODUCTS_LISTED ? undefined : group.summaryWhileFree) ??
+      group.summary,
     picks: group.picks.filter(({ slug }) => isProductSlug(slug)),
   })
 ).filter(({ picks }) => picks.length > 0);

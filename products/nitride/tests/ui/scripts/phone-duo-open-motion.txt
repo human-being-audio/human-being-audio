@@ -1,0 +1,16 @@
+# An iPhone Duo held open and upright, the keys under the editor. The pages from Motion on.
+touch on
+window 669 568
+tick 10
+focus 4
+tick 8
+touchTargets 44
+focus 5
+tick 8
+touchTargets 44
+focus 6
+tick 8
+touchTargets 44
+focus 7
+tick 8
+touchTargets 44

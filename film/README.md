@@ -4,6 +4,8 @@ A 72.8-second Human Being Audio film. Seven instruments and effects make one dru
 
 The [Product Sessions](series/README.md) branch of this project includes separate 56-second films for individual products.
 
+A product’s website gallery, card and press picture come from its editor, off screen, with [gallery.py](gallery.py).
+
 The [Field Guides](learn/README.md) pair four shorter lessons with playable examples and downloadable backing tracks.
 
 ## Start with the saved edit
