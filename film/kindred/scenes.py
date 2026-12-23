@@ -14,11 +14,23 @@ KICK, SNARE, CLAP, HAT, OPEN, TOM, F1, F2, F3 = KEYS
 SW = 0.045  # beats the off sixteenths lean back
 
 
+def holding(digests, maps):
+    """The id of the newest saved map that has every one of these sounds. A set that names another map opens with the
+    pads it lacks silent."""
+    for saved in sorted(maps.glob("Maps*/catalog/*.map"), key=lambda m: m.stat().st_mtime, reverse=True):
+        head = saved.read_bytes()
+        for revision in (saved.parents[1] / "revisions").iterdir():
+            if revision.name.encode() in head:
+                held = revision.read_bytes()
+                if all(bytes.fromhex(d) in held for d in digests):
+                    return saved.stem
+    sys.exit(f"No map in {maps} has all {len(digests)} sounds. Map Live's One Shots folder in Kindred first.")
+
+
 class Library:
     def __init__(self, map_json, maps):
         self.sounds = json.loads(Path(map_json).read_text())
-        found = sorted(Path(maps).expanduser().glob("Maps*/catalog/*.map"))
-        self.map_id = found[0].stem if found else ""
+        self.map_id = holding({s["digest"] for s in self.sounds}, Path(maps).expanduser())
 
     def sound(self, title):
         hits = [s for s in self.sounds if s["title"] == title]
