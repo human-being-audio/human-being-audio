@@ -27,7 +27,7 @@ up 570 324
 tick 18
 expect f2Instrument 20
 expect f1Instrument 1
-shot vernier.png
+shot kymogram.png
 down 1160 121
 up 1160 121
 tick 15
@@ -95,7 +95,7 @@ down 307 690
 up 307 690
 tick 5
 expect f1Model 4
-# Moving from Nitride to Vernier reveals the new bank. Automation still leaves the bank alone.
+# Moving from Nitride to Kymogram reveals the new bank. Automation still leaves the bank alone.
 param f1Instrument 6
 tick 5
 down 307 690

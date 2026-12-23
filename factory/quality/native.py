@@ -167,7 +167,7 @@ SHOWCASE_SOURCES = (
 )
 # Diptych embeds these marks in its editor. Only its filter headers reach studio-showcase.
 DIPTYCH_MARKS = {
-    f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("nitride", "vernier", "tract-form", "hba-2x9")
+    f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("nitride", "kymogram", "tract-form", "hba-2x9")
 }
 # What research/gain compiles and calls directly: Livecut's Cutter and pad programs with its test drum loop, and
 # Tract Form's engine. The factory job builds its render-gain target when one of these changes.
@@ -192,7 +192,7 @@ MACOS_LONGEST_FIRST = (
     "vitrelith",
     "strike-body",
     "sendust",
-    "vernier",
+    "kymogram",
     "diptych",
     "drive-braid",
     "cutline",
@@ -232,7 +232,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hatflux": 281,
         "lumenverb": 272,
         "hitglide": 268,
-        "vernier": 263,
+        "kymogram": 263,
         "phase-weld": 254,
         "kick-stencil": 252,
         "backplane": 250,
@@ -255,7 +255,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "kindred": 437,
         "hba-g96": 376,
         "sendust": 272,
-        "vernier": 256,
+        "kymogram": 256,
         "tract-form": 252,
         "cutline": 212,
         "drive-braid": 210,
@@ -291,7 +291,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "cutline": 184,
         "diptych": 180,
         "orbit-tension": 180,
-        "vernier": 178,
+        "kymogram": 178,
         "torus-glide": 174,
         "kick-stencil": 162,
         "subprint": 160,
@@ -321,7 +321,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "orbit-tension": 42,
         "kick-stencil": 35,
         "diptych": 34,
-        "vernier": 33,
+        "kymogram": 33,
         "hba-g96": 31,
         "pole-field": 31,
         "strike-body": 30,
@@ -530,7 +530,7 @@ def pr_products(selected: Sequence[str], own: Collection[str]) -> list[str]:
 
 
 def diptych_filter_header(path: str) -> bool:
-    return path.startswith("products/vernier/core/include/") and Path(path).suffix in HEADERS
+    return path.startswith("products/kymogram/core/include/") and Path(path).suffix in HEADERS
 
 
 class _ModuleGraph(TypedDict):

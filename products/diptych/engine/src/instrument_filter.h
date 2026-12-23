@@ -29,13 +29,13 @@ class InstrumentFilter {
             reset();
             rate_ = rate;
             target_ = spec;
-            if (spec.instrument < kFirstVernier)
+            if (spec.instrument < kFirstKymogram)
                 nitrideSpec_ = spec.nitride();
             else
                 current_ = design(spec, rate);
             return;
         }
-        if (spec.instrument < kFirstVernier) {
+        if (spec.instrument < kFirstKymogram) {
             nitrideSpec_ = spec.nitride();
             return;
         }
@@ -44,13 +44,13 @@ class InstrumentFilter {
                 return;
             target_ = spec;
             next_ = design(spec, rate);
-            remaining_ = kVernierTick;
+            remaining_ = kKymogramTick;
         }
         advance();
     }
 
     double process(double x) noexcept HBA_NONBLOCKING {
-        if (target_.instrument < kFirstVernier)
+        if (target_.instrument < kFirstKymogram)
             return nitride_.process(nitrideSpec_, rate_, x);
         for (std::size_t i = 0; i < sections_.size(); ++i) {
             x = sections_[i].mixed(current_[i].svf, x, current_[i].mix);
@@ -62,7 +62,7 @@ class InstrumentFilter {
 
   private:
     // Direct-form history can feed energy back into a moving resonance even when every frozen pole is stable.
-    // Play Vernier's exact sections in the studio SVF instead. Substituting z^-1 = (1 - g*s)/(1 + g*s) gives
+    // Play Kymogram's exact sections in the studio SVF instead. Substituting z^-1 = (1 - g*s)/(1 + g*s) gives
     // the denominator s² + k*s + 1 and the numerator mix from svf.h. Positive damping keeps the state passive.
     struct Section {
         hba::dsp::SvfCoefs svf;
@@ -82,15 +82,15 @@ class InstrumentFilter {
     using Bank = std::array<Section, vn::zplane::kMaxSections>;
 
     static Bank design(InstrumentSpec spec, double rate) noexcept HBA_NONBLOCKING {
-        const auto d = vn::zplane::design(spec.vernier(), rate);
+        const auto d = vn::zplane::design(spec.kymogram(), rate);
         Bank bank;
         for (std::size_t i = 0; i < bank.size(); ++i)
             bank[i] = Section::make(d.sections[i]);
         return bank;
     }
 
-    // Like Vernier, redesign once per 32 host samples of movement and glide to the new setting.
-    static constexpr int kVernierTick = 32;
+    // Like Kymogram, redesign once per 32 host samples of movement and glide to the new setting.
+    static constexpr int kKymogramTick = 32;
     void advance() noexcept HBA_NONBLOCKING {
         if (remaining_ == 1) {
             current_ = next_;

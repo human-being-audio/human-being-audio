@@ -32,7 +32,7 @@ import nextConfig from "../next.config.ts";
 void test("every collection hub meets snippet budgets, has no slug collision and stocks dynamically by listing state", () => {
   const seen = new Set<string>();
   const productSlugs = new Set<string>(
-    RELEASED_PRODUCTS.flatMap(({ slug, urlSlug }) => [slug, urlSlug])
+    RELEASED_PRODUCTS.map(({ slug }) => slug)
   );
   for (const collection of ALL_COLLECTIONS) {
     assert.ok(!seen.has(collection.slug), `duplicate slug ${collection.slug}`);

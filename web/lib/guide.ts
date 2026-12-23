@@ -67,7 +67,7 @@ export const PICKER_GUIDE: readonly PickerGroup[] = [
         why: "Free beat slicer: drop it on any drum loop to stutter, roll, ratchet and re-edit breaks live.",
       },
       {
-        slug: "vernier",
+        slug: "kymogram",
         why: "Sampler that chops breaks, stabs and vocals across the keys through a gritty vintage converter and a morphing z-plane filter.",
       },
     ],

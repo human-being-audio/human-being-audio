@@ -45,7 +45,7 @@ class RouteTests(unittest.TestCase):
             "hba-2x9": 32,
             "subprint": 32,
             "nitride": 48,
-            "vernier": 32,
+            "kymogram": 32,
             "varactor": 48,
             "vitrelith": 48,
             "hba-3x12": 32,

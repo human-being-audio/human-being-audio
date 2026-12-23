@@ -1,6 +1,6 @@
 # Instrument sessions
 
-From the repository root, run `./film/series/instruments/render.sh` to build the offline host, print all 12 scores and check the results. To change only selected episodes, pass their slugs, for example `./film/series/instruments/render.sh tract-form vernier`. Use CMake 3.25+, Ninja, a C++20 toolchain and the film's Python 3.12 environment at `film/.venv` with `film/music/requirements.txt`.
+From the repository root, run `./film/series/instruments/render.sh` to build the offline host, print all 12 scores and check the results. To change only selected episodes, pass their slugs, for example `./film/series/instruments/render.sh tract-form kymogram`. Use CMake 3.25+, Ninja, a C++20 toolchain and the film's Python 3.12 environment at `film/.venv` with `film/music/requirements.txt`.
 
 Each print goes to `film/public/sessions/<slug>/music.wav` as 48 kHz, 24-bit stereo. The host and cached performances stay under `film/build/instruments`. The cache key covers the host binary, preset, notes, automation and any input audio. Run `.venv/bin/python series/instruments/test_scores.py` from `film/` to check existing prints. After an edit, rebuild that episode's narration mix and waveform data, then render the picture again.
 

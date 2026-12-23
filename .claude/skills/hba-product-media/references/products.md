@@ -875,7 +875,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   `alpha` 1. The Clav is a 20 dB crest-factor take: at `gainDb` -1.5 (Choir -1.5, Arp 0) its stabs see at most 2.5 dB
   of limiting and it plays at -21.3 LUFS against the others' -14; every dB nearer costs about a dB more on each stab.
 
-## Vernier — a sampler instrument; no QA set, the device is cloned from Tract Form
+## Kymogram — a sampler instrument; no QA set, the device is cloned from Tract Form
 - No sample to load. Every factory preset plays one of 24 built-in sources, chosen by the `source` choice: 12
   64-frame scan tables and 12 samples, which the engine builds itself. Only a player's own sample rides in the session,
   as a `UserSample` child, and no factory preset uses one.
@@ -896,13 +896,13 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
     Butterworth output filter moves the spectrum further, but it only dulls.
   - Start above 75 % costs Crystal Field 2-4 dB.
   - Morph on Halftime Vowel raises the level; Liquid LP-HP (Dark Writhe) loses 7 dB.
-- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-56726E72`, root `Vernier`, `nameAttr`
-  `VernierPresetName`, lane offset 1 (no sidechain bus).
-  - State: root attributes `modMatrix` and `macroNames` (JSON), a `VernierCurves` child with
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-4B796D67`, root `Kymogram`, `nameAttr`
+  `KymogramPresetName`, lane offset 1 (no sidechain bus).
+  - State: root attributes `modMatrix` and `macroNames` (JSON), a `KymogramCurves` child with
     `lane1Curve..lane6Curve` (LFO 1-4, Func 1-2), and 165 PARAMs. Choices are indices.
   - preset2state prints `@name`, `@modMatrix`, `@macroNames` and `@lane1Curve..@lane6Curve`. Quality and Touch Play
     print at their defaults. Touch Play defaults to on, so a press on the caliper plays a note.
-- Editor 1280x800 pt (window 1280x819), title `Vernier/<track>`. Background 0x09090b; accent #40a9ff (OKLCH hue
+- Editor 1280x800 pt (window 1280x819), title `Kymogram/<track>`. Background 0x09090b; accent #40a9ff (OKLCH hue
   250); converter VFD cyan #50ddd5 (hue 190); drive amber #fca953 (hue 64). It opens on the Source page.
   - The stage (caliper, z-plane pole map and response, converter staircase, voices) is the same on every page.
   - The stations are at window y 460: Source 65, Time 151, Converter 238, Filter 324, Envelopes 410, Space 497,
