@@ -6,6 +6,8 @@ The [Product Sessions](series/README.md) branch of this project includes separat
 
 A product’s website gallery, card and press picture come from its editor, off screen, with [gallery.py](gallery.py).
 
+The [Phase Weld walkthrough](phase-weld/README.md) shows the plug-in at work in Live 12.
+
 The [Field Guides](learn/README.md) pair four shorter lessons with playable examples and downloadable backing tracks.
 
 ## Start with the saved edit

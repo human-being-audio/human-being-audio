@@ -24,6 +24,7 @@ known-first-party = [
     "blind_corner",
     "deliver_sessions",
     "delivery",
+    "demos",
     "diagrams",
     "direct",
     "dub",
@@ -31,7 +32,9 @@ known-first-party = [
     "footage",
     "forms",
     "kinetics",
+    "lab",
     "learn",
+    "live_set",
     "loops",
     "measure",
     "motion",
@@ -55,6 +58,7 @@ known-first-party = [
     "upstroke",
     "voice",
     "web_encode",
+    "weld_parts",
 ]
 
 [tool.ty.environment]
@@ -108,6 +112,13 @@ include = [
     "series/forms.py",
     "livecut/machine.py",
     "hx/clock.py",
+    "phase-weld/sculpture.py",
 ]
 [tool.ty.overrides.analysis]
 allowed-unresolved-imports = ["bpy", "bpy.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]
+
+# Whisper comes with the command that runs the script (phase-weld/README.md), not with the project.
+[[tool.ty.overrides]]
+include = ["phase-weld/align.py"]
+[tool.ty.overrides.analysis]
+allowed-unresolved-imports = ["whisper"]

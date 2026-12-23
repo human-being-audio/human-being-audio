@@ -1,0 +1,132 @@
+[
+  [
+    "hook1",
+    "Listen to this kick. It's the same sample every time, at the same volume, over one long bass note."
+  ],
+  ["hook2", "So why do some of the hits go missing?"],
+  ["hook3", "Now the same loop, with one plug-in on the bass."],
+  [
+    "title",
+    "This is Phase Weld. It helps two sounds share the same space. Stay with me for a few minutes, and we'll use it on four problems you've probably run into."
+  ],
+
+  [
+    "what1",
+    "When two sounds clash, most of us turn one of them down. The kick hits, the bass ducks. Somebody sings, and the whole band takes a step back. It works. But you can often hear it working."
+  ],
+  [
+    "what2",
+    "Phase Weld goes on the track that should make room, and it listens to the other one. We call that other sound the key. Where the two collide, it has three ways to help."
+  ],
+  [
+    "what3",
+    "It can carve, dipping only the bands that clash. It can part, moving the sound out to the sides, so the middle opens up. And down in the sub, it can lock, turning the bass wave so it pushes the same way as the kick."
+  ],
+  ["what4", "Everywhere else, it stays out of the way."],
+
+  [
+    "start1",
+    "Here's how to set it up in Live. Find Phase Weld in the browser. VST3 or Audio Unit, either one is fine. Drop it on the track that should move. For us, that's the bass."
+  ],
+  [
+    "start2",
+    "Next, give it something to listen to. In the device, open the sidechain section and choose the kick. That's all the routing there is."
+  ],
+  [
+    "start3",
+    "Press play. The orange line is the key, so that's our kick arriving. If it's moving, you're connected."
+  ],
+  [
+    "start4",
+    "Click the preset name, and you'll find a hundred starting points, with whole groups for kick and bass, voice and keys, snare and synth, and break and reese."
+  ],
+  [
+    "start5",
+    "And if you just want to explore, pick a demo scene and switch on Hear. It plays both parts for you, no tracks needed."
+  ],
+
+  [
+    "kick1",
+    "Problem one. The kick that keeps disappearing. Open the Sub Phase page, and watch the radar."
+  ],
+  [
+    "kick2",
+    "Low notes are slow waves. Each time the kick lands, the bass is at a different point in its cycle. Sometimes they push together, and you get weight. Sometimes they pull apart, and they cancel."
+  ],
+  ["kick3", "I'll bring up Sub Lock."],
+  [
+    "kick4",
+    "Before, the strongest and weakest hits were about seven decibels apart. Now it's less than one. We didn't squash anything to get there. Phase Weld just rotates the wave."
+  ],
+  [
+    "kick5",
+    "Bring the rest of the track in, and the low end finally stays put."
+  ],
+  [
+    "kick6",
+    "If your bass line moves around, keep an eye on Coherence. When the two sounds stop agreeing, Phase Weld holds its last good reading, so the sub doesn't wander."
+  ],
+
+  [
+    "voice1",
+    "Problem two. Music under a voice. This time, the voice is me. Right now the pad and I are both sitting in the middle, so we're getting in each other's way."
+  ],
+  [
+    "voice2",
+    "This is the usual fix. A compressor turns the music down whenever I talk. Hear how it sinks, and then swells back up when I stop?"
+  ],
+  [
+    "voice3",
+    "Now here's Phase Weld instead. The pad is still there, at nearly the same level. It just steps out to the sides while I'm speaking. And when I stop,"
+  ],
+  [
+    "voice4",
+    "it comes back to the middle. Parting sets how far it moves, and Sensitivity sets how hard my voice pushes. If you're cutting a podcast, a film or a vocal, start here."
+  ],
+  [
+    "voice5",
+    "One thing to check. In mono, whatever moved to the sides gets quieter. If the music goes thin, bring Parting down."
+  ],
+
+  [
+    "break1",
+    "Problem three. A busy break and a big bass, fighting over every beat."
+  ],
+  [
+    "break2",
+    "This time, reach for Force. Turn it left, and each drum hit presses a dent into the bass, band by band, then lets it spring back."
+  ],
+  [
+    "break3",
+    "To hear exactly what's changing, switch on Delta. This is only the difference."
+  ],
+  [
+    "break4",
+    "Focus Low and Focus High decide where it's allowed to work. Keep them as narrow as you can while the drums stay clear."
+  ],
+
+  [
+    "peer1",
+    "Problem four. Several tracks that all need to make room for the same voice. You can skip the sidechains. Put Phase Weld on the voice, click Send on bus one, then Thru, so the voice goes by untouched."
+  ],
+  [
+    "peer2",
+    "On the pad and the keys, click Key on bus one. Now I'm talking, and they're both listening."
+  ],
+
+  [
+    "magnet1",
+    "And now for something less polite. Turn Force to the right, and it attracts. One held chord gets louder wherever a melody plays, so it starts to follow the tune."
+  ],
+  ["magnet2", "Leave Delta on, and you only hear the part that moves."],
+  [
+    "magnet3",
+    "That's one held chord, played by another instrument. Record it, and you've got a new part."
+  ],
+
+  [
+    "end1",
+    "So, four things to remember. Put it on the track that should move. Feed it the sound that matters most. Choose whether to carve, part, lock or attract. And use Delta to check your work."
+  ],
+  ["end2", "Phase Weld, from Human Being Audio. Thanks for listening."]
+]
