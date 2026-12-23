@@ -1411,7 +1411,9 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "products/good/engine/CMakeLists.txt": required,
                     "products/good/engine/include/g/engine.h": marked.replace("HBA_", "GD_"),
                     "products/comments/engine/CMakeLists.txt": "# " + required,
-                    "products/comments/engine/include/c/engine.h": "// " + marked + "void process(float* out, int n);\n",
+                    "products/comments/engine/include/c/engine.h": "// "
+                    + marked
+                    + "void process(float* out, int n);\n",
                     "products/elsewhere/engine/CMakeLists.txt": required,
                     "products/elsewhere/ui/view.h": marked,
                 },
@@ -2542,13 +2544,17 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 gaps,
                 [
                     "products/a/presets/01-few-names.json: macroNames must list 8 names",
-                    "products/a/presets/02-long-name.json: macro name 'Two Words' must be one capitalised word of at "
-                    "most 9 chars",
+                    (
+                        "products/a/presets/02-long-name.json: macro name 'Two Words' must be one capitalised word of "
+                        "at most 9 chars"
+                    ),
                     "products/a/presets/03-raised.json: macro3 must open at 0",
                     "products/a/presets/04-full.json: 14 routes in a 16-slot matrix leaves fewer than 3 free",
                     "products/pads/presets/01-routed.json: macro1 must open at 0.5",
-                    "products/pads/presets/01-routed.json: macro1 drives a pad directly and cannot also have a "
-                    "factory route",
+                    (
+                        "products/pads/presets/01-routed.json: macro1 drives a pad directly and cannot also have a "
+                        "factory route"
+                    ),
                 ],
             )
 

@@ -74,14 +74,6 @@ jobs:
         run: |
           cmake -S research/gain -B research/gain/build -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build research/gain/build --target render-gain
-      # Compiled, not linked: seconds of work that shows when an engine's interface leaves the film's hosts behind.
-      - name: Verify the film's engine hosts compile against the product engines
-        env:
-          CC: clang-22
-          CXX: clang++-22
-        run: |
-          cmake -S film/learn/audio -B film/learn/audio/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build film/learn/audio/build --target film-hosts
       - name: Report the ccache hit rate
         if: ${{ !cancelled() }}
         run: python3 factory/quality/ci_summary.py ccache

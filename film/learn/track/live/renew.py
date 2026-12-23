@@ -20,9 +20,7 @@ PUBLISHED = live.ROOT / "web/public/learn/blind-corner/session.zip"
 def former_roots():
     """The root of a renamed plug-in's saved state under each name it had, with the product's slug."""
     return {
-        re.sub(r"\W", "", old["name"]): slug
-        for slug in live.SNAPSHOTS
-        for old in live.restore.renamed().get(slug, [])
+        re.sub(r"\W", "", old["name"]): slug for slug in live.SNAPSHOTS for old in live.restore.renamed().get(slug, [])
     }
 
 
@@ -48,12 +46,13 @@ def renew(root):
         renewed = [renew_state(bytes.fromhex(state.text), former) for state in states]
         if None in renewed:
             continue
-        for state, (blob, slug) in zip(states, renewed, strict=True):
+        for state, (blob, _) in zip(states, renewed, strict=True):
             state.text = live.als.state_text(blob)
+        slug = renewed[0][1]
         live.setv(info, "Name", live.CATALOG[slug]["name"])
         for uid in info.iter("Uid"):
-            for field, word in zip(uid, live.als.PROFILES["products"][slug]["cid"].split("-"), strict=True):
-                field.set("Value", str(live.als.signed32(word)))
+            for field, word in zip(uid, live.vst3_uid(live.CATALOG[slug]), strict=True):
+                field.set("Value", str(live.als.signed32(f"{word:08X}")))
 
 
 def main(path=PUBLISHED):

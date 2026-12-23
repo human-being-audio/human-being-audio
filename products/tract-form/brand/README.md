@@ -16,9 +16,9 @@ It needs [uv](https://docs.astral.sh/uv/), `resvg` (`brew install resvg`) and ma
 ## The idea
 
 The mark is a **tf** in which the f is the t turned upside down, joined by one
-bar: the synthesizer's pitched and noise operators as inversions of each other,
-played in pairs. It is drawn in the editor's ink, with the second letter a step
-back (55 %), exactly as the top bar draws it. The logotype is the mark
+bar: the synthesizer's two reese voices as inversions of each other, tied
+together by the master. It is drawn in the editor's ink, with the second voice a
+step back (55 %), exactly as the top bar draws it. The logotype is the mark
 beside the name, "tract form", set in Inter Medium in the top bar's proportions
 (the mark 20 px across, the name 15.5 px, 8 px between them), so the logo, the
 About page, the app icon and the editor are the same thing.

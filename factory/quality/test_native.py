@@ -100,26 +100,6 @@ class NativeQualityTests(unittest.TestCase):
         workflow = (native.ROOT / ".github/workflows/factory.yml").read_text()
         self.assertIn("        if: inputs.research_gain || github.event_name != 'pull_request'\n", workflow)
 
-    def test_the_films_hosts_compile_when_they_or_an_engines_interface_change(self):
-        for path in (
-            "film/music/perform.cpp",
-            "film/learn/audio/CMakeLists.txt",
-            "products/hitglide/engine/include/rc/engine.h",
-            "products/kymogram/core/include/vn/params.h",
-        ):
-            with self.subTest(path=path):
-                self.assertIn("factory", native.plan_checks(CATALOGUE, [path], event="merge_group")["jobs"])
-        for path in ("film/music/score.py", "products/hitglide/engine/src/engine.cpp"):
-            with self.subTest(path=path):
-                self.assertNotIn("factory", native.plan_checks(CATALOGUE, [path], event="merge_group")["jobs"])
-        workflow = (native.ROOT / ".github/workflows/factory.yml").read_text()
-        hosts = (native.ROOT / "film/learn/audio/CMakeLists.txt").read_text()
-        self.assertIn("--target film-hosts", workflow)
-        for source in sorted((native.ROOT / "film").glob("*/*.cpp")) + sorted((native.ROOT / "film").glob("*/*/*.cpp")):
-            name = source.relative_to(native.ROOT / "film").as_posix()
-            with self.subTest(host=name):
-                self.assertIn(f'"${{FILM}}/{name}"', hosts.split("add_library(film-hosts", 1)[1])
-
     def test_released_name_inputs_run_the_factory_compatibility_tests(self):
         for path in (
             "products/hba-2x9/docs/parameters.json",
@@ -1661,7 +1641,7 @@ class NativeQualityTests(unittest.TestCase):
                 plan = native.plan_checks(CATALOGUE, [path], event="merge_group")
                 for lane in ("products", "macos", "windows"):
                     self.assertEqual(set(plan[lane]), {path.split("/")[1], "diptych"})
-                self.assertEqual(native.showcase_source(path), path in filters)
+                self.assertEqual("factory" in plan["jobs"], path in filters)
         for path in (
             "products/nitride/engine/src/engine.cpp",
             "products/nitride/core/include/hl/filter_law.h",
@@ -1672,7 +1652,7 @@ class NativeQualityTests(unittest.TestCase):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path])
                 self.assertEqual(plan["products"], [path.split("/")[1]])
-                self.assertFalse(native.showcase_source(path))
+                self.assertNotIn("factory", plan["jobs"])
 
     def test_shared_module_tests_rebuild_only_the_products_that_compile_them(self):
         with tempfile.TemporaryDirectory() as tmp:

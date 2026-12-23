@@ -320,6 +320,15 @@ def mix(track, key, score):
     setv(track, "DeviceChain/Mixer/Pan/Manual", PAN.get(key, 0))
 
 
+def vst3_uid(product):
+    """The four words of the VST3 class ID JUCE gives a plug-in."""
+    return [
+        0xABCDEF01,
+        0x9182FAEB,
+        *(int.from_bytes(product[k].encode(), "big") for k in ("manufacturerCode", "pluginCode")),
+    ]
+
+
 def validate(root):
     ls = root.find("LiveSet")
     pointers = [
@@ -344,9 +353,8 @@ def validate(root):
     for pd in root.iter("PluginDevice"):
         info = pd.find("PluginDesc/Vst3PluginInfo")
         product = next(v for v in CATALOG.values() if v["name"] == info.find("Name").get("Value"))
-        code = [int.from_bytes(product[k].encode(), "big") for k in ("manufacturerCode", "pluginCode")]
         uids = [[int(f.get("Value")) & 0xFFFFFFFF for f in uid] for uid in info.iter("Uid")]
-        if uids != [[0xABCDEF01, 0x9182FAEB, *code]] * 2:
+        if uids != [vst3_uid(product)] * 2:
             raise ValueError(f"Invalid device or preset UID for {product['name']}")
         processor(pd)
     for clip in ls.findall("Tracks//MidiClip"):
