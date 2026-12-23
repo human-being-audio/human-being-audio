@@ -192,11 +192,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
 
     midiState_.noteOn = false;
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
-
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
     if (midiLearn().depths.pull(matrix, audioRoutes_))
@@ -213,8 +208,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.clearAudio();
 
     Params params = values_.snapshot();
-    const auto wheel =
-        learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel, hba::host::MidiLearn::WheelTiming::block);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     midiState_.wheel = wheel.patch();
     engine_.setParams(params);
 
@@ -222,43 +216,46 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     TransportState baseTr;
     if (standaloneClock_.readOrAdvance(getPlayHead(), wrapperType == wrapperType_Standalone, baseTr, sr, numSamples))
         lastBpm_.store(baseTr.bpm, std::memory_order_relaxed);
-    const double beatsPerSample = (std::clamp(baseTr.bpm, 20.0, 320.0) / 60.0) / std::max(sr, 8000.0);
+    const double beatsPerSample = (std::clamp(baseTr.bpm, kMinBpm, kMaxBpm) / 60.0) / std::max(sr, 8000.0);
 
-    float* baseL = buffer.getWritePointer(0);
-    float* baseR = mainCh > 1 ? buffer.getWritePointer(1) : nullptr;
+    juce::AudioBuffer<float> mainBus(buffer.getArrayOfWritePointers(), mainCh, numSamples);
 
     float hostPeakL = 0.0f;
     float hostPeakR = 0.0f;
     float hostMaxGrDb = 0.0f;
     double hostRmsSq = 0.0;
 
-    for (int offset = 0; offset < numSamples; offset += kMaxSubBlock) {
-        const int chunk = std::min(kMaxSubBlock, numSamples - offset);
-        TransportState tr = baseTr;
-        if (tr.playing)
-            tr.ppq = baseTr.ppq + static_cast<double>(offset) * beatsPerSample;
+    hba::host::renderMidiBlock(
+        mainBus, midi, monoScratchR_, kMaxSubBlock,
+        [&](int offset, int count, float* leftPtr, float* rightPtr) {
+            const auto [scL, scR] = input.widen(offset, count, leftPtr, rightPtr, monoScratchR_);
 
-        MidiState chunkMidi = midiState_;
-        chunkMidi.noteOn = (offset == 0) && midiState_.noteOn;
+            TransportState tr = baseTr;
+            if (tr.playing)
+                tr.ppq = baseTr.ppq + static_cast<double>(offset) * beatsPerSample;
 
-        float* leftPtr = baseL + offset;
-        float* rightPtr = baseR != nullptr ? (baseR + offset) : monoScratchR_.data();
-        const auto [scL, scR] = input.widen(offset, chunk, leftPtr, rightPtr, monoScratchR_);
+            const MidiState sliceMidi = midiState_;
+            midiState_.noteOn = false;
 
-        engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, chunk, tr, chunkMidi, scL, scR);
-        dryDelay_.blend(offset, chunk, leftPtr, rightPtr);
+            engine_.process(leftPtr, rightPtr, leftPtr, rightPtr, count, tr, sliceMidi, scL, scR);
+            dryDelay_.blend(offset, count, leftPtr, rightPtr);
 
-        const auto& chunkTel = engine_.telemetry();
-        hostPeakL = std::max(hostPeakL, chunkTel.outPeakL);
-        hostPeakR = std::max(hostPeakR, chunkTel.outPeakR);
-        hostMaxGrDb = std::max(hostMaxGrDb, chunkTel.gainReductionDb);
-        hostRmsSq += static_cast<double>(chunkTel.rms) * static_cast<double>(chunkTel.rms) * static_cast<double>(chunk);
-
-        if (baseR == nullptr) {
-            for (int i = 0; i < chunk; ++i)
-                leftPtr[i] = 0.5f * (leftPtr[i] + rightPtr[i]);
-        }
-    }
+            const auto& sliceTel = engine_.telemetry();
+            hostPeakL = std::max(hostPeakL, sliceTel.outPeakL);
+            hostPeakR = std::max(hostPeakR, sliceTel.outPeakR);
+            hostMaxGrDb = std::max(hostMaxGrDb, sliceTel.gainReductionDb);
+            hostRmsSq +=
+                static_cast<double>(sliceTel.rms) * static_cast<double>(sliceTel.rms) * static_cast<double>(count);
+        },
+        [&](const juce::MidiMessage& message) {
+            const float previous = params[macroParam(0)];
+            if (!wheel.consume(message))
+                handleMidi(message);
+            midiState_.wheel = wheel.patch();
+            if (previous != params[macroParam(0)])
+                engine_.setParams(params);
+        });
+    midi.clear();
 
     auto snap = engine_.telemetry();
     snap.outPeakL = hostPeakL;

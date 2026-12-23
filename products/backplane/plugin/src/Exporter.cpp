@@ -33,7 +33,7 @@ void Exporter::start(const ExportRequest& request, const juce::String& presetNam
     ExportRequest safeReq = request;
     safeReq.sampleRate =
         std::isfinite(safeReq.sampleRate) ? std::clamp(safeReq.sampleRate, 22050.0, 384000.0) : 48000.0;
-    safeReq.bpm = std::isfinite(safeReq.bpm) ? std::clamp(safeReq.bpm, 40.0, 260.0) : 128.0;
+    safeReq.bpm = std::isfinite(safeReq.bpm) ? std::clamp(safeReq.bpm, kMinBpm, kMaxBpm) : 128.0;
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())
