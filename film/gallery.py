@@ -74,6 +74,17 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("49-frozen-choir", "8 0"),
         Shot("03-steel-snarl", "8 6"),
     ),
+    "livecut-redux": (
+        # Seven bars of the break in: the strip of recent bars is full.
+        Shot("glitch-warpcut-drill", "0", ("tick 545",)),
+        Shot("breaks-kick-snare-trade", "0", ("tick 700",)),
+        Shot("groove-borrow-the-hats", "0", ("tick 540",)),
+        Shot("pad-rush-drop", "0", ("tick 465",)),
+        Shot("breaks-folding-snare", "0", ("tick 575",)),
+        Shot("pad-suction-pump", "2", ("tick 520",)),
+        Shot("resonance-chordal", "4", ("tick 540",)),
+        Shot("glitch-ring-shift-metal", "3 1", ("tick 520",)),
+    ),
     "lumenverb": (
         Shot("half-bar-inhale", "0"),
         Shot("breathing-vault", "1"),
@@ -151,7 +162,7 @@ def take_all(slug: str, folder: Path, pool: ThreadPoolExecutor) -> list[Path]:
         tests = str(build / "tests" / "afterbar-tests")
         subprocess.run([tests, case], check=True, env={**os.environ, "AB_SHOTS": str(folder)})
         return sorted((folder / "website").glob("*.png"))
-    harness = next((build / "ui").glob("*-ui-snapshot"), None)
+    harness = next((h for folder in (build / "ui", build) for h in folder.glob("*-ui-snapshot")), None)
     if harness is None:
         raise SystemExit(f"Build {slug}'s editor-harness first; the top of this file has the commands.")
     pngs = [folder / f"{number}.png" for number in range(1, len(SHOTS[slug]) + 1)]
