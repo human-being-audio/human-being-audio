@@ -41,6 +41,14 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {v.modPhase[i], v.modClock[i], v.modValue[i], v.modTime[i]};
 }
 
+bool Model::captureHeldChord(int slot) {
+    const auto& v = visuals();
+    if (!v.midiChord || v.chord.empty())
+        return false;
+    setChord(slot, v.chord);
+    return true;
+}
+
 Voices Model::playedVoices() const {
     const auto& v = visuals();
     if (v.voiceCount > 0) {

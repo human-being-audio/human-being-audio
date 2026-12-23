@@ -49,7 +49,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual Chords chords() const = 0;
     virtual void setChord(int slot, const Chord& chord) = 0;
     // The chord the held MIDI notes make, into a slot (one undo step); false when none are held.
-    virtual bool captureHeldChord(int /*slot*/) { return false; }
+    bool captureHeldChord(int slot);
 
     // What the engine reported, read once a frame (refreshVisuals).
     virtual const TelemetrySnapshot& visuals() const = 0;

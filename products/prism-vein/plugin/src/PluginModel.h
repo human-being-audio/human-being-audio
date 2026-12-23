@@ -23,7 +23,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     Chords chords() const override;
     void setChord(int slot, const Chord& chord) override;
-    bool captureHeldChord(int slot) override;
 
     const TelemetrySnapshot& visuals() const override { return visuals_; }
     void refreshVisuals() override;
