@@ -598,3 +598,21 @@ TEST_CASE("A WAV of an earlier sound, tempo or sample rate is not dragged out", 
     file.deleteFile();
     proc.setPlayHead(nullptr);
 }
+
+TEST_CASE("A second press while a WAV renders does not pass that WAV off as the newer sound", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    cd::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    cd::PluginModel model(proc);
+    model.bounceExport();
+    hba::host::setParameter(proc, "force", 0.7f);
+    REQUIRE(proc.exporter.state() == cd::ui::ExportState::rendering);
+    model.bounceExport();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return proc.exporter.state() == cd::ui::ExportState::ready; }));
+    CHECK(model.exportState() == cd::ui::ExportState::idle);
+    proc.exporter.readyFile().deleteFile();
+
+    model.bounceExport();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.exportState() == cd::ui::ExportState::ready; }));
+    proc.exporter.readyFile().deleteFile();
+}
