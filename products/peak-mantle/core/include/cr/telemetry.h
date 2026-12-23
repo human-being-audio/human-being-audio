@@ -49,7 +49,7 @@ struct TelemetrySnapshot {
     float momentaryLufs = -120.0f;
     float shortTermLufs = -120.0f;
     float integratedLufs = -120.0f;
-    float plrDb = 0.0f;
+    float psrDb = 0.0f; // the last 3 s' sample peak over Short-Term
 
     // Rolling Waveform Horizon ring (latest sample peaks at `horizonHead`, 0..kHorizonHistory-1).
     std::uint32_t horizonSeq = 0;

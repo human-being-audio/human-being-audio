@@ -19,11 +19,12 @@ inline constexpr int kTelemetryParticles = 24;
 struct Telemetry {
     bool active = false;
     int activeVoices = 0;
+    float sampleRate = 48000.0f;
     float peakL = 0.0f;
     float peakR = 0.0f;
     float limiterGrDb = 0.0f;
     float clutchGap = 0.18f;   // Live physical hi-hat clutch opening (0=tight closed, 1=wide open)
-    float shimmerGlow = 0.0f;  // Live bronze plate von Karman shimmer energy (0..1)
+    float shimmerGlow = 0.0f;  // Live bronze plate shimmer energy (0..1)
     float rivetSpark = 0.0f;   // Live sizzle rivet bounce flash (0..1)
     float shakerEnergy = 0.0f; // Live PhISEM particle activity (0..1)
     float chokeFlash = 0.0f;   // Flash indicator when physical hi-hat choke clamps open ring
@@ -38,7 +39,9 @@ struct Telemetry {
     std::array<hba::dsp::LaneTime, kModCount> modTime{};
     std::array<float, kModSourceCount> source{};
     std::array<float, law::kMetalOscCount> metalAmps{};
-    std::array<float, law::kPlateModeCount> plateModes{};
+    bool plateRings = false;
+    law::PlateHit plate{};                            // The newest hit still ringing on the plate
+    std::array<float, law::kPlateBands> plateBands{}; // How loud each band rings, the loudest hit's
     std::array<float, kTelemetrySpecBins> spectrum{};
     std::array<float, kTelemetryParticles> particleX{};
     std::array<float, kTelemetryParticles> particleY{};

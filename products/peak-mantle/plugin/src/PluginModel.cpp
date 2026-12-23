@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 
+#include "cr/renamed.h"
+
 #include "../../tools/test_signal.h"
 
 #include <hba/core/test_signals.h>
@@ -16,12 +18,14 @@
 namespace cr {
 
 namespace {
-// Mix Lock and Delta are studio monitoring/routing choices, never reverted by Undo or A/B.
-bool inHistory(ParamId id) { return id != ParamId::mixLock && id != ParamId::delta; }
+// Undo and A/B leave alone what presets do.
+bool inHistory(ParamId id) { return presetCarries(id); }
 
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory) { refreshVisuals(); }
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
+    refreshVisuals();
+}
 
 void PluginModel::refreshVisuals() {
     const auto now = juce::Time::getHighResolutionTicks();

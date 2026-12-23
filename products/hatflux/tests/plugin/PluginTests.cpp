@@ -347,6 +347,52 @@ TEST_CASE("The Hatflux app plays no Top-Loop groove until a key is held", "[plug
     CHECK(hba::host::playUntouched(*make(), true).peak > 0.02f);
 }
 
+TEST_CASE("A hat set early plays before the end of the host's loop, not again at its start", "[plugin][groove]") {
+    constexpr int kLoop = 48000; // two beats at 120 BPM, whose end falls inside a block
+    struct Host final : juce::AudioPlayHead {
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setIsPlaying(true);
+            info.setBpm(120.0);
+            info.setPpqPosition((played % kLoop) / 24000.0);
+            info.setIsLooping(true);
+            info.setLoopPoints(LoopPoints{0.0, 2.0});
+            return info;
+        }
+        int played = 0;
+    } host;
+    GuiSession s;
+    s.proc->state.getParameter("grooveMode")->setValueNotifyingHost(1.0f / 2.0f); // Top-Loop
+    for (const char* id : {"roomMix", "closedDecay"})
+        s.proc->state.getParameter(id)->setValueNotifyingHost(0.0f);
+    ss::GroovePattern pattern{};
+    pattern.lanes[0][0] = {true, 120, 10, -30, 1, 100};
+    s.proc->groove.set(pattern);
+    s.proc->setPlayHead(&host);
+    std::vector<float> heard;
+    for (; host.played < 3 * kLoop; host.played += 256) {
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        s.proc->processBlock(audio, midi);
+        heard.insert(heard.end(), audio.getReadPointer(0), audio.getReadPointer(0) + 256);
+    }
+    s.proc->setPlayHead(nullptr);
+    const auto peak = [&](int from, int to) {
+        float loudest = 0.0f;
+        for (int i = from; i < to; ++i)
+            loudest = std::max(loudest, std::abs(heard[static_cast<std::size_t>(i)]));
+        return loudest;
+    };
+    for (int pass : {1, 2}) {
+        const int hit = pass * kLoop - 1440;
+        const float struck = peak(hit, hit + 480);
+        CAPTURE(pass, struck);
+        CHECK(struck > 0.05f);
+        CHECK(peak(hit - 960, hit - 1) < 0.05f * struck);
+        CHECK(peak(pass * kLoop, pass * kLoop + 480) < 0.3f * struck);
+    }
+}
+
 TEST_CASE("Hatflux comes back from a bypass in time with the host, its wheel where it was moved", "[plugin][bypass]") {
     struct Host final : juce::AudioPlayHead {
         juce::Optional<PositionInfo> getPosition() const override {
@@ -414,6 +460,20 @@ TEST_CASE("A dragged-out WAV keeps the project's tempo, plays the hit's own tail
             REQUIRE(audio.size() / 2u == static_cast<std::size_t>(std::llround(480.0 / bpm * req.sampleRate)));
             CHECK(endsAtZero(audio));
         }
+    }
+
+    SECTION("a first step set early plays at the start and not once more before the end") {
+        req.params[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::topLoop);
+        req.params[ss::ParamId::roomMix] = 0.0f;
+        req.groove = {};
+        req.groove.lanes[0][0] = {true, 120, 10, -30, 1, 100};
+        req.params[ss::ParamId::grooveHatLen] = 32.0f;
+        const auto audio = ss::renderBounce(req, never);
+        const auto loudest = [](auto from, auto to) {
+            return std::abs(*std::max_element(from, to, [](float a, float b) { return std::abs(a) < std::abs(b); }));
+        };
+        CHECK(loudest(audio.begin(), audio.begin() + 960) > 0.05f);
+        CHECK(loudest(audio.end() - 9600, audio.end()) < 1.0e-4f);
     }
 
     SECTION("one hit that rings past four seconds") {

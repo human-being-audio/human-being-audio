@@ -1,0 +1,31 @@
+# The plate page draws what the plate plays, and only that: the FM pairs' carriers on the foot, the bands above them.
+focus 1
+param plateAlloy 2
+param platePitch 600
+param plateStretch 0
+param plateStrike 0.5
+param plateShimmer 0.9
+param stickHardness 0.6
+param clutchOpen 0.9
+param pitchTune 0
+param midiMap 0
+tick 20
+# Titanium at 600 Hz: carriers at 1.05 and 1.64 kHz, nothing at the pitch itself, no bar while nothing rings.
+expect contrast.589.640.5.4 90 60
+expect contrast.627.640.5.4 90 60
+expect contrast.538.632.12.12 0 4
+expect contrast.710.632.8.8 0 4
+# Tuned up a fifth, the carriers move with the kit, to 1.57 and 2.45 kHz.
+param pitchTune 7
+tick 20
+expect contrast.589.640.5.4 0 4
+expect contrast.662.640.5.4 90 60
+param pitchTune 0
+# A hit raises the bars: the fifth band stands at 4.33 kHz.
+note on
+tick 4
+expect contrast.710.632.8.8 100 70
+note off
+tick 20
+expect contrast.710.632.8.8 0 4
+expect gestures 0

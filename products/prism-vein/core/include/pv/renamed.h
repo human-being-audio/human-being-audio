@@ -8,6 +8,6 @@
 
 namespace pv {
 
-inline constexpr std::array<hba::core::Renamed, 1> kRenamedLabels{{{"Buchla", "West Fold"}}};
+inline constexpr std::array<hba::core::Renamed, 2> kRenamedLabels{{{"Buchla", "West Fold"}, {"Tape", "Sine Fold"}}};
 
 } // namespace pv

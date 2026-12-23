@@ -17,7 +17,6 @@ namespace ss::law {
 inline constexpr double kPi = std::numbers::pi_v<double>;
 inline constexpr double kTwoPi = 2.0 * kPi;
 inline constexpr int kMetalOscCount = 6;
-inline constexpr int kPlateModeCount = 24;
 
 // ---------------------------------------------------------------------------
 // 1. Six-Oscillator Analog Schmitt-Trigger Inharmonic Ratio Banks
@@ -52,93 +51,191 @@ inline double metalOscFreqHz(MetalBank bank, int oscIdx, double baseHz, double s
 }
 
 // ---------------------------------------------------------------------------
-// 2. 24-Mode 2D Hammered Bronze Cymbal Plate Modal Geometries
+// 2. Bronze Cymbal Plate
+//    Six FM pairs feed sixteen resonant body bands, the stick rings three narrower ones, and three rivets sizzle on
+//    top. The engine tunes itself from these, and the editor draws them.
 // ---------------------------------------------------------------------------
-struct CymbalGeometry {
-    std::array<double, kPlateModeCount> ratios{};      // Eigenfrequency ratios relative to platePitch
-    std::array<double, kPlateModeCount> gains{};       // Baseline modal excitation weights
-    std::array<double, kPlateModeCount> radialOrder{}; // 0 = bell/center peaked, 1 = outer rim/edge peaked
-    std::array<int, kPlateModeCount> angularOrder{};   // Angular nodal diameter m (Chladni + stereo scatter)
+inline constexpr int kPlateBands = 16;
+inline constexpr int kPlateStickBands = 3;
+inline constexpr int kPlateFmPairs = 6;
+inline constexpr int kPlateRivets = 3;
+
+// One hit on the plate as it rings now: the tuning, note and bend included, and where and how it was struck.
+struct PlateHit {
+    PlateAlloy alloy = PlateAlloy::b20Bronze;
+    double pitchHz = 340.0;
+    double stretch = 0.10;
+    double shimmer = 0.42;
+    double strike = 0.58; // 0 = bell, 1 = edge
+    double hardness = 0.60;
+    double open = 0.18;
+    bool brush = false;
 };
 
-inline constexpr std::array<CymbalGeometry, static_cast<std::size_t>(PlateAlloy::count)> kPlateAlloys{{
-    // 0. B20 Bronze: rich, musical hand-hammered Turkish dark bronze ride, crash & hi-hat
-    //    Subdued low hum modes (0..3) + lush dense bronze bow/shimmer spectrum spanning 1x..38x
-    {
-        {1.000, 1.438, 1.912, 2.465, 3.180, 3.865, 4.710, 5.585, 6.520, 7.640, 8.860, 10.18,
-         11.65, 13.24, 14.98, 16.86, 18.92, 21.15, 23.58, 26.20, 29.05, 32.10, 35.35, 38.80},
-        {0.34, 0.44, 0.56, 0.68, 0.84, 0.94, 1.00, 0.98, 0.95, 0.92, 0.88, 0.85,
-         0.81, 0.77, 0.73, 0.69, 0.65, 0.60, 0.56, 0.52, 0.47, 0.43, 0.38, 0.34},
-        {0.08, 0.16, 0.24, 0.32, 0.26, 0.42, 0.36, 0.50, 0.44, 0.58, 0.52, 0.66,
-         0.60, 0.72, 0.68, 0.78, 0.74, 0.84, 0.80, 0.88, 0.86, 0.92, 0.91, 0.97},
-        {0, 1, 2, 1, 3, 2, 4, 3, 5, 2, 4, 6, 3, 5, 4, 7, 5, 6, 4, 7, 6, 8, 5, 7},
-    },
-    // 1. B8 Sheet: glassy, bright, crisp brilliant-finish studio crash & splash bronze
-    {
-        {1.000, 1.542, 2.135, 2.860, 3.710, 4.645, 5.710, 6.880, 8.180, 9.610, 11.18, 12.90,
-         14.78, 16.82, 19.04, 21.45, 24.05, 26.85, 29.85, 33.05, 36.45, 39.95, 43.60, 47.40},
-        {0.28, 0.38, 0.52, 0.66, 0.82, 0.92, 0.98, 1.00, 0.96, 0.93, 0.89, 0.86,
-         0.82, 0.78, 0.74, 0.70, 0.66, 0.61, 0.57, 0.52, 0.48, 0.44, 0.39, 0.35},
-        {0.06, 0.18, 0.28, 0.36, 0.44, 0.50, 0.56, 0.62, 0.66, 0.70, 0.74, 0.77,
-         0.80, 0.82, 0.84, 0.86, 0.88, 0.90, 0.91, 0.93, 0.94, 0.96, 0.97, 0.99},
-        {0, 1, 2, 3, 1, 4, 2, 5, 3, 6, 4, 7, 5, 6, 4, 7, 5, 8, 6, 7, 8, 6, 7, 9},
-    },
-    // 2. Titanium Dry: surgical, tight, ultra-articulate studio ping ride & minimal disc
-    {
-        {1.000, 1.635, 2.390, 3.295, 4.320, 5.475, 6.740, 8.145, 9.680, 11.34, 13.15, 15.12,
-         17.24, 19.52, 21.96, 24.58, 27.38, 30.36, 33.52, 36.85, 40.35, 44.05, 47.90, 51.90},
-        {0.24, 0.36, 0.50, 0.68, 0.86, 0.96, 1.00, 0.95, 0.90, 0.85, 0.80, 0.76,
-         0.72, 0.68, 0.64, 0.60, 0.56, 0.52, 0.48, 0.44, 0.40, 0.36, 0.32, 0.28},
-        {0.10, 0.22, 0.32, 0.42, 0.48, 0.54, 0.60, 0.64, 0.68, 0.72, 0.76, 0.79,
-         0.82, 0.84, 0.86, 0.88, 0.90, 0.91, 0.93, 0.94, 0.95, 0.96, 0.98, 0.99},
-        {0, 2, 1, 3, 2, 4, 1, 5, 3, 4, 6, 2, 5, 7, 4, 6, 3, 7, 5, 8, 6, 7, 5, 8},
-    },
-    // 3. Trash Plate: explosive upturned-flange China & stacker cymbal with dense dark bark
-    {
-        {1.000, 1.215, 1.468, 1.762, 2.115, 2.520, 2.985, 3.515, 4.110, 4.785, 5.540, 6.380,
-         7.320, 8.360, 9.520, 10.82, 12.26, 13.86, 15.62, 17.56, 19.68, 22.02, 24.58, 27.40},
-        {0.52, 0.64, 0.78, 0.88, 0.96, 1.00, 0.98, 0.95, 0.92, 0.89, 0.86, 0.82,
-         0.79, 0.75, 0.72, 0.68, 0.64, 0.60, 0.56, 0.52, 0.48, 0.44, 0.40, 0.36},
-        {0.18, 0.30, 0.42, 0.52, 0.36, 0.62, 0.54, 0.70, 0.64, 0.76, 0.72, 0.82,
-         0.78, 0.85, 0.82, 0.88, 0.86, 0.91, 0.89, 0.93, 0.92, 0.95, 0.96, 0.98},
-        {1, 2, 3, 2, 4, 3, 5, 4, 6, 3, 5, 7, 4, 6, 5, 8, 6, 7, 5, 8, 7, 9, 6, 8},
-    },
-    // 4. Bell Dome: thick cast bronze ride bell & singing dome crown
-    {
-        {1.000, 1.984, 2.418, 2.976, 3.942, 4.785, 5.612, 6.480, 7.510, 8.620, 9.850, 11.18,
-         12.64, 14.22, 15.95, 17.80, 19.85, 22.05, 24.40, 26.95, 29.65, 32.50, 35.50, 38.70},
-        {0.84, 1.00, 0.90, 0.86, 0.82, 0.74, 0.68, 0.62, 0.58, 0.54, 0.50, 0.46,
-         0.42, 0.39, 0.36, 0.33, 0.30, 0.27, 0.24, 0.22, 0.19, 0.17, 0.15, 0.13},
-        {0.04, 0.10, 0.18, 0.26, 0.34, 0.40, 0.46, 0.52, 0.58, 0.64, 0.68, 0.72,
-         0.76, 0.80, 0.82, 0.85, 0.87, 0.89, 0.91, 0.93, 0.94, 0.96, 0.97, 0.99},
-        {0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5, 4, 5, 6, 5, 6, 7, 5, 6, 7, 8, 6, 7},
-    },
-}};
+struct PlateBand {
+    double hz = 0.0; // 0 = silent
+    double q = 1.0;
+    double gain = 0.0;
+};
 
-inline double plateModeRatio(PlateAlloy alloy, int modeIdx, double stretch) noexcept HBA_NONBLOCKING {
-    const auto ai = static_cast<std::size_t>(std::clamp(static_cast<int>(alloy), 0, 4));
-    const auto mi = static_cast<std::size_t>(std::clamp(modeIdx, 0, kPlateModeCount - 1));
-    const double base = kPlateAlloys[ai].ratios[mi];
-    return std::pow(base, 1.0 + 0.55 * std::clamp(stretch, -0.35, 0.65));
+inline std::size_t plateAlloyIndex(PlateAlloy alloy) noexcept HBA_NONBLOCKING {
+    return static_cast<std::size_t>(std::clamp(static_cast<int>(alloy), 0, 4));
 }
 
-// Radial strike position weight: strikePos in [0=Bell, 1=Edge] excites bell modes vs rim shimmer modes smoothly.
-inline double plateModeStrikeGain(PlateAlloy alloy, int modeIdx, double strikePos) noexcept HBA_NONBLOCKING {
-    const auto ai = static_cast<std::size_t>(std::clamp(static_cast<int>(alloy), 0, 4));
-    const auto mi = static_cast<std::size_t>(std::clamp(modeIdx, 0, kPlateModeCount - 1));
-    const double rOrd = kPlateAlloys[ai].radialOrder[mi];
-    const double s = std::clamp(strikePos, 0.0, 1.0);
-    const double dist = std::abs(rOrd - s);
-    // Gaussian radial envelope + subtle standing-wave ripple for realistic bell/bow/edge transitions
-    const double env = 0.26 + 0.74 * std::exp(-dist * dist * 3.8);
-    const double wave = 0.82 + 0.18 * std::cos(kPi * (rOrd * 3.0 - s * 2.5));
-    return kPlateAlloys[ai].gains[mi] * env * wave;
+inline double platePitch(const PlateHit& hit) noexcept HBA_NONBLOCKING {
+    return std::clamp(hit.pitchHz, 120.0, 1600.0);
 }
+
+// Nothing in the plate sounds from here up.
+inline double plateTopHz(double fs) noexcept HBA_NONBLOCKING { return fs * 0.435; }
+
+inline PlateBand plateBand(const PlateHit& hit, int band, double fs) noexcept HBA_NONBLOCKING {
+    constexpr std::array<std::array<double, kPlateBands>, 5> kRatios{{
+        {1.82, 2.54, 3.31, 4.19, 5.12, 6.28, 7.64, 9.15, 10.88, 12.90, 15.25, 17.90, 21.10, 24.80, 29.20, 34.40},
+        {2.15, 2.98, 3.92, 5.05, 6.32, 7.78, 9.45, 11.30, 13.40, 15.80, 18.55, 21.65, 25.20, 29.10, 33.60, 38.80},
+        {2.35, 3.28, 4.42, 5.72, 7.22, 8.95, 10.90, 13.05, 15.50, 18.20, 21.25, 24.60, 28.35, 32.50, 37.10, 42.20},
+        {1.45, 1.96, 2.52, 3.18, 3.95, 4.82, 5.84, 6.98, 8.35, 9.92, 11.75, 13.85, 16.30, 19.10, 22.40, 26.20},
+        {1.98, 2.42, 2.98, 3.94, 4.79, 5.61, 6.48, 7.51, 8.62, 9.85, 11.18, 12.64, 14.22, 15.95, 17.80, 20.10},
+    }};
+    constexpr std::array<std::array<double, kPlateBands>, 5> kQ{{
+        {4.6, 5.0, 5.4, 5.8, 6.2, 6.4, 6.2, 5.9, 5.6, 5.2, 4.8, 4.4, 4.0, 3.6, 3.3, 3.0}, // B20 Bronze
+        {4.4, 4.8, 5.2, 5.6, 5.8, 5.8, 5.5, 5.2, 4.9, 4.6, 4.2, 3.9, 3.6, 3.3, 3.1, 2.9}, // B8 Sheet
+        {5.4, 5.8, 6.2, 6.4, 6.4, 6.2, 5.8, 5.4, 5.0, 4.6, 4.2, 3.9, 3.6, 3.3, 3.1, 2.9}, // Titanium Dry
+        {5.0, 5.4, 5.8, 6.0, 6.2, 6.0, 5.8, 5.4, 5.0, 4.6, 4.3, 4.0, 3.7, 3.4, 3.2, 3.0}, // Trash China
+        {9.5, 9.8, 9.4, 8.8, 8.0, 7.2, 6.6, 6.0, 5.5, 5.0, 4.6, 4.2, 3.9, 3.6, 3.3, 3.0}, // Bell Dome
+    }};
+    constexpr std::array<std::array<double, kPlateBands>, 5> kGain{{
+        {0.18, 0.30, 0.44, 0.60, 0.80, 0.94, 1.00, 0.96, 0.92, 0.86, 0.80, 0.72, 0.62, 0.50, 0.38, 0.28},
+        {0.14, 0.24, 0.38, 0.56, 0.76, 0.90, 1.00, 1.00, 0.96, 0.92, 0.86, 0.78, 0.68, 0.58, 0.46, 0.34},
+        {0.12, 0.22, 0.38, 0.62, 0.86, 1.00, 0.96, 0.90, 0.82, 0.74, 0.66, 0.56, 0.46, 0.36, 0.28, 0.20},
+        {0.38, 0.58, 0.80, 0.96, 1.00, 0.94, 0.88, 0.80, 0.74, 0.66, 0.58, 0.50, 0.42, 0.34, 0.26, 0.20},
+        {0.82, 0.94, 1.00, 0.90, 0.80, 0.72, 0.64, 0.56, 0.48, 0.42, 0.36, 0.30, 0.25, 0.20, 0.16, 0.13},
+    }};
+    const auto ai = plateAlloyIndex(hit.alloy);
+    const auto ub = static_cast<std::size_t>(band);
+    const double stretchPow = 1.0 + 0.30 * std::clamp(hit.stretch, -0.35, 0.65);
+    const double fc = platePitch(hit) * std::pow(kRatios[ai][ub], stretchPow) * (0.92 + 0.16 * hit.strike);
+    if (fc >= plateTopHz(fs))
+        return {};
+    return {fc, kQ[ai][ub] * (1.06 - 0.14 * hit.shimmer), kGain[ai][ub]};
+}
+
+// How far a hit at `velocity` drives one band.
+inline double plateBandDrive(const PlateHit& hit, int band, double velocity) noexcept HBA_NONBLOCKING {
+    const bool dome = hit.alloy == PlateAlloy::bellDome;
+    const double sp = hit.strike;
+    const double openWeight = 0.48 + 0.52 * hit.open;
+    const double edgeWeight = dome ? (0.48 + 0.44 * sp) : (0.66 + 0.40 * sp);
+    const double normB = static_cast<double>(band) / static_cast<double>(kPlateBands - 1);
+    const double strikeTilt = dome ? (1.12 - 0.42 * normB + 0.45 * sp * normB)
+                                   : (0.60 + 0.54 * normB * (0.35 + 0.65 * sp) + 0.24 * hit.hardness * normB);
+    return std::min(1.35, velocity * openWeight * edgeWeight * strikeTilt);
+}
+
+inline double plateBandPan(int band, double panSpread) noexcept HBA_NONBLOCKING {
+    const double normB = static_cast<double>(band) / static_cast<double>(kPlateBands - 1);
+    return ((band & 1) ? -1.0 : 1.0) * (0.14 + 0.24 * normB) * panSpread;
+}
+
+inline bool plateHitsBell(const PlateHit& hit) noexcept HBA_NONBLOCKING {
+    return hit.alloy == PlateAlloy::bellDome || hit.strike < 0.22;
+}
+
+inline bool plateHitsBow(const PlateHit& hit) noexcept HBA_NONBLOCKING {
+    return !plateHitsBell(hit) && hit.strike < 0.68 && hit.open > 0.52;
+}
+
+// The level of the stick's three bands together. A brush and a closed pair ring none.
+inline double plateStickLevel(const PlateHit& hit) noexcept HBA_NONBLOCKING {
+    if (hit.brush || hit.open < 0.40)
+        return 0.0;
+    if (hit.alloy == PlateAlloy::bellDome)
+        return 0.78 * (1.0 - 0.45 * hit.strike);
+    if (plateHitsBell(hit))
+        return 0.52;
+    if (plateHitsBow(hit))
+        return (hit.alloy == PlateAlloy::titaniumDry ? 0.48 : 0.36) * std::clamp(1.05 - 0.65 * hit.strike, 0.35, 1.0);
+    return 0.14;
+}
+
+inline PlateBand plateStickBand(const PlateHit& hit, int band, double fs) noexcept HBA_NONBLOCKING {
+    constexpr std::array<double, kPlateStickBands> kBellR{2.02, 3.38, 5.12};
+    constexpr std::array<double, kPlateStickBands> kBowR{6.15, 9.45, 13.80};
+    constexpr std::array<double, kPlateStickBands> kEdgeR{7.40, 11.80, 16.90};
+    constexpr std::array<double, kPlateStickBands> kBellQ{19.0, 17.5, 14.0};
+    constexpr std::array<double, kPlateStickBands> kBowQ{11.5, 10.5, 8.8};
+    constexpr std::array<double, kPlateStickBands> kEdgeQ{6.5, 5.8, 5.0};
+    constexpr std::array<double, kPlateStickBands> kGain{0.75, 1.00, 0.68};
+    const auto up = static_cast<std::size_t>(band);
+    const bool bell = plateHitsBell(hit);
+    const bool bow = plateHitsBow(hit);
+    const double ratio = bell ? kBellR[up] : (bow ? kBowR[up] : kEdgeR[up]);
+    const double fc = platePitch(hit) * ratio * (0.94 + 0.12 * hit.hardness);
+    if (fc >= plateTopHz(fs) || plateStickLevel(hit) <= 0.001)
+        return {};
+    const double q = bell ? kBellQ[up] : (bow ? kBowQ[up] : kEdgeQ[up]);
+    return {fc, (hit.alloy == PlateAlloy::bellDome) ? q * 1.15 : q * (bell ? 0.80 : 1.0), kGain[up]};
+}
+
+struct PlateFmPair {
+    double carrierHz = 0.0;
+    double modulatorHz = 0.0;
+};
+
+inline PlateFmPair plateFmPair(const PlateHit& hit, int pair, double fs) noexcept HBA_NONBLOCKING {
+    constexpr std::array<std::array<double, kPlateFmPairs>, 5> kCarriers{{
+        {612.0, 937.0, 1384.0, 1941.0, 2718.0, 3690.0},  // B20 Bronze (ref 380 Hz)
+        {720.0, 1110.0, 1650.0, 2340.0, 3290.0, 4480.0}, // B8 Sheet (ref 440 Hz)
+        {840.0, 1310.0, 1980.0, 2840.0, 3960.0, 5420.0}, // Titanium Dry (ref 480 Hz)
+        {485.0, 742.0, 1090.0, 1525.0, 2140.0, 2980.0},  // Trash Plate China (ref 310 Hz)
+        {920.0, 1480.0, 2190.0, 3120.0, 4340.0, 5880.0}, // Bell Dome (ref 560 Hz)
+    }};
+    constexpr std::array<std::array<double, kPlateFmPairs>, 5> kModulators{{
+        {863.0, 1421.0, 2117.0, 3049.0, 4283.0, 5811.0},
+        {1030.0, 1690.0, 2510.0, 3620.0, 5110.0, 6940.0},
+        {1210.0, 1990.0, 3040.0, 4410.0, 6180.0, 8450.0},
+        {695.0, 1120.0, 1680.0, 2410.0, 3420.0, 4760.0},
+        {1380.0, 2240.0, 3360.0, 4820.0, 6680.0, 8950.0},
+    }};
+    constexpr std::array<double, 5> kRefPitch{380.0, 440.0, 480.0, 310.0, 560.0};
+    const auto ai = plateAlloyIndex(hit.alloy);
+    const auto ui = static_cast<std::size_t>(pair);
+    const double scale = std::clamp(platePitch(hit) / kRefPitch[ai], 0.45, 2.20);
+    const double tilt = 1.0 + 0.16 * std::clamp(hit.stretch, -0.35, 0.65);
+    const double top = plateTopHz(fs) * 0.90;
+    return {std::min(kCarriers[ai][ui] * scale * std::pow(tilt, 0.22 * pair), top),
+            std::min(kModulators[ai][ui] * scale * std::pow(tilt, 0.25 * pair), top)};
+}
+
+inline double plateRivetHz(int rivet, double fs) noexcept HBA_NONBLOCKING {
+    constexpr std::array<double, kPlateRivets> kHz{8240.0, 10980.0, 13850.0};
+    return std::min(kHz[static_cast<std::size_t>(rivet)], plateTopHz(fs));
+}
+
+// The tone one bounce of a rivet adds, at `amount` of rivets on a plate moving by `motion`.
+inline double plateRivetKick(int rivet, double amount, double motion) noexcept HBA_NONBLOCKING {
+    constexpr std::array<double, kPlateRivets> kGain{0.32, 0.26, 0.20};
+    return (0.14 + 0.34 * motion) * amount * kGain[static_cast<std::size_t>(rivet)];
+}
+
+// What the bands, the stick's bands and the right side's detuning come to in the plate's sum.
+inline constexpr double kPlateWashGain = 0.44;
+inline constexpr double kPlateStickGain = 1.65;
+inline constexpr double kPlateRivetGain = 0.45;
+inline constexpr double kPlateBandDetune = 1.009;
+inline constexpr double kPlateStickDetune = 1.006;
+inline constexpr double kPlateHighpassHz = 225.0;
+
+// How the stick's bands hear the FM pairs as a hit at full velocity lands, and how loud they start.
+inline double plateStickPickup(const PlateHit& hit) noexcept HBA_NONBLOCKING {
+    return 0.85 * 1.45 * (0.45 + 0.55 * hit.hardness);
+}
+inline double plateStickRing(const PlateHit& hit) noexcept HBA_NONBLOCKING { return 0.42 + 0.58 * hit.open; }
 
 // ---------------------------------------------------------------------------
 // 3. Physical Hi-Hat Foot-Clutch Impedance Laws
 // ---------------------------------------------------------------------------
-// Returns modal decay multiplier in [0.08, 1.0] as foot clutch opens from closed (0) to open (1).
+// Returns the decay multiplier in [0.08, 1.0] as foot clutch opens from closed (0) to open (1).
 inline double clutchDecayScale(double clutchOpen) noexcept HBA_NONBLOCKING {
     const double c = std::clamp(clutchOpen, 0.0, 1.0);
     return 0.08 + 0.92 * std::pow(c, 1.65);
@@ -155,16 +252,60 @@ inline double clutchSloshFactor(double clutchOpen) noexcept HBA_NONBLOCKING {
 // 4. Exact Analytical TPT SVF Filter & Shelving Tilt Laws (<= 0.05 dB truth!)
 //    (UI display & offline truth-test helpers; not called on the audio thread.)
 // ---------------------------------------------------------------------------
-inline std::complex<double> svfBandpassResponse(double cutoffHz, double q, double evalHz, double fs) noexcept {
-    const double fc = std::clamp(cutoffHz, 40.0, fs * 0.44);
-    const double qSafe = std::clamp(q, 0.35, 12.0);
+inline std::complex<double> bandpassResponse(double fc, double q, double evalHz, double fs) noexcept {
     const double g = std::tan(kPi * fc / fs);
-    const double k = 1.0 / qSafe;
+    const double k = 1.0 / q;
     // Bilinear integrator s = (1 - z^-1) / (1 + z^-1) = j * tan(pi * evalHz / fs)
     const std::complex<double> jT{0.0, std::tan(kPi * std::clamp(evalHz, 0.0, fs * 0.49) / fs)};
     const auto num = k * g * jT;
     const auto den = jT * jT + k * g * jT + g * g;
     return num / den;
+}
+
+inline std::complex<double> svfBandpassResponse(double cutoffHz, double q, double evalHz, double fs) noexcept {
+    return bandpassResponse(std::clamp(cutoffHz, 40.0, fs * 0.44), std::clamp(q, 0.35, 12.0), evalHz, fs);
+}
+
+// How far each part of the plate is driven at one moment: its bands by `band`, its stick bands by `stick`.
+struct PlateDrive {
+    std::array<double, kPlateBands> band{};
+    double stick = 0.0;
+};
+
+// The moment a hit at full velocity lands on a still plate.
+inline PlateDrive plateDriveAtHit(const PlateHit& hit) noexcept {
+    PlateDrive drive;
+    for (int b = 0; b < kPlateBands; ++b)
+        drive.band[static_cast<std::size_t>(b)] = plateBandDrive(hit, b, 1.0);
+    drive.stick = plateStickPickup(hit) * plateStickRing(hit);
+    return drive;
+}
+
+// What one side of the plate (0 = left, 1 = right) makes of its FM pairs at `evalHz`.
+inline std::complex<double> plateResponse(const PlateHit& hit, const PlateDrive& drive, int side, double panSpread,
+                                          double evalHz, double fs) noexcept {
+    const double top = plateTopHz(fs);
+    std::complex<double> wash{}, stick{};
+    for (int b = 0; b < kPlateBands; ++b) {
+        const auto band = plateBand(hit, b, fs);
+        if (band.hz <= 0.0)
+            continue;
+        const double pan = plateBandPan(b, panSpread);
+        const double hz = side == 0 ? band.hz : std::min(band.hz * kPlateBandDetune, top);
+        wash += bandpassResponse(hz, band.q, evalHz, fs) * band.gain * drive.band[static_cast<std::size_t>(b)] *
+                (side == 0 ? 1.0 - pan : 1.0 + pan);
+    }
+    for (int p = 0; p < kPlateStickBands; ++p) {
+        const auto band = plateStickBand(hit, p, fs);
+        if (band.hz <= 0.0)
+            continue;
+        const double hz = side == 0 ? band.hz : std::min(band.hz * kPlateStickDetune, top);
+        stick += bandpassResponse(hz, band.q, evalHz, fs) * band.gain;
+    }
+    const auto sum = wash * kPlateWashGain + stick * kPlateStickGain * plateStickLevel(hit) * drive.stick;
+    const double pole = std::exp(-kTwoPi * kPlateHighpassHz / fs);
+    const auto z1 = std::polar(1.0, -kTwoPi * evalHz / fs);
+    return sum * pole * (1.0 - z1) / (1.0 - pole * z1);
 }
 
 inline std::complex<double> svfHighpassResponse(double cutoffHz, double res01, double evalHz, double fs) noexcept {

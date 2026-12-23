@@ -122,6 +122,7 @@ struct Voice {
     double airLp = 0.0;
     double airPrev = 0.0;
     bool plateDirty = true;
+    bool plateSounds = false;
 
     dsp::MetallicMatrix metal{};
     dsp::CymbalPlate plate{};
@@ -914,8 +915,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     std::array<float, 4> osBufL{};
     std::array<float, 4> osBufR{};
 
+    d.grooveSeq.loopStart = transport.loopStart;
+    d.grooveSeq.loopEnd = transport.loopEnd;
     for (int n = 0; n < numSamples; ++n) {
-        const double samplePpq = transport.ppq + static_cast<double>(n) * ppqPerSample;
+        const double samplePpq = transport.ppqAfter(static_cast<double>(n) * ppqPerSample);
         d.grooveSeq.tickSample(
             sr, safeBpm, samplePpq, transport.playing, shouldRunGroove, d.groove, gRate, gSwing, gHuman, gLens, gChoke,
             [&](const dsp::GrooveTrigger& t) noexcept HBA_NONBLOCKING { d.dispatchGrooveTrigger(t); });
@@ -1056,7 +1059,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             // 4. Hand-Hammered Cast-Bronze Cymbal Plate (6 Stereo Chaotic Cross-FM Pairs + 16 Bronze Body Bands)
             double pltL = 0.0;
             double pltR = 0.0;
-            if (wPlate > 0.002) {
+            v.plateSounds = wPlate > 0.002;
+            if (v.plateSounds) {
                 if (v.plateDirty) {
                     v.plate.prepareBlock(sr, plateAlloy, platePitchHz * static_cast<double>(v.pitchMult) * hand.tuning,
                                          plateStretch, plateDecayMs, effClutch, plateShimmer, v.chokeGain, panSpread);
@@ -1175,8 +1179,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     int activeCount = 0;
     const Voice* newestShaker = nullptr;
     std::uint64_t newestShkAge = 0;
-    for (int i = 0; i < law::kPlateModeCount; ++i)
-        d.telem.plateModes[static_cast<std::size_t>(i)] = 0.0f;
+    std::uint64_t newestPlateAge = 0;
+    d.telem.plateRings = false;
+    for (auto& level : d.telem.plateBands)
+        level = 0.0f;
 
     for (auto& v : d.voices) {
         if (!v.active)
@@ -1187,16 +1193,23 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             newestShkAge = v.age;
             newestShaker = &v;
         }
-        for (int i = 0; i < law::kPlateModeCount; ++i) {
-            const auto ui = static_cast<std::size_t>(i);
-            d.telem.plateModes[ui] =
-                std::max(d.telem.plateModes[ui], static_cast<float>(std::clamp(v.plate.ampPeak[ui] * 4.5, 0.0, 1.0)));
+        if (!v.plateSounds || v.role == VoiceRole::shaker)
+            continue;
+        for (int b = 0; b < law::kPlateBands; ++b) {
+            auto& level = d.telem.plateBands[static_cast<std::size_t>(b)];
+            level = std::max(level, static_cast<float>(v.plate.bandLevel(b) * v.chokeGain));
+        }
+        if (v.age >= newestPlateAge) {
+            newestPlateAge = v.age;
+            d.telem.plateRings = true;
+            d.telem.plate = v.plate.hit;
         }
     }
 
     d.chokeFlash *= std::exp(-dtSec * 9.0f);
     d.telem.active = (activeCount > 0 || blockPeakL > 1.0e-4f || blockPeakR > 1.0e-4f || shouldRunGroove);
     d.telem.activeVoices = activeCount;
+    d.telem.sampleRate = static_cast<float>(sr);
     d.telem.peakL = blockPeakL;
     d.telem.peakR = blockPeakR;
     d.telem.clutchGap = static_cast<float>(std::clamp(baseClutch, 0.0, 1.0));

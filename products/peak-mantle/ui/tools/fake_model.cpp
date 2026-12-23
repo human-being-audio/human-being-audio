@@ -105,7 +105,9 @@ std::vector<PresetInfo> FakeModel::presets() const {
 }
 
 void FakeModel::load(const Preset& preset) {
-    params_ = preset.params;
+    for (const auto& s : kParams)
+        if (presetCarries(s.id))
+            params_.set(s.id, preset.params[s.id]);
     routes_ = preset.routes;
     names_ = preset.macroNames;
     curves_ = preset.curves;

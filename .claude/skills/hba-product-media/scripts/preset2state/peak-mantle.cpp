@@ -1,8 +1,8 @@
 // Peak Mantle factory preset -> plug-in state rows: @name, @modMatrix (every route slot, as the session stores it),
 // @macroNames (a JSON array, as the session stores it), @lane1Curve..@lane4Curve (the four Motion modulators' drawn
 // curves, kept under the PeakMantleModCurves child), then key<TAB>value<TAB>display name for every parameter (real
-// units; a choice is its index, as the plug-in stores it). Lock Mix and Delta are session-only (presetCarries), so
-// they print their defaults, off.
+// units; a choice is its index, as the plug-in stores it). Latency, Oversample, Lock Mix and Delta are the session's
+// (presetCarries), so they print their defaults: Precision, 8x, off and off.
 #include "cr/params.h"
 #include "cr/preset.h"
 #include <hba/core/preset_json.h>

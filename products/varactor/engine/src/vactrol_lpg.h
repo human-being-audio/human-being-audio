@@ -38,6 +38,22 @@ struct VactrolLpg {
         strikeEnv = std::min(1.35, std::max(strikeEnv, s));
     }
 
+    // Takes on another cell's light, keeping `own` (0..1) of what this one holds.
+    void blendCell(const VactrolLpg& other, double own) noexcept HBA_NONBLOCKING {
+        strikeEnv = other.strikeEnv + own * (strikeEnv - other.strikeEnv);
+        vFast = other.vFast + own * (vFast - other.vFast);
+        vSlow = other.vSlow + own * (vSlow - other.vSlow);
+        conductance = other.conductance + own * (conductance - other.conductance);
+    }
+
+    // Lit at least as brightly as another cell.
+    void raiseCell(const VactrolLpg& other) noexcept HBA_NONBLOCKING {
+        strikeEnv = std::max(strikeEnv, other.strikeEnv);
+        vFast = std::max(vFast, other.vFast);
+        vSlow = std::max(vSlow, other.vSlow);
+        conductance = std::max(conductance, other.conductance);
+    }
+
     // How long the slow trap takes to let go.
     static double slowSeconds(double lpgDecayMs, double lpgDamp) noexcept HBA_NONBLOCKING {
         const double decaySec = std::clamp(lpgDecayMs, 15.0, 2400.0) * 0.001;

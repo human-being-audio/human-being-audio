@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Hatflux's 1280x800 editor built on hba::kit::Shell: TopBar, 3D Lathed Bronze Cymbal & Nodal Chladni Stage,
+// Hatflux's 1280x800 editor built on hba::kit::Shell: TopBar, 3D Lathed Bronze Cymbal Stage,
 // Foot-Clutch & PhISEM Particle Chamber, 48-Band High-End Spectrum, 4-Lane Micro-Groove Ribbon,
 // 6 Knob-Twister Deck stations, Motion/Matrix/Response overlays, Preset Library, and Macro Bar.
 #pragma once
@@ -23,7 +23,7 @@ class Editor : public hba::kit::EditorBase {
 
     // For screenshots and scripted tests:
     //   0 = 6-Osc Metallic Matrix & Stick
-    //   1 = 24-Mode Bronze Plate & Foot-Clutch
+    //   1 = Bronze Plate & Foot-Clutch
     //   2 = PhISEM Granular Shaker & Envelopes
     //   3 = 4-Lane Polymetric Micro-Groove Sequencer
     //   4 = Console Drive, 12-Bit Crunch & Overhead Room

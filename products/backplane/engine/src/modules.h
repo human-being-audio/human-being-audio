@@ -696,11 +696,8 @@ struct TransientChirpModule {
 
         if (std::abs(tone - lastTone) > 1.0e-6 || sr != cachedSr) {
             const double chirpFreq = std::clamp(110.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.4), 80.0, 0.42 * sr);
-            const double tL = std::tan(hba::dsp::kPi * chirpFreq / sr);
-            cachedCTargetL = std::clamp((1.0 - tL) / (1.0 + tL), -0.985, 0.995);
-            const double fR = std::clamp(chirpFreq * 1.015, 80.0, 0.44 * sr);
-            const double tR = std::tan(hba::dsp::kPi * fR / sr);
-            cachedCTargetR = std::clamp((1.0 - tR) / (1.0 + tR), -0.985, 0.995);
+            cachedCTargetL = hba::dsp::allpassCoef(chirpFreq, sr);
+            cachedCTargetR = hba::dsp::allpassCoef(std::clamp(chirpFreq * 1.015, 80.0, 0.44 * sr), sr);
             lastTone = tone;
             cachedSr = sr;
         }
@@ -870,11 +867,8 @@ struct Phaser12Module {
         const double sr = std::max(ctx.osRate, 8000.0);
         if (std::abs(tone - lastTone) > 1.0e-6 || sr != cachedSr) {
             const double centerHz = std::clamp(120.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.8), 40.0, 0.42 * sr);
-            const double tL = std::tan(hba::dsp::kPi * centerHz / sr);
-            cachedCL = std::clamp((1.0 - tL) / (1.0 + tL), -0.985, 0.995);
-            const double centerR = std::clamp(centerHz * 1.18, 40.0, 0.42 * sr);
-            const double tR = std::tan(hba::dsp::kPi * centerR / sr);
-            cachedCR = std::clamp((1.0 - tR) / (1.0 + tR), -0.985, 0.995);
+            cachedCL = hba::dsp::allpassCoef(centerHz, sr);
+            cachedCR = hba::dsp::allpassCoef(std::clamp(centerHz * 1.18, 40.0, 0.42 * sr), sr);
             lastTone = tone;
             cachedSr = sr;
         }

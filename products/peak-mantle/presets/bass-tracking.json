@@ -1,6 +1,6 @@
 {
     "version": 1,
-    "name": "Direct Bass",
+    "name": "Bass Tracking",
     "category": "Bass / OTT",
     "macroNames": [
         "Bright",
@@ -57,8 +57,6 @@
         "envSens": 0.0,
         "ottAttack": 7.0,
         "ottRelease": 90.0,
-        "latencyMode": 0,
-        "oversample": 1,
         "macro1": 0,
         "macro2": 0,
         "macro3": 0,

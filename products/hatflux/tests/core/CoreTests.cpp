@@ -74,7 +74,7 @@ TEST_CASE("Hatflux preset JSON, via-scaled matrix, 4-lane groove & GM SMF MIDI e
     const auto grooveBack = ss::parseGroove(ss::serialiseGroove(p.groove));
     REQUIRE(grooveBack == p.groove);
 
-    const auto midi = ss::buildGrooveMidiBytes(p.groove, {16, 13, 16, 16}, 2, 0.22f, 134.0, 2);
+    const auto midi = ss::buildGrooveMidiBytes(p.groove, {16, 13, 16, 16}, 2, 0.22f, 0.0f, 134.0, 2);
     REQUIRE(midi.size() > 64);
     REQUIRE(midi[0] == 'M');
     REQUIRE(midi[1] == 'T');

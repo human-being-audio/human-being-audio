@@ -6,6 +6,7 @@
 #include "bn/lut_adaa.h"
 #include "bn/params.h"
 
+#include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/svf.h>
@@ -261,8 +262,7 @@ inline double phaser12MagDb(double hz, double depth01, double tone01, double cha
     const double sr = std::max(sampleRate, 8000.0);
     const double centerHz = std::clamp(120.0 * std::exp2(std::clamp(tone01, 0.0, 1.0) * 5.8), 40.0, 0.42 * sr);
     const double fb = (std::clamp(char01, 0.0, 1.0) - 0.5) * 1.56;
-    const double t = std::tan(kPi * centerHz / sr);
-    const double c = std::clamp((1.0 - t) / (1.0 + t), -0.985, 0.995);
+    const double c = hba::dsp::allpassCoef(centerHz, sr);
     const double w = kTwoPi * std::clamp(hz, 1.0, 0.49999 * sr) / sr;
     const std::complex<double> z1 = std::polar(1.0, -w);
     const std::complex<double> ap1 = (-c + z1) / (1.0 - c * z1);

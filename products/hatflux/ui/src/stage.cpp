@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Hatflux Hero Stage (1280x411):
-//   Left (x=24..640, y=12..354): 3D Spinning Lathed Bronze Cymbal & Nodal Chladni Disc
+//   Left (x=24..640, y=12..354): 3D Spinning Lathed Bronze Cymbal, a ring to each band
 //   Right Top-Left (x=654..840, y=12..214): Foot-Clutch Pedestal & PhISEM Granular Particle Chamber
 //   Right Top-Right (x=850..1256, y=12..214): 48-Band High-End Spectrum & Analytical Metal BP / Tone Filter
 //   Right Bottom (x=654..1256, y=224..354): Live 4-Lane Polymetric Micro-Groove Top-Loop Ribbon
@@ -126,7 +126,7 @@ struct StageDepthDrag {
 };
 
 // ============================================================================
-// 1. 3D SPINNING LATHED BRONZE CYMBAL & NODAL CHLADNI DISC
+// 1. 3D SPINNING LATHED BRONZE CYMBAL
 // ============================================================================
 class CymbalDiscStage final : public visage::Frame, public Live {
   public:
@@ -297,37 +297,32 @@ class CymbalDiscStage final : public visage::Frame, public Live {
                               visage::Path::EndCap::Round);
             }
 
-            // Concentric hand-lathed bronze grooves + 24-mode Chladni ripples
-            const int numGrooves = isTop ? 10 : 5;
+            // The top plate has a groove for each band of the sound, the lowest at the bell, rippling as it rings.
+            const int numGrooves = isTop ? law::kPlateBands : 5;
             for (int g = 0; g < numGrooves; ++g) {
                 const float u = 0.25f + 0.75f * static_cast<float>(g + 1) / static_cast<float>(numGrooves);
                 const float grx = rx * u;
                 const float gry = ry * u;
-                const int mIdx = std::clamp(static_cast<int>(u * 23.0f), 0, law::kPlateModeCount - 1);
-                const float modeAmp = isTop
-                                          ? std::clamp(v.plateModes[static_cast<std::size_t>(mIdx)] * 2.4f, 0.0f, 1.0f)
-                                          : (energy * 0.22f);
-                const int angOrder =
-                    law::kPlateAlloys[static_cast<std::size_t>(alloy)].angularOrder[static_cast<std::size_t>(mIdx)];
-                const float modalDefl = ctx_.px(5.5f) * modeAmp * (0.35f + 0.65f * u);
+                const float level =
+                    isTop ? std::clamp(v.plateBands[static_cast<std::size_t>(g)] * 1.4f, 0.0f, 1.0f) : (energy * 0.22f);
+                const float ripples = static_cast<float>(1 + g / 2);
+                const float lift = ctx_.px(5.5f) * level * (0.35f + 0.65f * u);
 
                 visage::Path ring;
                 for (int i = 0; i <= kRimPts; ++i) {
                     const float a = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kRimPts);
-                    const float chladni =
-                        std::sin(static_cast<float>(std::max(1, angOrder)) * a + spinPhase_ * (1.2f + 0.3f * u)) *
-                        modalDefl;
+                    const float ripple = std::sin(ripples * a + spinPhase_ * (1.2f + 0.3f * u)) * lift;
                     const float x = cx + grx * std::cos(a);
                     const float y =
-                        plateCy + gry * std::sin(a) + chladni + wobbleAngle * std::cos(a) * ctx_.px(6.5f) * u;
+                        plateCy + gry * std::sin(a) + ripple + wobbleAngle * std::cos(a) * ctx_.px(6.5f) * u;
                     if (i == 0)
                         ring.moveTo(x, y);
                     else
                         ring.lineTo(x, y);
                 }
-                const float alpha = isTop ? (0.18f + 0.42f * modeAmp + (g == numGrooves - 1 ? 0.36f : 0.0f))
+                const float alpha = isTop ? (0.18f + 0.42f * level + (g == numGrooves - 1 ? 0.36f : 0.0f))
                                           : (0.12f + (g == numGrooves - 1 ? 0.24f : 0.0f));
-                const unsigned col = alloyColor(alloy, std::clamp(energy * 0.7f + modeAmp * 0.55f, 0.0f, 1.0f));
+                const unsigned col = alloyColor(alloy, std::clamp(energy * 0.7f + level * 0.55f, 0.0f, 1.0f));
                 canvas.setColor(hba::ui::colour::withAlpha(col, std::min(0.95f, alpha)));
                 canvas.stroke(ring, 0.0f, 0.0f, w, h, ctx_.px(g == numGrooves - 1 ? 2.1f : 1.15f),
                               visage::Path::Join::Round, visage::Path::EndCap::Round);
@@ -446,7 +441,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         }
 
         // Top-left title
-        caps(canvas, ctx_, "BRONZE PLATE  ·  CHLADNI", ctx_.px(14.0f), ctx_.px(10.0f), ctx_.px(18.0f), 0.72f, 9.2f,
+        caps(canvas, ctx_, "BRONZE PLATE", ctx_.px(14.0f), ctx_.px(10.0f), ctx_.px(18.0f), 0.72f, 9.2f,
              visage::Font::kLeft, ctx_.px(210.0f));
 
         // Header interactive chips: MPE | PLAY | HOLD | HIT | LOOP | WAV | MIDI

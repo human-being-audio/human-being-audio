@@ -57,8 +57,6 @@
         "envSens": 0.0,
         "ottAttack": 10.0,
         "ottRelease": 110.0,
-        "latencyMode": 1,
-        "oversample": 2,
         "mod2On": 1,
         "mod2Rate": 10,
         "mod2Shape": 0,

@@ -229,6 +229,9 @@ TEST_CASE("Every factory preset parses, names eight macros and leaves matrix slo
         const auto p = parsePresetJson(readFile(entry.path()), &error);
         INFO(entry.path().filename().string() << ": " << error);
         REQUIRE(p.has_value());
+        const auto shaper = hba::core::Json::parse(readFile(entry.path()))["params"]["gritType"].get<std::string>();
+        for (const auto& renamed : pv::kRenamedLabels)
+            CHECK(shaper != renamed.was);
         CHECK(names.insert(p->name).second);
         CHECK(gestures.insert(p->macroNames.front()).second);
         std::set<ModDest> targets;

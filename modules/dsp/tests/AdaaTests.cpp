@@ -519,6 +519,11 @@ TEST_CASE(
             diffSum += std::abs(y - x);
         }
         CHECK(diffSum > 10.0);
+
+        // A note's first sample is held at once, however slow the clock.
+        rr.reset();
+        CHECK(rr.process(0.5, 80.0, 48000.0) == 0.5);
+        CHECK(rr.process(-0.5, 80.0, 48000.0) == 0.5);
     }
 
     // 5. VariSlopeFilter: 36 dB/oct attenuates stopband significantly more than 6 dB/oct

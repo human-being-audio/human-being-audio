@@ -38,19 +38,20 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp = [] {
     set(ParamId::metalLevel, "Sets the mix level of the six-oscillator analog metallic matrix.");
 
     set(ParamId::plateAlloy,
-        "Selects the 24-mode cymbal alloy geometry: B20 bronze, B8 sheet, titanium, trash plate, or bell dome.");
-    set(ParamId::platePitch, "Sets the fundamental resonant pitch of the 24-mode physical cymbal plate.");
+        "Picks the cymbal: B20 bronze, B8 sheet, titanium, trash plate or bell dome, each with its own sixteen bands.");
+    set(ParamId::platePitch,
+        "Tunes the cymbal plate: its sixteen bands, the FM pairs that ring them and the stick's ring.");
     set(ParamId::plateStrike,
         "Moves the virtual stick impact radially from the central bell dome across the bow to the rim edge.");
     set(ParamId::plateStretch,
-        "Warps the upper modal ratios to model hand-hammering stiffness and lathing dispersion.");
+        "Spreads the plate's bands upwards, the high ones most, or draws them closer below zero.");
     set(ParamId::plateShimmer,
-        "Controls nonlinear energy transfer from low bending modes into shimmering high-frequency cymbal wash.");
+        "Deepens the FM behind the plate and lets its high bands ring on, from a plain ring to a bright wash.");
     set(ParamId::plateRivets, "Adds stochastic brass sizzle-rivet bounces excited by the vibrating cymbal plate.");
-    set(ParamId::plateDecay, "Sets the natural ringing decay time of the open 24-mode bronze cymbal plate.");
+    set(ParamId::plateDecay, "Sets how long the open cymbal plate rings.");
     set(ParamId::clutchOpen,
         "Opens or closes the physical hi-hat foot clutch from tight closed through half-open slosh to wide open.");
-    set(ParamId::plateLevel, "Sets the mix level of the 24-mode physical bronze cymbal plate.");
+    set(ParamId::plateLevel, "Sets the mix level of the bronze cymbal plate.");
 
     set(ParamId::shakerModel,
         "Selects the physical shaker body model: egg shaker, cabasa, tambourine, maraca, rainstick, or glass grit.");
@@ -84,7 +85,8 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp = [] {
         "Selects top-loop sequencer behavior: Off for live MIDI, Top-Loop while held, or Latch Loop.");
     set(ParamId::grooveRate, "Sets the tempo-synced step grid division for the four-lane micro-groove sequencer.");
     set(ParamId::grooveSwing, "Shifts off-beat steps later for classic club, house, and UK garage swing feel.");
-    set(ParamId::grooveHuman, "Applies subtle deterministic micro-timing and velocity drift across looping bars.");
+    set(ParamId::grooveHuman,
+        "Moves each step up to 9.5 ms early or late and its velocity up to 14%, the same way on every playback.");
     set(ParamId::grooveHatLen, "Sets the polymetric step loop length for the Hi-Hat lane.");
     set(ParamId::grooveShkLen, "Sets the polymetric step loop length for the Shaker lane.");
     set(ParamId::grooveCymLen, "Sets the polymetric step loop length for the Cymbal lane.");
@@ -96,7 +98,7 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp = [] {
     set(ParamId::transPunch, "Enhances or softens initial transient attack snap across all synthesized percussion.");
     set(ParamId::roomMix, "Blends the modulated stereo studio overhead drum room.");
     set(ParamId::roomSize, "Adjusts the reflection size and decay of the studio overhead drum room.");
-    set(ParamId::stereoWidth, "Controls stereo Haas spread and modal/bead panorama width.");
+    set(ParamId::stereoWidth, "Widens or narrows the whole kit, with a short delay between the sides past 100%.");
     set(ParamId::pitchTune, "Transposes the entire metallic matrix and cymbal plate tuning in semitones.");
     set(ParamId::motion, "Scales the depth of all four Motion curve modulators across the matrix.");
     set(ParamId::outputGain, "Sets the master output level trim in decibels.");
@@ -106,7 +108,7 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp = [] {
     set(ParamId::bendRange, "Sets the pitch-bend range in semitones.");
     set(ParamId::quality,
         "Sets oversampling quality for live playback; bounce quality can run higher on offline render.");
-    set(ParamId::panSpread, "Spreads individual top-loop lanes and modal partials across the stereo field.");
+    set(ParamId::panSpread, "Spreads the top-loop lanes and the plate's bands across the stereo field.");
     set(ParamId::limit, "Engages the transparent soft output safety limiter.");
     set(ParamId::ceiling, "Sets the maximum output ceiling when the safety limiter is active.");
     set(ParamId::touchPlay, "Allows clicking or dragging the 3D cymbal surface to audition hits directly.");

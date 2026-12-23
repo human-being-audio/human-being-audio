@@ -1,7 +1,7 @@
 init.json
 bass-808-saturation.json
 bass-acid-edge.json
-bass-direct-live.json
+bass-tracking.json
 bass-dispersive-weight.json
 bass-hyper-squeeze.json
 bass-reese-density.json
@@ -22,7 +22,7 @@ drums-warm-console.json
 master-bark-polish.json
 master-broadband-punch.json
 master-club-loudness.json
-master-direct-monitor.json
+master-monitor-mix.json
 master-phase-headroom.json
 master-streaming-glue.json
 master-transparent-ceiling.json

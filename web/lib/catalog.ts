@@ -581,7 +581,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "4× safety limiting, Precision/Direct & BS.1770-4",
-        "Hold inter-sample peaks strictly below ceiling with dual-stage Auto Release and continuous stereo Link in Precision mode (256 samples), or switch to Direct mode (0 samples) for live monitoring — complete with live LUFS, PLR, Auto-Gain, Delta and Peer Bus.",
+        "Hold inter-sample peaks strictly below ceiling with dual-stage Auto Release and continuous stereo Link in Precision mode (256 samples), or switch to Direct mode (0 samples) for live monitoring — complete with live LUFS, PSR, Auto-Gain, Delta and Peer Bus.",
       ],
     ],
     credits:

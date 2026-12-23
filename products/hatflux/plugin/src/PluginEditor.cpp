@@ -16,8 +16,8 @@ hba::host::StudioAboutConfig aboutConfig() {
         ". Physical and analog hi-hat, cymbal, granular shaker, and polymetric micro-groove top-loop synthesizer.";
     cfg.headline = "Physical & analog hi-hat, cymbal, shaker & micro-groove synthesizer";
     cfg.body = "Eight-voice physical and analog top-end percussion synthesizer combining a six-oscillator PolyBLEP "
-               "Schmitt-trigger metallic matrix, a twenty-four-mode hammered bronze cymbal plate with von Karman "
-               "shimmer, brass sizzle rivets, and continuous foot-clutch choke physics, a stochastic PhISEM granular "
+               "Schmitt-trigger metallic matrix, a bronze cymbal plate of six FM pairs ringing sixteen resonant "
+               "bands, brass sizzle rivets, and continuous foot-clutch choke physics, a stochastic PhISEM granular "
                "shaker engine, console saturation, 12-bit crunch, and a four-lane polymetric micro-groove sequencer.";
     return cfg;
 }

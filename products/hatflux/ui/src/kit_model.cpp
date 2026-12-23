@@ -79,6 +79,22 @@ double Model::probeMasterToneDb(const Params& p, double hz) const {
     return 20.0 * std::log10(std::max(std::abs(h), 1.0e-5));
 }
 
+law::PlateHit Model::plateHit(const Params& p) const {
+    if (visuals().plateRings)
+        return visuals().plate;
+    law::PlateHit hit;
+    hit.alloy = static_cast<PlateAlloy>(p.choice(ParamId::plateAlloy));
+    hit.pitchHz =
+        static_cast<double>(p[ParamId::platePitch]) * std::exp2(static_cast<double>(p[ParamId::pitchTune]) / 12.0);
+    hit.stretch = p[ParamId::plateStretch];
+    hit.shimmer = p[ParamId::plateShimmer];
+    hit.strike = std::clamp(static_cast<double>(p[ParamId::plateStrike]), 0.0, 1.0);
+    hit.hardness = std::clamp(static_cast<double>(p[ParamId::stickHardness]), 0.0, 1.0);
+    hit.open = std::clamp(static_cast<double>(p[ParamId::clutchOpen]), 0.0, 1.0);
+    hit.brush = static_cast<StickType>(p.choice(ParamId::stickType)) == StickType::brushWire;
+    return hit;
+}
+
 std::string_view Model::destGroup(int param) const {
     switch (specOf(static_cast<ParamId>(param)).section) {
     case Section::matrix:

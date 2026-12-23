@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Sample-accurate 4-lane polymetric Micro-Groove Top-Loop Sequencer with Swing, Micro-Timing (+-35 ms),
-// deterministic Humanize, Ratchets (1x..4x), and Probability!
+// Hatflux's four-lane groove sequencer. What each step plays is `grooveStepPlay`; this plays it at its time to the
+// sample. A step set early is met ahead of the song position, so it needs no latency.
 #pragma once
 
 #include "ss/groove.h"
@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace ss::dsp {
 
@@ -23,7 +24,7 @@ struct GrooveTrigger {
 };
 
 struct GrooveRuntime {
-    static constexpr int kMaxPending = 16;
+    static constexpr int kMaxPending = 64; // four lanes of the fastest steps, each late and struck four times
 
     struct Pending {
         bool used = false;
@@ -33,13 +34,25 @@ struct GrooveRuntime {
 
     // A host that slows down inside a block starts the next one a little behind where this one ended.
     static constexpr double kBlockOverrunBeats = 1.0 / 16.0;
+    // What rounding can leave between two positions that are the same, in steps.
+    static constexpr double kPlaceEps = 1.0e-9;
+
+    // Where the host says it goes back from and to, in quarters: nothing past `loopEnd` plays early, and the steps from
+    // `loopStart` do so in its place. Equal, the song stops there. Both zero, the host didn't say.
+    double loopStart = 0.0;
+    double loopEnd = 0.0;
 
     double freePhaseSteps = 0.0;
     double lastBeats = 0.0;
     double lastStepQuarters = 0.0;
     std::array<int, kGrooveLanes> lastStepIdx{-1, -1, -1, -1};
     std::array<int, kGrooveLanes> activeDisplayStep{-1, -1, -1, -1};
+    // The steps each lane has already played early: bit k is the k-th after the last one the song reached, or the k-th
+    // of the loop it is about to go back to.
+    std::array<std::uint32_t, kGrooveLanes> ahead{};
+    std::array<std::uint32_t, kGrooveLanes> aheadOfLoop{};
     std::array<Pending, kMaxPending> queue{};
+    int waiting = 0;
     bool wasRunning = false;
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -49,19 +62,20 @@ struct GrooveRuntime {
         for (int l = 0; l < kGrooveLanes; ++l) {
             lastStepIdx[static_cast<std::size_t>(l)] = -1;
             activeDisplayStep[static_cast<std::size_t>(l)] = -1;
+            ahead[static_cast<std::size_t>(l)] = 0;
+            aheadOfLoop[static_cast<std::size_t>(l)] = 0;
         }
         for (auto& q : queue)
             q.used = false;
+        waiting = 0;
         wasRunning = false;
     }
 
-    static std::uint32_t hash32(std::uint32_t x) noexcept HBA_NONBLOCKING {
-        x ^= x >> 16;
-        x *= 0x7feb352du;
-        x ^= x >> 15;
-        x *= 0x846ca68bu;
-        x ^= x >> 16;
-        return x;
+    // `steps` counted from `by` steps further on.
+    static constexpr std::uint32_t countedFrom(std::uint32_t steps, int by) noexcept HBA_NONBLOCKING {
+        if (std::abs(by) >= 32)
+            return 0;
+        return by >= 0 ? steps >> by : steps << -by;
     }
 
     void enqueue(int delaySamples, GrooveTrigger trig) noexcept HBA_NONBLOCKING {
@@ -71,6 +85,7 @@ struct GrooveRuntime {
                 slot.used = true;
                 slot.delaySamples = d;
                 slot.trig = trig;
+                ++waiting;
                 return;
             }
         }
@@ -92,6 +107,15 @@ struct GrooveRuntime {
         }
         wasRunning = true;
 
+        // Before the steps, so a hit put off now waits its whole delay.
+        if (waiting > 0)
+            for (auto& slot : queue)
+                if (slot.used && --slot.delaySamples <= 0) {
+                    slot.used = false;
+                    --waiting;
+                    onTrigger(slot.trig);
+                }
+
         const double safeFs = std::max(fs, 8000.0);
         const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
         const double stepQuarters = kGrooveRateQuarters[static_cast<std::size_t>(std::clamp(rateIdx, 0, 5))];
@@ -107,75 +131,102 @@ struct GrooveRuntime {
             freePhaseSteps += stepsPerSec / safeFs;
         }
 
+        // Swing holds back the odd steps, so an even one lasts longer.
+        const double reachedPlace = phaseSteps + kPlaceEps;
+        const int pair = 2 * static_cast<int>(std::floor(reachedPlace * 0.5));
+        const int songStep = reachedPlace < grooveStepPlace(pair + 1, swing01) ? pair : pair + 1;
+
+        const bool hasEnd = hostPlaying && samplePpq < loopEnd;
+        const double loopFrom = loopStart / stepQuarters;
+        const double loopTo = loopEnd / stepQuarters;
+        int loopStep = static_cast<int>(std::floor(loopFrom));
+        while (grooveStepPlace(loopStep, swing01) < loopFrom - kPlaceEps)
+            ++loopStep;
+
         const double beats = phaseSteps * stepQuarters;
-        const bool relocated = beats < lastBeats - kBlockOverrunBeats || stepQuarters != lastStepQuarters;
+        const bool newRate = stepQuarters != lastStepQuarters;
+        if (beats < lastBeats - kBlockOverrunBeats || newRate) {
+            // Back by whole steps, the lane goes on as if the song had not moved: a step it has played early for the
+            // place it would have come to stands for the one there now.
+            const double back = (lastBeats - beats) / stepQuarters;
+            const int backSteps = static_cast<int>(std::llround(back));
+            const bool whole = !newRate && std::abs(back - backSteps) * stepQuarters <= kBlockOverrunBeats;
+            for (std::size_t lane = 0; lane < ahead.size(); ++lane) {
+                const int wouldBeNext = lastStepIdx[lane] + 1 - backSteps;
+                if (songStep != lastStepIdx[lane])
+                    lastStepIdx[lane] = songStep - 1;
+                const int next = lastStepIdx[lane] + 1;
+                if (aheadOfLoop[lane] != 0 && !newRate)
+                    ahead[lane] = countedFrom(aheadOfLoop[lane], next - loopStep);
+                else
+                    ahead[lane] = whole ? countedFrom(ahead[lane], next - wouldBeNext) : 0;
+                aheadOfLoop[lane] = 0;
+            }
+        }
         lastBeats = beats;
         lastStepQuarters = stepQuarters;
 
-        // Apply off-beat swing warping smoothly across odd steps (2-step period)
-        const double swingAmt = std::clamp(swing01, 0.0, 1.0) * kGrooveSwingDepth;
-        const double pairIdx = std::floor(phaseSteps * 0.5);
-        const double inPair = phaseSteps - pairIdx * 2.0; // [0, 2)
-        const double warpedStep = (inPair < 1.0 + swingAmt) ? (pairIdx * 2.0) : (pairIdx * 2.0 + 1.0);
-        const int globalStep = static_cast<int>(std::llround(warpedStep));
-
-        // Base pre-delay of 36 ms lets negative micro-timing (-35 ms) push ahead of the groove cleanly
-        // without causal lookahead artifacts (actually we apply positive shift relative to 0..70 ms pocket!).
+        const double samplesPerMs = safeFs * 0.001;
+        const double furthest = (kGrooveTimingMs + kGrooveHumanMs * human01) * samplesPerMs;
         for (int lane = 0; lane < kGrooveLanes; ++lane) {
             const auto ul = static_cast<std::size_t>(lane);
             const int len = std::clamp(laneLens[ul], 1, kGrooveSteps);
-            const int stepInLane = ((globalStep % len) + len) % len;
-            activeDisplayStep[ul] = stepInLane;
-            // More Swing can move the song position back under a step that has played.
-            if (globalStep == lastStepIdx[ul] || (globalStep < lastStepIdx[ul] && !relocated))
-                continue;
-            lastStepIdx[ul] = globalStep;
+            const auto stepAt = [&](int step) noexcept HBA_NONBLOCKING -> const GrooveStep& {
+                return pat.lanes[ul][static_cast<std::size_t>(((step % len) + len) % len)];
+            };
+            activeDisplayStep[ul] = ((songStep % len) + len) % len;
 
-            const auto& st = pat.lanes[ul][static_cast<std::size_t>(stepInLane)];
-            if (!st.active || st.prob == 0)
-                continue;
+            const auto strike = [&](const GrooveStep& st, const GrooveStepPlay& play,
+                                    int delay) noexcept HBA_NONBLOCKING {
+                const float open = st.openness();
+                const bool choke = autoChoke && lane == 0 && open < kGrooveOpenHat;
+                const double apart = samplesPerStep / std::max(1, play.hits);
+                for (int r = 0; r < play.hits; ++r) {
+                    const GrooveTrigger hit{lane, play.velocity[static_cast<std::size_t>(r)], open, choke};
+                    const int wait = delay + static_cast<int>(std::llround(r * apart));
+                    if (wait == 0)
+                        onTrigger(hit);
+                    else
+                        enqueue(wait, hit);
+                }
+            };
 
-            const std::uint32_t h = hash32(static_cast<std::uint32_t>(globalStep * 73856093) ^
-                                           static_cast<std::uint32_t>(lane * 19349663) ^ 0x51730001u);
-            if (st.prob < 100) {
-                const int roll = static_cast<int>(h % 100u);
-                if (roll >= static_cast<int>(st.prob))
-                    continue;
+            // The step the song has reached, unless it has played: More Swing can also move the song position back
+            // under one that has. An early one still to play here is one the song started or landed on.
+            if (const int reached = songStep - lastStepIdx[ul]; reached > 0) {
+                const bool played = (countedFrom(ahead[ul], reached - 1) & 1u) != 0;
+                ahead[ul] = countedFrom(ahead[ul], reached);
+                lastStepIdx[ul] = songStep;
+                if (!played) {
+                    const auto play = grooveStepPlay(stepAt(songStep), lane, songStep, human01);
+                    strike(stepAt(songStep), play,
+                           std::max(0, static_cast<int>(std::llround(play.offsetMs * samplesPerMs))));
+                }
             }
 
-            // Deterministic per-step humanize on micro-timing (+-10 ms) & velocity (+-14%)
-            const double hTim01 = (static_cast<double>((h >> 8) & 0xffu) / 127.5) - 1.0;
-            const double hVel01 = (static_cast<double>((h >> 16) & 0xffu) / 127.5) - 1.0;
-            // Pocket offset: shift st.timing in [-35,+35] ms cleanly (>=0 ms latency-free relative delay;
-            // negative pulls fire immediately at 0, positive pushes delay smoothly by up to 35 ms!)
-            const double timingMs = std::max(0.0, static_cast<double>(st.timing) + hTim01 * 9.5 * human01);
-            const int baseDelay = static_cast<int>(std::llround(timingMs * 0.001 * safeFs));
-            const int rCount = std::clamp(static_cast<int>(st.ratchet), 1, 4);
-            const double subSamples = samplesPerStep / static_cast<double>(rCount);
-
-            for (int r = 0; r < rCount; ++r) {
-                const int d = baseDelay + static_cast<int>(std::llround(static_cast<double>(r) * subSamples));
-                const float baseVel = static_cast<float>(st.vel) / 127.0f;
-                const float rDrop = 1.0f - 0.14f * static_cast<float>(r);
-                const float v =
-                    std::clamp(baseVel * rDrop * (1.0f + static_cast<float>(hVel01 * 0.14 * human01)), 0.08f, 1.0f);
-                const float op = st.openness();
-                const bool choke = autoChoke && lane == 0 && op < kGrooveOpenHat;
-                if (d == 0)
-                    onTrigger({lane, v, op, choke});
-                else
-                    enqueue(d, {lane, v, op, choke});
-            }
-        }
-
-        // Fire any delayed micro-timed / ratcheted triggers whose countdown reached 0!
-        for (auto& slot : queue) {
-            if (!slot.used)
-                continue;
-            if (--slot.delaySamples <= 0) {
-                slot.used = false;
-                onTrigger(slot.trig);
-            }
+            // The ones still to come whose time is before their place.
+            const auto meet = [&](std::uint32_t& done, int first, double from, double until) noexcept HBA_NONBLOCKING {
+                for (int k = 0; k < 32; ++k) {
+                    const double place = grooveStepPlace(first + k, swing01);
+                    const double away = (place - from) * samplesPerStep;
+                    if (away > furthest || place >= until - kPlaceEps)
+                        return;
+                    const auto& st = stepAt(first + k);
+                    if ((done >> k & 1u) != 0 || st.timing >= kGrooveHumanMs * human01)
+                        continue;
+                    const auto play = grooveStepPlay(st, lane, first + k, human01);
+                    if (away > std::round(-play.offsetMs * samplesPerMs) + kPlaceEps * samplesPerStep)
+                        continue;
+                    done |= 1u << k;
+                    strike(st, play, 0);
+                }
+            };
+            constexpr double kNever = std::numeric_limits<double>::infinity();
+            meet(ahead[ul], lastStepIdx[ul] + 1, phaseSteps, hasEnd ? loopTo : kNever);
+            if (hasEnd && loopStart < loopEnd)
+                meet(aheadOfLoop[ul], loopStep, loopFrom - (loopTo - phaseSteps), loopTo);
+            else
+                aheadOfLoop[ul] = 0;
         }
     }
 };
