@@ -167,6 +167,9 @@ struct Voice {
     double releaseFloorCap = 0.0;
     double lastOutL = 0.0;
     double lastOutR = 0.0;
+    double lastSub = 0.0;
+    // Para: how much of the voice leaves by a gate of its own (lpgL's cell), and not by the shared one. 1 once let go.
+    double ownGate = 0.0;
 
     void reset() noexcept HBA_NONBLOCKING {
         active = false;
@@ -201,6 +204,14 @@ struct Voice {
         releaseFloorCap = 0.0;
         lastOutL = 0.0;
         lastOutR = 0.0;
+        lastSub = 0.0;
+        ownGate = 0.0;
+    }
+
+    // From here the voice fades by itself, whatever is struck or held on the shared gate.
+    void leaveSharedGate(const dsp::VactrolLpg& shared) noexcept HBA_NONBLOCKING {
+        lpgL.blendCell(shared, ownGate);
+        ownGate = 1.0;
     }
 
     double nextNoise() noexcept HBA_NONBLOCKING {
@@ -245,6 +256,7 @@ struct Engine::Impl {
     dsp::VactrolLpg paraLpgR{};
     dsp::AcidFilter paraAcidL{};
     dsp::AcidFilter paraAcidR{};
+    double paraBaseHz = 420.0; // the shared gate's resting cutoff, as modulated
 
     std::array<Voice, kMaxVoices> voices{};
 
@@ -273,9 +285,13 @@ struct Engine::Impl {
     std::atomic<float> pendingPing{0.0f};
     double paraAcidEnergy = 0.0;
 
-    // 4 ms poly voice-steal de-click fade bus (zero-allocation, nonblocking)
+    // 4 ms voice-steal de-click fade bus (zero-allocation, nonblocking): what the stolen voices put out past their gate
     double stealFadeL = 0.0;
     double stealFadeR = 0.0;
+    double stealFadeSub = 0.0;
+    // and, in Para, before it: the half of the parallel route the gate doesn't touch
+    double stealFadeDryL = 0.0;
+    double stealFadeDryR = 0.0;
     int stealFadeSamples = 0;
     int stealFadeTotal = 1;
 
@@ -347,8 +363,7 @@ struct Engine::Impl {
         retrigSec = 0.0;
         pendingPing.store(0.0f, std::memory_order_relaxed);
         paraAcidEnergy = 0.0;
-        stealFadeL = 0.0;
-        stealFadeR = 0.0;
+        clearStealFade();
         stealFadeSamples = 0;
         stealFadeTotal = 1;
         for (auto& x : lastGlobalSources)
@@ -362,6 +377,25 @@ struct Engine::Impl {
         snap = TelemetrySnapshot{};
         snap.sampleRate = static_cast<float>(sampleRate);
         snap.oversampling = activeOs;
+    }
+
+    void clearStealFade() noexcept HBA_NONBLOCKING {
+        stealFadeL = stealFadeR = stealFadeSub = 0.0;
+        stealFadeDryL = stealFadeDryR = 0.0;
+    }
+
+    // The gate a Para voice leaves by.
+    double paraConductance(const Voice& v) const noexcept HBA_NONBLOCKING {
+        return paraLpgL.conductance + v.ownGate * (v.lpgL.conductance - paraLpgL.conductance);
+    }
+
+    // The last key played, whose pitch, velocity and locks the shared filter follows even after it has faded.
+    const Voice& newestVoice() const noexcept HBA_NONBLOCKING {
+        const Voice* newest = &voices[0];
+        for (const auto& v : voices)
+            if (v.age > newest->age)
+                newest = &v;
+        return *newest;
     }
 
     void resetExpression() noexcept HBA_NONBLOCKING {
@@ -411,12 +445,8 @@ struct Engine::Impl {
             // Leaving direct keyboard play into Seq/Arp: release direct gated voices so held keys cannot hang!
             memberNotes.clear();
             for (auto& v : voices) {
-                if (v.active && v.gate) {
-                    v.gate = false;
-                    v.sustained = false;
-                    v.ampEnv.release();
-                    v.modEnv.release();
-                }
+                if (v.active && v.gate)
+                    releaseVoice(v);
             }
         }
 
@@ -426,42 +456,28 @@ struct Engine::Impl {
             if (curVoiceMode == VoiceMode::mono || curVoiceMode == VoiceMode::legato) {
                 for (int i = 1; i < kMaxVoices; ++i) {
                     auto& v = voices[static_cast<std::size_t>(i)];
-                    if (v.active) {
-                        v.gate = false;
-                        v.sustained = false;
-                        v.ampEnv.release();
-                        v.modEnv.release();
-                    }
+                    if (v.active && v.gate)
+                        releaseVoice(v);
                 }
             }
             if (curVoiceMode == VoiceMode::para && prevVoiceMode != VoiceMode::para) {
-                double maxG = 0.0;
-                for (auto& v : voices) {
-                    if (v.active) {
-                        maxG = std::max(maxG, v.lpgL.conductance);
-                        v.lpgL.reset();
-                        v.lpgR.reset();
-                    }
-                }
                 paraLpgL.reset();
                 paraLpgR.reset();
-                paraLpgL.conductance = maxG;
-                paraLpgL.vFast = maxG;
-                paraLpgR.conductance = maxG;
-                paraLpgR.vFast = maxG;
+                for (auto& v : voices) {
+                    if (!v.active)
+                        continue;
+                    paraLpgL.raiseCell(v.lpgL);
+                    v.ownGate = v.gate ? 0.0 : 1.0;
+                }
                 paraAcidL.reset();
                 paraAcidR.reset();
                 paraAcidEnergy = 0.0;
             } else if (prevVoiceMode == VoiceMode::para && curVoiceMode != VoiceMode::para) {
-                const double curG = paraLpgL.conductance;
                 for (auto& v : voices) {
                     if (v.active) {
-                        v.lpgL.reset();
+                        v.leaveSharedGate(paraLpgL);
+                        v.lpgL.ic1 = v.lpgL.ic2 = 0.0;
                         v.lpgR.reset();
-                        v.lpgL.conductance = curG;
-                        v.lpgL.vFast = curG;
-                        v.lpgR.conductance = curG;
-                        v.lpgR.vFast = curG;
                     }
                 }
                 paraLpgL.reset();
@@ -511,9 +527,17 @@ struct Engine::Impl {
                                  (glideMode == GlideMode::legato && wasGated && (isMono || sameVoiceNote));
 
         if (!v.active || isSteal) {
-            if (isSteal && (std::abs(v.lastOutL) > 1.0e-5 || std::abs(v.lastOutR) > 1.0e-5)) {
-                stealFadeL += v.lastOutL;
-                stealFadeR += v.lastOutR;
+            if (isSteal &&
+                (std::abs(v.lastOutL) > 1.0e-5 || std::abs(v.lastOutR) > 1.0e-5 || std::abs(v.lastSub) > 1.0e-5)) {
+                const double gate = voiceMode == VoiceMode::para
+                                        ? law::vactrolVcaGain(static_cast<LpgMode>(lastParams.choice(ParamId::lpgMode)),
+                                                              paraBaseHz, paraConductance(v))
+                                        : 1.0;
+                stealFadeL += v.lastOutL * gate;
+                stealFadeR += v.lastOutR * gate;
+                stealFadeSub += v.lastSub * gate;
+                stealFadeDryL += v.lastOutL;
+                stealFadeDryR += v.lastOutR;
                 stealFadeTotal = std::max(1, static_cast<int>(sampleRate * static_cast<double>(activeOs) * 0.004));
                 stealFadeSamples = stealFadeTotal;
             }
@@ -527,7 +551,6 @@ struct Engine::Impl {
         v.active = true;
         v.gate = true;
         v.sustained = false;
-        v.releaseFloorCap = 0.0;
         v.midiNote = note;
         v.sourceNote = note;
         v.memberChannel = ch;
@@ -639,6 +662,8 @@ struct Engine::Impl {
     }
 
     void releaseVoice(Voice& v) noexcept HBA_NONBLOCKING {
+        if (voiceMode == VoiceMode::para && v.gate)
+            v.leaveSharedGate(paraLpgL);
         v.releaseFloorCap = v.ampEnv.value;
         v.gate = false;
         v.sustained = false;
@@ -864,6 +889,7 @@ struct Engine::Impl {
                 maxVacG = std::max(maxVacG, paraLpgL.conductance);
                 maxVacFast = std::max(maxVacFast, paraLpgL.vFast);
                 maxVacSlow = std::max(maxVacSlow, paraLpgL.vSlow);
+                newestVel = newestVoice().velocity;
             }
 
             laneClock.hostPpq = internalBeatPos;
@@ -913,21 +939,22 @@ struct Engine::Impl {
             std::array<float, kControlBlock * 4> osMixL{};
             std::array<float, kControlBlock * 4> osMixR{};
             std::array<float, kControlBlock * 4> osSubMix{};
+            // Para: the notes let go, each already through its own gate; and every note before the gate.
+            std::array<float, kControlBlock * 4> osOwnL{};
+            std::array<float, kControlBlock * 4> osOwnR{};
+            std::array<float, kControlBlock * 4> osOwnSub{};
+            std::array<float, kControlBlock * 4> osDryL{};
+            std::array<float, kControlBlock * 4> osDryR{};
             std::array<double, kControlBlock> paraMaxAmp{};
             std::array<double, kControlBlock> paraMaxMod{};
             std::array<double, kControlBlock> paraMaxAcc{};
             std::array<double, kControlBlock> paraLeadPitch{};
-            std::array<double, kControlBlock> paraLeadVel{};
-            std::array<double, kControlBlock> paraLeadCutLock{};
-            std::array<std::uint64_t, kControlBlock> paraLeadAge{};
             std::array<double, kControlBlock> mixL{};
             std::array<double, kControlBlock> mixR{};
             bool paraHasVoice = false;
-            for (int n = 0; n < chunk; ++n) {
-                paraLeadPitch[static_cast<std::size_t>(n)] = static_cast<double>(lastPlayedMidiNote);
-                paraLeadVel[static_cast<std::size_t>(n)] = newestVel;
-                paraLeadCutLock[static_cast<std::size_t>(n)] = static_cast<double>(seq.liveCutoffLock);
-            }
+            const Voice& paraLead = newestVoice();
+            for (auto& pitch : paraLeadPitch)
+                pitch = paraLead.currentNotePitch;
 
             const double osFs = sampleRate * static_cast<double>(activeOs);
             const int uniCount = kUnisonCounts[static_cast<std::size_t>(params.choice(ParamId::unisonVoices))];
@@ -955,6 +982,12 @@ struct Engine::Impl {
             double leadNoteHz = 261.63;
 
             const bool isPara = (voiceMode == VoiceMode::para);
+            const double paraStrike = static_cast<double>(globalMod[ParamId::lpgStrike]);
+            const double paraDecayMs = static_cast<double>(globalMod[ParamId::lpgDecay]);
+            const double paraDamp = static_cast<double>(globalMod[ParamId::lpgDamp]);
+            const double paraEnvAmt = static_cast<double>(globalMod[ParamId::lpgEnvAmt]);
+            const double paraAccentAmt = static_cast<double>(globalMod[ParamId::acidAccent]);
+            paraBaseHz = static_cast<double>(globalMod[ParamId::lpgCutoff]);
 
             // 3. Per-voice DSP
             for (int vi = 0; vi < kMaxVoices; ++vi) {
@@ -975,7 +1008,7 @@ struct Engine::Impl {
                                                  static_cast<double>(notePressure.get(v.sourceNote, mCh)))),
                                0.0, 1.0);
 
-                vSrc[static_cast<std::size_t>(ModSource::vactrol)] = isPara ? paraLpgL.conductance : v.lpgL.conductance;
+                vSrc[static_cast<std::size_t>(ModSource::vactrol)] = isPara ? paraConductance(v) : v.lpgL.conductance;
                 vSrc[static_cast<std::size_t>(ModSource::seqFold)] = v.stepFoldLock;
                 vSrc[static_cast<std::size_t>(ModSource::seqCut)] = v.stepCutLock;
                 vSrc[static_cast<std::size_t>(ModSource::seqAcc)] = std::clamp(v.accentCap, 0.0, 1.0);
@@ -1077,12 +1110,8 @@ struct Engine::Impl {
                         paraMaxAmp[ni] = std::max(paraMaxAmp[ni], aEnv);
                         paraMaxMod[ni] = std::max(paraMaxMod[ni], mEnv);
                         paraMaxAcc[ni] = std::max(paraMaxAcc[ni], v.accentCap);
-                        if (v.age >= paraLeadAge[ni]) {
-                            paraLeadAge[ni] = v.age;
+                        if (&v == &paraLead)
                             paraLeadPitch[ni] = v.currentNotePitch;
-                            paraLeadVel[ni] = v.velocity;
-                            paraLeadCutLock[ni] = v.stepCutLock;
-                        }
                     }
 
                     // Compute Acid cutoff with keytrack, CV envelope sweep, step lock & accent surge.
@@ -1108,6 +1137,30 @@ struct Engine::Impl {
                         v.lpgR.conductance = vactrolG;
                         v.lpgR.vFast = v.lpgL.vFast;
                         v.lpgR.vSlow = v.lpgL.vSlow;
+                    } else if (v.ownGate > 0.0) {
+                        vactrolG =
+                            v.lpgL.tickCell(sampleRate, lpgMode, paraStrike * (1.0 - velToLpg + velToLpg * v.velocity),
+                                            paraDecayMs, paraDamp, paraEnvAmt, mEnv, aEnv, v.accentCap * paraAccentAmt);
+                        // Struck again before it had gone: back onto the shared gate, without a jump.
+                        if (v.gate)
+                            v.ownGate = std::max(0.0, v.ownGate - 1.0 / (0.002 * sampleRate));
+                    }
+                    const double tailFloor = std::min(v.releaseFloorCap, vactrolG * 0.45);
+                    const auto envGain = [&](double conductance, double floor) noexcept HBA_NONBLOCKING {
+                        if (lpgMode == LpgMode::ping)
+                            return std::max(aEnv, std::min(1.0, conductance * 1.35));
+                        return lpgMode == LpgMode::lp ? aEnv : std::max(aEnv, floor);
+                    };
+                    double heldGain = 0.0;
+                    double ownGain = 0.0;
+                    double ownVca = 0.0;
+                    if (isPara) {
+                        const double paraScale = velAmpScale * 0.54;
+                        heldGain = (1.0 - v.ownGate) * envGain(paraLpgL.conductance, 0.0) * paraScale;
+                        if (v.ownGate > 0.0) {
+                            ownGain = v.ownGate * envGain(vactrolG, tailFloor) * paraScale;
+                            ownVca = law::vactrolVcaGain(lpgMode, paraBaseHz, vactrolG);
+                        }
                     }
 
                     // Oversampled synthesis inner loop (1x / 2x / 4x)
@@ -1162,30 +1215,21 @@ struct Engine::Impl {
                         const double subAudio = subWave * subLevel * 0.72;
                         const auto osSlot = static_cast<std::size_t>(baseOsIdx + os);
                         if (isPara) {
-                            const double paraTailFloor =
-                                v.gate ? 0.0 : std::min(v.releaseFloorCap, paraLpgL.conductance * 0.45);
-                            const double paraVoiceGate =
-                                (lpgMode == LpgMode::ping) ? std::max(aEnv, std::min(1.0, paraLpgL.conductance * 1.35))
-                                                           : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca)
-                                                                  ? std::max(aEnv, paraTailFloor)
-                                                                  : aEnv);
-                            const double paraScale = paraVoiceGate * velAmpScale * 0.54;
-                            if (circuitRoute == CircuitRoute::splitSub) {
-                                const double sL = fL * paraScale;
-                                const double sR = fR * paraScale;
-                                osMixL[osSlot] += static_cast<float>(sL);
-                                osMixR[osSlot] += static_cast<float>(sR);
-                                osSubMix[osSlot] += static_cast<float>(subAudio * paraScale);
-                                v.lastOutL = sL;
-                                v.lastOutR = sR;
-                            } else {
-                                const double sL = (fL + subAudio) * paraScale;
-                                const double sR = (fR + subAudio) * paraScale;
-                                osMixL[osSlot] += static_cast<float>(sL);
-                                osMixR[osSlot] += static_cast<float>(sR);
-                                v.lastOutL = sL;
-                                v.lastOutR = sR;
-                            }
+                            const bool split = circuitRoute == CircuitRoute::splitSub;
+                            const double sL = split ? fL : fL + subAudio;
+                            const double sR = split ? fR : fR + subAudio;
+                            const double sub = split ? subAudio : 0.0;
+                            osMixL[osSlot] += static_cast<float>(sL * heldGain);
+                            osMixR[osSlot] += static_cast<float>(sR * heldGain);
+                            osSubMix[osSlot] += static_cast<float>(sub * heldGain);
+                            osOwnL[osSlot] += static_cast<float>(sL * ownGain * ownVca);
+                            osOwnR[osSlot] += static_cast<float>(sR * ownGain * ownVca);
+                            osOwnSub[osSlot] += static_cast<float>(sub * ownGain * ownVca);
+                            v.lastOutL = sL * (heldGain + ownGain);
+                            v.lastOutR = sR * (heldGain + ownGain);
+                            v.lastSub = sub * (heldGain + ownGain);
+                            osDryL[osSlot] += static_cast<float>(v.lastOutL);
+                            osDryR[osSlot] += static_cast<float>(v.lastOutR);
                             paraHasVoice = true;
                         } else {
                             // Full Poly/Mono/Legato circuit routing: LPG <-> Acid + Sub
@@ -1248,13 +1292,7 @@ struct Engine::Impl {
                                 break;
                             }
 
-                            const double tailFloor = v.gate ? 0.0 : std::min(v.releaseFloorCap, vactrolG * 0.45);
-                            const double envGain =
-                                (lpgMode == LpgMode::ping)
-                                    ? std::max(aEnv, std::min(1.0, vactrolG * 1.35))
-                                    : ((lpgMode == LpgMode::both || lpgMode == LpgMode::vca) ? std::max(aEnv, tailFloor)
-                                                                                             : aEnv);
-                            const double amp = envGain * velAmpScale * 0.60;
+                            const double amp = envGain(vactrolG, v.gate ? 0.0 : tailFloor) * velAmpScale * 0.60;
                             const double vOutL = outVoiceL * amp;
                             const double vOutR = outVoiceR * amp;
                             v.lastOutL = vOutL;
@@ -1269,7 +1307,7 @@ struct Engine::Impl {
                             leadFoldAmt = foldAmt;
                             leadFoldSym = foldSym;
                             leadFmIdx = fmIndex;
-                            leadLpgHz = law::vactrolCutoffHz(lpgBaseHz, isPara ? paraLpgL.conductance : vactrolG);
+                            leadLpgHz = law::vactrolCutoffHz(lpgBaseHz, isPara ? paraConductance(v) : vactrolG);
                             leadLpgRes = lpgRes;
                             leadAcidHz = effAcidHz;
                             leadAcidRes = effAcidRes;
@@ -1283,36 +1321,41 @@ struct Engine::Impl {
                 }
 
                 // Voice retirement check (keep voice alive while Vactrol slow trap is still audibly glowing!)
-                if (isPara) {
-                    const bool keepLpgTail = (lpgMode != LpgMode::lp) && (paraLpgL.conductance >= 1.5e-3) &&
-                                             (lpgMode == LpgMode::ping || v.releaseFloorCap > 1.0e-4);
-                    if (!v.gate && !v.ampEnv.active() && !keepLpgTail) {
-                        v.active = false;
-                        v.lastOutL = 0.0;
-                        v.lastOutR = 0.0;
-                    }
-                } else {
-                    if (!v.gate && !v.ampEnv.active() && v.lpgL.conductance < 1.5e-3) {
-                        v.active = false;
-                        v.lastOutL = 0.0;
-                        v.lastOutR = 0.0;
-                    }
+                const bool gateOpen = v.lpgL.conductance >= 1.5e-3;
+                const bool keepLpgTail = isPara ? gateOpen && lpgMode != LpgMode::lp &&
+                                                      (lpgMode == LpgMode::ping || v.releaseFloorCap > 1.0e-4)
+                                                : gateOpen;
+                if (!v.gate && !v.ampEnv.active() && !keepLpgTail) {
+                    v.active = false;
+                    v.lastOutL = v.lastOutR = v.lastSub = 0.0;
                 }
+            }
+
+            // Apply 4 ms voice-steal de-click fade: into the output, or in Para past the stolen voices' own gates
+            if (stealFadeSamples > 0) {
+                auto& fadeL = isPara ? osOwnL : osMixL;
+                auto& fadeR = isPara ? osOwnR : osMixR;
+                const int osTotal = std::min(chunk * activeOs, stealFadeSamples);
+                for (int s = 0; s < osTotal; ++s, --stealFadeSamples) {
+                    const auto slot = static_cast<std::size_t>(s);
+                    const double g = static_cast<double>(stealFadeSamples) / static_cast<double>(stealFadeTotal);
+                    fadeL[slot] += static_cast<float>(stealFadeL * g);
+                    fadeR[slot] += static_cast<float>(stealFadeR * g);
+                    osOwnSub[slot] += static_cast<float>(stealFadeSub * g);
+                    osDryL[slot] += static_cast<float>(stealFadeDryL * g);
+                    osDryR[slot] += static_cast<float>(stealFadeDryR * g);
+                }
+                if (stealFadeSamples == 0)
+                    clearStealFade();
             }
 
             // Paraphonic shared oversampled Vactrol LPG & Acid Filter bus
             if (isPara && (paraHasVoice || paraLpgL.conductance > 1.0e-3 || paraAcidEnergy > 1.0e-12)) {
-                const double lpgBaseHz = static_cast<double>(globalMod[ParamId::lpgCutoff]);
-                const double lpgStrike =
-                    static_cast<double>(globalMod[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * newestVel);
-                const double lpgDecayMs = static_cast<double>(globalMod[ParamId::lpgDecay]);
+                const double lpgStrike = paraStrike * (1.0 - velToLpg + velToLpg * newestVel);
                 const double lpgRes = static_cast<double>(globalMod[ParamId::lpgRes]);
-                const double lpgDamp = static_cast<double>(globalMod[ParamId::lpgDamp]);
-                const double lpgEnvAmt = static_cast<double>(globalMod[ParamId::lpgEnvAmt]);
                 const double acidBaseHz = static_cast<double>(globalMod[ParamId::acidCutoff]);
                 const double acidResBase = static_cast<double>(globalMod[ParamId::acidRes]);
                 const double acidEnvAmt = static_cast<double>(globalMod[ParamId::acidEnvAmt]);
-                const double acidAccentAmt = static_cast<double>(globalMod[ParamId::acidAccent]);
                 const double acidDriveBase = static_cast<double>(globalMod[ParamId::acidDrive]);
                 const double acidKeytrack = static_cast<double>(globalMod[ParamId::acidKeytrack]);
                 const double acidMix = static_cast<double>(globalMod[ParamId::acidMix]);
@@ -1323,44 +1366,45 @@ struct Engine::Impl {
                     const double pAmp = paraMaxAmp[ni];
                     const double pMod = paraMaxMod[ni];
                     const double pAcc = paraMaxAcc[ni];
-                    const double pVel = paraLeadVel[ni];
 
-                    const double gCds = paraLpgL.tickCell(sampleRate, lpgMode, lpgStrike, lpgDecayMs, lpgDamp,
-                                                          lpgEnvAmt, pMod, pAmp, pAcc * acidAccentAmt);
+                    const double gCds = paraLpgL.tickCell(sampleRate, lpgMode, lpgStrike, paraDecayMs, paraDamp,
+                                                          paraEnvAmt, pMod, pAmp, pAcc * paraAccentAmt);
                     paraLpgR.conductance = gCds;
                     paraLpgR.vFast = paraLpgL.vFast;
                     paraLpgR.vSlow = paraLpgL.vSlow;
 
                     const double ktOct = acidKeytrack * ((paraLeadPitch[ni] - 60.0) / 12.0);
-                    const double envOct =
-                        acidEnvAmt * 5.0 * law::acidCvCurve(pMod) * (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * pVel);
-                    const double accOct = acidAccentAmt * 2.5 * pAcc;
-                    const double lockOct = paraLeadCutLock[ni] * 3.6;
+                    const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(pMod) *
+                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * newestVel);
+                    const double accOct = paraAccentAmt * 2.5 * pAcc;
+                    const double lockOct = paraLead.stepCutLock * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
                     const double effAcidHz =
                         std::clamp(acidBaseHz * std::exp2(ktOct + envOct + accOct + lockOct), 20.0, maxAcidHz);
-                    const double effAcidRes = std::clamp(acidResBase + acidAccentAmt * 0.22 * pAcc, 0.0, 1.0);
-                    const double effAcidDrive = std::clamp(acidDriveBase + acidAccentAmt * 0.25 * pAcc, 0.0, 1.0);
+                    const double effAcidRes = std::clamp(acidResBase + paraAccentAmt * 0.22 * pAcc, 0.0, 1.0);
+                    const double effAcidDrive = std::clamp(acidDriveBase + paraAccentAmt * 0.25 * pAcc, 0.0, 1.0);
                     if (n == chunk - 1) {
-                        leadLpgHz = law::vactrolCutoffHz(lpgBaseHz, gCds);
+                        leadLpgHz = law::vactrolCutoffHz(paraBaseHz, gCds);
                         leadLpgRes = lpgRes;
                         leadAcidHz = effAcidHz;
                         leadAcidRes = effAcidRes;
                     }
 
+                    const double sharedVca = law::vactrolVcaGain(lpgMode, paraBaseHz, gCds);
+                    const double undoShared = 1.0 / std::max(sharedVca, 1.0e-3);
                     const int baseOsIdx = n * activeOs;
                     for (int os = 0; os < activeOs; ++os) {
                         const auto osSlot = static_cast<std::size_t>(baseOsIdx + os);
-                        const double sL = static_cast<double>(osMixL[osSlot]);
-                        const double sR = static_cast<double>(osMixR[osSlot]);
-                        const double subS = static_cast<double>(osSubMix[osSlot]);
+                        const double sL = osMixL[osSlot] + undoShared * osOwnL[osSlot];
+                        const double sR = osMixR[osSlot] + undoShared * osOwnR[osSlot];
+                        const double subS = osSubMix[osSlot] + undoShared * osOwnSub[osSlot];
 
                         double outBusL = 0.0;
                         double outBusR = 0.0;
                         switch (circuitRoute) {
                         case CircuitRoute::lpgToAcid: {
-                            const double l1 = paraLpgL.processAudio(sL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            const double r1 = paraLpgR.processAudio(sR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
+                            const double l1 = paraLpgL.processAudio(sL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            const double r1 = paraLpgR.processAudio(sR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
                             const double aL =
                                 paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             const double aR =
@@ -1376,31 +1420,32 @@ struct Engine::Impl {
                                 paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             const double mL = sL * (1.0 - acidMix) + aL * acidMix;
                             const double mR = sR * (1.0 - acidMix) + aR * acidMix;
-                            outBusL = paraLpgL.processAudio(mL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            outBusR = paraLpgR.processAudio(mR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
+                            outBusL = paraLpgL.processAudio(mL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            outBusR = paraLpgR.processAudio(mR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
                             break;
                         }
                         case CircuitRoute::parallel: {
-                            const double l1 = paraLpgL.processAudio(sL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            const double r1 = paraLpgR.processAudio(sR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
+                            const double l1 = paraLpgL.processAudio(sL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            const double r1 = paraLpgR.processAudio(sR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            const double dL = osDryL[osSlot];
+                            const double dR = osDryR[osSlot];
                             const double aL =
-                                paraAcidL.process(sL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                paraAcidL.process(dL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             const double aR =
-                                paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            outBusL = 0.5 * l1 + 0.5 * (sL * (1.0 - acidMix) + aL * acidMix);
-                            outBusR = 0.5 * r1 + 0.5 * (sR * (1.0 - acidMix) + aR * acidMix);
+                                paraAcidR.process(dR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            outBusL = 0.5 * l1 + 0.5 * (dL * (1.0 - acidMix) + aL * acidMix);
+                            outBusR = 0.5 * r1 + 0.5 * (dR * (1.0 - acidMix) + aR * acidMix);
                             break;
                         }
                         case CircuitRoute::splitSub: {
-                            const double l1 = paraLpgL.processAudio(sL, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
-                            const double r1 = paraLpgR.processAudio(sR, lpgMode, lpgBaseHz, lpgRes, gCds, osFs);
+                            const double l1 = paraLpgL.processAudio(sL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            const double r1 = paraLpgR.processAudio(sR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
                             const double aL =
                                 paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
                             const double aR =
                                 paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double subVca = law::vactrolVcaGain(lpgMode, lpgBaseHz, gCds);
-                            outBusL = l1 * (1.0 - acidMix) + aL * acidMix + subS * subVca;
-                            outBusR = r1 * (1.0 - acidMix) + aR * acidMix + subS * subVca;
+                            outBusL = l1 * (1.0 - acidMix) + aL * acidMix + subS * sharedVca;
+                            outBusR = r1 * (1.0 - acidMix) + aR * acidMix + subS * sharedVca;
                             break;
                         }
                         case CircuitRoute::count:
@@ -1417,21 +1462,6 @@ struct Engine::Impl {
                     paraAcidL.reset();
                     paraAcidR.reset();
                     paraAcidEnergy = 0.0;
-                }
-            }
-
-            // Apply 4 ms voice-steal de-click fade before decimation
-            if (stealFadeSamples > 0) {
-                const int osTotal = chunk * activeOs;
-                for (int s = 0; s < osTotal && stealFadeSamples > 0; ++s) {
-                    const double g = static_cast<double>(stealFadeSamples) / static_cast<double>(stealFadeTotal);
-                    osMixL[static_cast<std::size_t>(s)] += static_cast<float>(stealFadeL * g);
-                    osMixR[static_cast<std::size_t>(s)] += static_cast<float>(stealFadeR * g);
-                    --stealFadeSamples;
-                    if (stealFadeSamples == 0) {
-                        stealFadeL = 0.0;
-                        stealFadeR = 0.0;
-                    }
                 }
             }
 
@@ -1540,7 +1570,7 @@ struct Engine::Impl {
             vt.active = v.active;
             vt.midiNote = v.midiNote;
             vt.ampEnv = static_cast<float>(v.ampEnv.value);
-            vt.vactrolG = static_cast<float>(snapPara ? paraLpgL.conductance : v.lpgL.conductance);
+            vt.vactrolG = static_cast<float>(snapPara ? paraConductance(v) : v.lpgL.conductance);
             vt.foldDrive = static_cast<float>(std::abs(v.lastFoldSample));
             if (v.active)
                 ++actCount;
