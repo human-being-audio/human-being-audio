@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Peak Mantle's DSP engine:
 //   Stage 1: Ultra-Short Dispersive Allpass Chirp pre-conditioner (0.000 dB flat magnitude)
-//   Stage 2: Phase-Coherent 3-Band Upward-Downward OTT (Dynamic LR4 or 257-tap Blackman-Harris FIR)
+//   Stage 2: Phase-Coherent 3-Band Upward-Downward OTT (Dynamic LR4 or linear-phase splits)
 //   Stage 3: 24-Band Bark Perceptual Masking Clipper with 8x HIIR ADAA2 ceiling
 //   Stage 4: 4x Inter-Sample Peak Lookahead Safety Limiter, Auto-Gain, Delta & BS.1770-4 Loudness
 // Pure C++20, zero-allocation on the audio path, [[clang::nonblocking]] verified.
@@ -60,9 +60,9 @@ class Engine {
     // Sample-aligned host bypass helper: delays stereo audio by exact latencySamples().
     void advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
 
-    static int latencySamplesFor(const Params& params) noexcept HBA_NONBLOCKING {
+    static int latencySamplesFor(const Params& params, double sampleRate) noexcept HBA_NONBLOCKING {
         return params.choice(ParamId::latencyMode) == static_cast<int>(LatencyMode::precision)
-                   ? law::kPrecisionLatencySamples
+                   ? law::precisionLatencySamples(sampleRate)
                    : 0;
     }
 

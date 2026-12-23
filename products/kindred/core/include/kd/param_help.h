@@ -59,7 +59,9 @@ inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"pad{n}Noise", "Additive: the level of the sound's noisy part, played beside the partials."},
     {"pad{n}Formant", "Spectral and Additive: moves the sound's formants in semitones without moving its pitch."},
     {"level", "The level of the whole kit after both buses."},
-    {"swing", "Delays every second sixteenth of the pattern."},
+    {"swing",
+     "Delays every second sixteenth of the pattern; dragged MIDI keeps what the macros add, not Motion or other "
+     "sources."},
     {"tune", "Transposes every pad in semitones, on top of each pad's own tune."},
     {"speed", "Makes every pad move faster or slower, multiplied into each pad's own speed."},
     {"bodyLevel", "The level of the pads sent to the Body bus."},

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "cr/preset.h"
+#include "cr/renamed.h"
 
 #include <hba/core/preset_codec.h>
 
@@ -10,6 +11,7 @@ namespace cr {
 namespace {
 struct Format {
     static constexpr const auto& kParams = cr::kParams;
+    static constexpr std::span<const hba::core::Renamed> kRenamed = kRenamedLabels;
     static constexpr int kIndent = 2;
     static constexpr auto kFloats = hba::core::Floats::shortest;
     static constexpr auto kVia = hba::core::Via::read;

@@ -2,8 +2,8 @@
 // Single source of truth for Peak Mantle's analytical DSP laws, shared identically by the Engine and UI:
 //   - Stage 1: Ultra-Short Dispersive Allpass Chirp section placement, complex frequency response,
 //              and exact closed-form bilinear group delay (ms).
-//   - Stage 2: Phase-coherent 3-band crossover magnitude (Dynamic LR4 and 257-tap Blackman-Harris FIR)
-//              and soft-knee upward-downward OTT transfer curve with noise-floor gating.
+//   - Stage 2: Phase-coherent 3-band crossover magnitude (Dynamic LR4 and Precision's linear-phase splits),
+//              Precision's latency, and soft-knee upward-downward OTT transfer curve with noise-floor gating.
 //   - Stage 3: Static clipper transfer curves (Perceptual, Hard, Soft, Warm) and Bark tilt law.
 //   - Stage 4: Safety peak limiter static transfer curve.
 #pragma once
@@ -30,15 +30,8 @@
 namespace cr::law {
 
 inline constexpr int kMaxChirpSections = 16;
-inline constexpr int kPrecisionLatencySamples = 256;
-inline constexpr int kFirOttHalf = 128;
-inline constexpr int kFirOttTaps = 2 * kFirOttHalf + 1; // 257 taps -> 128 samples exact delay
-inline constexpr int kBarkFirHalf = 32;
-inline constexpr int kBarkFirTaps = 2 * kBarkFirHalf + 1; // 65 taps -> 32 samples exact delay
-inline constexpr int kBarkLookaheadSamples = 27;          // 26 samples delay (+ 32 FIR + 6 OS = 64 samples)
-inline constexpr int kLimiterLookaheadSamples = 37;       // 36 + 28 (TruePeakDetector::kDelay) = 64 samples
-
-inline constexpr std::array<double, 3> kBarkClipSplitsHz{220.0, 1200.0, 4500.0};
+inline constexpr int kBarkLookaheadSamples = 27;    // 26 samples delay
+inline constexpr int kLimiterLookaheadSamples = 37; // 36 + 28 (TruePeakDetector::kDelay) = 64 samples
 
 constexpr int chirpOrderCount(int orderChoice) noexcept HBA_NONBLOCKING {
     switch (std::clamp(orderChoice, 0, 3)) {
@@ -160,50 +153,173 @@ inline double chirpGroupDelayMs(double hz, const ChirpPlan& plan, double sampleR
     return totalMs;
 }
 
-// Exact Blackman-Harris windowed-sinc linear-phase FIR lowpass kernel (length 2*Half + 1).
-template <int Half>
-inline void designBlackmanHarrisLowpass(std::array<double, 2 * Half + 1>& out, double cutoffHz,
-                                        double sampleRate) noexcept HBA_NONBLOCKING {
-    constexpr int kTaps = 2 * Half + 1;
-    const double sr = std::max(sampleRate, 8000.0);
-    const double fc = std::clamp(cutoffHz, 20.0, 0.46 * sr);
-    const double normFc = fc / sr;
-    const double invNm1 = 1.0 / static_cast<double>(kTaps - 1);
-    double sum = 0.0;
-    for (int n = 0; n < kTaps; ++n) {
-        const int m = n - Half;
-        const double phi = hba::dsp::kTwoPi * static_cast<double>(n) * invNm1;
-        // 4-term Blackman-Harris window (-92 dB sidelobes, clean transition).
-        const double w =
-            0.35875 - 0.48829 * std::cos(phi) + 0.14128 * std::cos(2.0 * phi) - 0.01168 * std::cos(3.0 * phi);
-        const double sinc = (m == 0) ? (2.0 * normFc) : (std::sin(hba::dsp::kTwoPi * normFc * m) / (hba::dsp::kPi * m));
-        const double v = sinc * w;
-        out[static_cast<std::size_t>(n)] = v;
-        sum += v;
-    }
-    const double invSum = std::abs(sum) > 1.0e-12 ? 1.0 / sum : 1.0;
-    for (double& v : out)
-        v *= invSum;
+// Precision's splits are symmetric lowpasses: every band leaves at one delay and the bands sum to the input. A lowpass
+// with too few taps plays a higher corner than the one asked for, so each has the length its lowest corner needs at the
+// sample rate, and the lowest of them all sets the latency. A rate above 192 kHz gets 192 kHz's lengths, and the lowest
+// corners land high there.
+inline constexpr double kMaxSplitRate = 192000.0;
+
+// One side of a symmetric kernel, the centre tap first.
+template <int MaxHalf> struct SplitTaps {
+    int half = 0;
+    std::array<double, MaxHalf + 1> tap{};
+};
+
+constexpr int ceilToInt(double x) noexcept HBA_NONBLOCKING {
+    const int whole = static_cast<int>(x);
+    return static_cast<double>(whole) < x ? whole + 1 : whole;
 }
 
-// Evaluates the exact zero-phase real frequency response of a symmetric odd-length FIR lowpass at `hz`.
-template <int Half>
-inline double firLowpassMagnitude(const std::array<double, 2 * Half + 1>& h, double hz,
-                                  double sampleRate) noexcept HBA_NONBLOCKING {
-    const double sr = std::max(sampleRate, 8000.0);
-    const double w = hba::dsp::kTwoPi * std::clamp(hz, 0.0, 0.5 * sr) / sr;
-    double acc = h[static_cast<std::size_t>(Half)];
-    for (int m = 1; m <= Half; ++m)
-        acc += 2.0 * h[static_cast<std::size_t>(Half + m)] * std::cos(w * static_cast<double>(m));
+// How many taps each side of its centre a Blackman-Harris windowed sinc needs for a -6 dB point within 1 % of `hz`:
+// the window's main lobe has to fit below it.
+constexpr int sincSplitHalf(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
+    return ceilToInt(1.33 * std::min(sampleRate, kMaxSplitRate) / hz);
+}
+
+// A 4-term Blackman-Harris window (-92 dB sidelobes).
+template <int MaxHalf> inline void designSplitWindow(SplitTaps<MaxHalf>& out, int half) noexcept HBA_NONBLOCKING {
+    out.half = std::min(half, MaxHalf);
+    for (int m = 0; m <= out.half; ++m) {
+        const double phi = hba::dsp::kPi * static_cast<double>(m) / static_cast<double>(out.half);
+        out.tap[static_cast<std::size_t>(m)] =
+            0.35875 + 0.48829 * std::cos(phi) + 0.14128 * std::cos(2.0 * phi) + 0.01168 * std::cos(3.0 * phi);
+    }
+}
+
+// The sinc under `window`, scaled to unity at 0 Hz.
+template <int MaxHalf>
+inline void designSincSplit(SplitTaps<MaxHalf>& out, const SplitTaps<MaxHalf>& window, double hz,
+                            double sampleRate) noexcept HBA_NONBLOCKING {
+    const double w = hba::dsp::kTwoPi * std::clamp(hz / std::max(sampleRate, 8000.0), 0.0, 0.46);
+    out.half = window.half;
+    out.tap[0] = window.tap[0] * w / hba::dsp::kPi;
+    double sum = out.tap[0];
+    // sin(m w), each from the two before it.
+    const double turn = 2.0 * std::cos(w);
+    double sine = std::sin(w);
+    double before = 0.0;
+    for (int m = 1; m <= out.half; ++m) {
+        const auto um = static_cast<std::size_t>(m);
+        out.tap[um] = window.tap[um] * sine / (hba::dsp::kPi * static_cast<double>(m));
+        sum += 2.0 * out.tap[um];
+        before = std::exchange(sine, turn * sine - before);
+    }
+    for (int m = 0; m <= out.half; ++m)
+        out.tap[static_cast<std::size_t>(m)] /= sum;
+}
+
+// The low splits need tens of milliseconds, too many taps to play one by one at a high rate. Theirs stand this many
+// samples apart, near 8 kHz, and four moving averages as long fill in between them (LowSplitLine).
+constexpr int lowSplitStep(double sampleRate) noexcept HBA_NONBLOCKING {
+    return std::clamp(static_cast<int>(sampleRate / 8000.0 + 0.5), 1, static_cast<int>(kMaxSplitRate / 8000.0));
+}
+
+// A low split is a 3-term Blackman-Harris window played as the lowpass itself, as long as its corner is low: it never
+// rings, and at every corner it falls by 22 dB in the octave above, close to Direct's LR4. This many periods of its
+// corner, end to end, put the -6 dB point on it.
+inline constexpr double kLowSplitPeriods = 1.136976;
+
+constexpr int lowSplitHalf(double lowestHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    return ceilToInt(0.5 * kLowSplitPeriods / lowestHz * std::min(sampleRate, kMaxSplitRate) /
+                     lowSplitStep(sampleRate));
+}
+// The rate whose taps stand closest, and so needs the most of them.
+inline constexpr double kClosestLowSplitRate = 11999.0;
+
+constexpr int lowSplitDelay(double lowestHz, double sampleRate) noexcept HBA_NONBLOCKING {
+    const int step = lowSplitStep(sampleRate);
+    return lowSplitHalf(lowestHz, sampleRate) * step + 2 * (step - 1);
+}
+
+// `lowestHz` is the lowest corner the split is ever given, which the taps it may use are counted for.
+template <int MaxHalf>
+inline void designLowSplit(SplitTaps<MaxHalf>& out, double hz, double lowestHz,
+                           double sampleRate) noexcept HBA_NONBLOCKING {
+    // The averages droop by a little at the corner, so the window is that much shorter.
+    const double corner = hz * lowSplitStep(sampleRate) / sampleRate;
+    const double half = std::min(0.5 * (kLowSplitPeriods - 5.186 * corner * corner) / corner,
+                                 static_cast<double>(lowSplitHalf(lowestHz, sampleRate)));
+    out.half = std::min(static_cast<int>(half), MaxHalf);
+    double sum = 0.0;
+    // cos(m pi / half), each from the two before it.
+    const double turn = std::cos(hba::dsp::kPi / half);
+    double cosine = 1.0;
+    double before = turn;
+    for (int m = 0; m <= out.half; ++m) {
+        const double tap = 0.42323 + 0.49755 * cosine + 0.07922 * (2.0 * cosine * cosine - 1.0);
+        out.tap[static_cast<std::size_t>(m)] = tap;
+        sum += m == 0 ? tap : 2.0 * tap;
+        before = std::exchange(cosine, 2.0 * turn * cosine - before);
+    }
+    for (int m = 0; m <= out.half; ++m)
+        out.tap[static_cast<std::size_t>(m)] /= sum;
+}
+
+// The zero-phase response at `hz` of symmetric taps `step` samples apart.
+template <int MaxHalf>
+inline double splitResponse(const SplitTaps<MaxHalf>& taps, double hz, double sampleRate,
+                            int step = 1) noexcept HBA_NONBLOCKING {
+    const double w = hba::dsp::kTwoPi * std::clamp(hz, 0.0, 0.5 * sampleRate) * static_cast<double>(step) / sampleRate;
+    double acc = taps.tap[0];
+    for (int m = 1; m <= taps.half; ++m)
+        acc += 2.0 * taps.tap[static_cast<std::size_t>(m)] * std::cos(w * static_cast<double>(m));
     return acc;
 }
+
+// A low split as it plays, its four moving averages included.
+template <int MaxHalf>
+inline double lowSplitResponse(const SplitTaps<MaxHalf>& taps, double hz, double sampleRate) noexcept HBA_NONBLOCKING {
+    const int step = lowSplitStep(sampleRate);
+    const double w = hba::dsp::kPi * std::clamp(hz, 0.0, 0.5 * sampleRate) / sampleRate;
+    const double average = w > 1.0e-9 ? std::sin(w * step) / (step * std::sin(w)) : 1.0;
+    return splitResponse(taps, hz, sampleRate, step) * average * average * average * average;
+}
+
+// Stage 2's splits, at Low Xover's lowest and High Xover's lowest.
+inline constexpr double kLowXoverMinHz = 60.0;
+inline constexpr double kHighXoverMinHz = 1000.0;
+inline constexpr int kOttLowMaxHalf = lowSplitHalf(kLowXoverMinHz, kClosestLowSplitRate);
+inline constexpr int kOttHighMaxHalf = sincSplitHalf(kHighXoverMinHz, kMaxSplitRate);
+using OttLowTaps = SplitTaps<kOttLowMaxHalf>;
+using OttHighTaps = SplitTaps<kOttHighMaxHalf>;
+
+constexpr int ottSplitDelay(double sampleRate) noexcept HBA_NONBLOCKING {
+    return lowSplitDelay(kLowXoverMinHz, sampleRate);
+}
+constexpr int ottHighHalf(double sampleRate) noexcept HBA_NONBLOCKING {
+    return std::min(std::max(128, sincSplitHalf(kHighXoverMinHz, sampleRate)), ottSplitDelay(sampleRate));
+}
+
+// Stage 3's: 220 Hz a low split, 1.2 and 4.5 kHz windowed sincs.
+inline constexpr std::array<double, 3> kBarkClipSplitsHz{220.0, 1200.0, 4500.0};
+inline constexpr int kClipLowMaxHalf = lowSplitHalf(kBarkClipSplitsHz[0], kClosestLowSplitRate);
+inline constexpr int kClipSincMaxHalf = sincSplitHalf(kBarkClipSplitsHz[1], kMaxSplitRate);
+using ClipLowTaps = SplitTaps<kClipLowMaxHalf>;
+using ClipSincTaps = SplitTaps<kClipSincMaxHalf>;
+
+constexpr int clipSplitDelay(double sampleRate) noexcept HBA_NONBLOCKING {
+    return lowSplitDelay(kBarkClipSplitsHz[0], sampleRate);
+}
+constexpr int clipSincHalf(int split, double sampleRate) noexcept HBA_NONBLOCKING {
+    const double hz = kBarkClipSplitsHz[static_cast<std::size_t>(split)];
+    return std::min(std::max(32, sincSplitHalf(hz, sampleRate)), clipSplitDelay(sampleRate));
+}
+
+// Precision's latency: Stage 2's splits, Stage 3's with its lookahead (26) and oversampling (6), Stage 4's lookahead.
+inline constexpr int kClipLookaheadDelay = kBarkLookaheadSamples - 1 + 6;
+inline constexpr int kLimiterDelay = 64;
+constexpr int precisionLatencySamples(double sampleRate) noexcept HBA_NONBLOCKING {
+    return ottSplitDelay(sampleRate) + clipSplitDelay(sampleRate) + kClipLookaheadDelay + kLimiterDelay;
+}
+// The most any rate reports.
+inline constexpr int kMaxPrecisionLatency = precisionLatencySamples(kMaxSplitRate);
 
 inline std::pair<double, double> clampCrossovers(double lowHz, double highHz,
                                                  double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);
-    const double lo = std::clamp(std::isfinite(lowHz) ? lowHz : 160.0, 60.0, std::min(500.0, 0.20 * sr));
-    const double hi =
-        std::clamp(std::isfinite(highHz) ? highHz : 2600.0, std::max(1000.0, lo * 2.0), std::min(10000.0, 0.42 * sr));
+    const double lo = std::clamp(std::isfinite(lowHz) ? lowHz : 160.0, kLowXoverMinHz, std::min(500.0, 0.20 * sr));
+    const double hi = std::clamp(std::isfinite(highHz) ? highHz : 2600.0, std::max(kHighXoverMinHz, lo * 2.0),
+                                 std::min(10000.0, 0.42 * sr));
     return {lo, hi};
 }
 

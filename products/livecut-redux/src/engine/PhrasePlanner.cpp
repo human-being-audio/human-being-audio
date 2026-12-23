@@ -105,7 +105,7 @@ PlannedBlock PhrasePlanner::choose(const BlockContext& context, Procedure proced
         if (params.stretch)
             keepTime(list, list.kind);
     } else
-        planned = chooseFracture(context, family, params, fracture, phraseBar, afterSilence);
+        planned = chooseTape(context, params, fracture.tape, phraseBar, afterSilence);
     const auto blockStart = context.unitsDone;
     const auto unitsPerBar = context.unitsPerBar;
     planned.end = blockStart + totalUnits(list);
@@ -117,42 +117,29 @@ PlannedBlock PhrasePlanner::choose(const BlockContext& context, Procedure proced
     return planned;
 }
 
-PlannedBlock PhrasePlanner::chooseFracture(const BlockContext& context, FractureProcedure fractureProcedure,
-                                           const CutParameters& params, const FractureParameters& fractureParams,
-                                           std::int64_t phraseBar, bool afterSilence) noexcept HBA_NONBLOCKING {
+PlannedBlock PhrasePlanner::chooseTape(const BlockContext& context, const CutParameters& params,
+                                       const FractureParameters::Tape& tape, std::int64_t phraseBar,
+                                       bool afterSilence) noexcept HBA_NONBLOCKING {
     PlannedBlock planned;
-    planned.kind = fractureProcedure == FractureProcedure::grainCut ? lc::BlockKind::grain : lc::BlockKind::tape;
+    planned.kind = lc::BlockKind::tape;
     list.clear();
     const auto blockStart = context.unitsDone;
     const auto unitsPerBar = context.unitsPerBar;
     const auto intoBar = blockStart - std::floor(blockStart / unitsPerBar) * unitsPerBar;
     const auto remaining = std::min(unitsPerBar - intoBar, context.phraseUnits - blockStart);
     const auto unitsPerBeat = unitsPerBar / context.beatsPerBar;
-    if (fractureProcedure == FractureProcedure::tapeCut &&
-        fractureParams.tape.layout == FractureParameters::Tape::Layout::stops) {
+    if (tape.layout == FractureParameters::Tape::Layout::stops) {
         const auto bar = phraseBar + static_cast<std::int64_t>(std::floor(blockStart / unitsPerBar));
         // A block straight after a stop's silence spins up, including after a reset.
-        tapeSpinUpNext =
-            layOutTapeStops(fractureParams.tape, impactSeed, bar, intoBar / unitsPerBeat, context.beatsPerBar,
-                            unitsPerBeat, remaining, tapeSpinUpNext || afterSilence, list);
+        tapeSpinUpNext = layOutTapeStops(tape, impactSeed, bar, intoBar / unitsPerBeat, context.beatsPerBar,
+                                         unitsPerBeat, remaining, tapeSpinUpNext || afterSilence, list);
         list.kind = lc::BlockKind::tape;
         return planned;
     }
     tapeSpinUpNext = false;
-    const CutIdentity blockId{impactSeed, phraseBar, blockStart, 0, 0, 1};
-    double length = remaining, cutLength = remaining;
-    if (fractureProcedure == FractureProcedure::grainCut) {
-        length = std::min(remaining, unitsPerBeat);
-        const auto activity = 2 * static_cast<double>(fractureParams.activity);
-        const auto lower = static_cast<int>(std::floor(activity));
-        const auto exponent =
-            std::min(2, lower + (fractureDraw(blockId, 0x464143544956ULL) < activity - lower ? 1 : 0));
-        cutLength = length / static_cast<double>(1 << exponent);
-    } else {
-        constexpr std::array<double, 4> beats{.5, 1, 2, 4};
-        cutLength = std::min(remaining, unitsPerBeat * beats[static_cast<std::size_t>(fractureParams.tape.cycle)]);
-    }
-    const auto count = static_cast<std::size_t>(std::ceil(length / cutLength - 1e-10));
+    constexpr std::array<double, 4> beats{.5, 1, 2, 4};
+    const auto cutLength = std::min(remaining, unitsPerBeat * beats[static_cast<std::size_t>(tape.cycle)]);
+    const auto count = static_cast<std::size_t>(std::ceil(remaining / cutLength - 1e-10));
     if (count > maxCutsPerBlock) {
         planned.overflow = true;
         return planned;
@@ -164,13 +151,10 @@ PlannedBlock PhrasePlanner::chooseFracture(const BlockContext& context, Fracture
             return lo + (hi - lo) * fractureDraw(id, tag);
         };
         Cut cut;
-        cut.units = std::min(cutLength, length - done);
+        cut.units = std::min(cutLength, remaining - done);
         cut.gate = params.dutyCycle;
         cut.amp = static_cast<float>(uniform(params.minAmp, params.maxAmp, 0x46414d50ULL));
         cut.pan = static_cast<float>(uniform(params.minPan, params.maxPan, 0x4650414eULL));
-        cut.cents = fractureProcedure == FractureProcedure::tapeCut
-                        ? 0.0f
-                        : static_cast<float>(uniform(params.minCents, params.maxCents, 0x465049544348ULL));
         list.push_back(cut);
         done += cut.units;
     }
@@ -217,7 +201,6 @@ double cutRate(const Cut& cut, std::size_t index, FractureProcedure family, cons
     case FractureProcedure::tapeCut:
         return tapeCurveFor(tape, cut.tape, ordinal).from;
     case FractureProcedure::grainCut:
-        return std::exp2(static_cast<double>(cut.cents) / 1200.0);
     case FractureProcedure::classic:
         break;
     }
@@ -233,9 +216,8 @@ std::uint8_t captureProcedure(Procedure procedure, FractureProcedure family,
         return static_cast<std::uint8_t>(lc::kProcedureCount + static_cast<int>(performance.mode));
     if (performance.enabled)
         return static_cast<std::uint8_t>(static_cast<int>(performance.mode) - static_cast<int>(Gesture::cutProc11));
-    return family == FractureProcedure::grainCut  ? static_cast<std::uint8_t>(lc::Procedure::flip)
-           : family == FractureProcedure::tapeCut ? static_cast<std::uint8_t>(lc::Procedure::tape)
-                                                  : static_cast<std::uint8_t>(procedure);
+    return family == FractureProcedure::tapeCut ? static_cast<std::uint8_t>(lc::Procedure::tape)
+                                                : static_cast<std::uint8_t>(procedure);
 }
 
 void startPhraseReport(lc::PhraseReport& report, std::int64_t bar, int bars, int unitsPerBar, double beatsPerBar,
@@ -283,11 +265,11 @@ ReportPlace appendBlockReport(lc::PhraseReport& report, double start, const Plan
         }
         const auto& cut = cuts[i];
         const auto at = start + into;
-        // A cut replays its block from its start; a Loops replay reads the phrase's loop; Grain and Tape motions
-        // follow the track from each cut's own start.
+        // A cut replays its block from its start; a Loops replay reads the phrase's loop; Tape's motions follow
+        // the track from each cut's own start.
         const auto replay = cut.loopLevel > 0;
         const auto motion = family == FractureProcedure::tapeCut && cut.tape != TapeMotion::cycle;
-        const auto live = !replay && (i == 0 || motion || family == FractureProcedure::grainCut);
+        const auto live = !replay && (i == 0 || motion);
         auto& out = report.cuts[report.cutCount++];
         out.start = static_cast<float>(at);
         out.units = static_cast<float>(cut.units);

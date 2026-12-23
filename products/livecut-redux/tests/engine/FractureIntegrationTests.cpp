@@ -85,13 +85,13 @@ TEST_CASE ("Tape zero endpoints stop instead of passing held source DC", "[fract
 
 TEST_CASE ("Fracture phrase ranges accept independently automated reversed bounds", "[fracture][integration][phrase-bounds]")
 {
-    for (auto family : { FractureProcedure::grainCut, FractureProcedure::tapeCut })
-    {
+    for (auto layout : {FractureParameters::Tape::Layout::cycle, FractureParameters::Tape::Layout::stops}) {
         Cutter ordered, reversed;
         configure (ordered);
         configure (reversed);
         FractureParameters fracture;
-        fracture.procedure = family;
+        fracture.procedure = FractureProcedure::tapeCut;
+        fracture.tape.layout = layout;
         ordered.setFracture (fracture);
         reversed.setFracture (fracture);
         for (int maximum : { 2, 8 })
@@ -122,43 +122,72 @@ TEST_CASE ("Fracture phrase ranges accept independently automated reversed bound
     }
 }
 
-TEST_CASE("Grain plays each new hit on its own grid frame, including the first Live callback",
-          "[fracture][grain][integration]") {
+TEST_CASE("Tape starts each cut on its own grid frame, including the first Live callback",
+          "[fracture][tape][integration]") {
     Cutter cutter;
     configure(cutter);
     OnsetDetector detector;
     Bounds bounds;
     cutter.setTransformSource(detector, bounds);
     FractureParameters p;
-    p.procedure = FractureProcedure::grainCut;
+    p.procedure = FractureProcedure::tapeCut;
+    p.tape.cycle = FractureParameters::Tape::Cycle::halfBeat;
     cutter.setFracture(p);
     cutter.setFadeMilliseconds(0);
-    // Four different attacks, two per beat. Reading the block's first hit twice is audible here.
+    // Four different attacks, two per beat: each cut replays the bar's first.
+    constexpr float first = .125f;
     for (int n = 0; n < 8000; ++n) {
         const int age = n % 2000;
-        const float hit = static_cast<float>(1 + n / 2000) * .125f;
-        float l = age < 32 ? hit : 0.0f, r = -l;
+        float l = age < 32 ? static_cast<float>(1 + n / 2000) * first : 0.0f, r = -l;
         cutter.process(&l, &r, 1, {120, 4}, {0, n / 4000.0});
         if (age == 0) {
             CAPTURE(n);
+            const auto started = static_cast<std::uint64_t>(1 + n / 2000);
             REQUIRE(cutter.fractureDiagnostics().state == FractureState::playing);
-            REQUIRE(cutter.fractureDiagnostics().source.firstFrame == n);
-            REQUIRE(cutter.impact().diagnostics().cutsStarted == static_cast<std::uint64_t>(1 + n / 2000));
-            REQUIRE(l == hit);
-            REQUIRE(r == -hit);
+            REQUIRE(cutter.fractureDiagnostics().source.firstFrame == 0);
+            REQUIRE(cutter.fractureDiagnostics().cutsAdmitted == started);
+            REQUIRE(cutter.impact().diagnostics().cutsStarted == started);
+            REQUIRE(l == first);
+            REQUIRE(r == -first);
         }
     }
 }
 
-TEST_CASE("Live Grain reverses only the subdivision it has already captured", "[fracture][grain][integration]") {
+TEST_CASE("The Grain effect plays each new hit on its own grid frame, from the first Live callback",
+          "[print][grain][integration]") {
+    Cutter cutter;
+    cutter.prepare(rate);
+    auto p = lc::Params::defaults();
+    // Phrase with no edits: Grain's figure is all that changes the track.
+    p.set(lc::ParamId::gesture, 1);
+    p.set(lc::ParamId::macro1, 0);
+    p.set(lc::ParamId::grainMix, 1);
+    p.set(lc::ParamId::grainActivity, .5f);
+    apply(cutter, settingsFrom(p));
+    // Four different attacks, two per beat, as Activity's half strikes them. Playing a beat's first hit twice, or a
+    // hit a frame late, is audible here.
+    for (int n = 0; n < 8000; ++n) {
+        const float hit = static_cast<float>(1 + n / 2000) * .125f;
+        float l = n % 2000 < 32 ? hit : 0.0f, r = -l;
+        cutter.process(&l, &r, 1, {120, 4}, {0, n / 4000.0});
+        if (n % 2000 == 0) {
+            CAPTURE(n);
+            CHECK(std::abs(l - hit) < 1e-6f);
+            CHECK(std::abs(r + hit) < 1e-6f);
+        }
+    }
+}
+
+TEST_CASE("Live Tape reverses only the subdivision it has already captured", "[fracture][tape][integration]") {
     Cutter cutter;
     configure(cutter);
     OnsetDetector detector;
     Bounds bounds;
     cutter.setTransformSource(detector, bounds);
     FractureParameters p;
-    p.procedure = FractureProcedure::grainCut;
-    p.grain.positionSpreadMs = p.grain.panSpread = p.grain.pitchSpreadCents = 0;
+    p.procedure = FractureProcedure::tapeCut;
+    p.tape.cycle = FractureParameters::Tape::Cycle::halfBeat;
+    p.tape.startSpeed = p.tape.endSpeed = 1;
     cutter.setFracture(p);
     cutter.setFadeMilliseconds(0);
     cutter.setTransforms({false, 6, 1});
@@ -184,7 +213,7 @@ TEST_CASE ("Fracture cannot invent missing transport source context", "[fracture
     Cutter cutter;
     configure(cutter);
     FractureParameters p;
-    p.procedure=FractureProcedure::grainCut;
+    p.procedure = FractureProcedure::tapeCut;
     cutter.setFracture(p);
     for(int i=0;i<1000;++i)
     {
@@ -246,17 +275,15 @@ TEST_CASE ("Fracture retains source identity after original context metadata ret
             return Cutter::TransportBounds{71,0,std::nullopt};
         }
     };
-    for(auto family:{FractureProcedure::grainCut,FractureProcedure::tapeCut})
-    {
+    for (auto layout : {FractureParameters::Tape::Layout::cycle, FractureParameters::Tape::Layout::stops}) {
         Cutter cutter;
         configure(cutter);
         OnsetDetector detector;
         RetiringBounds bounds;
         cutter.setTransformSource(detector,bounds);
         FractureParameters p;
-        p.procedure=family;
-        p.activity=0;
-        p.grain.panSpread=0;
+        p.procedure = FractureProcedure::tapeCut;
+        p.tape.layout = layout;
         cutter.setFracture(p);
         double energy=0;
         for(int i=0;i<3500;++i)
@@ -307,19 +334,20 @@ struct Trace
 {
     std::vector<float> left,right;
     std::vector<double> envelope,repeat;
-    std::vector<std::uint64_t> cuts,grains;
+    std::vector<std::uint64_t> cuts;
     std::size_t allocations=0;
 };
 
-Trace renderTrace(FractureProcedure family,int chunk,bool preserveOriginalContexts)
-{
+Trace renderTrace(FractureParameters::Tape::Layout layout, int chunk, bool preserveOriginalContexts) {
     constexpr int length=30000;
     Cutter cutter;
     configure(cutter);
     cutter.setSwing(75);
     FractureParameters p;
-    p.procedure=family;
+    p.procedure = FractureProcedure::tapeCut;
     p.tape.alternate=true;
+    p.tape.layout = layout;
+    p.tape.stopDensity = 4;
     cutter.setFracture(p);
     ImpactParameters impact;
     impact.attackMs=0;
@@ -351,7 +379,6 @@ Trace renderTrace(FractureProcedure family,int chunk,bool preserveOriginalContex
     trace.envelope.resize(length);
     trace.repeat.resize(length);
     trace.cuts.resize(length);
-    trace.grains.resize(length);
     const auto beatAt=[](int frame)
     {
         if(frame<10000) return frame/4000.0;
@@ -381,8 +408,7 @@ Trace renderTrace(FractureProcedure family,int chunk,bool preserveOriginalContex
                 trace.right[i]=right;
                 trace.envelope[i]=cutter.impact().diagnostics().envelope;
                 trace.repeat[i]=cutter.impact().diagnostics().repeatProgress;
-                trace.cuts[i]=cutter.impact().diagnostics().cutsStarted;
-                trace.grains[i]=cutter.fractureDiagnostics().grainsLaunched;
+                trace.cuts[i] = cutter.impact().diagnostics().cutsStarted;
                 ++frame;
             }
         }
@@ -395,18 +421,16 @@ Trace renderTrace(FractureProcedure family,int chunk,bool preserveOriginalContex
 
 TEST_CASE("Fracture exact audio survives output partition with original contexts fixed","[fracture][integration][partition]")
 {
-    for(auto family:{FractureProcedure::grainCut,FractureProcedure::tapeCut})
-    {
-        const auto expected=renderTrace(family,1,true);
+    for (auto layout : {FractureParameters::Tape::Layout::cycle, FractureParameters::Tape::Layout::stops}) {
+        const auto expected = renderTrace(layout, 1, true);
         REQUIRE(expected.allocations==0);
         for(int chunk:{7,137,512})
         {
-            const auto actual=renderTrace(family,chunk,true);
+            const auto actual = renderTrace(layout, chunk, true);
             REQUIRE(actual.allocations==0);
             REQUIRE(actual.left==expected.left);
             REQUIRE(actual.right==expected.right);
-            REQUIRE(actual.cuts==expected.cuts);
-            REQUIRE(actual.grains==expected.grains);
+            REQUIRE(actual.cuts == expected.cuts);
             REQUIRE(actual.envelope==expected.envelope);
         }
     }
@@ -414,14 +438,12 @@ TEST_CASE("Fracture exact audio survives output partition with original contexts
 
 TEST_CASE("Fracture onset clock is independent of host contexts through tempo and seek","[fracture][integration][schedule]")
 {
-    for(auto family:{FractureProcedure::grainCut,FractureProcedure::tapeCut})
-    {
-        const auto expected=renderTrace(family,1,false);
+    for (auto layout : {FractureParameters::Tape::Layout::cycle, FractureParameters::Tape::Layout::stops}) {
+        const auto expected = renderTrace(layout, 1, false);
         for(int chunk:{7,137,512})
         {
-            const auto actual=renderTrace(family,chunk,false);
-            REQUIRE(actual.cuts==expected.cuts);
-            REQUIRE(actual.grains==expected.grains);
+            const auto actual = renderTrace(layout, chunk, false);
+            REQUIRE(actual.cuts == expected.cuts);
             REQUIRE(actual.envelope==expected.envelope);
             REQUIRE(actual.repeat==expected.repeat);
         }
@@ -506,16 +528,18 @@ TEST_CASE("Classic Fracture is deterministic across runs", "[fracture][integrati
     const auto h2 = classicFractureHash(tape);
     CHECK(h2 == classicFractureHash(tape));
     CHECK(h2 != h1);
-    FractureParameters grain;
-    grain.procedure=FractureProcedure::grainCut;
-    const auto h3 = classicFractureHash(grain);
-    CHECK(h3 == classicFractureHash(grain));
+    FractureParameters stops;
+    stops.procedure = FractureProcedure::tapeCut;
+    stops.tape.layout = FractureParameters::Tape::Layout::stops;
+    stops.tape.stopDensity = 4;
+    const auto h3 = classicFractureHash(stops);
+    CHECK(h3 == classicFractureHash(stops));
     CHECK(h3 != h0);
 }
 
 namespace
 {
-// Classic Tape (0, 1), Grain (2), the pad's Cut, Bounce, Glitch, Suction, Filter
+// Classic Tape (0, 1), CutProc11 under the Grain effect (2), the pad's Cut, Bounce, Glitch, Suction, Filter
 // and Tape (3 to 8), Classic's CutProc11, WarpCut, SQPusher and Bounce (9 to 12),
 // and the pad's Rush (13) through a restart, an idle toggle and two tempo changes,
 // at a tempo whose bars aren't whole samples.
@@ -554,7 +578,10 @@ std::uint64_t pinnedEventHash (int which)
         cutter.setSeed (29);
         cutter.setFadeMilliseconds (2);
         FractureParameters f;
-        f.procedure = which == 2 ? FractureProcedure::grainCut : FractureProcedure::tapeCut;
+        if (which == 2)
+            cutter.setPrint({.grainMix = 1.0f});
+        else
+            f.procedure = FractureProcedure::tapeCut;
         if (which == 1)
         {
             f.tape.curve = FractureParameters::Tape::Curve::linear;

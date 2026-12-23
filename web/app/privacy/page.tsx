@@ -18,8 +18,8 @@ import { SUPPORT_EMAIL } from "../../lib/store.ts";
 import { emailListOn } from "../../server/email-list.ts";
 import { run } from "../../server/runtime.ts";
 
-// The plug-ins that link instances over a Peer Bus, as far as the site lists them.
-const PEER_BUS = (["phase-weld", "peak-mantle"] as const)
+// The plug-in that links instances over a Peer Bus, as far as the site lists it.
+const PEER_BUS = (["phase-weld"] as const)
   .filter((slug) => isProductSlug(slug))
   .map((slug) => PRODUCTS_BY_SLUG[slug].name);
 

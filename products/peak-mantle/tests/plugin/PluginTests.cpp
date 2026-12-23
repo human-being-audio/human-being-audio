@@ -238,6 +238,32 @@ TEST_CASE("The state round-trips parameters, routes, macro names, curves and pre
     CHECK(restored->presets.currentName() == "Mine");
 }
 
+TEST_CASE("A session saved with a retired parameter loads every other value and is saved without it", "[plugin]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    for (const auto& s : cr::kParams)
+        proc->state.getParameter(cr::toJuce(s.key))
+            ->setValueNotifyingHost(cr::toNormalised(s, s.def) < 0.5f ? 0.8f : 0.2f);
+    auto old = proc->state.copyState();
+    for (const auto key : cr::kRetiredParams) {
+        juce::ValueTree retired("PARAM");
+        retired.setProperty("id", cr::toJuce(key), nullptr);
+        retired.setProperty("value", 2.0f, nullptr);
+        old.addChild(retired, old.getNumChildren() / 2, nullptr);
+    }
+    juce::MemoryBlock blob;
+    cr::PluginProcessor::copyXmlToBinary(*old.createXml(), blob);
+
+    auto restored = makeProcessor();
+    restored->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+    for (const auto& s : cr::kParams) {
+        INFO(std::string(s.key));
+        CHECK(restored->currentParams()[s.id] == Catch::Approx(proc->currentParams()[s.id]).epsilon(1e-5).margin(1e-5));
+    }
+    for (const auto key : cr::kRetiredParams)
+        CHECK_FALSE(restored->state.copyState().getChildWithProperty("id", cr::toJuce(key)).isValid());
+}
+
 TEST_CASE("A route scaled by a via source survives a state save and restore", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
@@ -403,13 +429,13 @@ TEST_CASE("Host bypass nulls against dry audio delayed by reported latency in Pr
     juce::ScopedJuceInitialiser_GUI gui;
     auto proc = makeProcessor();
 
-    // Precision (256 samples) across 44.1 / 48 / 96 kHz, even when inputGain != 0 dB
+    // Precision across 44.1 / 48 / 96 kHz, even when inputGain != 0 dB
     if (auto* p = proc->state.getParameter("inputGain"))
         p->setValueNotifyingHost(p->convertTo0to1(6.0f));
     for (double rate : {44100.0, 48000.0, 96000.0}) {
         proc->prepareToPlay(rate, 64);
         const int latency = proc->getLatencySamples();
-        REQUIRE(latency == cr::law::kPrecisionLatencySamples);
+        REQUIRE(latency == cr::law::precisionLatencySamples(rate));
         juce::MidiBuffer midi;
         juce::AudioBuffer<float> active(2, 64);
         active.clear();

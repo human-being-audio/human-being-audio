@@ -1,10 +1,11 @@
 add_library(cr_engine STATIC
     include/cr/engine.h
-    include/cr/peer_bus.h
     src/chirp_stage.h
     src/clip_stage.h
     src/engine.cpp
+    src/fixed_delay.h
     src/limit_stage.h
+    src/linear_split.h
     src/ott_stage.h)
 
 target_include_directories(cr_engine

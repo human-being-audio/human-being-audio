@@ -46,6 +46,7 @@ add_executable(LivecutEngineTests
     engine/OnsetDetectorTests.cpp
     engine/BounceTests.cpp
     engine/PadGateTests.cpp
+    engine/PhrasePadsTests.cpp
     engine/CutProc11Tests.cpp
     engine/CutterTests.cpp
     engine/EffectsTests.cpp

@@ -221,7 +221,7 @@ export const course: Chapter[] = [
       "The blind pair is bypass against the final pass. The latter uses +8.5 dB input, +2.2 dB clip drive and 20% OTT depth. The pushed pass uses +18 dB, +12 dB and 75%. Both ceilings are −1.2 dB. The three excerpts are level-matched independently of the full master.",
     source: [
       "products/peak-mantle/engine/src/engine.cpp",
-      336,
+      338,
       "clipCfg.driveDb = evalParam(ParamId::clipDrive)",
     ],
     meaning:

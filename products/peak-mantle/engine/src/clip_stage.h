@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Stage 3: 24-Band Bark Perceptual Masking Clipper with 8x HIIR Oversampled ADAA2 ceiling.
-//   - Precision mode: EXACT 64-sample latency across ALL 4 clip modes (Perceptual, Hard, Soft, Warm),
+//   - Precision mode: one latency across ALL 4 clip modes (Perceptual, Hard, Soft, Warm),
 //     ALL oversampling factors (1x, 4x, 8x), and bypassed state!
-//       * Perceptual: 65-tap Blackman-Harris 4-region Bark split (32 smp) + Bark-masking-allocated
-//         Signalsmith lookahead peak shaving (26 smp) + HIIR ADAA2 ceiling catch (6 smp) = 64 smp.
-//       * Hard / Soft / Warm: 58-sample alignment delay + HIIR ADAA2 (6 smp) = 64 smp.
+//       * Perceptual: linear-phase 4-region Bark split (law::clipSplitDelay) + Bark-masking-allocated
+//         Signalsmith lookahead peak shaving (26 smp) + HIIR ADAA2 ceiling catch (6 smp).
+//       * Hard / Soft / Warm: an alignment delay of the same length + HIIR ADAA2 (6 smp).
 //   - Direct mode: 0-sample latency (parallel 24-band Bark masking analyzer still updates telemetry
 //     and guides Perceptual 4-region LR4 clipping without adding audio delay).
 #pragma once
 
 #include "cr/crest.h"
+#include "fixed_delay.h"
+#include "linear_split.h"
 #include "path_fade.h"
 
 #include <hba/dsp/adaa.h>
@@ -165,58 +167,36 @@ template <int MaxW> class FixedMovingMin {
     std::int64_t index_ = 0;
 };
 
-// Fixed-capacity non-allocating integer delay line.
-template <int MaxD> class FixedDelay {
-  public:
-    void setDelay(int delay) noexcept HBA_NONBLOCKING {
-        delay_ = std::clamp(delay, 0, MaxD);
-        reset();
-    }
-    void reset() noexcept HBA_NONBLOCKING {
-        for (auto& x : buf_)
-            x = 0.0;
-        pos_ = 0;
-    }
-    double process(double x) noexcept HBA_NONBLOCKING {
-        if (delay_ == 0)
-            return x;
-        buf_[static_cast<std::size_t>(pos_)] = x;
-        int read = pos_ + 1;
-        if (read > delay_)
-            read = 0;
-        const double out = buf_[static_cast<std::size_t>(read)];
-        pos_ = read;
-        return out;
-    }
-
-  private:
-    std::array<double, MaxD + 1> buf_{};
-    int delay_ = 0;
-    int pos_ = 0;
-};
-
 } // namespace detail
 
 class ClipStage {
   public:
-    static constexpr int kPrecisionDelay = 64;
     static constexpr int kOsDelay = 6;
     static constexpr int kLaWindow = law::kBarkLookaheadSamples; // 27 -> 26 smp delay
     static constexpr int kLaDelay = kLaWindow - 1;               // 26 smp
-    static constexpr int kFirDelay = law::kBarkFirHalf;          // 32 smp
-    static_assert(kFirDelay + kLaDelay + kOsDelay == kPrecisionDelay, "Stage 3 precision delay must equal 64 samples");
+    static_assert(kLaDelay + kOsDelay == law::kClipLookaheadDelay, "Precision's latency counts Stage 3's lookahead");
 
     void prepare(double sampleRate) noexcept {
         sampleRate_ = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         barkIn_.prepare(sampleRate_);
         barkErr_.prepare(sampleRate_);
-        for (int b = 0; b < 3; ++b) {
-            law::designBlackmanHarrisLowpass<law::kBarkFirHalf>(barkFir_[static_cast<std::size_t>(b)],
-                                                                law::kBarkClipSplitsHz[static_cast<std::size_t>(b)],
-                                                                sampleRate_);
-            lr4SplitCoefs_[static_cast<std::size_t>(b)] =
-                hba::dsp::butterworth(law::kBarkClipSplitsHz[static_cast<std::size_t>(b)], sampleRate_);
+        for (std::size_t b = 0; b < 3; ++b)
+            lr4SplitCoefs_[b] = hba::dsp::butterworth(law::kBarkClipSplitsHz[b], sampleRate_);
+
+        const int lowHalf = law::lowSplitHalf(law::kBarkClipSplitsHz[0], sampleRate_);
+        const int sincHalf = law::clipSincHalf(1, sampleRate_);
+        splitL_.prepare(sampleRate_, lowHalf, sincHalf);
+        splitR_.prepare(sampleRate_, lowHalf, sincHalf);
+        law::ClipLowTaps low{};
+        law::designLowSplit(low, law::kBarkClipSplitsHz[0], law::kBarkClipSplitsHz[0], sampleRate_);
+        lowKernel_.set(low, lowHalf, detail::ringLength(lowHalf));
+        for (std::size_t b = 1; b < 3; ++b) {
+            law::ClipSincTaps window{}, sinc{};
+            law::designSplitWindow(window, law::clipSincHalf(static_cast<int>(b), sampleRate_));
+            law::designSincSplit(sinc, window, law::kBarkClipSplitsHz[b], sampleRate_);
+            sincKernel_[b - 1].set(sinc, sincHalf, detail::ringLength(sincHalf));
         }
+        precisionDelay_ = law::clipSplitDelay(sampleRate_) + law::kClipLookaheadDelay;
 
         os8L_.prepare(8);
         os8R_.prepare(8);
@@ -226,10 +206,10 @@ class ClipStage {
         dcL_.prepare(12.0, sampleRate_);
         dcR_.prepare(12.0, sampleRate_);
 
-        dryAlignL_.setDelay(kPrecisionDelay);
-        dryAlignR_.setDelay(kPrecisionDelay);
-        nonPercAlignL_.setDelay(kPrecisionDelay - kOsDelay);
-        nonPercAlignR_.setDelay(kPrecisionDelay - kOsDelay);
+        dryAlignL_.setDelay(precisionDelay_);
+        dryAlignR_.setDelay(precisionDelay_);
+        nonPercAlignL_.setDelay(precisionDelay_ - kOsDelay);
+        nonPercAlignR_.setDelay(precisionDelay_ - kOsDelay);
         os1PadL_.setDelay(kOsDelay - 1);
         os1PadR_.setDelay(kOsDelay - 1);
 
@@ -253,11 +233,8 @@ class ClipStage {
     void reset() noexcept HBA_NONBLOCKING {
         barkIn_.reset();
         barkErr_.reset();
-        for (auto& x : firRingL_)
-            x = 0.0;
-        for (auto& x : firRingR_)
-            x = 0.0;
-        firPos_ = 0;
+        splitL_.reset();
+        splitR_.reset();
 
         resetSplits();
         splitFade_.reset();
@@ -374,7 +351,8 @@ class ClipStage {
             if (cfg_.precisionMode) {
                 (void)nonPercAlignL_.process(rawL);
                 (void)nonPercAlignR_.process(rawR);
-                pushFirRing(rawL, rawR);
+                (void)splitL_.push(rawL);
+                (void)splitR_.push(rawR);
             }
             if (barkErr_.processSample(0.0f, 0.0f))
                 for (auto& x : barkHeadroomDb_)
@@ -397,13 +375,14 @@ class ClipStage {
         double wetR = rawR;
 
         if (cfg_.precisionMode) {
-            // Exact 64-sample precision path across every clip mode.
+            // One latency across every clip mode.
             if (cfg_.mode == ClipMode::perceptual) {
                 (void)nonPercAlignL_.process(rawL);
                 (void)nonPercAlignR_.process(rawR);
                 processPerceptualPrecision(rawL, rawR, wetL, wetR);
             } else {
-                pushFirRing(rawL, rawR);
+                (void)splitL_.push(rawL);
+                (void)splitR_.push(rawR);
                 const double alignedL = nonPercAlignL_.process(rawL);
                 const double alignedR = nonPercAlignR_.process(rawR);
                 processShaperOversampled(alignedL * driveLin_, alignedR * driveLin_, cfg_.mode, wetL, wetR);
@@ -471,6 +450,8 @@ class ClipStage {
         right += turned * (turnedR - right);
     }
 
+    // Precision's delay.
+    int precisionDelay() const noexcept HBA_NONBLOCKING { return precisionDelay_; }
     double shaveDb() const noexcept HBA_NONBLOCKING { return shaveDb_; }
     const hba::dsp::BarkMaskingAnalyzer& barkAnalyzer() const noexcept HBA_NONBLOCKING { return barkIn_; }
     const std::array<float, hba::dsp::kBarkCount>& barkHeadroomDb() const noexcept HBA_NONBLOCKING {
@@ -498,12 +479,6 @@ class ClipStage {
             a.reset();
         for (auto& a : dryApR_)
             a.reset();
-    }
-
-    void pushFirRing(double l, double r) noexcept HBA_NONBLOCKING {
-        firRingL_[static_cast<std::size_t>(firPos_)] = l;
-        firRingR_[static_cast<std::size_t>(firPos_)] = r;
-        firPos_ = (firPos_ + 1) % law::kBarkFirTaps;
     }
 
     void refreshBarkRegions() noexcept HBA_NONBLOCKING {
@@ -550,37 +525,13 @@ class ClipStage {
     }
 
     void processPerceptualPrecision(double rawL, double rawR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
-        // 1) 65-tap symmetric Blackman-Harris 4-region linear-phase Bark split (exact 32-sample delay).
-        firRingL_[static_cast<std::size_t>(firPos_)] = rawL;
-        firRingR_[static_cast<std::size_t>(firPos_)] = rawR;
-        const int cIdx = (firPos_ - kFirDelay + law::kBarkFirTaps) % law::kBarkFirTaps;
-        const double cL = firRingL_[static_cast<std::size_t>(cIdx)];
-        const double cR = firRingR_[static_cast<std::size_t>(cIdx)];
-
-        std::array<double, 3> lpL{};
-        std::array<double, 3> lpR{};
-        for (std::size_t f = 0; f < 3; ++f) {
-            const double wc = barkFir_[f][static_cast<std::size_t>(kFirDelay)];
-            lpL[f] = wc * cL;
-            lpR[f] = wc * cR;
-        }
-        for (int m = 1; m <= kFirDelay; ++m) {
-            int iA = cIdx - m;
-            if (iA < 0)
-                iA += law::kBarkFirTaps;
-            int iB = cIdx + m;
-            if (iB >= law::kBarkFirTaps)
-                iB -= law::kBarkFirTaps;
-            const double sL = firRingL_[static_cast<std::size_t>(iA)] + firRingL_[static_cast<std::size_t>(iB)];
-            const double sR = firRingR_[static_cast<std::size_t>(iA)] + firRingR_[static_cast<std::size_t>(iB)];
-            const auto tapIdx = static_cast<std::size_t>(kFirDelay + m);
-            for (std::size_t f = 0; f < 3; ++f) {
-                const double w = barkFir_[f][tapIdx];
-                lpL[f] += w * sL;
-                lpR[f] += w * sR;
-            }
-        }
-        firPos_ = (firPos_ + 1) % law::kBarkFirTaps;
+        // 1) Linear-phase 4-region Bark split.
+        const double cL = splitL_.push(rawL);
+        const double cR = splitR_.push(rawR);
+        const std::array<double, 3> lpL{splitL_.low(lowKernel_), splitL_.sinc(sincKernel_[0]),
+                                        splitL_.sinc(sincKernel_[1])};
+        const std::array<double, 3> lpR{splitR_.low(lowKernel_), splitR_.sinc(sincKernel_[0]),
+                                        splitR_.sinc(sincKernel_[1])};
 
         std::array<double, 4> regL{lpL[0] * driveLin_, (lpL[1] - lpL[0]) * driveLin_, (lpL[2] - lpL[1]) * driveLin_,
                                    (cL - lpL[2]) * driveLin_};
@@ -793,10 +744,14 @@ class ClipStage {
     std::array<double, 4> regionMask_{1.0e-6, 1.0e-6, 1.0e-6, 1.0e-6};
     std::array<float, hba::dsp::kBarkCount> barkHeadroomDb_{};
 
-    std::array<std::array<double, law::kBarkFirTaps>, 3> barkFir_{};
-    std::array<double, law::kBarkFirTaps> firRingL_{};
-    std::array<double, law::kBarkFirTaps> firRingR_{};
-    int firPos_ = 0;
+    static constexpr int kMaxSplitDelay = law::clipSplitDelay(law::kMaxSplitRate);
+    using SplitLine = detail::LinearSplitLine<law::kClipLowMaxHalf, law::kClipSincMaxHalf, kMaxSplitDelay>;
+    detail::RingKernel<law::kClipLowMaxHalf> lowKernel_{};
+    std::array<detail::RingKernel<law::kClipSincMaxHalf>, 2> sincKernel_{};
+    SplitLine splitL_{};
+    SplitLine splitR_{};
+    static constexpr int kMaxPrecisionDelay = kMaxSplitDelay + law::kClipLookaheadDelay;
+    int precisionDelay_ = 0;
 
     std::array<hba::dsp::SvfCoefs, 3> lr4SplitCoefs_{};
     std::array<hba::dsp::Lr4Split, 3> lr4L_{};
@@ -873,10 +828,10 @@ class ClipStage {
         }
     }
 
-    detail::FixedDelay<kPrecisionDelay> dryAlignL_{};
-    detail::FixedDelay<kPrecisionDelay> dryAlignR_{};
-    detail::FixedDelay<kPrecisionDelay - kOsDelay> nonPercAlignL_{};
-    detail::FixedDelay<kPrecisionDelay - kOsDelay> nonPercAlignR_{};
+    detail::FixedDelay<kMaxPrecisionDelay> dryAlignL_{};
+    detail::FixedDelay<kMaxPrecisionDelay> dryAlignR_{};
+    detail::FixedDelay<kMaxPrecisionDelay - kOsDelay> nonPercAlignL_{};
+    detail::FixedDelay<kMaxPrecisionDelay - kOsDelay> nonPercAlignR_{};
     detail::FixedDelay<kOsDelay> os1PadL_{};
     detail::FixedDelay<kOsDelay> os1PadR_{};
     bool wasBypassed_ = false;

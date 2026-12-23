@@ -7486,7 +7486,7 @@
       "tag": "Bass / OTT",
       "bpm": 172,
       "key": "A Minor",
-      "note": "257-tap Blackman-Harris FIR 3-band upward-downward OTT sculpting dense neuro bass harmonics over a phase-locked sub",
+      "note": "Linear-phase 3-band upward-downward OTT sculpting dense neuro bass harmonics over a phase-locked sub",
       "duration": 5.58,
       "src": "/audio/peak-mantle/03-sub-locked-ott.mp3",
       "peaks": [

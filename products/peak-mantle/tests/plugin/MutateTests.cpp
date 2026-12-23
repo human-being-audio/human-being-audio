@@ -15,14 +15,14 @@ namespace {
 constexpr int kPresses = 8;
 
 // Never varied: sub anchor guardrail, stage bypass switches, gain staging, limiter ceiling/auto-release,
-// mix/mix-lock/delta, follower calibration/sidechain/peer bus, latency/oversampling setup, glide and mod speeds.
+// mix/mix-lock/delta, follower calibration/sidechain, latency/oversampling setup, glide and mod speeds.
 constexpr std::array kLeftAlone{
     cr::ParamId::subAnchor,  cr::ParamId::chirpOn,    cr::ParamId::inputGain, cr::ParamId::clipOn,
     cr::ParamId::ceiling,    cr::ParamId::limAutoRel, cr::ParamId::limitOn,   cr::ParamId::mix,
     cr::ParamId::outputGain, cr::ParamId::autoGain,   cr::ParamId::envSens,   cr::ParamId::mod1Speed,
     cr::ParamId::mod2Speed,  cr::ParamId::mod3Speed,  cr::ParamId::mod4Speed, cr::ParamId::latencyMode,
     cr::ParamId::oversample, cr::ParamId::mixLock,    cr::ParamId::delta,     cr::ParamId::envSource,
-    cr::ParamId::envAttack,  cr::ParamId::envRelease, cr::ParamId::peerBus,   cr::ParamId::glide,
+    cr::ParamId::envAttack,  cr::ParamId::envRelease, cr::ParamId::glide,
 };
 
 struct Session {

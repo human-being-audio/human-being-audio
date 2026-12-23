@@ -55,14 +55,6 @@ void PluginModel::setChord(int slot, const Chord& chord) {
     processor_.chords.set(next);
 }
 
-bool PluginModel::captureHeldChord(int slot) {
-    const auto& v = processor_.telemetry.read();
-    if (!v.midiChord || v.chord.empty())
-        return false;
-    setChord(slot, v.chord);
-    return true;
-}
-
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {
     const auto& all = processor_.presets.all();
     if (index < 0 || index >= static_cast<int>(all.size()))

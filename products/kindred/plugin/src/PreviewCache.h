@@ -14,12 +14,12 @@ using Audio = hba::host::LoadedAudio;
 
 inline Audio read(const Sound& sound) {
     if (!current(sound))
-        throw std::runtime_error((sound.title + " changed or moved. Rescan the folder.").toStdString());
+        throw std::runtime_error((sound.title + " changed or moved. Choose Map again in Maps.").toStdString());
     auto file = hba::host::loadAudioFile(sound.path, {.maxSeconds = kPreviewSeconds});
     if (!file.ok())
         throw std::runtime_error(file.error);
     if (!current(sound))
-        throw std::runtime_error("The sample changed while loading. Refresh the map.");
+        throw std::runtime_error("The sample changed while loading. Choose Map again in Maps.");
     return std::move(file.audio);
 }
 

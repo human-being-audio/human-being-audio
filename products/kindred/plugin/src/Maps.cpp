@@ -217,7 +217,7 @@ Source readSource(const File& f, const File& root) {
 // a lost share must never be interpreted as a successful, shorter inventory.
 std::vector<Asset> inventory(const File& root, const Cancel& cancel, const Progress& progress) {
     if (!root.isDirectory())
-        throw std::runtime_error("Folder unavailable. Reconnect it and refresh this map.");
+        throw std::runtime_error("Folder unavailable. Reconnect it, then choose Map again or Map a Folder in Maps.");
     std::vector<File> dirs{root};
     std::vector<Asset> files;
     std::mutex lock;
@@ -350,7 +350,8 @@ std::optional<Source> Maps::ingest(const File& root, const Cancel& cancel, const
             measure(analyzer, sound, audio);
         } catch (const std::invalid_argument& e) {
             if (!current(sound))
-                throw std::runtime_error("A file changed or became unavailable. Refresh to resume.");
+                throw std::runtime_error(
+                    "A file changed or became unavailable. Choose Map again or Map a Folder in Maps to resume.");
             error = Text::fromUTF8(e.what());
         }
         std::lock_guard guard(lock);
@@ -520,7 +521,8 @@ void eligibility(const File& base, Library& lib, const Cancel& cancel, bool upgr
             const auto i = todo[j];
             const float score = checkOneShot(lib.sounds[i]);
             if (!(score >= 0.f && score <= 1.f))
-                throw std::runtime_error("A kit candidate changed or is offline. Reconnect and refresh the map.");
+                throw std::runtime_error(
+                    "A kit sound changed or is offline. Reconnect it, then Map again or Map a Folder in Maps.");
             lib.audio[i].oneShot = score;
             const auto done = ++checked;
             if (progress)

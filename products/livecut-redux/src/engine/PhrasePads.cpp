@@ -397,9 +397,10 @@ void PhrasePads::render(const Cutter& source, StereoFrame dry, std::int64_t fram
             return feel.timing().late[static_cast<std::size_t>(idx & 15)] * settings[P::padGroove];
         if (settings.choice(P::padClock) == 2) {
             const auto shift = (static_cast<double>(settings[P::swing]) - .5) * (idx % 4 == 2 ? 1. : .5);
-            return std::clamp(shift + .06 * noise(static_cast<unsigned>(settings.whole(P::seed) + idx)) *
-                                          settings[P::padScatter],
-                              -.1, .115);
+            const auto scatter =
+                .06 * noise(static_cast<unsigned>(settings.whole(P::seed) + idx)) * settings[P::padScatter];
+            // Full swing starts an off-beat eighth where the next sixteenth is straight, the latest a step is found.
+            return std::min(shift + scatter, .25);
         }
         return 0.;
     };
