@@ -1899,7 +1899,7 @@ struct Brace {
     std::vector<float> inLeft, inRight, outLeft, outRight;
     std::vector<Cutter::PlayedCut> cuts;
     std::int64_t wrap = -1;                            // the first frame after the first wrap
-    FractureState fractureAtWrap = FractureState::off; // the Tape or Grain reader's state on the pass's last frame
+    FractureState fractureAtWrap = FractureState::off; // the Tape reader's state on the pass's last frame
 };
 
 Brace playBrace(double rate, double bpm, const CutParameters& params, std::optional<double> loopEnd,
@@ -2072,15 +2072,15 @@ TEST_CASE("A host that reports a loop but plays on through its end still cuts af
     }
 }
 
-TEST_CASE("At Live's loop end, a Tape or Grain cut placed on it doesn't start and its reader stays in bounds",
+TEST_CASE("At Live's loop end, a Tape cut placed on it doesn't start and its reader stays in bounds",
           "[loops][loop][fracture]") {
-    // The cut before a held one plays one frame more. A Tape or Grain reader was prepared for that cut's own frames, so
-    // the extra frame is silent rather than read past them, even under Rush's and Loops' unfaded cuts.
+    // The cut before a held one plays one frame more. A Tape reader was prepared for that cut's own frames, so the
+    // extra frame is silent rather than read past them, even under Rush's and Loops' unfaded cuts.
     constexpr double rate = 48000.0, bpm = 174.5;
     const auto perBeat = rate * 60.0 / bpm;
     const auto procedure = GENERATE(Procedure::cutProc11, Procedure::rush, Procedure::loops);
-    const auto family = GENERATE(FractureProcedure::tapeCut, FractureProcedure::grainCut);
-    CAPTURE(static_cast<int>(procedure), static_cast<int>(family));
+    constexpr auto family = FractureProcedure::tapeCut;
+    CAPTURE(static_cast<int>(procedure));
     auto params = procedure == Procedure::rush    ? testing::testProgram(testing::TestProgram::rush, .5f, .9f).cut
                   : procedure == Procedure::loops ? loops(.25, 3)
                                                   : CutParameters{};

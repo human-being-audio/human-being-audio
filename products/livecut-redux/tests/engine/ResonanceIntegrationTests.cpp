@@ -128,8 +128,9 @@ TEST_CASE("Disabled Resonance retains exact neutral output including Crusher and
 
 TEST_CASE("Resonator parameters freeze with blocks while route changes wait for a bar","[resonance][integration][snapshot]")
 {
-    Cutter cutter;configure(cutter);OnsetDetector detector;Bounds bounds;cutter.setTransformSource(detector,bounds);
-    FractureParameters fracture;fracture.procedure=FractureProcedure::grainCut;fracture.activity=0;cutter.setFracture(fracture);
+    // Bounce opens the bar with straight blocks of a beat.
+    Cutter cutter;
+    configure(cutter, Procedure::bounce);
     ResonatorParameters p;p.enabled=true;p.intervals={0,0,0,0};cutter.setResonator(p);
     for(int n=0;n<16040;++n)
     {
@@ -151,8 +152,7 @@ TEST_CASE("Resonator parameters freeze with blocks while route changes wait for 
 
 TEST_CASE("Resonance routing and retuning allocate nothing in any source family","[resonance][integration][allocation]")
 {
-    for(auto family:{FractureProcedure::classic,FractureProcedure::grainCut,FractureProcedure::tapeCut})
-    {
+    for (auto family : {FractureProcedure::classic, FractureProcedure::tapeCut}) {
         Cutter cutter;configure(cutter);OnsetDetector detector;Bounds bounds;cutter.setTransformSource(detector,bounds);
         FractureParameters f;f.procedure=family;cutter.setFracture(f);
         ResonatorParameters p;p.enabled=true;cutter.setResonator(p);
