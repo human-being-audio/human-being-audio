@@ -54,6 +54,27 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("100-mpe-palm-catch", "6"),
         Shot("02-tight-club-ticker", "0"),
     ),
+    "kymogram": (
+        Shot("26-crystal-field", "0"),
+        Shot("03-steel-snarl", "4"),
+        Shot("10-twelve-bit-rollers", "3", ("tick 14",)),
+        Shot("60-glass-spindles", "2"),
+        Shot("68-copper-keys", "2", ("tick 24",)),
+        Shot("80-chapel-organ", "2"),
+        Shot("49-frozen-choir", "8 0"),
+        Shot("03-steel-snarl", "8 6"),
+    ),
+    "lumenverb": (
+        Shot("half-bar-inhale", "0"),
+        Shot("breathing-vault", "1"),
+        # Decay EQ, the other view of the network's delay lines.
+        Shot("breathing-vault", "1", ("tick 40", "down 772 479", "up 772 479", "tick 20")),
+        Shot("nonlinear-cathedral", "2"),
+        Shot("velvet-hammer", "0"),
+        Shot("northern-lights", "1", ("tick 45", "down 1091 330", "up 1091 330", "tick 30")),  # Freeze
+        Shot("club-plate", "3"),
+        Shot("ice-in-reverse", "5 4"),
+    ),
     "pole-field": (
         Shot("ocean-phase-halo", "0"),
         Shot("parallel-choir", "1"),
@@ -63,6 +84,27 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("imprint-glass-harp", "5"),
         Shot("free-drift-choir", "7 0"),
         Shot("side-phase-halo", "7 4"),
+    ),
+    "resolvent": (
+        # The Field draws the last three seconds.
+        Shot("tune-chord-snap", "0", ("tick 180",)),
+        Shot("echo-chord-echo", "3", ("tick 180",)),
+        Shot("stack-strummed-glass", "2", ("tick 180",)),
+        Shot("choir-paper-saints", "1", ("tick 180",)),
+        Shot("harmonics-overtone-drone", "1", ("tick 180",)),
+        Shot("echo-octave-ladder", "3", ("tick 180",)),
+        Shot("broken-tin-foil-break", "0", ("tick 180",)),
+        Shot("mirage-neon-rain", "5 4", ("tick 180",)),
+    ),
+    "sendust": (
+        Shot("spring-dub-chamber", "2"),
+        Shot("re201-four-head-wash", "1"),
+        Shot("ferric-bus-glue", "0"),
+        Shot("reverse-spring-swell", "3"),
+        Shot("octave-cascade", "2"),
+        Shot("spring-dub-chamber", "3", ("tick 45", "down 1167 316", "up 1167 316", "tick 8")),  # Brake
+        Shot("berlin-chord-echo", "5"),
+        Shot("cathedral-of-ice", "6 0"),
     ),
 }
 

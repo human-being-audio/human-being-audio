@@ -361,67 +361,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "Compare dry rim clicks and offbeat guitar with a single tape echo. Watch the Throw pad light up on beat three and hear the snare repeat in the gaps between bass notes.",
       null
     ),
-    gallery: [
-      {
-        src: "/media/sendust/gallery/01-live-session-loop.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Dub Loop",
-        alt: "Sendust in Ableton Live 12 on the Hits track: a clip of snare and rim hits with the automation lanes for Feedback and Dub Cutoff, and the editor on Spring Dub Chamber's Dub Loop page with Feedback at 95 %, its handle in the Echo Field's bloom band and the tape loop reading blooms",
-      },
-      {
-        src: "/media/sendust/gallery/02-spring-dub-chamber-dub-loop.webp",
-        width: 2560,
-        height: 1596,
-        label: "Spring Dub Chamber",
-        alt: "Spring Dub Chamber on the Dub Loop page with Feedback at 105 %: the Echo Field's handle in the bloom band, which starts at 74 % with Resonance at 30 %, and the tape loop reading blooms, over the dub loop filter's response with its tank bar and Dub Cutoff at 1.00 kHz",
-      },
-      {
-        src: "/media/sendust/gallery/03-motor-dive-echo-throw.webp",
-        width: 2560,
-        height: 1596,
-        label: "Motor Dive Echo",
-        alt: "Motor Dive Echo on the Tape page with the Throw pad lit: Ferric 15 IPS, Dotted 1/8 and Ping-Pong routing at 58 % Feedback on the stage, over the B–H loop of what the tape records beside Drive, Bias, Head Bump, Gap Loss, Wow and Flutter",
-      },
-      {
-        src: "/media/sendust/gallery/04-dub-loop-filter-tank.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Dub loop filter",
-        alt: "The Dub Loop page up close: the dub loop filter's response, its low-pass over the loop high-pass, with the tank bar across it, beside Feedback at 108 %, Dub Cutoff at 1.49 kHz, Loop HPF at 180 Hz, Cross-Feed and Resonance",
-      },
-      {
-        src: "/media/sendust/gallery/05-reverse-spring-swell-space.webp",
-        width: 2560,
-        height: 1596,
-        label: "Reverse Spring Swell",
-        alt: "Reverse Spring Swell on the Space page with Reverse heads on: the Reverse pad lit and the tape loop reading Reverse, over the spring tank's decay line beside Spring at 100 % and Spring Decay at 7.00 s",
-      },
-      {
-        src: "/media/sendust/gallery/06-spring-tank-decay.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Spring tank",
-        alt: "The Space page up close: the spring tank's decay measured at 700 Hz, its line falling to -60 dB at 7 s with the Return bar above it, beside Spring at 100 %, Spring Decay at 7.00 s, Smear, Loop Shift, Varispeed and Motor",
-      },
-      {
-        src: "/media/sendust/gallery/07-tape-loop-brake.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Tape brake",
-        alt: "The stage up close mid-brake: the Brake pad lit, the tape loop reading Brake 60 % with the echoes' pitch at -8.6 st, and the Echo Field drawing the pitch drag, above the Dub Loop station reading Braked",
-      },
-      {
-        src: "/media/sendust/gallery/08-live-session-space.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Space",
-        alt: "Sendust in Ableton Live 12 on the Stabs track: a clip of chord stabs with the automation lanes for Spring and Spring Decay, and the editor on Reverse Spring Swell's Space page with Spring at 100 %",
-      },
-    ],
+    gallery: editorShots("sendust", [
+      [
+        "Dub Loop · Spring Dub Chamber",
+        "Spring Dub Chamber on the Dub Loop page: Feedback at 66 % rings for 31 s on the tape loop, over the loop filter's response with Dub Cutoff at 2.20 kHz, Loop HPF at 180 Hz and the tank bar",
+      ],
+      [
+        "Heads · Four-Head Wash",
+        "Four-Head Wash on the Heads page: the Cascade pattern's four playback heads as bars at their tap times and levels, from Head 1 at 82 % to Head 4 at 70 %, synced to 1/8",
+      ],
+      [
+        "Tape · Ferric Bus Glue",
+        "Ferric Bus Glue on the Tape page with Tape Bus on: the B–H loop of what Ferric tape at 15 IPS records, beside Drive at 48 %, Head Bump at 52 % and Gap Loss at 22 %",
+      ],
+      [
+        "Space · Reverse Spring Swell",
+        "Reverse Spring Swell on the Space page with Reverse heads on and the Reverse pad lit: the spring tank's line falls to -60 dB at 4 s, beside Spring at 50 % and Smear at 20 %",
+      ],
+      [
+        "Dub Loop · Octave Cascade",
+        "Octave Cascade on the Dub Loop page with Kronecker routing: Chrome tape at 15 IPS, Golden heads and Feedback at 68 %, with the loop filter open from 260 Hz to 7.00 kHz",
+      ],
+      [
+        "Brake · Spring Dub Chamber",
+        "Spring Dub Chamber just after a tap on the Brake pad: the pad is lit, the tape loop reads Brake 70 % and the echoes' pitch has dropped 5.7 semitones",
+      ],
+      [
+        "Output · Berlin Chord Echo",
+        "Berlin Chord Echo on the Output page: input, output and ducking meters against a -0.5 dB ceiling, with Mix at 40 %, Duck at 45 % and the look-ahead limiter on",
+      ],
+      [
+        "Motion · Cathedral of Ice",
+        "Cathedral of Ice on the Motion page: Mod 1's one-bar sine with its playhead, and the drawing tools above it, under a Kronecker echo at 87 % whose tape loop reads blooms",
+      ],
+    ]),
   },
   "livecut-redux": {
     video: {
@@ -556,67 +529,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "reverb with a fan of turquoise metal fins",
       "Compare each phrase dry and with reverb. A reverse swell fills the gaps between hits, a mono line opens into a stereo hall and shimmer rises an octave above the chords."
     ),
-    gallery: [
-      {
-        src: "/media/lumenverb/gallery/01-live-session-inhale.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Half-Bar Inhale",
-        alt: "Lumenverb in Ableton Live 12 on the hits track: the snare and rim clip with the Shape automation lane rising, and the Half-Bar Inhale editor on its Envelope page passing through Plate",
-      },
-      {
-        src: "/media/lumenverb/gallery/02-half-bar-inhale-envelope.webp",
-        width: 2560,
-        height: 1596,
-        label: "Envelope · Half-Bar Inhale",
-        alt: "Half-Bar Inhale on the Envelope page at Suction: the space envelope swells through a half-note window and cuts off, the velvet noise contour rises with it, and Sync window to tempo is on with the window at 1/2",
-      },
-      {
-        src: "/media/lumenverb/gallery/03-breathing-vault-decay-eq.webp",
-        width: 2560,
-        height: 1596,
-        label: "Decay EQ · Breathing Vault",
-        alt: "Breathing Vault on the Space page's Decay EQ view: the eight-line Cathedral network with Decay set to 4.60 s, the Darken and Tail macros raised, and the decay curve falling from the lows to the highs",
-      },
-      {
-        src: "/media/lumenverb/gallery/04-nonlinear-cathedral-shimmer.webp",
-        width: 2560,
-        height: 1596,
-        label: "Shimmer · Nonlinear Cathedral",
-        alt: "Nonlinear Cathedral on the Shimmer page with Freeze on: a +12 st shimmer at 100 %, the nonlinear transfer curve above its passive energy tank, and the stage reading Cathedral Frozen",
-      },
-      {
-        src: "/media/lumenverb/gallery/05-space-envelope-suction.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Suction · Half-Bar Inhale",
-        alt: "Detail of the space envelope at Suction: the velvet noise swells to the half-note grid line and cuts off, with the stage reading 1/2 Suction",
-      },
-      {
-        src: "/media/lumenverb/gallery/06-decay-eq-curve.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "RT60 curve · Breathing Vault",
-        alt: "Detail of the multiband RT60 curve: longer than the plot's 24 s top line below 200 Hz, falling to about 7 s above 2 kHz, beside the Size, Decay and Decay Tilt controls, with the Tail macro at 83",
-      },
-      {
-        src: "/media/lumenverb/gallery/07-shimmer-frozen.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Freeze · Nonlinear Cathedral",
-        alt: "Detail of Nonlinear Cathedral frozen: the network's tail drawn as a flat frozen cloud, the Freeze switch on, and the stage reading Cathedral Frozen and Shimmer +12 st 100 %",
-      },
-      {
-        src: "/media/lumenverb/gallery/08-live-session-halo.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Nonlinear Cathedral",
-        alt: "Lumenverb in Ableton Live 12 on the stabs track: the Shimmer lane risen to its top and the Freeze lane stepping on at the playhead, with the Nonlinear Cathedral editor on its Shimmer page at +12 st 100 %",
-      },
-    ],
+    gallery: editorShots("lumenverb", [
+      [
+        "Envelope · Half-Bar Inhale",
+        "Half-Bar Inhale on the Envelope page at Suction: 128 pulses of velvet noise swell through a half-note window and cut off, with Shape at +78 % and Sync window to tempo on",
+      ],
+      [
+        "Space · Breathing Vault",
+        "Breathing Vault on the Space page: the Cathedral network's eight delay lines as bars at their loop gains, with Doppler at 80 %, Size at 1.50× and Decay at 4.60 s",
+      ],
+      [
+        "Decay EQ · Breathing Vault",
+        "Breathing Vault on the Space page's Decay EQ view: the decay time against frequency, longer in the lows than the highs with Decay Tilt at -30 %",
+      ],
+      [
+        "Shimmer · Nonlinear Cathedral",
+        "Nonlinear Cathedral on the Shimmer page: a +12 st shimmer at 58 % and the transfer curve of its drive at 28 %, above the bar of its passive energy tank",
+      ],
+      [
+        "Envelope · Velvet Hammer",
+        "Velvet Hammer on the Envelope page at Decay: a dense 257 ms burst of velvet noise falling away, over a 960 ms plate, with Shape at -75 % and Density at 87 %",
+      ],
+      [
+        "Freeze · Northern Lights",
+        "Northern Lights with Freeze on: the stage draws a flat frozen cloud and reads Cathedral Frozen, and all eight delay lines on the Space page stand at a loop gain of 1.0",
+      ],
+      [
+        "Tone · Club Plate",
+        "Club Plate on the Tone page: the wet tone's response with everything below 190 Hz kept mono, High Damp at 13.2 kHz, Tilt at +2.2 dB and Width at 138 %",
+      ],
+      [
+        "Matrix · Ice In Reverse",
+        "Ice In Reverse on the Matrix page: sixteen of its thirty-two routes, each with source, destination, response curve and depth, under a 1.24 s suction swell",
+      ],
+    ]),
   },
   "peak-mantle": {
     video: session(
@@ -1286,67 +1232,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "sampler synth with a twisting band of blue fins",
       "Slow the converter clock on a break, move the sample start under a chord and bend the bass with the z-plane filter. The slices and bass lock together in the last phrase."
     ),
-    gallery: [
-      {
-        src: "/media/kymogram/gallery/01-live-session-crystal-field.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Crystal Field",
-        alt: "Kymogram in Ableton Live 12 on the Crystal Field track: a clip of held chords with the automation lane for Kymogram's Start, and the editor on the Source page",
-      },
-      {
-        src: "/media/kymogram/gallery/02-crystal-field-wavescan.webp",
-        width: 2560,
-        height: 1598,
-        label: "Crystal Field",
-        alt: "Crystal Field on the Source page: Crystal Pad's scan table drawn as stacked frames with frame 39 of 64 lit, the two-cycle view of that frame, Wavescan play mode, Start at 75 % with LFO 1 on it, and 8 of 12 voices sounding",
-      },
-      {
-        src: "/media/kymogram/gallery/03-steel-snarl-z-plane-filter.webp",
-        width: 2560,
-        height: 1598,
-        label: "Steel Snarl",
-        alt: "Steel Snarl on the Filter page: the 12-pole Neuro Snarl model with Morph at 100 % and Frequency at 75 %, its response with a tall resonant peak between 1 and 2 kHz over the spectrum, and the z-plane card's map of its poles and zeros, playing the Acid Harmonic scan table in Mono",
-      },
-      {
-        src: "/media/kymogram/gallery/04-twelve-bit-rollers-converter.webp",
-        width: 2560,
-        height: 1598,
-        label: "Twelve Bit Rollers",
-        alt: "Twelve Bit Rollers on the Converter page: the Jungle Break cut into 16 slices from C4 with slice 4 lit, the converter at 6.0 kHz and 11 bits with Hold interpolation and no output filter, its step plot and preamp curve, and the converter card's held staircase",
-      },
-      {
-        src: "/media/kymogram/gallery/05-scan-table-caliper.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Scan table",
-        alt: "The Source page up close for Crystal Field: Crystal Pad's scan table as stacked frames with frame 39 of 64 lit and the caliper under it marking the window, above the station strip and the two-cycle view of the frame",
-      },
-      {
-        src: "/media/kymogram/gallery/06-z-plane-pole-map.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Pole map",
-        alt: "The Filter page up close for Steel Snarl: the z-plane card's map of the Neuro Snarl model's poles and zeros beside its response, above the Morph tape at 100 % and the Frequency tape at 75 %",
-      },
-      {
-        src: "/media/kymogram/gallery/07-converter-staircase.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Converter staircase",
-        alt: "The Converter page up close for Twelve Bit Rollers: the converter card's held staircase at 6.0 kHz and 9 bits, the step plot with no output filter, the preamp curve, and the Clock and Bits tapes at 6.00 kHz and 8.7-bit",
-      },
-      {
-        src: "/media/kymogram/gallery/08-live-session-twelve-bit-rollers.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Twelve Bit Rollers",
-        alt: "Kymogram in Ableton Live 12 on the Twelve Bit Rollers track: a clip of slice notes with the automation lanes for Kymogram's Clock and Bits, and the editor on the Converter page",
-      },
-    ],
+    gallery: editorShots("kymogram", [
+      [
+        "Source · Crystal Field",
+        "Crystal Field on the Source page: Crystal Pad's scan table drawn as stacked frames with frame 35 of 64 lit, that frame's two-cycle view below, and four of twelve voices sounding",
+      ],
+      [
+        "Filter · Steel Snarl",
+        "Steel Snarl on the Filter page: the 12-pole Neuro Snarl model's response with a tall peak at 1 kHz over the spectrum, and the map of its poles and zeros in the z-plane card",
+      ],
+      [
+        "Converter · Twelve Bit Rollers",
+        "Twelve Bit Rollers on the Converter page: the Jungle Break in 16 slices from C4 with slice 3 lit, played at 26.0 kHz and 12 bits with Hold interpolation and no output filter",
+      ],
+      [
+        "Granular · Glass Spindles",
+        "Glass Spindles on the Engine page with Granular chosen: the grains drawn over Tape Choir's waveform, 3.60 overlapping from 3 taps, with Smooth at 100 % and Spread at 46 %",
+      ],
+      [
+        "Additive · Copper Keys",
+        "Copper Keys on the Engine page with Additive chosen: 26 of Brass Sweep's 60 partials drawn as lines over time, beside Wobble at 64 %, Odd/Even at +22 % and Noise at 24 %",
+      ],
+      [
+        "Spectral · Chapel Organ",
+        "Chapel Organ on the Engine page with Spectral chosen: Hollow Reed's spectrogram with the Low and High handles, beside Comb at 78 %, Blur at 48 % and Sift at 19 %",
+      ],
+      [
+        "LFO · Frozen Choir",
+        "Frozen Choir with LFO 1 open: an eight-bar sine and its playhead under the drawing tools, while a 40 ms window of Tape Choir loops above",
+      ],
+      [
+        "Matrix · Steel Snarl",
+        "Steel Snarl on the Matrix page: sixteen of its thirty-two routes, each with source, destination, response curve and depth, below the Acid Harmonic scan table and the z-plane filter",
+      ],
+    ]),
   },
   subprint: {
     video: session(
@@ -1562,67 +1481,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "spectral harmony effect with a gold wave of metal fins",
       "Compare the dry and processed phrases as partials slide into a chord. Each echo of a stab changes pitch, then a single melody spreads into staggered voices."
     ),
-    gallery: [
-      {
-        src: "/media/resolvent/gallery/01-live-session-chord-snap.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Chord Snap",
-        alt: "Resolvent in Ableton Live 12 on the Chords track: the Held Chords clip with the automation lanes for Morph and Macro 2, Slide, and the editor on Chord Snap with Morph at 100 %",
-      },
-      {
-        src: "/media/resolvent/gallery/02-chord-snap-glide.webp",
-        width: 2560,
-        height: 1598,
-        label: "Chord Snap",
-        alt: "Chord Snap on the Glide page with Morph at 100 %: the Field's partial threads pulled onto the lanes of F major 7 above the five station plates, over the pitch-in to pitch-played staircase and the Morph, Glide 40.0 ms, Reach 1.4 st and Focus 40 % values",
-      },
-      {
-        src: "/media/resolvent/gallery/03-chord-echo-echo.webp",
-        width: 2560,
-        height: 1598,
-        label: "Chord Echo",
-        alt: "Chord Echo on the Echo page with the target on F minor 9 and Morph at 0: the Field's stabs and their repeats, over the Repeats chart of each echo's level, tilt and pitch, beside Echo and Feedback at 55 %, Resolve at 100 % and Ping-Pong at 40 %",
-      },
-      {
-        src: "/media/resolvent/gallery/04-strummed-glass-stack.webp",
-        width: 2560,
-        height: 1598,
-        label: "Strummed Glass",
-        alt: "Strummed Glass on the Stack page with the target on F minor's scale: Seventh 64 % at Register +1 Oct, one partial on F5 with its voices G#6, C7 and D#7 coming in one after another, beside Stack 64 %, Spread 85 %, Bloom 40.0 ms and Strum 90.0 ms",
-      },
-      {
-        src: "/media/resolvent/gallery/05-field-and-glide-values.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "The Field",
-        alt: "The Field up close on Chord Snap: each partial drawn as a thread over the last three seconds, standing on the lanes of F major 7, with the Root F, Reach 1.4 st, Guard 110 Hz and Morph handles above the note strip and the Target, Stack, Echo and Output plates",
-      },
-      {
-        src: "/media/resolvent/gallery/06-echo-repeats-and-values.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Repeats chart",
-        alt: "The Echo page up close: the Repeats chart, a bar for each repeat's lows and a mark for its highs, tagged L and R as they bounce, beside Echo 55 %, Feedback 55 %, Resolve 100 %, Echo Tilt −3.0 dB, Ping-Pong 40 % and Duck 10 %, with the Bounce macro at 78",
-      },
-      {
-        src: "/media/resolvent/gallery/07-stack-voices-and-voicing.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Stack voices",
-        alt: "The Stack page up close: Seventh 61 % with the Seventh voicing and Register +1 Oct, and one partial on F5 with its three voices an octave up, G#6, C7 and D#7, each coming in after the last, with the Strum macro at 69",
-      },
-      {
-        src: "/media/resolvent/gallery/08-live-session-chord-echo.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Chord Echo",
-        alt: "Resolvent in Ableton Live 12 on the Stabs track: the Chord Stabs clip with the automation lanes for Macro 2, Repeats, and Macro 6, Bounce, and the editor on Chord Echo with the target on F minor 9",
-      },
-    ],
+    gallery: editorShots("resolvent", [
+      [
+        "Glide · Chord Snap",
+        "Chord Snap on the Glide page with Morph at 100 %: three seconds of partials drawn as gold threads on the lanes of F major 7, over the staircase from pitch in to pitch played",
+      ],
+      [
+        "Echo · Chord Echo",
+        "Chord Echo on the Echo page with C major 9 as the target: a bar for each dotted-quarter repeat's lows and a mark for its highs, beside Echo and Feedback at 55 % and Resolve at 100 %",
+      ],
+      [
+        "Stack · Strummed Glass",
+        "Strummed Glass on the Stack page: one partial on E5 and its three added voices, G6, B6 and D7, coming in one after another with Strum at 90.0 ms and Bloom at 40.0 ms",
+      ],
+      [
+        "Target · Paper Saints",
+        "Paper Saints on the Target page: F major 9 lit on the keyboard above the input's spectrum and the target's lines, while the Field draws partials bending toward the chord",
+      ],
+      [
+        "Target · Overtone Drone",
+        "Overtone Drone on the Target page with Harmonics chosen: every harmonic of C1 as a line over the input's spectrum, and the Field's partials gliding onto them",
+      ],
+      [
+        "Echo · Octave Ladder",
+        "Octave Ladder on the Echo page: six triplet repeats that each climb another octave, tagged +12 to +72 and bouncing left and right, with Resolve at 60 % and Echo Tilt at +2.0 dB",
+      ],
+      [
+        "Glide · Tin Foil Break",
+        "Tin Foil Break on the Glide page: partials snapping to F sharp minor pentatonic with Morph at 88 %, Glide at 3.00 ms and Stretch at -11 %",
+      ],
+      [
+        "Matrix · Neon Rain",
+        "Neon Rain on the Matrix page: sixteen of its thirty-two routes, each with source, destination, response curve and depth, under partials sweeping toward D sharp major 9",
+      ],
+    ]),
   },
   "prism-vein": {
     video: session(
