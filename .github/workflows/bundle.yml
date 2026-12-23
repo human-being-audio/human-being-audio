@@ -374,8 +374,8 @@ jobs:
           COPYFILE_DISABLE=1 tar -C "$temp/payload" -czf "$archive" "$PRODUCT"
           gh release upload "$STAGING" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
 
-  # The payload job on macOS. The account has five macOS runners, which the merge queue builds on too: with every
-  # product's job queued at once, a bundle kept merges waiting for up to an hour and a half (docs/ci-audit-2026-11-30.md).
+  # The payload job on macOS. The account has five macOS runners, which the merge queue builds on too: three at once
+  # leave it two, where every product's job queued at once left none (docs/ci-audit-2026-11-30.md, Owner decisions).
   payload-macos:
     name: ${{ matrix.product.name }} ${{ matrix.product.version }} on ${{ matrix.os }}
     needs: plan
