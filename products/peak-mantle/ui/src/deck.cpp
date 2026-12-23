@@ -507,8 +507,10 @@ std::unique_ptr<Page> clipPage(Context& ctx, std::shared_ptr<Pictured> pictured)
             const float shave = std::max(0.0f, ctx.model.visuals().engine.clipShaveDb);
             char buf[48];
             std::snprintf(buf, sizeof buf, "SHAVE -%.1f DB", static_cast<double>(shave));
-            caps(canvas, ctx, buf, graph.plotX() + graph.plotW() - graph.px(108.0f), graph.plotY() + graph.px(6.0f),
-                 graph.px(10.0f), 0.92f, 8.2f, visage::Font::kRight, graph.px(104.0f), amberColour());
+            // Under the zero line: the curve ends in the corner above it, whatever the drive and threshold.
+            caps(canvas, ctx, buf, graph.plotX() + graph.plotW() - graph.px(108.0f),
+                 graph.toY(bi.unit(0.0f)) + graph.px(6.0f), graph.px(10.0f), 0.92f, 8.2f, visage::Font::kRight,
+                 graph.px(104.0f), amberColour());
         }
     };
     g.describe = [pictured](visage::Point u) {
