@@ -202,6 +202,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           python -m pip install --only-binary=:all: pedalboard==0.9.26
+          plugins=$(python3 factory/release/release.py plugins "$PRODUCT")
           while IFS=$'\t' read -r -u 3 key name identifier formats; do
             vst3="/Library/Audio/Plug-Ins/VST3/$name.vst3"
             app=""
@@ -211,7 +212,7 @@ jobs:
             python3 factory/release/verify_product.py "$PRODUCT" "$vst3"
             python factory/release/verify_recall.py "$PRODUCT" "$vst3"
             bash factory/release/validate-installed.sh "$name" "$vst3" "$app" "$clap"
-          done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+          done 3<<< "$plugins"
 
       - name: Log in to the Windows signing profile with GitHub OIDC
         if: runner.os == 'Windows'
@@ -265,6 +266,7 @@ jobs:
           "$RUNNER_TEMP/installed/$NAME/install.sh"
           installed_apps=()
           installed_claps=()
+          plugins=$(python3 factory/release/release.py plugins "$PRODUCT")
           while IFS=$'\t' read -r -u 3 key name identifier formats; do
             app=""
             if [[ ,$formats, == *,Standalone,* ]]; then
@@ -278,7 +280,7 @@ jobs:
             fi
             python3 factory/release/verify_product.py "$PRODUCT" "$HOME/.vst3/$name.vst3"
             bash factory/release/validate-installed.sh "$name" "$HOME/.vst3/$name.vst3" "$app" "$clap"
-          done 3< <(python3 factory/release/release.py plugins "$PRODUCT")
+          done 3<<< "$plugins"
           "$RUNNER_TEMP/installed/$NAME/install.sh" --uninstall
           test ! -e "$HOME/.vst3/$NAME.vst3"
           for path in "${installed_claps[@]}" "${installed_apps[@]}"; do
