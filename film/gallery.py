@@ -54,6 +54,16 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("100-mpe-palm-catch", "6"),
         Shot("02-tight-club-ticker", "0"),
     ),
+    "kick-stencil": (
+        Shot("01-neuro-core-52", "1"),
+        Shot("37-canal-street-sub", "0"),
+        Shot("71-calfskin-club", "2"),
+        Shot("06-asym-bitten", "3 1"),
+        Shot("68-basement-shuffle", "5"),
+        Shot("88-needle-drop", "2 1"),
+        Shot("38-kingston-spring", "6 2"),
+        Shot("54-concrete-cathedral", "6 7"),
+    ),
     "kymogram": (
         Shot("26-crystal-field", "0"),
         Shot("03-steel-snarl", "4"),
@@ -105,16 +115,6 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("spring-dub-chamber", "3", ("tick 45", "down 1167 316", "up 1167 316", "tick 8")),  # Brake
         Shot("berlin-chord-echo", "5"),
         Shot("cathedral-of-ice", "6 0"),
-    ),
-    "kick-stencil": (
-        Shot("01-neuro-core-52", "1"),
-        Shot("37-canal-street-sub", "0"),
-        Shot("71-calfskin-club", "2"),
-        Shot("06-asym-bitten", "3 1"),
-        Shot("68-basement-shuffle", "5"),
-        Shot("88-needle-drop", "2 1"),
-        Shot("38-kingston-spring", "6 2"),
-        Shot("54-concrete-cathedral", "6 7"),
     ),
     "strike-body": (
         Shot("01 Neuro Crack 185Hz", "1"),

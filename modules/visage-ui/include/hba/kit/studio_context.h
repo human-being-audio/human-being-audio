@@ -42,15 +42,23 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     StudioContext(ModelT& m, float hue, const DeckPlan<F>& plan)
         : Context(m), model(m), focus(plan.home), beforeLibrary(plan.home), matrixTab(plan.matrixTab) {
         theme.accent = oklchArgb(hue);
-        showMatrix = [this] { setMotion(matrixTab); };
+        showMatrix = [this] {
+            revealPage = true;
+            setMotion(matrixTab);
+        };
         openMapping = [this](int source, int slot) {
             mapSource = source;
             mapSlot = slot;
+            revealPage = true;
             setMotion(matrixTab + 1);
         };
         if (plan.voicing)
-            openVoicing = [this, station = *plan.voicing] { setFocus(station); };
+            openVoicing = [this, station = *plan.voicing] {
+                revealPage = true;
+                setFocus(station);
+            };
         openSource = [this](int source) {
+            revealPage = true;
             if (const auto station = sourceStation(source))
                 setFocus(*station);
             else
@@ -99,6 +107,7 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
             setFocus(beforeLibrary);
         } else {
             beforeLibrary = focus;
+            revealPage = true;
             setFocus(F::library);
         }
     }

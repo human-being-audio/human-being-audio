@@ -4,6 +4,8 @@ Run `./film/music/render.sh` from the repository root on macOS with Xcode comman
 
 The output is `film/public/sound/music.wav` plus eight files in `film/public/sound/stems/`. For an Ableton Live remix, set 171.428571 BPM, leave Warp off and align all eight stereo clips at 1.1.1, unity gain. Keep the master print muted when playing the stems. The stems include the same stereo-linked mastering gain, so they sum to the print within 24-bit rounding. The transitions stem carries kick echoes, reversed reverb and the final chord delays.
 
+The published score plays Tract Form 3, whose controls Tract Form 4 replaced, so `score.py` stops at the voice on the current checkout. To print it again, run it from the complete studio checkout at `de890abb7`. To play it on the current engine, choose a new preset and write new settings in `VOICE`.
+
 ## Arrangement
 
 The 52 bars of F minor run 72.8 seconds. One beat spans 16,800 samples. Each bar spans 67,200 samples or 42 frames at 30 fps. The table uses zero-based bars. Add one for Live's display.

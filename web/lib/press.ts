@@ -2,11 +2,10 @@ import path from "node:path";
 
 import audioManifest from "../app/audioManifest.json" with { type: "json" };
 import type { ProductSlug } from "./catalog.ts";
-import { FAMILIES, PRODUCTS, PRODUCTS_BY_SLUG, STUDIO } from "./catalog.ts";
+import { FAMILIES, PRODUCTS, STUDIO } from "./catalog.ts";
 import { spell } from "./install-notes.ts";
 import { FOUNDER, INTRO_PRICE } from "./legal.ts";
 import { PRODUCT_MEDIA } from "./media.ts";
-import { PRODUCT_IMAGES } from "./product-images.ts";
 import type { Release } from "./releases.ts";
 import {
   ALL_FORMATS,
@@ -27,30 +26,10 @@ export interface PressShot {
 
 // The pictures a plug-in's own page shows, at full size: its demo's gallery, or the interface
 // screenshot of a plug-in without a demo. A plug-in with neither has nothing to offer the press.
-export const pressShots = (slug: ProductSlug): PressShot[] => {
-  const gallery = PRODUCT_MEDIA[slug]?.gallery;
-  if (gallery !== undefined && gallery.length > 0) {
-    return gallery.map(({ alt, height, label, src, width }) => ({
-      alt,
-      height,
-      label,
-      src,
-      width,
-    }));
-  }
-  const image = PRODUCT_IMAGES[slug];
-  return image === undefined
-    ? []
-    : [
-        {
-          alt: PRODUCTS_BY_SLUG[slug].alt,
-          height: image.height,
-          label: "Interface",
-          src: image.src,
-          width: image.width,
-        },
-      ];
-};
+export const pressShots = (slug: ProductSlug): PressShot[] =>
+  (PRODUCT_MEDIA[slug]?.gallery ?? []).map(
+    ({ alt, height, label, src, width }) => ({ alt, height, label, src, width })
+  );
 
 // Each screenshot as a PNG for editors whose systems take no WebP: app/press/[slug]/[shot] converts
 // the page's own picture on request, so the two never differ.
