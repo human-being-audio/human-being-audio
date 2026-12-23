@@ -160,7 +160,7 @@ const listeningSession = (
   slug: ProductSlug,
   art: string,
   caption: string,
-  labels: readonly string[],
+  shots: readonly (string | readonly [label: string, alt: string])[],
   chapters: readonly [number, string][]
 ): ProductMediaEntry => {
   const { name } = PRODUCTS_BY_SLUG[slug];
@@ -171,10 +171,14 @@ const listeningSession = (
     },
     gallery: editorShots(
       slug,
-      labels.map((label) => [
-        label,
-        `${name} with ${label} in the lower panel beneath the ${PRODUCTS_BY_SLUG[slug].kind.toLowerCase()} controls.`,
-      ])
+      shots.map((shot) =>
+        typeof shot === "string"
+          ? [
+              shot,
+              `${name} with ${shot} in the lower panel beneath the ${PRODUCTS_BY_SLUG[slug].kind.toLowerCase()} controls.`,
+            ]
+          : shot
+      )
     ),
   };
 };
@@ -301,14 +305,38 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
     "with a folded metal ribbon",
     "Listen for the wavefolder changing the accents, then hear how the low-pass gate shapes short notes.",
     [
-      "Triangle oscillator",
-      "Five-cell folder",
-      "Acid filter",
-      "Step sequence",
-      "Mono voice",
-      "Echo time",
-      "Sine motion",
-      "Custom motion",
+      [
+        "Osc · Acid 303 Squelch",
+        "Acid 303 Squelch on the Osc page: a saw with thru-zero FM at 10 %, while the sequencer plays step 10 of 16 and the Acid 18 filter rings at 90 % resonance",
+      ],
+      [
+        "Fold · Golden Ratio Bell",
+        "Golden Ratio Bell on the Fold · LPG page: the Chebyshev wavefolder's transfer curve beside the vactrol's 780 ms decay, with Fold Depth at 42 %",
+      ],
+      [
+        "Acid · CdS Wood Marimba",
+        "CdS Wood Marimba on the Acid page: the Liquid 12 response after the low-pass gate, with Acid Cutoff at 3.80 kHz and resonance at 22 %",
+      ],
+      [
+        "Seq · Berlin Warehouse 16",
+        "Berlin Warehouse 16 on the Seq · Arp page: sixteen pitch steps run against seven lock steps at 1/16, with accents on steps 1, 4 and 7 and a 42 % gate",
+      ],
+      [
+        "Voicing · Velvet Dub Chord Seq",
+        "Velvet Dub Chord Seq on the Voicing page: paraphonic with three unison voices, the amp and mod envelopes drawn above the legato glide",
+      ],
+      [
+        "Space · Micro Ratchet Matrix",
+        "Micro Ratchet Matrix on the Space page: ping-pong echoes at 1/16 step from side to side and die away, with Delay Mix at 36 % and Dark Space at 28 %",
+      ],
+      [
+        "Motion · Crystal Ladder EPiano",
+        "Crystal Ladder EPiano on the Motion page: Mod 1's sine with its playhead at a 1/2 length and 50 % depth, under the sine-fold surface",
+      ],
+      [
+        "Matrix · Obsidian Chamber Keys",
+        "Obsidian Chamber Keys on the matrix page: sixteen of its 48 routes, from the vactrol, velocity, wheel, pressure and slide to the first four macros",
+      ],
     ],
     [
       [0, "Berlin Warehouse 16 / Vactrol Bongo Poly"],
@@ -858,67 +886,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "physical modelling synth with a pink wave of metal fins",
       "Hear how dispersion changes a steel string, how the VPM index hardens a clav attack and how a vowel shifts under a held chord. The strings return around the choir."
     ),
-    gallery: [
-      {
-        src: "/media/vitrelith/gallery/01-rose-crystal-ep.webp",
-        width: 2560,
-        height: 1600,
-        label: "Rose Crystal EP",
-        alt: "The mallet exciter plays a plucked string and glass plate in parallel. The lower panel shows the Cross Phase waveform and controls.",
-      },
-      {
-        src: "/media/vitrelith/gallery/02-glossy-vpm-clav-exciter.webp",
-        width: 2560,
-        height: 1600,
-        label: "Glossy VPM Clav",
-        alt: "The Click exciter drives the hollow wood body. The VPM Fold waveform shows the changing shape of the clav attack.",
-      },
-      {
-        src: "/media/vitrelith/gallery/03-steel-tension-arp-waveguide.webp",
-        width: 2560,
-        height: 1600,
-        label: "Steel Tension Arp",
-        alt: "The Resonator page shows a plucked string feeding a steel sheet in series, with partials at 62% dispersion and 24% damping.",
-      },
-      {
-        src: "/media/vitrelith/gallery/04-breath-formant-choir-formant-skirt.webp",
-        width: 2560,
-        height: 1600,
-        label: "Breath Formant Choir",
-        alt: "The Breath exciter drives an open bore into a glass plate. The Body·Form page shows the three vowel peaks and filter response.",
-      },
-      {
-        src: "/media/vitrelith/gallery/05-vpm-index-and-fold.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "VPM Fold waveform",
-        alt: "The Exciter page up close: the VPM Fold waveform at VPM 6.00x, Index 100 % and Fold 81 %, over the Burst, Noise Hz, N Skirt, VPM FB and VPM Dir values, with VPM Index at 85 % beside Force, Hardness and VPM Ratio",
-      },
-      {
-        src: "/media/vitrelith/gallery/06-waveguide-dispersion.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Waveguide partials",
-        alt: "The Resonator page up close: the Pluck String's partials as bars at Dispersion 100 %, Damp 41 % and Nonlin 34 %, beside Dispersion at 90 %, WG Damp at 41 % and the Coupling, WG Level and Body values",
-      },
-      {
-        src: "/media/vitrelith/gallery/07-formant-vowel-and-shift.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Formant skirt",
-        alt: "The Body·Form page up close: the formant skirt's three peaks, the Warm LP 24 curve and their sum from 20 Hz to 20 kHz, beside Formant Mix 78 %, Vowel 62 %, Form Shift −5.0 st and Skirt 72 %",
-      },
-      {
-        src: "/media/vitrelith/gallery/08-cyber-cello-motion.webp",
-        width: 2560,
-        height: 1600,
-        label: "Cyber Cello MPE",
-        alt: "A bowed string drives a hollow wood body. The Motion panel shows a sine wave synced to one bar and the timing controls.",
-      },
-    ],
+    gallery: editorShots("vitrelith", [
+      [
+        "Exciter · Koto Dispersion Harp",
+        "Koto Dispersion Harp on the Exciter page: a pick with folded phase modulation, Force at 82 %, Hardness at 80 % and Strike Position at 14 %, over the plucked string on the stage",
+      ],
+      [
+        "Resonator · Quartz Marimba Keys",
+        "Quartz Marimba Keys on the Resonator page: the Pluck String waveguide's partials as falling bars, with a 1.40 s decay and 18 % dispersion, beside a Marimba Bar body",
+      ],
+      [
+        "Body · Breath Formant Choir",
+        "Breath Formant Choir on the Body-Form page: three vowel peaks over a Glass Plate body and the Warm LP 24 filter, with Formant Mix at 78 %",
+      ],
+      [
+        "Space · Cello In The Wall",
+        "Cello In The Wall on the Space page: the room's early reflections in pink, then the glide tank's tail in green, with Micro Room at 28 % and Glide Tank at 43 %",
+      ],
+      [
+        "Voicing · Bowed Crystal Cathedral",
+        "Bowed Crystal Cathedral on the Voicing page: a 620 ms attack and a 1.80 s release drawn as envelopes above the legato glide, with three unison voices",
+      ],
+      [
+        "Morph · Polyrhythm Free EG",
+        "Polyrhythm Free EG on the Morph-EG page: four drawn gestures play back and forth over 3/2 bars, with the position lane in front and Morph at 36 % on the stage",
+      ],
+      [
+        "Motion · Metro Ratchet",
+        "Metro Ratchet on the Motion page: a drawn two-bar curve for Mod 1 with its playhead and points, under a metal tube struck by a click",
+      ],
+      [
+        "Matrix · Red Neon Viols",
+        "Red Neon Viols on the matrix page: sixteen of its 48 routes, with Mod 1's route to VPM Index scaled by aftertouch in the column beside it",
+      ],
+    ]),
   },
   "phase-weld": {
     video: session(
@@ -1065,67 +1066,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "pitch glide synth with a spiral of turquoise fins",
       "Hear the bells keep climbing as a choir bends across the pad. A rising organ takes over and carries the spiral against a steady beat."
     ),
-    gallery: [
-      {
-        src: "/media/torus-glide/gallery/01-live-session-spiral.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Spiral",
-        alt: "Torus Glide in Ableton Live 12 on the Glass Bell Halo track, a drone clip with no notes, its Drone Hold, Pad X and Pad Y automation lanes drawn across the clip",
-      },
-      {
-        src: "/media/torus-glide/gallery/02-spiral-glass-bell-halo.webp",
-        width: 2560,
-        height: 1596,
-        label: "Spiral · Glass Bell",
-        alt: "Glass Bell Shepard Halo on the Spiral world with the drone latched: the spiral’s partials climbing through the bell, the Bell panel with its octave (2:1) weighting, and the Climb macro at 60 in the macro bar",
-      },
-      {
-        src: "/media/torus-glide/gallery/03-motion-super-organ.webp",
-        width: 2560,
-        height: 1596,
-        label: "Motion · Super Organ",
-        alt: "Super Organ Risset Cathedral in the Möbius world, D diminished: five voices on the wrapped strip, the Mobius Dim7 chord scenes, and the Motion Mod 1 page with its drawn eight-bar ramp",
-      },
-      {
-        src: "/media/torus-glide/gallery/04-matrix-velvet-choir.webp",
-        width: 2560,
-        height: 1596,
-        label: "Matrix · Velvet Choir",
-        alt: "Velvet Choir Space Bloom in the Copedent world: five voice ribbons bending through chord scenes A to D, with the Motion Matrix page listing thirty-two routes",
-      },
-      {
-        src: "/media/torus-glide/gallery/05-spiral-world-and-bell.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "World and bell",
-        alt: "The Spiral world and Bell panel up close for Glass Bell Shepard Halo: the stage’s climbing partials and Velocity readout, the bell curve at 480 Hz, and the stations below with the Glide and Amp curves",
-      },
-      {
-        src: "/media/torus-glide/gallery/06-motion-ramp.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Mod 1 ramp",
-        alt: "The Motion Mod 1 page up close for Super Organ Risset Cathedral: a Custom shape drawn as an eight-bar ramp, with its length, speed, feel, phase, swing and depth",
-      },
-      {
-        src: "/media/torus-glide/gallery/07-matrix-routes.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Matrix routes",
-        alt: "The Matrix page up close for Velvet Choir Space Bloom: routes from Mod 1, Mod 2, the wheel, pressure and macros to Morph, Stereo Space, Filter, ADAA Drive and others, each with its amount",
-      },
-      {
-        src: "/media/torus-glide/gallery/08-live-session-matrix.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Matrix",
-        alt: "Velvet Choir Space Bloom in Ableton Live 12 on the Velvet Choir track, a drone clip with no notes, with Drone Hold and Pad X automation lanes",
-      },
-    ],
+    gallery: editorShots("torus-glide", [
+      [
+        "Play · Sidewinder Neuro Notch",
+        "Sidewinder Neuro Notch 4Bar on the Play page: a spiral in F Phrygian that climbs for four bars, with the 55.3 ms glide and the amp envelope drawn below it",
+      ],
+      [
+        "Spiral · Turbine Alley",
+        "Turbine Alley on the Spiral page: seven partials an octave apart under a bell centred at 192 Hz, rising every two bars, with the Risset gate at 14 %",
+      ],
+      [
+        "Chords · Quartal Drift Pad",
+        "Quartal Drift Pad on the Chords page: five voices slide through chords A to D, each a coloured line, with Gravity at 74 % and Stagger at 68 %",
+      ],
+      [
+        "Sound · Mobius Risset Stutter",
+        "Mobius Risset Stutter on the Sound page: two cycles of the Wavefold FM oscillator, and below them the slow beating its 14-cent detune makes",
+      ],
+      [
+        "Sub · Mobius Space Cathedral",
+        "Mobius Space Cathedral on the Sub page: a mono sine floor drawn against the crossover at 76 Hz, with the wrapped chords moving above it on the stage",
+      ],
+      [
+        "Shape · Just Intonation Glass",
+        "Just Intonation Glass on the Shape page: the LP 12 response at 9.80 kHz, the tube shaper's curve at 10 % drive and the Risset gate at rest",
+      ],
+      [
+        "Space · Optical Staircase",
+        "Optical Staircase on the Space page: the halo's tail falls 60 dB in 0.43 s, with Space at 56 % and Width at 75 %, under four octaves of wrapped chords",
+      ],
+      [
+        "Output · Pale Blue Steel",
+        "Pale Blue Steel on the Output page: peak in against peak out, held at -0.5 dB by the limiter, while five voices bend between custom chords",
+      ],
+    ]),
   },
   "strike-body": {
     video: session(
@@ -1377,67 +1351,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "wavetable and FM synth with a violet wave of metal fins",
       "Scan a wavetable under a chord, deepen the through-zero FM on the chimes and open the filter on an acid line. Hear the chimes against the bass riff in the final bars."
     ),
-    gallery: [
-      {
-        src: "/media/nitride/gallery/01-live-session-wave.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Wavetable",
-        alt: "Nitride in Ableton Live 12 on the Crystalline Horizon track: a MIDI clip of pad chords, with the automation lanes for its Wave Pos and Warp",
-      },
-      {
-        src: "/media/nitride/gallery/02-crystalline-horizon-wavetable.webp",
-        width: 2560,
-        height: 1598,
-        label: "Crystalline Horizon",
-        alt: "Crystalline Horizon on the Osc A page: the Crystal Glass wavetable drawn as stacked frames on the stage, the PhaseBend modifier, and the Wave Pos, Warp, Level and Detune values",
-      },
-      {
-        src: "/media/nitride/gallery/03-zero-chimes-thru-zero-fm.webp",
-        width: 2560,
-        height: 1598,
-        label: "Zero Chimes",
-        alt: "Zero Chimes on the Osc B page: the sine modulator and the frequency-modulated wave it makes, beside the Ratio, TZ-FM Depth at 95 %, Ring Mod, Feedback and Strike values",
-      },
-      {
-        src: "/media/nitride/gallery/04-diode-acid-filter-1.webp",
-        width: 2560,
-        height: 1598,
-        label: "Diode Acid",
-        alt: "Diode Acid on the Filter 1 page: the Diode 18 filter's response over the live spectrum with its resonant peak near 3 kHz, the Cubic inter-stage shaper chosen, and the cutoff, resonance and Shaper Drive values",
-      },
-      {
-        src: "/media/nitride/gallery/05-wavetable-and-warp.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Wave Pos and Warp",
-        alt: "The Osc A page up close: the played Crystal Glass frame with its PhaseBend warp, beside Wave Pos at 90 %, Warp, Osc A Level, Pan, Detune and Octave",
-      },
-      {
-        src: "/media/nitride/gallery/06-thru-zero-fm-depth.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Thru-zero FM depth",
-        alt: "The Osc B page up close: the sine modulator over Osc A's thru-zero modulated wave, beside TZ-FM Depth at 95 %, Ratio, Ring Mod, Osc B Level, Feedback and the Strike exciter",
-      },
-      {
-        src: "/media/nitride/gallery/07-diode-filter-and-shaper.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Diode filter and shaper",
-        alt: "The Filter 1 page up close: the Diode 18 response with the Cubic shaper's transfer curve above it, beside F1 Cutoff at 2.99 kHz, resonance 74 %, Diode Bias and Shaper Drive",
-      },
-      {
-        src: "/media/nitride/gallery/08-live-session-acid.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Diode Acid",
-        alt: "Nitride in Ableton Live 12 on the Diode Acid track: a MIDI clip of a bass figure, with the automation lanes for its Filter 1 Cutoff and Shaper Drive",
-      },
-    ],
+    gallery: editorShots("nitride", [
+      [
+        "Osc A · Crystalline Horizon",
+        "Crystalline Horizon on the Osc A page: the Crystal Glass wavetable bent by PhaseBend and played by five unison voices, with C3, G3, B3 and D4 held and Osc A Level at 85 %",
+      ],
+      [
+        "Osc B · Zero Chimes",
+        "Zero Chimes on the Osc B page: a sine bends the wavetable by thru-zero FM at 52 %, with the Tine strike's short burst drawn in orange and Strike Level at 28 %",
+      ],
+      [
+        "Filter 1 · Diode Acid",
+        "Diode Acid on the Filter 1 page: the Diode 18 response over the note's spectrum, with F1 Cutoff at 380 Hz, resonance at 74 % and the cubic shaper driven to 52 %",
+      ],
+      [
+        "Filter 2 · Comb Cathedral",
+        "Comb Cathedral on the Filter 2 page: a comb filter in series with the Sine LP 24, its teeth drawn one by one until the low-pass takes them away above 5 kHz",
+      ],
+      [
+        "Envelopes · Cathedral Choir",
+        "Cathedral Choir on the Envelopes page: the amp, filter and mod envelopes side by side above the legato glide, with a 420 ms amp attack and a 1.60 s release",
+      ],
+      [
+        "Space · Bamboo Relay",
+        "Bamboo Relay on the Space page: the left and right echo taps at 1/8T, with Echo Mix at 24 %, Echo Feedback at 34 % and Ensemble at 11 %",
+      ],
+      [
+        "Motion · Spectral Prism",
+        "Spectral Prism on the Motion page: Mod 1's one-bar sine with its playhead and drawing tools, under the Transwave Air wavetable and two filters in parallel",
+      ],
+      [
+        "Matrix · Wrap Growl",
+        "Wrap Growl on the matrix page: sixteen of its 48 routes, all from the macros, among them Macro 1 to Filter 1 Cutoff at +76 % and Macro 5 to Drive at +85 %",
+      ],
+    ]),
   },
   resolvent: {
     video: session(
@@ -1530,67 +1477,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "rhythm-to-pitch instrument with a ring of red metal fins",
       "Hear individual hits speed up until they become a growl. A drum break becomes a pitched line, then the grain start shifts before the rising tone meets the beat."
     ),
-    gallery: [
-      {
-        src: "/media/hitglide/gallery/01-live-session-break.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Break",
-        alt: "Hitglide in Ableton Live 12 on the Break track: a jungle break clip with the automation lanes for Macro 2 and Ballistic Dynamics, and the Trajectory page in the plug-in window",
-      },
-      {
-        src: "/media/hitglide/gallery/02-break-fusion-trajectory.webp",
-        width: 2560,
-        height: 1596,
-        label: "Break Fusion",
-        alt: "Break Fusion on the Trajectory page: 84 hits speeding up from 11.5 Hz past the 30 Hz fusion line to A2, with Whip at 100 and Dynamics at -50 %",
-      },
-      {
-        src: "/media/hitglide/gallery/03-neuro-f2-drop-fusion.webp",
-        width: 2560,
-        height: 1596,
-        label: "Neuro F2 Drop",
-        alt: "Neuro F2 Drop on the Fusion page at G#2: the Growl carrier's harmonics over the LR4 mono sub split, sub octave -1 Oct, with the Pitch, Carrier, Sub and Split values",
-      },
-      {
-        src: "/media/hitglide/gallery/04-liquid-rise-capture.webp",
-        width: 2560,
-        height: 1596,
-        label: "Liquid Rise",
-        alt: "Liquid Rise on the Capture page: the live captured hit with its PSOLA window, Offset at 34.6 ms and Window at 185 %",
-      },
-      {
-        src: "/media/hitglide/gallery/05-rate-trajectory-dynamics.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Rate trajectory",
-        alt: "The Trajectory page up close: the rate trajectory bending up past the 30 Hz fusion horizon to its plateau, beside the Curve, Dynamics, Apex, Pitch, Start Hz, Thresh and Int BPM values",
-      },
-      {
-        src: "/media/hitglide/gallery/06-sub-split-carrier.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Mono sub split",
-        alt: "The Fusion page up close: the carrier's harmonics at F2 over the LR4 mono sub split, beside the Pitch, Fine, Carrier, Sub, Split and Glide values",
-      },
-      {
-        src: "/media/hitglide/gallery/07-psola-window.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "PSOLA window",
-        alt: "The Capture page up close: the live captured hit with the PSOLA window narrowed to 90 % at a 34.6 ms offset, beside the Pitch, Climb, Glide and Thresh values",
-      },
-      {
-        src: "/media/hitglide/gallery/08-live-session-drop.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Hits",
-        alt: "Hitglide in Ableton Live 12 on the Hits track: a snare and rim clip with the stepped Target Pitch automation lane, and the Fusion page at F2 in the plug-in window",
-      },
-    ],
+    gallery: editorShots("hitglide", [
+      [
+        "Trajectory · Break Fusion",
+        "Break Fusion on the Trajectory page: 93 hits speed up from 9.3 Hz past the 30 Hz fusion line to A2 in one bar, with Curve, Apex, Dynamics and Pitch beside the line",
+      ],
+      [
+        "Capture · Neuro Arc Whip",
+        "Neuro Arc Whip on the Capture page: the captured hit inside its 185 % PSOLA window, with Climb at +18 %, Glide at 15.0 ms and Thresh at -18.0 dB",
+      ],
+      [
+        "Fusion · Bell Continuum",
+        "Bell Continuum on the Fusion page: the F3 carrier's harmonics with a fifth above them, over the mono sub that splits off at 115 Hz",
+      ],
+      [
+        "Filter · Comb Polyrhythm",
+        "Comb Polyrhythm on the Filter page: a comb at 440 Hz with every tooth drawn up to 20 kHz, and a fainter curve for where fusion moves it",
+      ],
+      [
+        "Space · Velvet Horizon",
+        "Velvet Horizon on the Space page: the stereo tail decays over 2.40 s at 54 %, with Damp at 6.20 kHz and Width at 170 %, above a sub that stays dry",
+      ],
+      [
+        "Output · Bottle Choir",
+        "Bottle Choir on the Output page: left and right peaks against a -0.5 dB ceiling, with Mix at 94 %, Duck at 87 % and the envelope follower's settings",
+      ],
+      [
+        "Motion · Liquid Rise",
+        "Liquid Rise on the Motion page: Mod 1's one-bar sine with its playhead, while 98 hits rise from 4.7 Hz to A2 on the stage above",
+      ],
+      [
+        "Library · Crowd Signal",
+        "Crowd Signal in the preset library: 28 of the 100 factory presets, each with a strip of its own spectrum, under categories from Init to Throws",
+      ],
+    ]),
   },
   "hba-2x9": {
     video: session(
@@ -1599,67 +1519,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "polyphonic synth with a red wave of metal fins",
       "Spread a stack of saws across a chord, shift the vowel of a drifting choir and change the balance between two filters. The lead rises above the wide chords."
     ),
-    gallery: [
-      {
-        src: "/media/hba-2x9/gallery/01-live-session-cathedral.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Cathedral",
-        alt: "HBA-2X9 in Ableton Live 12 on the Saw Stack Cathedral track: its clip of F minor chords, one per bar, with the automation lanes for its Swarm and Motion macros drawn across it, and the plug-in window on its Filter 1 page",
-      },
-      {
-        src: "/media/hba-2x9/gallery/02-backplane-saw-stack-cathedral.webp",
-        width: 2560,
-        height: 1596,
-        label: "Bench · Saw Stack Cathedral",
-        alt: "Saw Stack Cathedral on the Serial 4 route: the Saw Stack, second oscillator, sub and noise emitters feeding Filter 1, Saturate, Filter 2 and Space as drawn light, with the Filter 1 page, a Ladder 24, below",
-      },
-      {
-        src: "/media/hba-2x9/gallery/03-motion-formant-choir-drift.webp",
-        width: 2560,
-        height: 1596,
-        label: "Motion · Formant Choir Drift",
-        alt: "Formant Choir Drift on the Parallel route with the Motion LFO 1 page: a sine at 0.28 Hz that moves Wave Morph, above the macro bar with the Vowel and Drift macros",
-      },
-      {
-        src: "/media/hba-2x9/gallery/04-matrix-split-horizon-lead.webp",
-        width: 2560,
-        height: 1596,
-        label: "Matrix · Split Horizon Lead",
-        alt: "Split Horizon Lead on the Split route with the Motion Matrix page: sixteen route slots, thirteen in use, sending the macros to Cutoff 2, filter balance, FM amount, wavetable morph, LFO depth and rate and more",
-      },
-      {
-        src: "/media/hba-2x9/gallery/05-filter1-ladder.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Filter 1 · Ladder 24",
-        alt: "The Filter 1 page up close for Saw Stack Cathedral: the Ladder 24 response drawn over the spectrum, the cutoff, resonance, envelope and key track tapes, and the filter envelope",
-      },
-      {
-        src: "/media/hba-2x9/gallery/06-lfo1-sine.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "LFO 1 sine",
-        alt: "The LFO 1 page up close for Formant Choir Drift: a sine drawn on the curve editor, with rate 0.28 Hz, speed ×1, straight feel, phase 0° and depth +52 %",
-      },
-      {
-        src: "/media/hba-2x9/gallery/07-matrix-routes.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Matrix routes",
-        alt: "The Matrix page up close for Split Horizon Lead: sixteen route slots, with macros routed to Cutoff 2, filter balance, FM amount, wavetable morph, LFO 1 depth and rate, detune, density, glide, amp release, delay and reverb, and three slots off",
-      },
-      {
-        src: "/media/hba-2x9/gallery/08-live-session-horizon.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Horizon",
-        alt: "HBA-2X9 in Ableton Live 12 on the Split Horizon Lead track: a clip of a lead line, with the automation lanes for its Split and Motion macros",
-      },
-    ],
+    gallery: editorShots("hba-2x9", [
+      [
+        "Source · Saw Stack Cathedral",
+        "Saw Stack Cathedral on the Source page: nine detuned saws drawn one above the other, with Detune at 44 % and Spread at 85 %, sent through both filters in series",
+      ],
+      [
+        "Filter 1 · Glass Bell Wavetable",
+        "Glass Bell Wavetable on the Filter 1 page: the LP 12 response at 4.80 kHz over the coloured spectrum, with the filter envelope drawn beside it",
+      ],
+      [
+        "Saturate · Comb Neuro Metallic",
+        "Comb Neuro Metallic on the Saturate page: the Soft Asym curve and the harmonics it adds, driven to 62 % between a comb filter and a ladder filter",
+      ],
+      [
+        "Filter 2 · Split Stereo Wall",
+        "Split Stereo Wall on the Filter 2 page: each oscillator takes its own path, the second through a BP 12 at 1.65 kHz, and the two meet again before the effects",
+      ],
+      [
+        "Space · Acid Ladder Squelch",
+        "Acid Ladder Squelch on the Space page: one hit's echoes and reverb tail drawn over time, with Delay at 24 %, a 281 ms delay time and a 1.39 s reverb",
+      ],
+      [
+        "Output · Velvet Analog Pad",
+        "Velvet Analog Pad on the Output page: sixteen-voice polyphony, the level at -3.5 dB, the lows mono below 85 Hz and the spectrum at the output",
+      ],
+      [
+        "Motion · Formant Choir Drift",
+        "Formant Choir Drift on the Motion page: the amp envelope with a 316 ms attack and a 3.54 s release, under two filters in parallel",
+      ],
+      [
+        "Matrix · Tape Doppler Dub Pad",
+        "Tape Doppler Dub Pad on the matrix page: thirteen routes from the mod wheel, slide, aftertouch and the macros, each with its depth and response curve",
+      ],
+    ]),
   },
   "hba-g96": {
     video: session(
@@ -1668,66 +1561,39 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "granular synth with a fan of green metal fins",
       "Move from an airy choir to the snarl of Fracture Roller. Listen for the short, scattered notes of Micro Crystal Loom weaving through the choir at the end."
     ),
-    gallery: [
-      {
-        src: "/media/hba-g96/gallery/1.webp",
-        width: 2560,
-        height: 1600,
-        label: "Glacial Choir",
-        alt: "HBA-G96 playing Glacial Choir, with the active cells glowing around the cursor on the Glass Choir terrain.",
-      },
-      {
-        src: "/media/hba-g96/gallery/2.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Terrain and orbit",
-        alt: "The cursor radius, orbit path and active grain positions across the Glass Choir cells.",
-      },
-      {
-        src: "/media/hba-g96/gallery/3.webp",
-        width: 2560,
-        height: 1600,
-        label: "Micro Crystal Loom",
-        alt: "Micro Crystal Loom on the Grain page with Cloud selected and a cluster of active cells on the Pluck Harp map.",
-      },
-      {
-        src: "/media/hba-g96/gallery/4.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Grain window",
-        alt: "The Cloud window over the grain waveform, with Size, Density, Smooth, Shimmer and Spread controls.",
-      },
-      {
-        src: "/media/hba-g96/gallery/5.webp",
-        width: 2560,
-        height: 1600,
-        label: "Fracture Roller",
-        alt: "Fracture Roller on the Filter page with Prism grains and the Ladder 12 response over the bass spectrum.",
-      },
-      {
-        src: "/media/hba-g96/gallery/6.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Ladder 12 response",
-        alt: "The Ladder 12 response and Sub Split marker beside the cutoff, resonance and warmth controls.",
-      },
-      {
-        src: "/media/hba-g96/gallery/7.webp",
-        width: 2560,
-        height: 1600,
-        label: "Envelopes",
-        alt: "The attack and release curves for Glacial Choir beside the polyphonic voicing controls.",
-      },
-      {
-        src: "/media/hba-g96/gallery/8.webp",
-        width: 2560,
-        height: 1600,
-        label: "Kronecker Halo",
-        alt: "Fracture Roller on the Halo page with the wet signal, decay, width and output controls.",
-      },
-    ],
+    gallery: editorShots("hba-g96", [
+      [
+        "Terrain · Glacial Choir",
+        "Glacial Choir on the Terrain page: the Glass Choir source cut into 96 cells laid out by brightness and texture, with four held notes circling the cursor",
+      ],
+      [
+        "Grain · Neuro Voronoi Reese",
+        "Neuro Voronoi Reese on the Grain page: Silk grains 78 ms long that overlap 3.8 times, their window drawn over the source's wave",
+      ],
+      [
+        "Filter · Techstep Comb Bass",
+        "Techstep Comb Bass on the Filter page: the comb's teeth drawn up to 20 kHz over the note's spectrum, tuned to 620 Hz, with the sub split at 115 Hz",
+      ],
+      [
+        "Envelopes · Garage Tine Organ",
+        "Garage Tine Organ on the Envelopes page: the amp and mod envelopes above the legato glide, with a 2.00 ms amp attack and a 220 ms release",
+      ],
+      [
+        "Halo · Solstice Harp",
+        "Solstice Harp on the Halo page: the reverb's decay drawn at an RT60 of 2.90 s, with Halo Mix at 42 %, Damp at 8.40 kHz and Shimmer at 32 %",
+      ],
+      [
+        "Motion · Mirror Lake",
+        "Mirror Lake on the Motion page: Mod 1's two-bar triangle with its playhead, under a cloud of 259 ms grains that reaches across many cells",
+      ],
+      [
+        "Matrix · Pocket Gamelan",
+        "Pocket Gamelan on the matrix page: sixteen of its 32 routes, with Mod 2's route to Terrain Y scaled by Macro 4 in the column beside it",
+      ],
+      [
+        "Terrain · Circuit Breaker",
+        "Circuit Breaker on the Terrain page: Prism grains light a scatter of Reese Morph cells around the cursor, while the orbit drifts in time with the song",
+      ],
+    ]),
   },
 };
