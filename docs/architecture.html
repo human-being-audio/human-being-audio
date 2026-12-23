@@ -2464,7 +2464,7 @@
           thread: "Audio-safe math/routing + message/offline JSON codecs",
           files: "params.h/cpp, param_help.h, modulation.h, modulators.h, preset.h/cpp, telemetry.h",
           connects: ["prod-engine", "mod-core"],
-          note: "21 products read and write presets through hba::core::PresetCodec, each file layout declared in its traits, and 22 write their Motion lane rows with hba::core::laneRows; Vitrelith, Nitride, HBAG96 and Vernier write presets on preset_json.h and read only their routes through PresetCodec, and HBA-2X9 writes on preset_json.h directly."
+          note: "21 products read and write presets through hba::core::PresetCodec, each file layout declared in its traits, and 22 write their Motion lane rows with hba::core::laneRows; Vitrelith, Nitride, HBAG96 and Kymogram write presets on preset_json.h and read only their routes through PresetCodec, and HBA-2X9 writes on preset_json.h directly."
         },
         "prod-ui": {
           title: "products/<slug>/ui/ — GPU User Interface",
@@ -2484,7 +2484,7 @@
           thread: "process()/step() strictly nonblocking; prepare()/probe/hit_grid off audio thread",
           files: "modules/dsp/include/hba/dsp/*.h + vendored third_party/hiir/",
           connects: ["prod-engine", "dep-hiir"],
-          note: "7 single-product headers (analytic_bank, ballistic, bark_masking, envelope_curve, harmonic_phase, triangular_shaper, wdf) make up 21.3% (2,693 L) of hba_dsp. Nitride, Subprint, Isotidal, HBA-3X12, HBAG96, HBA-2X9 and Vernier play adsr.h; Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes."
+          note: "7 single-product headers (analytic_bank, ballistic, bark_masking, envelope_curve, harmonic_phase, triangular_shaper, wdf) make up 21.3% (2,693 L) of hba_dsp. Nitride, Subprint, Isotidal, HBA-3X12, HBAG96, HBA-2X9 and Kymogram play adsr.h; Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes."
         },
         "mod-core": {
           title: "modules/core (hba_core) — Shared Models, Modulation & Codecs",
@@ -2868,7 +2868,7 @@
           pill: "Intra-DSP Overlap",
           pillClass: "pill-dsp",
           title: "Shared ADSR in 7 synths + 7 single-product headers (21.3% of hba_dsp)",
-          body: "nitride, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, while Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes; chooseVoice picks voices in 9 products; 8 products decode dropped files with loadAudioFile; 7 specialised single-product headers occupy 2,693 lines of hba_dsp.",
+          body: "nitride, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and kymogram play adsr.h, while Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes; chooseVoice picks voices in 9 products; 8 products decode dropped files with loadAudioFile; 7 specialised single-product headers occupy 2,693 lines of hba_dsp.",
           files: "dsp/{adsr.h, voice_allocator.h, analytic_bank.h, ballistic.h, bark_masking.h, wdf.h, harmonic_phase.h, envelope_curve.h, triangular_shaper.h}, host/audio_file_loader.h",
           count: null, total: null, color: "var(--dsp)"
         },
@@ -2968,7 +2968,7 @@
           pill: "pill-ok",
           title: "hba::core::PresetCodec<Traits> + laneRows",
           saving: "21/26 · 702 L shared",
-          summary: "PresetCodec reads and writes 21 products' presets and session state on preset_json.h, each file layout declared in its traits with the one cleanFloat; laneRows writes the Motion lane rows of 22 parameter tables, so no *_MOD_SPECS macro remains. Vitrelith, Nitride, HBAG96 and Vernier write presets on preset_json.h and read only their routes through PresetCodec, and HBA-2X9 writes on preset_json.h directly.",
+          summary: "PresetCodec reads and writes 21 products' presets and session state on preset_json.h, each file layout declared in its traits with the one cleanFloat; laneRows writes the Motion lane rows of 22 parameter tables, so no *_MOD_SPECS macro remains. Vitrelith, Nitride, HBAG96 and Kymogram write presets on preset_json.h and read only their routes through PresetCodec, and HBA-2X9 writes on preset_json.h directly.",
           seam: "core/ serialization & parameter declaration layer",
           fixes: "core/preset.{h,cpp} measure 4,372 L across 26 products (72.5% of lines in 3 or more); each product's serialisePreset is a thin call into the codec."
         },
@@ -2998,7 +2998,7 @@
           pill: "pill-dsp",
           title: "hba::dsp::Adsr + chooseVoice landed; PeerBus stays per product",
           saving: "ADSR 7/9 · voices 9",
-          summary: "nitride, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and vernier play adsr.h, and kick-stencil, nitride, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and vernier pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and phase-weld's field_bus.h and peak-mantle's peer_bus.h remain separate inter-instance buses.",
+          summary: "nitride, subprint, isotidal, hba-3x12, hba-g96, hba-2x9 and kymogram play adsr.h, and kick-stencil, nitride, subprint, isotidal, hba-3x12, strike-body, hba-g96, hba-2x9 and kymogram pick voices with chooseVoice beside NoteStack and Unison. Tract Form's Gate and Vitrelith's AdsrEnv keep their own envelopes, and phase-weld's field_bus.h and peak-mantle's peer_bus.h remain separate inter-instance buses.",
           seam: "modules/dsp/include/hba/dsp/{adsr.h, voice_allocator.h}",
           fixes: "The synths on adsr.h share one RTSan-checked envelope and one voice-stealing contract."
         },
@@ -3008,7 +3008,7 @@
           pill: "pill-ok",
           title: "hba::host::loadAudioFile",
           saving: "8/26 · 110 L shared",
-          summary: "kick-stencil, subprint, pole-field, hitglide, isotidal, hba-g96, hba-2x9 and vernier decode a dropped or imported file with loadAudioFile; no product's plug-in code opens its own AudioFormatManager.",
+          summary: "kick-stencil, subprint, pole-field, hitglide, isotidal, hba-g96, hba-2x9 and kymogram decode a dropped or imported file with loadAudioFile; no product's plug-in code opens its own AudioFormatManager.",
           seam: "modules/plugin-host/include/hba/host/audio_file_loader.h",
           fixes: "One place for stereo/mono folding, length caps, NaN samples and the reason a file did not load."
         },
@@ -3089,7 +3089,7 @@
         { slug:"hba-3x12", name:"HBA-3X12", family:"Instrument", tier:"paid", hue:48, kind:"Additive harmonic-clock synth", loc:10113, params:163, presets:72, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"isotidal", name:"Isotidal", family:"Instrument", tier:"paid", hue:292, kind:"Spectral partial synth (in development)", loc:7590, params:128, presets:100, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"orbit-tension", name:"Orbit Tension", family:"Effect", tier:"paid", hue:278, kind:"Cross-feedback morphing space FX", loc:8174, params:121, presets:36, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:true, peak:true, renderQ:false, mutate:true, mpe:false, analyzer:true },
-        { slug:"vernier", name:"Vernier", family:"Instrument", tier:"paid", hue:250, kind:"Vintage-converter sampler synth", loc:13679, params:165, presets:60, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
+        { slug:"kymogram", name:"Kymogram", family:"Instrument", tier:"paid", hue:250, kind:"Vintage-converter sampler synth", loc:13679, params:165, presets:60, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false },
         { slug:"vitrelith", name:"Vitrelith", family:"Instrument", tier:"paid", hue:334, kind:"Physical-modeling & VPM synth", loc:11894, params:147, presets:74, gesture:true, fill:true, modMatrix:true, motion:true, valueText:true, routes:"RouteStore", filter:false, peak:false, renderQ:true, mutate:true, mpe:true, analyzer:false }
       ],
 

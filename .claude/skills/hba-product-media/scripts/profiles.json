@@ -157,13 +157,13 @@
                          ["VitrelithFreeCurves", "lane3Curve", "free3Curve"], ["VitrelithFreeCurves", "lane4Curve", "free4Curve"]],
       "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-5674726C"
     },
-    "vernier": {
-      "vst3": "Vernier", "root": "Vernier", "nameAttr": "VernierPresetName", "laneOffset": 1,
+    "kymogram": {
+      "vst3": "Kymogram", "root": "Kymogram", "nameAttr": "KymogramPresetName", "laneOffset": 1,
       "metaAttrs": {"modMatrix": "modMatrix", "macroNames": "macroNames"},
-      "metaChildAttrs": [["VernierCurves", "lane1Curve", "lane1Curve"], ["VernierCurves", "lane2Curve", "lane2Curve"],
-                         ["VernierCurves", "lane3Curve", "lane3Curve"], ["VernierCurves", "lane4Curve", "lane4Curve"],
-                         ["VernierCurves", "lane5Curve", "lane5Curve"], ["VernierCurves", "lane6Curve", "lane6Curve"]],
-      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-56726E72"
+      "metaChildAttrs": [["KymogramCurves", "lane1Curve", "lane1Curve"], ["KymogramCurves", "lane2Curve", "lane2Curve"],
+                         ["KymogramCurves", "lane3Curve", "lane3Curve"], ["KymogramCurves", "lane4Curve", "lane4Curve"],
+                         ["KymogramCurves", "lane5Curve", "lane5Curve"], ["KymogramCurves", "lane6Curve", "lane6Curve"]],
+      "cloneFrom": {"qa": "tract-form", "vst3": "Tract Form", "root": "TractForm"}, "cid": "ABCDEF01-9182FAEB-48626D75-4B796D67"
     },
     "hitglide": {
       "vst3": "Hitglide", "root": "Hitglide", "nameAttr": "presetName", "laneOffset": 4,

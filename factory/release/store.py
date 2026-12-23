@@ -657,7 +657,7 @@ def rename_downloads(key: str, path: Path, polar: Polar, mapping: Mapping[str, s
 
 def note(key: str, path: str | Path, polar: Polar, mapping: Mapping[str, str]) -> tuple[str, list[str]]:
     """Replace the read-me note of the benefit POLAR_BENEFITS names `key`: add `path` and archive
-    its active predecessors, including a product licence note under its previous name.
+    its active predecessors of the same name.
     Polar hides an archived file from every buyer, so all of them see only the new note. Nothing leaves the list and no other file changes.
     Returns the note's Polar id and the ids it archived."""
     path = Path(path)
@@ -667,16 +667,10 @@ def note(key: str, path: str | Path, polar: Polar, mapping: Mapping[str, str]) -
     before = polar.downloadables(benefit_id)
     listed, archived = before.get("files") or [], archived_ids(before)
     records = polar.files(listed)
-    names = {path.name}
-    suffix = " - source code and licence.txt"
-    if key in release.PRODUCTS:
-        name = release.PRODUCTS[key]["name"]
-        prior = release.INSTALLER_HISTORY.get(name)
-        # A new slug needs the explicit rename operation across all benefits.
-        if prior and path.name == name + suffix and prior["name"].lower().replace(" ", "-") == key:
-            names.add(prior["name"] + suffix)
     namesakes = [
-        file_id for file_id in listed if file_id not in archived and (records.get(file_id) or {}).get("name") in names
+        file_id
+        for file_id in listed
+        if file_id not in archived and (records.get(file_id) or {}).get("name") == path.name
     ]
     if not namesakes:
         raise ValueError(f"Benefit {benefit_id} lists no unarchived {path.name}: name the file as the note it replaces")

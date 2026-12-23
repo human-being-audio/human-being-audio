@@ -199,10 +199,10 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
 ];
 
-// Guard at module load against any collection slug colliding with a product's internal slug,
-// public brand URL slug, experiment slug or archived slug.
+// Guard at module load against any collection slug colliding with a product's slug,
+// experiment slug or archived slug.
 const RESERVED_SLUGS = new Set<string>([
-  ...RELEASED_PRODUCTS.flatMap(({ slug, urlSlug }) => [slug, urlSlug]),
+  ...RELEASED_PRODUCTS.map(({ slug }) => slug),
   ...EXPERIMENTS.map(({ slug }) => slug),
   ...ARCHIVE.map(({ slug }) => slug),
 ]);

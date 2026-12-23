@@ -230,7 +230,7 @@ Audio render(const Json& r) {
         return play<ts::Engine>(r, ts::parsePreset(text), ts::findParam);
     if (slug == "nitride")
         return play<hl::Engine>(r, hl::parsePreset(text), hl::findParam);
-    if (slug == "vernier")
+    if (slug == "kymogram")
         return play<vn::Engine>(r, vn::parsePreset(text), vn::findParam);
     if (slug == "vitrelith")
         return play<vt::Engine>(r, vt::parsePreset(text), vt::findParam);

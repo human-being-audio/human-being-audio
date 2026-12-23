@@ -163,6 +163,8 @@ The Windows installer also compiles on macOS or Linux with NSIS 3.13 (`brew inst
 
 ## Rename a product's slug
 
+A product's slug is its name in lower case with hyphens, which a repo rule checks, so a new name brings a new slug.
+
 In the pull request that renames `products/<slug>/`, add the old slug, name, bundle ID and plug-in code to `former-names.json` under the new slug. The site reads it to keep offering the releases tagged with the old slug, and a repo rule keeps any other product from taking an old identifier.
 
 Release a renamed paid product soon after. The bundle can't rebuild a release tagged with the old slug, so no All Plugins bundle is delivered until every paid product has a release under its present one: the nightly run says which it waits for, and the last bundle stays in the store.
@@ -423,12 +425,12 @@ Run this check whenever releasing a new product, changing a product's tier, or f
 
 1. **Automated pre-merge gates (`cd web && npm test && npm run build && npm run test:e2e`):**
    - `tests/metadata.test.ts` fails if any released product's `<title>` drops its ` · <kind>` descriptor (add a concise `SHORT_KIND` entry in `web/lib/metadata.ts`), if a free plugin omits `Free`, if any product description drops `macOS, Windows & Linux` or exceeds 160 chars, or if any collection/manual/Field Guide snippet misses budget.
-   - `tests/lifecycle.test.ts` and `tests/listing.test.ts` verify that brand URLs (`/plugins/<brand-slug>`) have zero collisions with internal codenames or collection hubs, that codenames permanently redirect (`308`) to brand slugs, and that unstocked shelf hubs return `404` while hidden.
+   - `tests/lifecycle.test.ts` and `tests/listing.test.ts` verify that no product shares its address with a collection hub and that unstocked shelf hubs return `404` while hidden.
 2. **Host canonicalization and preview protection (Vercel):**
    - Keep `www.humanbeingaudio.com` configured as a permanent `308` redirect to `https://humanbeingaudio.com` in Vercel **Settings → Domains** so all backlinks consolidate on the apex domain.
    - Keep Vercel preview deployments emitting `X-Robots-Tag: noindex` (Vercel's default on `*.vercel.app` previews) so preview URLs never compete with production.
 3. **Hidden-product and research transitions:**
-   - Setting `PAID_PRODUCTS_LISTED = true` in `web/lib/listing.ts` automatically activates all released product pages, their codename `308` redirects, stocked shelf hubs (`/plugins/synths`, `/plugins/bass`, `/plugins/spectral`, `/plugins/mix`), `Product` bundle JSON-LD, and sitemap entries (including `<image:image>` and `<video:video>`).
+   - Setting `PAID_PRODUCTS_LISTED = true` in `web/lib/listing.ts` automatically activates all released product pages, stocked shelf hubs (`/plugins/synths`, `/plugins/bass`, `/plugins/spectral`, `/plugins/mix`), `Product` bundle JSON-LD, and sitemap entries (including `<image:image>` and `<video:video>`).
    - Keep `/research/breakbone` (`web/app/research/breakbone/page.tsx`) at `robots: { index: false }` while it remains an unlisted manuscript; if promoted to a public research asset later, remove `noindex`, add it to `web/lib/sitemap.ts`, and attach `ScholarlyArticle` JSON-LD.
 4. **Post-deploy indexing verification:**
    - Fetch `https://humanbeingaudio.com/sitemap.xml` and confirm the new canonical brand URL, `/manual`, `/changelog`, any newly stocked shelf hub, and `<video:video>` / `<image:image>` entries appear with accurate `<lastmod>`.
