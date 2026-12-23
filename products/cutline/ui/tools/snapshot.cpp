@@ -70,7 +70,13 @@ int main(int argc, char** argv) {
     return hba::kit::runSnapshotMain<cl::ui::Editor>(
         argc, argv, model,
         {.name = "cl-ui-snapshot",
-         .note = [&model](bool on) { model.note(on); },
+         .note =
+             [&model](bool on) {
+                 // The MIDI Slicer plays only what is held.
+                 if (on && model.get(cl::ParamId::engineMode) > 0.5f)
+                     model.holdNotes({48, 55, 58, 62});
+                 model.note(on);
+             },
          .value = [&model](const std::string& key) -> std::optional<float> {
              // The grid's own state: "step.LANE.STEP" (the edited scene's stored velocity), "bars", "undo".
              if (key == "undo")

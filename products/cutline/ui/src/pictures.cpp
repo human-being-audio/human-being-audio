@@ -264,7 +264,7 @@ class LaneTimeline final : public Picture {
         const GrooveState& groove = ctx_.model.groove();
         const auto& map = groove.maps[static_cast<std::size_t>(ctx_.scene())];
         const HitTiming timing = grid::tickTimingAtRate(p.swing, v.bpm, p.rate);
-        const float top = px(28.0f), bottom = height() - px(18.0f);
+        const float top = px(40.0f), bottom = height() - px(18.0f);
         const auto xOf = [&](double beat) { return static_cast<float>(beat / beats) * width(); };
         const auto yOf = [&](int vel) {
             return bottom - (bottom - top) * std::clamp(static_cast<float>(vel) / 127.0f, 0.0f, 1.0f);
@@ -288,9 +288,12 @@ class LaneTimeline final : public Picture {
         }
         const float handleX = xOf(static_cast<double>(loop) * 0.25);
         canvas.setColor(dragging_ == Drag::loop || hoverLoop_ ? t.accent : t.accentA(0.75f));
-        canvas.rectangle(handleX - px(1.0f), top - px(6.0f), px(2.0f), bottom - top + px(6.0f));
-        caps(canvas, ctx_, loop < patternSteps(pattern) ? std::to_string(loop) + " steps" : "Loop", handleX - px(90.0f),
-             top - px(22.0f), px(12.0f), 0.6f, 9.0f, visage::Font::kRight, px(86.0f));
+        // The label has a row of its own, under the pocket's: the handle goes anywhere across the picture.
+        canvas.rectangle(handleX - px(1.0f), px(22.0f), px(2.0f), bottom - px(22.0f));
+        const bool roomLeft = handleX > px(64.0f);
+        caps(canvas, ctx_, loop < patternSteps(pattern) ? std::to_string(loop) + " steps" : "Loop",
+             handleX + (roomLeft ? -px(90.0f) : px(5.0f)), px(22.0f), px(12.0f), 0.6f, 9.0f,
+             roomLeft ? visage::Font::kRight : visage::Font::kLeft, px(85.0f));
 
         for (int bar = 0; bar < bars; ++bar) {
             ResolvedBar resolved;
