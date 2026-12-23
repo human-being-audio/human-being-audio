@@ -201,16 +201,16 @@ jobs:
       fail-fast: false
       matrix:
         product: ${{ fromJSON(needs.plan.outputs.products) }}
-        os: [macos-26, windows-2025-vs2026, ubuntu-26.04]
+        os: [windows-2025-vs2026, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
-    env:
+    env: &payload-env
       PRODUCT: ${{ matrix.product.slug }}
       CTEST_PARALLEL_LEVEL: ${{ contains(fromJSON('["livecut-redux","tract-form"]'), matrix.product.slug) && '4' || '1' }}
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &payload-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: refs/tags/${{ matrix.product.tag }}
@@ -374,8 +374,29 @@ jobs:
           COPYFILE_DISABLE=1 tar -C "$temp/payload" -czf "$archive" "$PRODUCT"
           gh release upload "$STAGING" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
 
+  # The payload job on macOS. The account has five macOS runners, which the merge queue builds on too: with every
+  # product's job queued at once, a bundle kept merges waiting for up to an hour and a half (docs/ci-audit-2026-11-30.md).
+  payload-macos:
+    name: ${{ matrix.product.name }} ${{ matrix.product.version }} on ${{ matrix.os }}
+    needs: plan
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        product: ${{ fromJSON(needs.plan.outputs.products) }}
+        os: [macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env: *payload-env
+    defaults:
+      run:
+        shell: bash
+    steps: *payload-steps
+
   macos:
-    needs: [plan, payload]
+    needs: [plan, payload-macos]
     environment: release
     permissions:
       contents: write

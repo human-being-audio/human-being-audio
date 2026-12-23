@@ -770,7 +770,7 @@ def steps(workflow, job):
     body_match = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text)
     assert body_match is not None
     body = body_match[1]
-    blocks = re.split(r"(?m)^      - ", body.split("    steps:\n", 1)[1])[1:]
+    blocks = re.split(r"(?m)^      - ", re.split(r"(?m)^    steps:(?: &[\w-]+)?\n", body, maxsplit=1)[1])[1:]
     keyed = {}
     for block in blocks:
         name = re.match(r"name: (.+)", block)
@@ -873,8 +873,30 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("if: needs.current.outputs.stale == 'true'", jobs["plan"], todo)
         self.assertIn("needs.current.outputs.version", jobs["plan"], todo)
         self.assertIn(f"if: {nightly} || inputs.deliver", jobs["deliver"], todo)
-        for name in ("macos", "windows", "linux", "payload"):
+        for name in ("macos", "windows", "linux", "payload", "payload-macos"):
             self.assertNotRegex(jobs[name], r"(?m)^    if:", todo)
+
+    def test_a_bundle_leaves_macos_runners_to_the_merge_queue(self):
+        text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
+        jobs = dict(re.findall(r"(?ms)^  ([a-z][\w-]*):\n(.*?)(?=^  [a-z#]|\Z)", text.split("\njobs:\n", 1)[1]))
+        payload, macos = jobs["payload"], jobs["payload-macos"]
+        todo = (
+            "The account has five macOS runners and the merge queue builds on them too: build the bundle's macOS "
+            "payloads in payload-macos, at most three at once, with the payload job's own steps"
+        )
+        self.assertIn("        os: [windows-2025-vs2026, ubuntu-26.04]\n", payload, todo)
+        self.assertIn("        os: [macos-26]\n", macos, todo)
+        self.assertRegex(macos, r"(?m)^      max-parallel: [1-3]$", todo)
+        for key in ("env", "steps"):
+            self.assertRegex(payload, rf"(?m)^    {key}: &payload-{key}$", todo)
+            self.assertRegex(macos, rf"(?m)^    {key}: \*payload-{key}$", todo)
+        for key in ("name", "needs", "runs-on", "timeout-minutes", "permissions", "defaults"):
+            block = re.compile(rf"(?m)^    {key}:.*\n(?:      .*\n)*")
+            ours, theirs = block.search(payload), block.search(macos)
+            assert ours is not None and theirs is not None
+            self.assertEqual(ours[0], theirs[0], todo)
+        for installer, built in (("macos", "payload-macos"), ("windows", "payload"), ("linux", "payload")):
+            self.assertIn(f"    needs: [plan, {built}]\n", jobs[installer], f"{installer} packs what {built} staged")
 
     def test_a_failed_run_keeps_its_staging_draft_for_a_rerun_and_a_later_run_deletes_it(self):
         text = (release.ROOT / ".github/workflows/bundle.yml").read_text()
