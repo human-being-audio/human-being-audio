@@ -125,7 +125,7 @@ TEST_CASE("Only old files beyond the newest few leave a temporary export folder,
     REQUIRE(hba::host::ensureDirectory(music.dir).wasOk());
     const auto now = juce::Time::getCurrentTime();
     for (const auto& dir : {scratch, music.dir})
-        for (int hours = 0; hours < 60; hours += 6) {
+        for (int hours = 0; hours < 60; hours += 5) {
             const auto file = dir.getChildFile(juce::String(hours) + ".wav");
             REQUIRE(file.create().wasOk());
             REQUIRE(file.setLastModificationTime(now - juce::RelativeTime::hours(hours)));
@@ -134,11 +134,12 @@ TEST_CASE("Only old files beyond the newest few leave a temporary export folder,
 
     hba::host::pruneExports(scratch, "*.wav", 8);
     CHECK(scratch.getNumberOfChildFiles(juce::File::findFiles, "*.wav") == 8);
-    CHECK_FALSE(scratch.getChildFile("54.wav").exists());
+    CHECK(scratch.getChildFile("35.wav").exists());
+    CHECK_FALSE(scratch.getChildFile("40.wav").exists());
     hba::host::pruneExports(scratch, "*.wav", 2);
-    CHECK(scratch.getNumberOfChildFiles(juce::File::findFiles, "*.wav") == 5); // 24 hours and younger
+    CHECK(scratch.getNumberOfChildFiles(juce::File::findFiles, "*.wav") == 5); // those of the last day
     CHECK(scratch.getChildFile("0.mid").exists());
     hba::host::pruneExports(music.dir, "*.wav", 2);
-    CHECK(music.dir.getNumberOfChildFiles(juce::File::findFiles) == 10);
+    CHECK(music.dir.getNumberOfChildFiles(juce::File::findFiles) == 12);
     scratch.deleteRecursively();
 }
