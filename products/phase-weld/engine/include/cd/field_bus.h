@@ -135,6 +135,9 @@ class FieldBusSlot {
         return avail > 0;
     }
 
+    // How many frames have been written since the bus began.
+    std::uint64_t written() const noexcept HBA_NONBLOCKING { return writePos_.load(std::memory_order_acquire); }
+
     PeerSnapshot snapshot(std::uint64_t& seenHeartbeat, int& idleSamples, int stepSamples,
                           int maxIdleSamples) const noexcept HBA_NONBLOCKING {
         PeerSnapshot s{};
