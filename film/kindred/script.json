@@ -1,0 +1,124 @@
+{
+  "cues": [
+    [
+      "hook1",
+      "You've got thousands of drum samples, and you keep reaching for the same four."
+    ],
+    [
+      "hook2",
+      "They're fine. But finding the fifth one takes twenty minutes, and by then the idea's gone."
+    ],
+    [
+      "hook3",
+      "File names don't help. Kick twelve. Kick twelve final. What you actually know is how it should sound."
+    ],
+    [
+      "hook4",
+      "So Kindred listens. It goes through every sound in your folders, and puts the ones that sound alike next to each other."
+    ],
+    [
+      "start1",
+      "Let's set it up. I'm in Live 12. There's a beat written on this MIDI track, and nothing to play it yet."
+    ],
+    [
+      "start2",
+      "So I'll add Kindred. It opens up empty, because the sounds are going to be yours."
+    ],
+    [
+      "start3",
+      "Press Map a Folder, and pick one. I'm using the one-shots in Live's own library, so you can follow along."
+    ],
+    [
+      "start4",
+      "It listens to every file, right here on your computer. Nothing gets uploaded."
+    ],
+    [
+      "start5",
+      "And there they are. Twenty-seven hundred sounds. The kicks are over here. Snares and claps on this side. Hats down the middle, toms up top."
+    ],
+    [
+      "start6",
+      "It worked all that out by ear. The file names had nothing to do with it."
+    ],
+    [
+      "start7",
+      "It's already put a kit together from them. Want a different one? Press New Kit. And now that beat has something to say."
+    ],
+    ["find1", "Here's a groove I like. But that kick is a little polite."],
+    [
+      "find2",
+      "So I'll find it on the map. There it is. And here are its eight closest relatives."
+    ],
+    [
+      "find3",
+      "Click one to hear it. If you like it, put it on the pad. The beat keeps going."
+    ],
+    [
+      "find4",
+      "You get to say what close means, too. Attack goes by the click at the front."
+    ],
+    ["find4b", "Body goes by the weight."],
+    ["find4c", "And tail, by how it ends."],
+    ["find5", "There. That's the fifth kick."],
+    [
+      "kits1",
+      "Now say you love this kick, and you love this snare, and you're bored of everything around them."
+    ],
+    [
+      "kits2",
+      "So I've locked those two. That's on the right-click menu. Now, New Kit."
+    ],
+    ["kits3", "Same kick. Same snare. New record."],
+    [
+      "kits4",
+      "It levels each sound as it goes in, so the loudest one doesn't win by default."
+    ],
+    [
+      "kits5",
+      "The factory kits work that way too. Each one's a recipe. It brings the groove and the settings, and casts your own sounds in the parts."
+    ],
+    [
+      "voice1",
+      "This is my favourite part. Here's a voice. It's less than a second long."
+    ],
+    ["voice2", "Now slow it down the usual way."],
+    ["voice2b", "It sinks. Speed and pitch are stuck together, like tape."],
+    ["voice3", "Switch the engine to Spectral, and they come apart."],
+    ["voice3b", "Half the speed. Same note."],
+    ["voice4", "So what happens if I take the speed all the way down to zero?"],
+    [
+      "voice5",
+      "It hangs there. One moment of that voice, for as long as I hold the key."
+    ],
+    ["voice6", "Put it on four pads, tune them apart, and you've got a choir."],
+    ["voice7", "Granular breaks it into dust."],
+    [
+      "voice8",
+      "And Additive rebuilds it out of pure tones, so you can bend it into something that was never a voice at all."
+    ],
+    [
+      "macro1",
+      "Almost everything you've seen can be automated. And every kit comes with eight macros."
+    ],
+    [
+      "macro2",
+      "This one's called Slow. Draw it in at the end of a phrase, and listen."
+    ],
+    ["macro3", "There's your transition."],
+    [
+      "out1",
+      "Every kit comes with its own pattern, and you can take it with you."
+    ],
+    [
+      "out2",
+      "Drag MIDI into Live, and you've got notes to edit. Drag WAV, and you've got audio."
+    ],
+    ["out3", "Or take the whole kit. Every pad, and the beat, in one folder."],
+    [
+      "song1",
+      "So here's what that adds up to. Every sound in this next minute came out of that one folder."
+    ],
+    ["end1", "The sound you're looking for is probably one you already own."],
+    ["end2", "This is Kindred, from Human Being Audio."]
+  ]
+}

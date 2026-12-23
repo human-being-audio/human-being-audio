@@ -1,4 +1,5 @@
 import { Harmonics, HarmonicsPoster } from "./Harmonics";
+import { Kindred, KindredPoster, length as kindredFrames } from "./Kindred";
 import { Livecut, LivecutPoster, length as livecutFrames } from "./Livecut";
 import { Session, slugs } from "./Sessions";
 import { Film } from "./Composition";
@@ -25,6 +26,21 @@ export const RemotionRoot = () => (
     <Still
       id="HarmonicsPoster"
       component={HarmonicsPoster}
+      width={1920}
+      height={1080}
+    />
+    <Composition
+      id="Kindred"
+      component={Kindred}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={kindredFrames}
+      defaultProps={{ sound: true }}
+    />
+    <Still
+      id="KindredPoster"
+      component={KindredPoster}
       width={1920}
       height={1080}
     />

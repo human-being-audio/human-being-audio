@@ -8,6 +8,8 @@ A product’s website gallery, card and press picture come from its editor, off 
 
 The [Field Guides](learn/README.md) pair four shorter lessons with playable examples and downloadable backing tracks.
 
+The [Kindred walkthrough](kindred/README.md) is an eight-minute film recorded in Live 12.
+
 ## Start with the saved edit
 
 Git holds the production source. The approved recordings, renders and music live in the local delivery archive at `~/Movies/HBA - Catalogue 2026-12-14/Signal Matter`. Keep its `Source/` folder with the masters. It includes the catalog, studio mark and editor font, so you can preview or deliver the approved cut from a duplicate of that folder.
