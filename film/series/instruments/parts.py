@@ -365,7 +365,7 @@ def hba_g96():
     ]
 
 
-def halide():
+def nitride():
     pad = chords(57, [(0, 7, 10, 15), (-3, 4, 9, 12), (-5, 2, 7, 10), (-2, 5, 10, 14)])
     fm = melody(
         69,
@@ -402,7 +402,7 @@ def halide():
     )
     return [
         play(
-            "halide",
+            "nitride",
             0,
             pad,
             {
@@ -413,13 +413,13 @@ def halide():
             },
         ),
         play(
-            "halide",
+            "nitride",
             1,
             fm,
             {"oscBFmAmt": [0.15, 0.47, 0.93, 0.73, 0.4], "macro2": 0.35, "macro6": 0.23, "macro8": 0.14},
         ),
         play(
-            "halide",
+            "nitride",
             2,
             acid,
             {

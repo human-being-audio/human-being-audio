@@ -166,8 +166,8 @@ hba::dsp::FilterInfo modelInfo(const Context& ctx, int filter) {
         info.res = "Transform";
         info.shape = "Morph";
     } else {
-        constexpr std::array<std::string_view, kHalideModels.size()> names{"Sine",       "Saturation", "Edge",
-                                                                           "Saturation", "Morph",      "Depth"};
+        constexpr std::array<std::string_view, kNitrideModels.size()> names{"Sine",       "Saturation", "Edge",
+                                                                            "Saturation", "Morph",      "Depth"};
         info.shape = names[static_cast<std::size_t>(id - 1)];
     }
     return info;

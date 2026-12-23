@@ -18,12 +18,12 @@
 namespace dp {
 namespace dual = hba::dsp::dual;
 
-// Choice zero leaves the studio selector in charge. The next six are Halide, then Vernier in its own order.
-inline constexpr std::array kHalideModels{
+// Choice zero leaves the studio selector in charge. The next six are Nitride, then Vernier in its own order.
+inline constexpr std::array kNitrideModels{
     dual::FilterModel::sineLp24, dual::FilterModel::compLp24, dual::FilterModel::edgeLp24,
     dual::FilterModel::diode18,  dual::FilterModel::morph12,  dual::FilterModel::phaseWarp,
 };
-inline constexpr int kFirstVernier = 1 + static_cast<int>(kHalideModels.size());
+inline constexpr int kFirstVernier = 1 + static_cast<int>(kNitrideModels.size());
 
 static_assert(kFirstVernier + vn::kZModelCount == kInstrumentCount, "Keep the Instrument menu and its DSP in sync");
 
@@ -35,8 +35,8 @@ struct InstrumentSpec {
 
     friend bool operator==(const InstrumentSpec&, const InstrumentSpec&) = default;
 
-    dual::FilterSpec halide() const noexcept HBA_NONBLOCKING {
-        return {kHalideModels[static_cast<std::size_t>(instrument - 1)], cutoffHz, res, shape, true};
+    dual::FilterSpec nitride() const noexcept HBA_NONBLOCKING {
+        return {kNitrideModels[static_cast<std::size_t>(instrument - 1)], cutoffHz, res, shape, true};
     }
 
     // Vernier slides the entire pole map. The middle of Diptych's logarithmic cutoff travel plays it as designed.
@@ -55,13 +55,13 @@ class InstrumentResponse {
         if (vernier_)
             design_ = vn::zplane::design(spec.vernier(), rate);
         else
-            halide_ = spec.halide();
+            nitride_ = spec.nitride();
     }
 
     // Parallel routing sums complex gains. Vernier's magnitude alone would lose the cancellation between paths.
     std::complex<double> operator()(double hz) const noexcept {
         if (!vernier_)
-            return dual::filterComplex(halide_, hz, rate_);
+            return dual::filterComplex(nitride_, hz, rate_);
         const auto z = std::polar(1.0, -hba::dsp::kTwoPi * hz / rate_);
         const auto z2 = z * z;
         std::complex<double> gain = 1.0;
@@ -73,7 +73,7 @@ class InstrumentResponse {
   private:
     double rate_ = 48000.0;
     bool vernier_ = false;
-    dual::FilterSpec halide_{};
+    dual::FilterSpec nitride_{};
     vn::zplane::Design design_{};
 };
 

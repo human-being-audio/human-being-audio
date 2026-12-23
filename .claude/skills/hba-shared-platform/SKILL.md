@@ -28,7 +28,7 @@ JUCE in `modules/plugin-host/core/include/hba/host/`), `modules/visage-ui/includ
 ### A product's skeleton
 
 Diptych (`products/diptych/`) is the plainest whole example: copy its layout for a new product. It is an effect
-with no voices, tempo, audio files or Mutate, so for those rows read Halide (voices, tempo, Mutate) and Hitglide
+with no voices, tempo, audio files or Mutate, so for those rows read Nitride (voices, tempo, Mutate) and Hitglide
 (dropped audio).
 
 | Product file | Derives from or calls | Header |

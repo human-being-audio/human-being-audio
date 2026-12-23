@@ -167,7 +167,7 @@ SHOWCASE_SOURCES = (
 )
 # Diptych embeds these marks in its editor. Only its filter headers reach studio-showcase.
 DIPTYCH_MARKS = {
-    f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "hba-2x9")
+    f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("nitride", "vernier", "tract-form", "hba-2x9")
 }
 # What research/gain compiles and calls directly: Livecut's Cutter and pad programs with its test drum loop, and
 # Tract Form's engine. The factory job builds its render-gain target when one of these changes.
@@ -210,7 +210,7 @@ MACOS_LONGEST_FIRST = (
     "resolvent",
     "hitglide",
     "prism-vein",
-    "halide",
+    "nitride",
     "kick-stencil",
     "backplane",
     "afterbar",
@@ -242,7 +242,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "pole-field": 228,
         "prism-vein": 218,
         "drive-braid": 214,
-        "halide": 213,
+        "nitride": 213,
         "hba-2x9": 204,
         "hba-3x12": 204,
         "peak-mantle": 203,
@@ -279,7 +279,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hba-2x9": 162,
         "resolvent": 162,
         "hba-3x12": 160,
-        "halide": 154,
+        "nitride": 154,
         "afterbar": 37,
     },
     "windows": {
@@ -305,7 +305,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hitglide": 138,
         "vitrelith": 138,
         "phase-weld": 137,
-        "halide": 136,
+        "nitride": 136,
         "resolvent": 136,
         "hatflux": 134,
         "isotidal": 134,
@@ -341,7 +341,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hatflux": 10,
         "lumenverb": 10,
         "varactor": 10,
-        "halide": 10,
+        "nitride": 10,
         "isotidal": 10,
         "afterbar": 4,
     },
@@ -810,7 +810,7 @@ def affected(
         if p in ("factory/showcase/showcase_sources.cpp", "factory/showcase/showcase_common.h"):
             selected.add("livecut-redux")
             continue
-        if diptych_filter_header(p) or p == "products/halide/core/include/hl/params.h":
+        if diptych_filter_header(p) or p == "products/nitride/core/include/hl/params.h":
             selected.add("diptych")
         elif not realtime and p in DIPTYCH_MARKS:
             selected.add("diptych")

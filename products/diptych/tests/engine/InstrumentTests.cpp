@@ -16,7 +16,7 @@ TEST_CASE("Diptych maps each instrument choice and its three controls to the nat
     using M = hba::dsp::dual::FilterModel;
     constexpr std::array models{M::sineLp24, M::compLp24, M::edgeLp24, M::diode18, M::morph12, M::phaseWarp};
     for (int id = 1; id <= 6; ++id) {
-        const auto spec = dp::InstrumentSpec{id, 1300.0, 0.4, 0.6}.halide();
+        const auto spec = dp::InstrumentSpec{id, 1300.0, 0.4, 0.6}.nitride();
         CHECK(spec.model == models[static_cast<std::size_t>(id - 1)]);
         CHECK(spec.cutoffHz == 1300.0);
         CHECK(spec.resonance == 0.4);
@@ -35,7 +35,7 @@ TEST_CASE("Diptych maps each instrument choice and its three controls to the nat
     }
 }
 
-TEST_CASE("Every Halide and Vernier response matches the sound in gain and phase within 0.05 dB and 1/3 degree",
+TEST_CASE("Every Nitride and Vernier response matches the sound in gain and phase within 0.05 dB and 1/3 degree",
           "[truth]") {
     for (int id = 1; id < dp::kFirstVernier + vn::kZModelCount; ++id) {
         for (double rate : {48000.0, 192000.0}) {

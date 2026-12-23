@@ -331,12 +331,12 @@
       "price": 19,
       "firstEdition": 2027
     },
-    "halide": {
+    "nitride": {
       "name": "Nitride",
-      "artifacts": "plugin/Halide_artefacts/Release",
-      "bundle": "com.humanbeingmusic.halide",
+      "artifacts": "plugin/Nitride_artefacts/Release",
+      "bundle": "com.humanbeingmusic.nitride",
       "manufacturerCode": "Hbmu",
-      "pluginCode": "Hlde",
+      "pluginCode": "Ntrd",
       "license": "PolyForm-Noncommercial-1.0.0",
       "tier": "paid",
       "price": 19,

@@ -82,12 +82,12 @@ void test("the tab keeps the landing page's utm_* until a later landing brings i
   rememberUtm("", store);
   assert.equal(recallUtm(store), null);
   rememberUtm(
-    "?utm_source=youtube&utm_medium=video&utm_campaign=halide",
+    "?utm_source=youtube&utm_medium=video&utm_campaign=nitride",
     store
   );
   rememberUtm("?page=2", store);
   assert.deepEqual(recallUtm(store), {
-    utm_campaign: "halide",
+    utm_campaign: "nitride",
     utm_medium: "video",
     utm_source: "youtube",
   });
@@ -109,10 +109,14 @@ void test("tracked links follow the scheme, and a source outside it is refused",
   assert.equal(mediumOf("facebook"), null);
   assert.equal(
     trackedLink(
-      { campaign: "launch-halide", path: "/plugins/halide", source: "youtube" },
+      {
+        campaign: "launch-nitride",
+        path: "/plugins/nitride",
+        source: "youtube",
+      },
       ORIGIN
     ),
-    `${ORIGIN}/plugins/halide?utm_source=youtube&utm_medium=video&utm_campaign=launch-halide`
+    `${ORIGIN}/plugins/nitride?utm_source=youtube&utm_medium=video&utm_campaign=launch-nitride`
   );
   assert.equal(
     trackedLink(
@@ -133,7 +137,7 @@ void test("tracked links follow the scheme, and a source outside it is refused",
   assert.throws(
     () =>
       trackedLink(
-        { campaign: "Launch Halide", path: "/", source: "youtube" },
+        { campaign: "Launch Nitride", path: "/", source: "youtube" },
         ORIGIN
       ),
     /utm_campaign/u
@@ -141,7 +145,7 @@ void test("tracked links follow the scheme, and a source outside it is refused",
 });
 
 void test("analytics keep a page view's utm_* so Vercel can read where a visit came from", () => {
-  const url = `${ORIGIN}/plugins/halide?utm_source=youtube&utm_medium=video&utm_campaign=halide`;
+  const url = `${ORIGIN}/plugins/nitride?utm_source=youtube&utm_medium=video&utm_campaign=nitride`;
   assert.deepEqual(withoutFragment({ type: "pageview", url: `${url}#a` }), {
     type: "pageview",
     url,

@@ -391,7 +391,7 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   The last word of the description line still pokes past x 616 ("ADAA2" on Clip, "glide." on Output): the take's
   `cover` box `[616, 1112, 90, 28, "0x09090b"]` (Output: width 66, height 32) paints it out in the editor's black.
 
-## Halide — a polyphonic instrument; no QA set, the device is cloned from Tract Form
+## Nitride — a polyphonic instrument; no QA set, the device is cloned from Tract Form
 - Wavetable Osc A, thru-zero FM Osc B, two nonlinear filters with an inter-stage shaper. Takes (172 BPM, 16 bars, a MIDI
   clip each; specs and `gen_sets.py` in the work dir's `cfg/`): `wave` 56 Crystalline Horizon on the Osc A page (Fm9,
   Dbmaj7, Ebadd9, Cm7 two bars each; Wave Pos 10 → 90 % from bar 3 to bar 9, Warp +24 → +80 % from bar 9 to bar 13);
@@ -413,9 +413,9 @@ The export view selects 4B and shows where to drag. It does not show a transfer 
   level and spectral centroid. Over the same chord, the three takes move the centroid 1.3 → 2.9 kHz (wave), 1.8 → 2.7
   kHz (fm) and 0.54 → 2.2 kHz (acid). FM depth barely shows on bright or low-passed presets (Steel Pendulum, Glacier
   Bells); Zero Chimes shows it best.
-- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-486C6465`, root `Halide`, `nameAttr`
-  `HalidePresetName`, lane offset 1 (no sidechain). State: root attributes `modMatrix` and `macroNames` (JSON) and a
-  `HalideCurves` child with `lane1Curve..lane4Curve`, plus 142 PARAMs (choices as indices). preset2state prints `@name`,
+- profiles.json: `cloneFrom` Tract Form, `cid` `ABCDEF01-9182FAEB-48626D75-4E747264`, root `Nitride`, `nameAttr`
+  `NitridePresetName`, lane offset 1 (no sidechain). State: root attributes `modMatrix` and `macroNames` (JSON) and a
+  `NitrideCurves` child with `lane1Curve..lane4Curve`, plus 142 PARAMs (choices as indices). preset2state prints `@name`,
   `@modMatrix`, `@macroNames`, `@lane1Curve..@lane4Curve`; Quality and Touch Play print at their defaults.
 - Editor 1280x800 pt (window 1280x819), accent #909afe (OKLCH hue 278), Osc B / Filter 2 cyan #3fd1de, shaper gold
   #fda57e. The stage (prism ribbon, dual-filter spectrum, shaper, stereo bloom) is the same on every page; the deck

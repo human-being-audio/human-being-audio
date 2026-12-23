@@ -23,7 +23,7 @@ OTHER_CLOCKS = {
 }
 # Bank three ends in the mix and output where available. Start with the most useful performance controls.
 SIGNATURE = {
-    "halide": "filt1Cutoff filt1Res oscAPos oscAWarp oscALevel oscBLevel unisonDetune",
+    "nitride": "filt1Cutoff filt1Res oscAPos oscAWarp oscALevel oscBLevel unisonDetune",
     "diptych": "f1Cutoff f1Res f1Drive f2Cutoff f2Res f2Drive",
     "kindred": "pad1Level pad1Tune pad1Speed pad1Start pad1End pad1Loop swing",
     "backplane": "perfX perfY splitLowHz splitHighHz splitFocus splitMode",

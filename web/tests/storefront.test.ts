@@ -98,7 +98,7 @@ void test("every plug-in stands on one shelf of its own family, the newest in th
 void test("New is the latest launches inside the window, newest first, and never more than the limit", () => {
   const releases = [
     launched("hba-2x9", NEW_DAYS + 1),
-    launched("halide", 20),
+    launched("nitride", 20),
     launched("vitrelith", 3),
     launched("vernier", 3),
     launched("lumenverb", NEW_DAYS),
@@ -109,7 +109,7 @@ void test("New is the latest launches inside the window, newest first, and never
   assert.deepEqual(slugs(newLaunches(releases, NOW)), [
     "vitrelith",
     "vernier",
-    "halide",
+    "nitride",
   ]);
   assert.equal(NEW_LIMIT, 3);
   assert.deepEqual(
@@ -124,17 +124,17 @@ void test("New is the latest launches inside the window, newest first, and never
 
 void test("the spotlight lists the new launches, and the latest updates once none is new", () => {
   const fresh = spotlightList(
-    [launched("hba-2x9", 300, 2), launched("halide", 5)],
+    [launched("hba-2x9", 300, 2), launched("nitride", 5)],
     NOW
   );
   assert.equal(fresh.kind, "new");
   assert.equal(fresh.title, "New");
-  assert.deepEqual(slugs(fresh.releases), ["halide"]);
+  assert.deepEqual(slugs(fresh.releases), ["nitride"]);
 
   const settled = spotlightList(
     [
       launched("hba-2x9", 300, 9),
-      launched("halide", 200, 2),
+      launched("nitride", 200, 2),
       launched("kick-stencil", 400, 30),
       launched("backplane", 500, 4),
     ],
@@ -142,7 +142,11 @@ void test("the spotlight lists the new launches, and the latest updates once non
   );
   assert.equal(settled.kind, "updated");
   assert.equal(settled.title, "Just updated");
-  assert.deepEqual(slugs(settled.releases), ["halide", "backplane", "hba-2x9"]);
+  assert.deepEqual(slugs(settled.releases), [
+    "nitride",
+    "backplane",
+    "hba-2x9",
+  ]);
 
   // A release GitHub gave no date for is never listed: the list prints each row's date.
   assert.deepEqual(

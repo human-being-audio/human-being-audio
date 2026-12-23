@@ -1634,19 +1634,19 @@ class NativeQualityTests(unittest.TestCase):
     def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
         filters = ("products/vernier/core/include/vn/zplane_law.h", "products/vernier/core/include/vn/biquad.h")
         marks = [
-            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("halide", "vernier", "tract-form", "hba-2x9")
+            f"products/{p}/brand/logo/{p}-mark-on-dark.svg" for p in ("nitride", "vernier", "tract-form", "hba-2x9")
         ]
-        for path in (*filters, *marks, "products/halide/core/include/hl/params.h"):
+        for path in (*filters, *marks, "products/nitride/core/include/hl/params.h"):
             with self.subTest(path=path):
                 plan = native.plan_checks(CATALOGUE, [path], event="merge_group")
                 for lane in ("products", "macos", "windows"):
                     self.assertEqual(set(plan[lane]), {path.split("/")[1], "diptych"})
                 self.assertEqual("factory" in plan["jobs"], path in filters)
         for path in (
-            "products/halide/engine/src/engine.cpp",
-            "products/halide/core/include/hl/filter_law.h",
+            "products/nitride/engine/src/engine.cpp",
+            "products/nitride/core/include/hl/filter_law.h",
             "products/vernier/engine/src/space.h",
-            "products/halide/brand/logo/halide-mark-on-light.svg",
+            "products/nitride/brand/logo/nitride-mark-on-light.svg",
             "products/hba-2x9/ui/src/pages.cpp",
         ):
             with self.subTest(path=path):

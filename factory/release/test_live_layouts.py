@@ -108,7 +108,7 @@ class LiveLayouts(unittest.TestCase):
         self.assertEqual(excluded, documented, "Explain every setup-only control in docs/Host-Automation.md")
 
     def test_pilot_layout_and_non_destructive_install(self):
-        for slug in ("halide", "diptych", "kindred"):
+        for slug in ("nitride", "diptych", "kindred"):
             with self.subTest(slug=slug), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 self.assertEqual(

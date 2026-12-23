@@ -17,7 +17,7 @@ Add its musician-facing changes in `products/<product>/docs/releases/<version>.m
 
 ### Build optional Ableton Live 12 VST3 layouts
 
-Run `python3 factory/release/live_layouts.py /path/to/staging` from the repository root. Append catalogue slugs such as `halide diptych kindred` for a subset. A new staging folder contains a default configuration and a one-chain Rack per macro product. The command also accepts a Live User Library and keeps existing files. Use an empty staging directory for each package so that old files cannot mask a change.
+Run `python3 factory/release/live_layouts.py /path/to/staging` from the repository root. Append catalogue slugs such as `nitride diptych kindred` for a subset. A new staging folder contains a default configuration and a one-chain Rack per macro product. The command also accepts a Live User Library and keeps existing files. Use an empty staging directory for each package so that old files cannot mask a change.
 
 The generator reads the current parameter references and class IDs. The XML template comes from an empty Rack in Live 12.4.17. Check the [bank order and automation workflow](../../docs/Host-Automation.md) on a fresh device and after reopening a saved Set. Run `python3 -m unittest discover -s factory/release -p test_live_layouts.py` to check every generated mapping.
 

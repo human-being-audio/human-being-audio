@@ -102,7 +102,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
                 "Blend with the dry signal to hear four allpasses sweep through cancellation."};
             return std::string(guide[static_cast<std::size_t>(choice.instrument() - kFirstVernier)]);
         }
-        if (v.source == Source::halide) {
+        if (v.source == Source::nitride) {
             constexpr std::array<const char*, 6> guide{
                 "Shape the feedback with a sine wave. Raise Resonance to bring out its harmonics.",
                 "Push the compensated ladder into saturation while keeping the low end.",

@@ -69,7 +69,7 @@ export const mediumOf = (source: string): Medium | null => {
 };
 
 export interface TrackedLinkInput {
-  // A path on the site, with its fragment if any: "/plugins/halide", "/#buy".
+  // A path on the site, with its fragment if any: "/plugins/nitride", "/#buy".
   path: string;
   source: string;
   campaign: string;
