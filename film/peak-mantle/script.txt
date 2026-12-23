@@ -1,0 +1,40 @@
+open1|Here's a drum loop. It hits hard. It just isn't loud.
+open2|So let's do what everybody does, and push it into a limiter.
+open3|Okay, it's louder. But every time a big hit lands, the limiter pulls the whole kit down with it.
+open4|Now the same push, and the same ceiling. Only this time, the peaks get dealt with first.
+open5|The limiter was doing eleven decibels of work. Now it's doing about one. That's Peak Mantle. Let me show you how it works, and a few problems it's really good at solving.
+why1|Here's why loud is hard. Picture your mix as a landscape. The tall, thin spikes are your kicks and snares. The low ground is everything else: the body, the tails, the room. And above it all, there's a ceiling you can't go through.
+why2|A limiter moves the whole landscape at once. One spike touches the ceiling, and everything gets pushed down to make room for it.
+why3|Peak Mantle takes it in four steps. It can spread a spike out in time. It can lift the quiet parts. It shaves the tips. And only then does it limit. So by the time the limiter gets there, there's hardly anything left to do.
+start1|So let's get it open. In Live, go to Plug-Ins, and search for Peak Mantle. Drop it on a track, click the wrench, and here it is.
+start2|Your sound goes through from left to right. Chirp. Multiband. Clip. Limit. Output. Click on a stage, and its controls open up underneath.
+start3|In the big display, grey is what came in, orange is what's going out, and this line is your ceiling.
+start4|You don't have to build anything from scratch. The presets are sorted by job: drums, bass, vocals, mastering. And each one gives you eight macros along the bottom, named for what they do to that sound.
+start5|One good habit, before we start. Turn on Auto-Gain. Louder almost always sounds better, for about ten seconds. This keeps the level matched, so you're judging the sound, and not the volume.
+drum1|First problem. You want your drums to be louder, without going soft. Go to Clip, leave it on Perceptual, and bring up the Drive.
+drum2|Perceptual works in twenty-four bands, a lot like your ear does, and tucks the clipping in where it's hardest to hear.
+drum3|If you want to know what it's changing, press Delta.
+drum4|That's just the difference. Twelve decibels of drive is a lot, so there's plenty in there. Ease it back, until you mostly hear the edges of the hits.
+room1|Next, a loop that sounds small. The hits are fine. There's just no room around them. Load the preset called Room Lift, and turn up the Depth.
+room2|Hear the space between the hits? It was always in the recording, just too quiet to notice. The gaps come up by about eight decibels, and the loudness barely moves.
+room3|All the way up is an effect. Around sixty percent is a good place to start.
+bass1|Here's a classic: the kick and the bass are fighting. They both want the same low end, so neither of them wins. The usual fix is to duck the whole bass whenever the kick hits. But then the growl ducks too, and you can hear it pumping.
+bass2|Let's move just the lows. Pick the kick as your sidechain. Tell the follower to listen to it. Then in the Matrix, send the envelope to Low Gain, and turn it down.
+bass3|Under each kick, the bottom of the bass drops by about nine decibels. And the growl? It doesn't move at all. So the kick gets its space, and the bass never seems to leave.
+voice1|And it's not only for drums. Here's a voice-over that goes from a whisper, to a shout.
+voice2|And the same recording, with a preset called Broadcast Lock.
+voice3|The whisper comes up by about five decibels, so nobody has to reach for the volume. It's the same job for a podcast, a video, or dialogue in a game.
+chirp1|Now for the strange one. It's called Chirp.
+chirp2|When every frequency in a sound starts at exactly the same moment, they stack up into one tall spike. Chirp lets some of them arrive a few milliseconds later. Same frequencies. Same levels. Just not all at once.
+chirp3|So here's a snap, straight out of a synth.
+chirp4|And as the Chirp comes up, the peak drops by almost ten decibels. The loudness hasn't changed at all.
+chirp5|It won't do that for everything. On drums that are already mixed, it can even make the peaks taller. So save it for raw, synthetic sounds.
+chirp6|Or, push it much too far, and turn your drums into lasers.
+master1|Last one. Here's a whole track, mixed, but not mastered.
+master2|Load Club Loudness on the main output, and bring up the Drive.
+master3|That's about ten decibels louder, and it never goes past the ceiling. But is it better, or is it just louder? Turn on Auto-Gain, and switch back and forth.
+master4|Same loudness. But now the peaks are about four decibels lower, and that's the headroom you were looking for.
+tips1|Two last things. In Precision mode, there's just under fifteen milliseconds of delay, and Live lines everything up for you. If you're playing or recording through it, switch to Direct, and the delay is gone.
+tips2|And you don't have to use every stage. Switch off anything that isn't helping.
+end1|Shave the peaks. Lift the quiet parts. Give the kick and the bass their own space. And always check it at the same volume.
+end2|That's Peak Mantle, from Human Being Audio.

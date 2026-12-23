@@ -105,6 +105,7 @@ include = [
     "learn/blender/stage.py",
     "learn/track/blender/render.py",
     "learn/track/blender/sculpture.py",
+    "peak-mantle/scene.py",
     "kindred/sorting.py",
     "series/forms.py",
     "livecut/machine.py",

@@ -1,0 +1,19 @@
+Peak Mantle walkthrough | Loud, without going soft | Human Being Audio
+
+Push a drum loop into a limiter and every big hit turns the whole kit down. This is how to get loud without that: clip the tall peaks first, lift the quiet parts, and leave the limiter almost nothing to do. Recorded in Ableton Live 12.
+
+00:00 Loud is hard
+01:29 Get started in Live
+02:26 Louder drums that still hit hard
+03:13 A loop with no room around it
+03:55 A kick and a bass that fight
+04:47 A voice that won't stay put
+05:30 One tall click in the way
+06:33 Better, or just louder?
+07:20 Latency, and switching stages off
+07:41 Recap
+
+Every number in the graphics was measured from the recordings you hear. The block landscapes are Blender illustrations. The narration is an ElevenLabs voice.
+
+Human Being Audio
+https://humanbeingaudio.com
