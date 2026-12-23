@@ -11,6 +11,7 @@
 
 #include <hba/core/midi_learn.h>
 #include <hba/kit/snapshot_gestures.h>
+#include <hba/kit/snapshot_spectrum.h>
 
 #include <array>
 #include <memory>
@@ -69,6 +70,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void load(const Preset& preset);
 
     std::unique_ptr<Engine> engine_;
+    hba::kit::SnapshotSpectrum<static_cast<std::size_t>(Visuals::kSpectrumBands)> spectrum_;
     Params params_ = Params::defaults();
     ModRoutes routes_ = defaultRoutes();
     ModCurves curves_ = defaultModCurves();

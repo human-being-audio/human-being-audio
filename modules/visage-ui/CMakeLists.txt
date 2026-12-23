@@ -61,6 +61,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/shell.h
         include/hba/kit/snapshot_gestures.h
         include/hba/kit/snapshot_main.h
+        include/hba/kit/snapshot_spectrum.h
         include/hba/kit/studio_context.h
         include/hba/kit/text.h
         include/hba/kit/tip.h

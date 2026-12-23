@@ -27,6 +27,7 @@ add_executable(hba_modules_tests
     dsp/tests/AdaaTests.cpp
     dsp/tests/AnalyticBankTests.cpp
     dsp/tests/BallisticTests.cpp
+    dsp/tests/BandSpectrumTests.cpp
     dsp/tests/BarkMaskingTests.cpp
     dsp/tests/BitExactTests.cpp
     dsp/tests/CurveTests.cpp

@@ -53,6 +53,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `adsr.h` (the synths' ADSR: one-pole stages toward their own targets, a retrigger rising from where the note is; each product keeps its own rates and `AdsrShape`)
     - `allpass.h`
     - `ballistic.h`
+    - `band_spectrum.h` (`BandSpectrum`: the log-spaced spectrum an effect's editor draws, measured the same in the open plug-in's analyser and the off-screen harness)
     - `bark_bands.h`
     - `bark_masking.h`
     - `biquad.h`
@@ -198,6 +199,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
           - `window W H`, the editor in a window of that many points (its narrow column where it is narrow enough), and `scroll DY`, that column scrolled
         - the check for open or mismatched parameter and matrix gestures (`snapshot_gestures.h`: `SnapshotGestures`)
         - the harness's whole command line (`snapshot_main.h`: `runSnapshotMain`, a product's `<ns>-ui-snapshot` given its note, its own keys and, where it has them, its own shot options, and `--display-scale S`, the display's scale it draws at: 1 unless asked, whatever the machine's screen, so a picture or a test is the same on every machine; 2 draws as a Retina display does, and a test preset asks every `ui.script` test for one through `HBA_DISPLAY_SCALE`)
+        - the spectrum an effect's harness shows, of the sound its engine takes or plays (`snapshot_spectrum.h`: `SnapshotSpectrum`)
         - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
           - `setCornerInset`, how far an iPad window's own controls reach in from its top-left corner, which the top bar leaves clear
     - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)

@@ -55,6 +55,7 @@ void FakeModel::refreshVisuals() {
         if (recent_.size() > 32768)
             recent_.erase(recent_.begin(), recent_.end() - 32768);
     }
+    spectrum_.show(left_.data(), right_.data(), kFrame, kRate, visuals_.inputSpectrumDb);
     const Transport transport{kBpm, ppq_, true};
     engine_->process(params_, transport, left_.data(), right_.data(), kFrame);
     ppq_ += kBpm / 60.0 * kFrame / kRate;
@@ -68,12 +69,6 @@ void FakeModel::refreshVisuals() {
     visuals_.latencySamples = engine_->latencySamples();
     std::rotate(visuals_.envHistory.begin(), visuals_.envHistory.begin() + 1, visuals_.envHistory.end());
     visuals_.envHistory.back() = e.envLevel;
-    // A stand-in spectrum: the material's level spread over the bands (the plugin measures the real one).
-    const float level = std::max(e.inPeakL, e.inPeakR);
-    for (int b = 0; b < Visuals::kSpectrumBands; ++b) {
-        const float t = static_cast<float>(b) / static_cast<float>(Visuals::kSpectrumBands - 1);
-        visuals_.inputSpectrumDb[static_cast<std::size_t>(b)] = toDb(level) - 12.0f - 30.0f * t;
-    }
     invalidateRest();
 }
 
