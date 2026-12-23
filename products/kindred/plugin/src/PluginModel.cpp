@@ -584,10 +584,16 @@ void PluginModel::renderExport(ui::ExportKind kind) {
     if (browser_.exportState().running)
         return;
     // A folder of its own each time: the export never writes over a file, and a drag may still be reading the last.
-    kitExport_ = juce::File::getSpecialLocation(juce::File::tempDirectory)
-                     .getChildFile("Kindred Kits")
-                     .getChildFile(juce::Uuid().toString());
-    if (kitExport_.createDirectory().wasOk()) {
+    const auto exports = hba::host::exportFolder("Kindred");
+    if (exports == juce::File())
+        return;
+    const auto kits = exports.getChildFile("Kits");
+    for (const auto& old : kits.findChildFiles(juce::File::findDirectories, false))
+        if (old != kitExport_ &&
+            old.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1))
+            old.deleteRecursively();
+    kitExport_ = kits.getChildFile(juce::Uuid().toString());
+    if (hba::host::ensureDirectory(kitExport_).wasOk()) {
         exported_ = browser_.printRevision();
         browser_.exportKit(kitExport_);
     }

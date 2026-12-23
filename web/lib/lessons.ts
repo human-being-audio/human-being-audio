@@ -110,7 +110,7 @@ export const lessons = [
     catch:
       "If the kick loses its edge, shorten the bass note before the kick. That gives the drum a clean start without changing the tone of the whole phrase.",
     screenshot: 0,
-    line: 1058,
+    line: 1053,
     code: "subMix += sub * sm.subLevel * .62 * gain;",
     translation:
       "The synth gives the sub its own level control. The same note envelope controls the sub and the pitched formants.",

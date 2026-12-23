@@ -62,23 +62,40 @@ inline void pruneExports(const juce::File& dir, const juce::String& pattern, int
             existing[i].deleteFile();
 }
 
+// Whether `copy` still holds everything in `file`, a file or a folder. A host writes files of its own beside the audio
+// in a folder, so more in the copy is no difference.
+inline bool holdsSame(const juce::File& copy, const juce::File& file) {
+    if (!file.isDirectory())
+        return copy.hasIdenticalContentTo(file);
+    if (!copy.isDirectory())
+        return false;
+    for (const auto& child : file.findChildFiles(juce::File::findFiles, true))
+        if (!copy.getChildFile(child.getRelativePathFrom(file)).hasIdenticalContentTo(child))
+            return false;
+    return true;
+}
+
 // The file to give a host for `file`. A host may go on playing a dropped WAV from where it lies, and the system empties
-// the temporary folder, so a WAV from there is copied into `kept` first, under the name the player knows. The same
-// audio dragged again is the same copy. `file` itself when it needs none, or none can be made.
+// the temporary folder, so a WAV or a folder of them from there is copied into `kept` first, under the name the player
+// knows. The same audio dragged again is the same copy. `file` itself when it needs none, or none can be made.
 inline juce::File keepForHost(const juce::File& file, const juce::File& kept) {
-    if (!file.isAChildOf(exportRoot()) || !file.hasFileExtension("wav"))
+    const bool folder = file.isDirectory();
+    if (!file.isAChildOf(exportRoot()) || !(folder || file.hasFileExtension("wav")))
         return file;
     if (ensureDirectory(kept).failed())
         return file;
-    const auto named = kept.getChildFile(exportName(file));
-    auto target = named;
+    const auto name = folder ? file.getFileName() : exportName(file);
+    const auto ending = folder ? juce::String() : file.getFileExtension();
+    auto target = kept.getChildFile(name);
     for (int n = 2; target.exists(); ++n) {
-        if (target.hasIdenticalContentTo(file))
+        if (holdsSame(target, file))
             return target;
-        target = named.getSiblingFile(named.getFileNameWithoutExtension() + " " + juce::String(n) +
-                                      named.getFileExtension());
+        target = kept.getChildFile(name.dropLastCharacters(ending.length()) + " " + juce::String(n) + ending);
     }
-    return file.copyFileTo(target) ? target : file;
+    if (folder ? file.copyDirectoryTo(target) : file.copyFileTo(target))
+        return target;
+    target.deleteRecursively();
+    return file;
 }
 
 // <name><suffix> in the product's export folder, the name made a legal file name and the product's own when that

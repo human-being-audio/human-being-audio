@@ -96,6 +96,21 @@ TEST_CASE("A host is given its own copy of a temporary WAV, under the name the p
     CHECK(hba::host::keepForHost(midi, kept) == midi);
     CHECK(hba::host::keepForHost(given, music.dir.getChildFile("Other")) == given);
 
+    // A folder of WAVs is kept whole, and is the same folder after the host has written beside them.
+    const auto kit = scratch.getChildFile("Kits").getChildFile(juce::Uuid().toString()).getChildFile("Dub v1.5");
+    REQUIRE(hba::host::ensureDirectory(kit).wasOk());
+    REQUIRE(kit.getChildFile("Kick.wav").replaceWithText("kick"));
+    const auto keptKit = hba::host::keepForHost(kit, kept);
+    CHECK(keptKit == kept.getChildFile("Dub v1.5"));
+    CHECK(keptKit.getChildFile("Kick.wav").loadFileAsString() == "kick");
+    REQUIRE(keptKit.getChildFile("Kick.wav.asd").replaceWithText("the host's own"));
+    CHECK(hba::host::keepForHost(kit, kept) == keptKit);
+    REQUIRE(kit.getChildFile("Kick.wav").replaceWithText("a deeper kick"));
+    const auto secondKit = hba::host::keepForHost(kit, kept);
+    CHECK(secondKit == kept.getChildFile("Dub v1.5 2"));
+    CHECK(secondKit.getChildFile("Kick.wav").loadFileAsString() == "a deeper kick");
+    CHECK(keptKit.getChildFile("Kick.wav").loadFileAsString() == "kick");
+
     // With nowhere to keep it, the host is given what there is.
     const auto blocker = music.dir.getChildFile("file");
     REQUIRE(blocker.create().wasOk());
