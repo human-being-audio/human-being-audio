@@ -20,6 +20,16 @@ struct Transport {
     double bpm = 128.0;
     double ppq = 0.0;
     bool playing = false;
+    // Where the host goes back from, `loopEnd`, and to, in quarters. Equal, the song stops there; both zero, neither.
+    double loopStart = 0.0;
+    double loopEnd = 0.0;
+
+    // The song position `quarters` later, round the loop where that reaches its end.
+    double ppqAfter(double quarters) const noexcept HBA_NONBLOCKING {
+        constexpr double kRounding = 1.0e-9; // under a thousandth of a sample
+        const double at = ppq + quarters;
+        return loopStart < loopEnd && ppq < loopEnd && at >= loopEnd - kRounding ? at - (loopEnd - loopStart) : at;
+    }
 };
 
 struct Expression {

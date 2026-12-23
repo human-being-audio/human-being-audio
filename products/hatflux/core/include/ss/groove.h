@@ -27,14 +27,20 @@ inline constexpr double kMinBpm = 20.0;
 inline constexpr double kMaxBpm = 400.0;
 // How far full Swing moves an off-beat, in steps.
 inline constexpr double kGrooveSwingDepth = 0.36;
+// How far Humanize at full moves a step's time, in milliseconds, and its velocity, as a share.
+inline constexpr double kGrooveHumanMs = 9.5;
+inline constexpr double kGrooveHumanVelocity = 0.14;
 // A hat step this open or more plays, and exports, as the open hat.
 inline constexpr float kGrooveOpenHat = 0.42f;
+
+// The furthest a step can be set before or after its place, in milliseconds.
+inline constexpr int kGrooveTimingMs = 35;
 
 struct GrooveStep {
     bool active = false;
     std::uint8_t vel = 100;   // 1..127 hit velocity
     std::uint8_t open = 15;   // 0..100 clutch openness (HAT) or brightness/accent (SHK/CYM/MET)
-    std::int8_t timing = 0;   // -35..+35 ms micro-timing push/pull pocket!
+    std::int8_t timing = 0;   // -kGrooveTimingMs (early) .. +kGrooveTimingMs (late)
     std::uint8_t ratchet = 1; // 1..4 sub-step ratchet burst
     std::uint8_t prob = 100;  // 0..100% probability
 
@@ -47,6 +53,45 @@ struct GroovePattern {
 
     constexpr bool operator==(const GroovePattern&) const noexcept = default;
 };
+
+// Where a step sits, in steps from the start of the song. Swing holds back every second one.
+constexpr double grooveStepPlace(int songStep, double swing01) noexcept HBA_NONBLOCKING {
+    return songStep + ((songStep & 1) != 0 ? std::clamp(swing01, 0.0, 1.0) * kGrooveSwingDepth : 0.0);
+}
+
+// What a step plays, decided by its number in the song alone: the sequencer, which can meet a step before its place,
+// and the exported clip both read it here.
+struct GrooveStepPlay {
+    int hits = 0;          // none where the step is off or its chance doesn't come up
+    double offsetMs = 0.0; // before its place where negative
+    std::array<float, 4> velocity{};
+};
+
+inline GrooveStepPlay grooveStepPlay(const GrooveStep& st, int lane, int songStep,
+                                     double human01) noexcept HBA_NONBLOCKING {
+    GrooveStepPlay play{};
+    if (!st.active || st.prob == 0)
+        return play;
+    std::uint32_t h =
+        static_cast<std::uint32_t>(songStep) * 73856093u ^ static_cast<std::uint32_t>(lane) * 19349663u ^ 0x51730001u;
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    h *= 0x846ca68bu;
+    h ^= h >> 16;
+    if (st.prob < 100 && static_cast<int>(h % 100u) >= static_cast<int>(st.prob))
+        return play;
+    const double timing01 = static_cast<double>((h >> 8) & 0xffu) / 127.5 - 1.0;
+    const double velocity01 = static_cast<double>((h >> 16) & 0xffu) / 127.5 - 1.0;
+    play.hits = std::clamp(static_cast<int>(st.ratchet), 1, 4);
+    play.offsetMs = static_cast<double>(st.timing) + timing01 * kGrooveHumanMs * human01;
+    for (int r = 0; r < play.hits; ++r)
+        play.velocity[static_cast<std::size_t>(r)] =
+            std::clamp(static_cast<float>(st.vel) / 127.0f * (1.0f - 0.14f * static_cast<float>(r)) *
+                           (1.0f + static_cast<float>(velocity01 * kGrooveHumanVelocity * human01)),
+                       0.08f, 1.0f);
+    return play;
+}
 
 // Built-in signature club top-loop generators (deterministic & immediately musical!)
 inline GroovePattern makeUkgGroovePattern() noexcept {
@@ -180,16 +225,16 @@ inline GroovePattern makeHouseGroovePattern() noexcept {
 
 inline GroovePattern defaultGroovePattern() noexcept { return makeTechnoGroovePattern(); }
 
-// Build a valid Standard MIDI File (Format 0, 480 TPQ) containing all 4 polymetric top-loop lanes mapped to GM drum
-// notes!
+// The groove's first `bars` bars from the start of the song, as a Standard MIDI File (Format 0, 480 TPQ) with each lane
+// on its GM drum note. A hit due before the start plays at it, as it does when the song starts there.
 inline std::vector<std::uint8_t> buildGrooveMidiBytes(const GroovePattern& pat, std::array<int, kGrooveLanes> laneLens,
-                                                      int rateIdx, float swing01, double bpm, int bars = 2) {
+                                                      int rateIdx, float swing01, float human01, double bpm,
+                                                      int bars = 2) {
     constexpr int kTpq = 480;
     const double stepQ = kGrooveRateQuarters[static_cast<std::size_t>(std::clamp(rateIdx, 0, 5))];
     const double stepTicks = stepQ * static_cast<double>(kTpq);
     const double totalQ = std::max(1, bars) * 4.0;
     const int totalSteps = std::max(1, static_cast<int>(std::llround(totalQ / stepQ)));
-    const double swingTicks = std::clamp(static_cast<double>(swing01), 0.0, 1.0) * stepTicks * kGrooveSwingDepth;
     const double msToTicks = (std::clamp(bpm, kMinBpm, kMaxBpm) / 60000.0) * static_cast<double>(kTpq);
 
     struct MidiEv {
@@ -205,22 +250,20 @@ inline std::vector<std::uint8_t> buildGrooveMidiBytes(const GroovePattern& pat, 
         const int len = std::clamp(laneLens[static_cast<std::size_t>(lane)], 1, kGrooveSteps);
         for (int s = 0; s < totalSteps; ++s) {
             const auto& st = pat.lanes[static_cast<std::size_t>(lane)][static_cast<std::size_t>(s % len)];
-            if (!st.active || st.prob == 0)
+            const auto play = grooveStepPlay(st, lane, s, human01);
+            if (play.hits == 0)
                 continue;
             const int note = (lane == 0 && st.openness() >= kGrooveOpenHat)
                                  ? 46
                                  : kGrooveLaneMidiNotes[static_cast<std::size_t>(lane)];
-            const int rCount = std::clamp(static_cast<int>(st.ratchet), 1, 4);
-            const double baseT = static_cast<double>(s) * stepTicks + ((s & 1) ? swingTicks : 0.0) +
-                                 static_cast<double>(st.timing) * msToTicks;
-            const double subTicks = stepTicks / static_cast<double>(rCount);
+            const double first = std::max(0.0, grooveStepPlace(s, swing01) * stepTicks + play.offsetMs * msToTicks);
+            const double subTicks = stepTicks / static_cast<double>(play.hits);
             const int durTicks = std::max(12, static_cast<int>(std::llround(subTicks * 0.55)));
-            for (int r = 0; r < rCount; ++r) {
-                const int tOn = std::max(0, static_cast<int>(std::llround(baseT + static_cast<double>(r) * subTicks)));
-                const int tOff = tOn + durTicks;
-                const int vel = std::clamp(static_cast<int>(st.vel) - (r > 0 ? r * 12 : 0), 20, 127);
+            for (int r = 0; r < play.hits; ++r) {
+                const int tOn = static_cast<int>(std::llround(first + static_cast<double>(r) * subTicks));
+                const int vel = static_cast<int>(std::lround(play.velocity[static_cast<std::size_t>(r)] * 127.0f));
                 evs.push_back({tOn, true, note, vel});
-                evs.push_back({tOff, false, note, 0});
+                evs.push_back({tOn + durTicks, false, note, 0});
             }
         }
     }

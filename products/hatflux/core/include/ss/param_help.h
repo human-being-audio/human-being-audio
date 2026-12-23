@@ -84,7 +84,8 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp = [] {
         "Selects top-loop sequencer behavior: Off for live MIDI, Top-Loop while held, or Latch Loop.");
     set(ParamId::grooveRate, "Sets the tempo-synced step grid division for the four-lane micro-groove sequencer.");
     set(ParamId::grooveSwing, "Shifts off-beat steps later for classic club, house, and UK garage swing feel.");
-    set(ParamId::grooveHuman, "Applies subtle deterministic micro-timing and velocity drift across looping bars.");
+    set(ParamId::grooveHuman,
+        "Moves each step up to 9.5 ms early or late and its velocity up to 14%, the same way on every playback.");
     set(ParamId::grooveHatLen, "Sets the polymetric step loop length for the Hi-Hat lane.");
     set(ParamId::grooveShkLen, "Sets the polymetric step loop length for the Shaker lane.");
     set(ParamId::grooveCymLen, "Sets the polymetric step loop length for the Cymbal lane.");

@@ -914,8 +914,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     std::array<float, 4> osBufL{};
     std::array<float, 4> osBufR{};
 
+    d.grooveSeq.loopStart = transport.loopStart;
+    d.grooveSeq.loopEnd = transport.loopEnd;
     for (int n = 0; n < numSamples; ++n) {
-        const double samplePpq = transport.ppq + static_cast<double>(n) * ppqPerSample;
+        const double samplePpq = transport.ppqAfter(static_cast<double>(n) * ppqPerSample);
         d.grooveSeq.tickSample(
             sr, safeBpm, samplePpq, transport.playing, shouldRunGroove, d.groove, gRate, gSwing, gHuman, gLens, gChoke,
             [&](const dsp::GrooveTrigger& t) noexcept HBA_NONBLOCKING { d.dispatchGrooveTrigger(t); });

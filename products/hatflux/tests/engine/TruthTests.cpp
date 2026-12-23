@@ -18,6 +18,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -85,9 +86,64 @@ std::vector<std::pair<int, ss::dsp::GrooveTrigger>> playGroove(const ss::GrooveP
     return hits;
 }
 
+// The groove's own controls, and what the host does with the song around it.
+struct Song {
+    int rate = 2;
+    double swing = 0.0;
+    double human = 0.0;
+    std::array<int, ss::kGrooveLanes> lens{16, 16, 16, 16};
+    double bpm = 120.0;
+    double from = 0.0;
+    double loopStart = 0.0;
+    double loopEnd = 0.0;
+    bool reportsLoop = true;
+};
+
+struct Hit {
+    int sample;
+    double beat; // the song's position as it plays
+    ss::dsp::GrooveTrigger trigger;
+};
+
+// What the groove plays at 48 kHz in a song that starts at `from` and goes round its loop, if it has one.
+std::vector<Hit> playSong(const ss::GroovePattern& pattern, const Song& song, double seconds) {
+    constexpr double kSr = 48000.0;
+    std::vector<Hit> hits;
+    hits.reserve(1u << 14); // the groove calls back in real time: no growing there
+    ss::dsp::GrooveRuntime groove;
+    groove.reset();
+    if (song.reportsLoop) {
+        groove.loopStart = song.loopStart;
+        groove.loopEnd = song.loopEnd;
+    }
+    const double perSample = song.bpm / 60.0 / kSr;
+    const auto loop = std::lround((song.loopEnd - song.loopStart) / perSample);
+    const auto beforeLoop = std::lround((song.loopEnd - song.from) / perSample);
+    const auto position = [&](long n) {
+        return loop > 0 && n >= beforeLoop ? song.loopStart + static_cast<double>((n - beforeLoop) % loop) * perSample
+                                           : song.from + static_cast<double>(n) * perSample;
+    };
+    for (int n = 0; n < static_cast<int>(seconds * kSr); ++n) {
+        const double beat = position(n);
+        groove.tickSample(kSr, song.bpm, beat, true, true, pattern, song.rate, song.swing, song.human, song.lens, true,
+                          [&](const ss::dsp::GrooveTrigger& hit) { hits.push_back({n, beat, hit}); });
+    }
+    return hits;
+}
+
+ss::GroovePattern hatsAt(int timing) {
+    ss::GroovePattern pattern{};
+    for (auto& step : pattern.lanes[0]) {
+        step.active = true;
+        step.timing = static_cast<std::int8_t>(timing);
+    }
+    return pattern;
+}
+
 struct NoteOn {
     int tick;
     int note;
+    int velocity;
 };
 
 // The note-ons of the file `hba::core::encodeSmf` writes: one track, every status byte written out.
@@ -111,7 +167,7 @@ std::vector<NoteOn> noteOns(const std::vector<std::uint8_t>& smf) {
             continue;
         }
         if ((status & 0xf0) == 0x90)
-            notes.push_back({tick, smf.at(at)});
+            notes.push_back({tick, smf.at(at), smf.at(at + 1)});
         at += 2;
     }
     return notes;
@@ -151,7 +207,7 @@ TEST_CASE("The exported groove MIDI is the groove that plays", "[engine][groove]
     for (double swing : {0.0, 0.4, 1.0}) {
         const auto played = playGroove(pattern, 32, 120.0, 120.0, [&](double) { return swing; });
         const auto file =
-            noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, static_cast<float>(swing), 120.0, 2));
+            noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, static_cast<float>(swing), 0.0f, 120.0, 2));
         REQUIRE(played.size() == 32);
         REQUIRE(file.size() == played.size());
         for (std::size_t i = 0; i < file.size(); ++i) {
@@ -177,7 +233,7 @@ TEST_CASE("The groove's ratchets and micro-timing keep the song's tempo from 20 
         CHECK(played[0].first / 48000.0 == Catch::Approx(0.010).margin(0.0001));
         CHECK(played[1].first / 48000.0 == Catch::Approx(0.010 + 0.5 * step).margin(0.0001));
 
-        const auto file = noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, 0.0f, bpm, 1));
+        const auto file = noteOns(ss::buildGrooveMidiBytes(pattern, {16, 16, 16, 16}, 2, 0.0f, 0.0f, bpm, 1));
         REQUIRE(file.size() == 2);
         const double tick = 60.0 / bpm / 480.0;
         for (std::size_t i = 0; i < file.size(); ++i)
@@ -186,9 +242,7 @@ TEST_CASE("The groove's ratchets and micro-timing keep the song's tempo from 20 
 }
 
 TEST_CASE("Each groove step plays once whatever moves the song position under it", "[engine][groove]") {
-    ss::GroovePattern pattern{};
-    for (int s = 0; s < 16; ++s)
-        pattern.lanes[0][static_cast<std::size_t>(s)].active = true;
+    const auto pattern = hatsAt(GENERATE(0, -20, 20));
     const auto steady = [](double) { return 0.3; };
 
     SECTION("Swing swept while the loop runs") {
@@ -206,7 +260,215 @@ TEST_CASE("Each groove step plays once whatever moves the song position under it
         for (int n = 0; n < 4 * 48000; ++n) // one beat at 120 BPM, eight times
             groove.tickSample(48000.0, 120.0, (n % 24000) / 24000.0, true, true, pattern, 2, 0.3, 0.0, {16, 16, 16, 16},
                               true, [&](const ss::dsp::GrooveTrigger&) { ++hits; });
-        CHECK(hits == 32);
+        CHECK(hits == (pattern.lanes[0][0].timing < 0 ? 33 : 32)); // the next pass's first, before this one's end
+    }
+}
+
+TEST_CASE("A step set early plays early and one set late plays late, to the sample", "[engine][groove]") {
+    for (double bpm : {60.0, 120.0, 174.0, 400.0}) {
+        for (int rate : {2, 5}) {
+            for (double swing : {0.0, 0.5}) {
+                for (int timing : {-35, -30, -1, 0, 1, 30, 35}) {
+                    CAPTURE(bpm, rate, swing, timing);
+                    ss::GroovePattern pattern{};
+                    for (std::size_t s : {5u, 8u, 9u, 14u}) {
+                        pattern.lanes[0][s].active = true;
+                        pattern.lanes[0][s].timing = static_cast<std::int8_t>(timing);
+                    }
+                    Song song;
+                    song.rate = rate;
+                    song.swing = swing;
+                    song.bpm = bpm;
+                    const double step = ss::kGrooveRateQuarters[static_cast<std::size_t>(rate)] * 60.0 / bpm;
+                    const auto hits = playSong(pattern, song, 15.9 * step + 0.036);
+                    REQUIRE(hits.size() == 4);
+                    std::size_t i = 0;
+                    for (int s : {5, 8, 9, 14}) {
+                        const double place = s + (s % 2 ? swing * ss::kGrooveSwingDepth : 0.0);
+                        CAPTURE(s);
+                        // The first sample at or after its time.
+                        CHECK(std::abs(hits[i++].sample - std::ceil(place * step * 48000.0 - 1.0e-6) - timing * 48.0) <=
+                              1.0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("Humanize moves steps early as often as late, by up to 9.5 ms", "[engine][groove]") {
+    Song song;
+    song.human = 1.0;
+    song.lens = {32, 32, 32, 32};
+    const auto hits = playSong(hatsAt(0), song, 256 * 0.125 - 0.06);
+    REQUIRE(hits.size() == 256);
+    double sum = 0.0;
+    double earliest = 0.0;
+    double latest = 0.0;
+    for (std::size_t i = 1; i < hits.size(); ++i) {
+        const double ms = hits[i].sample / 48.0 - static_cast<double>(i) * 125.0;
+        sum += ms;
+        earliest = std::min(earliest, ms);
+        latest = std::max(latest, ms);
+    }
+    CHECK(std::abs(sum / 255.0) < 1.0);
+    CHECK(earliest == Catch::Approx(-9.5).margin(0.4));
+    CHECK(latest == Catch::Approx(9.5).margin(0.4));
+}
+
+TEST_CASE("The exported groove plays every nudge, ratchet, chance and Humanize the groove does", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    for (std::size_t lane = 0; lane < pattern.lanes.size(); ++lane)
+        for (std::size_t s = 0; s < 32; ++s) {
+            auto& step = pattern.lanes[lane][s];
+            step.active = (s + lane) % 3 != 0;
+            step.vel = static_cast<std::uint8_t>(40 + (s * 7 + lane * 11) % 88);
+            step.timing = static_cast<std::int8_t>(static_cast<int>(s * 13 + lane * 5) % 71 - 35);
+            step.ratchet = static_cast<std::uint8_t>(1 + (s + lane) % 4);
+            step.prob = static_cast<std::uint8_t>(s % 4 == 1 ? 55 : 100);
+        }
+    pattern.lanes[0][0] = {true, 100, 15, -30, 2, 100}; // due before the song starts
+
+    for (double human : {0.0, 0.7}) {
+        Song song;
+        song.swing = 0.4;
+        song.human = human;
+        song.lens = {16, 12, 7, 5};
+        song.loopStart = song.loopEnd = 8.0; // the clip's end, which nothing follows
+        const auto played = playSong(pattern, song, 4.0);
+        auto file = noteOns(ss::buildGrooveMidiBytes(pattern, song.lens, song.rate, static_cast<float>(song.swing),
+                                                     static_cast<float>(human), song.bpm, 2));
+        CAPTURE(human);
+        std::erase_if(file, [](const NoteOn& n) { return n.tick >= 3840; });
+        REQUIRE(played.size() > 100);
+        REQUIRE(file.size() == played.size());
+        for (int lane = 0; lane < ss::kGrooveLanes; ++lane) {
+            std::vector<Hit> mine;
+            std::vector<NoteOn> theirs;
+            std::copy_if(played.begin(), played.end(), std::back_inserter(mine),
+                         [&](const Hit& h) { return h.trigger.lane == lane; });
+            std::copy_if(file.begin(), file.end(), std::back_inserter(theirs), [&](const NoteOn& n) {
+                return n.note == ss::kGrooveLaneMidiNotes[static_cast<std::size_t>(lane)] ||
+                       (lane == 0 && n.note == 46);
+            });
+            REQUIRE(theirs.size() == mine.size());
+            // Hits less than a tick apart can change places in the file.
+            const auto firstIn = [](double a, int av, double b, int bv) { return a != b ? a < b : av < bv; };
+            std::sort(mine.begin(), mine.end(), [&](const Hit& a, const Hit& b) {
+                return firstIn(std::round(a.sample / 25.0), static_cast<int>(a.trigger.vel * 127.0f),
+                               std::round(b.sample / 25.0), static_cast<int>(b.trigger.vel * 127.0f));
+            });
+            std::sort(theirs.begin(), theirs.end(), [&](const NoteOn& a, const NoteOn& b) {
+                return firstIn(a.tick * 2.0, a.velocity, b.tick * 2.0, b.velocity);
+            });
+            for (std::size_t i = 0; i < mine.size(); ++i) {
+                CAPTURE(lane, i, theirs[i].tick, mine[i].sample);
+                CHECK(std::abs(theirs[i].tick * 50.0 - mine[i].sample) <= 27.0); // half a tick
+                CHECK(theirs[i].velocity == std::lround(mine[i].trigger.vel * 127.0f));
+            }
+        }
+    }
+}
+
+TEST_CASE("A step due before the song starts plays as it starts", "[engine][groove]") {
+    for (double from : {0.0, 4.0, 63.0}) {
+        CAPTURE(from);
+        Song song;
+        song.from = from;
+        const auto hits = playSong(hatsAt(-30), song, 0.45);
+        REQUIRE(hits.size() == 4);
+        CHECK(hits[0].sample == 0);
+        for (int i = 1; i < 4; ++i)
+            CHECK(std::abs(hits[static_cast<std::size_t>(i)].sample - (i * 6000 - 1440)) <= 1);
+    }
+}
+
+TEST_CASE("A groove played early keeps every step of a host's loop, once a pass", "[engine][groove]") {
+    // One bar of a two-bar lane, so the step after the loop's end is not the one at its start.
+    auto pattern = hatsAt(-30);
+    for (std::size_t s = 0; s < 32; ++s)
+        pattern.lanes[0][s].vel = static_cast<std::uint8_t>(60 + s);
+    const auto step = [](const Hit& h) { return static_cast<int>(std::lround(h.trigger.vel * 127.0f)) - 60; };
+    Song song;
+    song.lens = {32, 32, 32, 32};
+    song.loopEnd = 4.0;
+
+    SECTION("which it says it plays") {
+        const auto hits = playSong(pattern, song, 8.0 - 0.05);
+        REQUIRE(hits.size() == 64);
+        for (int i = 0; i < 64; ++i) {
+            const auto& hit = hits[static_cast<std::size_t>(i)];
+            CAPTURE(i);
+            CHECK(step(hit) == i % 16);
+            CHECK(std::abs(hit.sample - (i == 0 ? 0 : i * 6000 - 1440)) <= 1);
+        }
+    }
+    SECTION("or doesn't: the step after the loop's end is then the one heard") {
+        song.reportsLoop = false;
+        const auto hits = playSong(pattern, song, 8.0 - 0.05);
+        REQUIRE(hits.size() == 64);
+        for (std::size_t i = 1; i < 64; ++i) {
+            CAPTURE(i);
+            CHECK(std::abs(hits[i].sample - (static_cast<int>(i) * 6000 - 1440)) <= 1);
+        }
+    }
+    SECTION("faster than the steps' own lead") {
+        song.rate = 5;
+        song.bpm = 400.0;
+        song.loopEnd = 2.0;
+        const double each = 0.125 * 60.0 / 400.0 * 48000.0;
+        const auto hits = playSong(pattern, song, 1.2 - 0.04);
+        REQUIRE(hits.size() == 64);
+        for (int i = 3; i < 64; ++i) {
+            CAPTURE(i);
+            CHECK(step(hits[static_cast<std::size_t>(i)]) == i % 16);
+            CHECK(std::abs(hits[static_cast<std::size_t>(i)].sample - (i * each - 1440.0)) <= 1.0);
+        }
+    }
+    SECTION("where every lane has its own length") {
+        pattern.lanes[1] = pattern.lanes[2] = pattern.lanes[0];
+        song.lens = {12, 7, 5, 16};
+        for (double loopEnd : {2.0, 3.0, 4.0}) {
+            CAPTURE(loopEnd);
+            song.loopEnd = loopEnd;
+            const int perPass = static_cast<int>(loopEnd * 4.0);
+            std::array<int, 3> at{};
+            for (const auto& hit : playSong(pattern, song, 3 * loopEnd * 0.5 - 0.05)) {
+                const auto lane = static_cast<std::size_t>(hit.trigger.lane);
+                CHECK(step(hit) == at[lane]++ % perPass % song.lens[lane]);
+            }
+            for (int count : at)
+                CHECK(count == 3 * perPass);
+        }
+    }
+}
+
+TEST_CASE("The busiest groove loses no hit", "[engine][groove]") {
+    const int timing = GENERATE(-35, 0, 35);
+    CAPTURE(timing);
+    ss::GroovePattern pattern{};
+    for (auto& lane : pattern.lanes)
+        lane = hatsAt(timing).lanes[0];
+    for (auto& lane : pattern.lanes)
+        for (auto& step : lane)
+            step.ratchet = 4;
+    Song song;
+    song.rate = 5; // 1/32
+    song.bpm = 300.0;
+    song.human = 1.0;
+    constexpr int kStep = 1200, kHeard = 40 * kStep; // samples
+    const auto hits = playSong(pattern, song, kHeard / 48000.0);
+    for (int lane = 0; lane < ss::kGrooveLanes; ++lane) {
+        const auto& steps = pattern.lanes[static_cast<std::size_t>(lane)];
+        long due = 0;
+        for (int step = 0; step < 48; ++step) {
+            const auto play = ss::grooveStepPlay(steps[static_cast<std::size_t>(step % 16)], lane, step, 1.0);
+            const long first = std::max(0L, step * kStep + std::lround(play.offsetMs * 48.0));
+            for (int hit = 0; hit < play.hits; ++hit)
+                due += first + hit * kStep / 4 < kHeard ? 1 : 0;
+        }
+        CAPTURE(lane);
+        CHECK(std::count_if(hits.begin(), hits.end(), [&](const Hit& hit) { return hit.trigger.lane == lane; }) == due);
     }
 }
 
