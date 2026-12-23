@@ -14,7 +14,8 @@ namespace {
 using hba::core::MidiLearn;
 
 constexpr int kLearn = 5000, kForget = 5001, kRefused = 5002;
-constexpr int kTagged = 5100; // addLearnSubmenu: three options a tag
+constexpr int kMode = 5003, kWheel = 5010;
+constexpr int kTagged = 5100, kStride = 16; // addLearnSubmenu: a block of options for each parameter
 constexpr double kSaid = 2.5; // seconds a result stays in view
 constexpr double kFade = 0.3; // ... the last of them fading
 constexpr double kLost = 0.3; // the table stopped waiting with no report: something else cancelled it
@@ -186,6 +187,8 @@ std::string learnMark(const Context& ctx, int param) {
     if (table->armed() == index)
         return "MIDI";
     const int cc = table->ccOf(index);
+    if (ctx.model.macroCount() > 0 && param == ctx.model.macroParam(0) && table->wheelOnMacro())
+        return cc >= 0 ? "CC 1+" + std::to_string(cc) : "CC 1";
     return cc >= 0 ? ccName(cc) : std::string();
 }
 
@@ -229,45 +232,80 @@ LearnPlace learnPlace(const Context& ctx, const visage::Frame& anchor, visage::P
     return place;
 }
 
-void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param) {
+namespace {
+void addOptions(const Context& ctx, visage::PopupMenu& menu, int param, int offset) {
     const int index = learnIndex(ctx, param);
     if (index < 0)
         return;
     const auto* table = ctx.model.midiLearn();
     if (const auto why = table->refusal(index); !why.empty()) {
-        menu.addOption(kRefused, "No MIDI learn: " + std::string(why)).enable(false);
+        menu.addOption(offset + kRefused, "No MIDI learn: " + std::string(why)).enable(false);
         return;
     }
-    menu.addOption(kLearn, "Learn MIDI CC");
-    if (const int cc = table->ccOf(index); cc >= 0)
-        menu.addOption(kForget, "Forget MIDI " + ccName(cc));
+    if (ctx.model.macroCount() > 0 && param == ctx.model.macroParam(0)) {
+        visage::PopupMenu wheel("Mod Wheel (CC 1)");
+        using Mode = MidiLearn::WheelMode;
+        const auto item = [&](Mode mode, const char* name) {
+            wheel.addOption(offset + kWheel + static_cast<int>(mode), name).select(mode == table->wheelMode());
+        };
+        item(Mode::automatic, "Auto (Wheel routes, else Macro 1)");
+        item(Mode::patch, "Wheel routes only");
+        item(Mode::macro, "Wheel \xe2\x86\x92 Macro 1 only");
+        item(Mode::off, "Off");
+        menu.addSubMenu(std::move(wheel));
+    }
+    menu.addOption(offset + kLearn, "Learn MIDI CC");
+    if (const int cc = table->ccOf(index); cc >= 0) {
+        visage::PopupMenu modes("MIDI " + ccName(cc) + " mode");
+        using Mode = MidiLearn::Mode;
+        const auto item = [&](Mode mode, const char* name) {
+            modes.addOption(offset + kMode + static_cast<int>(mode), name).select(mode == table->modeOf(cc));
+        };
+        item(Mode::absolute, "Absolute");
+        item(Mode::pickup, "Pickup");
+        item(Mode::twosComplement, "Relative (2's complement)");
+        item(Mode::binaryOffset, "Relative (binary offset)");
+        item(Mode::signedBit, "Relative (signed bit)");
+        menu.addSubMenu(std::move(modes));
+        menu.addOption(offset + kForget, "Forget MIDI " + ccName(cc));
+    }
 }
+} // namespace
+
+void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param) { addOptions(ctx, menu, param, 0); }
 
 void addLearnSubmenu(const Context& ctx, visage::PopupMenu& menu, const std::string& title, int param, int tag) {
-    visage::PopupMenu inner;
-    addLearnOptions(ctx, inner, param);
-    if (inner.options().empty())
-        return;
     visage::PopupMenu sub(title);
-    for (const auto& option : inner.options())
-        sub.addOption(kTagged + tag * 3 + (option.id() - kLearn), option.name()).enable(option.enabled());
-    menu.addSubMenu(std::move(sub));
+    addOptions(ctx, sub, param, kTagged + tag * kStride - kLearn);
+    if (!sub.options().empty())
+        menu.addSubMenu(std::move(sub));
 }
 
 bool takeLearnSubmenuOption(Context& ctx, int param, int tag, int option, const LearnPlace& place) {
-    const int first = kTagged + tag * 3;
-    if (option < first || option >= first + 3)
+    const int first = kTagged + tag * kStride;
+    if (option < first || option >= first + kStride)
         return false;
     return takeLearnOption(ctx, param, kLearn + (option - first), place);
 }
 
 bool takeLearnOption(Context& ctx, int param, int option, const LearnPlace& place) {
-    if (option != kLearn && option != kForget && option != kRefused)
+    if (option >= kWheel && option <= kWheel + static_cast<int>(MidiLearn::WheelMode::off) &&
+        ctx.model.macroCount() > 0 && param == ctx.model.macroParam(0)) {
+        if (auto* table = ctx.model.midiLearn())
+            table->setWheelMode(static_cast<MidiLearn::WheelMode>(option - kWheel));
+        return true;
+    }
+    const bool mode = option >= kMode && option <= kMode + static_cast<int>(MidiLearn::Mode::signedBit);
+    if (option != kLearn && option != kForget && option != kRefused && !mode)
         return false;
     auto* table = ctx.model.midiLearn();
     const int index = learnIndex(ctx, param);
     if (table == nullptr || index < 0 || !table->learnableParam(index))
         return true;
+    if (mode) {
+        table->setMode(table->ccOf(index), static_cast<MidiLearn::Mode>(option - kMode));
+        return true;
+    }
     if (option == kForget) {
         table->forget(index);
         return true;

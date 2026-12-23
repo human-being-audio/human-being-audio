@@ -3,14 +3,14 @@ focus 0 2
 param swing 0.6
 param cutGroove 0
 tick 300
-# Swing's value, then Groove's: the menu's Modulate with, Macro 1.
+# Swing's value, then Groove's: the menu's Assign to Macro, Macro 1.
 right 1
 down 985 508
 up 985 508
-choose 1
+choose Macro 1
 down 1145 508
 up 1145 508
-choose 1
+choose Macro 1
 right 0
 param macro1 0.5
 tick 5

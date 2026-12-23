@@ -8,26 +8,26 @@ right 1
 down 960 498
 up 960 498
 right 0
-choose 6
+choose Macro 6
 focus 4
 tick 12
 right 1
 down 960 498
 up 960 498
 right 0
-choose 6
+choose Macro 6
 focus 6
 tick 12
 right 1
 down 1110 498
 up 1110 498
 right 0
-choose 6
+choose Macro 6
 right 1
 down 1110 556
 up 1110 556
 right 0
-choose 6
+choose Macro 6
 tick 5
 param zMorph 0.3
 param zFreq 0.5

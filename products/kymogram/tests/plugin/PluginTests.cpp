@@ -75,15 +75,14 @@ struct SongTempo final : juce::AudioPlayHead {
 };
 } // namespace
 
-TEST_CASE("Kymogram exposes <= 64 automatable parameters, honest latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("Kymogram exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable <= 64);
-    REQUIRE(automatable == static_cast<int>(vn::kAutomatableCount));
+    REQUIRE(automatable == vn::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == vn::Engine::latencyForOversampling(2));
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

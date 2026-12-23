@@ -12,15 +12,15 @@
 #include <limits>
 
 TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < tf::kParamCount; ++i) {
         const auto& s = tf::kParams[i];
         REQUIRE(static_cast<std::size_t>(s.id) == i);
         REQUIRE(!s.key.empty());
         REQUIRE(!s.name.empty());
         REQUIRE(tf::findParam(s.key) == s.id);
-        if (s.automatable)
-            ++automatable;
+        if (s.featured)
+            ++featured;
 
         const float normDef = tf::toNormalized(s, s.def);
         REQUIRE(normDef >= -1.0e-5f);
@@ -33,8 +33,9 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
         const auto parsed = tf::parseValue(s, text);
         REQUIRE(parsed.has_value());
     }
-    CHECK(automatable == tf::kAutomatableCount);
-    CHECK(automatable <= 64);
+    CHECK(featured == tf::kFeaturedCount);
+    CHECK(featured > 0);
+    CHECK(tf::kAutomatableCount == 214);
 }
 
 TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and curves", "[core]") {
@@ -83,12 +84,12 @@ TEST_CASE("All eight pair controls are named matrix destinations after the Live 
             const auto id = tf::operatorParam(pair, f);
             const auto& spec = tf::spec(id);
             REQUIRE(spec.key.starts_with(prefix));
-            CHECK_FALSE(spec.automatable);
+            CHECK_FALSE(spec.featured);
             CHECK(tf::Matrix::destFor(id));
         }
     }
     for (auto id : {tf::ParamId::jaw, tf::ParamId::tongue, tf::ParamId::sequence, tf::ParamId::follow}) {
-        CHECK(tf::spec(id).automatable);
+        CHECK(tf::spec(id).featured);
         CHECK(tf::Matrix::destFor(id));
     }
 }

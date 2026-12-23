@@ -6,9 +6,18 @@ tick 20
 still 10
 
 # 2. 3D Lathed Bronze Cymbal Disc: 2D Strike Pos x Foot-Clutch drag + Wheel Plate Alloy
+right 1
 down 260 240
+up 260 240
+right 0
+offers Edit value
+dismiss
+expect gestures 0
+down 260 240
+expect gestures 2
 drag 480 170
 up 480 170
+expect gestures 0
 tick 4
 expect plateStrike 0.77 0.08
 expect clutchOpen 0.77 0.06

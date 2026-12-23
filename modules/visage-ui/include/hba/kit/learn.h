@@ -26,7 +26,7 @@ float learnMarkWidth(const Context& ctx, int param);
 // Changes whenever a mark might: a control redraws on it.
 std::uint64_t learnKey(const Context& ctx);
 
-// "Learn MIDI CC" and "Forget MIDI CC 74"; for a parameter the table refuses, a greyed "No MIDI learn: why".
+// Learn, the assigned controller’s mode and Forget. The first macro also offers the mod wheel target.
 void addLearnOptions(const Context& ctx, visage::PopupMenu& menu, int param);
 // Where a control waits, for a menu opened on `anchor` at `at` (the anchor's own pixels): the control itself, or the
 // place clicked on a display that holds several, in window pixels; and the frame that had the keyboard then.

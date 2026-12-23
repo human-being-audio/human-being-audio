@@ -8,7 +8,7 @@ right 1
 down 985 508
 up 985 508
 right 0
-choose 1
+choose Macro 1
 param macro1 0.5
 tick 15
 expect subLockHz 110

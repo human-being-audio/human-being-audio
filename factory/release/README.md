@@ -15,6 +15,12 @@ Add its musician-facing changes in `products/<product>/docs/releases/<version>.m
 
 5. After publication of a listed product, **Verify live downloads** opens the production site in Chromium and waits for the product card to show the published version. It clicks the macOS, Windows and Ubuntu links, checks the downloaded bytes against the attested release manifest, and runs `gh release verify-asset` on each file. For a paid installer that left the release for the store, it checks instead that the card has no link for it, that its Buy link points at the product's checkout (`/api/checkout?item=<product>`, marked `nofollow`), and that `/api/store` reports the product configured, live, priced as in `studio.json`, granting a benefit, offering the optional email checkbox, and named as in `studio.json`. It doesn't follow the link, which would open a real checkout in the store: the daily **Store watch** also checks every benefit's uploaded files. The job log records the filename, size and verified SHA-256 for each platform.
 
+### Build optional Ableton Live 12 VST3 layouts
+
+Run `python3 factory/release/live_layouts.py /path/to/staging` from the repository root. Append catalogue slugs such as `nitride diptych kindred` for a subset. A new staging folder contains a default configuration and a one-chain Rack per macro product. The command also accepts a Live User Library and keeps existing files. Use an empty staging directory for each package so that old files cannot mask a change.
+
+The generator reads the current parameter references and class IDs. The XML template comes from an empty Rack in Live 12.4.17. Check the [bank order and automation workflow](../../docs/Host-Automation.md) on a fresh device and after reopening a saved Set. Run `python3 -m unittest discover -s factory/release -p test_live_layouts.py` to check every generated mapping.
+
 ### Recover a stopped publication
 
 - Check the tag in GitHub Releases first. If it is still a draft, correct the reported configuration or service error and rerun **Publish a verified release** on main for that tag. Keep the original signed bytes. Rebuilding changes them. A retry reuses matching archived files and uploads already listed on a target benefit.

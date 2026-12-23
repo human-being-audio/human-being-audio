@@ -56,6 +56,7 @@ class Engine {
     int oversamplingFactor() const noexcept HBA_NONBLOCKING { return oversamplingFactor_; }
 
     // The matrix and the drawn curves (audio thread, or before processing).
+    void setModWheel(float value) noexcept HBA_NONBLOCKING;
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     const ModRoutes& routes() const noexcept HBA_NONBLOCKING { return routes_; }
@@ -256,6 +257,8 @@ class Engine {
     double ppqNow_ = 0.0;
     long long freeSamples_ = 0;
     long long sinceHit_ = 0;
+    double quartersSinceHit_ = 0.0;
+    hba::dsp::LanePlayback lfoPlayback_{};
     double lfoValue_ = 0.0;
     double lfoPhase_ = 0.0;
     std::array<hba::dsp::LaneConfig, 1> lfoCfg_{};

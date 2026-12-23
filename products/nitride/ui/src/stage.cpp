@@ -477,9 +477,10 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return;
         }
 
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::oscAPos), e.position);
-            return;
+        if (e.shouldTriggerPopup()) {
+            const auto x = e.isShiftDown() ? ParamId::oscBFmAmt : ParamId::oscAWarp;
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(x), static_cast<int>(ParamId::oscAPos),
+                                          e.position);
         }
         if (!e.isLeftButton())
             return;
@@ -1053,6 +1054,10 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
         if (chip >= 0) {
+            if (e.shouldTriggerPopup()) {
+                hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::filtRouting), e.position);
+                return false;
+            }
             ctx_.model.begin(ParamId::filtRouting);
             ctx_.model.set(ParamId::filtRouting, static_cast<float>(chip));
             ctx_.model.end(ParamId::filtRouting);
@@ -1074,8 +1079,8 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         }
         const ParamId cutId = cutoffOf(orb), resId = resonanceOf(orb);
 
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(cutId), e.position);
+        if (e.shouldTriggerPopup()) {
+            hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(cutId), static_cast<int>(resId), e.position);
             return false;
         }
         if (!e.isLeftButton())
@@ -1311,17 +1316,21 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             return;
         ctx_.hideTip();
         const int chip = chipAt(e.position.x, e.position.y);
+        if (e.shouldTriggerPopup()) {
+            if (chip >= 0)
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::driveMode), e.position);
+            if (e.position.x < gaugeX())
+                return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::driveAmt),
+                                              static_cast<int>(ParamId::filt1FmAmt), e.position);
+            const ParamId target = isOverFiltFm(e.position.x, e.position.y) ? ParamId::filt1FmAmt : ParamId::driveAmt;
+            return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(target), e.position);
+        }
         if (chip >= 0) {
             ctx_.model.begin(ParamId::driveMode);
             ctx_.model.set(ParamId::driveMode, static_cast<float>(chip));
             ctx_.model.end(ParamId::driveMode);
             ctx_.setFocus(Focus::filter1);
             redraw();
-            return;
-        }
-        if (e.isRightButton()) {
-            const ParamId target = isOverFiltFm(e.position.x, e.position.y) ? ParamId::filt1FmAmt : ParamId::driveAmt;
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(target), e.position);
             return;
         }
         if (!e.isLeftButton())

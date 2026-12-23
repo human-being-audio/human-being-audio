@@ -69,6 +69,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     const double sr = std::isfinite(sampleRate) && sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -152,6 +153,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     engine_.reset();
     resetMidiParser_.store(true, std::memory_order_release);
 }
@@ -232,7 +234,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
@@ -242,11 +244,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         return;
     }
 
-    const bool newCurves = curves.pull(audioCurves_), newRoutes = matrix.pull(audioRoutes_);
+    const bool newCurves = curves.pull(audioCurves_), newRoutes = midiLearn().depths.pull(matrix, audioRoutes_);
     if (solo_.pull(audioSolo_) || newCurves || newRoutes)
         applyPatch();
     const Params live = values_.snapshot();
-    const Params params = audioSolo_.on ? soloParams(audioSolo_.params, live, audioSolo_.kind) : live;
+    Params params = audioSolo_.on ? soloParams(audioSolo_.params, live, audioSolo_.kind) : live;
     if (resetMidiParser_.exchange(false, std::memory_order_acq_rel)) {
         lastBendChoice_ = -1;
         lastMpe_ = mpe.on();
@@ -267,6 +269,9 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.resetChannels();
     }
 
+    auto wheel =
+        learn_.wheel(params[macroParam(0)], audioSolo_.on ? audioSolo_.routes : audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
     const bool wantAudition = auditionWanted_.load(std::memory_order_relaxed);
     if (wantAudition != auditionPlaying_) {
         auditionPlaying_ = wantAudition;
@@ -298,7 +303,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             }
             analysis.push(left, right, count);
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message);
+        });
 
     midi.clear();
     auto report = engine_.telemetry();

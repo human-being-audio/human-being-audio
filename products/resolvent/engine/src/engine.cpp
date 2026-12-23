@@ -139,6 +139,7 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
     ModConfigs modCfg{};
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
     ModSourceValues sources{};
     Matrix::Sends sends{};
     Params played = Params::defaults();
@@ -259,6 +260,7 @@ struct Engine::Impl {
         clearAudio();
         controlCountdown = 0;
         freeSeconds = 0.0;
+        modPlayback = {};
         freePpq = 0.0;
         noteAgeSeconds = 0.0;
         noteAgeQuarters = 0.0;
@@ -520,7 +522,7 @@ struct Engine::Impl {
             sources[static_cast<std::size_t>(macroSource(k))] = static_cast<double>(base[macroParam(k)]);
 
         double motion = 1.0;
-        modCfg = runModulators(base, routes, curves, tickClock, sources, motion);
+        modCfg = runModulators(base, routes, curves, tickClock, sources, motion, modPlayback);
         played = playedParams(base, modSums(routes, sources, sends));
         ModSourceValues comingIn = sources;
         comingIn[static_cast<std::size_t>(ModSource::env)] = std::clamp(2.0 * envIn, 0.0, 1.0);

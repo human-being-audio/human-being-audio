@@ -26,14 +26,14 @@ struct GuiSession {
 };
 } // namespace
 
-TEST_CASE("HBA-3X12 exposes <= 64 automatable parameters, honest latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("HBA-3X12 exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable == static_cast<int>(hx::kAutomatableCount));
+    REQUIRE(automatable == hx::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == hx::Engine::latencyForOversampling(2));
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

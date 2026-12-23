@@ -209,6 +209,33 @@ TEST_CASE("The forecast plans the blocks each procedure and reader names", "[tru
     CHECK(kinds(5, ReaderCase::tapeStops) == bit(K::tape));
 }
 
+TEST_CASE("An automated Free rate keeps the phase shared by playback and planned cuts", "[truth][motion]") {
+    Patch patch;
+    patch.params.set(P::mod1Mode, static_cast<float>(lc::ModMode::freeRun));
+    patch.params.set(P::mod1On, 1);
+    patch.params.set(P::mod1Depth, 1);
+    patch.params.set(P::mod1Hz, 1);
+    patch.params.set(P::mod1Shape, static_cast<float>(hba::dsp::LaneWaveform::sine));
+    patch.routes = {};
+    patch.routes[0] = lc::makeRoute(lc::ModSource::mod1, P::stutter, 0.9f);
+    TruthRig rig(patch);
+    auto& runtime = *rig.runtime;
+    const auto tick = [&] { runtime.beginBlock({0.5, {0, 0.5}, {120, 4}, 12000}, *rig.cutter); };
+    tick();
+    const auto planned = [&](const ForecastInput& f) {
+        const BlockSources in{f.params, f.routes, f.curves, f.live, f.origins};
+        lc::BlockPoint point;
+        point.clock.freeSec = 0.25;
+        return blockParamsAt(in, point)[P::stutter];
+    };
+    const auto before = planned(runtime.forecastInput({}, {}));
+    patch.params.set(P::mod1Hz, 2);
+    runtime.setParams(patch.params);
+    tick();
+    CHECK(lc::modPhase(runtime.mods(), 0, runtime.clock()) == 0.25);
+    CHECK(planned(runtime.forecastInput({}, {})) == before);
+}
+
 TEST_CASE("The forecast reads block-time modulation as the engine plays it: Mod 1, Phrase, Random and a macro",
           "[truth]") {
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);

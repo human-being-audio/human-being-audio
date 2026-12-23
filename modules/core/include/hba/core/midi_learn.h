@@ -3,9 +3,9 @@
 // moves one parameter and each parameter answers to one controller. The audio thread decides, through atomics
 // alone: a controller that arrives while a parameter is armed is learned (taken from whatever it moved before)
 // without moving anything, since its value is wherever the hardware happens to rest; each later message moves the
-// parameter, its 0..127 spread over the parameter's normalised range, so a choice sweeps its options and a toggle
-// flips at the midpoint. The message thread arms, cancels, forgets, saves and loads; the session keeps the table,
-// presets never do.
+// parameter. Absolute uses its entire normalised range, Pickup waits for the physical control to meet that value,
+// and a relative encoder moves from the value already playing. The message thread arms, cancels, forgets, saves
+// and loads. The session keeps the assignments and their modes, presets never do.
 //
 // Never learned: bank select (0, 32), data entry (6, 38), the RPN and NRPN numbers (96-101), the channel-mode
 // messages (120-127), and whatever the product plays itself (the mod wheel, the sustain pedal...), each with the
@@ -16,6 +16,7 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <charconv>
@@ -29,10 +30,60 @@ namespace hba::core {
 
 class MidiLearn {
   public:
+    // CC1 is a performance source. The session keeps its target but never its position.
+    enum class WheelMode : int { automatic, patch, macro, off };
+    WheelMode wheelMode() const noexcept { return wheelMode_.load(std::memory_order_relaxed); }
+    void setWheelMode(WheelMode mode) noexcept { wheelMode_.store(mode, std::memory_order_relaxed); }
+    // Remaining travel of Macro 1 played by the wheel, for its live mark in the editor.
+    float macroWheel() const noexcept { return macroWheel_.load(std::memory_order_relaxed); }
+    bool wheelOnMacro() const noexcept {
+        const auto mode = wheelMode();
+        return mode == WheelMode::macro || (mode == WheelMode::automatic && fallback_.load(std::memory_order_relaxed));
+    }
+    void showMacroWheel(float amount, bool fallback) noexcept {
+        macroWheel_.store(amount, std::memory_order_relaxed);
+        fallback_.store(fallback, std::memory_order_relaxed);
+    }
+
     static constexpr int kNone = -1;
     static constexpr int kControllers = 128;
     // A parameter's index travels in 12 bits of a report.
     static constexpr int kMaxParams = 4095;
+
+    enum class Mode : int { absolute, pickup, twosComplement, binaryOffset, signedBit };
+    struct Move {
+        int param = kNone;
+        Mode mode = Mode::absolute;
+        int value = 0;
+        int previous = kNone;
+
+        // Resolve against the parameter as it stands at this message, including earlier moves in the
+        // same block. For choices each detent is one option. A fader must cross the playing value again
+        // after an automation move or a preset change leaves it behind.
+        bool resolve(float current, int steps, float& normalised) const noexcept HBA_NONBLOCKING {
+            if (param == kNone)
+                return false;
+            if (mode == Mode::absolute || mode == Mode::pickup) {
+                normalised = static_cast<float>(value) / 127.0f;
+                if (mode == Mode::absolute)
+                    return true;
+                const float halfStep = 0.5f / static_cast<float>(std::clamp(steps, 2, 128) - 1);
+                const float before = static_cast<float>(previous) / 127.0f;
+                if (normalised >= current - halfStep && normalised <= current + halfStep)
+                    return true;
+                return previous >= 0 && std::min(before, normalised) <= current + halfStep &&
+                       std::max(before, normalised) >= current - halfStep;
+            }
+            int delta = value;
+            if (mode == Mode::binaryOffset)
+                delta -= 64;
+            else if (value >= 64)
+                delta = mode == Mode::signedBit ? 64 - value : value - 128;
+            normalised = std::clamp(current + static_cast<float>(delta) / static_cast<float>(std::max(2, steps) - 1),
+                                    0.0f, 1.0f);
+            return delta != 0;
+        }
+    };
 
     struct Reserved {
         int cc;
@@ -53,6 +104,8 @@ class MidiLearn {
         for (auto& r : refused)
             if (const int at = indexOf(r.key); at != kNone)
                 refused_[static_cast<std::size_t>(at)] = r.why.empty() ? std::string("it is not learned") : r.why;
+        for (auto& last : previous_)
+            last.store(kNone, std::memory_order_relaxed);
         for (auto& slot : params_)
             slot.store(kNone, std::memory_order_relaxed);
         reserveRange<0, 0>("selects a bank");
@@ -112,8 +165,9 @@ class MidiLearn {
             return;
         bool changed = false;
         for (auto& slot : params_) {
-            int expected = param;
-            changed = slot.compare_exchange_strong(expected, kNone, std::memory_order_acq_rel) || changed;
+            int expected = slot.load(std::memory_order_acquire);
+            if (parameter(expected) == param)
+                changed = slot.compare_exchange_strong(expected, kNone, std::memory_order_acq_rel) || changed;
         }
         if (changed)
             changes_.fetch_add(1, std::memory_order_release);
@@ -121,11 +175,12 @@ class MidiLearn {
 
     // Gives `cc` to `param` (taking it from whatever it moved, and `param` from its own) as learning would.
     // False for a controller never learned or a parameter no controller may move.
-    bool assign(int cc, int param) {
+    bool assign(int cc, int param, Mode mode = Mode::absolute) {
         if (!learnable(cc) || !learnableParam(param))
             return false;
         forget(param);
-        params_[static_cast<std::size_t>(cc)].store(param, std::memory_order_release);
+        previous_[static_cast<std::size_t>(cc)].store(kNone, std::memory_order_relaxed);
+        params_[static_cast<std::size_t>(cc)].store(mapping(param, mode), std::memory_order_release);
         changes_.fetch_add(1, std::memory_order_release);
         return true;
     }
@@ -136,10 +191,16 @@ class MidiLearn {
         changes_.fetch_add(1, std::memory_order_release);
     }
 
-    int paramOf(int cc) const {
-        return cc >= 0 && cc < kControllers ? params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire)
-                                            : kNone;
+    int paramOf(int cc) const { return parameter(assignment(cc)); }
+    Mode modeOf(int cc) const { return modeOfAssignment(assignment(cc)); }
+
+    void setMode(int cc, Mode mode) {
+        int expected = assignment(cc);
+        if (expected != kNone && params_[static_cast<std::size_t>(cc)].compare_exchange_strong(
+                                     expected, mapping(parameter(expected), mode), std::memory_order_acq_rel))
+            changes_.fetch_add(1, std::memory_order_release);
     }
+
     int ccOf(int param) const {
         if (param < 0)
             return kNone;
@@ -175,18 +236,20 @@ class MidiLearn {
         return r;
     }
 
-    // The session's text: "cc:key" pairs, a space between. Keys a table does not have, controllers never learned
+    // The session's text: "cc:key" or "cc:mode:key" pairs. Keys a table does not have, controllers never learned
     // and malformed pairs are skipped, so an old or damaged session loads what it can.
     std::string save() const {
         std::string out;
         for (int cc = 0; cc < kControllers; ++cc) {
-            const int param = paramOf(cc);
+            const int entry = assignment(cc);
+            const int param = parameter(entry);
             if (param == kNone || key(param).empty())
                 continue;
             if (!out.empty())
                 out += ' ';
             out += std::to_string(cc);
             out += ':';
+            out += modeKeys_[static_cast<std::size_t>(modeOfAssignment(entry))];
             out += key(param);
         }
         return out;
@@ -205,40 +268,63 @@ class MidiLearn {
             const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), cc);
             if (error != std::errc() || end != digits.data() + digits.size())
                 continue;
-            assign(cc, indexOf(pair.substr(colon + 1)));
+            auto name = pair.substr(colon + 1);
+            auto mode = Mode::absolute;
+            for (std::size_t i = 1; i < modeKeys_.size(); ++i)
+                if (name.starts_with(modeKeys_[i])) {
+                    name.remove_prefix(modeKeys_[i].size());
+                    mode = static_cast<Mode>(i);
+                    break;
+                }
+            assign(cc, indexOf(name), mode);
         }
     }
 
-    // Audio thread: one controller message. True when it moves a parameter: `param` to `normalised`. The message that
-    // completes a learn moves nothing: the hardware rests wherever it rests. A sustain-off never completes one, as
-    // hosts send it on stop (one waiting control would otherwise learn the pedal from the transport).
-    bool onController(int cc, int value, int& param, float& normalised) noexcept HBA_NONBLOCKING {
+    // Audio thread: one controller message. The message that completes a learn moves nothing. A sustain-off
+    // never completes one, as hosts send it on stop (a waiting control would learn the pedal from transport).
+    Move onController(int cc, int value) noexcept HBA_NONBLOCKING {
         if (cc < 0 || cc >= kControllers)
-            return false;
+            return {};
+        value = std::clamp(value, 0, 127);
+        const auto index = static_cast<std::size_t>(cc);
         int armed = armed_.load(std::memory_order_acquire);
         if (armed != kNone && !(cc == kSustainPedal && value == 0)) {
             if (!reasons_[static_cast<std::size_t>(cc)].empty()) {
                 publish(cc, armed, kNone, true);
             } else if (armed_.compare_exchange_strong(armed, kNone, std::memory_order_acq_rel)) {
-                const int previous = params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire);
+                const int previous = parameter(params_[index].load(std::memory_order_acquire));
                 for (auto& slot : params_) {
-                    int expected = armed;
-                    slot.compare_exchange_strong(expected, kNone, std::memory_order_acq_rel);
+                    int expected = slot.load(std::memory_order_acquire);
+                    if (parameter(expected) == armed)
+                        slot.compare_exchange_strong(expected, kNone, std::memory_order_acq_rel);
                 }
-                params_[static_cast<std::size_t>(cc)].store(armed, std::memory_order_release);
+                previous_[index].store(value, std::memory_order_relaxed);
+                params_[index].store(mapping(armed, Mode::absolute), std::memory_order_release);
                 changes_.fetch_add(1, std::memory_order_release);
                 publish(cc, armed, previous, false);
-                return false;
+                return {};
             }
         }
-        param = params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire);
-        if (param == kNone)
-            return false;
-        normalised = static_cast<float>(value < 0 ? 0 : value > 127 ? 127 : value) / 127.0f;
-        return true;
+        const int entry = params_[index].load(std::memory_order_acquire);
+        if (entry == kNone)
+            return {};
+        return {parameter(entry), modeOfAssignment(entry), value,
+                previous_[index].exchange(value, std::memory_order_relaxed)};
     }
 
   private:
+    // The key and mode are one atomic assignment. No CC can see a new destination with the previous one's mode.
+    static constexpr std::array<std::string_view, 5> modeKeys_{"", "pickup:", "twos:", "offset:", "signed:"};
+    static constexpr int mapping(int param, Mode mode) { return param | (static_cast<int>(mode) << 12); }
+    static constexpr int parameter(int entry) { return entry == kNone ? kNone : entry & 0xfff; }
+    static constexpr Mode modeOfAssignment(int entry) {
+        return entry == kNone ? Mode::absolute : static_cast<Mode>(entry >> 12);
+    }
+    int assignment(int cc) const {
+        return cc >= 0 && cc < kControllers ? params_[static_cast<std::size_t>(cc)].load(std::memory_order_acquire)
+                                            : kNone;
+    }
+
     static constexpr int kSustainPedal = 64;
 
     template <int First, int Last> void reserveRange(std::string_view why) {
@@ -261,7 +347,11 @@ class MidiLearn {
     std::vector<std::string> refused_;
     const std::vector<Reserved> own_; // Keeps the product's reason strings alive for the views below.
     std::array<std::string_view, kControllers> reasons_{};
-    std::array<std::atomic<int>, kControllers> params_{};
+    std::array<std::atomic<int>, kControllers> params_{}, previous_{};
+    static_assert(std::atomic<WheelMode>::is_always_lock_free && std::atomic<float>::is_always_lock_free);
+    std::atomic<WheelMode> wheelMode_{WheelMode::automatic};
+    std::atomic<float> macroWheel_{0.0f};
+    std::atomic<bool> fallback_{false};
     std::atomic<int> armed_{kNone};
     std::atomic<std::uint32_t> changes_{0};
     std::atomic<std::uint64_t> report_{0};
@@ -273,7 +363,7 @@ class MidiLearn {
 inline constexpr const char* kNotAutomated = "your host does not automate it";
 
 // The controllers the studio's products play through hba/host/midi_expression.h, each with the editor's reason.
-inline const MidiLearn::Reserved kModWheelCc{1, "plays the Wheel source"};
+inline const MidiLearn::Reserved kModWheelCc{1, "is the mod wheel (set its target on Macro 1)"};
 inline const MidiLearn::Reserved kFootPedalCc{4, "plays the hi-hat foot clutch"};
 inline const MidiLearn::Reserved kSustainCc{64, "is the sustain pedal"};
 inline const MidiLearn::Reserved kSlideCc{74, "plays the Slide source (MPE slide)"};

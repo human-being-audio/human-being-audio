@@ -30,6 +30,7 @@ enum class ModSource : std::uint8_t {
     velocity, // the hit's velocity (0..1)
     note,     // the hit's MIDI note: 0 at C4 (60), -1 two octaves down, 1 two octaves up
     random,   // a new level for every hit (-1..1)
+    wheel,    // CC1, 0..1
     macro1,
     macro2,
     macro3,
@@ -59,6 +60,7 @@ inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Velocity", "Vel", false},
     {"Note", "Note", true},
     {"Random", "Rnd", true},
+    {"Wheel", "Whl", false},
     {"Macro 1", "M1", false},
     {"Macro 2", "M2", false},
     {"Macro 3", "M3", false},

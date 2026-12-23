@@ -27,7 +27,7 @@ right 1
 down 112 285
 up 112 285
 right 0
-choose 1
+choose Macro 1
 param macro1 0.5
 tick 12
 down 112 281

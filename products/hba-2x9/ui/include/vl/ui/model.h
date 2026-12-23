@@ -68,6 +68,7 @@ class Model : public hba::kit::Model {
     std::vector<int> destinations() const final;
     std::vector<std::string> destGroupOrder() const final;
     int routeSlots() const final { return kModSlotCount; }
+    hba::core::DepthTarget depthKey(int slot) const override { return hba::core::depthTarget(slot, modSlot(slot)); }
     hba::kit::Route route(int slot) const final;
     void setRoute(int slot, const hba::kit::Route& route) final;
     void wiredRoutes(int param, std::vector<hba::kit::RouteView>& out) const final;

@@ -3370,6 +3370,32 @@ TEST_CASE("Velocity, Random and Envelope are each pad's own; the kit's destinati
     }
 }
 
+TEST_CASE("A Free Motion rate change follows the kit across overlapping pad hits", "[modulation][motion]") {
+    Rig a;
+    for (std::size_t i : {0u, 1u})
+        a.mode(i, kd::PadMode::loop);
+    a.params[kd::modParam(0, kd::ModField::on)] = 1;
+    a.params[kd::modParam(0, kd::ModField::mode)] = static_cast<float>(kd::ModMode::freeRun);
+    a.params[kd::modParam(0, kd::ModField::hz)] = 1;
+    kd::ModRoutes routes{};
+    routes[0] = kd::Matrix::route(kd::ModSource::mod1, ParamId::pad1Tune, .5f);
+    a.sampler.setRoutes(routes);
+    a.load();
+    a.sampler.noteOn(0, 1);
+    a.play(4096);
+    a.sampler.noteOn(1, 1);
+    a.play(4096);
+    a.params[kd::modParam(0, kd::ModField::hz)] = 2;
+    a.begin();
+    constexpr double change = 8192 / 48000.0;
+    for (std::size_t i : {1u, 0u}) {
+        a.sampler.noteOn(i, 1);
+        a.play(1024);
+        const auto& t = a.sampler.report();
+        CHECK(std::abs(t.modPhase[0] - (change + 2 * (t.modClock[0] - change))) < 1e-6);
+    }
+}
+
 TEST_CASE("A Motion modulator that restarts on hits restarts on each hit of its own pad", "[modulation]") {
     Rig a;
     a.source(48000, .5f);

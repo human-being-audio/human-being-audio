@@ -42,9 +42,9 @@ inline hba::dsp::LaneTime modTime(const Params& params, int mod) noexcept HBA_NO
 }
 
 inline ModConfigs runModulators(const Params& params, const ModRoutes& routes, const ModCurves& curves,
-                                const hba::dsp::LaneClock& clock, ModSourceValues& sources,
-                                double& motion) noexcept HBA_NONBLOCKING {
-    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion);
+                                const hba::dsp::LaneClock& clock, ModSourceValues& sources, double& motion,
+                                hba::core::ModPlayback<Motion>& playback) noexcept HBA_NONBLOCKING {
+    return hba::core::runModulators<Motion>(params, routes, curves, clock, sources, motion, &playback);
 }
 
 } // namespace rm

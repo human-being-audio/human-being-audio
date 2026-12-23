@@ -73,8 +73,8 @@ TEST_CASE("Sendust's factory bank gives each sound a distinct first gesture and 
 }
 
 TEST_CASE("Every Sendust parameter round-trips format and parseValueText", "[core]") {
-    CHECK(rm::kAutomatableCount == 56);
-    CHECK(rm::kAutomatableCount % 8 == 0);
+    CHECK(rm::kFeaturedCount == 56);
+    CHECK(rm::kFeaturedCount % 8 == 0);
     for (const auto& s : rm::kParams) {
         for (float norm : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f}) {
             const float val = rm::fromNormalised(s, norm);

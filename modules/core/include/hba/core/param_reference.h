@@ -219,6 +219,9 @@ std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Fo
         field(out, "default", text(spec.def));
         out += ", \"automatable\": ";
         out += spec.automatable ? "true" : "false";
+        if constexpr (requires { spec.featured; })
+            if (spec.featured)
+                out += ", \"featured\": true";
         if (const std::string_view description = describe(spec); !description.empty())
             field(out, "description", description);
         out += "}";

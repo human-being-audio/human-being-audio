@@ -166,14 +166,21 @@ class Lfo {
             break;
         }
         played_ = hba::dsp::laneModeRetriggers(t.mode) ? seed_ : 0U;
-        value_ = hba::dsp::laneShapeValue(shape, curve, position_, lane, played_);
-        return value_;
+        const auto target = hba::dsp::laneShapeValue(shape, curve, position_, lane, played_);
+        return transition_.play(t, freeSec_, target, t.restarts() && noteSec == 0.0);
     }
 
     // The value at `cycles` further on from where it last read: the Uni 4x LFO spread.
-    double valueAt(double cycles, LfoShape shape, const hba::dsp::Curve& curve,
-                   int lane) const noexcept HBA_NONBLOCKING {
-        return hba::dsp::laneShapeValue(shape, curve, position_ + cycles, lane, played_);
+    double valueAt(double cycles, LfoShape shape, const hba::dsp::Curve& curve, int lane, double previous,
+                   bool fresh) const noexcept HBA_NONBLOCKING {
+        const auto target = hba::dsp::laneShapeValue(shape, curve, position_ + cycles, lane, played_);
+        return fresh ? target : transition_.blend(previous, target);
+    }
+
+    LaneTime playedTime(LaneTime time) const noexcept HBA_NONBLOCKING {
+        if (!time.tempo())
+            time.origin = {clock_, position_ - time.phaseDeg / 360.0};
+        return time;
     }
 
     double phase() const noexcept HBA_NONBLOCKING { return position_ - std::floor(position_); }
@@ -196,7 +203,8 @@ class Lfo {
     double freeSec_ = 0.0;                      // since the engine started
     double freeCycles_ = 0.0, freeWhole_ = 0.0; // Free's cycles
     std::uint32_t seed_ = 0, played_ = 0;
-    double clock_ = 0.0, position_ = 0.0, value_ = 0.0;
+    double clock_ = 0.0, position_ = 0.0;
+    hba::dsp::LaneTransition transition_{};
 };
 
 inline double sampleWave(const detail::WavetableBank& wtBank, const detail::UserWavetable* userWt, int bank,
@@ -629,6 +637,8 @@ struct Voice {
     double unisonDetuneFactor = 0.0;
     double unisonPan = 0.0;
     double unisonLfoOffset = 0.0;
+    std::array<double, 2> spreadValues{};
+    bool freshSpread = true;
     double unisonGain = 1.0;
     bool monoPunchMode = false;
     double subPhase = 0.0;
@@ -1214,6 +1224,7 @@ struct Engine::Impl {
             followChannel(v, ch, true);
             v.note = note;
             v.unisonSlot = u;
+            v.freshSpread = true;
             v.velocity = vel;
             v.monoPunchMode = false;
             v.unisonGain = stackGain;
@@ -2219,14 +2230,18 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 Voice::HeldMods nextHeld{};
 
                 const double vL1 = (v.unisonLfoOffset > 1.0e-5)
-                                       ? d.lfo1.valueAt(v.unisonLfoOffset, lfo1Shape, d.customCurves[0], 0)
+                                       ? d.lfo1.valueAt(v.unisonLfoOffset, lfo1Shape, d.customCurves[0], 0,
+                                                        v.spreadValues[0], v.freshSpread)
                                        : l1;
                 const double vL2 = (v.unisonLfoOffset > 1.0e-5)
-                                       ? d.lfo2.valueAt(v.unisonLfoOffset, lfo2Shape, d.customCurves[1], 1)
+                                       ? d.lfo2.valueAt(v.unisonLfoOffset, lfo2Shape, d.customCurves[1], 1,
+                                                        v.spreadValues[1], v.freshSpread)
                                        : l2;
 
                 // In Uni 4x LFO mode, apply each voice's quadrature LFO phase spread even to primary LFO1/LFO2!
                 if (v.unisonLfoOffset > 1.0e-5) {
+                    v.spreadValues = {vL1, vL2};
+                    v.freshSpread = false;
                     const double dl1 = (vL1 - l1) * l1Amt;
                     const double dl2 = (vL2 - l2) * l2Amt;
                     if (lfo1Dest == Lfo1Dest::cutoff1 || lfo1Dest == Lfo1Dest::cutoffBoth)
@@ -2816,7 +2831,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     d.snap.lfo2Phase = static_cast<float>(d.lfo2.phase());
     d.snap.lfoSend = {static_cast<float>(lastLfoSend[0]), static_cast<float>(lastLfoSend[1])};
     d.snap.lfoDepth = {static_cast<float>(lastLfoDepth[0]), static_cast<float>(lastLfoDepth[1])};
-    d.snap.lfoTime = lastLfoTime;
+    d.snap.lfoTime = {d.lfo1.playedTime(lastLfoTime[0]), d.lfo2.playedTime(lastLfoTime[1])};
     d.snap.lfoClock = {d.lfo1.clock(), d.lfo2.clock()};
     d.snap.envAmpValue = static_cast<float>(maxAmp);
     d.snap.envFiltValue = static_cast<float>(maxFilt);

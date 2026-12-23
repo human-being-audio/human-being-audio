@@ -2,6 +2,8 @@
 // HBA-3X12 canonical parameter catalog, enums, scaling, and formatting shared by Engine and UI.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
@@ -117,7 +119,7 @@ enum class ParamId : std::uint8_t {
     mod1Speed,
     mod2Speed,
 
-    // Non-automatable Standard Studio Voicing (hba::kit::Voicing)
+    // Standard Studio Voicing (hba::kit::Voicing)
     voiceMode,
     glideMode,
     glideMs,
@@ -125,7 +127,7 @@ enum class ParamId : std::uint8_t {
     octave,
     quality,
 
-    // Non-automatable Setup & Calibration
+    // Setup & Calibration
     oscAOctave,
     filt1KeyTrack,
     filt2KeyTrack,
@@ -143,7 +145,7 @@ enum class ParamId : std::uint8_t {
     mod3Speed,
     mod4Speed,
 
-    // Non-automatable 4 Motion Modulators (13 fields each; Speeds live above)
+    // 4 Motion Modulators (13 fields each; Speeds live above)
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -232,8 +234,7 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
-inline constexpr int kAutomatableCount = 64;
-static_assert(kAutomatableCount <= 64, "Live and Push expose at most 64 automatable host parameters");
+inline constexpr int kFeaturedCount = 64;
 
 enum class ModField : std::uint8_t {
     on,
@@ -302,12 +303,13 @@ struct ParamSpec {
     Unit unit = Unit::none;
     float skew = 1.0f; // 0 = logarithmic
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     float mutate = 0.0f;
     Section section = Section::osc;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -385,26 +387,26 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
             .key = key,
             .name = name,
             .unit = Unit::percent,
-            .automatable = true,
+            .featured = true,
             .mod = ModScale::none,
             .section = Section::macro};
 }
 
 constexpr ParamSpec pct(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
-                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+                        float mut = 0.0f, float reach = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
             .def = def,
             .unit = Unit::percent,
-            .automatable = autoFlag,
+            .featured = featured,
             .modReach = reach,
             .mutate = mut,
             .section = sec};
 }
 
 constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
-                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+                        float mut = 0.0f, float reach = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -412,14 +414,14 @@ constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name,
             .max = 1.0f,
             .def = def,
             .unit = Unit::percent,
-            .automatable = autoFlag,
+            .featured = featured,
             .modReach = reach,
             .mutate = mut,
             .section = sec};
 }
 
 constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
-                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool autoFlag = true,
+                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool featured = true,
                         ModScale mod = ModScale::automatic) {
     return {.id = id,
             .key = key,
@@ -429,7 +431,7 @@ constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name,
             .def = def,
             .unit = unit,
             .skew = skew,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = mod,
             .modReach = reach,
             .mutate = mut,
@@ -437,7 +439,7 @@ constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name,
 }
 
 constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, std::span<const std::string_view> list,
-                       int defIdx, Section sec, float mut = 0.0f, bool autoFlag = true) {
+                       int defIdx, Section sec, float mut = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -446,7 +448,7 @@ constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, 
             .max = static_cast<float>(list.size() - 1u),
             .def = static_cast<float>(defIdx),
             .choices = list,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = ModScale::none,
             .mutate = mut,
             .section = sec};
@@ -457,7 +459,7 @@ constexpr ParamSpec step(ParamId id, std::string_view key, std::string_view name
 }
 
 constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name, bool defOn, Section sec,
-                        bool autoFlag = true) {
+                        bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -466,7 +468,7 @@ constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name,
             .max = 1.0f,
             .def = defOn ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = ModScale::none,
             .section = sec};
 }
@@ -484,7 +486,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::automatic,
                 .section = Section::motion};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
@@ -656,7 +658,7 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::rng(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
                 0.0f, 2.0f),
 
-    // Non-automatable Standard Studio Voicing
+    // Standard Studio Voicing
     detail::ch(ParamId::voiceMode, "voiceMode", "Voice", choices::voiceMode, 0, Section::voicing, 0.0f, false),
     detail::ch(ParamId::glideMode, "glideMode", "Portamento", choices::glideMode, 1, Section::voicing, 0.0f, false),
     detail::rng(ParamId::glideMs, "glideMs", "Glide", 0.0f, 500.0f, 15.0f, Unit::ms, 2.5f, Section::voicing, 0.0f,
@@ -666,7 +668,7 @@ inline constexpr ParamSpec kFixedRows[]{
                 false, ModScale::none),
     detail::ch(ParamId::quality, "quality", "Quality", choices::quality, 1, Section::voicing, 0.0f, false),
 
-    // Non-automatable Setup & Calibration
+    // Setup & Calibration
     detail::rng(ParamId::oscAOctave, "oscAOctave", "Osc A Octave", -2.0f, 2.0f, 0.0f, Unit::none, 1.0f, Section::osc,
                 0.0f, 0.0f, false, ModScale::none),
     detail::pct(ParamId::filt1KeyTrack, "filt1KeyTrack", "F1 Key Track", 0.65f, Section::filter, 0.0f, 1.0f, false),
@@ -692,39 +694,42 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows),
-    // Non-automatable 4 Motion Modulators
-    detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
-    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
-    std::array{
-        detail::ch(ParamId::arpMode, "arpMode", "Arp order", choices::arpMode, 0, Section::arp, 0.f, false),
-        detail::ch(ParamId::arpRate, "arpRate", "Arp rate", choices::arpRate, 2, Section::arp, 0.f, false),
-        detail::rng(ParamId::arpGate, "arpGate", "Arp gate", .1f, 1.f, .65f, Unit::percent, 1.f, Section::arp, 0.f, .9f,
-                    false),
-        detail::ch(ParamId::arpOctaves, "arpOctaves", "Arp octaves", choices::arpOctaves, 0, Section::arp, 0.f, false),
-        detail::tog(ParamId::arpLatch, "arpLatch", "Arp latch", false, Section::arp, false),
-        detail::pct(ParamId::vowelPosition, "vowelPosition", "Vowel", 0.f, Section::vowel, 0.f, 1.f, false),
-        detail::pct(ParamId::vowelFocus, "vowelFocus", "Vowel focus", .42f, Section::vowel, 0.f, 1.f, false),
-        detail::pct(ParamId::vowelMix, "vowelMix", "Vowel mix", 0.f, Section::vowel, 0.f, 1.f, false),
-        detail::ch(ParamId::arpLength, "arpLength", "Rhythm length", choices::arpLength, kArpSteps - 1, Section::arp,
-                   0.f, false),
-        detail::step(ParamId::arpStep1, "arpStep1", "Step 1 velocity"),
-        detail::step(ParamId::arpStep2, "arpStep2", "Step 2 velocity"),
-        detail::step(ParamId::arpStep3, "arpStep3", "Step 3 velocity"),
-        detail::step(ParamId::arpStep4, "arpStep4", "Step 4 velocity"),
-        detail::step(ParamId::arpStep5, "arpStep5", "Step 5 velocity"),
-        detail::step(ParamId::arpStep6, "arpStep6", "Step 6 velocity"),
-        detail::step(ParamId::arpStep7, "arpStep7", "Step 7 velocity"),
-        detail::step(ParamId::arpStep8, "arpStep8", "Step 8 velocity"),
-        detail::step(ParamId::arpStep9, "arpStep9", "Step 9 velocity"),
-        detail::step(ParamId::arpStep10, "arpStep10", "Step 10 velocity"),
-        detail::step(ParamId::arpStep11, "arpStep11", "Step 11 velocity"),
-        detail::step(ParamId::arpStep12, "arpStep12", "Step 12 velocity"),
-        detail::step(ParamId::arpStep13, "arpStep13", "Step 13 velocity"),
-        detail::step(ParamId::arpStep14, "arpStep14", "Step 14 velocity"),
-        detail::step(ParamId::arpStep15, "arpStep15", "Step 15 velocity"),
-        detail::step(ParamId::arpStep16, "arpStep16", "Step 16 velocity")});
+inline constexpr auto kParams = hba::core::hostTable(
+    hba::core::joinRows(
+        std::to_array(detail::kFixedRows),
+        // 4 Motion Modulators
+        detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
+        detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
+        std::array{detail::ch(ParamId::arpMode, "arpMode", "Arp order", choices::arpMode, 0, Section::arp, 0.f, false),
+                   detail::ch(ParamId::arpRate, "arpRate", "Arp rate", choices::arpRate, 2, Section::arp, 0.f, false),
+                   detail::rng(ParamId::arpGate, "arpGate", "Arp gate", .1f, 1.f, .65f, Unit::percent, 1.f,
+                               Section::arp, 0.f, .9f, false),
+                   detail::ch(ParamId::arpOctaves, "arpOctaves", "Arp octaves", choices::arpOctaves, 0, Section::arp,
+                              0.f, false),
+                   detail::tog(ParamId::arpLatch, "arpLatch", "Arp latch", false, Section::arp, false),
+                   detail::pct(ParamId::vowelPosition, "vowelPosition", "Vowel", 0.f, Section::vowel, 0.f, 1.f, false),
+                   detail::pct(ParamId::vowelFocus, "vowelFocus", "Vowel focus", .42f, Section::vowel, 0.f, 1.f, false),
+                   detail::pct(ParamId::vowelMix, "vowelMix", "Vowel mix", 0.f, Section::vowel, 0.f, 1.f, false),
+                   detail::ch(ParamId::arpLength, "arpLength", "Rhythm length", choices::arpLength, kArpSteps - 1,
+                              Section::arp, 0.f, false),
+                   detail::step(ParamId::arpStep1, "arpStep1", "Step 1 velocity"),
+                   detail::step(ParamId::arpStep2, "arpStep2", "Step 2 velocity"),
+                   detail::step(ParamId::arpStep3, "arpStep3", "Step 3 velocity"),
+                   detail::step(ParamId::arpStep4, "arpStep4", "Step 4 velocity"),
+                   detail::step(ParamId::arpStep5, "arpStep5", "Step 5 velocity"),
+                   detail::step(ParamId::arpStep6, "arpStep6", "Step 6 velocity"),
+                   detail::step(ParamId::arpStep7, "arpStep7", "Step 7 velocity"),
+                   detail::step(ParamId::arpStep8, "arpStep8", "Step 8 velocity"),
+                   detail::step(ParamId::arpStep9, "arpStep9", "Step 9 velocity"),
+                   detail::step(ParamId::arpStep10, "arpStep10", "Step 10 velocity"),
+                   detail::step(ParamId::arpStep11, "arpStep11", "Step 11 velocity"),
+                   detail::step(ParamId::arpStep12, "arpStep12", "Step 12 velocity"),
+                   detail::step(ParamId::arpStep13, "arpStep13", "Step 13 velocity"),
+                   detail::step(ParamId::arpStep14, "arpStep14", "Step 14 velocity"),
+                   detail::step(ParamId::arpStep15, "arpStep15", "Step 15 velocity"),
+                   detail::step(ParamId::arpStep16, "arpStep16", "Step 16 velocity")}),
+    {"quality", "touchPlay"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 static_assert(
     [] {
@@ -732,12 +737,12 @@ static_assert(
         for (std::size_t i = 0; i < kParamCount; ++i) {
             if (static_cast<std::size_t>(kParams[i].id) != i)
                 return false;
-            if (kParams[i].automatable)
+            if (kParams[i].featured)
                 ++n;
         }
-        return n == kAutomatableCount;
+        return n == kFeaturedCount;
     }(),
-    "kParams order and kAutomatableCount must match");
+    "kParams order and kFeaturedCount must match");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 

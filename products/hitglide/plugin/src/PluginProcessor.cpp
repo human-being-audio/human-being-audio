@@ -26,6 +26,7 @@ PluginProcessor::~PluginProcessor() = default;
 double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     const auto scratchSize = static_cast<std::size_t>(std::max(4096, blockSize_));
@@ -104,6 +105,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     engine_.reset();
     midiParser_.reset(12.0f);
 }
@@ -149,11 +151,13 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (input.advance(dryDelay_))
         engine_.clearAudio();
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
 
     const Transport blockStart = readTransport();
     lastBpm_.store(playedBpm(params, blockStart.playing, blockStart.bpm), std::memory_order_relaxed);
@@ -184,7 +188,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             }
             analysis.push(nullptr, nullptr, left, right, count);
         },
-        [&](const juce::MidiMessage& message) { handleMidi(message); });
+        [&](const juce::MidiMessage& message) {
+            if (!wheel.consume(message))
+                handleMidi(message);
+        });
     midi.clear();
     TelemetrySnapshot snapshot = engine_.telemetry();
     snapshot.gainReductionDb = grDb;

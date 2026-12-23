@@ -1199,6 +1199,7 @@ struct Engine::Impl {
     Params params = Params::defaults();
     ModRoutes routes = defaultRoutes();
     ModCurves modCurves = defaultModCurves();
+    hba::core::ModPlayback<Motion> modPlayback{};
 
     ForceFieldStft stft{};
     SubPhaseServo subServo{};
@@ -1440,6 +1441,7 @@ struct Engine::Impl {
         for (auto& x : prevModSend)
             x = 0.0;
         freeSec = 0.0;
+        modPlayback = {};
         internalBeat = 0.0;
         noteAgeSec = 0.0;
         noteAgeBeats = 0.0;
@@ -1544,7 +1546,7 @@ struct Engine::Impl {
 
         for (int i = 0; i < kModCount; ++i) {
             const auto iu = static_cast<std::size_t>(i);
-            const double val = hba::dsp::evaluateLaneSend(cfgs, modCurves, i, clock, motionPlayed);
+            const double val = modPlayback[iu].send(cfgs, modCurves, i, clock, motionPlayed);
             const double ph = hba::dsp::resolveLanePhase(cfgs, i, clock);
             const auto lt = hba::dsp::resolveLaneTime(cfgs, i);
             srcOut[modulatorSource(i)] = val;

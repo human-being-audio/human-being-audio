@@ -26,15 +26,14 @@ struct GuiSession {
 
 } // namespace
 
-TEST_CASE("Hatflux exposes <= 64 automatable parameters, zero latency, and stereo/mono synth buses", "[plugin]") {
+TEST_CASE("Hatflux exposes musical controls, zero latency, and stereo/mono synth buses", "[plugin]") {
     GuiSession s;
     auto& p = *s.proc;
     int automatable = 0;
     for (auto* param : p.getParameters())
         if (param->isAutomatable())
             ++automatable;
-    REQUIRE(automatable <= 64);
-    REQUIRE(automatable == static_cast<int>(ss::kAutomatableCount));
+    REQUIRE(automatable == ss::kAutomatableCount + hba::core::kDepthSlots);
     REQUIRE(p.getLatencySamples() == 0);
     REQUIRE(p.acceptsMidi());
     REQUIRE_FALSE(p.producesMidi());

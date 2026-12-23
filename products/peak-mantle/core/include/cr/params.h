@@ -2,7 +2,7 @@
 // Peak Mantle's single parameter table: engine Params, JUCE host parameters, editor labels, presets,
 // parameter reference JSON, and modulation destinations all derive from kParams.
 //
-// Host bank order (56 automatable parameters, seven banks of eight for Push / Ableton Live):
+// Host bank order (56 featured parameters, seven banks of eight for Push / Ableton Live):
 //   Bank 1 (0..7)  : macro1..macro8
 //   Bank 2 (8..15) : Stage 1 Dispersive Chirp & Input (dispersion, chirpFocus, chirpSpread, subAnchor,
 //                    chirpOrder, chirpPolarity, chirpOn, inputGain)
@@ -16,6 +16,8 @@
 //                    limitOn, mix, outputGain, autoGain)
 //   Bank 7 (48..55): Motion, Follower & Band Times (motion, envSens, ottAttack, ottRelease, mod1..4Speed)
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -182,7 +184,7 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-inline constexpr int kAutomatableCount = 56;
+inline constexpr int kFeaturedCount = 56;
 
 enum class ModField : std::uint8_t {
     on,
@@ -227,13 +229,14 @@ struct ParamSpec {
     Unit unit = Unit::none;
     float skew = 1.0f; // 0 = logarithmic
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     Section section = Section::chirp;
     // How far a Mutate may move it at full amount, a share of its travel (hba/core/mutate.h); 0: never.
     float mutate = 0.0f;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -275,7 +278,7 @@ constexpr ParamSpec amount(ParamId id, std::string_view key, std::string_view na
         .id = id, .key = key, .name = name, .def = def, .unit = Unit::percent, .modReach = reach, .section = section};
 }
 constexpr ParamSpec ranged(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
-                           Unit unit, float skew, Section section, float reach = 0.0f, bool automatable = true) {
+                           Unit unit, float skew, Section section, float reach = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -284,24 +287,24 @@ constexpr ParamSpec ranged(ParamId id, std::string_view key, std::string_view na
             .def = def,
             .unit = unit,
             .skew = skew,
-            .automatable = automatable,
+            .featured = featured,
             .modReach = reach,
             .section = section};
 }
 constexpr ParamSpec toggleSpec(ParamId id, std::string_view key, std::string_view name, bool def, Section section,
-                               bool automatable = true) {
+                               bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
             .kind = ParamKind::toggle,
             .def = def ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
 constexpr ParamSpec choiceSpec(ParamId id, std::string_view key, std::string_view name, int def,
-                               std::span<const std::string_view> labels, Section section, bool automatable = true) {
+                               std::span<const std::string_view> labels, Section section, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -309,7 +312,7 @@ constexpr ParamSpec choiceSpec(ParamId id, std::string_view key, std::string_vie
             .max = static_cast<float>(labels.size() - 1),
             .def = static_cast<float>(def),
             .choices = labels,
-            .automatable = automatable,
+            .featured = featured,
             .mod = ModScale::none,
             .section = section};
 }
@@ -347,7 +350,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::none,
                 .section = Section::motion};
     const auto choice = [&s](std::span<const std::string_view> labels) {
@@ -490,8 +493,8 @@ inline constexpr ParamSpec kFixedRows[]{
 
     // Bank 6: Stage 4 Safety Peak Limiter & Output
     detail::ranged(ParamId::ceiling, "ceiling", "Ceiling", -12.0f, 0.0f, -0.3f, Unit::dB, 1.0f, Section::limit, 6.0f),
-    detail::mutates(0.28f, detail::ranged(ParamId::limRelease, "limRelease", "Release", 10.0f, 500.0f, 65.0f, Unit::ms,
-                                          0.0f, Section::limit, 3.0f)),
+    detail::mutates(0.28f, detail::ranged(ParamId::limRelease, "limRelease", "Limiter Release", 10.0f, 500.0f, 65.0f,
+                                          Unit::ms, 0.0f, Section::limit, 3.0f)),
     detail::mutates(0.25f, detail::amount(ParamId::limLink, "limLink", "Link", 1.0f, Section::limit, 1.0f)),
     detail::toggleSpec(ParamId::limAutoRel, "limAutoRel", "Auto Rel", true, Section::limit),
     detail::toggleSpec(ParamId::limitOn, "limitOn", "Limiter", true, Section::limit),
@@ -506,14 +509,14 @@ inline constexpr ParamSpec kFixedRows[]{
                    12.0f),
     detail::mutates(0.30f, detail::ranged(ParamId::ottAttack, "ottAttack", "Attack", 0.5f, 60.0f, 8.0f, Unit::ms, 0.0f,
                                           Section::multiband, 3.0f)),
-    detail::mutates(0.30f, detail::ranged(ParamId::ottRelease, "ottRelease", "Release", 15.0f, 500.0f, 120.0f, Unit::ms,
-                                          0.0f, Section::multiband, 3.0f)),
+    detail::mutates(0.30f, detail::ranged(ParamId::ottRelease, "ottRelease", "Multiband Release", 15.0f, 500.0f, 120.0f,
+                                          Unit::ms, 0.0f, Section::multiband, 3.0f)),
     detail::speedSpec(ParamId::mod1Speed, "mod1Speed", "Mod 1 Speed"),
     detail::speedSpec(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed"),
     detail::speedSpec(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed"),
     detail::speedSpec(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed"),
 
-    // Setup (non-automatable; mixLock & delta are session-only and skipped by presetCarries)
+    // Setup (non-featured; mixLock & delta are session-only and skipped by presetCarries)
     detail::choiceSpec(ParamId::latencyMode, "latencyMode", "Latency", 1, choices::latencyMode, Section::limit, false),
     detail::choiceSpec(ParamId::oversample, "oversample", "Oversample", 2, choices::oversample, Section::limit, false),
     detail::toggleSpec(ParamId::mixLock, "mixLock", "Lock Mix", false, Section::output, false),
@@ -543,25 +546,26 @@ inline constexpr ParamSpec kFixedRows[]{
 };
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows), detail::lane(0), detail::lane(1), detail::lane(2), detail::lane(3));
+inline constexpr auto kParams =
+    hba::core::hostTable(hba::core::joinRows(std::to_array(detail::kFixedRows), detail::lane(0), detail::lane(1),
+                                             detail::lane(2), detail::lane(3)),
+                         {"latencyMode", "oversample", "mixLock", "delta", "peerBus"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 
 static_assert(
     [] {
-        int automatable = 0;
+        int featured = 0;
         for (std::size_t i = 0; i < kParams.size(); ++i) {
             if (static_cast<std::size_t>(kParams[i].id) != i)
                 return false;
-            if (kParams[i].automatable)
-                ++automatable;
+            if (kParams[i].featured)
+                ++featured;
         }
-        return automatable == kAutomatableCount;
+        return featured == kFeaturedCount;
     }(),
-    "kParams must stay in ParamId order with exactly kAutomatableCount automatable parameters");
-
-static_assert(kAutomatableCount <= 64, "Ableton Live shows a device panel up to 64 automatable parameters");
+    "kParams must stay in ParamId order with exactly kFeaturedCount featured parameters");
 
 constexpr bool isModSpeed(ParamId id) noexcept {
     const int i = static_cast<int>(id);

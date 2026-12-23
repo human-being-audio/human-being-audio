@@ -579,3 +579,97 @@ TEST_CASE("One-shot Motion wraps the start offset but holds the end after elapse
     clock.notePpq = 1.5;
     CHECK(resolveLanePhase(lanes, 1, clock) == 0.75);
 }
+
+TEST_CASE("Free Motion integrates the rate after host and matrix changes", "[dsp][motion][automation]") {
+    using namespace compact_lane;
+    Params params;
+    params[modParam(0, Field::on)] = 1.0f;
+    params[modParam(0, Field::mode)] = static_cast<float>(LaneMode::freeRun);
+    params[modParam(0, Field::hz)] = 1.0f;
+    params[modParam(0, Field::speed)] = 1.0f;
+    params[modParam(0, Field::depth)] = 1.0f;
+    Matrix::Routes routes{};
+    routes[0] = Matrix::route(Source::macro1, modParam(0, Field::hz), 0.5f);
+    Matrix::SourceValues sources{};
+    const hba::core::ModCurves<Motion> curves{};
+    hba::core::ModPlayback<Motion> playback{};
+    LaneClock clock;
+    const auto tick = [&](double seconds) {
+        clock.freeSec = seconds;
+        const auto live = hba::core::runModulators<Motion>(params, routes, curves, clock, sources, &playback);
+        CHECK(laneTimePhase(resolveLaneTime(live, 0), clock) == resolveLanePhase(live, 0, clock));
+        return resolveLanePosition(live, 0, clock);
+    };
+    CHECK(tick(10.25) == Approx(10.25));
+    params[modParam(0, Field::hz)] = 1.05f;
+    CHECK(tick(10.25) == Approx(10.25));
+    CHECK(sources[static_cast<std::size_t>(Source::mod1)] == Approx(1.0));
+    sources[static_cast<std::size_t>(Source::macro1)] = 1.0;
+    CHECK(tick(10.35) == Approx(10.355));
+    ++clock.seed;
+    CHECK(tick(10.45) == Approx(10.565));
+    CHECK(tick(0) == 0.0);
+}
+
+TEST_CASE("Linked Free R lanes preserve Drift cycle counts and restart together", "[dsp][motion][automation]") {
+    std::array<LaneConfig, 2> lanes{};
+    lanes[0].mode = LaneMode::freeRetrig;
+    lanes[0].shape = static_cast<int>(LaneWaveform::drift);
+    lanes[0].hz = 2.0;
+    lanes[1].follow = 1;
+    lanes[1].ratioIndex = 4;
+    std::array<Curve, 2> curves{};
+    std::array<LanePlayback, 2> playback{};
+    LaneClock clock;
+    clock.freeSec = 1000.0;
+    clock.noteSec = 4.125;
+    const auto tick = [&](double cycles) {
+        for (int m : {1, 0}) {
+            const double expected = cycles * (m + 1);
+            const double value = playback[static_cast<std::size_t>(m)].play(lanes, curves, m, clock);
+            CHECK(resolveLanePosition(lanes, m, clock) == Approx(expected));
+            CHECK(value == Approx(laneDrift(expected, 0, clock.seed)));
+        }
+    };
+    tick(8.25);
+    lanes[0].speed = 2.0;
+    tick(8.25);
+    clock.freeSec += 0.125;
+    clock.noteSec += 0.125;
+    tick(8.75);
+    ++clock.seed;
+    clock.noteSec = 0.0;
+    tick(0.0);
+}
+
+TEST_CASE("Sync length and phase edits slew the send and leave the host grid exact", "[dsp][motion][automation]") {
+    std::array<LaneConfig, 1> lanes{};
+    auto& cfg = lanes[0];
+    cfg.on = true;
+    cfg.depth = 1.0;
+    cfg.rateIndex = 3;
+    std::array<Curve, 1> curves{};
+    LanePlayback playback;
+    LaneClock clock;
+    clock.hostPpq = 3;
+    clock.freeSec = 10;
+    const auto send = [&] { return playback.send(lanes, curves, 0, clock, 1.0); };
+    CHECK(send() == Approx(-1.0));
+    cfg.rateIndex = 4;
+    CHECK(send() == Approx(-1.0));
+    CHECK(resolveLanePhase(lanes, 0, clock) == 0.5);
+    clock.freeSec += 0.0015;
+    CHECK(send() == Approx(-0.5));
+    clock.freeSec += 0.002;
+    CHECK(send() == evaluateLaneSend(lanes, curves, 0, clock, 1.0));
+    cfg.phaseDeg = 270;
+    CHECK(send() == Approx(0.0).margin(1e-12));
+    clock.freeSec += 0.004;
+    CHECK(send() == Approx(1.0));
+    clock.hostPpq = -2;
+    CHECK(send() == Approx(-1.0));
+    cfg.mode = LaneMode::retrig;
+    ++clock.seed;
+    clock.notePpq = 1;
+    CHECK(send() == Approx(1.0));
+}

@@ -141,6 +141,7 @@ struct Engine::Impl {
     MotionCurves curves = defaultMotionCurves();
     ModRoutes routes{};
     ModReading mod{};                              // the last block's reading
+    MotionPlayback motionPlayback{};
     std::array<double, kMotionCount> lastMotion{}; // what the modulators sent in the last block
     GrooveState groove{};
     std::uint32_t grooveRevision = 0;

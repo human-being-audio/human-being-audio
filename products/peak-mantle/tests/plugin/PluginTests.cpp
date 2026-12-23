@@ -273,9 +273,9 @@ TEST_CASE("Host parameters: the table's order, its automatable ones first in ban
     auto proc = makeProcessor();
     std::set<juce::String> names;
     const auto& all = proc->getParameters();
-    REQUIRE(all.size() == cr::kParamCount);
+    REQUIRE(all.size() == cr::kParamCount + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < all.size(); ++i) {
+    for (int i = 0; i < cr::kParamCount; ++i) {
         auto* p = dynamic_cast<juce::RangedAudioParameter*>(all[i]);
         REQUIRE(p != nullptr);
         if (wrapper == juce::AudioProcessor::wrapperType_AAX) {
@@ -287,10 +287,9 @@ TEST_CASE("Host parameters: the table's order, its automatable ones first in ban
         }
         CHECK(p->getParameterID().toStdString() == std::string(cr::kParams[static_cast<std::size_t>(i)].key));
         automatable += p->isAutomatable() ? 1 : 0;
-        CHECK(p->isAutomatable() == (i < cr::kAutomatableCount));
+        CHECK(p->isAutomatable() == cr::kParams[static_cast<std::size_t>(i)].automatable);
     }
     CHECK(automatable == cr::kAutomatableCount);
-    CHECK(automatable % 8 == 0);
 }
 
 TEST_CASE("Typed values: host getValueForText matches editor formatting across all parameters", "[plugin]") {

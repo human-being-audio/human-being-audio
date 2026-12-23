@@ -6,11 +6,10 @@
 // they start above zero and power-tapered where zero is a setting. Every continuous parameter is a modulation
 // destination unless its `mod` says none (the macros, which are sources, and the tempo).
 //
-// Host order: the eight macros are parameters 0..7 (Push and Live map a plug-in's first eight to their first bank),
-// then each pad's six live values, then the output level and the swing: 64 in all, eight banks of eight (Live opens
-// an empty device panel past 64). After them, which hosts cannot automate (a macro route reaches them): each pad's
-// envelope, pan and fade and its choices, the kit's own values, and the four Motion modulators.
+// The eight macro IDs come first. Featured rows guide controller layouts. hostTable decides automation.
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -55,7 +54,7 @@ enum class ParamKind : std::uint8_t { continuous, toggle, choice };
 // Motion.
 enum class Section : std::uint8_t { macro, sample, envelope, playback, kit, pattern, output, motion, engine };
 
-// A pad's values. The first kPadLiveFieldCount are host-automatable and sit in the first banks; the rest follow the 64.
+// A pad's values. The first kPadLiveFieldCount are featured and sit in the first banks; the rest follow the 64.
 // After Kindred's own come the sample engines' rows (hba/core/sample_engine_params.h), in SampleField's order.
 enum class PadField : std::uint8_t {
     level,
@@ -126,7 +125,7 @@ static_assert(padField(hba::core::SampleField::size) == PadField::size &&
               "PadField lists the sample engines' rows after Kindred's own, in hba::core::SampleField's order");
 
 // A Motion modulator's settings, numbered as hba::core::LaneField numbers them (Speed with the rest: no Motion row is
-// host-automatable).
+// featured).
 enum class ModField : std::uint8_t {
     on,
     rate, // the length (a note value)
@@ -211,7 +210,7 @@ enum class ParamId : std::uint16_t {
 #undef KD_LANE_IDS
 
 inline constexpr int kParamCount = static_cast<int>(ParamId::count);
-inline constexpr int kAutomatableCount = 64;
+inline constexpr int kFeaturedCount = 64;
 
 constexpr ParamId macroParam(int macro) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(macro, 0, kMacroCount - 1));
@@ -272,7 +271,7 @@ struct ParamSpec {
     // real = min + (max - min) * normalised^skew. Zero means logarithmic.
     float skew = 1.0f;
     std::span<const std::string_view> choices{};
-    bool automatable = false;
+    bool featured = false;
     // How a route moves it (automatic: octaves on a log scale, wrapping in degrees, else linear; a choice or toggle is
     // never a destination), how far at full depth (0: two octaves on a log scale, else half the range), and when the
     // engine reads it: `hit` when a pad starts, `block` while it sounds.
@@ -286,6 +285,7 @@ struct ParamSpec {
     bool whole = false;
     // A percentage placed finely (a region's points) is written to a tenth below 10%; every other is written whole.
     bool fine = false;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -365,8 +365,8 @@ constexpr ParamSpec toggle(ParamId id, std::string_view key, std::string_view na
             .mod = ModScale::none,
             .section = section};
 }
-constexpr ParamSpec automated(ParamSpec s) {
-    s.automatable = true;
+constexpr ParamSpec featured(ParamSpec s) {
+    s.featured = true;
     return s;
 }
 constexpr ParamSpec fine(ParamSpec s) {
@@ -378,27 +378,27 @@ constexpr ParamSpec unrouted(ParamSpec s) {
     return s;
 }
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
-    return automated(unrouted(amount(id, key, name, 0.0f, Section::macro)));
+    return featured(unrouted(amount(id, key, name, 0.0f, Section::macro)));
 }
 
 using PadText = std::array<std::string_view, kPadOwnFieldCount>;
 
-// A pad's six live rows: what the host automates and what the engine reads while the pad sounds (Classic takes Start
+// A pad's six live rows: what the engine reads while the pad sounds (Classic takes Start
 // at each hit; the other engines scrub with it).
 constexpr std::array<ParamSpec, kPadLiveFieldCount> padLiveRows(int pad, const PadText& keys, const PadText& names) {
     const auto id = [pad](PadField f) { return padParam(pad, f); };
     const auto at = [](PadField f) { return static_cast<std::size_t>(f); };
     using F = PadField;
     return {{
-        automated(ranged(id(F::level), keys[at(F::level)], names[at(F::level)], kLevelMinDb, kLevelMaxDb, 0.0f,
-                         Unit::dB, 1.0f, Section::sample, 24.0f)),
-        automated(ranged(id(F::tune), keys[at(F::tune)], names[at(F::tune)], -kTuneSemitones, kTuneSemitones, 0.0f,
-                         Unit::semitones, 1.0f, Section::sample, kTuneSemitones)),
-        automated(ranged(id(F::speed), keys[at(F::speed)], names[at(F::speed)], 0.0f, kSpeedMax, 1.0f, Unit::percent,
-                         kSpeedSkew, Section::sample, 1.0f)),
-        fine(automated(amount(id(F::start), keys[at(F::start)], names[at(F::start)], 0.0f, Section::sample, 1.0f))),
-        fine(automated(amount(id(F::end), keys[at(F::end)], names[at(F::end)], 1.0f, Section::sample, 1.0f))),
-        fine(automated(amount(id(F::loop), keys[at(F::loop)], names[at(F::loop)], 0.0f, Section::sample, 1.0f))),
+        featured(ranged(id(F::level), keys[at(F::level)], names[at(F::level)], kLevelMinDb, kLevelMaxDb, 0.0f, Unit::dB,
+                        1.0f, Section::sample, 24.0f)),
+        featured(ranged(id(F::tune), keys[at(F::tune)], names[at(F::tune)], -kTuneSemitones, kTuneSemitones, 0.0f,
+                        Unit::semitones, 1.0f, Section::sample, kTuneSemitones)),
+        featured(ranged(id(F::speed), keys[at(F::speed)], names[at(F::speed)], 0.0f, kSpeedMax, 1.0f, Unit::percent,
+                        kSpeedSkew, Section::sample, 1.0f)),
+        fine(featured(amount(id(F::start), keys[at(F::start)], names[at(F::start)], 0.0f, Section::sample, 1.0f))),
+        fine(featured(amount(id(F::end), keys[at(F::end)], names[at(F::end)], 1.0f, Section::sample, 1.0f))),
+        fine(featured(amount(id(F::loop), keys[at(F::loop)], names[at(F::loop)], 0.0f, Section::sample, 1.0f))),
     }};
 }
 
@@ -611,9 +611,9 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         macro(P::macro7, "macro7", "Macro 7"), macro(P::macro8, "macro8", "Macro 8"),
     };
     constexpr std::array output{
-        automated(ranged(P::level, "level", "Output", kOutputMinDb, 0.0f, -9.0f, Unit::dB, kOutputSkew, Section::output,
-                         24.0f)),
-        automated(amount(P::swing, "swing", "Swing", 0.0f, Section::pattern, 1.0f)),
+        featured(ranged(P::level, "level", "Output", kOutputMinDb, 0.0f, -9.0f, Unit::dB, kOutputSkew, Section::output,
+                        24.0f)),
+        featured(amount(P::swing, "swing", "Swing", 0.0f, Section::pattern, 1.0f)),
     };
     constexpr std::array kit{
         ranged(P::tune, "tune", "Kit tune", -kTuneSemitones, kTuneSemitones, 0.0f, Unit::semitones, 1.0f, Section::kit,
@@ -637,22 +637,23 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 
 #undef KD_PAD_TEXT
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = detail::makeParamTable();
+inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable());
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];
 }
 
 namespace detail {
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& s : kParams)
-        n += s.automatable ? 1 : 0;
+        n += s.featured ? 1 : 0;
     return n;
 }
-constexpr bool automatableComeFirst() {
+constexpr bool featuredComeFirst() {
     for (std::size_t i = 0; i < kParams.size(); ++i)
-        if (kParams[i].automatable != (i < static_cast<std::size_t>(kAutomatableCount)))
+        if (kParams[i].featured != (i < static_cast<std::size_t>(kFeaturedCount)))
             return false;
     return true;
 }
@@ -726,18 +727,16 @@ static_assert(detail::rowsInIdOrder(),
               "kParams has one row per ParamId, in ParamId's order: add a row where the id was added");
 static_assert(detail::tableIsValid(), "parameter table is inconsistent: check ranges, defaults, logarithmic rows "
                                       "(min above 0), choice counts, and that every key and name is unique");
-// Ableton Live opens a plug-in with more than 64 automatable parameters to an empty device panel.
-static_assert(detail::automatableCount() == kAutomatableCount && kAutomatableCount <= 64 && kAutomatableCount % 8 == 0,
-              "exactly 64 host-automatable parameters in eight banks of eight: make a new one reachable through a "
-              "macro route instead (automatable = false)");
-static_assert(detail::automatableComeFirst(),
-              "the 64 automatable parameters come first, in host order: put a new setup row after them");
+static_assert(detail::featuredCount() == kFeaturedCount && kFeaturedCount % 8 == 0,
+              "the nine pads, macros, output and swing fill eight performance banks");
+static_assert(detail::featuredComeFirst(),
+              "the 64 featured parameters come first, in host order: put a new setup row after them");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7 &&
                   spec(macroParam(3)).key == "macro4",
               "the eight macros are host parameters 0 to 7, so a host's first bank is the macros");
 static_assert(static_cast<int>(ParamId::pad1Level) == kMacroCount &&
                   static_cast<int>(ParamId::level) == kMacroCount + kPadCount * kPadLiveFieldCount &&
-                  static_cast<int>(ParamId::swing) == kAutomatableCount - 1,
+                  static_cast<int>(ParamId::swing) == kFeaturedCount - 1,
               "each pad's six live values follow the macros, then the output level and the swing close the 64");
 static_assert(detail::padParamsMatch(), "padParam(pad, field) names the pad's field, and padOf and padFieldOf undo it");
 static_assert(detail::modParamsMatch(), "modParam(mod, field) names the field's parameter");

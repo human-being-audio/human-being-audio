@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Hatflux canonical parameter catalog: 64 automatable performance parameters + non-automatable voicing, setup & Motion.
+// Hatflux canonical parameter catalog: 64 featured performance parameters + non-featured voicing, setup & Motion.
 #pragma once
+
+#include <hba/core/automation.h>
 
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
@@ -26,8 +28,7 @@ inline constexpr int kModCount = 4;
 inline constexpr int kMaxVoices = 8;
 inline constexpr int kGrooveLanes = 4;
 inline constexpr int kGrooveSteps = 32;
-inline constexpr int kAutomatableCount = 64;
-static_assert(kAutomatableCount <= 64, "Live and Push expose at most 64 automatable host parameters");
+inline constexpr int kFeaturedCount = 64;
 
 using hba::core::ModScale;
 using hba::core::Unit;
@@ -129,7 +130,7 @@ enum class ParamId : std::uint8_t {
     motion,
     outputGain,
 
-    // Non-automatable Voicing, Kit Mapping, Setup & Motion Speeds
+    // Voicing, Kit Mapping, Setup & Motion Speeds
     midiMap = 64,
     bendRange,
     quality,
@@ -142,7 +143,7 @@ enum class ParamId : std::uint8_t {
     mod3Speed,
     mod4Speed,
 
-    // Non-automatable 4 Shared Motion Modulators (13 fields each; Speeds live above)
+    // 4 Shared Motion Modulators (13 fields each; Speeds live above)
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -308,11 +309,12 @@ struct ParamSpec {
     Unit unit = Unit::none;
     float skew = 1.0f; // 0 = logarithmic
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     float mutate = 0.0f;
     Section section = Section::matrix;
+    bool automatable = true;
 };
 
 namespace detail {
@@ -327,13 +329,13 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
             .def = 0.0f,
             .unit = Unit::percent,
             .skew = 1.0f,
-            .automatable = true,
+            .featured = true,
             .mod = ModScale::none,
             .section = Section::macro};
 }
 
 constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
-                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool autoFlag = true,
+                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool featured = true,
                         ModScale mod = ModScale::automatic) {
     return {.id = id,
             .key = key,
@@ -344,7 +346,7 @@ constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name,
             .def = def,
             .unit = unit,
             .skew = skew,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = mod,
             .modReach = reach,
             .mutate = mut,
@@ -352,17 +354,17 @@ constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name,
 }
 
 constexpr ParamSpec pct(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
-                        float mut = 0.0f, float reach = 1.0f, bool autoFlag = true) {
-    return rng(id, key, name, 0.0f, 1.0f, def, Unit::percent, 1.0f, sec, mut, reach, autoFlag, ModScale::automatic);
+                        float mut = 0.0f, float reach = 1.0f, bool featured = true) {
+    return rng(id, key, name, 0.0f, 1.0f, def, Unit::percent, 1.0f, sec, mut, reach, featured, ModScale::automatic);
 }
 
 constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
-                        float mut = 0.0f, float reach = 1.5f, bool autoFlag = true) {
-    return rng(id, key, name, -1.0f, 1.0f, def, Unit::percent, 1.0f, sec, mut, reach, autoFlag, ModScale::automatic);
+                        float mut = 0.0f, float reach = 1.5f, bool featured = true) {
+    return rng(id, key, name, -1.0f, 1.0f, def, Unit::percent, 1.0f, sec, mut, reach, featured, ModScale::automatic);
 }
 
 constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, std::span<const std::string_view> list,
-                       int defIdx, Section sec, float mut = 0.0f, bool autoFlag = true) {
+                       int defIdx, Section sec, float mut = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -371,14 +373,14 @@ constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, 
             .max = static_cast<float>(list.size() - 1u),
             .def = static_cast<float>(defIdx),
             .choices = list,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = ModScale::none,
             .mutate = mut,
             .section = sec};
 }
 
 constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name, bool defOn, Section sec,
-                        bool autoFlag = true) {
+                        bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -387,7 +389,7 @@ constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name,
             .max = 1.0f,
             .def = defOn ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = ModScale::none,
             .section = sec};
 }
@@ -407,7 +409,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::automatic,
                 .section = Section::motion};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
@@ -590,7 +592,7 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::rng(ParamId::outputGain, "outputGain", "Output", -24.0f, 12.0f, 0.0f, Unit::dB, 1.0f, Section::space, 0.0f,
                 18.0f),
 
-    // Non-automatable Voicing, Kit Mapping, Setup & Motion Speeds
+    // Voicing, Kit Mapping, Setup & Motion Speeds
     detail::ch(ParamId::midiMap, "midiMap", "MIDI Map", choices::midiMap, 0, Section::voicing, 0.0f, false),
     detail::ch(ParamId::bendRange, "bendRange", "Bend", choices::bendRange, 0, Section::voicing, 0.0f, false),
     detail::ch(ParamId::quality, "quality", "Quality", choices::quality, 1, Section::voicing, 0.0f, false),
@@ -612,10 +614,12 @@ inline constexpr ParamSpec kFixedRows[]{
 
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams =
+inline constexpr auto kParams = hba::core::hostTable(
     hba::core::joinRows(std::to_array(detail::kFixedRows), detail::lane(0, {.on = 1.0f, .rate = 5}),
                         detail::lane(1, {.rate = 7, .shape = 1}), detail::lane(2, {.rate = 6, .shape = 7}),
-                        detail::lane(3, {.rate = 8, .shape = 8}));
+                        detail::lane(3, {.rate = 8, .shape = 8})),
+    {"midiMap", "quality", "touchPlay"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 static_assert(
     [] {
@@ -623,12 +627,12 @@ static_assert(
         for (std::size_t i = 0; i < kParamCount; ++i) {
             if (static_cast<std::size_t>(kParams[i].id) != i)
                 return false;
-            if (kParams[i].automatable)
+            if (kParams[i].featured)
                 ++n;
         }
-        return n == kAutomatableCount;
+        return n == kFeaturedCount;
     }(),
-    "kParams order and kAutomatableCount must match");
+    "kParams order and kFeaturedCount must match");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 constexpr const ParamSpec& specOf(ParamId id) noexcept { return spec(id); }

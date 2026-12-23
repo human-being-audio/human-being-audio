@@ -22,6 +22,13 @@ namespace hba::host {
 // argument-dependent lookup.
 template <class Model, class Id, class Snapshot, std::size_t Count> class ParameterGestureModel : public Model {
   public:
+    ~ParameterGestureModel() override {
+        // The host can close the editor without a final pointer release.
+        for (std::size_t i = 0; i < Count; ++i)
+            if (held_[i] > 0)
+                params_[i]->endChangeGesture();
+    }
+
     void begin(Id id) override {
         if (opens(id))
             history_.push(captureSnapshot());

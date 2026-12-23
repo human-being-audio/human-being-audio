@@ -146,6 +146,7 @@ struct Engine::Impl {
     Params played = Params::defaults();
     ModConfigs liveMods{};
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
     double envAtkCoef = 0.01, envRelCoef = 0.001;
     double targetInGain = 1.0, targetEnvSensGain = 1.0;
     double targetOutGain = 1.0, targetCeilingGain = 1.0;
@@ -259,6 +260,7 @@ struct Engine::Impl {
         pressure = 0.0;
         freePpq = 0.0;
         freeSamples = 0;
+        modPlayback = {};
         noteSamples = tempoNoteSamples = 0;
         tempoNotePpq = 0.0;
         releaseNotePpq = -1.0;
@@ -394,7 +396,7 @@ struct Engine::Impl {
         for (int k = 0; k < kMacroCount; ++k)
             at(macroSource(k)) = std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
         double motionPlayed = 0.0;
-        liveMods = runModulators(params, routes, curves, clock, sources, motionPlayed);
+        liveMods = runModulators(params, routes, curves, clock, sources, motionPlayed, modPlayback);
         played = applySums(params, modSums(routes, sources, sends));
         played[ParamId::motion] = static_cast<float>(motionPlayed);
         tickClock = clock;

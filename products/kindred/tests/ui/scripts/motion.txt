@@ -1,13 +1,21 @@
 # Modulation: a source carried onto a pad's Start, which then moves while the pattern plays.
 focus 1 0
 tick 5
-down 924 78
+down 883 78
 drag 950 300
 drag 985 622
 up 985 622
 tick 5
 expect route.15.source 1
 expect route.15.dest 11
+# The wheel is an independent source beside the pad envelope.
+down 1151 78
+drag 1050 300
+drag 985 622
+up 985 622
+tick 5
+expect route.16.source 8
+expect route.16.dest 11
 note on
 tick 40
 note off

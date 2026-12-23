@@ -84,7 +84,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     ppqNow_ = 0.0;
     freeSamples_ = 0;
     sinceHit_ = 0;
+    quartersSinceHit_ = 0.0;
+    lfoPlayback_ = {};
     lfoValue_ = 0.0;
+    setModWheel(0.0f);
     lfoPhase_ = 0.0;
     delBodyL_.reset();
     delBodyR_.reset();
@@ -137,6 +140,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     telemetry_ = {};
 }
 
+void Engine::setModWheel(float value) noexcept HBA_NONBLOCKING {
+    macroValues_[src(ModSource::wheel)] = std::clamp(value, 0.0f, 1.0f);
+}
+
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
     routes_ = routes;
     mapTables_.build(routes_, kModSources);
@@ -169,15 +176,15 @@ void Engine::classifyRoutes() noexcept HBA_NONBLOCKING {
 }
 
 double Engine::lfoAt(double hostPpq) noexcept HBA_NONBLOCKING {
-    const double qps = std::max(1.0, transport_.bpm) / 60.0 / sampleRate_;
     hba::dsp::LaneClock clock;
     clock.hostPpq = hostPpq;
-    clock.notePpq = static_cast<double>(sinceHit_) * qps;
+    clock.notePpq = quartersSinceHit_;
     clock.freeSec = static_cast<double>(freeSamples_) / sampleRate_;
     clock.noteSec = static_cast<double>(sinceHit_) / sampleRate_;
     clock.seed = triggerSeq_;
+    const double value = lfoPlayback_.play(lfoCfg_, lfoCurve_, 0, clock);
     lfoPhase_ = hba::dsp::resolveLanePhase(lfoCfg_, 0, clock);
-    return hba::dsp::evaluateLaneOutput(lfoCfg_, lfoCurve_, 0, clock);
+    return value;
 }
 
 void Engine::voiceSources(const Voice& v, ModSourceValues& s, bool envelopes) const noexcept HBA_NONBLOCKING {
@@ -321,6 +328,10 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
 
+    const double sr = sampleRate_;
+    const double invSr = 1.0 / sr;
+    const double qps = std::max(1.0, transport_.bpm) / 60.0 / sr;
+    lfoValue_ = lfoAt(transport_.ppq);
     if (params.flag(ParamId::bypass)) {
         for (int i = 0; i < numSamples; ++i) {
             outL[i] = 0.0f;
@@ -329,15 +340,11 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         // The voices hold; the LFO's clocks run on.
         freeSamples_ += numSamples;
         sinceHit_ += numSamples;
+        quartersSinceHit_ += static_cast<double>(numSamples) * qps;
         publishSinceHit();
-        ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * std::max(1.0, transport_.bpm) / 60.0 / sampleRate_;
+        ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * qps;
         return;
     }
-
-    const double sr = sampleRate_;
-    const double invSr = 1.0 / sr;
-    const double qps = std::max(1.0, transport_.bpm) / 60.0 / sr;
-    lfoValue_ = lfoAt(transport_.ppq);
 
     // Layer Mute / Solo resolution
     const auto solo = static_cast<LayerSolo>(std::clamp(params.choice(ParamId::layerSolo), 0, 3));
@@ -698,6 +705,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         }
         ++freeSamples_;
         ++sinceHit_;
+        quartersSinceHit_ += qps;
 
         // Smoothed fractional micro-delays (no zipper under automation)
         const double bDel = bodyDelSmooth_.step(targetBodyDel, smoothFast);

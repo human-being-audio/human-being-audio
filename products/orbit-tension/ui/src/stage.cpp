@@ -534,8 +534,8 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                 showNodeMenu(hitNode, e.position);
                 return;
             }
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::morph), e.position);
-            return;
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::morph),
+                                          static_cast<int>(ParamId::swirl), e.position);
         }
         if (!e.isLeftButton() || dragging_)
             return;

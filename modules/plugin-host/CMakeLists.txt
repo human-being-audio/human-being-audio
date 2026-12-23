@@ -50,6 +50,7 @@ if(NOT TARGET hba_plugin_host)
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/legacy_lanes.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/host_transport.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_expression.h"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/depth_automation.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/midi_learn.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/mpe.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/include/hba/host/mutate_amount.h"

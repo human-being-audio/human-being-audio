@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The host's parameters, made from Livecut Redux's one parameter table (lc/params.h): its keys as IDs, its names,
-// ranges and text, the macros first and 64 automatable. The audio thread reads them back as lc::Params.
+// ranges and text, the eight macros first. The audio thread reads them back as lc::Params.
 #pragma once
 
 #include "hba/dsp/nonblocking.h"

@@ -33,22 +33,23 @@ std::string readFile(const std::filesystem::path& path) {
 }
 } // namespace
 
-TEST_CASE("The parameter table puts the macros first and at most 64 automatable, in whole banks", "[core]") {
-    int automatable = 0;
+TEST_CASE("The parameter table puts the macros first and at most 64 featured, in whole banks", "[core]") {
+    int featured = 0;
     for (std::size_t i = 0; i < kParamCount; ++i) {
         const auto& s = kParamSpecs[i];
         CHECK(static_cast<std::size_t>(s.id) == i);
-        if (s.automatable) {
-            CHECK(i < static_cast<std::size_t>(kAutomatableCount));
-            ++automatable;
+        if (s.featured) {
+            CHECK(i < static_cast<std::size_t>(kFeaturedCount));
+            ++featured;
         }
     }
-    CHECK(automatable == kAutomatableCount);
-    CHECK(automatable <= 64);
-    CHECK(automatable % 8 == 0);
+    CHECK(featured == kFeaturedCount);
+    CHECK(featured > 0);
+    CHECK(pv::kAutomatableCount == 109);
+    CHECK(featured % 8 == 0);
     for (int k = 0; k < kMacroCount; ++k) {
         CHECK(static_cast<int>(macroParam(k)) == k);
-        CHECK(spec(macroParam(k)).automatable);
+        CHECK(spec(macroParam(k)).featured);
         CHECK_FALSE(modDestFor(macroParam(k)).has_value());
     }
 }

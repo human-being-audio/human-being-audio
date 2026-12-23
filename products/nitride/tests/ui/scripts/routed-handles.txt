@@ -10,19 +10,19 @@ right 1
 down 960 695
 up 960 695
 right 0
-choose 1
+choose Macro 1
 right 1
 down 600 705
 up 600 705
 right 0
-choose 1
+choose Macro 1
 param echoSync 0
 tick 5
 right 1
 down 1110 635
 up 1110 635
 right 0
-choose 1
+choose Macro 1
 tick 5
 # The ribbon: Position and Warp, then Position and FM with Shift.
 down 300 267

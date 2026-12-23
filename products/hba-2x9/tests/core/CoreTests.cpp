@@ -35,17 +35,15 @@ TEST_CASE("HBA-2X9 parameter table is complete, unique, and round-trips normaliz
     }
 }
 
-TEST_CASE("Live sees the macros first and no more than 64 automatable parameters", "[core]") {
-    // Live opens an empty device panel when a plug-in has more than 64 automatable parameters; Push and the
-    // panel show the first bank of eight first.
-    std::size_t automatable = 0;
+TEST_CASE("The eight macros lead the featured parameters", "[core]") {
+    std::size_t featured = 0;
     for (const auto& s : vl::kParams)
-        automatable += s.automatable ? 1u : 0u;
-    CHECK(automatable <= vl::kMaxAutomatable);
+        featured += s.featured ? 1u : 0u;
+    CHECK(featured <= vl::kMaxFeatured);
     for (int k = 0; k < 8; ++k) {
         const auto& s = vl::kParams[static_cast<std::size_t>(k)];
         CHECK(s.key == "macro" + std::to_string(k + 1));
-        CHECK(s.automatable);
+        CHECK(s.featured);
     }
 }
 
@@ -373,22 +371,21 @@ TEST_CASE("Rates read back as written: two figures below 1 Hz", "[core][text]") 
     CHECK_FALSE(vl::parseValueText(rate, "1/8T").has_value());
 }
 
-TEST_CASE(
-    "HBA-2X9 keeps eleven banks of eight plus touchPlay and refPitch, the macros first, and at most 64 automatable",
-    "[core][lfo]") {
+TEST_CASE("HBA-2X9 keeps eleven banks of eight plus touchPlay and refPitch, the macros first, and at most 64 featured",
+          "[core][lfo]") {
     CHECK(vl::kParamCount == 90);
-    std::size_t automatable = 0;
+    std::size_t featured = 0;
     for (const auto& s : vl::kParams)
-        automatable += s.automatable ? 1u : 0u;
-    CHECK(automatable == 64);
-    // Of an LFO's twelve controls, only its rate, speed and depth are automatable; each LFO lists them in
+        featured += s.featured ? 1u : 0u;
+    CHECK(featured == 64);
+    // Of an LFO's twelve controls, only its rate, speed and depth are featured; each LFO lists them in
     // LfoField's order.
     for (int lane = 0; lane < vl::kLfoLaneCount; ++lane) {
         for (int f = 0; f < vl::kLfoFieldCount; ++f) {
             const auto field = static_cast<vl::LfoField>(f);
             const auto& s = vl::spec(vl::lfoParam(lane, field));
             CAPTURE(lane, s.key);
-            CHECK(s.automatable ==
+            CHECK(s.featured ==
                   (field == vl::LfoField::rate || field == vl::LfoField::speed || field == vl::LfoField::depth));
         }
     }

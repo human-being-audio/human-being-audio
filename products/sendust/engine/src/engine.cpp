@@ -47,6 +47,7 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
     ModConfigs modCfg{};
     hba::dsp::LaneClock tickClock{};
+    hba::core::ModPlayback<Motion> modPlayback{};
 
     // MIDI expression & playable MIDI Door
     hba::dsp::NoteStack notes{};
@@ -348,6 +349,7 @@ struct Engine::Impl {
         slide = 0.0;
         aftertouch = 0.0;
         freeSeconds = 0.0;
+        modPlayback = {};
         freePpq = 0.0;
         noteAgeSeconds = 0.0;
         noteAgeQuarters = 0.0;
@@ -391,7 +393,7 @@ struct Engine::Impl {
             sources[static_cast<std::size_t>(macroSource(k))] = static_cast<double>(baseParams[macroParam(k)]);
 
         double motionVal = 1.0;
-        modCfg = runModulators(baseParams, routes, curves, tickClock, sources, motionVal);
+        modCfg = runModulators(baseParams, routes, curves, tickClock, sources, motionVal, modPlayback);
 
         const ModSums sums = modSums(routes, sources, sends);
         played = playedParams(baseParams, sums);

@@ -1077,7 +1077,7 @@ def destinations():
     how a route moves it: {key: (min, max, default, scale, reach)}, scale "octaves", "wrap" or "linear" and reach in
     octaves, degrees or the parameter's units (hba::core::modReachOf)."""
     text = re.sub(r"\s+", " ", re.sub(r"//[^\n]*", "", PARAMS_H.read_text()))
-    table = text[text.index("kParams{{") :]
+    table = text[text.index("kParams =") :]
     out = {}
     for m in re.finditer(r"detail::(amount|ranged)\(", table):
         if "unrouted(" in table[max(0, m.start() - 24) : m.start()]:

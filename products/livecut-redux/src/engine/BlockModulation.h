@@ -14,6 +14,7 @@
 #include <lc/modulators.h>
 #include <lc/params.h>
 
+#include <array>
 #include <cstdint>
 
 namespace livecut::engine {
@@ -36,12 +37,20 @@ struct PhraseOrigin {
 // far through the phrase it starts (0 on the first block) and the phrase's bar and seed.
 lc::BlockPoint blockPoint(const PhraseOrigin&, double startUnits) noexcept HBA_NONBLOCKING;
 
+struct MotionOrigins {
+    std::array<hba::dsp::FreeLaneOrigin, lc::kModCount> lanes{};
+    std::int64_t phraseBar = 0;
+};
+
+MotionOrigins motionOrigins(const lc::ModConfigs&, std::int64_t phraseBar) noexcept HBA_NONBLOCKING;
+
 // The patch and the sources a block's settings are read from.
 struct BlockSources {
     const lc::Params& params; // as stored
     const lc::ModRoutes& routes;
     const lc::ModCurves& curves;
     const lc::ModSourceValues& live; // the macros and the performer's sources as they stand
+    MotionOrigins origins{};
 };
 
 // Every parameter a block plays: its hit-timed destinations moved by the routes at `point`.

@@ -58,8 +58,7 @@ void checkPrograms(IEditController& controller) {
                 bypass);
     require(controller.getParameterCount() > 0, "the controller returned no parameters");
     require(hba::product::programs.size() <= 1 || programs == 1, "expose one Program parameter for the factory bank");
-    require(bypass <= 1 && automatable - bypass <= 64,
-            "Keep the parameter table within 64 automatable controls plus the VST3 bypass.");
+    require(bypass <= 1 && automatable > bypass, "Expose musical parameters and at most one VST3 bypass.");
 }
 
 void probe(IPluginFactory& factory) {

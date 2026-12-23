@@ -6,12 +6,12 @@ right 1
 down 970 508
 up 970 508
 right 0
-choose M1
+choose Macro 1
 right 1
 down 1130 508
 up 1130 508
 right 0
-choose M2
+choose Macro 2
 param perfX -0.5
 param perfY -0.4
 param macro1 1

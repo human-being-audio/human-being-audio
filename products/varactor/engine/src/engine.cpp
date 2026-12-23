@@ -263,6 +263,7 @@ struct Engine::Impl {
 
     // Motion clocks & previous modulator sources
     hba::dsp::LaneClock laneClock{};
+    hba::core::ModPlayback<MotionTraits> modPlayback{};
     double internalBeatPos = 0.0;
     double freePhaseSec = 0.0;
     double retrigSec = 0.0;
@@ -341,6 +342,8 @@ struct Engine::Impl {
         noteAgeCounter = 0;
         internalBeatPos = 0.0;
         freePhaseSec = 0.0;
+        laneClock = {};
+        modPlayback = {};
         retrigSec = 0.0;
         pendingPing.store(0.0f, std::memory_order_relaxed);
         paraAcidEnergy = 0.0;
@@ -565,6 +568,8 @@ struct Engine::Impl {
                 v.lpgR.triggerStrike(strikeEnergy);
             }
             retrigSec = 0.0;
+            laneClock.notePpq = 0.0;
+            ++laneClock.seed;
         } else if (pingLock > 0.05f || trigAccent) {
             const double strikeEnergy = 0.35 * (trigAccent ? 1.0 : 0.0) + static_cast<double>(pingLock) * 0.50;
             if (voiceMode == VoiceMode::para) {
@@ -862,7 +867,7 @@ struct Engine::Impl {
             }
 
             laneClock.hostPpq = internalBeatPos;
-            laneClock.notePpq = retrigSec * (bpm / 60.0);
+            laneClock.notePpq += chunkBeats;
             laneClock.freeSec = freePhaseSec;
             laneClock.noteSec = retrigSec;
             if (anyVoiceGated) {
@@ -896,8 +901,8 @@ struct Engine::Impl {
                 globalSrc[static_cast<std::size_t>(macroSource(m))] = static_cast<double>(params[macroParam(m)]);
 
             double liveMotion = 1.0;
-            const auto liveModCfg =
-                hba::core::runModulators<MotionTraits>(params, routes, curves, laneClock, globalSrc, liveMotion);
+            const auto liveModCfg = hba::core::runModulators<MotionTraits>(params, routes, curves, laneClock, globalSrc,
+                                                                           liveMotion, &modPlayback);
             lastGlobalSources = globalSrc;
 
             ModSends globalSends{};

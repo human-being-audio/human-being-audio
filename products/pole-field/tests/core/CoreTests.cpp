@@ -50,20 +50,21 @@ TEST_CASE("Parameter table maps, formats and parses every value back", "[core]")
     CHECK(pf::formatValue(pf::spec(pf::ParamId::mod1Speed), 1.5f) == std::string("\xc3\x97") + "1.5");
 }
 
-TEST_CASE("Host order: eight macros first, 40 automatable in whole banks, the rest setup", "[core]") {
-    int automatable = 0;
+TEST_CASE("Host order: eight macros first, 40 featured in whole banks", "[core]") {
+    int featured = 0;
     for (const auto& s : pf::kParams)
-        automatable += s.automatable ? 1 : 0;
-    CHECK(automatable == pf::kAutomatableCount);
-    CHECK(automatable <= 64);
-    CHECK(automatable % 8 == 0);
+        featured += s.featured ? 1 : 0;
+    CHECK(featured == pf::kFeaturedCount);
+    CHECK(featured > 0);
+    CHECK(pf::kAutomatableCount == 95);
+    CHECK(featured % 8 == 0);
     for (int k = 0; k < pf::kMacroCount; ++k) {
         CHECK(static_cast<int>(pf::macroParam(k)) == k);
         CHECK(pf::spec(pf::macroParam(k)).def == 0.0f);
         CHECK_FALSE(pf::modDestFor(pf::macroParam(k)).has_value());
     }
-    CHECK_FALSE(pf::spec(pf::ParamId::quality).automatable);
-    CHECK(pf::spec(pf::ParamId::mod4Speed).automatable);
+    CHECK_FALSE(pf::spec(pf::ParamId::quality).featured);
+    CHECK(pf::spec(pf::ParamId::mod4Speed).featured);
 }
 
 TEST_CASE("Key and Bend track Freq one semitone per semitone at +100%", "[core]") {

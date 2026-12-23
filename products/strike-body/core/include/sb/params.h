@@ -7,6 +7,8 @@
 // decay is the time to fall 60 dB (not a one-pole time constant).
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/modulation.h>
 #include <hba/core/value_text.h>
 #include <hba/dsp/lane_math.h>
@@ -135,7 +137,7 @@ enum class ParamId : std::uint8_t {
     lfoHz,
     lfoPhase,
 
-    // Setup: not automatable
+    // Setup: outside the initial banks
     keyTrack,
     // Kit mode: a Main hit softer than this plays as Ghost (0 never switches).
     ghostBelow,
@@ -193,7 +195,7 @@ struct ParamSpec {
     float skew = 1.0f;
     Unit unit = Unit::none;
     std::span<const std::string_view> choices = {};
-    bool automatable = true;
+    bool featured = true;
     // Modulation: how routes move it (automatic: octaves when logarithmic, round the circle in degrees,
     // otherwise in its units), how far a full-depth route reaches (0: two octaves, or half the range),
     // and when the engine reads it.
@@ -208,6 +210,7 @@ struct ParamSpec {
 
     // How its value reads as text (hba/core/value_text.h): bipolar ranges carry a sign.
     constexpr hba::core::ValueStyle style() const { return {unit, min < 0.0f, note}; }
+    bool automatable = true;
 };
 
 namespace choices {
@@ -258,7 +261,7 @@ constexpr ParamSpec amount(ParamId id, std::string_view key, std::string_view na
     return ranged(id, key, name, min, max, def, Unit::percent, 1.0f, timing, group);
 }
 constexpr ParamSpec pick(ParamId id, std::string_view key, std::string_view name,
-                         std::span<const std::string_view> list, int def, ParamGroup group, bool automatable = true) {
+                         std::span<const std::string_view> list, int def, ParamGroup group, bool featured = true) {
     ParamSpec s;
     s.id = id;
     s.key = key;
@@ -267,18 +270,18 @@ constexpr ParamSpec pick(ParamId id, std::string_view key, std::string_view name
     s.max = static_cast<float>(list.size() - 1);
     s.def = static_cast<float>(def);
     s.choices = list;
-    s.automatable = automatable;
+    s.featured = featured;
     s.group = group;
     return s;
 }
 constexpr ParamSpec flag(ParamId id, std::string_view key, std::string_view name, bool def, ParamGroup group,
-                         bool automatable = true) {
-    ParamSpec s = pick(id, key, name, choices::offOn, def ? 1 : 0, group, automatable);
+                         bool featured = true) {
+    ParamSpec s = pick(id, key, name, choices::offOn, def ? 1 : 0, group, featured);
     s.kind = ParamKind::toggle;
     return s;
 }
 constexpr ParamSpec setup(ParamSpec s) {
-    s.automatable = false;
+    s.featured = false;
     return s;
 }
 constexpr ParamSpec unrouted(ParamSpec s) {
@@ -303,143 +306,148 @@ constexpr ParamSpec mutates(float share, ParamSpec s) {
 // the click's tone, the wire, the disperser, scoop and room; the layers are lined up again after it
 // (PluginModel::finishMutation). It leaves alone the levels, mutes and solo, the output, limiter and Bypass, choke, key
 // tracking and Quality.
-inline constexpr std::array<ParamSpec, kParamCount> kParams{{
-    detail::macro(ParamId::macro1, "macro1", "Macro 1"),
-    detail::macro(ParamId::macro2, "macro2", "Macro 2"),
-    detail::macro(ParamId::macro3, "macro3", "Macro 3"),
-    detail::macro(ParamId::macro4, "macro4", "Macro 4"),
-    detail::macro(ParamId::macro5, "macro5", "Macro 5"),
-    detail::macro(ParamId::macro6, "macro6", "Macro 6"),
-    detail::macro(ParamId::macro7, "macro7", "Macro 7"),
-    detail::macro(ParamId::macro8, "macro8", "Macro 8"),
+inline constexpr auto kParams = hba::core::hostTable(
+    std::array<ParamSpec, kParamCount>{{
+        detail::macro(ParamId::macro1, "macro1", "Macro 1"),
+        detail::macro(ParamId::macro2, "macro2", "Macro 2"),
+        detail::macro(ParamId::macro3, "macro3", "Macro 3"),
+        detail::macro(ParamId::macro4, "macro4", "Macro 4"),
+        detail::macro(ParamId::macro5, "macro5", "Macro 5"),
+        detail::macro(ParamId::macro6, "macro6", "Macro 6"),
+        detail::macro(ParamId::macro7, "macro7", "Macro 7"),
+        detail::macro(ParamId::macro8, "macro8", "Macro 8"),
 
-    detail::amount(ParamId::punch, "punch", "Punch", 0.0f, ModTiming::sample, ParamGroup::performance),
-    detail::amount(ParamId::tight, "tight", "Tight", 0.0f, ModTiming::hit, ParamGroup::performance, -1.0f, 1.0f),
-    detail::amount(ParamId::metal, "metal", "Metal", 0.0f, ModTiming::hit, ParamGroup::performance),
-    detail::amount(ParamId::smack, "smack", "Smack", 0.0f, ModTiming::block, ParamGroup::performance),
-    detail::ranged(ParamId::force, "force", "Force", 0.0f, 1.0f, 1.0f, Unit::percent, 1.0f, ModTiming::hit,
-                   ParamGroup::performance, 1.0f),
+        detail::amount(ParamId::punch, "punch", "Punch", 0.0f, ModTiming::sample, ParamGroup::performance),
+        detail::amount(ParamId::tight, "tight", "Tight", 0.0f, ModTiming::hit, ParamGroup::performance, -1.0f, 1.0f),
+        detail::amount(ParamId::metal, "metal", "Metal", 0.0f, ModTiming::hit, ParamGroup::performance),
+        detail::amount(ParamId::smack, "smack", "Smack", 0.0f, ModTiming::block, ParamGroup::performance),
+        detail::ranged(ParamId::force, "force", "Force", 0.0f, 1.0f, 1.0f, Unit::percent, 1.0f, ModTiming::hit,
+                       ParamGroup::performance, 1.0f),
 
-    detail::mutates(0.064f, detail::noted(detail::ranged(ParamId::bodyHz, "bodyHz", "Body Hz", 32.0f, 360.0f, 185.0f,
-                                                         Unit::hz, 0.0f, ModTiming::sample, ParamGroup::body))),
-    detail::mutates(0.285f,
-                    detail::pick(ParamId::bodyWave, "bodyWave", "Body Wave", choices::bodyWave, 1, ParamGroup::body)),
-    detail::ranged(ParamId::bodyPhase, "bodyPhase", "Start Phase", 0.0f, 360.0f, 90.0f, Unit::degrees, 1.0f,
-                   ModTiming::hit, ParamGroup::body),
-    detail::mutates(0.17f, detail::ranged(ParamId::pitchDrop, "pitchDrop", "Pitch Drop", 0.0f, 36.0f, 19.0f,
-                                          Unit::semitones, 4.0f / 3.0f, ModTiming::sample, ParamGroup::body)),
-    detail::mutates(0.28f, detail::amount(ParamId::pitchCurve, "pitchCurve", "Drop Curve", 0.55f, ModTiming::sample,
-                                          ParamGroup::body)),
-    // The time the drop takes to fall to -60 dB of its depth, whatever Drop Curve's shape.
-    detail::mutates(0.057f, detail::ranged(ParamId::pitchTime, "pitchTime", "Drop Time", 3.0f, 1000.0f, 35.7f, Unit::ms,
-                                           0.0f, ModTiming::hit, ParamGroup::body)),
-    detail::ranged(ParamId::bodyDecay, "bodyDecay", "Body Decay", 150.0f, 8000.0f, 1070.0f, Unit::ms, 0.0f,
-                   ModTiming::hit, ParamGroup::body),
-    detail::mutates(0.24f,
-                    detail::amount(ParamId::bodyFm, "bodyFm", "Body FM", 0.18f, ModTiming::sample, ParamGroup::body)),
-    detail::ranged(ParamId::bodyFmRatio, "bodyFmRatio", "FM Ratio", 1.0f, 7.0f, 2.35f, Unit::ratio, 0.0f,
-                   ModTiming::sample, ParamGroup::body, 1.0f),
-    detail::amount(ParamId::bodyLevel, "bodyLevel", "Body Level", 0.9f, ModTiming::sample, ParamGroup::body),
+        detail::mutates(0.064f,
+                        detail::noted(detail::ranged(ParamId::bodyHz, "bodyHz", "Body Hz", 32.0f, 360.0f, 185.0f,
+                                                     Unit::hz, 0.0f, ModTiming::sample, ParamGroup::body))),
+        detail::mutates(
+            0.285f, detail::pick(ParamId::bodyWave, "bodyWave", "Body Wave", choices::bodyWave, 1, ParamGroup::body)),
+        detail::ranged(ParamId::bodyPhase, "bodyPhase", "Start Phase", 0.0f, 360.0f, 90.0f, Unit::degrees, 1.0f,
+                       ModTiming::hit, ParamGroup::body),
+        detail::mutates(0.17f, detail::ranged(ParamId::pitchDrop, "pitchDrop", "Pitch Drop", 0.0f, 36.0f, 19.0f,
+                                              Unit::semitones, 4.0f / 3.0f, ModTiming::sample, ParamGroup::body)),
+        detail::mutates(0.28f, detail::amount(ParamId::pitchCurve, "pitchCurve", "Drop Curve", 0.55f, ModTiming::sample,
+                                              ParamGroup::body)),
+        // The time the drop takes to fall to -60 dB of its depth, whatever Drop Curve's shape.
+        detail::mutates(0.057f, detail::ranged(ParamId::pitchTime, "pitchTime", "Drop Time", 3.0f, 1000.0f, 35.7f,
+                                               Unit::ms, 0.0f, ModTiming::hit, ParamGroup::body)),
+        detail::ranged(ParamId::bodyDecay, "bodyDecay", "Body Decay", 150.0f, 8000.0f, 1070.0f, Unit::ms, 0.0f,
+                       ModTiming::hit, ParamGroup::body),
+        detail::mutates(
+            0.24f, detail::amount(ParamId::bodyFm, "bodyFm", "Body FM", 0.18f, ModTiming::sample, ParamGroup::body)),
+        detail::ranged(ParamId::bodyFmRatio, "bodyFmRatio", "FM Ratio", 1.0f, 7.0f, 2.35f, Unit::ratio, 0.0f,
+                       ModTiming::sample, ParamGroup::body, 1.0f),
+        detail::amount(ParamId::bodyLevel, "bodyLevel", "Body Level", 0.9f, ModTiming::sample, ParamGroup::body),
 
-    detail::pick(ParamId::shellModel, "shellModel", "Shell Model", choices::shellModel, 0, ParamGroup::shell),
-    detail::mutates(0.375f,
-                    detail::pick(ParamId::malletType, "malletType", "Mallet", choices::mallet, 0, ParamGroup::shell)),
-    detail::mutates(0.125f, detail::ranged(ParamId::shellTune, "shellTune", "Shell Tune", -24.0f, 24.0f, 4.0f,
-                                           Unit::semitones, 1.0f, ModTiming::hit, ParamGroup::shell)),
-    detail::mutates(0.30f, detail::amount(ParamId::shellTension, "shellTension", "Tension", 0.48f, ModTiming::sample,
-                                          ParamGroup::shell)),
-    detail::mutates(
-        0.36f, detail::amount(ParamId::strikePos, "strikePos", "Strike Pos", 0.34f, ModTiming::hit, ParamGroup::shell)),
-    detail::mutates(0.19f, detail::amount(ParamId::shellStretch, "shellStretch", "Stretch", 0.0f, ModTiming::hit,
-                                          ParamGroup::shell, -0.5f, 1.0f)),
-    // The shell's fundamental (its longest mode) falling 60 dB.
-    detail::ranged(ParamId::shellDecay, "shellDecay", "Shell Decay", 150.0f, 10000.0f, 1210.0f, Unit::ms, 0.0f,
-                   ModTiming::hit, ParamGroup::shell),
-    detail::mutates(
-        0.24f, detail::amount(ParamId::shellDamp, "shellDamp", "Hi Damp", 0.44f, ModTiming::hit, ParamGroup::shell)),
-    detail::amount(ParamId::shellSpread, "shellSpread", "Spread", 0.38f, ModTiming::hit, ParamGroup::shell),
-    detail::ranged(ParamId::shellOffsetMs, "shellOffsetMs", "Shell Align", -5.0f, 5.0f, 0.0f, Unit::ms, 1.0f,
-                   ModTiming::block, ParamGroup::shell),
-    detail::flag(ParamId::shellInvert, "shellInvert", "Shell Polarity", false, ParamGroup::shell),
-    detail::amount(ParamId::shellLevel, "shellLevel", "Shell Level", 0.74f, ModTiming::sample, ParamGroup::shell),
+        detail::pick(ParamId::shellModel, "shellModel", "Shell Model", choices::shellModel, 0, ParamGroup::shell),
+        detail::mutates(
+            0.375f, detail::pick(ParamId::malletType, "malletType", "Mallet", choices::mallet, 0, ParamGroup::shell)),
+        detail::mutates(0.125f, detail::ranged(ParamId::shellTune, "shellTune", "Shell Tune", -24.0f, 24.0f, 4.0f,
+                                               Unit::semitones, 1.0f, ModTiming::hit, ParamGroup::shell)),
+        detail::mutates(0.30f, detail::amount(ParamId::shellTension, "shellTension", "Tension", 0.48f,
+                                              ModTiming::sample, ParamGroup::shell)),
+        detail::mutates(0.36f, detail::amount(ParamId::strikePos, "strikePos", "Strike Pos", 0.34f, ModTiming::hit,
+                                              ParamGroup::shell)),
+        detail::mutates(0.19f, detail::amount(ParamId::shellStretch, "shellStretch", "Stretch", 0.0f, ModTiming::hit,
+                                              ParamGroup::shell, -0.5f, 1.0f)),
+        // The shell's fundamental (its longest mode) falling 60 dB.
+        detail::ranged(ParamId::shellDecay, "shellDecay", "Shell Decay", 150.0f, 10000.0f, 1210.0f, Unit::ms, 0.0f,
+                       ModTiming::hit, ParamGroup::shell),
+        detail::mutates(0.24f, detail::amount(ParamId::shellDamp, "shellDamp", "Hi Damp", 0.44f, ModTiming::hit,
+                                              ParamGroup::shell)),
+        detail::amount(ParamId::shellSpread, "shellSpread", "Spread", 0.38f, ModTiming::hit, ParamGroup::shell),
+        detail::ranged(ParamId::shellOffsetMs, "shellOffsetMs", "Shell Align", -5.0f, 5.0f, 0.0f, Unit::ms, 1.0f,
+                       ModTiming::block, ParamGroup::shell),
+        detail::flag(ParamId::shellInvert, "shellInvert", "Shell Polarity", false, ParamGroup::shell),
+        detail::amount(ParamId::shellLevel, "shellLevel", "Shell Level", 0.74f, ModTiming::sample, ParamGroup::shell),
 
-    detail::pick(ParamId::wireColor, "wireColor", "Wire Color", choices::wireColor, 0, ParamGroup::wire),
-    detail::mutates(
-        0.32f, detail::amount(ParamId::wireBuzz, "wireBuzz", "Wire Buzz", 0.36f, ModTiming::sample, ParamGroup::wire)),
-    detail::amount(ParamId::clickAmt, "clickAmt", "Click", 0.68f, ModTiming::sample, ParamGroup::click),
-    detail::mutates(0.11f, detail::ranged(ParamId::clickTone, "clickTone", "Click Tone", 800.0f, 12000.0f, 4800.0f,
-                                          Unit::hz, 0.0f, ModTiming::sample, ParamGroup::click)),
-    detail::amount(ParamId::wireDuck, "wireDuck", "Wire Duck", 0.75f, ModTiming::sample, ParamGroup::wire),
-    // The duck recovering to within 0.1% (-60 dB) of no duck.
-    detail::ranged(ParamId::wireDuckMs, "wireDuckMs", "Duck Time", 15.0f, 250.0f, 72.5f, Unit::ms, 0.0f, ModTiming::hit,
-                   ParamGroup::wire),
-    detail::mutates(0.094f, detail::ranged(ParamId::wireTone, "wireTone", "Wire Tone", 600.0f, 14000.0f, 6000.0f,
-                                           Unit::hz, 0.0f, ModTiming::sample, ParamGroup::wire)),
-    detail::ranged(ParamId::wireDecay, "wireDecay", "Wire Decay", 120.0f, 6000.0f, 1140.0f, Unit::ms, 0.0f,
-                   ModTiming::hit, ParamGroup::wire),
-    detail::amount(ParamId::wireWidth, "wireWidth", "Wire Width", 0.48f, ModTiming::sample, ParamGroup::wire),
-    detail::ranged(ParamId::wireOffsetMs, "wireOffsetMs", "Wire Align", -5.0f, 5.0f, 0.0f, Unit::ms, 1.0f,
-                   ModTiming::block, ParamGroup::wire),
-    detail::flag(ParamId::wireInvert, "wireInvert", "Wire Polarity", false, ParamGroup::wire),
-    detail::amount(ParamId::wireLevel, "wireLevel", "Wire Level", 0.72f, ModTiming::sample, ParamGroup::wire),
-    detail::amount(ParamId::humanize, "humanize", "Humanize", 0.0f, ModTiming::hit, ParamGroup::performance),
+        detail::pick(ParamId::wireColor, "wireColor", "Wire Color", choices::wireColor, 0, ParamGroup::wire),
+        detail::mutates(0.32f, detail::amount(ParamId::wireBuzz, "wireBuzz", "Wire Buzz", 0.36f, ModTiming::sample,
+                                              ParamGroup::wire)),
+        detail::amount(ParamId::clickAmt, "clickAmt", "Click", 0.68f, ModTiming::sample, ParamGroup::click),
+        detail::mutates(0.11f, detail::ranged(ParamId::clickTone, "clickTone", "Click Tone", 800.0f, 12000.0f, 4800.0f,
+                                              Unit::hz, 0.0f, ModTiming::sample, ParamGroup::click)),
+        detail::amount(ParamId::wireDuck, "wireDuck", "Wire Duck", 0.75f, ModTiming::sample, ParamGroup::wire),
+        // The duck recovering to within 0.1% (-60 dB) of no duck.
+        detail::ranged(ParamId::wireDuckMs, "wireDuckMs", "Duck Time", 15.0f, 250.0f, 72.5f, Unit::ms, 0.0f,
+                       ModTiming::hit, ParamGroup::wire),
+        detail::mutates(0.094f, detail::ranged(ParamId::wireTone, "wireTone", "Wire Tone", 600.0f, 14000.0f, 6000.0f,
+                                               Unit::hz, 0.0f, ModTiming::sample, ParamGroup::wire)),
+        detail::ranged(ParamId::wireDecay, "wireDecay", "Wire Decay", 120.0f, 6000.0f, 1140.0f, Unit::ms, 0.0f,
+                       ModTiming::hit, ParamGroup::wire),
+        detail::amount(ParamId::wireWidth, "wireWidth", "Wire Width", 0.48f, ModTiming::sample, ParamGroup::wire),
+        detail::ranged(ParamId::wireOffsetMs, "wireOffsetMs", "Wire Align", -5.0f, 5.0f, 0.0f, Unit::ms, 1.0f,
+                       ModTiming::block, ParamGroup::wire),
+        detail::flag(ParamId::wireInvert, "wireInvert", "Wire Polarity", false, ParamGroup::wire),
+        detail::amount(ParamId::wireLevel, "wireLevel", "Wire Level", 0.72f, ModTiming::sample, ParamGroup::wire),
+        detail::amount(ParamId::humanize, "humanize", "Humanize", 0.0f, ModTiming::hit, ParamGroup::performance),
 
-    detail::amount(ParamId::disperserAmt, "disperserAmt", "Disperser", 0.28f, ModTiming::block, ParamGroup::punch),
-    detail::mutates(0.094f, detail::ranged(ParamId::disperserHz, "disperserHz", "Disperser Hz", 70.0f, 2400.0f, 380.0f,
-                                           Unit::hz, 0.0f, ModTiming::block, ParamGroup::punch)),
-    detail::amount(ParamId::drive, "drive", "Drive", 0.42f, ModTiming::block, ParamGroup::drive),
-    detail::pick(ParamId::driveModel, "driveModel", "Shaper", choices::driveModel, 0, ParamGroup::drive),
-    detail::mutates(0.14f, detail::amount(ParamId::scoopAmt, "scoopAmt", "Scoop", 0.2f, ModTiming::block,
-                                          ParamGroup::punch, -1.0f, 1.0f)),
-    // A full-depth route moves the room across its whole range (a Room macro takes a dry preset all the way in).
-    detail::mutates(0.16f, detail::ranged(ParamId::roomAmt, "roomAmt", "Room", 0.0f, 1.0f, 0.14f, Unit::percent, 1.0f,
-                                          ModTiming::block, ParamGroup::punch, 1.0f)),
-    detail::flag(ParamId::subMono, "subMono", "Mono Below", true, ParamGroup::output),
-    detail::flag(ParamId::limiter, "limiter", "Limiter", true, ParamGroup::output),
-    detail::ranged(ParamId::outputDb, "outputDb", "Output", -18.0f, 6.0f, -1.5f, Unit::dB, 1.0f, ModTiming::block,
-                   ParamGroup::output),
+        detail::amount(ParamId::disperserAmt, "disperserAmt", "Disperser", 0.28f, ModTiming::block, ParamGroup::punch),
+        detail::mutates(0.094f, detail::ranged(ParamId::disperserHz, "disperserHz", "Disperser Hz", 70.0f, 2400.0f,
+                                               380.0f, Unit::hz, 0.0f, ModTiming::block, ParamGroup::punch)),
+        detail::amount(ParamId::drive, "drive", "Drive", 0.42f, ModTiming::block, ParamGroup::drive),
+        detail::pick(ParamId::driveModel, "driveModel", "Shaper", choices::driveModel, 0, ParamGroup::drive),
+        detail::mutates(0.14f, detail::amount(ParamId::scoopAmt, "scoopAmt", "Scoop", 0.2f, ModTiming::block,
+                                              ParamGroup::punch, -1.0f, 1.0f)),
+        // A full-depth route moves the room across its whole range (a Room macro takes a dry preset all the way in).
+        detail::mutates(0.16f, detail::ranged(ParamId::roomAmt, "roomAmt", "Room", 0.0f, 1.0f, 0.14f, Unit::percent,
+                                              1.0f, ModTiming::block, ParamGroup::punch, 1.0f)),
+        detail::flag(ParamId::subMono, "subMono", "Mono Below", true, ParamGroup::output),
+        detail::flag(ParamId::limiter, "limiter", "Limiter", true, ParamGroup::output),
+        detail::ranged(ParamId::outputDb, "outputDb", "Output", -18.0f, 6.0f, -1.5f, Unit::dB, 1.0f, ModTiming::block,
+                       ParamGroup::output),
 
-    detail::unrouted(detail::ranged(ParamId::env1Time, "env1Time", "Env 1 Time", 5.0f, 5000.0f, 300.0f, Unit::ms, 0.0f,
-                                    ModTiming::hit, ParamGroup::modulators)),
-    detail::unrouted(detail::ranged(ParamId::env2Time, "env2Time", "Env 2 Time", 5.0f, 5000.0f, 80.0f, Unit::ms, 0.0f,
-                                    ModTiming::hit, ParamGroup::modulators)),
-    detail::pick(ParamId::lfoShape, "lfoShape", "LFO Shape", choices::lfoShape, 0, ParamGroup::modulators, false),
-    detail::pick(ParamId::lfoMode, "lfoMode", "LFO Mode", choices::lfoMode, 1, ParamGroup::modulators, false),
-    detail::pick(ParamId::lfoRate, "lfoRate", "LFO Rate", hba::dsp::kLaneRateLabels, 9, ParamGroup::modulators, false),
-    detail::setup(
-        detail::unrouted(detail::ranged(ParamId::lfoHz, "lfoHz", "LFO Hz", hba::dsp::kLaneMinHz, hba::dsp::kLaneMaxHz,
-                                        4.0f, Unit::hz, 0.0f, ModTiming::block, ParamGroup::modulators))),
-    detail::setup(detail::unrouted(detail::ranged(ParamId::lfoPhase, "lfoPhase", "LFO Phase", 0.0f, 360.0f, 0.0f,
-                                                  Unit::degrees, 1.0f, ModTiming::block, ParamGroup::modulators))),
+        detail::unrouted(detail::ranged(ParamId::env1Time, "env1Time", "Env 1 Time", 5.0f, 5000.0f, 300.0f, Unit::ms,
+                                        0.0f, ModTiming::hit, ParamGroup::modulators)),
+        detail::unrouted(detail::ranged(ParamId::env2Time, "env2Time", "Env 2 Time", 5.0f, 5000.0f, 80.0f, Unit::ms,
+                                        0.0f, ModTiming::hit, ParamGroup::modulators)),
+        detail::pick(ParamId::lfoShape, "lfoShape", "LFO Shape", choices::lfoShape, 0, ParamGroup::modulators, false),
+        detail::pick(ParamId::lfoMode, "lfoMode", "LFO Mode", choices::lfoMode, 1, ParamGroup::modulators, false),
+        detail::pick(ParamId::lfoRate, "lfoRate", "LFO Length", hba::dsp::kLaneRateLabels, 9, ParamGroup::modulators,
+                     false),
+        detail::setup(detail::unrouted(detail::ranged(ParamId::lfoHz, "lfoHz", "LFO Rate (Hz)", hba::dsp::kLaneMinHz,
+                                                      hba::dsp::kLaneMaxHz, 4.0f, Unit::hz, 0.0f, ModTiming::block,
+                                                      ParamGroup::modulators))),
+        detail::setup(detail::unrouted(detail::ranged(ParamId::lfoPhase, "lfoPhase", "LFO Phase", 0.0f, 360.0f, 0.0f,
+                                                      Unit::degrees, 1.0f, ModTiming::block, ParamGroup::modulators))),
 
-    detail::pick(ParamId::keyTrack, "keyTrack", "Key Mode", choices::keyTrack, 0, ParamGroup::setup, false),
-    detail::setup(detail::unrouted(
-        detail::amount(ParamId::ghostBelow, "ghostBelow", "Ghost below", 0.36f, ModTiming::hit, ParamGroup::setup))),
-    detail::pick(ParamId::chokeMode, "chokeMode", "Choke", choices::chokeMode, 0, ParamGroup::setup, false),
-    detail::pick(ParamId::quality, "quality", "Quality", choices::quality, 1, ParamGroup::setup, false),
-    detail::flag(ParamId::bypass, "bypass", "Bypass", false, ParamGroup::setup, false),
-    detail::flag(ParamId::bodyMute, "bodyMute", "Body Mute", false, ParamGroup::setup, false),
-    detail::flag(ParamId::shellMute, "shellMute", "Shell Mute", false, ParamGroup::setup, false),
-    detail::flag(ParamId::wireMute, "wireMute", "Wire Mute", false, ParamGroup::setup, false),
-    detail::pick(ParamId::layerSolo, "layerSolo", "Layer Solo", choices::layerSolo, 0, ParamGroup::setup, false),
+        detail::pick(ParamId::keyTrack, "keyTrack", "Key Mode", choices::keyTrack, 0, ParamGroup::setup, false),
+        detail::setup(detail::unrouted(detail::amount(ParamId::ghostBelow, "ghostBelow", "Ghost below", 0.36f,
+                                                      ModTiming::hit, ParamGroup::setup))),
+        detail::pick(ParamId::chokeMode, "chokeMode", "Choke", choices::chokeMode, 0, ParamGroup::setup, false),
+        detail::pick(ParamId::quality, "quality", "Quality", choices::quality, 1, ParamGroup::setup, false),
+        detail::flag(ParamId::bypass, "bypass", "Bypass", false, ParamGroup::setup, false),
+        detail::flag(ParamId::bodyMute, "bodyMute", "Body Mute", false, ParamGroup::setup, false),
+        detail::flag(ParamId::shellMute, "shellMute", "Shell Mute", false, ParamGroup::setup, false),
+        detail::flag(ParamId::wireMute, "wireMute", "Wire Mute", false, ParamGroup::setup, false),
+        detail::pick(ParamId::layerSolo, "layerSolo", "Layer Solo", choices::layerSolo, 0, ParamGroup::setup, false),
 
-    detail::amount(ParamId::dynamics, "dynamics", "Dynamics", 0.0f, ModTiming::hit, ParamGroup::performance),
-    detail::amount(ParamId::attackWidth, "attackWidth", "Attack Width", 0.0f, ModTiming::hit, ParamGroup::wire),
-    detail::ranged(ParamId::widthTime, "widthTime", "Width Time", 0.0f, 200.0f, 0.0f, Unit::ms, 1.0f, ModTiming::hit,
-                   ParamGroup::wire),
-    detail::pick(ParamId::clapHands, "clapHands", "Clap Hands", choices::clapHands, 0, ParamGroup::wire, false),
-    detail::ranged(ParamId::clapGap, "clapGap", "Clap Gap", 3.0f, 30.0f, 11.0f, Unit::ms, 1.0f, ModTiming::hit,
-                   ParamGroup::wire),
-    detail::amount(ParamId::clapTexture, "clapTexture", "Clap Texture", 0.4f, ModTiming::hit, ParamGroup::wire),
-}};
+        detail::amount(ParamId::dynamics, "dynamics", "Dynamics", 0.0f, ModTiming::hit, ParamGroup::performance),
+        detail::amount(ParamId::attackWidth, "attackWidth", "Attack Width", 0.0f, ModTiming::hit, ParamGroup::wire),
+        detail::ranged(ParamId::widthTime, "widthTime", "Width Time", 0.0f, 200.0f, 0.0f, Unit::ms, 1.0f,
+                       ModTiming::hit, ParamGroup::wire),
+        detail::pick(ParamId::clapHands, "clapHands", "Clap Hands", choices::clapHands, 0, ParamGroup::wire, false),
+        detail::ranged(ParamId::clapGap, "clapGap", "Clap Gap", 3.0f, 30.0f, 11.0f, Unit::ms, 1.0f, ModTiming::hit,
+                       ParamGroup::wire),
+        detail::amount(ParamId::clapTexture, "clapTexture", "Clap Texture", 0.4f, ModTiming::hit, ParamGroup::wire),
+    }},
+    {"quality"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 constexpr const ParamSpec& spec(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
 
 namespace detail {
-constexpr int automatableCount() {
+constexpr int featuredCount() {
     int n = 0;
     for (const auto& p : kParams)
-        n += p.automatable ? 1 : 0;
+        n += p.featured ? 1 : 0;
     return n;
 }
 constexpr bool tableIsValid() {
@@ -464,7 +472,6 @@ constexpr bool tableIsValid() {
 }
 } // namespace detail
 static_assert(detail::tableIsValid(), "parameter table is inconsistent");
-static_assert(detail::automatableCount() <= 64, "Live shows an empty device panel above 64 automatable parameters");
 static_assert(static_cast<int>(ParamId::macro1) == 0 && static_cast<int>(ParamId::macro8) == 7 &&
                   spec(ParamId::macro8).key == "macro8" && spec(macroParam(3)).key == "macro4",
               "the eight macros are the first eight parameters");
@@ -472,14 +479,14 @@ static_assert(spec(ParamId::layerSolo).key == "layerSolo" && spec(ParamId::bodyH
                   spec(ParamId::outputDb).key == "outputDb" && spec(ParamId::lfoPhase).key == "lfoPhase",
               "kParams order must match ParamId");
 static_assert(spec(ParamId::force).key == "force" && spec(ParamId::ghostBelow).key == "ghostBelow" &&
-                  spec(ParamId::force).automatable && !spec(ParamId::ghostBelow).automatable,
+                  spec(ParamId::force).featured && !spec(ParamId::ghostBelow).featured,
               "kParams order must match ParamId");
-static_assert(!spec(ParamId::keyTrack).automatable && !spec(ParamId::chokeMode).automatable &&
-                  !spec(ParamId::quality).automatable && !spec(ParamId::bypass).automatable &&
-                  !spec(ParamId::bodyMute).automatable && !spec(ParamId::layerSolo).automatable,
-              "setup choices are not automatable");
+static_assert(!spec(ParamId::keyTrack).featured && !spec(ParamId::chokeMode).featured &&
+                  !spec(ParamId::quality).featured && !spec(ParamId::bypass).featured &&
+                  !spec(ParamId::bodyMute).featured && !spec(ParamId::layerSolo).featured,
+              "setup choices are outside the initial banks");
 static_assert(choices::lfoShape.size() == static_cast<std::size_t>(hba::dsp::LaneWaveform::drift) + 1);
-inline constexpr int kAutomatableCount = detail::automatableCount();
+inline constexpr int kFeaturedCount = detail::featuredCount();
 
 // Real parameter values, indexed by ParamId. Choices and toggles hold their index.
 struct Params {

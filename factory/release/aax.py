@@ -15,7 +15,7 @@ from pathlib import Path
 import aax_pages
 import aax_validator
 
-from release import PRODUCTS, ROOT, product
+from release import PRODUCTS, ROOT, instrument, product
 
 MAC_LOCATION = "/Library/Application Support/Avid/Audio/Plug-Ins"
 
@@ -23,12 +23,6 @@ MAC_LOCATION = "/Library/Application Support/Avid/Audio/Plug-Ins"
 def build_bundle(slug: str) -> Path:
     item = PRODUCTS[slug]
     return ROOT / "products" / slug / "build/aax" / item["artifacts"] / "AAX" / (item["name"] + ".aaxplugin")
-
-
-def instrument(slug: str) -> bool:
-    directory = Path(PRODUCTS[slug]["artifacts"]).parent.parent
-    cmake = ROOT / "products" / slug / directory / "CMakeLists.txt"
-    return bool(re.search(r"^\s*IS_SYNTH\s+TRUE\b", cmake.read_text(encoding="utf-8"), re.MULTILINE))
 
 
 def check(bundle: Path, slug: str, windows: bool) -> None:

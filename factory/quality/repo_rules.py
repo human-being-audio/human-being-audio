@@ -1005,7 +1005,7 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
     """Products whose MIDI learn reserves other controllers than their processor plays: the hba::core constants in
     the `learn_` member against the MidiExpressionParser sink's handlers with a body (onModWheel CC 1, onSustain
     CC 64, onTimbre CC 74, noexcept or not), sustain-pedal tests, getControllerNumber() == N and
-    isControllerOfType(N) in the plug-in's sources and its core."""
+    isControllerOfType(N), and the shared CC1 wheel routing in the plug-in's sources and its core."""
     core = strip_c((root / MIDI_LEARN_CORE).read_text(encoding="utf-8"))
     constants = {name: int(cc) for name, cc in _RESERVED_CONSTANT.findall(core)}
     never_learned = {cc for first, last in _RESERVED_RANGE.findall(core) for cc in range(int(first), int(last) + 1)}
@@ -1031,6 +1031,8 @@ def played_controller_gaps(slugs: Iterable[str], files: Collection[str], root: P
             for handler, body in _SINK_HANDLER.findall(code):
                 if body.strip():
                     played.setdefault(_SINK_CC[handler], f"{path} {handler}")
+            if re.search(r"\blearn_\s*\.\s*wheel\s*\(", code):
+                played.setdefault(1, f"{path} learn_.wheel")
             if _SUSTAIN_TEST.search(code):
                 played.setdefault(64, f"{path} sustain pedal")
             for number, of_type in _CONTROLLER_TEST.findall(code):
@@ -2178,7 +2180,7 @@ def host_parameter_gaps(slugs: Iterable[str], files: Collection[str], root: Path
         ):
             joined += "\n" + shared
         if "isAutomatable" not in joined:
-            gaps.append(f"{slug}: no plugin test checks isAutomatable() (Live's 64-parameter limit)")
+            gaps.append(f"{slug}: no plugin test checks isAutomatable() (host automation contract)")
         if "getValueForText" not in joined:
             gaps.append(f"{slug}: no plugin test checks getValueForText() (host-typed values)")
     return gaps

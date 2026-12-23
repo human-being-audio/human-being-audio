@@ -139,6 +139,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     standalonePpq_ = 0.0;
@@ -148,7 +149,10 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     prepareEngine();
 }
 
-void PluginProcessor::reset() { engine_.reset(); }
+void PluginProcessor::reset() {
+    learn_.resetWheel();
+    engine_.reset();
+}
 
 void PluginProcessor::prepareEngine() {
     const Params params = values_.snapshot();
@@ -281,7 +285,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     syncMpe();
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
     for (const auto event : midi)
@@ -313,7 +317,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
     syncMpe();
-    learn_.process(midi);
+    learn_.process(midi, mpe.on());
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
     if (numSamples <= 0 || totalChannels < 1) {
@@ -327,11 +331,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const bool isMono = mainCh == 1;
 
-    engine_.setParams(values_.snapshot());
+    Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
         engine_.setCurves(audioCurves_);
-    if (modulation.pull(audioRoutes_))
+    if (midiLearn().depths.pull(modulation, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
+    auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
+    engine_.setModWheel(wheel.patch());
+    engine_.setParams(params);
     if (chords.pull(audioChords_))
         engine_.setChords(audioChords_);
 
@@ -376,7 +383,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         const int eventSample = std::clamp(metadata.samplePosition, cursor, numSamples);
         render(cursor, eventSample);
         cursor = eventSample;
-        handleMidi(metadata.getMessage());
+        const auto message = metadata.getMessage();
+        const float previous = params[macroParam(0)];
+        if (!wheel.consume(message))
+            handleMidi(message);
+        if (previous != params[macroParam(0)])
+            engine_.setParams(params);
     }
     render(cursor, numSamples);
 

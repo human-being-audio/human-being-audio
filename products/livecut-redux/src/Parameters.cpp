@@ -44,25 +44,11 @@ float fromNormalised(const lc::ParamSpec& s, float normalised) noexcept {
     return settled(s, hba::core::fromNormalisedLogSkew(normalised, s.min, s.max, s.def, s.skew, continuous(s)));
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(juce::AudioProcessor::WrapperType wrapper) {
-    // Pro Tools lists the controls without their editor sections, including non-automatable ones.
-    static constexpr auto aaxSpecs = [] {
-        auto specs = lc::kParamSpecs;
-        using P = lc::ParamId;
-        specs[static_cast<std::size_t>(P::activity)].name = "SQPusher Activity";
-        specs[static_cast<std::size_t>(P::grainActivity)].name = "Grain Activity";
-        specs[static_cast<std::size_t>(P::sliceAttack)].name = "Slice Attack";
-        specs[static_cast<std::size_t>(P::transientAttack)].name = "Impact Attack";
-        specs[static_cast<std::size_t>(P::rollCurve)].name = "Rush Curve";
-        specs[static_cast<std::size_t>(P::sliceCurve)].name = "Fade Curve";
-        specs[static_cast<std::size_t>(P::tapeCurve)].name = "Tape Curve";
-        return specs;
-    }();
-
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout(juce::AudioProcessor::WrapperType) {
     // The table's own normalisation, its text and its typed values ("2.4k", "-3 dB", "D7" for the cutoff) reach the
     // host as they reach the editor. makeParameterLayout hands each lambda its own copy of the spec.
     return hba::host::makeParameterLayout(
-        wrapper == juce::AudioProcessor::wrapperType_AAX ? aaxSpecs : lc::kParamSpecs,
+        lc::kParamSpecs,
         [](const lc::ParamSpec& s) {
             return juce::NormalisableRange<float>(
                 s.min, s.max, [s](float, float, float norm) { return fromNormalised(s, norm); },

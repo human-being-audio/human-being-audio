@@ -29,6 +29,9 @@ def controls(slug: str) -> list[str]:
     rows = json.loads(path.read_text(encoding="utf-8"))["parameters"]
     # JUCE substitutes the AAX master bypass ID for a processor's own bypass.
     ids = ["MasterBypassID" if row["id"] == "bypass" else str(row["id"]) for row in rows if row["automatable"]]
+    # Matrix assignments live with the instance. The processor appends their eight host controls.
+    if slug != "afterbar":
+        ids.extend(f"routeDepth{i}" for i in range(1, 9))
     # Without an explicit bypass JUCE adds its own automatable one.
     if not any(row["id"] == "bypass" for row in rows):
         ids.append("MasterBypassID")

@@ -36,6 +36,7 @@ double PluginProcessor::getTailLengthSeconds() const {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    learn_.resetWheel();
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
     blockSize_ = std::max(1, samplesPerBlock);
@@ -49,6 +50,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 void PluginProcessor::reset() {
+    learn_.resetWheel();
     engine_.reset();
     midiParser_.reset(2.0f);
     midiState_ = {};
@@ -132,13 +134,12 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         }
         void onPitchBend(float) noexcept {}
         void onPitchBendRange(float) noexcept {}
-        void onModWheel(float norm01) noexcept { state.wheel = std::clamp(norm01, 0.0f, 1.0f); }
+        void onModWheel(float) noexcept {}
         void onSustain(bool) noexcept {}
         void onTimbre(float) noexcept {}
         void onChannelPressure(float norm01) noexcept { state.pressure = std::clamp(norm01, 0.0f, 1.0f); }
         void onPolyAftertouch(int, float norm01) noexcept { state.pressure = std::clamp(norm01, 0.0f, 1.0f); }
         void onResetControllers() noexcept {
-            state.wheel = 0.0f;
             state.pressure = 0.0f;
             letGo();
         }
@@ -198,7 +199,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
-    if (matrix.pull(audioRoutes_))
+    if (midiLearn().depths.pull(matrix, audioRoutes_))
         engine_.setRoutes(audioRoutes_);
     if (matrix.pullLut(audioLutCurve_))
         engine_.setLutCurve(audioLutCurve_);
@@ -211,7 +212,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (input.advance(dryDelay_))
         engine_.clearAudio();
 
-    const Params params = values_.snapshot();
+    Params params = values_.snapshot();
+    const auto wheel =
+        learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel, hba::host::MidiLearn::WheelTiming::block);
+    midiState_.wheel = wheel.patch();
     engine_.setParams(params);
 
     const double sr = sampleRate_.load(std::memory_order_relaxed);

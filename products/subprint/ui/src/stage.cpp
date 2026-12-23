@@ -382,10 +382,20 @@ class Stage final : public Panel {
             touch_.chipDown(TouchChip::play, e, context_, *this);
             return;
         }
-        if (e.shouldTriggerPopup())
-            return;
         if (touch_.touching() || draggingPad_ || scrubbingStrata_ || draggingGenMix_ || dragWavArmed_)
             return;
+        if (e.shouldTriggerPopup()) {
+            if (worldTabAt(x, y) >= 0)
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::padProgram), e.position);
+            if (worldRect().contains(x, y))
+                return hba::kit::showAxesMenu(context_, *this, static_cast<int>(ParamId::padX),
+                                              static_cast<int>(ParamId::padY), e.position);
+            if (strataWaveRect().contains(x, y) && waveScrubs())
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::strataPos), e.position);
+            if (genMixBarRect().contains(x, y))
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::genMix), e.position);
+            return;
+        }
 
         if (onReadout(x, y)) {
             if (e.isLeftButton())

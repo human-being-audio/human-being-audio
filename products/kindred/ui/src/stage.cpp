@@ -251,15 +251,15 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
     void mouseDown(const visage::MouseEvent& e) override {
         if (held_) // a second button while one holds the pad
             return;
-        if (e.shouldTriggerPopup()) {
-            openMenu(e.position);
-            return;
-        }
         const Chips c = chips();
         if (c.mute.contains(e.position) || c.solo.contains(e.position)) {
-            toggle(c.mute.contains(e.position) ? PadField::mute : PadField::solo);
-            return;
+            const auto field = c.mute.contains(e.position) ? PadField::mute : PadField::solo;
+            if (e.shouldTriggerPopup())
+                return hba::kit::showControlMenu(ctx_, *this, idOf(field), e.position);
+            return toggle(field);
         }
+        if (e.shouldTriggerPopup())
+            return openMenu(e.position);
         press_ = e.position;
         moved_ = false;
         held_ = true;
@@ -859,7 +859,7 @@ class Stage final : public Panel {
             std::vector<int> list;
             for (int m = 0; m < kModCount; ++m)
                 list.push_back(static_cast<int>(modulatorSource(m)));
-            for (const auto s : {ModSource::vel, ModSource::rnd, ModSource::env})
+            for (const auto s : {ModSource::vel, ModSource::rnd, ModSource::env, ModSource::wheel})
                 list.push_back(static_cast<int>(s));
             list.push_back(hba::kit::kNoSource);
             sources_ = &add<hba::kit::SourceStrip>(ctx, std::move(list));

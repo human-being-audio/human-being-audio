@@ -10,6 +10,7 @@ namespace livecut::engine {
 void ModulationRuntime::prepare(double rate) noexcept {
     sampleRate = rate > 0.0 ? rate : 48000.0;
     havePhrase = false;
+    modPlayback = {};
     now = {};
     routeSends = {};
 }
@@ -63,9 +64,7 @@ void ModulationRuntime::beginBlock(const Host& block, const Cutter& cutter) noex
     now[static_cast<std::size_t>(lc::ModSource::phrase)] = share;
     now[static_cast<std::size_t>(lc::ModSource::random)] =
         inPhrase ? lc::phraseRandomLevel(origin.seed, origin.bar) : 0.0;
-    liveMods = lc::liveModConfigs(patch, matrix, now);
-    for (int m = 0; m < lc::kModCount; ++m)
-        now[static_cast<std::size_t>(lc::modulatorSource(m))] = lc::modSend(liveMods, shapes, m, clockNow);
+    liveMods = hba::core::runModulators<lc::Motion>(patch, matrix, shapes, lc::laneClock(clockNow), now, &modPlayback);
     // Held as floats, as the telemetry carries them.
     for (auto& value : now)
         value = static_cast<double>(static_cast<float>(value));
@@ -87,7 +86,7 @@ Cutter::CutSideSettings ModulationRuntime::at(const Cutter::BlockPlanPoint& poin
         havePhrase = true;
     }
     origin.bars = point.phraseBars; // 0 while its length is being drawn
-    const BlockSources in{patch, matrix, shapes, now};
+    const BlockSources in{patch, matrix, shapes, now, motionOrigins(liveMods, clockNow.phraseBar)};
     lastHit = blockParamsAt(in, blockPoint(origin, point.startUnits));
     return cutSide(settingsFrom(lastHit));
 }
@@ -107,6 +106,7 @@ ForecastInput ModulationRuntime::forecastInput(const lc::PhraseReport& report,
     in.routes = matrix;
     in.curves = shapes;
     in.live = now;
+    in.origins = motionOrigins(liveMods, clockNow.phraseBar);
     in.bar = report.bar;
     const auto same = havePhrase && report.bar == origin.bar;
     in.beatsPerBar = same ? origin.beatsPerBar : static_cast<double>(report.beatsPerBar);

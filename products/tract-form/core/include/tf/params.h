@@ -2,6 +2,8 @@
 // Tract Form parameter catalog, enums, scaling, and formatting shared by Engine and UI.
 #pragma once
 
+#include <hba/core/automation.h>
+
 #include <hba/core/lane_params.h>
 #include <hba/core/modulation.h>
 #include <hba/core/param_math.h>
@@ -128,7 +130,7 @@ enum class ParamId : std::uint8_t {
     mod1Speed,
     mod2Speed,
 
-    // Non-automatable Standard Studio Voicing (hba::kit::Voicing)
+    // Standard Studio Voicing (hba::kit::Voicing)
     voiceMode,
     glideMode,
     glideMs,
@@ -136,7 +138,7 @@ enum class ParamId : std::uint8_t {
     octave,
     quality,
 
-    // Non-automatable Setup & Calibration
+    // Setup & Calibration
     filt1KeyTrack,
     filt2KeyTrack,
     filtGainComp,
@@ -153,7 +155,7 @@ enum class ParamId : std::uint8_t {
     mod3Speed,
     mod4Speed,
 
-    // Non-automatable 4 Motion Modulators (13 fields each; Speeds live above)
+    // 4 Motion Modulators (13 fields each; Speeds live above)
     mod1On,
     mod1Rate,
     mod1Phase,
@@ -227,8 +229,7 @@ enum class ParamId : std::uint8_t {
 };
 
 inline constexpr std::size_t kParamCount = static_cast<std::size_t>(ParamId::count);
-inline constexpr int kAutomatableCount = 64;
-static_assert(kAutomatableCount <= 64, "Live and Push expose at most 64 automatable host parameters");
+inline constexpr int kFeaturedCount = 64;
 
 enum class ModField : std::uint8_t {
     on,
@@ -304,12 +305,13 @@ struct ParamSpec {
     Unit unit = Unit::none;
     float skew = 1.0f; // 0 = logarithmic
     std::span<const std::string_view> choices{};
-    bool automatable = true;
+    bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
     ModTiming timing = ModTiming::block;
     float mutate = 0.0f;
     Section section = Section::osc;
+    bool automatable = true;
 };
 
 namespace choices {
@@ -381,26 +383,26 @@ constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view nam
             .key = key,
             .name = name,
             .unit = Unit::percent,
-            .automatable = true,
+            .featured = true,
             .mod = ModScale::none,
             .section = Section::macro};
 }
 
 constexpr ParamSpec pct(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
-                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+                        float mut = 0.0f, float reach = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
             .def = def,
             .unit = Unit::percent,
-            .automatable = autoFlag,
+            .featured = featured,
             .modReach = reach,
             .mutate = mut,
             .section = sec};
 }
 
 constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name, float def, Section sec,
-                        float mut = 0.0f, float reach = 0.0f, bool autoFlag = true) {
+                        float mut = 0.0f, float reach = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -408,14 +410,14 @@ constexpr ParamSpec bip(ParamId id, std::string_view key, std::string_view name,
             .max = 1.0f,
             .def = def,
             .unit = Unit::percent,
-            .automatable = autoFlag,
+            .featured = featured,
             .modReach = reach,
             .mutate = mut,
             .section = sec};
 }
 
 constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name, float min, float max, float def,
-                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool autoFlag = true,
+                        Unit unit, float skew, Section sec, float mut = 0.0f, float reach = 0.0f, bool featured = true,
                         ModScale mod = ModScale::automatic) {
     return {.id = id,
             .key = key,
@@ -425,7 +427,7 @@ constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name,
             .def = def,
             .unit = unit,
             .skew = skew,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = mod,
             .modReach = reach,
             .mutate = mut,
@@ -433,7 +435,7 @@ constexpr ParamSpec rng(ParamId id, std::string_view key, std::string_view name,
 }
 
 constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, std::span<const std::string_view> list,
-                       int defIdx, Section sec, float mut = 0.0f, bool autoFlag = true) {
+                       int defIdx, Section sec, float mut = 0.0f, bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -442,14 +444,14 @@ constexpr ParamSpec ch(ParamId id, std::string_view key, std::string_view name, 
             .max = static_cast<float>(list.size() - 1u),
             .def = static_cast<float>(defIdx),
             .choices = list,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = ModScale::none,
             .mutate = mut,
             .section = sec};
 }
 
 constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name, bool defOn, Section sec,
-                        bool autoFlag = true) {
+                        bool featured = true) {
     return {.id = id,
             .key = key,
             .name = name,
@@ -458,7 +460,7 @@ constexpr ParamSpec tog(ParamId id, std::string_view key, std::string_view name,
             .max = 1.0f,
             .def = defOn ? 1.0f : 0.0f,
             .choices = choices::offOn,
-            .automatable = autoFlag,
+            .featured = featured,
             .mod = ModScale::none,
             .section = sec};
 }
@@ -476,7 +478,7 @@ constexpr ParamSpec laneSpec(const hba::core::LaneRow& row) {
                 .min = row.min,
                 .max = row.max,
                 .def = row.def,
-                .automatable = false,
+                .featured = false,
                 .mod = ModScale::automatic,
                 .section = Section::motion};
     const auto discrete = [&s](ParamKind kind, std::span<const std::string_view> labels) {
@@ -638,7 +640,7 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::rng(ParamId::mod2Speed, "mod2Speed", "Mod 2 Speed", 0.25f, 4.0f, 1.0f, Unit::ratio, 0.0f, Section::motion,
                 0.0f, 2.0f),
 
-    // Non-automatable Standard Studio Voicing
+    // Standard Studio Voicing
     detail::ch(ParamId::voiceMode, "voiceMode", "Voice", choices::voiceMode, 0, Section::voicing, 0.0f, false),
     detail::ch(ParamId::glideMode, "glideMode", "Portamento", choices::glideMode, 1, Section::voicing, 0.0f, false),
     detail::rng(ParamId::glideMs, "glideMs", "Glide", 0.0f, 500.0f, 15.0f, Unit::ms, 2.5f, Section::voicing, 0.0f,
@@ -648,7 +650,7 @@ inline constexpr ParamSpec kFixedRows[]{
                 false, ModScale::none),
     detail::ch(ParamId::quality, "quality", "Quality", choices::quality, 1, Section::voicing, 0.0f, false),
 
-    // Non-automatable Setup & Calibration
+    // Setup & Calibration
     detail::pct(ParamId::filt1KeyTrack, "filt1KeyTrack", "F1 Key Track", 0.f, Section::filter, 0.0f, 1.0f, false),
     detail::pct(ParamId::filt2KeyTrack, "filt2KeyTrack", "F2 Key Track", 0.50f, Section::filter, 0.0f, 1.0f, false),
     detail::tog(ParamId::filtGainComp, "filtGainComp", "Gain Comp", true, Section::filter, false),
@@ -696,59 +698,62 @@ constexpr auto pairRows(int pair, float bandwidth, std::array<std::string_view, 
 }
 } // namespace detail
 
-inline constexpr std::array<ParamSpec, kParamCount> kParams = hba::core::joinRows(
-    std::to_array(detail::kFixedRows),
-    // Non-automatable 4 Motion Modulators
-    detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
-    detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
-    std::array{
-        detail::ch(ParamId::seqLength, "seqLength", "Fseq length", choices::seqLength, 3, Section::sequence, 0.f,
-                   false),
-        detail::ch(ParamId::seqMode, "seqMode", "Fseq mode", choices::seqMode, 0, Section::sequence, 0.f, false)},
-    detail::pairRows(0, 85.f, {"op1Center", "op1Bandwidth", "op1Skirt", "op1Voiced", "op1Noise"},
-                     {"Op 1 Center", "Op 1 Bandwidth", "Op 1 Skirt", "Op 1 Voiced", "Op 1 Noise"}),
-    detail::pairRows(1, 110.f, {"op2Center", "op2Bandwidth", "op2Skirt", "op2Voiced", "op2Noise"},
-                     {"Op 2 Center", "Op 2 Bandwidth", "Op 2 Skirt", "Op 2 Voiced", "Op 2 Noise"}),
-    detail::pairRows(2, 145.f, {"op3Center", "op3Bandwidth", "op3Skirt", "op3Voiced", "op3Noise"},
-                     {"Op 3 Center", "Op 3 Bandwidth", "Op 3 Skirt", "Op 3 Voiced", "Op 3 Noise"}),
-    detail::pairRows(3, 200.f, {"op4Center", "op4Bandwidth", "op4Skirt", "op4Voiced", "op4Noise"},
-                     {"Op 4 Center", "Op 4 Bandwidth", "Op 4 Skirt", "Op 4 Voiced", "Op 4 Noise"}),
-    detail::pairRows(4, 290.f, {"op5Center", "op5Bandwidth", "op5Skirt", "op5Voiced", "op5Noise"},
-                     {"Op 5 Center", "Op 5 Bandwidth", "Op 5 Skirt", "Op 5 Voiced", "Op 5 Noise"}),
-    detail::pairRows(5, 405.f, {"op6Center", "op6Bandwidth", "op6Skirt", "op6Voiced", "op6Noise"},
-                     {"Op 6 Center", "Op 6 Bandwidth", "Op 6 Skirt", "Op 6 Voiced", "Op 6 Noise"}),
-    detail::pairRows(6, 600.f, {"op7Center", "op7Bandwidth", "op7Skirt", "op7Voiced", "op7Noise"},
-                     {"Op 7 Center", "Op 7 Bandwidth", "Op 7 Skirt", "Op 7 Voiced", "Op 7 Noise"}),
-    detail::pairRows(7, 850.f, {"op8Center", "op8Bandwidth", "op8Skirt", "op8Voiced", "op8Noise"},
-                     {"Op 8 Center", "Op 8 Bandwidth", "Op 8 Skirt", "Op 8 Voiced", "Op 8 Noise"}),
-    std::array{
-        detail::ch(ParamId::patternMode, "patternMode", "Pattern", choices::patternMode, 0, Section::pattern, 0.f,
-                   false),
-        detail::ch(ParamId::patternRate, "patternRate", "Pattern rate", choices::patternRate, 3, Section::pattern, 0.f,
-                   false),
-        detail::rng(ParamId::patternLength, "patternLength", "Pattern length", 1.f, 16.f, 16.f, Unit::none, 1.f,
-                    Section::pattern, 0.f, 0.f, false, ModScale::none),
-        detail::rng(ParamId::patternGate, "patternGate", "Pattern gate", .1f, 1.f, .72f, Unit::percent, 1.f,
-                    Section::pattern, 0.f, 0.f, false, ModScale::none),
-        detail::rng(ParamId::patternSwing, "patternSwing", "Pattern swing", 0.f, .6f, 0.f, Unit::percent, 1.f,
-                    Section::pattern, 0.f, 0.f, false, ModScale::none),
-    },
-    detail::stepRows(0, "step1Pitch", "Step 1 Pitch", "step1Velocity", "Step 1 Velocity"),
-    detail::stepRows(1, "step2Pitch", "Step 2 Pitch", "step2Velocity", "Step 2 Velocity"),
-    detail::stepRows(2, "step3Pitch", "Step 3 Pitch", "step3Velocity", "Step 3 Velocity"),
-    detail::stepRows(3, "step4Pitch", "Step 4 Pitch", "step4Velocity", "Step 4 Velocity"),
-    detail::stepRows(4, "step5Pitch", "Step 5 Pitch", "step5Velocity", "Step 5 Velocity"),
-    detail::stepRows(5, "step6Pitch", "Step 6 Pitch", "step6Velocity", "Step 6 Velocity"),
-    detail::stepRows(6, "step7Pitch", "Step 7 Pitch", "step7Velocity", "Step 7 Velocity"),
-    detail::stepRows(7, "step8Pitch", "Step 8 Pitch", "step8Velocity", "Step 8 Velocity"),
-    detail::stepRows(8, "step9Pitch", "Step 9 Pitch", "step9Velocity", "Step 9 Velocity"),
-    detail::stepRows(9, "step10Pitch", "Step 10 Pitch", "step10Velocity", "Step 10 Velocity"),
-    detail::stepRows(10, "step11Pitch", "Step 11 Pitch", "step11Velocity", "Step 11 Velocity"),
-    detail::stepRows(11, "step12Pitch", "Step 12 Pitch", "step12Velocity", "Step 12 Velocity"),
-    detail::stepRows(12, "step13Pitch", "Step 13 Pitch", "step13Velocity", "Step 13 Velocity"),
-    detail::stepRows(13, "step14Pitch", "Step 14 Pitch", "step14Velocity", "Step 14 Velocity"),
-    detail::stepRows(14, "step15Pitch", "Step 15 Pitch", "step15Velocity", "Step 15 Velocity"),
-    detail::stepRows(15, "step16Pitch", "Step 16 Pitch", "step16Velocity", "Step 16 Velocity"));
+inline constexpr auto kParams = hba::core::hostTable(
+    hba::core::joinRows(
+        std::to_array(detail::kFixedRows),
+        // 4 Motion Modulators
+        detail::lane(0, {.on = 1.0f, .rate = 5, .ratio = 4}), detail::lane(1, {.rate = 7, .shape = 1, .ratio = 4}),
+        detail::lane(2, {.rate = 6, .shape = 7, .ratio = 4}), detail::lane(3, {.rate = 8, .shape = 8, .ratio = 4}),
+        std::array{
+            detail::ch(ParamId::seqLength, "seqLength", "Fseq length", choices::seqLength, 3, Section::sequence, 0.f,
+                       false),
+            detail::ch(ParamId::seqMode, "seqMode", "Fseq mode", choices::seqMode, 0, Section::sequence, 0.f, false)},
+        detail::pairRows(0, 85.f, {"op1Center", "op1Bandwidth", "op1Skirt", "op1Voiced", "op1Noise"},
+                         {"Op 1 Center", "Op 1 Bandwidth", "Op 1 Skirt", "Op 1 Voiced", "Op 1 Noise"}),
+        detail::pairRows(1, 110.f, {"op2Center", "op2Bandwidth", "op2Skirt", "op2Voiced", "op2Noise"},
+                         {"Op 2 Center", "Op 2 Bandwidth", "Op 2 Skirt", "Op 2 Voiced", "Op 2 Noise"}),
+        detail::pairRows(2, 145.f, {"op3Center", "op3Bandwidth", "op3Skirt", "op3Voiced", "op3Noise"},
+                         {"Op 3 Center", "Op 3 Bandwidth", "Op 3 Skirt", "Op 3 Voiced", "Op 3 Noise"}),
+        detail::pairRows(3, 200.f, {"op4Center", "op4Bandwidth", "op4Skirt", "op4Voiced", "op4Noise"},
+                         {"Op 4 Center", "Op 4 Bandwidth", "Op 4 Skirt", "Op 4 Voiced", "Op 4 Noise"}),
+        detail::pairRows(4, 290.f, {"op5Center", "op5Bandwidth", "op5Skirt", "op5Voiced", "op5Noise"},
+                         {"Op 5 Center", "Op 5 Bandwidth", "Op 5 Skirt", "Op 5 Voiced", "Op 5 Noise"}),
+        detail::pairRows(5, 405.f, {"op6Center", "op6Bandwidth", "op6Skirt", "op6Voiced", "op6Noise"},
+                         {"Op 6 Center", "Op 6 Bandwidth", "Op 6 Skirt", "Op 6 Voiced", "Op 6 Noise"}),
+        detail::pairRows(6, 600.f, {"op7Center", "op7Bandwidth", "op7Skirt", "op7Voiced", "op7Noise"},
+                         {"Op 7 Center", "Op 7 Bandwidth", "Op 7 Skirt", "Op 7 Voiced", "Op 7 Noise"}),
+        detail::pairRows(7, 850.f, {"op8Center", "op8Bandwidth", "op8Skirt", "op8Voiced", "op8Noise"},
+                         {"Op 8 Center", "Op 8 Bandwidth", "Op 8 Skirt", "Op 8 Voiced", "Op 8 Noise"}),
+        std::array{
+            detail::ch(ParamId::patternMode, "patternMode", "Pattern", choices::patternMode, 0, Section::pattern, 0.f,
+                       false),
+            detail::ch(ParamId::patternRate, "patternRate", "Pattern rate", choices::patternRate, 3, Section::pattern,
+                       0.f, false),
+            detail::rng(ParamId::patternLength, "patternLength", "Pattern length", 1.f, 16.f, 16.f, Unit::none, 1.f,
+                        Section::pattern, 0.f, 0.f, false, ModScale::none),
+            detail::rng(ParamId::patternGate, "patternGate", "Pattern gate", .1f, 1.f, .72f, Unit::percent, 1.f,
+                        Section::pattern, 0.f, 0.f, false, ModScale::none),
+            detail::rng(ParamId::patternSwing, "patternSwing", "Pattern swing", 0.f, .6f, 0.f, Unit::percent, 1.f,
+                        Section::pattern, 0.f, 0.f, false, ModScale::none),
+        },
+        detail::stepRows(0, "step1Pitch", "Step 1 Pitch", "step1Velocity", "Step 1 Velocity"),
+        detail::stepRows(1, "step2Pitch", "Step 2 Pitch", "step2Velocity", "Step 2 Velocity"),
+        detail::stepRows(2, "step3Pitch", "Step 3 Pitch", "step3Velocity", "Step 3 Velocity"),
+        detail::stepRows(3, "step4Pitch", "Step 4 Pitch", "step4Velocity", "Step 4 Velocity"),
+        detail::stepRows(4, "step5Pitch", "Step 5 Pitch", "step5Velocity", "Step 5 Velocity"),
+        detail::stepRows(5, "step6Pitch", "Step 6 Pitch", "step6Velocity", "Step 6 Velocity"),
+        detail::stepRows(6, "step7Pitch", "Step 7 Pitch", "step7Velocity", "Step 7 Velocity"),
+        detail::stepRows(7, "step8Pitch", "Step 8 Pitch", "step8Velocity", "Step 8 Velocity"),
+        detail::stepRows(8, "step9Pitch", "Step 9 Pitch", "step9Velocity", "Step 9 Velocity"),
+        detail::stepRows(9, "step10Pitch", "Step 10 Pitch", "step10Velocity", "Step 10 Velocity"),
+        detail::stepRows(10, "step11Pitch", "Step 11 Pitch", "step11Velocity", "Step 11 Velocity"),
+        detail::stepRows(11, "step12Pitch", "Step 12 Pitch", "step12Velocity", "Step 12 Velocity"),
+        detail::stepRows(12, "step13Pitch", "Step 13 Pitch", "step13Velocity", "Step 13 Velocity"),
+        detail::stepRows(13, "step14Pitch", "Step 14 Pitch", "step14Velocity", "Step 14 Velocity"),
+        detail::stepRows(14, "step15Pitch", "Step 15 Pitch", "step15Velocity", "Step 15 Velocity"),
+        detail::stepRows(15, "step16Pitch", "Step 16 Pitch", "step16Velocity", "Step 16 Velocity")),
+    {"quality", "touchPlay"});
+inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 static_assert(
     [] {
@@ -756,12 +761,12 @@ static_assert(
         for (std::size_t i = 0; i < kParamCount; ++i) {
             if (static_cast<std::size_t>(kParams[i].id) != i)
                 return false;
-            if (kParams[i].automatable)
+            if (kParams[i].featured)
                 ++n;
         }
-        return n == kAutomatableCount;
+        return n == kFeaturedCount;
     }(),
-    "kParams order and kAutomatableCount must match");
+    "kParams order and kFeaturedCount must match");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept { return kParams[static_cast<std::size_t>(id)]; }
 

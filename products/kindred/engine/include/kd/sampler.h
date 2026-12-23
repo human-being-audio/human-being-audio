@@ -178,6 +178,7 @@ class Sampler {
     // sampler plays them through the routes every control tick. Offline, the pads and the beat the editor plays are
     // silent. The matrix's Random restarts, and with it every pad's count of hits, when the host's transport or the
     // beat starts and after reset().
+    void setWheel(float wheel, float macro1) noexcept HBA_NONBLOCKING;
     void begin(const Params& set, bool offline = false, const HostClock& host = {}) noexcept HBA_NONBLOCKING;
     // Channel zero is an ordinary drum hit. MPE uses 1 for the manager and 2..16 for members.
     void noteOn(std::size_t pad, float velocity, int channel = 0) noexcept HBA_NONBLOCKING;

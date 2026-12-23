@@ -98,19 +98,19 @@ TEST_CASE("Hosts see the table's order, its automatable ones first, the setup no
     auto procOwned = makeProcessor();
     auto& proc = *procOwned;
     const auto& params = proc.getParameters();
-    REQUIRE(params.size() == static_cast<int>(tg::kParamCount));
+    REQUIRE(params.size() == static_cast<int>(tg::kParamCount) + hba::core::kDepthSlots);
     int automatable = 0;
-    for (int i = 0; i < params.size(); ++i) {
+    for (int i = 0; i < static_cast<int>(tg::kParamCount); ++i) {
         const auto* param = dynamic_cast<const juce::RangedAudioParameter*>(params[i]);
         REQUIRE(param != nullptr);
         CAPTURE(i, param->getParameterID());
         CHECK(param->getParameterID().toStdString() == tg::kParamSpecs[static_cast<std::size_t>(i)].key);
         automatable += param->isAutomatable() ? 1 : 0;
         // Whole banks of eight first, the setup after them.
-        CHECK(param->isAutomatable() == (i < tg::kAutomatableCount));
+        CHECK(param->isAutomatable() == tg::kParamSpecs[static_cast<std::size_t>(i)].automatable);
     }
     CHECK(automatable == tg::kAutomatableCount);
-    for (const char* setup : {"quality", "mpeOut", "mpeRange", "keySwitch", "mod1Rate", "mod1Shape", "mod4Swing"})
+    for (const char* setup : {"quality", "mpeOut", "mpeRange", "keySwitch"})
         CHECK(!proc.state.getParameter(setup)->isAutomatable());
     for (const char* speed : {"mod1Speed", "mod4Speed"})
         CHECK(proc.state.getParameter(speed)->isAutomatable());

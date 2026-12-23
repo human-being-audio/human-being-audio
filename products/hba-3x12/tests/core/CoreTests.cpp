@@ -13,15 +13,15 @@
 #include <limits>
 
 TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
-    int automatable = 0;
+    int featured = 0;
     for (std::size_t i = 0; i < hx::kParamCount; ++i) {
         const auto& s = hx::kParams[i];
         REQUIRE(static_cast<std::size_t>(s.id) == i);
         REQUIRE(!s.key.empty());
         REQUIRE(!s.name.empty());
         REQUIRE(hx::findParam(s.key) == s.id);
-        if (s.automatable)
-            ++automatable;
+        if (s.featured)
+            ++featured;
 
         const float normDef = hx::toNormalized(s, s.def);
         REQUIRE(normDef >= -1.0e-5f);
@@ -34,8 +34,9 @@ TEST_CASE("Parameter table invariants and formatting round-trip", "[core]") {
         const auto parsed = hx::parseValue(s, text);
         REQUIRE(parsed.has_value());
     }
-    CHECK(automatable == hx::kAutomatableCount);
-    CHECK(automatable <= 64);
+    CHECK(featured == hx::kFeaturedCount);
+    CHECK(featured > 0);
+    CHECK(hx::kAutomatableCount == 161);
 }
 
 TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and curves", "[core]") {
@@ -80,7 +81,7 @@ TEST_CASE("Harmonic clocks are integer cycle counts in display, automation and p
     using P = hx::ParamId;
     for (auto id : {P::lowRate, P::midRate, P::highRate}) {
         const auto& spec = hx::spec(id);
-        REQUIRE(spec.automatable);
+        REQUIRE(spec.featured);
         REQUIRE(hx::findModDest(spec.key).has_value());
         for (int i = 0; i <= 16; ++i) {
             const float n = static_cast<float>(i);

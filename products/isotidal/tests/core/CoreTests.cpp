@@ -9,7 +9,7 @@ TEST_CASE("Eight banks of eight are addressable, starting with the macro bank") 
         const auto& row = so::kParams[i];
         CAPTURE(row.key);
         REQUIRE(keys.insert(row.key).second);
-        REQUIRE(row.automatable == (i < 64));
+        REQUIRE(row.featured == (i < 64));
         if (i < 8)
             CHECK(row.id == so::macroParam(static_cast<int>(i)));
         else if (i < 64)

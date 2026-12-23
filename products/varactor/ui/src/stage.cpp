@@ -622,9 +622,11 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             return;
         }
 
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::foldAmount), e.position);
-            return;
+        if (e.shouldTriggerPopup()) {
+            if (e.isShiftDown())
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::foldSym), e.position);
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(ParamId::foldAmount),
+                                          static_cast<int>(ParamId::fmIndex), e.position);
         }
         if (!e.isLeftButton())
             return;
@@ -1020,15 +1022,15 @@ class VactrolHaloCard final : public visage::Frame, public Live {
         ctx_.hideTip();
         if (pressed_)
             return;
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::lpgDecay), e.position);
-            return;
-        }
+        layoutModeRect();
+        const bool mode = e.position.x >= modeRect_.x && e.position.x <= modeRect_.x + modeRect_.w &&
+                          e.position.y >= modeRect_.y && e.position.y <= modeRect_.y + modeRect_.h;
+        if (e.shouldTriggerPopup())
+            return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(mode ? ParamId::lpgMode : ParamId::lpgDecay),
+                                             e.position);
         if (!e.isLeftButton())
             return;
-        layoutModeRect();
-        if (e.position.x >= modeRect_.x && e.position.x <= modeRect_.x + modeRect_.w && e.position.y >= modeRect_.y &&
-            e.position.y <= modeRect_.y + modeRect_.h) {
+        if (mode) {
             const int cur = choiceOf(ctx_, ParamId::lpgMode);
             const int next = (cur + 1) % static_cast<int>(choices::lpgMode.size());
             ctx_.model.begin(ParamId::lpgMode);
@@ -1308,15 +1310,13 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         ctx_.hideTip();
         if (dragTarget_ >= 0)
             return;
-        if (e.isRightButton()) {
-            hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::acidCutoff), e.position);
-            return;
-        }
-        if (!e.isLeftButton())
+        if (!e.isLeftButton() && !e.shouldTriggerPopup())
             return;
         layoutRouteRect();
         if (e.position.x >= routeRect_.x && e.position.x <= routeRect_.x + routeRect_.w &&
             e.position.y >= routeRect_.y && e.position.y <= routeRect_.y + routeRect_.h) {
+            if (e.shouldTriggerPopup())
+                return hba::kit::showControlMenu(ctx_, *this, static_cast<int>(ParamId::circuitRoute), e.position);
             const int cur = choiceOf(ctx_, ParamId::circuitRoute);
             const int next = (cur + 1) % static_cast<int>(choices::circuitRoute.size());
             ctx_.model.begin(ParamId::circuitRoute);
@@ -1333,11 +1333,11 @@ class AcidSpectrumCard final : public visage::Frame, public Live {
         const bool onOrb = (!acidBypass && dA <= ctx_.px(kAcidOrbR)) || dL <= ctx_.px(kLpgOrbR);
         if (!plot().contains(e.position) && !onOrb)
             return;
-        if (acidBypass) {
-            dragTarget_ = 1;
-        } else {
-            dragTarget_ = (dL < dA && dL < ctx_.px(22.0f)) ? 1 : 0;
-        }
+        const bool lpg = acidBypass || (dL < dA && dL < ctx_.px(22.0f));
+        if (e.shouldTriggerPopup())
+            return hba::kit::showAxesMenu(ctx_, *this, static_cast<int>(lpg ? ParamId::lpgCutoff : ParamId::acidCutoff),
+                                          static_cast<int>(lpg ? ParamId::lpgRes : ParamId::acidRes), e.position);
+        dragTarget_ = lpg ? 1 : 0;
         if (dragTarget_ == 0) {
             startValA_ = ctx_.model.get(ParamId::acidCutoff);
             startValB_ = ctx_.model.get(ParamId::acidRes);
