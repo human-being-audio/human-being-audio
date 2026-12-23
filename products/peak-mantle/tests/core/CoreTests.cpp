@@ -4,10 +4,15 @@
 #include "cr/params.h"
 #include "cr/preset.h"
 
+#include <hba/core/preset_json.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <string>
 
 TEST_CASE("The featured banks start with the eight macros", "[core]") {
     CHECK(cr::kFeaturedCount <= 64);
@@ -19,6 +24,8 @@ TEST_CASE("The featured banks start with the eight macros", "[core]") {
     }
     CHECK(!cr::presetCarries(cr::ParamId::mixLock));
     CHECK(!cr::presetCarries(cr::ParamId::delta));
+    CHECK(!cr::presetCarries(cr::ParamId::latencyMode));
+    CHECK(!cr::presetCarries(cr::ParamId::oversample));
     CHECK(cr::presetCarries(cr::ParamId::dispersion));
     CHECK(cr::presetCarries(cr::ParamId::ottDepth));
     CHECK(cr::presetCarries(cr::ParamId::clipDrive));
@@ -75,6 +82,39 @@ TEST_CASE("Presets round-trip through JSON with routes, via scaling, curves, and
     CHECK(parsed->params[cr::ParamId::delta] == 0.0f);
     CHECK(parsed->routes[0].via == cr::ModSource::macro1);
     CHECK(parsed->macroNames == p.macroNames);
+}
+
+TEST_CASE("A preset holds no Latency or Oversample, and an older file that does still loads", "[core][preset]") {
+    cr::Preset p{};
+    p.name = "Tracked";
+    p.params.set(cr::ParamId::clipDrive, 6.0f);
+    p.params.set(cr::ParamId::latencyMode, static_cast<float>(cr::LatencyMode::direct));
+    p.params.set(cr::ParamId::oversample, static_cast<float>(cr::OversampleChoice::x1));
+    auto json = hba::core::Json::parse(cr::serialisePreset(p));
+    CHECK_FALSE(json["params"].contains("latencyMode"));
+    CHECK_FALSE(json["params"].contains("oversample"));
+
+    json["params"]["latencyMode"] = 0;
+    json["params"]["oversample"] = 1;
+    std::string error;
+    const auto old = cr::parsePreset(json.dump(), &error);
+    INFO(error);
+    REQUIRE(old.has_value());
+    CHECK(old->name == "Tracked");
+    CHECK(old->params[cr::ParamId::clipDrive] == 6.0f);
+
+    int files = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(CR_PRESET_DIR)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        INFO(entry.path().filename().string());
+        std::ifstream in(entry.path());
+        const auto factory = hba::core::Json::parse(in);
+        CHECK_FALSE(factory["params"].contains("latencyMode"));
+        CHECK_FALSE(factory["params"].contains("oversample"));
+        ++files;
+    }
+    CHECK(files >= 34);
 }
 
 TEST_CASE("Pitch bend source normalizes full +-2 semitone travel to +-1.0", "[core]") {

@@ -146,14 +146,13 @@ TEST_CASE("LoudnessMeter matches ITU-R BS.1770-4 calibration across 44.1..192 kH
                                 static_cast<double>(s[static_cast<std::size_t>(i)]));
 
         INFO("sr=" << sr << " M=" << meter.momentaryLufs() << " S=" << meter.shortTermLufs()
-                   << " I=" << meter.integratedLufs() << " PLR=" << meter.plrDb());
+                   << " I=" << meter.integratedLufs() << " PSR=" << meter.psrDb());
         CHECK(meter.momentaryLufs() == Catch::Approx(-20.0).margin(0.08));
         CHECK(meter.shortTermLufs() == Catch::Approx(-20.0).margin(0.08));
         CHECK(meter.integratedLufs() == Catch::Approx(-20.0).margin(0.12));
-        // Stereo -20 dBFS sine peak = -20 dBFS, short-term = -20 LUFS -> PLR ~ 0 dB?
-        // Wait: mono RMS = -23.01 dBFS, stereo summed power = -20.0 dBFS, peak = -20.0 dBFS -> PLR ~ 0 dB for
-        // correlated stereo 997 Hz sine; crest factor (peak - stereo average RMS) = 3.01 dB.
         CHECK(meter.peakDbfs() == Catch::Approx(-20.0).margin(0.05));
+        // Loudness sums the two sides' power, so a sine in both peaks at its LUFS and 3.01 dB over its RMS.
+        CHECK(meter.psrDb() == Catch::Approx(0.0).margin(0.1));
         CHECK(meter.crestDb() == Catch::Approx(3.01).margin(0.1));
     }
 }
@@ -178,6 +177,30 @@ TEST_CASE("LoudnessMeter relative gate rejects quiet passages per ITU-R BS.1770-
     // are rejected: 10*log10(18.5 / 20.0) - 14.0 = -14.339 LUFS (vs -16.95 LUFS ungated).
     CHECK(integrated == Catch::Approx(-14.34).margin(0.12));
     CHECK(integrated > -15.0);
+}
+
+TEST_CASE("LoudnessMeter's PSR is the last 3 s' peak over Short-Term, not the programme's peak over Integrated",
+          "[dsp][bark][lufs]") {
+    constexpr double sr = 48000.0;
+    LoudnessMeter meter;
+    meter.prepare(sr);
+    double peak = 0.0;
+    const auto play = [&](double seconds, double floorDb, double burstDb) {
+        for (int i = 0; i < static_cast<int>(sr * seconds); ++i) {
+            const double t = i / sr;
+            const double level = std::fmod(t, 0.5) < 0.02 ? burstDb : floorDb; // a 20 ms burst every half second
+            const double x = dbToGain(level) * std::sin(kTwoPi * 997.0 * t);
+            peak = std::max(peak, std::abs(x));
+            meter.processSample(x, x);
+        }
+    };
+    play(8.0, -30.0, -6.0);
+    CHECK(meter.psrDb() == Catch::Approx(-6.0 - meter.shortTermLufs()).margin(0.05));
+    CHECK(meter.psrDb() > 10.0);
+    play(4.0, -14.0, -14.0);
+    INFO("PSR " << meter.psrDb() << ", PLR " << gainToDb(peak) - meter.integratedLufs());
+    CHECK(meter.psrDb() == Catch::Approx(0.0).margin(0.1)); // the bursts are over 3 s past
+    CHECK(gainToDb(peak) - meter.integratedLufs() > 8.0);
 }
 
 TEST_CASE("BarkMaskingAnalyzer and measureAudibleDistortion handle non-finite samples safely", "[dsp][bark]") {

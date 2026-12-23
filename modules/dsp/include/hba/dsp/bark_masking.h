@@ -5,7 +5,7 @@
 //   - Real-time zero-allocation BarkMaskingAnalyzer using 2-for-1 stereo FFT.
 //   - Offline/test-bench audible distortion (NMR / above-threshold IMD) evaluator.
 //   - Sample-rate-invariant ITU-R BS.1770-4 / EBU R128 K-weighted LoudnessMeter
-//     (Momentary 400 ms, Short-Term 3 s, two-stage gated Integrated LUFS, and PLR).
+//     (Momentary 400 ms, Short-Term 3 s, two-stage gated Integrated LUFS, and PSR).
 //
 // All audio-path methods are zero-allocation, lock-free, and [[clang::nonblocking]] clean.
 #pragma once
@@ -474,9 +474,10 @@ inline BarkDistortionReport measureAudibleDistortion(const float* refL, const fl
     return report;
 }
 
-// Sample-rate-invariant ITU-R BS.1770-4 / EBU R128 K-weighted stereo loudness and PLR meter.
+// Sample-rate-invariant ITU-R BS.1770-4 / EBU R128 K-weighted stereo loudness and PSR meter.
 // Computes Momentary (400 ms), Short-Term (3 s), two-stage gated Integrated LUFS (-70 LKFS absolute
-// + -10 LU relative gate via fixed 0.1 dB histogram), Peak (dBFS), and PLR (dB).
+// + -10 LU relative gate via fixed 0.1 dB histogram), Peak (dBFS), and PSR (dB):
+// the last 3 s' sample peak over Short-Term, not the programme's peak over Integrated (PLR).
 // Strictly zero-allocation and [[clang::nonblocking]] on every method.
 class LoudnessMeter {
   public:
@@ -560,7 +561,7 @@ class LoudnessMeter {
         integratedLufs_ = kMinLufs;
         peakDbfs_ = kMinLufs;
         shortTermPeakDbfs_ = kMinLufs;
-        plrDb_ = 0.0;
+        psrDb_ = 0.0;
         crestDb_ = 0.0;
     }
 
@@ -585,7 +586,7 @@ class LoudnessMeter {
     double shortTermLufs() const noexcept HBA_NONBLOCKING { return shortTermLufs_; }
     double integratedLufs() const noexcept HBA_NONBLOCKING { return integratedLufs_; }
     double peakDbfs() const noexcept HBA_NONBLOCKING { return peakDbfs_; }
-    double plrDb() const noexcept HBA_NONBLOCKING { return plrDb_; }
+    double psrDb() const noexcept HBA_NONBLOCKING { return psrDb_; }
     double crestDb() const noexcept HBA_NONBLOCKING { return crestDb_; }
 
     // Offline helper measuring exact BS.1770-4 gated Integrated LUFS of a stereo (or mono) buffer.
@@ -656,7 +657,7 @@ class LoudnessMeter {
         const double stMean = blocksFilled_ > 0 ? stSum / static_cast<double>(blocksFilled_) : 0.0;
         shortTermLufs_ = energyToLufs(stMean);
         shortTermPeakDbfs_ = stPeak > 1.0e-6 ? gainToDb(stPeak) : kMinLufs;
-        plrDb_ = (stPeak > 1.0e-6 && shortTermLufs_ > -90.0) ? std::max(0.0, shortTermPeakDbfs_ - shortTermLufs_) : 0.0;
+        psrDb_ = (stPeak > 1.0e-6 && shortTermLufs_ > -90.0) ? std::max(0.0, shortTermPeakDbfs_ - shortTermLufs_) : 0.0;
 
         // Integrated LUFS: add full 400 ms block to histogram once 4 sub-blocks are filled.
         if (blocksFilled_ >= kMomentaryBlocks && momentaryLufs_ > kHistMinLufs) {
@@ -729,7 +730,7 @@ class LoudnessMeter {
     double integratedLufs_ = kMinLufs;
     double peakDbfs_ = kMinLufs;
     double shortTermPeakDbfs_ = kMinLufs;
-    double plrDb_ = 0.0;
+    double psrDb_ = 0.0;
     double crestDb_ = 0.0;
 };
 

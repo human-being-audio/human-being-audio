@@ -547,7 +547,7 @@ struct Engine::Impl {
         telemetry.momentaryLufs = static_cast<float>(outLoudness.momentaryLufs());
         telemetry.shortTermLufs = static_cast<float>(outLoudness.shortTermLufs());
         telemetry.integratedLufs = static_cast<float>(outLoudness.integratedLufs());
-        telemetry.plrDb = static_cast<float>(outLoudness.plrDb());
+        telemetry.psrDb = static_cast<float>(outLoudness.psrDb());
 
         telemetry.played = played.values;
         for (std::size_t s = 0; s < kModSourceCount; ++s)

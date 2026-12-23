@@ -5,6 +5,7 @@ add_library(cr_core STATIC
     include/cr/param_help.h
     include/cr/params.h
     include/cr/preset.h
+    include/cr/renamed.h
     include/cr/telemetry.h
     src/modulation.cpp
     src/params.cpp

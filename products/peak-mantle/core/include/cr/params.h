@@ -516,7 +516,7 @@ inline constexpr ParamSpec kFixedRows[]{
     detail::speedSpec(ParamId::mod3Speed, "mod3Speed", "Mod 3 Speed"),
     detail::speedSpec(ParamId::mod4Speed, "mod4Speed", "Mod 4 Speed"),
 
-    // Setup (non-featured; mixLock & delta are session-only and skipped by presetCarries)
+    // Setup: the session's own, left out of presets (presetCarries)
     detail::choiceSpec(ParamId::latencyMode, "latencyMode", "Latency", 1, choices::latencyMode, Section::limit, false),
     detail::choiceSpec(ParamId::oversample, "oversample", "Oversample", 2, choices::oversample, Section::limit, false),
     detail::toggleSpec(ParamId::mixLock, "mixLock", "Lock Mix", false, Section::output, false),

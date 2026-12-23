@@ -2421,7 +2421,7 @@
         "presets": [
           "808 Saturation",
           "Acid Edge",
-          "Direct Bass",
+          "Bass Tracking",
           "Dispersive Weight",
           "Hyper Squeeze",
           "Reese Density",
@@ -2461,7 +2461,7 @@
           "Bark Polish",
           "Broadband Punch",
           "Club Loudness",
-          "Direct Monitor",
+          "Monitor Mix",
           "Phase Headroom",
           "Streaming Glue",
           "Transparent Ceiling",

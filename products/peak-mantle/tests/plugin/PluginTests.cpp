@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "cr/renamed.h"
+
+#include "../../tools/test_signal.h"
+
+#include <hba/core/mutate.h>
+#include <hba/dsp/bark_masking.h>
+#include <hba/dsp/gain.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
@@ -508,6 +515,82 @@ TEST_CASE("Mix Lock preserves wet mix across preset loads and stays outside Undo
     CHECK(proc->currentParams()[cr::ParamId::mix] == Catch::Approx(bank[0].params[cr::ParamId::mix]).margin(1e-4f));
 }
 
+TEST_CASE("Latency and Oversample stay with the session across presets, programs, Undo and A/B", "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    auto proc = makeProcessor();
+    cr::PluginModel model(*proc);
+    for (const auto id : {cr::ParamId::latencyMode, cr::ParamId::oversample}) {
+        model.begin(id);
+        model.set(id, 0.0f);
+        model.end(id);
+    }
+    CHECK_FALSE(model.canUndo());
+    const auto keeps = [](cr::PluginProcessor& p) {
+        p.prepareToPlay(48000.0, 256);
+        const auto params = p.currentParams();
+        return params.choice(cr::ParamId::latencyMode) == static_cast<int>(cr::LatencyMode::direct) &&
+               params.choice(cr::ParamId::oversample) == static_cast<int>(cr::OversampleChoice::x1) &&
+               p.getLatencySamples() == 0;
+    };
+    REQUIRE(keeps(*proc));
+
+    for (int i = 0; i < static_cast<int>(proc->presets.all().size()); ++i) {
+        model.loadPreset(i);
+        INFO(proc->presets.currentName());
+        CHECK(keeps(*proc));
+    }
+    proc->setCurrentProgram(3);
+    CHECK(keeps(*proc));
+    model.toggleAB();
+    CHECK(keeps(*proc));
+    model.toggleAB();
+    model.undo();
+    CHECK(keeps(*proc));
+
+    // A preset file from before says both; the session keeps its own.
+    const auto older = cr::parsePreset(R"({"version": 1, "name": "Older", "category": "User",
+        "params": {"latencyMode": 1, "oversample": 2, "clipDrive": 7.5}})");
+    REQUIRE(older.has_value());
+    cr::PresetTraits::Stores stores{proc->state, proc->curves, proc->modulation};
+    cr::PresetTraits::apply(stores, *older);
+    CHECK(proc->currentParams()[cr::ParamId::clipDrive] == Catch::Approx(7.5f).margin(1e-3f));
+    CHECK(keeps(*proc));
+
+    CHECK(keeps(*saveAndRestore(*proc)));
+}
+
+TEST_CASE("A session or a favourite naming a factory preset by its old name finds it by its new one",
+          "[plugin][presets]") {
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    const auto proc = makeProcessor();
+    const auto keyOf = [](const auto& p) { return p.category + "/" + p.name; };
+    const auto shipped = proc->presets.all();
+    for (const auto& renamed : cr::kRenamedFavourites) {
+        INFO(renamed.was);
+        CHECK(std::ranges::any_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.is; }));
+        CHECK(std::ranges::none_of(shipped, [&](const auto& p) { return keyOf(p) == renamed.was; }));
+    }
+    for (const auto& renamed : cr::kRenamedPresets) {
+        INFO(renamed.was);
+        juce::MemoryBlock saved;
+        {
+            const auto saving = makeProcessor();
+            saving->presets.setCurrentName(std::string(renamed.was));
+            saving->getStateInformation(saved);
+        }
+        const auto restored = makeProcessor();
+        restored->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        CHECK(restored->presets.currentName() == renamed.is);
+        const int index = restored->presets.currentIndex();
+        REQUIRE(index >= 0);
+        const auto& preset = shipped[static_cast<std::size_t>(index)];
+        CHECK(preset.name == renamed.is);
+        const std::string was = preset.category + "/" + std::string(renamed.was);
+        const std::string is = preset.category + "/" + std::string(renamed.is);
+        CHECK(std::ranges::any_of(cr::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
+    }
+}
+
 TEST_CASE("Peak Mantle reports its finite engine tail to the host", "[plugin][tail]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
     auto proc = makeProcessor();
@@ -572,6 +655,45 @@ TEST_CASE("On a mono track widened to stereo the follower still hears the sidech
     cr::ui::Visuals visuals;
     proc->analysis.update(visuals, 0.016f);
     CHECK(visuals.engine.envLevel > 0.2f);
+}
+
+TEST_CASE("Factory presets keep their level and their ceiling in Precision and in Direct", "[plugin][presets]") {
+    // The session picks the latency, so a preset plays in either.
+    juce::ScopedJuceInitialiser_GUI juceInit;
+    constexpr double kRate = 48000.0, kBpm = 172.0;
+    constexpr int kBlock = 256, kBlocks = 563; // 3 s
+    const auto signal = cr::tools::makeTestSignal("mix", static_cast<double>(kBlock * kBlocks) / kRate, kRate, kBpm);
+    for (const auto& preset : makeProcessor()->presets.all()) {
+        std::array<double, 2> lufs{}, over{};
+        for (const auto mode : {cr::LatencyMode::direct, cr::LatencyMode::precision}) {
+            auto params = preset.params;
+            params.set(cr::ParamId::latencyMode, static_cast<float>(mode));
+            auto engine = std::make_unique<cr::Engine>();
+            engine->prepare(kRate, kBlock);
+            engine->setRoutes(preset.routes);
+            engine->setModCurves(preset.curves);
+            auto left = signal.left, right = signal.right;
+            for (int b = 0; b < kBlocks; ++b) {
+                const auto at = static_cast<std::size_t>(b * kBlock);
+                const cr::Transport transport{kBpm, kBpm / 60.0 * static_cast<double>(at) / kRate, true};
+                engine->process(params, transport, left.data() + at, right.data() + at, kBlock);
+            }
+            double peak = 0.0;
+            for (std::size_t i = 0; i < left.size(); ++i)
+                peak =
+                    std::max({peak, std::abs(static_cast<double>(left[i])), std::abs(static_cast<double>(right[i]))});
+            const auto m = static_cast<std::size_t>(mode);
+            lufs[m] = hba::dsp::LoudnessMeter::measureIntegratedLufs(left.data(), right.data(),
+                                                                     static_cast<int>(left.size()), kRate);
+            over[m] = hba::dsp::gainToDb(peak) - static_cast<double>(params[cr::ParamId::ceiling]) -
+                      static_cast<double>(params[cr::ParamId::outputGain]);
+        }
+        INFO(preset.name << ": Direct " << lufs[0] << " LUFS, Precision " << lufs[1] << "; peak over its ceiling "
+                         << over[0] << " and " << over[1] << " dB");
+        CHECK(std::abs(lufs[0] - lufs[1]) < hba::core::kMutateMaxRiseDb);
+        CHECK(over[0] < 0.05);
+        CHECK(over[1] < 0.05);
+    }
 }
 
 TEST_CASE("Factory presets never defeat Stage 4 ceiling with positive post-limiter outputGain", "[plugin][presets]") {
