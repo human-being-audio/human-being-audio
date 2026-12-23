@@ -229,11 +229,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     }
     hba::ui::EditorPart partShownIn(juce::Rectangle<int> area, bool deckAway) const {
         const hba::ui::EditorExtent shown{design_.width, deckAway ? heightWithoutDeck() : design_.height};
-        // Taller than wide, a screen shows the design across it however small, over as much of the keys as is left.
-        const auto clear = clearArea();
-        const bool needsDeck = !deckAway && clear.getWidth() > clear.getHeight();
         return hba::ui::partShown(shown, {area.getWidth(), area.getHeight()}, hasColumn(),
-                                  needsDeck ? leastWithDeck() : hba::ui::kNarrowBelow);
+                                  deckAway ? hba::ui::kNarrowBelow : leastWithDeck());
     }
     float leastWithDeck() const { return hba::ui::kDeckMinScale * static_cast<float>(design_.width); }
 
