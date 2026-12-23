@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace {
@@ -48,6 +49,109 @@ double toneRms(const std::vector<float>& sig, double hz, double sr, int start, i
 
 double toDb(double lin) { return 20.0 * std::log10(std::max(lin, 1.0e-12)); }
 
+// Where the bass lands against its Key, heard in the output: 0 degrees is in step, over everything both play.
+struct Landing {
+    double angleDeg = 0.0;
+    double gainDb = 0.0; // the two together, over the same two with no phase in common
+};
+
+struct KeyAndBass {
+    std::vector<float> key, turnedKey, bass; // turnedKey is the Key a quarter turn later
+};
+
+// A kick every half second that falls from `fromHz` to `toHz`, over a bass that takes the next note at each kick.
+KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, const std::vector<double>& notes) {
+    KeyAndBass s;
+    double kickPhase = 0.0, bassPhase = 0.0;
+    const int beat = static_cast<int>(0.5 * sr);
+    for (int i = 0; i < samples; ++i) {
+        const double t = static_cast<double>(i % beat) / sr;
+        if (i % beat == 0)
+            kickPhase = 0.0;
+        const double level = 0.45 * std::min(1.0, t / 0.002) * std::exp(-t / 0.11);
+        s.key.push_back(static_cast<float>(level * std::cos(kickPhase)));
+        s.turnedKey.push_back(static_cast<float>(level * std::sin(kickPhase)));
+        s.bass.push_back(static_cast<float>(0.3 * std::cos(bassPhase)));
+        kickPhase += cd::law::kTwoPi * (toHz + (fromHz - toHz) * std::exp(-t / 0.03)) / sr;
+        bassPhase += cd::law::kTwoPi * notes[static_cast<std::size_t>(i / beat) % notes.size()] / sr;
+    }
+    return s;
+}
+
+Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
+    cd::Engine eng;
+    eng.setParams(p);
+    eng.prepare(sr, 256);
+    const int n = static_cast<int>(s.key.size()), latency = eng.latencySamples();
+    std::vector<float> outL(s.key.size()), outR(s.key.size());
+    for (int at = 0; at + 256 <= n; at += 256)
+        eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
+                    s.key.data() + at, s.key.data() + at);
+    double inStep = 0.0, quarter = 0.0, power = 0.0;
+    for (int i = from; i + latency < n - 256; ++i) {
+        const double y = outL[static_cast<std::size_t>(i + latency)], k = s.key[static_cast<std::size_t>(i)];
+        inStep += y * k;
+        quarter += y * static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]);
+        // The bass counts as loud as it is while the kick sounds.
+        const double kickLevel = std::hypot(k, static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]));
+        power += (kickLevel > 0.05 ? y * y : 0.0) + k * k;
+    }
+    return {std::atan2(quarter, inStep) * 180.0 / cd::law::kPi, 10.0 * std::log10(1.0 + 2.0 * inStep / power)};
+}
+
+cd::Params locked(float servoMs) {
+    auto p = cleanBase(0);
+    p[cd::ParamId::subLock] = 1.0f;
+    p[cd::ParamId::subFreq] = 115.0f;
+    p[cd::ParamId::phaseSpeed] = servoMs;
+    p[cd::ParamId::phaseConf] = 0.25f;
+    p[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::sidechain);
+    return p;
+}
+
+// How far Sub Lock has the bass turned at each beat, in degrees, over that beat from `skip` seconds in: from where it
+// is with Sub Lock off, or from the bass as it went in.
+enum class From : std::uint8_t { off, input };
+std::vector<double> turns(cd::Params p, const std::vector<float>& bass, const std::vector<float>& key, double sr,
+                          double skip, From reference) {
+    int latency = 0;
+    const auto play = [&] {
+        cd::Engine eng;
+        eng.setParams(p);
+        eng.prepare(sr, 256);
+        latency = eng.latencySamples();
+        std::vector<float> outL(bass.size()), outR(bass.size());
+        for (std::size_t at = 0; at + 256 <= bass.size(); at += 256)
+            eng.process(bass.data() + at, bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
+                        key.data() + at, key.data() + at);
+        return outL;
+    };
+    const auto on = play();
+    p[cd::ParamId::subLock] = 0.0f;
+    auto off = play();
+    if (reference == From::input) {
+        std::fill(off.begin(), off.begin() + latency, 0.0f);
+        std::copy(bass.begin(), bass.end() - latency, off.begin() + latency);
+    }
+    std::vector<double> out;
+    const int beat = static_cast<int>(0.5 * sr), from = static_cast<int>(skip * sr);
+    for (int b = 0; (b + 1) * beat + 512 < static_cast<int>(bass.size()); ++b) {
+        // Each beat holds one note, so the bass a few samples on gives its quarter turn.
+        double same = 0.0, ahead = 0.0, power = 0.0, own = 0.0;
+        constexpr int step = 64;
+        for (int i = b * beat + from; i < (b + 1) * beat; ++i) {
+            const double y = on[static_cast<std::size_t>(i)], x = off[static_cast<std::size_t>(i)];
+            const double later = off[static_cast<std::size_t>(i + step)];
+            same += y * x;
+            ahead += y * later;
+            own += x * later;
+            power += x * x;
+        }
+        const double c = own / power, q = std::sqrt(std::max(1.0e-9, 1.0 - c * c));
+        out.push_back(std::atan2((ahead - c * same) / q, same) * 180.0 / cd::law::kPi);
+    }
+    return out;
+}
 } // namespace
 
 TEST_CASE("Truth 1: 0-Degree Adaptive Kick-Sub Phase Servo locks out-of-phase and 180-deg sub at default 105 Hz split",
@@ -158,6 +262,126 @@ TEST_CASE("Truth 1: 0-Degree Adaptive Kick-Sub Phase Servo locks out-of-phase an
             maxStep =
                 std::max(maxStep, std::abs(outL[static_cast<std::size_t>(i)] - outL[static_cast<std::size_t>(i - 1)]));
         REQUIRE(maxStep < 0.08f);
+    }
+}
+
+TEST_CASE("Sub Lock lands at 0 degrees while the Key holds another pitch than the bass", "[engine][truth]") {
+    for (const double sr : {44100.0, 96000.0})
+        // The slowest Servo Speeds turn too slowly to follow a Key more than about 2 Hz away.
+        for (const auto& [gapHz, servoMs] : {std::pair{-3.0, 10.0f}, std::pair{-3.0, 45.0f}, std::pair{1.0, 10.0f},
+                                             std::pair{1.0, 120.0f}, std::pair{4.0, 10.0f}, std::pair{4.0, 45.0f}}) {
+            KeyAndBass s;
+            for (int i = 0; i < static_cast<int>(6.0 * sr); ++i) {
+                const double turn = cd::law::kTwoPi * static_cast<double>(i) / sr;
+                s.key.push_back(static_cast<float>(0.4 * std::cos((45.0 + gapHz) * turn + 2.0)));
+                s.turnedKey.push_back(static_cast<float>(0.4 * std::sin((45.0 + gapHz) * turn + 2.0)));
+                s.bass.push_back(static_cast<float>(0.4 * std::cos(45.0 * turn)));
+            }
+            const auto heard = landing(locked(servoMs), sr, s, static_cast<int>(4.0 * sr));
+            INFO("rate " << sr << ", Key " << gapHz << " Hz from the bass, Servo Speed " << servoMs << " ms");
+            CHECK(std::abs(heard.angleDeg) < 6.0);
+        }
+}
+
+TEST_CASE("Sub Lock lines a held bass up with a kick that falls in pitch", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    for (const double noteHz : {43.65, 49.0, 55.0})
+        for (const float servoMs : {28.0f, 45.0f}) {
+            const auto s = kickOverBass(sr, static_cast<int>(8.0 * sr), 90.0, 47.0, {noteHz});
+            const auto heard = landing(locked(servoMs), sr, s, static_cast<int>(3.0 * sr));
+            INFO("bass " << noteHz << " Hz, Servo Speed " << servoMs << " ms, together " << heard.gainDb << " dB");
+            CHECK(std::abs(heard.angleDeg) < 45.0); // this kick falls 43 Hz: no one angle fits all of it
+            CHECK(heard.gainDb > 0.5);
+        }
+}
+
+TEST_CASE("Sub Lock lines each note of a moving bassline up with its kick", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    for (const auto& notes : {std::vector{43.65, 51.91, 38.89, 49.0}, std::vector{41.2, 55.0}})
+        for (const float servoMs : {28.0f, 45.0f}) {
+            const auto s = kickOverBass(sr, static_cast<int>(10.0 * sr), 90.0, 47.0, notes);
+            const auto heard = landing(locked(servoMs), sr, s, static_cast<int>(3.0 * sr));
+            INFO(notes.size() << " notes, Servo Speed " << servoMs << " ms, together " << heard.gainDb << " dB");
+            CHECK(std::abs(heard.angleDeg) < 25.0);
+            CHECK(heard.gainDb > 0.5);
+        }
+}
+
+TEST_CASE("Sub Lock leaves the bass where it is until a Key plays", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    auto s = kickOverBass(sr, static_cast<int>(3.0 * sr), 90.0, 47.0, {43.65});
+    std::fill(s.key.begin(), s.key.end(), 0.0f);
+    auto p = locked(45.0f);
+    const auto played = [&] {
+        cd::Engine eng;
+        eng.setParams(p);
+        eng.prepare(sr, 256);
+        std::vector<float> outL(s.bass.size()), outR(s.bass.size());
+        for (std::size_t at = 0; at + 256 <= s.bass.size(); at += 256)
+            eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
+                        s.key.data() + at, s.key.data() + at);
+        return outL;
+    };
+    const auto on = played();
+    p[cd::ParamId::subLock] = 0.0f;
+    const auto off = played();
+    double most = 0.0;
+    for (std::size_t i = 24000; i + 256 < on.size(); ++i)
+        most = std::max(most, std::abs(static_cast<double>(on[i] - off[i])));
+    CHECK(toDb(most) < -60.0);
+}
+
+TEST_CASE("Sub Lock keeps the overtones it adds to a bass 33 dB under it", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    constexpr int n = 6 * 48000;
+    auto s = kickOverBass(sr, n, 90.0, 47.0, {50.0});
+    for (int i = 0; i < n; ++i) {
+        const double turn = cd::law::kTwoPi * 50.0 * static_cast<double>(i) / sr;
+        s.bass[static_cast<std::size_t>(i)] = static_cast<float>(0.25 * std::cos(turn) + 0.15 * std::cos(2.0 * turn));
+        if (i >= 2 * 48000)
+            s.key[static_cast<std::size_t>(i)] = 0.0f;
+    }
+    cd::Engine eng;
+    eng.setParams(locked(28.0f));
+    eng.prepare(sr, 256);
+    std::vector<float> outL(s.bass.size()), outR(s.bass.size());
+    for (int at = 0; at + 256 <= n; at += 256)
+        eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
+                    s.key.data() + at, s.key.data() + at);
+    const double bass = toneRms(outL, 50.0, sr, 4 * 48000, 5 * 48000);
+    double added = 0.0;
+    for (const double hz : {150.0, 200.0, 250.0, 300.0})
+        added = std::hypot(added, toneRms(outL, hz, sr, 4 * 48000, 5 * 48000));
+    CHECK(toDb(added / bass) < -33.0);
+}
+
+TEST_CASE("Sub Lock holds the bass still once the Key stops, whatever the bass plays next", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    for (const float servoMs : {28.0f, 45.0f, 250.0f}) {
+        auto s = kickOverBass(sr, static_cast<int>(8.0 * sr), 90.0, 47.0, {43.65, 65.41, 49.0, 82.41});
+        std::fill(s.key.begin() + static_cast<int>(3.0 * sr), s.key.end(), 0.0f);
+        const auto turned = turns(locked(servoMs), s.bass, s.key, sr, 0.2, From::off);
+        for (std::size_t b = 11; b < turned.size(); ++b) {
+            const double moved = std::remainder(turned[b] - turned[b - 4], 360.0); // the same note, two seconds on
+            INFO("Servo Speed " << servoMs << " ms, beat " << b << " at " << turned[b] << " degrees");
+            CHECK(std::abs(moved) < 5.0);
+        }
+        for (std::size_t b = 8; b + 1 < turned.size(); ++b) {
+            INFO("Servo Speed " << servoMs << " ms, beats " << b << " and " << b + 1);
+            CHECK(std::abs(std::remainder(turned[b + 1] - turned[b], 360.0)) < 40.0);
+        }
+    }
+}
+
+TEST_CASE("Sub Lock leaves a bass in step with a Key that plays the same line", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    for (const float servoMs : {28.0f, 45.0f}) {
+        auto s = kickOverBass(sr, static_cast<int>(8.0 * sr), 90.0, 47.0, {43.65, 65.41, 49.0, 82.41});
+        const auto turned = turns(locked(servoMs), s.bass, s.bass, sr, 0.1, From::input);
+        for (std::size_t b = 2; b < turned.size(); ++b) {
+            INFO("Servo Speed " << servoMs << " ms, beat " << b);
+            CHECK(std::abs(turned[b]) < 40.0);
+        }
     }
 }
 

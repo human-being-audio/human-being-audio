@@ -105,6 +105,25 @@ struct HilbertAp4 {
     }
 };
 
+// How far a signal turns from one sample to the next, averaged by power. It holds in silence.
+struct TurnMeter {
+    double alpha = 0.001;
+    double lastI = 0.0, lastQ = 0.0, turned = 0.0, power = 0.0;
+
+    void reset() noexcept HBA_NONBLOCKING { lastI = lastQ = turned = power = 0.0; }
+    void process(double i, double q) noexcept HBA_NONBLOCKING {
+        const double now = i * i + q * q;
+        if (now > 1.0e-9) {
+            turned += alpha * ((lastI * q - lastQ * i) - turned);
+            power += alpha * (now - power);
+        }
+        lastI = i;
+        lastQ = q;
+    }
+    bool heard() const noexcept HBA_NONBLOCKING { return power > 0.0; }
+    double radians() const noexcept HBA_NONBLOCKING { return turned / power; }
+};
+
 // 0-Degree Adaptive Kick-Sub Phase-Lock Servo
 // Uses zero-ripple 4+4 Bilinear Elliptic Hilbert quadrature correlation:
 //   - Correlates band-limited Main Sub against RAW PDC-aligned Key (delKeyMono), so LR4's own
@@ -114,6 +133,7 @@ struct HilbertAp4 {
 //     anti-phase stereo collapse
 //   - Smooths both held phase error and applied rotation on S^1 with antipodal symmetry breaking
 //     (zero 180 deg deadlock, zero +-180 deg branch-cut click for partial subLock, zero engagement dip)
+//   - Turns ahead by what its own smoothing trails a Key at another pitch, then by the average it still misses
 //   - Smooth 4 ms Mono Sub Shield crossfade
 class SubPhaseServo {
   public:
@@ -138,6 +158,12 @@ class SubPhaseServo {
         m2ApQR_.prepare(law::kHilbertPolesI, sr_);
         yApI_.prepare(law::kHilbertPolesI, sr_);
         yApQ_.prepare(law::kHilbertPolesQ, sr_);
+        trialApI_.prepare(law::kHilbertPolesI, sr_);
+        trialApQ_.prepare(law::kHilbertPolesQ, sr_);
+        keyTurn_.alpha = hba::dsp::onePoleCoef(kTurnSeconds, dt);
+        bassTurn_.alpha = hba::dsp::onePoleCoef(kTurnSeconds, dt);
+        missAlpha_ = hba::dsp::onePoleCoef(3.0, dt);
+        fixedTrail_ = 1.0 / slewAlpha_ + kFilterTrailSeconds * sr_;
         reset();
     }
 
@@ -156,7 +182,16 @@ class SubPhaseServo {
         m2ApQR_.reset();
         yApI_.reset();
         yApQ_.reset();
+        trialApI_.reset();
+        trialApQ_.reset();
+        keyTurn_.reset();
+        bassTurn_.reset();
 
+        trialRotRe_ = 1.0;
+        trialRotIm_ = 0.0;
+        leadRad_ = 0.0;
+        missRe_ = 0.0;
+        missIm_ = 0.0;
         rRe_ = 0.0;
         rIm_ = 0.0;
         eM_ = 0.0;
@@ -248,7 +283,7 @@ class SubPhaseServo {
         if (gate > 1.0e-4 && rMag > 1.0e-12) {
             const double uRe = rRe_ / rMag;
             const double uIm = rIm_ / rMag;
-            const double holdAlpha = std::min(1.0, corrAlpha * (1.5 * gate));
+            const double holdAlpha = std::min(1.0, corrAlpha * (kHoldSpeed * gate));
             stepUnitPhasor(holdErrRe_, holdErrIm_, uRe, uIm, holdAlpha);
         }
 
@@ -256,9 +291,24 @@ class SubPhaseServo {
         const double lockAmt = std::clamp(subLock01, 0.0, 1.0);
         const double manualRad = manualPhaseDeg * (kPi / 180.0);
 
+        // While the Key's pitch is not the bass's, their phase keeps moving, and the correlation, the hold and the slew
+        // trail it by their time constants. A hit is over before all of that builds up, so the servo leads by most of
+        // it. The lead holds with the phase between hits, and stops growing where the hold could not follow anyway.
+        keyTurn_.process(kSubI, kSubQ);
+        bassTurn_.process(mI, mQ);
+        if (gate > 1.0e-4 && keyTurn_.heard() && bassTurn_.heard()) {
+            const double follows = kHoldSpeed * corrAlpha;
+            const double gap = std::clamp(keyTurn_.radians() - bassTurn_.radians(), -follows, follows);
+            const double trail = (1.0 + 1.0 / kHoldSpeed) / corrAlpha + fixedTrail_;
+            leadRad_ += slewAlpha_ * gate * (kLead * trail * gap - leadRad_);
+        }
+        const double trialLagRad = heldErrRad + leadRad_;
+        stepUnitPhasor(trialRotRe_, trialRotIm_, std::cos(trialLagRad), std::sin(trialLagRad), slewAlpha_);
+        const double learnedRad = std::atan2(missIm_, missRe_);
+
         // Compute target lag phasor and slew the applied rotation phasor smoothly on S^1!
         // Eliminates both +-180 deg branch-cut clicks for 0 < subLock < 1 and engagement nulls!
-        const double targetLagRad = lockAmt * heldErrRad - manualRad;
+        const double targetLagRad = lockAmt * wrapPi(trialLagRad + learnedRad) - manualRad;
         const double tgtRe = std::cos(targetLagRad);
         const double tgtIm = std::sin(targetLagRad);
         stepUnitPhasor(appRotRe_, appRotIm_, tgtRe, tgtIm, slewAlpha_);
@@ -277,6 +327,17 @@ class SubPhaseServo {
         const double pUIm = pLen > 1.0e-6 ? (pIm_ / pLen) : 0.0;
         const double cPhi = pURe * appRotRe_ - pUIm * appRotIm_;
         const double sPhi = pURe * appRotIm_ + pUIm * appRotRe_;
+
+        // What a full lock would still miss without the learned part, on a bass of its own that is never heard, so
+        // learning cannot chase itself. It counts what the Coherence gate trusts: a phase that spins through a hit
+        // would swing the average while the hit plays.
+        const double cTrial = pURe * trialRotRe_ - pUIm * trialRotIm_;
+        const double sTrial = pURe * trialRotIm_ + pUIm * trialRotRe_;
+        const double trial = cTrial * mI - sTrial * mQ;
+        const double trialI = trialApI_.process(trial);
+        const double trialQ = trialApQ_.process(trial);
+        missRe_ += missAlpha_ * gate * ((trialI * kRawI + trialQ * kRawQ) - missRe_);
+        missIm_ += missAlpha_ * gate * ((trialI * kRawQ - trialQ * kRawI) - missIm_);
 
         if (smRotBlend_ > 1.0e-5) {
             const double rotL = cPhi * mIL - sPhi * mQL;
@@ -322,6 +383,12 @@ class SubPhaseServo {
     float duckDb() const noexcept HBA_NONBLOCKING { return duckDb_; }
 
   private:
+    static constexpr double kHoldSpeed = 1.5; // the hold's rate over the correlation's
+    // One speed for both pitches, so a Key that plays the bass's own line shows no difference between them.
+    static constexpr double kTurnSeconds = 0.030;
+    static constexpr double kLead = 0.8;                  // the share of the trail that builds up in a hit
+    static constexpr double kFilterTrailSeconds = 0.0097; // the split's and the Hilbert pair's, measured
+
     double sr_ = 48000.0;
     double blendAlpha_ = 0.005;
     double psiAlpha_ = 0.0017;
@@ -332,6 +399,13 @@ class SubPhaseServo {
     HilbertAp4 kSubApI_{}, kSubApQ_{};
     HilbertAp4 m2ApIL_{}, m2ApQL_{}, m2ApIR_{}, m2ApQR_{};
     HilbertAp4 yApI_{}, yApQ_{};
+    HilbertAp4 trialApI_{}, trialApQ_{};
+    TurnMeter keyTurn_{}, bassTurn_{};
+    double fixedTrail_ = 0.0;
+    double missAlpha_ = 0.0;
+    double trialRotRe_ = 1.0, trialRotIm_ = 0.0;
+    double leadRad_ = 0.0;
+    double missRe_ = 0.0, missIm_ = 0.0;
 
     double rRe_ = 0.0, rIm_ = 0.0;
     double eM_ = 0.0, eK_ = 0.0;

@@ -87,7 +87,7 @@ const manual: ProductManual = {
     {
       title: "Sub Phase",
       body: [
-        "Below Sub Split, a Linkwitz–Riley crossover takes the track’s sub apart from the rest. With Mono Sub Shield on, the sub is mono. Phase Weld compares the sub’s phase with the Key’s and turns the sub by that much times Sub Lock: at 100% it lands at 0°, in phase with the Key, so a kick and a bass add up. Phase Trim adds a turn of your own, and Sub Polarity flips it. Turning the phase changes no frequency’s level.",
+        "Below Sub Split, a Linkwitz–Riley crossover takes the track’s sub apart from the rest. With Mono Sub Shield on, the sub is mono. Phase Weld compares the sub’s phase with the Key’s and turns the sub by that much times Sub Lock: at 100% it lands in phase with the Key, so a kick and a bass add up. A kick usually falls in pitch as it plays, so Phase Weld also learns what that kick leaves over and turns ahead by it, within the first few hits. The closer the two are in pitch, the more there is to line up. Phase Trim adds a turn of your own, and Sub Polarity flips it. Turning the phase changes no frequency’s level.",
         "Servo Speed is how long the measurement takes to settle. Coherence is how alike the two must be before Phase Weld updates its reading; between kick hits it holds the last one, so the sub doesn’t drift. Sub Duck turns the sub down, by up to 24 dB, while the Key’s low end plays, recovering over Sub Release; Sub Gain sets its level. The phase radar on the stage shows the phase before and after, and the coherence.",
       ],
       sections: ["Sub Phase"],
