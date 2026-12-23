@@ -80,9 +80,21 @@ static_assert(narrowScale(320.0f, 700.0f) == kNarrowMinScale);
 static_assert(narrowScale(375.0f, 700.0f) > 0.85f && narrowScale(375.0f, 381.0f) < 0.86f);
 static_assert(narrowScale(590.0f, 820.0f) == kNarrowMaxScale && narrowScale(699.0f, 321.0f) == 1.0f);
 
-// With fingers, a deck's rows stand a finger apart whatever the scale, and under this one the last of them end up
-// beneath the macro bar.
+// With fingers, a deck's rows stand a finger apart whatever the scale, so the smaller the design is shown the more of
+// it they take. Under this scale the last of them end up beneath the macro bar.
 inline constexpr float kDeckMinScale = 0.78f;
+
+// How many design pixels taller a deck is with fingers, which the stage above it gives up: enough at an iPad mini's
+// scale on its side and above. Below that, also what the rows in its left column gain on the design, less the room the
+// last one had to spare, down to the scale where the stage has no more to give.
+constexpr float touchDeckGrowth(float scale) {
+    constexpr float kLeast = 110.0f, kEnoughFrom = 0.885f, kRows = 4.0f, kFinger = 46.0f;
+    if (scale >= kEnoughFrom || scale < kDeckMinScale)
+        return kLeast;
+    return kLeast + kRows * kFinger * (1.0f / scale - 1.0f / kEnoughFrom);
+}
+static_assert(touchDeckGrowth(1.0f) == 110.0f && touchDeckGrowth(1133.0f / 1280.0f) == 110.0f);
+static_assert(touchDeckGrowth(1024.0f / 1280.0f) > 130.0f && touchDeckGrowth(834.0f / 1280.0f) == 110.0f);
 
 // What an area shows of an editor, and how big: the design whole in it, or the editor's narrow column, where it has one
 // and the design would be narrower than `least`, for want of width or of height (a phone on its side). `shown` is the
@@ -100,7 +112,7 @@ constexpr EditorPart partShown(EditorExtent shown, EditorExtent area, bool hasCo
     return {true, {area.width < widest ? area.width : widest, area.height}};
 }
 
-// An iPad mini either way up shows the design, Split View and a phone upright the column.
+// An iPad mini either way up shows the design with its deck away, Split View and a phone upright the column.
 static_assert(!partShown({1280, 800}, {744, 1113}, true).column && !partShown({1280, 800}, {1133, 724}, true).column);
 static_assert(partShown({1280, 800}, {590, 814}, true).column);
 static_assert(partShown({1280, 800}, {402, 778}, true).extent == EditorExtent{402, 778});
@@ -109,9 +121,12 @@ static_assert(partShown({1280, 800}, {402, 778}, true).extent == EditorExtent{40
 static_assert(partShown({1280, 800}, {750, 381}, true).extent == EditorExtent{699, 381});
 static_assert(partShown({1280, 800}, {669, 917}, true).column && !partShown({1280, 800}, {951, 635}, true).column);
 static_assert(!partShown({1280, 531}, {951, 386}, true).column);
-// With its deck and fingers, an unfolded phone on its side is too small for the design, and an iPad mini is not.
+// With its deck and fingers, an unfolded phone on its side is too small for the design, and an iPad mini on its is not.
 static_assert(partShown({1280, 800}, {951, 575}, true, kDeckMinScale * 1280).extent == EditorExtent{699, 575});
 static_assert(!partShown({1280, 800}, {1133, 640}, true, kDeckMinScale * 1280).column);
+// Nor is it for an 11-inch iPad upright, which has the height for the column; a 13-inch one is wide enough.
+static_assert(partShown({1280, 800}, {834, 1110}, true, kDeckMinScale * 1280).extent == EditorExtent{699, 1110});
+static_assert(!partShown({1280, 800}, {1024, 1260}, true, kDeckMinScale * 1280).column);
 // An editor without a column shows its design however small.
 static_assert(partShown({1280, 800}, {402, 778}, false).extent == EditorExtent{402, 251});
 

@@ -130,9 +130,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             layout();
     }
 
-    // With fingers (Context::touch) the deck shows kTouchDeckGrowth design pixels taller, and what is placed to end
-    // where it starts (the stage) that much shorter, so its rows sit a finger apart.
-    static constexpr float kTouchDeckGrowth = 110.0f;
+    // With fingers (Context::touch) the deck shows touchDeckGrowth(scale) design pixels taller, and what is placed to
+    // end where it starts (the stage) that much shorter, so its rows sit a finger apart.
     void setDeck(visage::Frame* deck) { deck_ = deck; }
 
     // The column an editor shows in a window narrower than kNarrowBelow with fingers: each frame under the one before
@@ -185,7 +184,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         context_.scale = window_.width() / defaultWidth_;
         float grow = 0.0f;
         if constexpr (requires { static_cast<bool>(context_.touch); })
-            grow = context_.touch && deck_ != nullptr && away_ != deck_ ? kTouchDeckGrowth : 0.0f;
+            grow = context_.touch && deck_ != nullptr && away_ != deck_ ? touchDeckGrowth(context_.scale) : 0.0f;
         DesignRect gap, deck;
         for (const auto& [frame, r] : placed_) {
             if (frame == away_)
