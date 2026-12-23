@@ -399,7 +399,7 @@ PLATFORM_JOBS = ("realtime", "windows", "windows-modules", "macos", "livecut")
 RELEASED_NAME_INPUTS = re.compile(
     r"products/[^/]+/(?:docs/parameters\.json|presets/[^/]+\.json|core/include/[^/]+/renamed\.h)$"
 )
-# The film's three engine hosts and the interfaces they call. The factory job compiles the hosts.
+# The film's four engine hosts and the interfaces they call. The factory job compiles the hosts.
 FILM_HOST_INPUTS = re.compile(
     r"film/(?:[^/]+/)*(?:CMakeLists\.txt|[^/]+\.cpp)$|products/[^/]+/(?:core|engine)/include/"
 )
