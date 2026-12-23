@@ -87,9 +87,13 @@ JOB_ORDER = (
     "windows",
     "macos",
     "livecut",
+    "stage-app",
     "website",
     "factory",
 )
+# The Stage Screen, an Electron app inside a product's folder. No C++ build reads it and the plug-ins' tests never open
+# it, so a change there runs its own job and builds no plug-in.
+STAGE_APP = "products/stage/app/"
 VENDOR = {"third_party", "libs", "build", "_deps", ".cpm-cache"}
 TRANSLATIONS = {".c", ".cc", ".cpp", ".cxx", ".m", ".mm"}
 HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
@@ -836,7 +840,7 @@ def affected(
                     not p.endswith(".md")
                     or reads_manual(root / "products" / name, p.removeprefix(prefix), realtime=realtime)
                 )
-                and not p.startswith(f"{prefix}press/")
+                and not p.startswith((f"{prefix}press/", STAGE_APP))
                 and p != f"{prefix}LICENSE"
                 and (not realtime or not p.removeprefix(prefix).startswith(NON_REALTIME_PRODUCT_DIRS))
             ):
@@ -1164,6 +1168,8 @@ def _selected_checks(
     livecut_windows_only = livecut and (pull_request or not livecut_all_platforms)
     if livecut:
         jobs.append("livecut")
+    if full or linux_apt or any(p.startswith((STAGE_APP, ".github/workflows/stage-app.yml")) for p in paths):
+        jobs.append("stage-app")
     # The website job installs Playwright's Ubuntu packages through apt-install.sh (web/scripts/playwright-deps.sh).
     sources = json.loads((ROOT / "web/lib/native-sources.json").read_text())
     website_sources = {*sources["lessonEngines"].values(), *sources["testMacros"]}

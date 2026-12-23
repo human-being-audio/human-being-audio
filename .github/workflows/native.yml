@@ -839,6 +839,11 @@ jobs:
       windows_only: ${{ fromJSON(needs.plan.outputs.livecut_windows_only) }}
       build_only: ${{ fromJSON(needs.plan.outputs.livecut_build_only) }}
 
+  stage-app:
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.jobs), 'stage-app')
+    uses: ./.github/workflows/stage-app.yml
+
   website:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.jobs), 'website')
@@ -879,7 +884,7 @@ jobs:
   required:
     name: Studio PR checks
     if: always()
-    needs: [plan, format, python, modules, windows-modules, ubuntu, realtime, windows, macos, livecut, website, factory]
+    needs: [plan, format, python, modules, windows-modules, ubuntu, realtime, windows, macos, livecut, stage-app, website, factory]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

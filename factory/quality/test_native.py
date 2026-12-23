@@ -282,7 +282,9 @@ class NativeQualityTests(unittest.TestCase):
         for path in ("cmake/apt-install.sh", ".github/actions/apt-packages/action.yml"):
             with self.subTest(path=path):
                 apt = native.plan_checks(self.products, [path])
-                self.assertEqual(apt["jobs"], ["ubuntu", "format", "realtime", "modules", "website", "factory"])
+                self.assertEqual(
+                    apt["jobs"], ["ubuntu", "format", "realtime", "modules", "stage-app", "website", "factory"]
+                )
                 self.assertEqual((apt["macos"], apt["windows"]), ([], []))
                 self.assertEqual(
                     native.refresh_checks(self.products, [path])["jobs"], ["ubuntu", "realtime", "modules"]
@@ -553,6 +555,46 @@ class NativeQualityTests(unittest.TestCase):
         self.assertEqual(plan["macos"], ["future-instrument"])
         self.assertEqual(plan["windows"], ["future-instrument"])
         self.assertEqual(set(plan["jobs"]), {"ubuntu", "format", "realtime", "windows", "macos"})
+
+    def test_a_change_to_the_stage_screen_runs_its_own_job_and_builds_no_plug_in(self):
+        app = [
+            "products/stage/app/main/hub.mjs",
+            "products/stage/app/src/App.tsx",
+            "products/stage/app/skill/SCENE.md",
+            "products/stage/app/package-lock.json",
+            "products/stage/app/tests/boundary.mjs",
+        ]
+        for event in native.EVENTS:
+            for changes in (*([path] for path in app), app):
+                with self.subTest(event=event, changes=changes):
+                    plan = native.plan_checks(CATALOGUE, changes, event=event)
+                    self.assertEqual(plan["jobs"], ["stage-app"])
+                    self.assertEqual((plan["products"], plan["realtime"], plan["windows"], plan["macos"]), ([],) * 4)
+            with self.subTest(event=event, changes="the plug-in's own code, alone and with the app's"):
+                link = "products/stage/plugin/src/ScreenLink.cpp"
+                alone = native.plan_checks(CATALOGUE, [link], event=event)
+                self.assertNotIn("stage-app", alone["jobs"])
+                self.assertEqual(alone["products"], ["stage"])
+                both = native.plan_checks(CATALOGUE, [link, app[0]], event=event)
+                expected = [job for job in native.JOB_ORDER if job in {*alone["jobs"], "stage-app"}]
+                self.assertEqual(both, {**alone, "jobs": expected})
+            with self.subTest(event=event, changes="the job itself"):
+                workflow = ".github/workflows/stage-app.yml"
+                self.assertEqual(
+                    native.plan_checks(CATALOGUE, [workflow], event=event)["jobs"], ["stage-app", "factory"]
+                )
+
+    def test_no_plug_in_build_reads_the_stage_screen(self):
+        folder = native.ROOT / native.STAGE_APP
+        self.assertTrue((folder / "package.json").is_file(), "STAGE_APP in native.py names the Stage Screen's folder")
+        for path in (native.ROOT / "cmake", folder.parent):
+            for line in re.sub(r"#.*", "", native.cmake_text(path)).splitlines():
+                self.assertNotRegex(
+                    line,
+                    r"(?<![\w-])app/",
+                    "A plug-in's build or test reads the Stage Screen. A change there builds no plug-in "
+                    "(STAGE_APP in native.py), so take the file from somewhere else, or select the product for it",
+                )
 
     def test_a_parameter_reference_change_runs_the_manual_and_the_product_test_that_writes_it(self):
         for slug in CATALOGUE:
@@ -1012,6 +1054,7 @@ class NativeQualityTests(unittest.TestCase):
                 "windows",
                 "macos",
                 "livecut",
+                "stage-app",
                 "website",
                 "factory",
             ],
@@ -1102,7 +1145,7 @@ class NativeQualityTests(unittest.TestCase):
             (
                 "factory/quality/native.py",
                 CATALOGUE,
-                ["ubuntu", "format", "python", "modules", "website", "factory"],
+                ["ubuntu", "format", "python", "modules", "stage-app", "website", "factory"],
                 False,
                 False,
             ),
@@ -1433,7 +1476,7 @@ class NativeQualityTests(unittest.TestCase):
             (own[:8], "merge_group", {"ubuntu": 2, "realtime": 1, "windows": 1, "macos": 1}, 9),
             (own[:20], "merge_group", {"ubuntu": 4, "realtime": 2, "windows": 3, "macos": 3}, 16),
             (own, "merge_group", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 4}, 22),
-            (None, "main", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 4}, 27),
+            (None, "main", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 4}, 28),
         )
         for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):

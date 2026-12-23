@@ -29,7 +29,9 @@ await fs.writeFile(path.join(home, "library/scenes/hostile.html"), `<!doctype ht
   }
 </script>`);
 
-const app = await electron.launch({ args: ["--use-mock-keychain", here], env: { ...process.env, STAGE_HOME: home, STAGE_DATA: data } });
+// STAGE_SOFTWARE=1 draws with Chromium's own renderer, for a machine with no graphics card.
+const software = process.env.STAGE_SOFTWARE ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"] : [];
+const app = await electron.launch({ args: ["--use-mock-keychain", ...software, here], env: { ...process.env, STAGE_HOME: home, STAGE_DATA: data } });
 const page = await app.firstWindow();
 const said = [];
 page.on("console", (message) => said.push(message.text()));
