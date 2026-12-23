@@ -1,0 +1,81 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What a picture of the dual filters draws, against the response itself read far more finely.
+#include <hba/dsp/dual_response.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+using namespace hba::dsp::dual;
+using Catch::Matchers::WithinAbs;
+
+namespace {
+
+constexpr double kLow = 20.0, kHigh = 20000.0;
+
+// The response's height at the crest nearest hz, found by reading it 2,000 times across a third of a tooth's spacing.
+template <class Response> std::pair<double, double> crestNear(const Response& db, double hz, double spacing) {
+    std::pair<double, double> best{hz, -1000.0};
+    for (int i = 0; i <= 2000; ++i) {
+        const double at = hz + spacing * (i / 2000.0 - 0.5) / 3.0;
+        if (const double read = db(at); read > best.second)
+            best = {at, read};
+    }
+    return best;
+}
+
+} // namespace
+
+TEST_CASE("A picture of a comb draws every tooth it has room for at its height", "[dsp][filter]") {
+    const auto model = GENERATE(FilterModel::combPos, FilterModel::combNeg);
+    const double cutoff = GENERATE(80.0, 640.0, 2400.0);
+    const double resonance = GENERATE(0.3, 1.0);
+    const double shape = GENERATE(0.0, 0.35, 1.0);
+    const double rate = GENERATE(44100.0, 48000.0, 192000.0);
+    CAPTURE(static_cast<int>(model), cutoff, resonance, shape, rate);
+    const FilterSpec comb{model, cutoff, resonance, shape};
+    const FilterSpec lowpass{FilterModel::sineLp24, 6000.0, 0.2, 0.35};
+    const auto routing = FilterRouting::series;
+    const double step = pictureStep(kLow, kHigh);
+
+    std::vector<double> alone, both;
+    for (int i = 0; i < kPicturePoints; ++i) {
+        const double hz = kLow * std::pow(step, i);
+        alone.push_back(pictureDb(comb, hz, step, rate));
+        both.push_back(dualPictureDb(lowpass, comb, routing, 0.0, hz, step, rate));
+    }
+    const auto drawnAt = [&](const std::vector<double>& picture, double hz) {
+        const auto i = std::lround(std::log(hz / kLow) / std::log(step));
+        double highest = -1000.0;
+        for (auto at = std::max(0L, i - 1); at <= std::min<long>(kPicturePoints - 1, i + 1); ++at)
+            highest = std::max(highest, picture[static_cast<std::size_t>(at)]);
+        return highest;
+    };
+
+    const double spacing = rate / combDelaySamples(cutoff, rate);
+    int teeth = 0;
+    for (double hz = spacing * (model == FilterModel::combNeg ? 0.5 : 1.0); hz < 0.9 * kHigh; hz += spacing) {
+        if (hz < 1.1 * kLow || spacing < 2.0 * hz * (step - 1.0))
+            continue;
+        // The loop's lowpass pulls each tooth down a little, so look for the crest where the phase puts it.
+        const auto at = crestNear([&](double f) { return filterMagnitudeDb(comb, f, rate); },
+                                  pictureHz(comb, hz, 1.0e3, rate), spacing);
+        CAPTURE(hz, at.first);
+        CHECK_THAT(drawnAt(alone, at.first), WithinAbs(at.second, 0.1));
+        CHECK(drawnAt(both, at.first) > dualFilterMagnitudeDb(lowpass, comb, routing, 0.0, at.first, rate) - 0.1);
+        ++teeth;
+    }
+    CHECK(teeth >= 7);
+}
+
+TEST_CASE("A picture reads every other model at the frequency it asks for", "[dsp][filter]") {
+    for (int m = 0; m < static_cast<int>(FilterModel::count); ++m) {
+        const FilterSpec spec{static_cast<FilterModel>(m)};
+        if (spec.model != FilterModel::combPos && spec.model != FilterModel::combNeg)
+            CHECK(pictureHz(spec, 1234.0, pictureStep(kLow, kHigh), 48000.0) == 1234.0);
+    }
+}

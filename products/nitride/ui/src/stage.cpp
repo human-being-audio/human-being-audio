@@ -800,7 +800,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         }
 
         // Evaluate exact analytical Filter 1, Filter 2, and Dual Composite responses!
-        constexpr int kN = 128;
+        constexpr int kN = hba::dsp::dual::kPicturePoints;
         std::array<float, kN> yF1{}, yF2{}, yDual{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
@@ -816,34 +816,26 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
             }
         }
 
-        const auto drawCurve = [&](const std::array<float, kN>& ys, unsigned col, float widthPx, float fillAlpha) {
-            if (fillAlpha > 0.0f) {
-                const float bot = gy + gh;
-                canvas.setColor(hba::ui::colour::withAlpha(col, fillAlpha));
-                for (int i = 0; i + 1 < kN; ++i) {
-                    const float x0 = gx + (static_cast<float>(i) / static_cast<float>(kN - 1)) * gw;
-                    const float x1 = gx + (static_cast<float>(i + 1) / static_cast<float>(kN - 1)) * gw;
-                    const float y0 = ys[static_cast<std::size_t>(i)];
-                    const float y1 = ys[static_cast<std::size_t>(i + 1)];
-                    canvas.triangle(x0, y0, x1, y1, x0, bot);
-                    canvas.triangle(x1, y1, x1, bot, x0, bot);
-                }
-            }
+        const auto drawCurve = [&](visage::GraphData& data, const std::array<float, kN>& ys, unsigned col,
+                                   float widthPx, float fillAlpha) {
+            // The box runs past the plot, so that a line along its edge keeps its width.
+            const float pad = ctx_.px(4.0f), top = gy - pad, tall = gh + 2.0f * pad;
+            if (data.numPoints() != kN)
+                data.setNumPoints(kN);
+            for (int i = 0; i < kN; ++i)
+                data[i] = std::clamp((ys[static_cast<std::size_t>(i)] - top) / tall, 0.0f, 1.0f);
+            canvas.setColor(hba::ui::colour::withAlpha(col, fillAlpha));
+            canvas.graphFill(data, gx, top, gw, tall, (gy + gh - top) / tall);
             canvas.setColor(col);
-            for (int i = 0; i + 1 < kN; ++i) {
-                const float x0 = gx + (static_cast<float>(i) / static_cast<float>(kN - 1)) * gw;
-                const float x1 = gx + (static_cast<float>(i + 1) / static_cast<float>(kN - 1)) * gw;
-                canvas.segment(x0, ys[static_cast<std::size_t>(i)], x1, ys[static_cast<std::size_t>(i + 1)],
-                               ctx_.px(widthPx), true);
-            }
+            canvas.graphLine(data, gx, top, gw, tall, ctx_.px(widthPx));
         };
 
         // Draw Filter 1 (amethyst), Filter 2 (cyan), and Composite output (incandescent pearl)
-        drawCurve(yF1, hba::ui::colour::withAlpha(prismLight(), f2Active ? 0.72f : 0.96f), f2Active ? 1.45f : 2.1f,
-                  f2Active ? 0.065f : 0.12f);
+        drawCurve(curves_[0], yF1, hba::ui::colour::withAlpha(prismLight(), f2Active ? 0.72f : 0.96f),
+                  f2Active ? 1.45f : 2.1f, f2Active ? 0.065f : 0.12f);
         if (f2Active) {
-            drawCurve(yF2, hba::ui::colour::withAlpha(cyanLight(), 0.76f), 1.45f, 0.06f);
-            drawCurve(yDual, hba::ui::colour::withAlpha(t.ink, 0.95f), 2.0f, 0.045f);
+            drawCurve(curves_[1], yF2, hba::ui::colour::withAlpha(cyanLight(), 0.76f), 1.45f, 0.06f);
+            drawCurve(curves_[2], yDual, hba::ui::colour::withAlpha(t.ink, 0.95f), 2.0f, 0.045f);
         }
 
         // Draggable luminous Pole Orbs (F1 Amethyst, F2 Cyan)
@@ -1137,6 +1129,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
     std::vector<hba::kit::Hotspot*> chipRow_{};
     int hoverChip_ = -1;
     int hoverOrb_ = -1;
+    std::array<visage::GraphData, 3> curves_{}; // filter 1, filter 2 and both
     std::array<int, 2> orbFinger_{-1, -1}; // the finger holding each orb (the mouse is 0), -1 for none
     float drawnKey_ = -1.0f;
 };

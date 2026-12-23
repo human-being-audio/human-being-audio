@@ -256,4 +256,46 @@ inline double dualFilterMagnitudeDb(const FilterSpec& f1, const FilterSpec& f2, 
     return complexToDb(dualFilterComplex(f1, f2, routing, balance, freqHz, sampleRate));
 }
 
+// How many points a picture draws one of these responses with, and what separates two of them, as a ratio of
+// frequencies, on a log axis from lowHz to highHz.
+inline constexpr int kPicturePoints = 512;
+inline double pictureStep(double lowHz, double highHz) noexcept HBA_NONBLOCKING {
+    return std::pow(highHz / lowHz, 1.0 / (kPicturePoints - 1));
+}
+
+// Where a picture whose points are `step` apart reads the filter at freqHz. A comb's teeth stand closer than the
+// points towards the top of a log axis and are narrower than them, so a point reads the crest of the tooth it covers.
+// The loop is in phase with itself there. Every other model is read where it is asked.
+inline double pictureHz(const FilterSpec& spec, double freqHz, double step,
+                        double sampleRate) noexcept HBA_NONBLOCKING {
+    if (spec.model != FilterModel::combPos && spec.model != FilterModel::combNeg)
+        return freqHz;
+    const double fs = std::max(8000.0, sampleRate);
+    const double w = kTwoPi * freqHz / fs;
+    const double D = combDelaySamples(spec.cutoffHz, fs);
+    const double a = combDampPole(spec.shape, fs);
+    const double whole = std::floor(D), frac = D - whole;
+    const double lag = w * whole + std::atan2(frac * std::sin(w), 1.0 - frac + frac * std::cos(w)) +
+                       std::atan2(a * std::sin(w), 1.0 - a * std::cos(w));
+    const double lagPerW = D + (a * std::cos(w) - a * a) / (1.0 - 2.0 * a * std::cos(w) + a * a);
+    const double half = spec.model == FilterModel::combNeg ? 0.5 : 0.0;
+    const double inPhase = kTwoPi * (std::round(lag / kTwoPi - half) + half);
+    const double crest = freqHz + (inPhase - lag) / lagPerW * fs / kTwoPi;
+    const double reach = std::sqrt(step);
+    return crest > freqHz / reach && crest < freqHz * reach && crest < 0.499 * fs ? crest : freqHz;
+}
+
+inline double pictureDb(const FilterSpec& spec, double freqHz, double step,
+                        double sampleRate) noexcept HBA_NONBLOCKING {
+    return filterMagnitudeDb(spec, pictureHz(spec, freqHz, step, sampleRate), sampleRate);
+}
+
+// Both filters together: the higher of the two where each has a tooth of its own.
+inline double dualPictureDb(const FilterSpec& f1, const FilterSpec& f2, FilterRouting routing, double balance,
+                            double freqHz, double step, double sampleRate) noexcept HBA_NONBLOCKING {
+    const double hz1 = pictureHz(f1, freqHz, step, sampleRate), hz2 = pictureHz(f2, freqHz, step, sampleRate);
+    const double at1 = dualFilterMagnitudeDb(f1, f2, routing, balance, hz1, sampleRate);
+    return hz2 == hz1 ? at1 : std::max(at1, dualFilterMagnitudeDb(f1, f2, routing, balance, hz2, sampleRate));
+}
+
 } // namespace hba::dsp::dual

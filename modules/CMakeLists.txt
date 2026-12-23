@@ -32,6 +32,7 @@ add_executable(hba_modules_tests
     dsp/tests/BitExactTests.cpp
     dsp/tests/CurveTests.cpp
     dsp/tests/DspModulesTests.cpp
+    dsp/tests/DualResponseTests.cpp
     dsp/tests/ExtremaOlaTests.cpp
     dsp/tests/FilterTests.cpp
     dsp/tests/GainTests.cpp

@@ -62,18 +62,21 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
 }
 
+// The three responses as the pictures draw them: kPicturePoints from 20 Hz to 20 kHz.
+static const double kPictureStep = hba::dsp::dual::pictureStep(20.0, 20000.0);
+
 double Model::probeFilter1Db(const Params& p, double hz) const {
-    return filterMagnitudeDb(filterSpec1(p), hz, filterRate());
+    return hba::dsp::dual::pictureDb(filterSpec1(p), hz, kPictureStep, filterRate());
 }
 
 double Model::probeFilter2Db(const Params& p, double hz) const {
-    return filterMagnitudeDb(filterSpec2(p), hz, filterRate());
+    return hba::dsp::dual::pictureDb(filterSpec2(p), hz, kPictureStep, filterRate());
 }
 
 double Model::probeDualFilterDb(const Params& p, double hz) const {
     const auto routing = static_cast<FilterRouting>(p.choice(ParamId::filtRouting));
-    return dualFilterMagnitudeDb(filterSpec1(p), filterSpec2(p), routing, static_cast<double>(p[ParamId::filtBalance]),
-                                 hz, filterRate());
+    return hba::dsp::dual::dualPictureDb(filterSpec1(p), filterSpec2(p), routing,
+                                         static_cast<double>(p[ParamId::filtBalance]), hz, kPictureStep, filterRate());
 }
 
 std::string_view Model::destGroup(int param) const {
