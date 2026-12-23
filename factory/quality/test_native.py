@@ -1416,8 +1416,8 @@ class NativeQualityTests(unittest.TestCase):
         plugins = [p for p in CATALOGUE if p != "livecut-redux"]
         own = [f"products/{p}/engine/a.cpp" for p in plugins]
         message = (
-            "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 4 jobs "
-            "(3 batches + Livecut) while Ubuntu runs 6 batches of 6, Windows 4 batches of 8, and RealtimeSanitizer "
+            "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 5 jobs "
+            "(4 batches + Livecut) while Ubuntu runs 6 batches of 6, Windows 4 batches of 8, and RealtimeSanitizer "
             "3 batches of 11. Past these counts, add places to the lane's job and raise native.BATCH."
         )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
@@ -1427,13 +1427,13 @@ class NativeQualityTests(unittest.TestCase):
             (
                 ["modules/dsp/include/hba/dsp/gain.h"],
                 "merge_group",
-                {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 3},
-                24,
+                {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 4},
+                25,
             ),
             (own[:8], "merge_group", {"ubuntu": 2, "realtime": 1, "windows": 1, "macos": 1}, 9),
-            (own[:20], "merge_group", {"ubuntu": 4, "realtime": 2, "windows": 3, "macos": 3}, 15),
-            (own, "merge_group", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 3}, 21),
-            (None, "main", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 3}, 26),
+            (own[:20], "merge_group", {"ubuntu": 4, "realtime": 2, "windows": 3, "macos": 3}, 16),
+            (own, "merge_group", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 4}, 22),
+            (None, "main", {"ubuntu": 6, "realtime": 3, "windows": 4, "macos": 4}, 27),
         )
         for changes, event, lanes, total in cases:
             with self.subTest(changes=changes and len(changes), event=event):

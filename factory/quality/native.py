@@ -187,6 +187,7 @@ RESEARCH_GAIN_SOURCES = (
 MACOS_LONGEST_FIRST = (
     "kindred",
     "hba-g96",
+    "stage",
     "tract-form",
     "hatflux",
     "vitrelith",
@@ -215,14 +216,15 @@ MACOS_LONGEST_FIRST = (
     "backplane",
     "afterbar",
 )
-# Per-lane median step seconds (measured over successful builds to 18 December 2026) used by greedy LPT bin-packing so
-# each runner in a lane finishes near the same wall time. A product missing here gets the lane's largest weight so new
-# products lead and spread across distinct batches.
+# Per-lane median step seconds (measured over successful builds to 18 December 2026, Stage's to the 23rd) used by greedy
+# LPT bin-packing so each runner in a lane finishes near the same wall time. A product missing here gets the lane's
+# largest weight so new products lead and spread across distinct batches.
 LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
     "ubuntu": {
         "livecut-redux": 708,
         "kindred": 605,
         "diptych": 470,
+        "stage": 393,
         "tract-form": 368,
         "sendust": 368,
         "hba-g96": 366,
@@ -254,6 +256,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
     "macos": {
         "kindred": 437,
         "hba-g96": 376,
+        "stage": 329,
         "sendust": 272,
         "kymogram": 256,
         "tract-form": 252,
@@ -291,6 +294,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "cutline": 184,
         "diptych": 180,
         "orbit-tension": 180,
+        "stage": 178,
         "kymogram": 178,
         "torus-glide": 174,
         "kick-stencil": 162,
@@ -329,6 +333,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "prism-vein": 26,
         "hba-3x12": 24,
         "hba-2x9": 20,
+        "stage": 19,
         "vitrelith": 18,
         "subprint": 16,
         "torus-glide": 16,
@@ -349,10 +354,10 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
 # A job of the Ubuntu, RealtimeSanitizer, Windows or macOS lane is a batch: its runner builds, tests and validates up
 # to BATCH[lane] products in turn, one step each, and the lane's job (macos-product.yml's for macOS) has a step for
 # each place. Under GitHub Team, the org has 60 concurrent standard jobs (Linux and Windows) and 5 concurrent macOS
-# jobs: macOS stays at 3 batches (+ Livecut = 4 <= 5) so overlapping runs do not starve or time out waiting for macOS
-# runners, while Ubuntu uses 6 batches of 6, Windows 4 batches of 8, and RealtimeSanitizer 3 batches of 11 (leaving
-# ample headroom within the 60-job cap).
-BATCH: dict[Lane, int] = {"ubuntu": 6, "realtime": 11, "windows": 8, "macos": 10}
+# jobs. A build of every product deals macOS 4 batches, which with Livecut's job fill those 5 and no more: macOS is the
+# lane that ends such a build (docs/ci-audit-2026-11-30.md, finding 18). Ubuntu uses 6 batches of 6, Windows 4 batches
+# of 8, and RealtimeSanitizer 3 batches of 11 (leaving ample headroom within the 60-job cap).
+BATCH: dict[Lane, int] = {"ubuntu": 6, "realtime": 11, "windows": 8, "macos": 9}
 # Pull requests use the same batch sizes.
 PULL_REQUEST_BATCH: dict[Lane, int] = {**BATCH}
 # The plan's products that each lane's batches are dealt from.
