@@ -103,15 +103,18 @@ void fillPictures(Pictures& out, const Params& params, double filterRate, Circui
         for (int i = 0; i < points; ++i) {
             const auto at = static_cast<std::size_t>(i);
             const double hz = static_cast<double>(gridHz(i, points));
-            const auto total = response_.total(channel, hz);
-            out.total[c][at] = dbOf(total);
-            out.phase[c][at] = static_cast<float>(std::arg(total) * 180.0 / std::numbers::pi);
+            std::array<hba::dsp::PictureRead, kFilterCount> read{};
+            std::array<double, kFilterCount> through{};
             for (int f = 0; f < kFilterCount; ++f) {
-                const double read = response_.pictureHz(f, channel, hz, step);
-                out.filter[static_cast<std::size_t>(f)][c][at] = dbOf(response_.filter(f, channel, read));
-                if (read != hz && response_.playsIn(f, channel))
-                    out.total[c][at] = std::max(out.total[c][at], dbOf(response_.total(channel, read)));
+                const auto n = static_cast<std::size_t>(f);
+                read[n] = response_.pictureRead(f, channel, hz, step);
+                out.filter[n][c][at] = dbOf(response_.filter(f, channel, read[n].hz));
+                if (!response_.playsIn(f, channel))
+                    read[n] = {hz};
+                through[n] = std::abs(response_.total(channel, read[n].hz));
             }
+            out.total[c][at] = dbOf(hba::dsp::picturedTogether(read[0], through[0], read[1], through[1]));
+            out.phase[c][at] = static_cast<float>(std::arg(response_.total(channel, hz)) * 180.0 / std::numbers::pi);
         }
     }
     out.parts = !sharesChannels(circuit.routing);

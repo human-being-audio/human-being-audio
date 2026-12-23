@@ -60,7 +60,7 @@ void Model::filterCurve(const Params& p, float lowHz, float highHz, std::span<fl
     const double step = hba::dsp::pictureStep(low, static_cast<double>(highHz), static_cast<int>(db.size()));
     double hz = low;
     for (float& at : db) {
-        at = static_cast<float>(response.db(response.pictureHz(hz, step)));
+        at = static_cast<float>(response.db(response.pictureRead(hz, step).hz));
         hz *= step;
     }
 }

@@ -396,7 +396,8 @@ class Gallery final : public Panel {
             const double step =
                 hba::dsp::pictureStep(static_cast<double>(kLowHz), static_cast<double>(kHighHz), kCurvePoints);
             for (int j = 0; j < kCurvePoints; ++j) {
-                const auto h = response_.filter(0, 0, response_.pictureHz(0, 0, static_cast<double>(gridHz(j)), step));
+                const auto h =
+                    response_.filter(0, 0, response_.pictureRead(0, 0, static_cast<double>(gridHz(j)), step).hz);
                 const double db = 20.0 * std::log10(std::max(1e-9, std::abs(h)));
                 curve[j] = std::clamp(static_cast<float>((18.0 - db) / 54.0), 0.01f, 0.99f);
             }

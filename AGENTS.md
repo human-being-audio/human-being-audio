@@ -81,7 +81,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `note_stack.h`
     - `oscillator.h`
     - `oversampling.h`
-    - `picture_grid.h` (how many points an editor draws a filter response with, each read at the response's `pictureHz`, so a comb's teeth stand at their height)
+    - `picture_grid.h` (how many points an editor draws a filter response with, and where each reads a comb, the response's `pictureRead`, so its teeth stand at their height)
     - `pitch.h`
     - `probe.h` (test-bench measurement, a settled sine a frequency or one impulse response for them all: a picture's truth test)
     - `hit_grid.h` (a one-shot measured as frequency over time, offline: the hit pictures' ground)

@@ -16,6 +16,7 @@
 #pragma once
 
 #include <hba/dsp/filter.h>
+#include <hba/dsp/picture_grid.h>
 #include <hba/dsp/svf_response.h>
 
 #include <algorithm>
@@ -235,20 +236,16 @@ class FilterResponse {
     // The gain at `hz` in dB, floored at -240.
     double db(double hz) const noexcept { return 20.0 * std::log10(std::max(std::abs((*this)(hz)), 1.0e-12)); }
 
-    // Where a picture whose points are `step` apart (picture_grid.h) reads the filter at `hz`: the crest of a comb's
-    // tooth where the point covers one, as the loop comes round in phase there. Every other model is read at `hz`.
-    double pictureHz(double hz, double step) const noexcept {
+    // Where a picture whose points are `step` apart (picture_grid.h) reads the filter at `hz`.
+    PictureRead pictureRead(double hz, double step) const noexcept {
         if (c_.model != FilterModel::combPos && c_.model != FilterModel::combNeg)
-            return hz;
+            return {hz};
         const bool negative = c_.model == FilterModel::combNeg;
         const auto round = [&](double at) {
             return CombTuning::feedback(c_.feedback, negative) * combLoop(comb_, at, c_.hz, negative);
         };
         const Complex here = round(hz);
-        const double turn = std::arg(round(hz * 1.0001) * std::conj(here)) / (hz * 0.0001);
-        const double crest = hz - std::arg(here) / turn;
-        const double reach = std::sqrt(step);
-        return crest > hz / reach && crest < hz * reach && crest < 0.499 * c_.sampleRate ? crest : hz;
+        return pictureComb(hz, step, std::arg(here), std::arg(round(hz * 1.0001) * std::conj(here)) / (hz * 0.0001));
     }
 
   private:
