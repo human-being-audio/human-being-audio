@@ -67,7 +67,7 @@ class JumpPress {
     bool keep(const Context& context, visage::Point at) {
         waits_ = context.touch;
         from_ = at;
-        return waits_ = false;
+        return waits_;
     }
     bool waits() const { return waits_; }
     // Whether the finger, now at `at`, still rests. Once it has moved it no longer waits.
