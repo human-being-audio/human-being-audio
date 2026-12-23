@@ -165,8 +165,9 @@ class Engine {
     void setModMatrix(const ModMatrix& matrix) noexcept HBA_NONBLOCKING;
 
     // Resynthesizes mono PCM into Bank #16 ("User WAV"). Call off the audio thread: it builds into a spare slot
-    // (three rotate), then publishes the slot index atomically, so the audio thread never blocks.
-    void loadUserWavetable(const float* monoSamples, std::size_t count);
+    // (three rotate), then publishes the slot index atomically, so the audio thread never blocks. `cycles`: each 512
+    // samples are one whole cycle (vl/user_wav.h).
+    void loadUserWavetable(const float* monoSamples, std::size_t count, bool cycles = false);
     void clearUserWavetable() noexcept;
     bool hasUserWavetable() const noexcept;
 

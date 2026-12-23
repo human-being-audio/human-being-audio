@@ -5,6 +5,7 @@
 #include "Presets.h"
 #include "Telemetry.h"
 #include "vl/engine.h"
+#include "vl/user_wav.h"
 
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
@@ -72,7 +73,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     // False when `file` did not load, with `error` saying why in words for the player.
     bool importUserWavFile(const juce::File& file, std::string* error = nullptr);
     std::string userWavName() const { return userWavName_; }
-    const std::vector<float>& userWavPcm() const noexcept { return userWavPcm_; }
+    const UserWav& userWav() const noexcept { return userWav_; }
 
     // Read-only view of the engine for the editor (stage taps are lock-free).
     const Engine& engine() const noexcept { return engine_; }
@@ -115,7 +116,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::MidiExpressionParser midiParser_{2.0f};
     ModMatrix audioMatrix_ = defaultModMatrix();
     LfoCurves audioCurves_ = defaultLfoCurves();
-    std::vector<float> userWavPcm_{};
+    UserWav userWav_{};
     std::string userWavName_{};
     int blockSize_ = 512;
     double standalonePpq_ = 0.0;

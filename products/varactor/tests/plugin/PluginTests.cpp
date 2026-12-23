@@ -526,6 +526,38 @@ TEST_CASE("The Varactor app plays no latched sequence until a key is held", "[pl
     CHECK(hba::host::playUntouched(*make(), true).peak > 0.01f);
 }
 
+TEST_CASE("The sequence follows a host at the slowest and fastest tempos and past them", "[plugin][seq]") {
+    struct Host final : juce::AudioPlayHead {
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setIsPlaying(false);
+            info.setBpm(bpm);
+            return info;
+        }
+        double bpm = 120.0;
+    } host;
+    for (const auto& [bpm, played] : {std::pair{10.0, 20.0}, std::pair{20.0, 20.0}, std::pair{132.0, 132.0},
+                                      std::pair{400.0, 400.0}, std::pair{600.0, 400.0}}) {
+        CAPTURE(bpm);
+        GuiSession session;
+        host.bpm = bpm;
+        session.proc->setPlayHead(&host);
+        hba::host::setParameter(*session.proc, "seqMode", 1.0f);
+        hba::host::setParameter(*session.proc, "seqRate", 0.0f); // a quarter note
+        hba::host::setParameter(*session.proc, "seqSwing", 0.0f);
+        const int blocks = static_cast<int>(std::ceil(4.5 * 60.0 / played * 48000.0 / 256.0));
+        for (int block = 0; block < blocks; ++block) {
+            juce::AudioBuffer<float> audio(2, 256);
+            juce::MidiBuffer midi;
+            if (block == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+            session.proc->processBlock(audio, midi);
+        }
+        CHECK(session.proc->telemetry.read().seqPitchStep == 4);
+        session.proc->setPlayHead(nullptr);
+    }
+}
+
 TEST_CASE("Varactor comes back from a bypass in time with the host, its wheel where it was moved", "[plugin][bypass]") {
     struct Host final : juce::AudioPlayHead {
         juce::Optional<PositionInfo> getPosition() const override {

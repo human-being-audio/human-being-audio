@@ -295,6 +295,9 @@ ModMatrix defaultModMatrix() noexcept;
 inline constexpr std::array<int, 3> kQualityFactors{1, 2, 4};
 inline constexpr std::array<int, 5> kBendSemitones{2, 5, 7, 12, 24};
 inline constexpr std::array<int, 5> kOctaveOffsets{-24, -12, 0, 12, 24};
+// The tempos a host's transport can reach the engine with, which the LFOs follow.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
 
 enum class ParamId : std::size_t {
     // The assignable macros come first so Live's device panel and Push show them first

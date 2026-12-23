@@ -9,6 +9,8 @@
 #include "vr/engine.h"
 #include "vr/preset.h"
 
+#include "sequencer_runtime.h"
+
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 
@@ -23,6 +25,7 @@
 #include <complex>
 #include <memory>
 #include <numbers>
+#include <numeric>
 #include <vector>
 
 namespace {
@@ -701,6 +704,131 @@ TEST_CASE("Pass 3 regressions: PolyBLEP Hard Sync, oversampling-invariant Acid c
     }
 }
 
+namespace {
+
+// One step as the sequencer played it: where its two lanes stood, and what it struck.
+struct PlayedStep {
+    int pitchStep = -1, lockStep = -1;
+    int hits = 0;
+    bool accent = false;
+    bool glidedInto = false;
+};
+
+std::vector<PlayedStep> playSteps(const vr::SeqPattern& pattern, int pitchLen, int lockLen, int steps) {
+    constexpr double kSr = 48000.0, kBpm = 120.0;
+    constexpr int kStepSamples = 6000; // a sixteenth
+    constexpr int kChunk = 32;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    p[vr::ParamId::seqRate] = 4.0f;
+    p[vr::ParamId::seqSwing] = 0.0f;
+    p[vr::ParamId::seqPitchLen] = static_cast<float>(pitchLen);
+    p[vr::ParamId::seqLockLen] = static_cast<float>(lockLen);
+    vr::dsp::SequencerRuntime seq;
+    vr::dsp::SeqEventQueue events;
+    seq.keyDown(48, 0.8f, false, 1);
+    std::vector<PlayedStep> played(static_cast<std::size_t>(steps));
+    for (int pos = 0; pos < steps * kStepSamples; pos += kChunk) {
+        seq.advance(kChunk, kSr, kBpm, false, 0.0, p, pattern, events);
+        auto& step = played[static_cast<std::size_t>(seq.currentStepIdx)];
+        step.pitchStep = seq.pitchStep;
+        step.lockStep = seq.lockStep;
+        for (int e = 0; e < events.count; ++e) {
+            const auto& event = events.items[static_cast<std::size_t>(e)];
+            if (event.kind == vr::dsp::SeqEvent::Kind::noteOff)
+                continue;
+            step.accent = event.accent;
+            step.glidedInto |= event.kind == vr::dsp::SeqEvent::Kind::slideTo;
+            ++step.hits;
+        }
+    }
+    return played;
+}
+
+// The default pattern with a ratchet and a silenced step in each half of its first 16.
+vr::SeqPattern markedPattern() {
+    auto pattern = vr::defaultSeqPattern();
+    pattern.steps[3].ratchet = 3;
+    pattern.steps[5].prob = 0;
+    pattern.steps[11].ratchet = 2;
+    pattern.steps[14].prob = 0;
+    return pattern;
+}
+
+} // namespace
+
+TEST_CASE("The step pictures mark what the sequencer plays, whatever the two loop lengths", "[engine][seq]") {
+    const auto pattern = markedPattern();
+    for (const auto& [pitchLen, lockLen] : {std::pair{16, 7}, std::pair{7, 16}, std::pair{16, 16}, std::pair{16, 8}}) {
+        CAPTURE(pitchLen, lockLen);
+        const int steps = std::lcm(pitchLen, lockLen);
+        const auto played = playSteps(pattern, pitchLen, lockLen, steps);
+        std::array<int, vr::kSeqMaxSteps> struck{}, accented{};
+        const vr::SeqMarks* before = nullptr;
+        std::vector<vr::SeqMarks> locks;
+        for (int i = 0; i < vr::kSeqMaxSteps; ++i)
+            locks.push_back(vr::seqMarks(pattern, i, pitchLen, lockLen));
+        for (int i = 0; i < steps; ++i) {
+            const auto& step = played[static_cast<std::size_t>(i)];
+            const auto& lock = locks[static_cast<std::size_t>(step.lockStep)];
+            CAPTURE(i, step.pitchStep, step.lockStep);
+            REQUIRE(lock.locked);
+            const bool note = locks[static_cast<std::size_t>(step.pitchStep)].note && lock.prob > 0;
+            CHECK(step.hits == (note ? lock.ratchet : 0));
+            if (note) {
+                CHECK(step.accent == lock.accent);
+                CHECK(step.glidedInto == (before != nullptr && before->slide));
+                ++struck[static_cast<std::size_t>(step.pitchStep)];
+                accented[static_cast<std::size_t>(step.pitchStep)] += step.accent ? 1 : 0;
+            }
+            before = note ? &lock : nullptr;
+        }
+        for (int i = 0; i < vr::kSeqMaxSteps; ++i) {
+            CAPTURE(i);
+            const auto& marks = locks[static_cast<std::size_t>(i)];
+            if (i >= lockLen) {
+                CHECK_FALSE((marks.locked || marks.accent || marks.slide || marks.ratchet > 1));
+            }
+            // A note's own bar is accented when each time it sounds it is.
+            if (struck[static_cast<std::size_t>(i)] == steps / pitchLen) {
+                CHECK(marks.accentedNote == (accented[static_cast<std::size_t>(i)] == steps / pitchLen));
+            }
+        }
+    }
+}
+
+TEST_CASE("Turning one lane moves what that lane plays and leaves the other", "[engine][seq]") {
+    const auto pattern = markedPattern();
+    constexpr int kPitchLen = 16, kLockLen = 7, kSteps = 112;
+    const auto was = playSteps(pattern, kPitchLen, kLockLen, kSteps);
+    const auto notes = vr::turnedLane(pattern, vr::SeqLane::notes, kPitchLen, 1);
+    const auto locks = vr::turnedLane(pattern, vr::SeqLane::locks, kLockLen, 1);
+    const auto turnedNotes = playSteps(notes, kPitchLen, kLockLen, kSteps);
+    const auto turnedLocks = playSteps(locks, kPitchLen, kLockLen, kSteps);
+    // Both lanes turned by one step play the whole pattern one step later, but for what the first step glides out of.
+    const auto both = playSteps(vr::turnedLane(notes, vr::SeqLane::locks, kLockLen, 1), kPitchLen, kLockLen, kSteps);
+    for (std::size_t i = 1; i < both.size(); ++i) {
+        CAPTURE(i);
+        CHECK(both[i].hits == was[i - 1].hits);
+        CHECK(both[i].accent == was[i - 1].accent);
+        if (i > 1) {
+            CHECK(both[i].glidedInto == was[i - 1].glidedInto);
+        }
+    }
+    for (std::size_t i = 0; i < was.size(); ++i) {
+        CAPTURE(i);
+        if (was[i].hits > 0 && turnedNotes[i].hits > 0) {
+            CHECK(turnedNotes[i].hits == was[i].hits);
+            CHECK(turnedNotes[i].accent == was[i].accent);
+        }
+        const auto step = static_cast<std::size_t>(was[i].pitchStep);
+        CHECK(locks.steps[step].active == pattern.steps[step].active);
+        CHECK(locks.steps[step].semi == pattern.steps[step].semi);
+    }
+    CHECK(vr::turnedLane(locks, vr::SeqLane::locks, kLockLen, -1) == pattern);
+    CHECK(vr::turnedLane(notes, vr::SeqLane::notes, kPitchLen, -1) == pattern);
+}
+
 TEST_CASE("Seq and arp notes follow their source MPE channel through transposition", "[engine][seq][mpe]") {
     enum class Gesture { bend, pressure, slide };
     for (auto mode : {vr::SeqMode::seq, vr::SeqMode::arp, vr::SeqMode::arpLock}) {
@@ -1155,4 +1283,42 @@ TEST_CASE("A Para key let go or stolen leaves the shared gate without a click", 
         level = std::max(level, std::abs(static_cast<double>(alone[n])));
     CAPTURE(strike, level);
     CHECK(sharpest(playKeys(params, moves, 0.7), 0.545, 0.69) < 1.5 * (strike + level / (0.004 * kParaRate)));
+}
+
+TEST_CASE("A key struck again while it fades carries on from the level it had", "[engine][poly][mono]") {
+    using enum KeyMove::Kind;
+    const auto gate = static_cast<vr::LpgMode>(GENERATE(0, 1, 2, 3));
+    const auto mode = GENERATE(vr::VoiceMode::poly, vr::VoiceMode::mono, vr::VoiceMode::legato);
+    // A sample plays every gate in Poly and every mode in one gate.
+    if (hba::core::test::sweepsSampled() && mode != vr::VoiceMode::poly && gate != vr::LpgMode::both)
+        return;
+    CAPTURE(static_cast<int>(gate), static_cast<int>(mode));
+    auto params = plainPara(gate);
+    params[vr::ParamId::voiceMode] = static_cast<float>(mode);
+    params[vr::ParamId::ampAttack] = 30.0f;
+    params[vr::ParamId::ampRelease] = 30.0f;
+    params[vr::ParamId::lpgStrike] = 0.0f;
+    params[vr::ParamId::lpgDecay] = 1500.0f; // the vactrol glows on long after the envelope has gone
+    constexpr int kKey = 36;
+    for (int ms = 40; ms <= 200; ms += 20) {
+        CAPTURE(ms);
+        const double again = 0.5 + ms * 0.001;
+        const std::vector<KeyMove> faded{{0.0, on, kKey}, {0.5, off, kKey}};
+        auto struck = faded;
+        struck.push_back({again, on, kKey});
+        const auto fading = playKeys(params, faded, 0.8);
+        const auto loudest = [&](double from, double to) {
+            double level = 0.0;
+            for (auto n = std::lround(from * kParaRate); n < std::lround(to * kParaRate); ++n)
+                level = std::max(level, std::abs(static_cast<double>(fading[static_cast<std::size_t>(n)])));
+            return level;
+        };
+        // What a strike bends the sound by: its own attack from silence, that attack's first step where the wave
+        // stands high, and the level it carries on from, run down over 2 ms.
+        const double strike = sharpest(playKeys(params, {{0.1, on, kKey}}, 0.2), 0.09, 0.15);
+        const double attack = loudest(0.4, 0.5) * 2.0 / (0.03 * kParaRate);
+        const double carried = loudest(again - 0.02, again) / (0.002 * kParaRate);
+        CAPTURE(strike, attack, carried);
+        CHECK(sharpest(playKeys(params, struck, 0.8), again - 0.005, again + 0.05) < 1.5 * (strike + attack + carried));
+    }
 }

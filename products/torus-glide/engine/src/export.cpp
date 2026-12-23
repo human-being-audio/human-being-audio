@@ -21,7 +21,7 @@ constexpr double kPreRollBeats = 4.0;
 std::vector<float> renderOfflineLoop(const RenderRequest& request, const RenderCancelFn& cancelled) {
     const auto stop = [&cancelled] { return cancelled && cancelled(); };
     const double sr = request.sampleRate > 8000.0 ? request.sampleRate : 48000.0;
-    const double bpm = std::clamp(request.bpm, 30.0, 300.0);
+    const double bpm = std::clamp(request.bpm, kMinBpm, kMaxBpm);
     const double loopBeats = manifold::loopBeats(request.params);
     const double secondsPerBeat = 60.0 / bpm;
 
@@ -81,7 +81,7 @@ bool writeWavFloat(const std::string& path, const std::vector<float>& interleave
 std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& routes, const ModCurves& curves,
                                        const SceneMatrix& matrix, int rootNote, double bpm, double sampleRate) {
     constexpr std::uint16_t kPpq = 960;
-    const double safeBpm = std::clamp(bpm, 30.0, 300.0);
+    const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     const double loopBeats = manifold::loopBeats(params);
     const std::uint32_t totalTicks = static_cast<std::uint32_t>(std::llround(loopBeats * kPpq));
     const auto mode = manifold::modeOf(params);
