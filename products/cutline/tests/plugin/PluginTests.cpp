@@ -161,7 +161,7 @@ TEST_CASE("Saving state does not republish the bank", "[plugin]") {
 
 TEST_CASE("Each exported loop is a file of its own, which a host is given under the clip's name", "[plugin][export]") {
     // A host may still be reading the clip dragged before from where it lies.
-    cl::RenderRequest request{.params = cl::Params::defaults()};
+    cl::RenderRequest request;
     cl::MidiExporter exporter;
     const auto first = exporter.writeTempWav(request, 0, "Export Test");
     REQUIRE(first.existsAsFile());
