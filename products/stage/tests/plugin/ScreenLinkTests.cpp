@@ -7,11 +7,14 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <chrono>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -163,6 +166,86 @@ TEST_CASE("The sound arrives whole behind one header", "[link][sound]") {
     std::memcpy(samples.data(), bytes.data() + end + 1, samples.size() * sizeof(float));
     CHECK(samples[5998] == 2999.0f);
     CHECK(samples[5999] == -2999.0f);
+}
+
+namespace {
+// Each stream the Screen was sent: its header, and how many frames came under it.
+std::vector<std::pair<Json, std::size_t>> streamsIn(const std::string& bytes) {
+    std::vector<std::pair<Json, std::size_t>> streams;
+    constexpr std::string_view token = "{\"token\"";
+    for (std::size_t at = bytes.find(token); at != std::string::npos;) {
+        const auto end = bytes.find('\n', at);
+        if (end == std::string::npos)
+            break;
+        const auto next = bytes.find(token, end);
+        const auto last = next == std::string::npos ? bytes.size() : next;
+        streams.emplace_back(Json::parse(bytes.substr(at, end - at))["sound"], (last - end - 1) / (2 * sizeof(float)));
+        at = next;
+    }
+    return streams;
+}
+} // namespace
+
+TEST_CASE("A new sample rate starts a new stream, at the first frame played at it", "[link][sound]") {
+    const Screen screen;
+    const bool connected = GENERATE(true, false); // or the rate changes before there is a Screen
+    if (connected)
+        screen.announce();
+    const auto wire = std::make_unique<st::Wire>();
+    st::ScreenLink link(*wire, screen.file.getFile());
+    const std::vector<float> sound(3000, 0.25f);
+    const auto sent = [&] { return streamsIn(screen.sound->bytes()); };
+    wire->samples.push(sound.data(), sound.data(), 3000);
+    wire->events.push(blockAt(0.0));
+    if (connected)
+        REQUIRE(waitFor([&] { return !sent().empty(); }));
+    link.setSampleRate(96000.0);
+    wire->samples.push(sound.data(), sound.data(), 1000);
+    if (!connected)
+        screen.announce();
+    REQUIRE(waitFor([&] {
+        wire->events.push(blockAt(1.0));
+        const auto streams = sent();
+        return !streams.empty() && streams.back().first["rate"] == 96000.0 && streams.back().second == 1000;
+    }));
+    const auto streams = sent();
+    CHECK(streams.size() == (connected ? 2 : 1));
+    CHECK(streams.back().first["frame"] == 3000);
+    if (connected) {
+        CHECK(streams.front().first["rate"] == 48000.0);
+        CHECK(streams.front().second == 3000);
+    }
+}
+
+TEST_CASE("A host's reset, or a new start, lets go of the scene's note at the Screen too", "[link][plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const Screen screen;
+    screen.announce();
+    st::PluginProcessor processor(screen.file.getFile());
+    processor.setRateAndBufferSizeDetails(48000.0, 256);
+    processor.prepareToPlay(48000.0, 256);
+    const auto play = [&](juce::MidiBuffer midi) {
+        juce::AudioBuffer<float> audio(processor.getTotalNumOutputChannels(), 256);
+        audio.clear();
+        processor.processBlock(audio, midi);
+    };
+    juce::MidiBuffer key;
+    key.addEvent(juce::MidiMessage::noteOn(1, 60, 0.8f), 0);
+    play(key);
+    REQUIRE(waitFor([&] { return !screen.lines->lines().empty(); }));
+    REQUIRE(screen.lines->lines().back()["held"].size() == 1);
+    if (GENERATE(true, false))
+        processor.reset();
+    else
+        processor.prepareToPlay(96000.0, 256);
+    const auto before = screen.lines->lines().size();
+    play({});
+    REQUIRE(waitFor([&] { return screen.lines->lines().size() > before; }));
+    const auto line = screen.lines->lines().back();
+    CHECK(line["held"].empty());
+    REQUIRE(line["notes"].size() == 1);
+    CHECK(line["notes"][0][0] == 0); // a note off, which the Screen's own list goes by
+    CHECK(line["notes"][0][1] == 60);
 }
 
 TEST_CASE("The link survives its Screen closing, and finds the next one", "[link]") {

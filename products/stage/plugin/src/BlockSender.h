@@ -75,6 +75,13 @@ class BlockSender {
         wire_.events.push(event);
     }
 
+    // While no block plays: a host's reset or a new start lets go of every note, at the Screen as in the engine.
+    void allNotesOff() noexcept {
+        Event event = block_;
+        event.type = Event::Type::allNotesOff;
+        wire_.events.push(event);
+    }
+
     // The block itself, with the controls as played and any new frame of what was heard.
     void send(const TelemetrySnapshot& played) noexcept {
         for (int k = 0; k < kKnobCount; ++k)

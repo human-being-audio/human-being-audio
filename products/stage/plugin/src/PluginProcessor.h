@@ -34,7 +34,7 @@ using hba::host::toJuce;
 
 class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>, private juce::VST3ClientExtensions {
   public:
-    PluginProcessor();
+    explicit PluginProcessor(const juce::File& hub = ScreenLink::hubFile());
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
@@ -99,7 +99,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     std::unique_ptr<Wire> wire_ = std::make_unique<Wire>();
     BlockSender sender_{*wire_};
-    ScreenLink link_{*wire_};
+    ScreenLink link_;
     std::atomic<int> role_{1};
     int claimedLayer_ = 0;
 

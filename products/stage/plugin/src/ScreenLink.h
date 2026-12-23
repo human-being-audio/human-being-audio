@@ -30,6 +30,7 @@ class ScreenLink {
     ScreenLink& operator=(const ScreenLink&) = delete;
 
     void setRole(int role) noexcept;
+    // While no block plays.
     void setSampleRate(double rate) noexcept;
     bool connected() const noexcept;
 

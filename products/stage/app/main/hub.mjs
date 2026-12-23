@@ -57,11 +57,14 @@ export async function startHub(file, deliver) {
         const { id, sound: { rate, channels, frame } } = JSON.parse(line);
         source = { id, rate, channels, bytes: frame * channels * 4 };
         sources.set(id, source);
-        socket.on("close", () => sources.delete(id));
+        // A plug-in that comes back at a new rate can be here before its old stream has closed.
+        socket.on("close", () => sources.get(id) === source && sources.delete(id));
         chunk = head.subarray(end + 1);
       }
-      // A take keeps this plugin's sound from the stream position it started on.
-      if (take?.sound?.id === source.id) {
+      // A take keeps this plugin's sound from the stream position it started on. Its file has one rate, so it ends
+      // where the rate changes.
+      if (take?.sound?.id === source.id && source.rate !== take.sound.rate) take.sound.ended = true;
+      if (take?.sound?.id === source.id && !take.sound.ended) {
         const kept = chunk.subarray(Math.min(chunk.length, Math.max(0, take.sound.from - source.bytes)));
         take.wav.write(kept);
         take.sound.bytes += kept.length;

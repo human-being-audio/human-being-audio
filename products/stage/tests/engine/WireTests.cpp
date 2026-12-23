@@ -61,5 +61,5 @@ TEST_CASE("The sample ring takes whole blocks or none, across its wrap", "[wire]
     while (ring->push(left.data(), right.data(), 1000))
         ++blocks;
     CHECK(blocks == 131);
-    CHECK_FALSE(ring->empty());
+    CHECK(ring->framesPushed() == 531000); // a block it refuses is not counted
 }

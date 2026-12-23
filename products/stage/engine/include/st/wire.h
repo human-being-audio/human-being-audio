@@ -99,9 +99,8 @@ class SampleRing {
         return static_cast<std::size_t>(count);
     }
 
-    bool empty() const noexcept {
-        return head_.load(std::memory_order_acquire) == tail_.load(std::memory_order_acquire);
-    }
+    // Any thread: the frames taken in since the start.
+    std::uint64_t framesPushed() const noexcept { return head_.load(std::memory_order_acquire) / 2; }
 
   private:
     static constexpr std::uint64_t kCapacity = 1U << 18;

@@ -112,11 +112,13 @@ struct ScreenLink::State {
     std::atomic<bool> connected{false};
     std::atomic<int> role{1};
     std::atomic<double> sampleRate{48000.0};
+    std::atomic<std::uint64_t> rateFrom{0}; // the first frame played at it
 
     // Touched only by the pump thread.
     juce::StreamingSocket lines, sound;
     int soundPort = 0;
     std::uint64_t framesSent = 0;
+    double streamRate = 0.0; // what the sound's header said
     std::string prefix;
     juce::int64 nextAttempt = 0;
     std::vector<Event> held;
@@ -154,12 +156,25 @@ struct ScreenLink::State {
         return true;
     }
 
-    // The sound at the input, if there is any: one header line saying where in the stream it starts, then raw
-    // interleaved float samples. Nothing is taken from the ring while there is no connection, so the audio thread's
-    // frame count and this one always agree.
+    // The sound at the input, if there is any: one header line saying where in the stream it starts and at what rate,
+    // then raw interleaved float samples. Nothing is taken from the ring while there is no connection, so the audio
+    // thread's frame count and this one always agree.
     void sendSound() {
-        if (!lines.isConnected() || wire.samples.empty())
+        // Read in this order: what is counted here was played at this rate, or before `rateFrom`.
+        const auto end = wire.samples.framesPushed();
+        const double rate = sampleRate.load();
+        if (!lines.isConnected() || framesSent == end)
             return;
+        if (rate != streamRate) {
+            // A stream has one rate. What was played before the change still goes out under the old one, if it is open.
+            const auto from = rateFrom.load();
+            if (sound.isConnected())
+                sendFrames(from);
+            sound.close();
+            for (float unheard[4096]; framesSent < from;)
+                popFrames(unheard, from);
+            streamRate = rate;
+        }
         if (!sound.isConnected()) {
             if (soundPort <= 0 || !sound.connect(kThisComputer, soundPort, 200)) {
                 sound.close();
@@ -167,15 +182,26 @@ struct ScreenLink::State {
             }
             prepare(sound);
             std::string header = prefix + "\"sound\":{\"channels\":2,\"frame\":" + std::to_string(framesSent);
-            append(header, ",\"rate\":%.1f}}\n", sampleRate.load());
+            append(header, ",\"rate\":%.1f}}\n", rate);
             if (!writeAll(sound, header.data(), header.size())) {
                 sound.close();
                 return;
             }
         }
+        sendFrames(end);
+    }
+
+    // The next samples before frame `until`, which has been pushed. How many.
+    template <std::size_t Size> std::size_t popFrames(float (&chunk)[Size], std::uint64_t until) {
+        const auto count = wire.samples.pop(chunk, std::min<std::uint64_t>(Size, (until - framesSent) * 2));
+        framesSent += count / 2;
+        return count;
+    }
+
+    void sendFrames(std::uint64_t until) {
         float chunk[4096];
-        while (const auto count = wire.samples.pop(chunk, std::size(chunk))) {
-            framesSent += count / 2;
+        while (framesSent < until) {
+            const auto count = popFrames(chunk, until);
             if (!writeAll(sound, chunk, count * sizeof(float))) {
                 sound.close();
                 return;
@@ -288,7 +314,12 @@ ScreenLink::~ScreenLink() {
 }
 
 void ScreenLink::setRole(int role) noexcept { state_->role.store(role); }
-void ScreenLink::setSampleRate(double rate) noexcept { state_->sampleRate.store(rate); }
+void ScreenLink::setSampleRate(double rate) noexcept {
+    if (state_->sampleRate.load() == rate)
+        return;
+    state_->rateFrom.store(state_->wire.samples.framesPushed());
+    state_->sampleRate.store(rate);
+}
 bool ScreenLink::connected() const noexcept { return state_->connected.load(); }
 
 } // namespace st

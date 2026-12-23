@@ -26,13 +26,13 @@ int claimLayer() {
 }
 } // namespace
 
-PluginProcessor::PluginProcessor()
+PluginProcessor::PluginProcessor(const juce::File& hub)
     : StudioProcessor(BusesProperties()
                           .withInput("Sidechain", juce::AudioChannelSet::stereo(), false)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "Stage", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("StageModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state, kParams), claimedLayer_(claimLayer()) {
+      presets(state, curves, modulation), values_(state, kParams), link_(*wire_, hub), claimedLayer_(claimLayer()) {
     setRole(claimedLayer_);
 }
 
@@ -51,6 +51,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int) {
     standalone_.reset();
     cpuLoad.prepare(sampleRate_);
     link_.setSampleRate(sampleRate_);
+    sender_.allNotesOff();
     engine_.prepare(sampleRate_);
     engine_.setModCurves(curves.all());
     engine_.setRoutes(modulation.routes());
@@ -58,6 +59,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int) {
 
 void PluginProcessor::reset() {
     learn_.resetWheel();
+    sender_.allNotesOff();
     engine_.reset();
 }
 
