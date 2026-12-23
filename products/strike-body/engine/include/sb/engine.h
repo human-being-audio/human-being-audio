@@ -62,16 +62,17 @@ class Engine {
     const ModRoutes& routes() const noexcept HBA_NONBLOCKING { return routes_; }
 
     // Trigger an articulation (pads, tests, renderers) or a MIDI note. Audio thread. trigger() starts the voice
-    // from the Params of the last process() or noteOn() call; `note` is the Note source's MIDI note.
+    // from the Params of the last process() or noteOn() call, at the song position the last process() reached; `note`
+    // is the Note source's MIDI note. A hit struck while the Bypass parameter is on is not played.
     void trigger(Articulation art, float velocity = 1.0f, float pitchRatio = 1.0f,
                  int note = 60) noexcept HBA_NONBLOCKING;
     void noteOn(int midiNote, float velocity, const Params& params) noexcept HBA_NONBLOCKING;
     void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;
 
-    // Audio thread. With numSamples <= 0 or a null buffer it only stores `params` for the next trigger(). While the
-    // Bypass parameter is on it writes silence and the voices do not advance. Without a transport, the LFO's
-    // Sync mode runs on a clock of its own at 120 BPM.
+    // Audio thread. With numSamples <= 0 or a null buffer it only stores `params` and the song position for the next
+    // trigger(), so a block's first hit reads its own. While the Bypass parameter is on it writes silence and the
+    // voices do not advance. Without a transport, the LFO's Sync mode runs on a clock of its own at 120 BPM.
     void process(const Params& params, const Transport& transport, float* outL, float* outR,
                  int numSamples) noexcept HBA_NONBLOCKING;
     void process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING;
@@ -293,6 +294,7 @@ class Engine {
     Biquad scoopBellL_{}, scoopBellR_{};
     Biquad scoopShelfL_{}, scoopShelfR_{};
     MicroRoom room_{};
+    bool scoopRunning_ = false, roomRunning_ = false;
 
     // Oversampler + ADAA2 shaper + mono-below split (LR4) + DC blocker + limiter
     hba::dsp::Oversampler oversamplerL_{};

@@ -782,13 +782,12 @@ struct Engine::Impl {
     };
     std::array<MemberExpression, 17> memberExpr{};
     hba::dsp::KeyPressures notePressure{};
-    double memberBendRangeSt = 48.0;
     double noteRandom = 0.0;
     std::uint32_t noteCounter = 0;
     bool padNoteActive = false;
 
     // Smoothers (one per continuous modulation destination + base params)
-    hba::dsp::Smoother smNoteMidi{}, smSubVel{}, smBend{}, smPadX{}, smPadY{};
+    hba::dsp::Smoother smNoteMidi{}, smSubVel{}, smVelocity{}, smBend{}, smPadX{}, smPadY{};
     hba::dsp::Smoother smFilt1{}, smFilt1Res{}, smFilt1Keytrack{}, smDrive{}, smAsym{}, smTone{}, smFilt2{},
         smFilt2Res{}, smDisperse{}, smDensity{}, smWidth{}, smUnison{}, smDetune{}, smSubLevel{}, smSubWarmth{},
         smSubSplit{}, smSubCos{}, smSubSin{}, smGenMix{}, smStrataPos{}, smStrataSpan{}, smStrataPitch{},
@@ -1068,8 +1067,32 @@ struct Engine::Impl {
         lastGlideSec = lastAtkSec = lastDecSec = lastRelSec = -1.0;
         lastGenMix = lastDriveVal = lastUnison = lastWidth = lastDetScale = lastToneVal = -1.0;
 
+        resetSmoothers();
+        activeStrataDir = StrataDir::pingPong;
+        prevStrataDir = StrataDir::pingPong;
+        strataDirInit = false;
+        strataDirXfade = 1.0;
+
+        freePpq = 0.0;
+        releasePpq = -1.0;
+        freeSamples = 0;
+        modPlayback = {};
+        noteSamples = 0;
+        noteAgeQuarters = 0.0;
+        sampleIndex = 0;
+        scopeWrite = 0;
+        shaperXfade = 1.0;
+        printXfade = 1.0;
+        tel = {};
+        tel.sampleRate = sampleRate;
+        tel.oversampling = osFactor;
+    }
+
+    // Every smoothed value starts from its next target.
+    void resetSmoothers() noexcept HBA_NONBLOCKING {
         smNoteMidi.reset();
         smSubVel.reset();
+        smVelocity.reset();
         smBend.reset();
         smPadX.reset();
         smPadY.reset();
@@ -1110,24 +1133,6 @@ struct Engine::Impl {
         smGrainSpray.reset();
         smGrainReverse.reset();
         smGrainSpread.reset();
-        activeStrataDir = StrataDir::pingPong;
-        prevStrataDir = StrataDir::pingPong;
-        strataDirInit = false;
-        strataDirXfade = 1.0;
-
-        freePpq = 0.0;
-        releasePpq = -1.0;
-        freeSamples = 0;
-        modPlayback = {};
-        noteSamples = 0;
-        noteAgeQuarters = 0.0;
-        sampleIndex = 0;
-        scopeWrite = 0;
-        shaperXfade = 1.0;
-        printXfade = 1.0;
-        tel = {};
-        tel.sampleRate = sampleRate;
-        tel.oversampling = osFactor;
     }
 
     void triggerNote(int note, float vel, bool resetClock, bool overlapping = false) noexcept HBA_NONBLOCKING {
@@ -1146,6 +1151,7 @@ struct Engine::Impl {
             noteRandom = static_cast<double>(h) / 2147483647.5 - 1.0;
         }
         if (wasSilent) {
+            smVelocity.reset();
             masterPhase = 0.0;
             voicePhase = kInitPhases;
             slavePhase = kInitPhases;
@@ -1921,7 +1927,7 @@ struct Engine::Impl {
             }
         }
 
-        const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 400.0) : 172.0;
+        const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, kMinBpm, kMaxBpm) : 172.0;
         const double transportPpq = std::isfinite(transport.ppq) ? transport.ppq : 0.0;
         const double quartersPerSample = bpm / (60.0 * sampleRate);
 
@@ -2304,6 +2310,13 @@ struct Engine::Impl {
             const int activeVoicesNow = isPoly4 ? polyActiveCount : (monoEnvVal > 1.0e-4 ? 1 : 0);
 
             if (effectiveAmpEnv > 1.0e-6) {
+                // What changed while asleep has changed: the note does not start on the sound from before.
+                if (inSilentSleep) {
+                    resetSmoothers();
+                    filtCoefsValid = false;
+                    printXfade = 1.0;
+                    shaperXfade = 1.0;
+                }
                 inSilentSleep = false;
                 tailSilentSamples = 0;
                 tailTotalSamples = 0;
@@ -2422,6 +2435,8 @@ struct Engine::Impl {
                                                  : (static_cast<double>(activeNote + octSt) + monoMemberBend);
             const double sNote = smNoteMidi.step(targetSubMidi, isPoly4 ? std::min(glideCoef, controlCoef) : glideCoef);
             const double sSubVel = smSubVel.step(lowestPolyVel, controlCoef);
+            // An overlapping note's velocity, eased in so the level does not step.
+            const double monoVelocityGain = (1.0 - velAmt) + velAmt * smVelocity.step(rawVelocity, controlCoef);
             const double sBend = smBend.step(pitchBendSt, controlCoef);
             const double totalMidi = sNote + sBend;
             const double baseHz = std::clamp(hba::dsp::midiToHz(totalMidi), 18.0, 4200.0);
@@ -3432,8 +3447,8 @@ struct Engine::Impl {
                     tailTotalSamples > static_cast<int>(sampleRate * kPolyTailHoldSeconds))
                     tailGate *= tailDecayCoef;
             }
-            const double outEnv = isPoly4 ? tailGate : (monoEnvVal * velocityGain);
-            const double subEnv = isPoly4 ? (polyMaxEnv * sSubVel) : (monoEnvVal * velocityGain);
+            const double outEnv = isPoly4 ? tailGate : (monoEnvVal * monoVelocityGain);
+            const double subEnv = isPoly4 ? (polyMaxEnv * sSubVel) : (monoEnvVal * monoVelocityGain);
             const double subOut = subClean * subEnv;
             double outL = ((midSig + sideClean) * outEnv + subOut) * sOutGain;
             double outR = ((midSig - sideClean) * outEnv + subOut) * sOutGain;
@@ -3700,9 +3715,6 @@ void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HB
     impl_->notePressure.set(midiNote, std::isfinite(norm01) ? std::clamp(norm01, 0.f, 1.f) : 0.f, member);
 }
 void Engine::clearNotePressures(int member) noexcept HBA_NONBLOCKING { impl_->notePressure.clear(member); }
-void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
-    impl_->memberBendRangeSt = std::isfinite(semitones) ? std::clamp(static_cast<double>(semitones), 1.0, 48.0) : 48.0;
-}
 void Engine::releaseChannel(int channel) noexcept HBA_NONBLOCKING { impl_->releaseChannel(channel); }
 void Engine::resetChannels() noexcept HBA_NONBLOCKING { impl_->resetChannels(); }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING { impl_->allNotesOff(); }
@@ -3846,7 +3858,7 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
                            std::vector<float>& outRight, int oversamplingFactor, float velocity,
                            const RenderCancelFn& cancelled) {
     const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 22050.0, 384000.0) : 48000.0;
-    const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 40.0, 300.0) : 172.0;
+    const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, kMinBpm, kMaxBpm) : 172.0;
     const double seconds = static_cast<double>(std::clamp(bars, 1, 8)) * 4.0 * (60.0 / safeBpm);
     const int total = std::max(512, static_cast<int>(std::lround(seconds * sr)));
 
@@ -3861,18 +3873,20 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
     p[ParamId::padTouch] = 0.0f;
     p[ParamId::padHold] = 0.0f;
 
-    outLeft.assign(static_cast<std::size_t>(total), 0.0f);
-    outRight.assign(static_cast<std::size_t>(total), 0.0f);
+    const int latency = std::max(0, eng.latencySamples());
+    const int rendered = total + latency;
+    outLeft.assign(static_cast<std::size_t>(rendered), 0.0f);
+    outRight.assign(static_cast<std::size_t>(rendered), 0.0f);
     eng.noteOn(midiNote, velocity);
     const int releaseAt = std::max(512, total - static_cast<int>(0.08 * sr));
     const double qPerSample = safeBpm / (60.0 * sr);
     bool released = false;
 
     int pos = 0;
-    while (pos < total) {
+    while (pos < rendered) {
         if (cancelled && cancelled())
             return false;
-        const int chunk = std::min(512, total - pos);
+        const int chunk = std::min(512, rendered - pos);
         if (!released && pos >= releaseAt) {
             eng.noteOff(midiNote);
             released = true;
@@ -3881,6 +3895,9 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
                     outRight.data() + pos, chunk);
         pos += chunk;
     }
+    // The file starts on the note, as a track the host has lined up does.
+    outLeft.erase(outLeft.begin(), outLeft.begin() + latency);
+    outRight.erase(outRight.begin(), outRight.begin() + latency);
     return true;
 }
 

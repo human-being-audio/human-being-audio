@@ -97,6 +97,18 @@ void PluginProcessor::handleAsyncUpdate() {
     }
 }
 
+void PluginProcessor::reset() {
+    learn_.resetWheel();
+    midiParser_.reset();
+    lastBendChoice_ = -1;
+    engine_.reset();
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
+    engine_.pitchBend(0.0f);
+    engine_.setModWheel(0.0f);
+    engine_.setTimbre(0.5f);
+    engine_.setAftertouch(0.0f);
+}
+
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     if (!layouts.getMainInputChannelSet().isDisabled())
         return false;
@@ -187,13 +199,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_, midiParser_.isMemberChannel(channel) ? channel : 0});
 }
 
-// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi, mpe.on());
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -249,7 +254,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         });
 
     midi.clear();
-    telemetry.publish(engine_.telemetry());
+    auto report = engine_.telemetry();
+    if (bypassed()) { // the voices as they play on, the meter as it is heard
+        report.peakDbLeft = report.peakDbRight = TelemetrySnapshot{}.peakDbLeft;
+        report.gainReductionDb = 0.0f;
+    }
+    telemetry.publish(report);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }

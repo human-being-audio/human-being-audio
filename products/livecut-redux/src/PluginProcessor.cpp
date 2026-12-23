@@ -494,14 +494,30 @@ void LivecutAudioProcessor::handleMidiInput(juce::MidiMessageMetadata meta) {
     }
 }
 
+// The keys and wheels go to rest, what is still in the Studio's or the spectral engine's delay is not heard, and a new
+// transport epoch carries no cut, roll or Hold over.
+void LivecutAudioProcessor::takeReset() {
+    if (!resetRequested.exchange(false, std::memory_order_acq_rel))
+        return;
+    keys.clear();
+    learn_.resetWheel();
+    midiPressure = midiSlide = 0.0f;
+    if (stream != nullptr) {
+        stream->haveInput = false;
+        stream->silentBefore = stream->inputFrame;
+    }
+}
+
 void LivecutAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    takeReset();
     learn_.process(midi);
     process(buffer, midi, false);
 }
 
 void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
+    takeReset();
     learn_.process(midi);
     // Keep Live's original host bypass contract. Studio always advances its
     // physical/analysis/render clocks, selecting unity delayed raw at the end.
@@ -894,6 +910,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
         }
         if (contextEnded)
             resources.rendering.reset();
+        auto heardFrame = *rendered;
         if (resources.spectral) {
             const auto result = resources.spectral->process(packet); // sealed after endRenderContext
             if (result.recoveryRequired) {
@@ -905,12 +922,17 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
                 produced = true;
                 renderSpectralOutput(result, left, right);
                 heardSlice = result.packet.slice;
+                heardFrame = result.packet.sourceFrame;
             } else {
                 left = right = 0.0f;
                 heardSlice = {};
             }
         } else
             heardSlice = packet.slice;
+        if (heardFrame < resources.silentBefore) {
+            left = right = 0.0f;
+            heardSlice = {};
+        }
         sliceFrames = heardSlice.frames > 0 && !wetHold.isHeld() ? sliceFrames + 1 : 0;
         if (ch1 == nullptr)
             left = 0.5f * (left + right);

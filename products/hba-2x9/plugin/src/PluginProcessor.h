@@ -36,10 +36,9 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void reset() override { learn_.resetWheel(); }
+    void reset() override;
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
-    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     // From the mailbox, not modMatrix(): a host may ask on a thread of its own while the message thread edits a route.

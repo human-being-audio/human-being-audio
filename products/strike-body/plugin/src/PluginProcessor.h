@@ -36,10 +36,13 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ~PluginProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void reset() override { learn_.resetWheel(); }
+    void reset() override {
+        learn_.resetWheel();
+        engine_.reset();
+        telemetry.publish({}); // the engine's own report follows from the next hit on
+    }
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
-    void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     double getTailLengthSeconds() const override { return Engine::tailSeconds(currentParams(), matrix.routes()); }

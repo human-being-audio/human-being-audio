@@ -11,14 +11,19 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/note_stack.h>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 namespace cr {
+
+static_assert(std::is_trivially_copyable_v<ClipStage>,
+              "the audio thread copies the clipper at a switch, so it may hold nothing on the heap");
 
 struct Engine::Impl {
     double sampleRate = 48000.0;
@@ -28,7 +33,8 @@ struct Engine::Impl {
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
     ModSourceValues heldMidi{};
-    int activeNote = -1;
+    std::array<int, 128> presses{}; // how many times each key is down: a pitch can be held on two channels
+    hba::dsp::NoteStack keys;       // those down, in the order they were struck
     bool noteHeld = false;
     double freePpq = 0.0;
     double freeSeconds = 0.0;
@@ -38,6 +44,21 @@ struct Engine::Impl {
     std::uint32_t noteSeed = 0;
     hba::dsp::LaneClock tickClock{};
     hba::core::ModPlayback<Motion> modPlayback{};
+
+    // What the last control tick worked out. Calls are slices between MIDI events, so the countdown to the next tick
+    // and these outlive one.
+    int controlCountdown = 0;
+    ModSourceValues sources{};
+    Matrix::Sends sends{};
+    ModConfigs modCfg{};
+    double motionScale = 1.0;
+    double modInGainLin = 1.0;
+    double modOutGainLin = 1.0;
+    double modMix = 1.0;
+    double autoCompTarget = 1.0;
+    double envAttCoef = 1.0;
+    double envRelCoef = 1.0;
+    Params played = Params::defaults();
 
     // Smoothed modulation sources and audio-rate parameters.
     hba::dsp::Smoother inputGainSmooth{};
@@ -51,13 +72,15 @@ struct Engine::Impl {
 
     // Input / sidechain envelope follower.
     double envFollower = 0.0;
-    double lastEnvSensLin = 1.0;
+    double envSensLin = 1.0;
     bool envSensPrimed = false;
 
     // Four core DSP stages.
     ChirpStage chirp{};
     OttStage ott{};
     ClipStage clip{};
+    ClipStage clipFrom{}; // the clipper as it was before a switch, which plays until clipFade has left it
+    PathFade clipFade{};
     LimitStage limit{};
 
     // Exact dry alignment line for Mix, Delta audition, and sample-aligned host bypass.
@@ -97,6 +120,7 @@ struct Engine::Impl {
         chirp.prepare(sampleRate);
         ott.prepare(sampleRate);
         clip.prepare(sampleRate);
+        clipFade.prepare(sampleRate);
         limit.prepare(sampleRate);
         inLoudness.prepare(sampleRate);
         wetLoudness.prepare(sampleRate);
@@ -112,6 +136,7 @@ struct Engine::Impl {
         chirp.reset();
         ott.reset();
         clip.reset();
+        clipFade.reset();
         limit.reset();
         dryL.reset();
         dryR.reset();
@@ -133,8 +158,11 @@ struct Engine::Impl {
         autoGainSmooth.snap(1.0);
         keyGlideValue = keyGlideTarget;
         keyGlidePrimed = false;
-        lastEnvSensLin = 1.0;
+        envSensLin = 1.0;
         envSensPrimed = false;
+        controlCountdown = 0;
+        presses = {};
+        keys.clear();
         freePpq = 0.0;
         freeSeconds = 0.0;
         modPlayback = {};
@@ -166,7 +194,9 @@ struct Engine::Impl {
             dryR.setDelay(latencySamples);
             ott.reset();
             clip.reset();
+            clipFade.reset();
             limit.reset();
+            controlCountdown = 0;
         }
     }
 
@@ -201,12 +231,6 @@ struct Engine::Impl {
 
         const bool useSidechain = params.choice(ParamId::envSource) == static_cast<int>(EnvSource::sidechain) &&
                                   (scLeft != nullptr || scRight != nullptr);
-        double envAttCoef = hba::dsp::onePoleCoef(
-            std::clamp(static_cast<double>(params[ParamId::envAttack]), 1.0, 120.0) * 0.001 / kFollowerTimeConstants,
-            invSr);
-        double envRelCoef = hba::dsp::onePoleCoef(
-            std::clamp(static_cast<double>(params[ParamId::envRelease]), 15.0, 800.0) * 0.001 / kFollowerTimeConstants,
-            invSr);
         const double glideMs = std::clamp(static_cast<double>(params[ParamId::glide]), 0.0, 2000.0);
         const double keyGlideCoef =
             glideMs > 0.05 ? hba::dsp::onePoleCoef(glideMs * 0.001, static_cast<double>(kControlInterval) * invSr)
@@ -218,26 +242,15 @@ struct Engine::Impl {
         float blockOutPeakR = 0.0f;
         limit.beginBlock();
 
-        ModSourceValues sources{};
-        Matrix::Sends sends{};
-        ModConfigs modCfg{};
-        double motionScale = 1.0;
-
-        // Current modulated scalar values refreshed every kControlInterval samples.
-        double modInGainLin = 1.0;
-        double modOutGainLin = 1.0;
-        double modMix = 1.0;
-        double autoCompTarget = 1.0;
         const bool autoGainOn = params.on(ParamId::autoGain);
         const bool deltaOn = params.on(ParamId::delta);
         if (!envSensPrimed) {
-            lastEnvSensLin = hba::dsp::dbToGain(std::clamp(static_cast<double>(params[ParamId::envSens]), -24.0, 24.0));
+            envSensLin = hba::dsp::dbToGain(std::clamp(static_cast<double>(params[ParamId::envSens]), -24.0, 24.0));
             envSensPrimed = true;
         }
-        double modEnvSensLin = lastEnvSensLin;
-        Params played = params;
 
         const auto updateControl = [&](int sampleOffset) noexcept HBA_NONBLOCKING {
+            played = params;
             if (!keyGlidePrimed) {
                 keyGlideValue = keyGlideTarget;
                 keyGlidePrimed = true;
@@ -246,7 +259,7 @@ struct Engine::Impl {
             }
             heldMidi[static_cast<std::size_t>(ModSource::key)] = keyGlideValue;
             sources = restingSources(params, heldMidi);
-            sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(envFollower * modEnvSensLin, 0.0, 1.0);
+            sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(envFollower * envSensLin, 0.0, 1.0);
 
             const double ppq =
                 transport.playing ? (transportPpq + static_cast<double>(sampleOffset) * beatsPerSample) : freePpq;
@@ -280,8 +293,7 @@ struct Engine::Impl {
                 (void)evalParam(modParam(m, ModField::swing));
             }
 
-            modEnvSensLin = hba::dsp::dbToGain(evalParam(ParamId::envSens));
-            lastEnvSensLin = modEnvSensLin;
+            envSensLin = hba::dsp::dbToGain(evalParam(ParamId::envSens));
             envAttCoef = hba::dsp::onePoleCoef(evalParam(ParamId::envAttack) * 0.001 / kFollowerTimeConstants, invSr);
             envRelCoef = hba::dsp::onePoleCoef(evalParam(ParamId::envRelease) * 0.001 / kFollowerTimeConstants, invSr);
             modInGainLin = hba::dsp::dbToGain(evalParam(ParamId::inputGain));
@@ -327,6 +339,15 @@ struct Engine::Impl {
             clipCfg.masking01 = evalParam(ParamId::clipMasking);
             clipCfg.mix01 = evalParam(ParamId::clipMix);
             clipCfg.postTiltDb = evalParam(ParamId::clipPostTilt);
+            if (clipFade.moving()) {
+                // The next switch waits for this one.
+                clipCfg.enabled = clip.config().enabled;
+                clipCfg.mode = clip.config().mode;
+                clipCfg.oversample = clip.config().oversample;
+            } else if (clip.switches(clipCfg)) {
+                clipFrom = clip;
+                clipFade.restart(precision ? ClipStage::kPrecisionDelay : 0);
+            }
             clip.updateConfig(clipCfg);
 
             // Stage 4: Safety Peak Limiter config.
@@ -349,8 +370,11 @@ struct Engine::Impl {
         };
 
         for (int i = 0; i < numSamples; ++i) {
-            if ((i % kControlInterval) == 0)
+            if (controlCountdown <= 0) {
                 updateControl(i);
+                controlCountdown = kControlInterval;
+            }
+            --controlCountdown;
 
             const double rawL = std::isfinite(left[i]) ? static_cast<double>(left[i]) : 0.0;
             const double rawR = (right != nullptr && std::isfinite(right[i])) ? static_cast<double>(right[i]) : rawL;
@@ -374,8 +398,8 @@ struct Engine::Impl {
             double xR = rawR * inGain;
 
             // Sample-aligned dry reference (with input trim for fair parallel/delta comparison).
-            const double dL = dryL.process(xL);
-            const double dR = dryR.process(xR);
+            double dL = dryL.process(xL);
+            double dR = dryR.process(xR);
 
             // Reference loudness tracks raw input level (pre-inputGain) for feedforward Auto-Gain.
             inLoudness.processSample(rawL, rawR);
@@ -399,9 +423,20 @@ struct Engine::Impl {
 
             // Stage 2: Phase-Coherent 3-Band OTT.
             ott.process(xL, xR);
+            const bool blended = deltaOn || modMix > 1.0e-6;
+            ott.alignDry(dL, dR, blended);
 
             // Stage 3: 24-Band Bark Perceptual Masking Clipper.
+            const double clipIn = clipFade.step(true);
+            double fromL = xL;
+            double fromR = xR;
             clip.process(xL, xR);
+            if (clipIn < 1.0) {
+                clipFrom.process(fromL, fromR);
+                xL = fromL + clipIn * (xL - fromL);
+                xR = fromR + clipIn * (xR - fromR);
+            }
+            clip.alignDry(dL, dR, blended);
 
             // Stage 4: 4x Inter-Sample Peak Safety Limiter.
             limit.process(xL, xR);
@@ -482,7 +517,7 @@ struct Engine::Impl {
         telemetry.outPeakR = blockOutPeakR;
         telemetry.active =
             (std::max(blockInPeakL, blockInPeakR) > 1.0e-5f || std::max(blockOutPeakL, blockOutPeakR) > 1.0e-5f);
-        telemetry.envLevel = static_cast<float>(std::clamp(envFollower * modEnvSensLin, 0.0, 1.0));
+        telemetry.envLevel = static_cast<float>(std::clamp(envFollower * envSensLin, 0.0, 1.0));
 
         if (chirpInPeakSmooth > 1.0e-4 && chirpOutPeakSmooth > 1.0e-4 && params.on(ParamId::chirpOn) &&
             played[ParamId::dispersion] > 1.0e-4f) {
@@ -554,13 +589,15 @@ void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
 void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
-    impl_->activeNote = std::clamp(midiNote, 0, 127);
+    const int note = std::clamp(midiNote, 0, 127);
+    ++impl_->presses[static_cast<std::size_t>(note)];
+    impl_->keys.push(note);
     impl_->noteHeld = true;
     impl_->noteAgeSeconds = 0.0;
     impl_->noteAgeQuarters = 0.0;
     impl_->releaseNotePpq = -1.0;
     ++impl_->noteSeed;
-    impl_->keyGlideTarget = keySourceValue(static_cast<double>(impl_->activeNote));
+    impl_->keyGlideTarget = keySourceValue(static_cast<double>(note));
     if (!impl_->keyGlidePrimed) {
         impl_->keyGlideValue = impl_->keyGlideTarget;
         impl_->keyGlidePrimed = true;
@@ -568,7 +605,14 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->heldMidi[static_cast<std::size_t>(ModSource::key)] = impl_->keyGlideValue;
 }
 void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    if (midiNote == impl_->activeNote) {
+    const int note = std::clamp(midiNote, 0, 127);
+    int& presses = impl_->presses[static_cast<std::size_t>(note)];
+    if (presses > 0 && --presses == 0) {
+        impl_->keys.remove(note);
+        if (!impl_->keys.empty())
+            impl_->keyGlideTarget = keySourceValue(static_cast<double>(impl_->keys.top()));
+    }
+    if (impl_->keys.empty() && impl_->noteHeld) {
         impl_->noteHeld = false;
         impl_->releaseNotePpq = impl_->noteAgeQuarters;
     }
@@ -590,7 +634,8 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteHeld)
         impl_->releaseNotePpq = impl_->noteAgeQuarters;
     impl_->noteHeld = false;
-    impl_->activeNote = -1;
+    impl_->presses = {};
+    impl_->keys.clear();
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
@@ -628,13 +673,17 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
             maxOttRelMs = static_cast<double>(spec(ParamId::ottRelease).max) * 2.0;
     }
 
-    // 16 allpass sections at 75 Hz ring down to -90 dBFS in ~65 ms.
-    const double chirpRingSec = (params.on(ParamId::chirpOn) && maxDisp > 1.0e-4) ? 0.085 : 0.015;
-    // LR4 crossover at 60 Hz settles to -90 dBFS in ~55 ms; 257-tap FIR settles in 257/sr (~6 ms).
-    const double xoverRingSec = 0.065;
+    // 16 sections at Focus 80 Hz and Spread 0 ring down by 90 dB in 240 ms, and by 8 ms more for each 10 dB the
+    // stages after them add, which the terms below leave room for.
+    const double chirpRingSec = (params.on(ParamId::chirpOn) && maxDisp > 1.0e-4) ? 0.25 : 0.015;
+    // LR4 crossover at 60 Hz settles to -90 dBFS in ~55 ms; 257-tap FIR settles in 257/sr (~6 ms). Warm's 12 Hz DC
+    // blocker takes ~140 ms.
+    const bool warm =
+        params.on(ParamId::clipOn) && params.choice(ParamId::clipMode) == static_cast<int>(ClipMode::warm);
+    const double settleSec = warm ? 0.14 : 0.065;
     // Limiter auto-release and OTT envelope decay (scaled conservatively).
     const double dynRingSec = std::max(maxLimRelMs, maxOttRelMs) * 0.001 * 0.5;
-    return std::clamp(latSec + chirpRingSec + xoverRingSec + dynRingSec + 0.05, 0.12, 2.5);
+    return std::clamp(latSec + chirpRingSec + settleSec + dynRingSec + 0.05, 0.12, 2.5);
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }

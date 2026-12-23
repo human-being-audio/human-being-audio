@@ -126,6 +126,27 @@ TEST_CASE("Two simultaneous saves to a new name have one winner and one clash", 
     CHECK(namesIn(scratch.root) == std::vector<std::string>{"Lead.json"});
 }
 
+#if !defined(_WIN32)
+TEST_CASE("A disk whose moves can't refuse a taken name still never loses the preset there", "[preset-save]") {
+    using hba::host::detail::claimAndMove;
+    Scratch scratch;
+    const auto source = scratch.root / "source", target = scratch.root / "Lead.json";
+    std::ofstream(source) << "new";
+    CHECK_FALSE(claimAndMove(source, target));
+    CHECK(readText(target) == "new");
+    CHECK_FALSE(fs::exists(source));
+
+    std::ofstream(source) << "newer";
+    CHECK(claimAndMove(source, target) == std::errc::file_exists);
+    CHECK(readText(target) == "new");
+    CHECK(readText(source) == "newer");
+
+    // A move that fails gives the name back.
+    CHECK(claimAndMove(scratch.root / "gone", scratch.root / "Pad.json"));
+    CHECK_FALSE(fs::exists(scratch.root / "Pad.json"));
+}
+#endif
+
 TEST_CASE("Every save writes through its own temporary file", "[preset-save]") {
     Scratch scratch;
     // What a save in another instance would have left mid-write under the same name.

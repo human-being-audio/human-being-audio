@@ -416,10 +416,10 @@ class BarkMeter final : public visage::Frame, public Live {
             }
         }
 
-        // Bottom Bark frequency scale markers
+        // The centre frequencies of five of the bands
         const float labelY = plotY + plotH + ctx_.px(3.0f);
-        for (const auto& [band, label] : {std::pair{0, "50"}, std::pair{5, "500"}, std::pair{12, "2k"},
-                                          std::pair{18, "5k"}, std::pair{23, "14k"}}) {
+        for (const auto& [band, label] : {std::pair{0, "50"}, std::pair{5, "570"}, std::pair{12, "1.85k"},
+                                          std::pair{18, "4.8k"}, std::pair{23, "15.5k"}}) {
             const float x = plotX + static_cast<float>(band) * (barW + gap);
             const auto align =
                 band == 0 ? visage::Font::kLeft : (band == 23 ? visage::Font::kRight : visage::Font::kCenter);

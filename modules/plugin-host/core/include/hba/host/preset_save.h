@@ -52,7 +52,8 @@ struct PresetSaveResult {
     std::filesystem::path file; // the preset's file; the folder, when the folder is what failed
     std::string reason;         // the system's own words, when it gave any
     // On `exists`: the name the preset already in `file` carries. Two names can share a file name (characters a file
-    // name cannot hold are dropped), and replacing moves that preset to the trash, so the question names it.
+    // name cannot hold are dropped), so the question names what replacing takes away: a save writes over that preset,
+    // and an import or a rename moves it to the trash.
     std::string existing;
     std::optional<std::string> observed;
     bool changed = false;
@@ -139,6 +140,24 @@ struct Placed {
     std::string reason;
 };
 
+#if !defined(_WIN32)
+// moveNewFile where the disk has no move that refuses a taken name (exFAT): an empty file made here claims the name,
+// and `source` moves over it.
+inline std::error_code claimAndMove(const std::filesystem::path& source, const std::filesystem::path& target) {
+    const int claim = ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (claim < 0)
+        return {errno, std::generic_category()};
+    ::close(claim);
+    std::error_code ec;
+    std::filesystem::rename(source, target, ec);
+    if (ec) {
+        std::error_code ignored;
+        std::filesystem::remove(target, ignored);
+    }
+    return ec;
+}
+#endif
+
 // The destination may have appeared while we wrote the temporary file. Only the move can decide who won.
 inline std::error_code moveNewFile(const std::filesystem::path& source, const std::filesystem::path& target) {
 #if defined(_WIN32)
@@ -150,14 +169,18 @@ inline std::error_code moveNewFile(const std::filesystem::path& source, const st
     if (std::filesystem::exists(std::filesystem::symlink_status(target, ec)))
         return std::make_error_code(std::errc::file_exists);
     return {code, std::generic_category()};
-#elif defined(__APPLE__)
-    if (::renamex_np(source.c_str(), target.c_str(), RENAME_EXCL) != 0)
-        return {errno, std::generic_category()};
-    return {};
 #else
-    if (::renameat2(AT_FDCWD, source.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE) != 0)
-        return {errno, std::generic_category()};
-    return {};
+#if defined(__APPLE__)
+    const int moved = ::renamex_np(source.c_str(), target.c_str(), RENAME_EXCL);
+#else
+    const int moved = ::renameat2(AT_FDCWD, source.c_str(), AT_FDCWD, target.c_str(), RENAME_NOREPLACE);
+#endif
+    if (moved == 0)
+        return {};
+    const int code = errno;
+    if (code == ENOTSUP || code == EINVAL || code == ENOSYS)
+        return claimAndMove(source, target);
+    return {code, std::generic_category()};
 #endif
 }
 

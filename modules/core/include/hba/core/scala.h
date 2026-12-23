@@ -191,6 +191,15 @@ inline std::vector<std::string_view> splitLines(std::string_view text) {
     return lines;
 }
 
+// At most the first `maxBytes` bytes of UTF-8 text, never ending inside a character.
+inline std::string_view utf8Prefix(std::string_view s, std::size_t maxBytes) noexcept {
+    if (s.size() <= maxBytes)
+        return s;
+    while (maxBytes > 0 && (static_cast<unsigned char>(s[maxBytes]) & 0xC0u) == 0x80u)
+        --maxBytes;
+    return s.substr(0, maxBytes);
+}
+
 inline int floorDiv(int a, int b) noexcept {
     const int q = a / b;
     const int r = a % b;
@@ -217,8 +226,7 @@ inline ScalaResult<ScalaScale> parseScl(std::string_view text) {
         return {{}, "Scala .scl file must contain a description line and a note count."};
 
     ScalaScale scale;
-    const auto desc = trim(dataLines[0]);
-    scale.description = std::string(desc.substr(0, std::min<std::size_t>(desc.size(), 128u)));
+    scale.description = std::string(utf8Prefix(trim(dataLines[0]), 128u));
 
     const auto countTok = firstToken(dataLines[1]);
     const auto countOpt = parseInt(countTok);
@@ -243,8 +251,10 @@ inline ScalaResult<ScalaScale> parseScl(std::string_view text) {
 
         double ratio = 0.0;
         if (tok.find('.') != std::string_view::npos) {
+            // Only the last pitch, the scale's period, must not be negative.
+            const double lowest = degree + 1 < count ? -120000.0 : 0.0;
             const auto cents = parseDecimal(tok);
-            if (!cents || !std::isfinite(*cents) || *cents < 0.0 || *cents > 120000.0)
+            if (!cents || !std::isfinite(*cents) || *cents < lowest || *cents > 120000.0)
                 return {{}, "Invalid cents value '" + std::string(tok) + "' in Scala .scl file."};
             ratio = std::exp2(*cents / 1200.0);
         } else if (const auto slash = tok.find('/'); slash != std::string_view::npos) {
@@ -420,7 +430,7 @@ inline std::string displayNameFromScl(std::string_view fileStem, const ScalaScal
     constexpr std::size_t kMaxChars = 28u;
     if (chosen.size() <= kMaxChars)
         return std::string(chosen);
-    return std::string(chosen.substr(0, kMaxChars - 1u)) + "\xe2\x80\xa6";
+    return std::string(scala_detail::utf8Prefix(chosen, kMaxChars - 1u)) + "\xe2\x80\xa6";
 }
 
 } // namespace hba::core

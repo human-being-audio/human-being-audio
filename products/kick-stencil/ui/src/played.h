@@ -12,6 +12,7 @@
 
 #include "dt/kick.h"
 
+#include <hba/core/hash.h>
 #include <hba/dsp/envelope_curve.h>
 
 #include <cstdio>
@@ -164,33 +165,35 @@ inline Hit playedHit(const Context& ctx) {
 // A number that changes whenever anything a picture's rest values come from changes: every parameter (the
 // macros among them), the routes and their maps, the modulators' curves, the kick's curves and the kit's slots.
 inline float playedKey(const Context& ctx) {
-    float k = 0.0f;
+    hba::core::Fnv1a h;
     for (std::size_t i = 0; i < kParamCount; ++i)
-        k += ctx.model.get(static_cast<ParamId>(i)) * (static_cast<float>(i) * 0.37f + 1.0f);
+        h(ctx.model.get(static_cast<ParamId>(i)));
+    const auto points = [&h](const auto& curve) {
+        const int count = std::clamp(curve.count, 0, static_cast<int>(curve.points.size()));
+        h(count);
+        for (int i = 0; i < count; ++i) {
+            const auto& p = curve.points[static_cast<std::size_t>(i)];
+            h(p.x)(p.y)(p.tension)(p.segment);
+        }
+    };
     for (int s = 0; s < kModSlotCount; ++s) {
         const ModRoute r = ctx.model.modRoute(s);
-        const float w = static_cast<float>(s + 1) * 1.618f;
-        k += w * (static_cast<float>(r.source) * 1.3f + static_cast<float>(r.dest) * 0.7f + r.amount * 3.1f +
-                  static_cast<float>(r.via) * 1.9f + static_cast<float>(r.map.count) * 0.11f);
-        for (int i = 0; i < std::clamp(r.map.count, 0, hba::dsp::kMaxMapPoints); ++i)
-            k +=
-                w * (r.map.points[static_cast<std::size_t>(i)].x * 0.53f + r.map.points[static_cast<std::size_t>(i)].y);
+        h(r.source)(r.dest)(r.via)(r.amount);
+        points(r.map);
     }
-    for (int m = 0; m < kModulatorCount; ++m) {
-        const auto c = ctx.model.modCurve(m);
-        for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxCurvePoints); ++i)
-            k += static_cast<float>(m + 2) *
-                 (c.points[static_cast<std::size_t>(i)].x * 0.29f + c.points[static_cast<std::size_t>(i)].y * 0.83f);
-    }
-    for (const auto& c : {ctx.model.pitchCurve(), ctx.model.ampCurve()})
-        for (int i = 0; i < std::clamp(c.count, 0, hba::dsp::kMaxEnvNodes); ++i) {
+    for (int m = 0; m < kModulatorCount; ++m)
+        points(ctx.model.modCurve(m));
+    for (const auto& c : {ctx.model.pitchCurve(), ctx.model.ampCurve()}) {
+        const int count = std::clamp(c.count, 0, hba::dsp::kMaxEnvNodes);
+        h(count);
+        for (int i = 0; i < count; ++i) {
             const auto& n = c.nodes[static_cast<std::size_t>(i)];
-            k += static_cast<float>(i + 3) * (n.t * 0.41f + n.y * 0.97f + n.tension * 0.13f);
+            h(n.t)(n.y)(n.tension)(n.seg);
         }
+    }
     for (const auto& slot : ctx.model.pattern().slots)
-        k += slot.tuneOffsetSt * 0.71f + slot.lengthScale * 1.3f + slot.clickScale * 1.7f + slot.driveScale * 1.9f +
-             slot.levelScale * 2.3f;
-    return k;
+        h(slot.tuneOffsetSt)(slot.lengthScale)(slot.clickScale)(slot.driveScale)(slot.levelScale);
+    return static_cast<float>(h.value() % 1000003u);
 }
 
 inline const char* ordinal(int k) {

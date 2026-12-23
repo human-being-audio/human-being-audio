@@ -106,6 +106,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
         ap.reset();
     for (auto& x : dispActive_)
         x = false;
+    scoopRunning_ = roomRunning_ = false;
     dispBudgetSmooth_.reset();
     dispHzSmooth_.reset();
     dispHzNow_ = -1.0;
@@ -319,6 +320,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     hba::dsp::ScopedFlushDenormals flushDenormals;
     cachedParams_ = params;
     transport_ = transport;
+    ppqNow_ = transport.ppq;
     lfoCfg_[0] = lfoConfig(params);
     for (int k = 0; k < kMacroCount; ++k)
         macroValues_[src(macroSource(k))] = std::clamp(static_cast<double>(params.real(macroParam(k))), 0.0, 1.0);
@@ -397,6 +399,14 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     // Scoop
     const double scoop = perf::scoopAmount(block(ParamId::scoopAmt), perfNow.punch, perfNow.smack);
     const bool useScoop = scoopActive(scoop);
+    // The scoop and the room, like a disperser pair, come back in empty rather than with the hit they last held.
+    if (useScoop && !scoopRunning_) {
+        scoopBellL_.reset();
+        scoopBellR_.reset();
+        scoopShelfL_.reset();
+        scoopShelfR_.reset();
+    }
+    scoopRunning_ = useScoop;
     if (useScoop) {
         scoopBellL_.coefs = scoopBellCoefs(scoop, sr);
         scoopBellR_.coefs = scoopBellL_.coefs;
@@ -407,6 +417,10 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     // Room
     const double roomAmt = std::clamp(block(ParamId::roomAmt), 0.0, 1.0);
     const double roomFb = perf::roomFeedback(roomAmt, perfNow.tight);
+    const bool useRoom = roomAmt > 0.003;
+    if (useRoom && !roomRunning_)
+        room_.reset();
+    roomRunning_ = useRoom;
 
     // Drive (ADAA2, oversampled), mono below the split, limiter
     const double targetDrive = perf::driveAmount(block(ParamId::drive), perfNow.punch, perfNow.smack);
@@ -779,7 +793,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         }
 
         // Room: early reflections gluing Body, Shell and Wire into one space
-        if (roomAmt > 0.003)
+        if (useRoom)
             room_.process(sumL, sumR, roomAmt, roomFb, sumL, sumR);
 
         // Factor the common velocity gain out of the shared shaper. A lone hit keeps its

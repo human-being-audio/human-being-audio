@@ -19,6 +19,10 @@
 
 namespace ln {
 
+// The tempos a host's transport can reach the engine with.
+inline constexpr double kMinBpm = 20.0;
+inline constexpr double kMaxBpm = 400.0;
+
 enum class ParamId : std::uint8_t {
     // Bank 1: eight assignable macros first so hosts and controllers map them to Bank 1.
     macro1,

@@ -111,7 +111,7 @@ class InlineValue final : public ParamFrame {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        const bool wasClick = !moved_ && !e.shouldTriggerPopup() && e.repeatClickCount() < 2;
+        const bool wasClick = !moved_ && !e.isCancelled() && !e.shouldTriggerPopup() && e.repeatClickCount() < 2;
         ParamFrame::mouseUp(e);
         if (wasClick)
             typeValue();

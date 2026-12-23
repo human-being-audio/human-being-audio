@@ -5,6 +5,7 @@
 #include "PluginProcessor.h"
 
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/standalone_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -332,6 +334,67 @@ TEST_CASE("Hatflux routes member gestures, lift, pedal and panic without retunin
     CHECK((take(true, idle, 1.f, 1, true) == free));
     CHECK((take(true, Midi::controllerEvent(3, 121, 0), 1.f, 2, true) == free));
     CHECK((take(true, Midi::controllerEvent(2, 121, 0), 1.f, 2, true) != free));
+}
+
+TEST_CASE("The Hatflux app plays no Top-Loop groove until a key is held", "[plugin][standalone]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto make = [] {
+        auto processor = std::make_unique<ss::PluginProcessor>();
+        hba::host::setParameter(*processor, "grooveMode", 1.0f); // Top-Loop
+        return processor;
+    };
+    CHECK(hba::host::playUntouched(*hba::host::makeApp(make)).peak < 1.0e-4f);
+    CHECK(hba::host::playUntouched(*make(), true).peak > 0.02f);
+}
+
+TEST_CASE("Hatflux comes back from a bypass in time with the host, its wheel where it was moved", "[plugin][bypass]") {
+    struct Host final : juce::AudioPlayHead {
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setIsPlaying(true);
+            info.setBpm(172.0);
+            info.setPpqPosition(ppq);
+            return info;
+        }
+        double ppq = 0.0;
+    } host;
+    GuiSession bypassed, played;
+    for (auto* session : {&bypassed, &played}) {
+        auto* mode = dynamic_cast<juce::RangedAudioParameter*>(session->proc->state.getParameter("grooveMode"));
+        REQUIRE(mode != nullptr);
+        mode->setValueNotifyingHost(mode->convertTo0to1(1.0f));
+        session->proc->setPlayHead(&host);
+    }
+    float apart = 0.0f, loudest = 0.0f;
+    for (int block = 0; block < 300; ++block) {
+        const bool bypass = block >= 100 && block < 200;
+        juce::AudioBuffer<float> heard(2, 256), expected(2, 256);
+        for (auto [session, audio] : {std::pair{&bypassed, &heard}, std::pair{&played, &expected}}) {
+            juce::MidiBuffer midi;
+            if (block == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 46, static_cast<juce::uint8>(100)), 0);
+            if (block == 150)
+                midi.addEvent(juce::MidiMessage::pitchWheel(1, 14000), 0);
+            if (session == &bypassed && bypass)
+                session->proc->processBlockBypassed(*audio, midi);
+            else
+                session->proc->processBlock(*audio, midi);
+        }
+        host.ppq += 256.0 / 48000.0 * 172.0 / 60.0;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < 256; ++i) {
+                if (bypass)
+                    REQUIRE(heard.getSample(ch, i) == 0.0f);
+                else
+                    apart = std::max(apart, std::abs(heard.getSample(ch, i) - expected.getSample(ch, i)));
+                if (block >= 200)
+                    loudest = std::max(loudest, std::abs(expected.getSample(ch, i)));
+            }
+    }
+    CHECK(loudest > 0.01f);
+    CHECK(apart == 0.0f);
+    for (auto* session : {&bypassed, &played})
+        session->proc->setPlayHead(nullptr);
 }
 
 TEST_CASE("A dragged-out WAV keeps the project's tempo, plays the hit's own tail and ends at zero", "[plugin]") {

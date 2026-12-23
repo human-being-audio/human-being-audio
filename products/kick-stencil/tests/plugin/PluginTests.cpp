@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/standalone_probe.h>
 #include <memory>
 #include "dt/kick.h"
 
@@ -504,4 +505,35 @@ TEST_CASE("Kick Stencil bounces at its on-render Quality and plays live as befor
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("The Kick Stencil app plays no reference sub while its sequencer is off", "[plugin][standalone]") {
+    const auto make = [] {
+        auto processor = std::make_unique<dt::PluginProcessor>();
+        hba::host::setParameter(*processor, "refBassMode", 1.0f); // 172 DnB
+        return processor;
+    };
+    CHECK(hba::host::playUntouched(*hba::host::makeApp(make)).peak < 1.0e-4f);
+    CHECK(hba::host::playUntouched(*make(), true).peak > 0.02f);
+}
+
+TEST_CASE("Kick Stencil's meter rests while the host bypasses it", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owned = std::make_unique<dt::PluginProcessor>();
+    auto& proc = *owned;
+    proc.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> audio(proc.getTotalNumOutputChannels(), 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 8; ++block)
+        proc.processBlock(audio, midi);
+    const auto heard = proc.telemetry.read();
+    REQUIRE(heard.peakL > 0.01f);
+    REQUIRE(heard.peakR > 0.01f);
+    proc.processBlockBypassed(audio, midi);
+    const auto passed = proc.telemetry.read();
+    CHECK(passed.peakL == 0.0f);
+    CHECK(passed.peakR == 0.0f);
+    CHECK(passed.truePeakDb == dt::TelemetrySnapshot{}.truePeakDb);
+    CHECK(passed.limiterGrDb == 0.0f);
 }

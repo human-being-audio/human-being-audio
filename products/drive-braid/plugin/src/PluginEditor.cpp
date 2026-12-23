@@ -6,7 +6,7 @@
 namespace xd {
 
 hba::host::StudioAboutConfig aboutConfig() {
-    // brand/logo/drive-braid-logotype-on-dark.svg is 1770.57 x 334: the mark beside "drive braid" (brand/build.py).
+    // The width over the height of brand/logo/drive-braid-logotype-on-dark.svg (brand/build.py).
     auto cfg = hba::host::kitAboutConfig(1791.05f / 334.0f);
     cfg.wordmarkData = ui::brand::drive_braid_logotype_on_dark_svg.data;
     cfg.wordmarkSize = static_cast<std::size_t>(ui::brand::drive_braid_logotype_on_dark_svg.size);

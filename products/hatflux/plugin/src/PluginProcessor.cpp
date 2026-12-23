@@ -137,7 +137,7 @@ Transport PluginProcessor::readTransport(int numSamples) {
         const double sr = sampleRate_.load(std::memory_order_relaxed);
         tr.bpm = 132.0;
         tr.ppq = standalonePpq_;
-        tr.playing = true;
+        // Not playing: the app has no transport to stop, and a Top-Loop groove would start as it opens.
         standalonePpq_ += (tr.bpm / 60.0 / sr) * static_cast<double>(numSamples);
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);
     }
@@ -200,17 +200,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onAllNotesOff() noexcept { engine.allNotesOff(member); }
     };
     midiParser_.process(message, Sink{engine_, expression_, member, midiParser_.pitchBendRangeSt(), ch});
-}
-
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi, mpe.on());
-    hitCmd_.store(kNoCmd, std::memory_order_relaxed);
-    chickVel_.store(0.0f, std::memory_order_relaxed);
-    touchCmd_.store(kNoCmd, std::memory_order_relaxed);
-    engine_.allNotesOff();
-    telemetry.publish(Telemetry{});
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
@@ -293,7 +282,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     midi.clear();
     if (processed)
-        telemetry.publish(engine_.telemetry());
+        telemetry.publish(bypassed() ? Telemetry{} : engine_.telemetry());
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }

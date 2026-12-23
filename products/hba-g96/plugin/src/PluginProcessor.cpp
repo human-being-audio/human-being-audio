@@ -83,7 +83,11 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 
 void PluginProcessor::reset() {
     learn_.resetWheel();
+    expression_ = {};
+    midiParser_.reset();
+    lastBendChoice_ = -1;
     engine_.reset();
+    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -177,12 +181,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_, expression_, member, bendDiv, memberBendDiv});
 }
 
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi, mpe.on());
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -245,6 +243,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         });
 
     midi.clear();
+    if (bypassed()) // the voices as they play on, the meter as it is heard
+        snap.peakL = snap.peakR = snap.limiterGrDb = 0.0f;
     if (captured)
         telemetry.publish(snap);
 }

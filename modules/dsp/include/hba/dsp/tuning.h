@@ -59,14 +59,18 @@ struct TuningTable {
 
     [[nodiscard]] double refScale() const noexcept HBA_NONBLOCKING { return refPitchHz / kDefaultRefPitchHz; }
 
+    // What setNoteHz keeps of `hz`: within the table's range, or the key's 12-TET pitch where it is no frequency.
+    [[nodiscard]] static double keptHz(int midiNote, double hz) noexcept HBA_NONBLOCKING {
+        return (std::isfinite(hz) && hz > 0.0) ? std::clamp(hz, kMinFreqHz, kMaxFreqHz)
+                                               : midiToHz(static_cast<double>(midiNote));
+    }
+
     void setNoteHz(int midiNote, double hz, bool isMapped = true) noexcept HBA_NONBLOCKING {
         if (midiNote < 0 || midiNote >= kNotes)
             return;
         const auto i = static_cast<std::size_t>(midiNote);
-        const double safeHz = (std::isfinite(hz) && hz > 0.0) ? std::clamp(hz, kMinFreqHz, kMaxFreqHz)
-                                                              : midiToHz(static_cast<double>(midiNote));
-        keyHz[i] = safeHz;
-        keyPitch[i] = hzToMidi(safeHz);
+        keyHz[i] = keptHz(midiNote, hz);
+        keyPitch[i] = hzToMidi(keyHz[i]);
         mapped[i] = isMapped;
     }
 

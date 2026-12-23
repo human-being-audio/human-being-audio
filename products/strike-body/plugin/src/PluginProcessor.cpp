@@ -144,13 +144,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, const Params&
     }
 }
 
-// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi);
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -174,11 +167,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const Transport blockStart = readTransport();
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_.load(std::memory_order_relaxed);
 
-    // Drain UI audition pad / Chladni tap triggers lock-free with up-to-date cached params.
+    // The hits at the block's start play from its parameters and its song position.
+    engine_.process(params, blockStart, buffer.getWritePointer(0), monoScratchR_.data(), 0);
+    // The editor's pads.
     std::uint32_t r = audRead_.load(std::memory_order_relaxed);
     const std::uint32_t w = audWrite_.load(std::memory_order_acquire);
     if (r != w) {
-        engine_.process(params, blockStart, buffer.getWritePointer(0), monoScratchR_.data(), 0);
         while (r != w) {
             const std::uint32_t packed = audQueue_[r & kAuditionQueueMask];
             const auto art = static_cast<Articulation>(packed & 0x3u);
@@ -206,8 +200,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         });
 
     midi.clear();
-    if (engine_.telemetry().triggerCount > 0u)
-        telemetry.publish(engine_.telemetry());
+    auto report = engine_.telemetry();
+    if (bypassed()) // the hits as they play on, the meter as it is heard
+        report.peakL = report.peakR = report.gainReductionDb = 0.0f;
+    if (report.triggerCount > 0u)
+        telemetry.publish(report);
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }

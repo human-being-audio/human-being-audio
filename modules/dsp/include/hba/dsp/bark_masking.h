@@ -585,7 +585,6 @@ class LoudnessMeter {
     double shortTermLufs() const noexcept HBA_NONBLOCKING { return shortTermLufs_; }
     double integratedLufs() const noexcept HBA_NONBLOCKING { return integratedLufs_; }
     double peakDbfs() const noexcept HBA_NONBLOCKING { return peakDbfs_; }
-    double shortTermPeakDbfs() const noexcept HBA_NONBLOCKING { return shortTermPeakDbfs_; }
     double plrDb() const noexcept HBA_NONBLOCKING { return plrDb_; }
     double crestDb() const noexcept HBA_NONBLOCKING { return crestDb_; }
 

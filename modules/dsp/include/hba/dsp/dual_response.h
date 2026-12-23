@@ -67,20 +67,20 @@ inline double ladderInputComp(FilterModel model, double k, bool gainComp) noexce
     return 1.0 + 0.35 * k;
 }
 
-// 3-pole Diode 18 dB feedback k in [0, 7.2] (3-pole self-oscillates at k = 8).
+// 3-pole Diode 18 dB feedback k in [0, 7.1] (3-pole self-oscillates at k = 8).
 inline double diode18FeedbackK(double res) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(res, 0.0, 1.0);
     return 7.1 * r * (0.45 + 0.55 * r);
 }
 
-// 2-pole SVF damping R = 1 / Q (self-oscillation threshold at R = 0).
+// 2-pole SVF damping R = 1 / (2 Q) (self-oscillation threshold at R = 0).
 inline double svfDampingR(double res) noexcept HBA_NONBLOCKING {
     const double r = std::clamp(res, 0.0, 1.0);
-    // Smooth curve from Butterworth (R = sqrt(2)) down to near-self-oscillation (R = 0.035).
+    // Smooth curve from overdamped (R = sqrt(2), Q = 0.35) down to near-self-oscillation (R = 0.035, Q = 14).
     return 0.035 + 1.37921356 * (1.0 - r) * (1.0 - 0.35 * r);
 }
 
-// Comb delay in samples and in-loop 1-pole LP damping coefficient a in [0, 0.85].
+// Comb delay in samples and in-loop 1-pole LP damping coefficient a, in [0, 0.82] at 48 kHz.
 inline double combDelaySamples(double cutoffHz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sampleRate);
     const double hz = std::clamp(cutoffHz, 24.0, 0.25 * fs);
@@ -145,16 +145,15 @@ inline std::complex<double> filterComplex(const FilterSpec& spec, double freqHz,
         const double R = svfDampingR(spec.resonance);
         const C denom = (g * g) + (2.0 * R * g) * s + (s * s);
         const C lp = (g * g) / denom;
-        const C bp = (g * s) / denom;
         const C hp = (s * s) / denom;
-        // Continuous Morph: 0 = LP, 0.5 = Notch (LP + HP), 1.0 = HP; slight BP accent at edges via shape.
+        // Continuous Morph: 0 = LP, 0.5 = Notch (LP + HP), 1.0 = HP.
         const double m = std::clamp(spec.shape, 0.0, 1.0);
         if (m <= 0.5) {
             const double t = m * 2.0; // 0 -> LP, 1 -> LP + HP (Notch)
             return lp + t * hp;
         }
         const double t = (m - 0.5) * 2.0; // 0 -> LP + HP (Notch), 1 -> HP
-        return (1.0 - t) * lp + hp + (0.0 * bp);
+        return (1.0 - t) * lp + hp;
     }
 
     case FilterModel::phaseWarp: {

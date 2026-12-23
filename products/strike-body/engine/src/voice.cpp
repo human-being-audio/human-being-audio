@@ -236,6 +236,10 @@ void Engine::releaseVoice(Voice& v) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::trigger(Articulation art, float velocity, float pitchRatio, int note) noexcept HBA_NONBLOCKING {
+    // The voices hold while bypassed: a hit started now would play when the bypass ends, long after it was struck.
+    if (cachedParams_.flag(ParamId::bypass))
+        return;
+
     // The first free voice, else the oldest: the most samples since its hit.
     const int chosen = static_cast<int>(hba::dsp::chooseVoice(
         std::span(voices_).first<kMaxVoices>(), [](const Voice& v) { return !v.active; },

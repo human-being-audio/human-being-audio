@@ -93,7 +93,6 @@ void PluginProcessor::prepareEngine() {
     lastMpe_ = mpe.on();
     midiParser_.reset(static_cast<float>(kBendSemitones[static_cast<std::size_t>(bendChoice)]));
     midiParser_.setMpe(lastMpe_);
-    engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
     engine_.resetChannels();
     resetMidiParser_.store(false, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
@@ -153,6 +152,12 @@ void PluginProcessor::handleAsyncUpdate() {
     }
 }
 
+void PluginProcessor::reset() {
+    learn_.resetWheel();
+    engine_.reset();
+    resetMidiParser_.store(true, std::memory_order_release);
+}
+
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     if (!layouts.getMainInputChannelSet().isDisabled())
         return false;
@@ -178,10 +183,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
             else
                 engine.pitchBend(semitones);
         }
-        void onPitchBendRange(float semitones) noexcept {
-            if (member > 0)
-                engine.setMemberBendRange(semitones);
-        }
+        void onPitchBendRange(float) noexcept {} // the parser scales every bend it hands on
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
         void onSustain(bool down) noexcept {
             if (member > 0)
@@ -229,13 +231,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     midiParser_.process(message, Sink{engine_, lastNote_, midiParser_.isMemberChannel(channel) ? channel : 0});
 }
 
-// A learned controller moves its parameter while bypassed too; the rest is JUCE's own bypass.
-void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
-    const auto cpu = cpuLoad.measure(buffer.getNumSamples());
-    learn_.process(midi, mpe.on());
-    juce::AudioProcessor::processBlockBypassed(buffer, midi);
-}
-
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {
     const auto cpu = cpuLoad.measure(buffer.getNumSamples());
     juce::ScopedNoDenormals noDenormals;
@@ -259,7 +254,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         lastMpe_ = mpe.on();
         midiParser_.reset();
         midiParser_.setMpe(lastMpe_);
-        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.resetChannels();
     }
     const int bendChoice =
@@ -271,7 +265,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (const bool mpeOn = mpe.on(); mpeOn != lastMpe_) {
         lastMpe_ = mpeOn;
         midiParser_.setMpe(mpeOn);
-        engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
         engine_.allNotesOff();
         engine_.resetChannels();
     }
@@ -304,6 +297,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             if (seg.playing)
                 seg.ppq += static_cast<double>(offset) * beatsPerSample;
             engine_.process(params, seg, left, right, count);
+            if (bypassed()) {
+                std::fill_n(left, count, 0.0f);
+                std::fill_n(right, count, 0.0f);
+            }
             analysis.push(left, right, count);
         },
         [&](const juce::MidiMessage& message) {
@@ -312,7 +309,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         });
 
     midi.clear();
-    analysis.setTelemetry(engine_.telemetry());
+    auto report = engine_.telemetry();
+    if (bypassed()) // the voices as they play on, the meters as they are heard
+        report.rms = report.subPeak = report.gainReductionDb = 0.0f;
+    analysis.setTelemetry(report);
 }
 
 void PluginProcessor::setRoutes(const ModRoutes& routes) {

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Shared real-time Wave Digital Filter (WDF) and physical ferromagnetic hysteresis primitives:
-//   - Compile-time WDF one-ports (Resistor, Capacitor, Inductor, ResistiveVoltageSource) and
-//     scattering adaptors (SeriesAdaptor, ParallelAdaptor).
+//   - Compile-time WDF one-ports (Resistor, Capacitor, Inductor, ResistiveVoltageSource).
 //   - JilesAthertonCore: solves the Jiles-Atherton (1986) / Chowdhury (DAFx-19) ferromagnetic
 //     hysteresis differential equation with exact Langevin Taylor continuation, delta_M passivity
 //     guard, and adaptive midpoint RK2 integration.
@@ -22,7 +21,7 @@
 namespace hba::dsp::wdf {
 
 // -----------------------------------------------------------------------------
-// Compile-time Wave Digital Filter one-ports and scattering adaptors
+// Compile-time Wave Digital Filter one-ports
 // -----------------------------------------------------------------------------
 
 class Resistor {
@@ -139,81 +138,6 @@ class ResistiveVoltageSource {
     double a_ = 0.0;
 };
 
-template <class Port1, class Port2> class SeriesAdaptor {
-  public:
-    SeriesAdaptor(Port1& p1, Port2& p2) noexcept : p1_(&p1), p2_(&p2) { updateImpedance(); }
-
-    void updateImpedance() noexcept HBA_NONBLOCKING {
-        const double r1 = p1_->portResistance();
-        const double r2 = p2_->portResistance();
-        rp_ = r1 + r2;
-        gamma1_ = r1 / rp_;
-    }
-
-    double portResistance() const noexcept HBA_NONBLOCKING { return rp_; }
-    double portConductance() const noexcept HBA_NONBLOCKING { return 1.0 / rp_; }
-
-    double reflected() noexcept HBA_NONBLOCKING {
-        b1_ = p1_->reflected();
-        b2_ = p2_->reflected();
-        bp_ = -(b1_ + b2_);
-        return bp_;
-    }
-
-    void incident(double a) noexcept HBA_NONBLOCKING {
-        const double sum = a + b1_ + b2_;
-        p1_->incident(b1_ - gamma1_ * sum);
-        p2_->incident(b2_ - (1.0 - gamma1_) * sum);
-    }
-
-  private:
-    Port1* p1_;
-    Port2* p2_;
-    double rp_ = 2.0;
-    double gamma1_ = 0.5;
-    double b1_ = 0.0;
-    double b2_ = 0.0;
-    double bp_ = 0.0;
-};
-
-template <class Port1, class Port2> class ParallelAdaptor {
-  public:
-    ParallelAdaptor(Port1& p1, Port2& p2) noexcept : p1_(&p1), p2_(&p2) { updateImpedance(); }
-
-    void updateImpedance() noexcept HBA_NONBLOCKING {
-        const double g1 = p1_->portConductance();
-        const double g2 = p2_->portConductance();
-        const double gp = g1 + g2;
-        rp_ = 1.0 / gp;
-        gamma1_ = g1 / gp;
-    }
-
-    double portResistance() const noexcept HBA_NONBLOCKING { return rp_; }
-    double portConductance() const noexcept HBA_NONBLOCKING { return 1.0 / rp_; }
-
-    double reflected() noexcept HBA_NONBLOCKING {
-        b1_ = p1_->reflected();
-        b2_ = p2_->reflected();
-        bp_ = gamma1_ * b1_ + (1.0 - gamma1_) * b2_;
-        return bp_;
-    }
-
-    void incident(double a) noexcept HBA_NONBLOCKING {
-        const double v2 = a + bp_;
-        p1_->incident(v2 - b1_);
-        p2_->incident(v2 - b2_);
-    }
-
-  private:
-    Port1* p1_;
-    Port2* p2_;
-    double rp_ = 0.5;
-    double gamma1_ = 0.5;
-    double b1_ = 0.0;
-    double b2_ = 0.0;
-    double bp_ = 0.0;
-};
-
 // -----------------------------------------------------------------------------
 // Jiles-Atherton ferromagnetic hysteresis core & WDF magnetic tape head
 // -----------------------------------------------------------------------------
@@ -327,9 +251,7 @@ class JilesAthertonCore {
         return M_ / p_.Ms;
     }
 
-    double fieldH() const noexcept HBA_NONBLOCKING { return H_; }
     double magnetizationM() const noexcept HBA_NONBLOCKING { return M_; }
-    double normalizedM() const noexcept HBA_NONBLOCKING { return M_ / p_.Ms; }
     const JilesAthertonParams& params() const noexcept HBA_NONBLOCKING { return p_; }
 
   private:

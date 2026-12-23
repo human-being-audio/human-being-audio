@@ -98,6 +98,11 @@ class Engine {
     // forgets the transport, so the next process() starts afresh instead of catching up on the bypassed time.
     void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
 
+    // A host's reset: the kit and the stabs fall silent, keys, pedal and wheels go to rest, and the next process()
+    // starts afresh, first writing a note-off for every note Cutline has sounding. What reset() also clears, the clip
+    // captured from the player and the scene playing, stays.
+    void silence() noexcept HBA_NONBLOCKING;
+
     // Telemetry for the 60 Hz UI.
     // The note-ons the last process() call sent, drum and slicer alike, in time order.
     std::span<const SentNote> sentNotes() const noexcept HBA_NONBLOCKING;

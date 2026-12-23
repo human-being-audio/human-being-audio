@@ -137,7 +137,6 @@ class Engine {
     void setChannelSustain(int channel, bool down) noexcept HBA_NONBLOCKING;
     void setNotePressure(int midiNote, float norm01, int member = 0) noexcept HBA_NONBLOCKING;
     void clearNotePressures(int member = 0) noexcept HBA_NONBLOCKING;
-    void setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING;
     void releaseChannel(int channel) noexcept HBA_NONBLOCKING;
     void resetChannels() noexcept HBA_NONBLOCKING;
     void allNotesOff() noexcept HBA_NONBLOCKING;

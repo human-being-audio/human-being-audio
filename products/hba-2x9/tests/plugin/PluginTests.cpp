@@ -1364,3 +1364,23 @@ TEST_CASE("HBA-2X9 plays exact frequencies under A4 reference pitch, Scala .scl/
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<vl::PluginProcessor>();
 }
+
+TEST_CASE("HBA-2X9's meter rests while the host bypasses it", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto owned = std::make_unique<vl::PluginProcessor>();
+    auto& proc = *owned;
+    proc.prepareToPlay(48000.0, 256);
+    juce::AudioBuffer<float> audio(proc.getTotalNumOutputChannels(), 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 8; ++block)
+        proc.processBlock(audio, midi);
+    const auto heard = proc.telemetry.read();
+    REQUIRE(heard.peakDbLeft > -40.0f);
+    REQUIRE(heard.peakDbRight > -40.0f);
+    proc.processBlockBypassed(audio, midi);
+    const auto passed = proc.telemetry.read();
+    CHECK(passed.peakDbLeft == vl::TelemetrySnapshot{}.peakDbLeft);
+    CHECK(passed.peakDbRight == vl::TelemetrySnapshot{}.peakDbRight);
+    CHECK(passed.gainReductionDb == 0.0f);
+}

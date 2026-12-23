@@ -52,7 +52,6 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     bypassMidi_.ensureSize(4096);
     releaseMidi_.ensureSize(4096);
     engine_.prepare(sampleRate_, samplesPerBlock);
-    standalonePpq_ = 0.0;
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -62,16 +61,10 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono() || out.isDisabled();
 }
 
-Transport PluginProcessor::readTransport(int numSamples) {
+// The app has no transport to stop, so it stays stopped: a clock of its own would start the grid as it opens.
+Transport PluginProcessor::readTransport(int /*numSamples*/) {
     Transport transport;
-    if (hba::host::readHostTransport(getPlayHead(), transport))
-        return transport;
-    if (wrapperType == wrapperType_Standalone) {
-        transport.bpm = 172.0;
-        transport.ppq = standalonePpq_;
-        transport.playing = true;
-        standalonePpq_ += (transport.bpm / 60.0 / sampleRate_) * static_cast<double>(numSamples);
-    }
+    hba::host::readHostTransport(getPlayHead(), transport);
     return transport;
 }
 

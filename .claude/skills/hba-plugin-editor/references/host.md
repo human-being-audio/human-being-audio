@@ -78,8 +78,9 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (HBA-2X9: ~1.
 - **MIDI learn moves a parameter on the audio thread.** `hba/host/midi_learn.h`: the processor derives from
   `MidiLearnHost`, holds `hba::host::MidiLearn learn_{*this, {<the CCs it plays: kModWheelCc, kSustainCc,
   kSlideCc>}, {<parameters no controller may move, each with why>}};` declared after `state`, calls
-  `learn_.process(midi)` first in `processBlock`, before any early return, and overrides `processBlockBypassed` to
-  call it too (before anything reads the parameters); `learn_.save(tree)` into the tree `getStateInformation` writes
+  `learn_.process(midi)` first in `processBlock`, before any early return, and an effect calls it first in its
+  `processBlockBypassed` too (an instrument's bypass is `StudioProcessor`'s, which plays the block unheard);
+  `learn_.save(tree)` into the tree `getStateInformation` writes
   and `learn_.restore(session)` after `replaceState`; its `PluginModel` returns `&processor_.midiLearn().table()`
   from `midiLearn()`. The message that completes a learn moves nothing, and a sustain-off (hosts send one on stop)
   never completes one; each later one is snapped to the parameter's steps and, when that changes it, stored with the

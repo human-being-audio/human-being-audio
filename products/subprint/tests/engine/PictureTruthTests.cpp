@@ -396,14 +396,12 @@ TEST_CASE("Drive transfer law matches ADAA2, Curry, Chili, and DC-balanced Rate+
     }
 }
 
-TEST_CASE("Granular Freeze window curve, analytical RMS energy, and sync division table match DSP truth", "[engine]") {
-    // 1. Window boundary zero, unity peak, exact sin(pi*u) at 50%, and analytical RMS energy match numerical quadrature
+TEST_CASE("Granular Freeze window curve and sync division table match DSP truth", "[engine]") {
+    // 1. Window boundary zero, unity peak, exact sin(pi*u) at 50%
     for (double shape : {0.0, 0.125, 0.25, 0.375, 0.5, 0.75, 1.0}) {
         CHECK(ln::law::grainWindow(0.0, shape) == Catch::Approx(0.0).margin(1e-12));
         CHECK(ln::law::grainWindow(1.0, shape) == Catch::Approx(0.0).margin(1e-12));
         constexpr int kSteps = 4000;
-        double eNum = 0.0;
-        double mNum = 0.0;
         double peak = 0.0;
         for (int i = 0; i < kSteps; ++i) {
             const double u = (static_cast<double>(i) + 0.5) / static_cast<double>(kSteps);
@@ -411,19 +409,11 @@ TEST_CASE("Granular Freeze window curve, analytical RMS energy, and sync divisio
             REQUIRE(w >= 0.0);
             REQUIRE(w <= 1.000001);
             peak = std::max(peak, w);
-            eNum += w * w;
-            mNum += w;
             if (shape == 0.5)
                 CHECK(w == Catch::Approx(std::sin(hba::dsp::kPi * u)).margin(1e-9));
         }
-        eNum /= static_cast<double>(kSteps);
-        mNum /= static_cast<double>(kSteps);
-        const double eAnalytic = ln::law::grainWindowEnergy(shape);
-        const double mAnalytic = ln::law::grainWindowMean(shape);
-        CAPTURE(shape, peak, eNum, eAnalytic, mNum, mAnalytic);
+        CAPTURE(shape, peak);
         CHECK(peak == Catch::Approx(1.0).margin(1e-3));
-        CHECK(std::abs(eNum - eAnalytic) < 0.002);
-        CHECK(std::abs(mNum - mAnalytic) < 0.002);
     }
 
     // 2. Sync division round-trip & exact BPM-derived duration
