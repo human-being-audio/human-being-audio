@@ -15,12 +15,6 @@ namespace tg {
 
 namespace {
 constexpr double kFdnModulationMs = 0.42;
-
-// How far the host may land from where the last block said it would and still be the same run, as it does when the
-// tempo moves inside a block. Behind by more than kJumpBackBeats is a loop or a jump back; ahead by more than
-// kJumpBeats is a jump.
-constexpr double kJumpBackBeats = 1.0 / 64.0;
-constexpr double kJumpBeats = 0.125;
 } // namespace
 
 void FilterChannel::reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
@@ -114,6 +108,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     freePpq_ = 0.0;
     retrigPpq_.reset();
     lastTransportPpq_ = 0.0;
+    run_ = {};
     prevLoopCycles_ = 0.0;
     hasPrevLoopCycles_ = false;
     padSpiralOffset_ = 0.0;
@@ -267,7 +262,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         freePpq_ = transport.ppq;
     // A jump moves the note's start along with the host, so Note Retrig's loop goes on from where it was.
     const double ahead = freePpq_ - (lastTransportPpq_ + beatsPerSample);
-    if (retrigPpq_ && hasPrevLoopCycles_ && (ahead < -kJumpBackBeats || ahead > kJumpBeats))
+    if (const bool moved = run_.moved(ahead, bpm); moved && retrigPpq_ && hasPrevLoopCycles_)
         *retrigPpq_ += ahead;
 
     // The block's choices (not destinations: they hold for the block).

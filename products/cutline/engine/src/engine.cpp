@@ -5,6 +5,7 @@
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/transport_run.h>
 
 #include <algorithm>
 #include <array>
@@ -34,11 +35,6 @@ int sampleOffsetOf(double eventBeat, double windowStart, double beatsPerSample,
     const int raw = static_cast<int>(std::floor((eventBeat - windowStart) / beatsPerSample + 1.0e-7));
     return std::clamp(raw, 0, numSamples - 1);
 }
-
-// Transport continuity: how far the host may land from where the last block said it would and still be the same
-// run. Behind it by more than kJumpBackBeats is a loop or a jump back; off by more than kJumpBeats is a jump.
-constexpr double kJumpBackBeats = 1.0 / 64.0;
-constexpr double kJumpBeats = 0.125;
 
 double quantizeStepBeats(Quantize q) noexcept HBA_NONBLOCKING {
     switch (q) {
@@ -149,6 +145,7 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     bumpSlicerPlanRevision();
     wasPlaying = false;
     expectedNextPpq = 0.0;
+    run = {};
     nextWindowStart = 0.0;
     lastBlockRate = 0.0;
     lastTransportPpq = 0.0;
@@ -257,7 +254,7 @@ void Engine::Impl::recordSent(const Block& b, const BlockHit& hit, int offset, i
 
 // Whether host position `ppq` is in another bar than the one heard last: over a bar line, or back round a loop.
 bool Engine::Impl::startsBar(double ppq) const noexcept HBA_NONBLOCKING {
-    return ppq < heardPpq - kJumpBackBeats || std::floor(ppq / 4.0) > std::floor(heardPpq / 4.0);
+    return ppq < heardPpq - hba::dsp::TransportRun::kBackBeats || std::floor(ppq / 4.0) > std::floor(heardPpq / 4.0);
 }
 
 void Engine::Impl::recordClipNoteOn(int midiNote, int vel, double ppq) noexcept HBA_NONBLOCKING {
@@ -850,11 +847,9 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     const double shiftBeats = static_cast<double>(params[ParamId::shiftMs]) * 1.0e-3 * (bpm / 60.0);
     const double rawStart = rawPpq - shiftBeats;
 
-    // A start, a loop or a jump breaks the transport's continuity; it is detected on the host position alone. A small
-    // step back is tempo automation (the host integrates the tempo, while a block's length in beats uses the tempo at
-    // its start), not a loop.
-    const bool continuous = transport.playing && wasPlaying && transport.ppq >= expectedNextPpq - kJumpBackBeats &&
-                            std::abs(transport.ppq - expectedNextPpq) <= kJumpBeats;
+    // A start, a loop or a jump breaks the transport's continuity.
+    const bool moved = run.moved(transport.ppq - expectedNextPpq, bpm);
+    const bool continuous = transport.playing && wasPlaying && !moved;
     // While the transport is continuous, a block's window starts where the last one ended, so under tempo or Shift
     // automation every pattern instant belongs to exactly one block. Sample offsets stay relative to the block's own
     // start (rawStart) and clamp into it.

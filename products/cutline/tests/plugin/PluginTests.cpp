@@ -5,6 +5,7 @@
 
 #include "cl/groove_json.h"
 
+#include <hba/host/offline_export.h>
 #include <hba/host/standalone_probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -156,6 +157,24 @@ TEST_CASE("Saving state does not republish the bank", "[plugin]") {
     proc.getStateInformation(second);
     CHECK(proc.patterns.revision() == revision);
     CHECK(first == second);
+}
+
+TEST_CASE("Each exported loop is a file of its own, which a host is given under the clip's name", "[plugin][export]") {
+    // A host may still be reading the clip dragged before from where it lies.
+    cl::RenderRequest request{.params = cl::Params::defaults()};
+    cl::MidiExporter exporter;
+    const auto first = exporter.writeTempWav(request, 0, "Export Test");
+    REQUIRE(first.existsAsFile());
+    const auto kept = first.getSize();
+    request.bpm = 120.0;
+    const auto second = exporter.writeTempWav(request, 0, "Export Test");
+    REQUIRE(second.existsAsFile());
+    CHECK(second != first);
+    CHECK(first.getSize() == kept);
+    CHECK(second.getSize() > kept);
+    CHECK(hba::host::exportName(first) == "Export Test 172bpm Scene-A.wav");
+    first.deleteFile();
+    second.deleteFile();
 }
 
 TEST_CASE("A Cutline 2 session loads the default state", "[plugin]") {
