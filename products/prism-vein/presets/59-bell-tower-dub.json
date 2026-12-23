@@ -46,7 +46,7 @@
         "tameFocusHz": 3400.0,
         "tameSelect": 0.5,
         "grit": 0.12,
-        "gritType": "Tape",
+        "gritType": "Sine Fold",
         "airDb": 1.0,
         "inputDb": 0.0,
         "outputDb": 0.0,
@@ -144,7 +144,7 @@
         "Pull",
         "Hollow",
         "Anchor",
-        "Tape",
+        "Fold",
         "Orbit"
     ],
     "modMatrix": [

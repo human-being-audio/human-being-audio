@@ -32,6 +32,20 @@ hba::dsp::ShaperModel mapGritType(int choice) noexcept HBA_NONBLOCKING {
     return kGritModels[static_cast<std::size_t>(std::clamp(choice, 0, 10))];
 }
 
+// Whether a control that shapes the wet ahead of the level matcher moved at once by kMatchJump of its travel or more.
+// Freeze is not one: it holds the matcher.
+bool colourJumps(const Params& from, const Params& to) noexcept HBA_NONBLOCKING {
+    for (const auto& s : kParamSpecs) {
+        const bool shapes = s.section == Section::colour || s.section == Section::engine ||
+                            s.section == Section::vowel || s.section == Section::tame;
+        if (!shapes || s.id == ParamId::color || s.id == ParamId::freeze || from[s.id] == to[s.id])
+            continue;
+        if (std::abs(toNormalised(s, to[s.id]) - toNormalised(s, from[s.id])) >= kMatchJump)
+            return true;
+    }
+    return false;
+}
+
 // A bin's last frame turned by its centre frequency's advance over one hop (a quarter of the frame): k * pi / 2.
 void rotateQuarter(int k, float re, float im, float& outRe, float& outIm) noexcept HBA_NONBLOCKING {
     switch (k & 3) {
@@ -309,6 +323,11 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     for (auto& x : telemetry_.outSpectrum)
         x = kSpectrumFloorDb;
     telemetry_.played = params_.values;
+}
+
+void Engine::setParams(const Params& params) noexcept HBA_NONBLOCKING {
+    colourJumped_ = colourJumped_ || colourJumps(params_, params);
+    params_ = params;
 }
 
 void Engine::setChords(const Chords& chords) noexcept HBA_NONBLOCKING {
@@ -837,13 +856,13 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
 
     // The matcher's target: the wet at the dry body's loudness, learnt while the dry plays; held while the input is
     // quiet or falling away (a tail rings for its Decay) and while Freeze holds the ring (pv/resonator.h).
-    if (matchEngine_ != active) {
-        if (matchEngine_) {
-            matchWindow_ = kMatchStartSeconds;
+    if (matchEngine_ && (matchEngine_ != active || colourJumped_)) {
+        if (matchWindow_ >= kMatchHeardSeconds)
             matchCeiling_ = c.matchTarget;
-        }
-        matchEngine_ = active;
+        matchWindow_ = kMatchStartSeconds;
     }
+    matchEngine_ = active;
+    colourJumped_ = false;
     const double gate = std::pow(10.0, kMatchGateDb / 10.0);
     const bool playing = dryPow_ > gate && dryFast_ > dryPow_ * std::pow(10.0, kMatchFallDb / 10.0);
     if (holdMatch_) {

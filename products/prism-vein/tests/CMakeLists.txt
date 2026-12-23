@@ -20,7 +20,7 @@ catch_discover_tests(pv_brand_tests DISCOVERY_MODE PRE_TEST)
 add_executable(pv_engine_tests EngineTests.cpp TruthTests.cpp)
 hba_build_for_host_only(pv_engine_tests)
 target_compile_features(pv_engine_tests PRIVATE cxx_std_20)
-target_link_libraries(pv_engine_tests PRIVATE pv_engine pv_core Catch2::Catch2WithMain pv_warnings)
+target_link_libraries(pv_engine_tests PRIVATE hba_core_testing pv_engine pv_core Catch2::Catch2WithMain pv_warnings)
 target_compile_definitions(pv_engine_tests PRIVATE PV_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
     hba_realtime_suite(pv_engine_tests "~[timing]") # a clock means nothing under its instrumentation
