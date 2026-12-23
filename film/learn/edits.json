@@ -24,7 +24,7 @@
     ]
   },
   "cutline": {
-    "name":"Cutline", "preset":"Darkstep", "accent":"#ffbd70", "screen":"02-grid-darkstep.webp", "focus":[0.42,0.35],
+    "name":"Cutline", "preset":"Darkstep", "accent":"#ffbd70", "screen":"1.webp", "focus":[0.42,0.35],
     "cards":[
       ["Write a fill that lands","Count four beats in each bar","Can you tell when the drums are about to start again?"],
       ["Count the backbeat","Snare  /  Beats two and four",""],

@@ -29,9 +29,22 @@ class Shot(NamedTuple):
     page: str
     # Harness lines played once the page shows (modules/visage-ui/include/hba/kit/script.h).
     then: tuple[str, ...] = ("tick 51",)
+    # Lines after the picture: a press it holds has to be let go.
+    after: tuple[str, ...] = ()
 
 
 SHOTS: dict[str, tuple[Shot, ...]] = {
+    "cutline": (
+        Shot("darkstep", "0", ("param density 100", "tick 70")),
+        # The fill sounds on the last two beats of bar 2.
+        Shot("ragga", "1", ("param fillEvery 1", "tick 157")),
+        Shot("afro", "2 6", ("tick 70",)),
+        Shot("cold-storage", "3 1"),
+        Shot("torque-wrench", "4", ("tick 15", "down 590 600", "tick 60"), ("up 590 600",)),
+        Shot("slicer-liquid-strum", "5", ("tick 80",)),
+        Shot("clockwork", "6", ("tick 70",)),
+        Shot("tin-roof", "7 2"),
+    ),
     "diptych": (
         Shot("night-bus-dub", "0"),
         # Browse filters opens the bank over the response.
@@ -53,6 +66,36 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("07-brushed-vinyl-velvet", "5"),
         Shot("100-mpe-palm-catch", "6"),
         Shot("02-tight-club-ticker", "0"),
+    ),
+    "hba-2x9": (
+        Shot("43-saw-stack-cathedral", "0"),
+        Shot("49-glass-bell-wavetable", "1"),
+        Shot("16-comb-neuro-metallic", "2"),
+        Shot("05-split-stereo-wall", "3"),
+        Shot("21-acid-ladder-squelch", "4"),
+        Shot("46-velvet-analog-pad", "5"),
+        Shot("47-formant-choir-drift", "6"),
+        Shot("72-tape-doppler-dub-pad", "6 4"),
+    ),
+    "hba-g96": (
+        Shot("01-glacial-choir", "0"),
+        Shot("08-neuro-voronoi-reese", "1"),
+        Shot("48-techstep-comb-bass", "2"),
+        Shot("22-garage-tine-organ", "3"),
+        Shot("03-solstice-harp", "4"),
+        Shot("98-mirror-lake", "5"),
+        Shot("84-pocket-gamelan", "5 4"),
+        Shot("66-circuit-breaker", "0"),
+    ),
+    "hitglide": (
+        Shot("jungle-break-fusion", "0"),
+        Shot("neuro-arc-whip", "1"),
+        Shot("fm-bell-continuum", "2"),
+        Shot("polyrhythm-comb-arc", "3"),
+        Shot("velvet-horizon-arc", "4"),
+        Shot("bottle-choir", "5"),
+        Shot("liquid-shimmer-rise", "6"),
+        Shot("crowd-signal", "7"),
     ),
     "kick-stencil": (
         Shot("01-neuro-core-52", "1"),
@@ -95,6 +138,26 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("northern-lights", "1", ("tick 45", "down 1091 330", "up 1091 330", "tick 30")),  # Freeze
         Shot("club-plate", "3"),
         Shot("ice-in-reverse", "5 4"),
+    ),
+    "nitride": (
+        Shot("56-crystalline-horizon", "0"),
+        Shot("22-tzfm-chimes", "1"),
+        Shot("34-diode-acid", "2"),
+        Shot("50-comb-cathedral", "3"),
+        Shot("10-cathedral-choir", "4"),
+        Shot("72-bamboo-relay", "5"),
+        Shot("49-spectral-prism", "6"),
+        Shot("37-wavewrap-growl", "6 4"),
+    ),
+    "orbit-tension": (
+        Shot("72-string-machine", "0"),
+        Shot("80-crystal-rain", "1"),
+        Shot("78-mirror-canon", "2"),
+        Shot("94-saturn-rings", "3"),
+        Shot("14-cross-matrix-melt", "4"),
+        Shot("87-laser-staircase", "5"),
+        Shot("71-four-corners", "6"),
+        Shot("88-underwater-cut", "7"),
     ),
     "peak-mantle": (
         # The Waveform Horizon draws the last two seconds. A click on the Clip page's Bark 24 shows the bands.
@@ -159,6 +222,36 @@ SHOTS: dict[str, tuple[Shot, ...]] = {
         Shot("21 Timpani Sub Roll", "0"),
         Shot("104 Laser Triplet", "8 7"),
     ),
+    "torus-glide": (
+        Shot("21 Sidewinder Neuro Notch 4Bar", "0"),
+        Shot("61 Turbine Alley", "1"),
+        Shot("14 Quartal Drift Pad", "2"),
+        Shot("20 Mobius Risset Stutter", "3"),
+        Shot("26 Mobius Space Cathedral", "4"),
+        Shot("11 Just Intonation Glass", "5"),
+        Shot("91 Optical Staircase", "6"),
+        Shot("75 Pale Blue Steel", "7"),
+    ),
+    "varactor": (
+        Shot("01-acid-303-squelch", "0"),
+        Shot("50-golden-ratio-bell", "1"),
+        Shot("48-cds-wood-marimba", "2"),
+        Shot("02-berlin-warehouse-16", "3"),
+        Shot("15-velvet-dub-chord-seq", "4"),
+        Shot("88-micro-ratchet-matrix", "5"),
+        Shot("95-crystal-ladder-epiano", "6"),
+        Shot("98-obsidian-chamber-keys", "6 4"),
+    ),
+    "vitrelith": (
+        Shot("28-koto-dispersion-harp", "0"),
+        Shot("21-quartz-marimba-keys", "1"),
+        Shot("41-breath-formant-choir", "2"),
+        Shot("81-cello-in-the-wall", "3"),
+        Shot("42-bowed-crystal-cathedral", "4"),
+        Shot("06-polyrhythm-free-eg", "5"),
+        Shot("94-metro-ratchet", "6"),
+        Shot("86-red-neon-viols", "6 4"),
+    ),
 }
 
 
@@ -168,7 +261,7 @@ def run(*command: str | Path) -> None:
 
 def take(harness: Path, slug: str, shot: Shot, png: Path) -> None:
     script = png.with_suffix(".txt")
-    script.write_text("\n".join(("note on", f"focus {shot.page}", *shot.then, f"shot {png}")) + "\n")
+    script.write_text("\n".join(("note on", f"focus {shot.page}", *shot.then, f"shot {png}", *shot.after)) + "\n")
     preset = REPO / "products" / slug / "presets" / f"{shot.preset}.json"
     run(harness, "--script", script, preset, "--display-scale", "2")
 

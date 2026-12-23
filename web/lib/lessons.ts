@@ -154,7 +154,7 @@ export const lessons = [
     ],
     catch:
       "If the fill feels rushed, leave the kick lane blank in the fill. An untouched lane keeps its regular pattern, so the kick can carry the pulse.",
-    screenshot: 1,
+    screenshot: 0,
     line: 535,
     code: "const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);",
     translation:
