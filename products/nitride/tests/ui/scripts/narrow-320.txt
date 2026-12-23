@@ -1,5 +1,5 @@
-# In a narrow window (an iPad's Split View at a third and at half, Slide Over) the editor stands in one column
-# that scrolls, and every control on every page can be pressed in a 44-point square once scrolled to.
+# In a narrow window (an iPad's Split View at a third and at half, Slide Over) a page that does not fit is turned by its
+# tabs, and every control on every one of its leaves can be pressed in a 44-point square.
 # At 320 points across.
 touch on
 window 320 700
@@ -43,19 +43,14 @@ touchTargets 44
 focus 6 5
 tick 8
 touchTargets 44
-# The shape browser covers its page and stands in the column as one of its own: a finger presses every bank and
-# shape in it, then Done puts it away. At 320 points the column draws at 0.75, so a point on screen is 4/3 here.
-window 320 700
-tick 10
+# The shape browser covers its page: a finger presses every bank and shape in it, then Done puts it away.
 focus 6 0
 tick 8
-scroll 520
+leaf Shape
 tick 4
-finger 1 down 107 428
-finger 1 up 107 428
+tap Browse shapes
 tick 12
 touchTargets 44
-finger 1 down 396 157
-finger 1 up 396 157
+tap Done
 tick 12
 touchTargets 44

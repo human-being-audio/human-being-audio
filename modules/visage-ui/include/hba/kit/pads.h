@@ -20,7 +20,7 @@
 namespace hba::kit {
 
 // A choice with too many options for a token row: caption, current value, and a menu on click.
-class Chooser final : public ParamFrame, public hba::ui::TappedOnly {
+class Chooser final : public ParamFrame {
   public:
     Chooser(Context& context, int id, std::string caption) : ParamFrame(context, id), caption_(std::move(caption)) {}
     template <ParamEnum E>
@@ -74,8 +74,8 @@ class Chooser final : public ParamFrame, public hba::ui::TappedOnly {
     }
 
   private:
-    // A whole number shown as a dropdown (OCTAVE) is dragged by a pointer. A finger's drag scrolls (TappedOnly), so
-    // with fingers it lists its steps.
+    // A whole number shown as a dropdown (OCTAVE) is dragged by a pointer. A finger taps a dropdown, so with fingers it
+    // lists its steps.
     bool listsSteps() const { return context_.touch && info().kind == Kind::continuous; }
     void showSteps() {
         const int least = static_cast<int>(std::lround(info().min)), most = static_cast<int>(std::lround(info().max));
@@ -108,7 +108,6 @@ class Chooser final : public ParamFrame, public hba::ui::TappedOnly {
 class SessionChooser final : public visage::Frame,
                              public Live,
                              public hba::ui::ActionControl,
-                             public hba::ui::TappedOnly,
                              public hba::ui::HasNoMenu {
   public:
     SessionChooser(Context& context, std::string caption, std::function<int()> count,

@@ -1,5 +1,5 @@
-# An iPad held upright shows its editor with the deck as the narrow column: every control a finger's, and what is opened
-# in sight without scrolling. The second filter, the envelopes with the voicing, and the space.
+# An iPad held upright shows its editor with the deck in the narrow layout: every control a finger's on every leaf.
+# The second filter, the envelopes with the voicing, and the space.
 touch on
 window 699 1029
 tick 10

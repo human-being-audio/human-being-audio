@@ -1,5 +1,5 @@
-# An iPhone upright, 402 points across, the keys of its app under the editor: every page's controls in a 44-point
-# square once scrolled to.
+# An iPhone upright, 402 points across, the keys of its app under the editor: every control on every leaf in a 44-point
+# square.
 touch on
 window 402 482
 tick 10

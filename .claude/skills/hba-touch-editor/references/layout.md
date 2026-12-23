@@ -3,7 +3,7 @@
 ## The sizes
 
 The design is 1280 across. An iPad shows it at the window's width, so everything in it shrinks except a finger. A phone
-shows the narrow column, in the part of the screen its app's playing surface leaves it: under the keys' half when
+shows the narrow layout, in the part of the screen its app's playing surface leaves it: under the keys' half when
 upright, beside them on its side.
 
 | Where | Window, points | Script line |
@@ -49,13 +49,13 @@ Reading a failure:
   does nothing. Find what is on top.
 - **`gives a finger 18 points square`**: its square is cut by a neighbour's, or by the edge of what holds it. Move them
   apart.
-- **`is not laid out inside the narrow column`**: the page never placed it there.
+- **`is on none of the page's leaves`**: the page never said which group it belongs to, or that only the design has it.
 
 **A 0 is not proof that everything can be reached.** The count covers what the router calls a control, and takes each as
 one whatever it holds. It misses:
 
 - **The parts of a row or list drawn as one control**: the words of a `TokenRow`, matrix rows, the stars in the preset
-  list and shape browser, and in a narrow column that browser's banks. The whole measures 44 while a part may answer
+  list and shape browser. The whole measures 44 while a part may answer
   in less. The kit gives its words a finger's height, but a crowded row has no width to spare, and matrix rows stay
   under 44 so that sixteen show.
 - **A list that scrolls by wheel only.** A finger can't reach what is below its last row. The kit's own lists drag;
@@ -106,7 +106,7 @@ how far the brightest pixel in a box stands above the darkest: near 0 where the 
 
 ## Upright
 
-An iPad narrower than 1000 points shows its design only with the deck away. With it, a product that has a narrow column
+An iPad narrower than 1000 points shows its design only with the deck away. With it, a product that has a narrow layout
 shows that at the window's full height (`window 699 1110`), and one without shows the whole design at 55 to 78%, where the
 deck's last rows lie under the macro bar and can't be pressed. A 13-inch iPad shows the design with its deck at 80%.
 **Nitride's own design has controls under 44 points at all of these**, so a product that passes in landscape is not
@@ -119,42 +119,53 @@ An app that puts a playing surface under the editor hides the deck to make room 
 
 ## Narrow
 
-Below 700 points (`kNarrowBelow`) a product that has a narrow column shows it: the top bar stays, and the stage, deck and
-macro bar stand one under another and scroll. Without one, the whole design shows, too small to play. Nitride has the
-only one so far.
+Below 700 points (`kNarrowBelow`) a product that has a narrow layout shows it (`kit/narrow.h`). Without one, the whole
+design shows, too small to play. Nitride has the only one so far.
 
-To add it:
+**Nothing in it slides under a finger.** The founder on the scrolling column it replaced: "they can slide under your
+fingers". So a page is still, and as much of it as fits shows at once. The rest is on **leaves**, one tab each. The top bar, the
+stations' tabs, the page's picture and the leaves' tabs stay where they are from leaf to leaf. A leaf turns only when its
+tab is tapped, or something tapped opens on it: never by a swipe. Lists of names (presets, shapes, a source's routes, a
+long menu) scroll, since a finger on a name moves no value. The matrix has depths to drag, so it turns pages of routes.
 
-1. Set `.narrow = true` in the product's `DeckLayout`.
-2. Give the stage `narrowHeight(width)`, in design pixels. A `Panel` answers 0 by default, so a stage without one
-   vanishes. One function should both add up the height and place the frames: `arrangeNarrow(width, apply)` in Nitride's
-   stage.
-3. Show on the stage only what belongs to the page that is open. The tabs come first.
-4. Go through every page. The kit's own parts (`display`, `valueAt`, `place`, tabs, matrix, library, shape browser)
-   arrange themselves. These don't:
-   - **`onLayout` is skipped.** Give frames placed there a `narrowRow({&a, &b}, height)`.
-   - **A frame that covers the page** needs `cover(...)` in place of `place(...)`.
-   - **`onDraw` with fixed positions** draws over the new layout. Read the position from the frame it belongs to.
-5. When something changes the page's height, call `ctx.relayout`. When something opens lower down the column, call
-   `ctx.reveal(frame)`: in a phone's window the player sees nothing happen otherwise. A deck page opened from outside
-   the deck reveals itself once `ctx.revealPage` is set, as `StudioContext` does for the library, the matrix, a source
-   and the voicing (`phone-library.txt` in Nitride's scripts).
+To add it to a product:
 
-A finger that lands on no control scrolls the column, and so does one that moves on a dropdown (`hba::ui::TappedOnly`).
-A page packed edge to edge with controls that drag can't be scrolled, so leave margins. The reverse catches a `Panel`
-that draws its own controls: the router sees none, so **a drag on one scrolls the page instead of moving it**, and
-`touchTargets` still reports 0. Lay a hotspot over each part a finger drags: a `BarHotspot` on a bar, whose slow drags
-no hold ends and which leaves taps beside it alone, and a `RowHotspot` on a part a held finger opens a menu on. Act on
-taps as they lift (`LiftedPress`), since any press may turn into a scroll.
-`mapping.cpp` and `matrix.cpp` in `modules/visage-ui/src/kit` do this, and `narrow-responses.txt` and `narrow-matrix.txt`
-in Nitride's scripts test it.
+1. Set `.narrow = true` in its `DeckLayout`, and derive its stage from `NarrowStage`: the height of its stations' tabs, its
+   picture for the page that is open, and its row of sources.
+2. Name each page's groups with `group("Filter")` before adding what belongs to them. Groups are what leaves are made of,
+   so a name is a tab: one short word, and a group a player uses together. Without any, a page is one group.
+3. Say what the picture is: `display()` makes its graph that, `picture(frame, name)` any other frame. Where the stage
+   already draws the same thing, `wideOnly(display)`.
+4. A panel that draws its own controls gives its parts as rows (`drawn`). A card that stands on the stage in the design and
+   has no place there in a narrow window comes into a group with `narrowOnly`.
+5. A source or a line that opens a page opens the right leaf through `Context::turnTo` (`StudioContext::sourceGroup`).
+
+What went wrong building it, none of it seen by `touchTargets` alone until it was taught to:
+
+- **A page's own size comes first.** Two pages that take the same room change nothing but which one shows, so a page laid
+  out before it is sized stays at 0 by 0 and draws nothing.
+- **A frame over another hides it.** A deck that covers the whole window eats the stage's picture and sources: it reaches
+  only from the first thing of its own to the last.
+- **A row of tabs that wraps shows only its first line.** Try the longest names at the least width.
+- **Room a phone on its side has is width.** From 600 design pixels across, the picture stands beside the controls.
+- **A second finger may be on a tab** while the first drags. The router lets go of a finger whose frame is hidden. A frame
+  that draws several parts and shows some of them does it itself, before the part loses its place (`mapping.cpp`), or the
+  drag goes on by the design's coordinates and writes wrong values. An arrow that turns routes does nothing while a
+  finger is on one. Aim such a script at the control and check that the value moved before the turn.
+- **A source on a leaf of its own can't be dragged to a control on another.** Holding the control still offers every
+  source, so keep that menu.
+
+Lay a hotspot over each part a finger drags on a panel that draws its own controls, or the router does not know it is
+there: a `BarHotspot` on a bar, whose slow drags no hold ends and which leaves taps beside it alone, and a `RowHotspot` on
+a part a held finger opens a menu on. `mapping.cpp` and `matrix.cpp` in `modules/visage-ui/src/kit` do this, and
+`narrow-responses.txt` and `narrow-matrix.txt` in Nitride's scripts test it.
 
 A phone's camera, home indicator and system bars never reach the editor: `StudioPluginEditor` places it, its dock and
 its About page in the area `ScreenRegions` finds clear, each edge on its own (a folded iPhone Duo is covered on one
-side only). Whether that area shows the design or the column is `hba::ui::partShown`'s to say, for want of height as
+side only). Whether that area shows the design or the narrow layout is `hba::ui::partShown`'s to say, for want of height as
 well as width.
 
 An iPad window's own close and resize buttons sit over the editor's top-left corner. The kit's top bar keeps clear of
 them (`Context::cornerInset`). Anything else you put in that corner must too.
 
-`touchTargets` scrolls the column for you. It also fails a control that the column never placed.
+`touchTargets` turns the page to every leaf for you. It also fails a frame that is on none, and leaves' tabs that wrap.

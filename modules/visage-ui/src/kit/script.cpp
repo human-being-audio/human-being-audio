@@ -14,8 +14,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
-#include <map>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -25,6 +25,9 @@
 namespace hba::kit {
 
 namespace {
+
+// The finger of `tap` and `pull`, which a script's own fingers, counted from 1, do not reach.
+constexpr int kNamedFinger = 1000;
 std::optional<int> findKey(const Model& model, const std::string& key) {
     for (int i = 0; i < model.paramCount(); ++i) {
         if (model.param(i).key == key)
@@ -387,6 +390,48 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             if (*phase == P::drag && !shell.fingerHeld(finger))
                 return invalid("this finger is not down: use finger N down X Y first");
             shell.finger(finger, *phase, x, y);
+        } else if (cmd == "tap" || cmd == "pull") { // a finger on the control named by the rest of the line
+            const bool pull = cmd == "pull";
+            float dx = 0.0f, dy = 0.0f;
+            if ((pull && !(ls >> dx >> dy)) || done())
+                return invalid(pull ? "expected DX DY and a control's name" : "expected a control's name");
+            std::string name;
+            std::getline(ls >> std::ws, name);
+            std::vector<const visage::Frame*> controls;
+            const auto gather = [&](auto& self, const visage::Frame& parent) -> void {
+                for (const visage::Frame* child : parent.children())
+                    if (child->isVisible() && child->width() > 0.0f && child->height() > 0.0f) {
+                        if (shell.host().touch().isControl(*child))
+                            controls.push_back(child);
+                        self(self, *child);
+                    }
+            };
+            gather(gather, shell.host().window());
+            const auto found = std::find_if(controls.begin(), controls.end(), [&name](const visage::Frame* frame) {
+                return frame->name().starts_with(name);
+            });
+            const visage::Frame* control = found == controls.end() ? nullptr : *found;
+            if (control == nullptr) {
+                std::cerr << cmd << " " << name << ": no control showing has that name, of";
+                for (const visage::Frame* frame : controls)
+                    std::cerr << " [" << frame->name() << "]";
+                std::cerr << "\n";
+                ++failures;
+                continue;
+            }
+            const visage::Point corner = control->positionInWindow();
+            const float scale = shell.context().scale;
+            const float cx = (corner.x + 0.5f * control->width()) / scale;
+            const float cy = (corner.y + 0.5f * control->height()) / scale;
+            shell.finger(kNamedFinger, P::down, cx, cy);
+            shell.advance(2);
+            for (int move = 1; pull && move <= 4; ++move) {
+                shell.finger(kNamedFinger, P::drag, cx + 0.25f * static_cast<float>(move) * dx,
+                             cy + 0.25f * static_cast<float>(move) * dy);
+                shell.advance(1);
+            }
+            shell.finger(kNamedFinger, P::up, cx + dx, cy + dy);
+            shell.advance(2);
         } else if (cmd == "wheel") {
             if (!args(x, y, d))
                 return invalid("expected X Y DELTA");
@@ -445,50 +490,47 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             auto& host = shell.host();
             auto small = host.touch().smallTargets(side);
             if (host.isNarrow()) {
-                // A narrow column scrolls: a control fails only where no scroll of the column lets a finger press
-                // it, so the column is walked half a window at a time and each control keeps its best square.
-                const float was = host.scrolled();
-                host.scrollBy(-was);
-                shell.advance(1);
-                std::map<const visage::Frame*, float> failing;
-                for (const auto& target : host.touch().smallTargets(side))
-                    failing[target.control] = target.largest;
-                for (float last = host.scrolled(); !failing.empty();) {
-                    host.scrollBy(host.window().height() * 0.5f);
-                    if (host.scrolled() == last)
-                        break;
-                    last = host.scrolled();
-                    shell.advance(1);
-                    std::map<const visage::Frame*, float> still;
-                    for (const auto& target : host.touch().smallTargets(side))
-                        if (const auto it = failing.find(target.control); it != failing.end())
-                            still[target.control] = std::max(it->second, target.largest);
-                    failing = std::move(still);
-                }
-                host.scrollBy(was - host.scrolled());
-                shell.advance(1);
+                // Nothing in a narrow window scrolls: its page is turned to every leaf in turn, and whatever a finger
+                // can press there stands whole inside the window.
                 small.clear();
-                for (const auto& [control, largest] : failing)
-                    small.push_back({control, largest});
-                // A control shown in the column that the column never laid out (no size), or that reaches past
-                // its sides: scrolling the column up and down never brings it under a finger.
-                const float across = host.window().width();
+                const auto& leaves = shell.context().leaves;
+                const int count = leaves.names ? static_cast<int>(leaves.names().size()) : 1;
+                const int was = leaves.shown ? leaves.shown() : 0;
+                std::set<const visage::Frame*> told;
                 const auto visit = [&](auto& self, const visage::Frame& parent) -> void {
                     for (const visage::Frame* child : parent.children()) {
                         if (!child->isVisible())
                             continue;
                         const visage::Point at = child->positionInWindow();
-                        if (host.touch().isControl(*child) && (child->width() <= 0.0f || child->height() <= 0.0f ||
-                                                               at.x < -0.5f || at.x + child->width() > across + 0.5f)) {
+                        const bool whole = child->width() > 0.0f && child->height() > 0.0f && at.x > -0.5f &&
+                                           at.y > -0.5f && at.x + child->width() < host.window().width() + 0.5f &&
+                                           at.y + child->height() < host.window().height() + 0.5f;
+                        if (host.touch().isControl(*child) && !whole && told.insert(child).second) {
                             std::cerr << "touchTargets: '" << child->name() << "' at " << at.x << "," << at.y << " ("
                                       << child->width() << " by " << child->height()
-                                      << ") is not laid out inside the narrow column\n";
+                                      << ") does not stand whole inside the window\n";
                             ++failures;
                         }
                         self(self, *child);
                     }
                 };
-                visit(visit, host.window());
+                for (int leaf = 0; leaf < count; ++leaf) {
+                    if (leaves.show)
+                        leaves.show(leaf);
+                    shell.advance(1);
+                    visit(visit, host.window());
+                    for (const auto& target : host.touch().smallTargets(side))
+                        if (told.insert(target.control).second)
+                            small.push_back(target);
+                }
+                if (leaves.show)
+                    leaves.show(was);
+                shell.advance(1);
+                if (leaves.strays)
+                    for (const std::string& fault : leaves.strays()) {
+                        std::cerr << "touchTargets: " << fault << "\n";
+                        ++failures;
+                    }
             }
             std::cout << "touchTargets: " << small.size() << " under " << side << "\n";
             for (const auto& target : small) {
@@ -565,13 +607,25 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             if (!args(w, h) || w <= 0 || h <= 0)
                 return invalid("expected the window's width and height in points: window 590 700");
             shell.openOffscreen(w, h);
-        } else if (cmd == "scroll") { // the narrow column, DY points toward its end
-            float dy = 0.0f;
-            if (!args(dy))
-                return invalid("expected how far to scroll, in points: scroll 300");
-            if (!shell.host().isNarrow())
-                return invalid("scroll: the editor is not in its narrow column (window W H, touch on)");
-            shell.host().scrollBy(dy);
+        } else if (cmd == "leaf") { // the rest of the line: the leaf of a narrow window's page whose tab names it
+            if (done())
+                return invalid("expected a name on a leaf's tab: leaf Shaper");
+            std::string name;
+            std::getline(ls >> std::ws, name);
+            const auto& leaves = shell.context().leaves;
+            const auto names = leaves.names ? leaves.names() : std::vector<std::string>{};
+            const auto at = std::find_if(names.begin(), names.end(), [&](const auto& leaf) {
+                return leaf.starts_with(name) || leaf.find(", " + name) != std::string::npos;
+            });
+            if (at == names.end()) {
+                std::cerr << "leaf " << name << ": the page has";
+                for (const auto& leaf : names)
+                    std::cerr << " [" << leaf << "]";
+                std::cerr << (names.empty() ? " none\n" : "\n");
+                ++failures;
+            } else {
+                leaves.show(static_cast<int>(at - names.begin()));
+            }
         } else if (cmd == "size") { // the editor at this percent of its design size, as the size menu shows it
             float percent = 100.0f;
             if (!args(percent) || percent <= 0.0f)

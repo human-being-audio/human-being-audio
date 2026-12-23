@@ -17,8 +17,10 @@ tick 10
 expect filt2Model 3
 ```
 
-- Coordinates are design pixels, not points, so they stay the same at any `size`. In the narrow column they are the
-  column's own design pixels, measured from the top of the window: a finger's point divided by the column's scale.
+- Coordinates are design pixels, not points, so they stay the same at any `size`. In the narrow layout they are
+  its own design pixels: a finger's point divided by the scale it draws at.
+- `tap NAME` and `pull DX DY NAME` put the finger on the middle of the control whose name starts so. Use them wherever a
+  control has a name: the script then survives a change of layout. A name that misses lists the ones showing.
 - `finger 1 hold X Y` waits for the menu. `finger 2 …` is a second finger, which may land while the first is down.
 - `touch on` moves things: the deck starts 110 design pixels higher and rows sit further apart. Coordinates read from a
   desktop picture miss. Take a `shot` with touch on and read them from that, **times 1280 over the picture's width**: at
@@ -65,9 +67,10 @@ A finger held for half a second opens the control's menu, as a right-click does.
   `mouseDrag`, `lift` in `mouseUp`.
 - **A note that sounds while it is held opens no menu**: `TouchAudition` sets `hba::ui::HeldPress::sounds` as its note
   starts, and the router then leaves that finger alone. With Touch Play off the same press opens the stage's menu.
-- **A control with nothing to drag** that acts on release derives from `hba::ui::TappedOnly`: a finger that moves on it
-  then scrolls a narrow column. The kit's dropdowns do (`narrow-dropdowns.txt`). One whose held finger has no menu to
-  open derives from `HasNoMenu` too, or a slow tap does nothing.
+- **A control with nothing to drag** acts on release, and does nothing for a finger that slid off it. The kit's
+  dropdowns do (`narrow-dropdowns.txt`). One whose held finger has no menu to open derives from `HasNoMenu`, or a slow
+  tap does nothing. A surface that holds several such places compares the place pressed with the place lifted from:
+  `LiftedPress` only knows the finger stayed on the surface.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
   action undone.
 - **A list a finger can drag chooses as the finger lifts**, and only if it never moved past `TouchRouter::kSlop`. The

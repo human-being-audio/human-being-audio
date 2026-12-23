@@ -1,5 +1,5 @@
-# An iPhone on its side, the keys of its app beside the editor: a column 375 points across and 381 tall, where little
-# shows at a time and every control can still be scrolled to and pressed in a 44-point square.
+# An iPhone on its side, the keys of its app beside the editor: 375 points across and 381 tall, where a leaf holds little
+# and every control on every one can still be pressed in a 44-point square.
 touch on
 window 375 381
 tick 10

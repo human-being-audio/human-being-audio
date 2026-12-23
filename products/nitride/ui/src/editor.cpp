@@ -29,6 +29,10 @@ std::optional<Focus> Context::sourceStation(int source) const {
     return std::nullopt;
 }
 
+std::string Context::sourceGroup(int source) const {
+    return source == static_cast<int>(ModSource::fltEnv) ? kFilterEnvelope : kModEnvelope;
+}
+
 struct Editor::Impl final : hba::kit::DeckEditor<Context> {
     Impl(Model& model, std::function<void()> showAbout)
         : DeckEditor(model, kLayout, topBarConfig, std::move(showAbout)) {

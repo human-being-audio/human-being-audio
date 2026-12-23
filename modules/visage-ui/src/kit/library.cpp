@@ -110,7 +110,7 @@ class Grid final : public Panel {
   public:
     static constexpr int kColumns = 4;
     static constexpr float kRowHeight = 30.0f;
-    // One preset a row in a narrow column.
+    // One preset a row in a narrow window.
     int columns() const { return context_.narrow ? 1 : kColumns; }
     // A finger apart with fingers.
     float rowHeight() const {
@@ -377,8 +377,18 @@ class Library final : public Panel {
           export_(add<TextButton>(ctx, "Export\u2026", [this] { act(files().exportFile); })),
           rename_(add<TextButton>(ctx, "Rename\u2026", [this] { act(files().rename); })),
           trash_(add<TextButton>(ctx, kTrashLabel, [this] { act(files().trash); })),
-          folder_(add<TextButton>(ctx, "Show Folder", [this] { run(files().showFolder); })) {
+          folder_(add<TextButton>(ctx, "Show Folder", [this] { run(files().showFolder); })),
+          category_menu_(add<TextButton>(ctx, "All", [this] { showCategories(); })),
+          files_menu_(add<TextButton>(ctx, "Files", [this] { showFiles(); })) {
         categories_.setName("Preset categories");
+        category_menu_.setName("Preset category");
+        files_menu_.setName("Preset files");
+        for (auto* button : {&category_menu_, &files_menu_}) {
+            button->setLook(TextButton::Look::framed);
+            button->setMenu(true);
+            button->setJustification(visage::Font::kLeft);
+            button->setVisible(false);
+        }
         search_.keepOpen(12.0f, "Search presets", [this](const std::string& text) {
             search_text_ = folded(text);
             filter();
@@ -405,17 +415,13 @@ class Library final : public Panel {
             worker_.join();
     }
 
-    // Tall enough for a dozen presets with fingers; the list scrolls inside it.
-    float narrowHeight(float width) const override {
-        return const_cast<Library*>(this)->arrangeNarrow(px(width), false) / context_.scale;
-    }
-
     void resized() override {
         if (context_.narrow) {
             search_.restyle(12.0f);
-            arrangeNarrow(width(), true);
+            arrangeNarrow();
             return;
         }
+        showParts(true);
         updateTabs();
         search_.restyle(12.0f); // the window may have been resized
         const float footer = hasActions() ? kFooter : 0.0f;
@@ -510,9 +516,6 @@ class Library final : public Panel {
     // The file actions are offered where the editor hosts them; rename, export and the trash act on the player's
     // own preset picked in the list.
     void showActions() {
-        const bool on = hasActions();
-        for (auto* button : actions())
-            button->setVisible(on);
         resized();
         enableActions();
     }
@@ -628,58 +631,110 @@ class Library final : public Panel {
         updateTabs();
     }
 
-    // The tabs across the column, wrapping; the search under them; the list; then the actions, wrapping.
-    float arrangeNarrow(float w, bool apply) {
-        const float margin = px(16.0f), inner = std::max(0.0f, w - 2.0f * margin), gap = px(10.0f);
+    // The categories and the file actions as they stand on a page with the room, or each behind a button.
+    void showParts(bool whole) {
+        const auto show = [](visage::Frame& frame, bool on) {
+            if (frame.isVisible() != on)
+                frame.setVisible(on);
+        };
+        show(categories_, whole);
+        for (auto* button : actions())
+            show(*button, whole && hasActions());
+        show(category_menu_, !whole);
+        show(files_menu_, !whole && hasActions());
+    }
+
+    // The tabs across the window, wrapping, the search under them, the list and the actions. Where that leaves the list
+    // too few rows, the category, the search and the files share one row. Only the list scrolls.
+    void arrangeNarrow() {
+        const float margin = px(16.0f), inner = std::max(0.0f, width() - 2.0f * margin), gap = px(10.0f);
         const float finger = context_.touch ? hba::ui::TouchRouter::kSquare : 0.0f;
-        float y = px(12.0f);
-        if (apply)
-            setTabItems(true);
+        const float rowH = std::max(px(26.0f), finger);
+        setTabItems(true);
         // A finger's square is centred on its word, so tabs that wrap need some of it under their last line.
         const float words = categories_.preferredHeight(inner);
         const float tabsH = words > finger && context_.touch ? words + px(12.0f) : std::max(words, finger);
-        if (apply)
-            categories_.setBounds(margin, y, inner, tabsH);
-        y += tabsH + gap;
-        const float searchH = std::max(px(26.0f), finger);
-        if (apply)
-            search_.setBounds(margin, y, inner, searchH);
-        y += searchH + gap;
-        const float listH = 12.0f * std::max(px(Grid::kRowHeight), finger);
-        if (apply)
-            grid_.setBounds(margin, y, inner, listH);
-        y += listH + gap;
-        if (hasActions()) {
-            float x = margin;
-            const float rowH = std::max(px(26.0f), finger);
-            for (auto* button : actions()) {
-                const float bw = px(button == &trash_ ? 132.0f : button == &folder_ ? 92.0f : 74.0f);
-                if (x > margin && x + bw > margin + inner) {
-                    x = margin;
-                    y += rowH + gap;
-                }
-                if (apply)
-                    button->setBounds(x, y, bw, rowH);
-                x += bw + px(12.0f);
+        std::vector<visage::Bounds> places;
+        float x = margin, y = 0.0f;
+        for (auto* button : actions()) {
+            const float w = px(button == &trash_ ? 132.0f : button == &folder_ ? 92.0f : 74.0f);
+            if (x > margin && x + w > margin + inner) {
+                x = margin;
+                y += rowH;
             }
-            y += rowH + gap;
+            places.push_back({x, y, w, rowH});
+            x += w + px(12.0f);
         }
-        return y + px(8.0f);
+        const float actionsH = hasActions() ? y + rowH + gap : 0.0f;
+        const float listH = height() - (px(12.0f) + tabsH + gap + rowH + gap) - actionsH;
+        constexpr float kEnoughRows = 7.0f;
+        const bool whole = listH >= kEnoughRows * grid_.rowHeight();
+        showParts(whole);
+        if (whole) {
+            categories_.setBounds(margin, px(12.0f), inner, tabsH);
+            search_.setBounds(margin, px(12.0f) + tabsH + gap, inner, rowH);
+            grid_.setBounds(margin, search_.y() + rowH + gap, inner, listH);
+            for (std::size_t i = 0; i < places.size(); ++i)
+                actions()[i]->setBounds(places[i].x(), height() - actionsH + places[i].y(), places[i].width(), rowH);
+            return;
+        }
+        const float categoryW = std::min(px(128.0f), 0.34f * inner), filesW = hasActions() ? px(74.0f) : 0.0f;
+        const float filesGap = hasActions() ? gap : 0.0f;
+        category_menu_.setBounds(margin, 0.0f, categoryW, rowH);
+        search_.setBounds(margin + categoryW + gap, 0.0f, inner - categoryW - gap - filesW - filesGap, rowH);
+        files_menu_.setBounds(margin + inner - filesW, 0.0f, filesW, rowH);
+        grid_.setBounds(margin, rowH + gap, inner, std::max(0.0f, height() - rowH - gap));
     }
 
-    void setTabItems(bool showCounts) {
+    std::vector<std::string> categoryNames(bool showCounts) const {
         const auto favourites =
             std::count_if(entries_.begin(), entries_.end(), [](const Entry& e) { return e.favourite; });
-        std::vector<std::string> tabs{"All  " + std::to_string(entries_.size()),
-                                      "Favourites  " + std::to_string(favourites)};
+        std::vector<std::string> names{"All  " + std::to_string(entries_.size()),
+                                       "Favourites  " + std::to_string(favourites)};
         for (const auto& [name, n] : counts_)
-            tabs.push_back(showCounts ? name + "  " + std::to_string(n) : name);
-        categories_.setItems(std::move(tabs));
+            names.push_back(showCounts ? name + "  " + std::to_string(n) : name);
+        return names;
     }
+
+    void showCategories() {
+        visage::PopupMenu menu;
+        const auto names = categoryNames(true);
+        for (std::size_t i = 0; i < names.size(); ++i)
+            menu.addOption(static_cast<int>(i), names[i]).select(static_cast<int>(i) == category_);
+        menu.onSelection() = [this](int i) {
+            if (i < 0 || i > static_cast<int>(counts_.size()) + 1)
+                return;
+            category_ = i;
+            filter();
+        };
+        context_.showMenu(menu, category_menu_, {0.0f, category_menu_.height()});
+    }
+
+    void showFiles() {
+        const bool owned = grid_.selected >= 0 && entries_[static_cast<std::size_t>(grid_.selected)].owned;
+        visage::PopupMenu menu;
+        menu.addOption(0, "Import\u2026");
+        menu.addOption(1, "Export\u2026").enable(owned);
+        menu.addOption(2, "Rename\u2026").enable(owned);
+        menu.addOption(3, kTrashLabel).enable(owned);
+        menu.addOption(4, "Show Folder");
+        menu.onSelection() = [this](int option) {
+            auto& f = files();
+            if (option == 0)
+                run(f.import);
+            else if (option == 4)
+                run(f.showFolder);
+            else
+                act(option == 1 ? f.exportFile : option == 2 ? f.rename : f.trash);
+        };
+        context_.showMenu(menu, files_menu_, {0.0f, files_menu_.height()});
+    }
+
+    void setTabItems(bool showCounts) { categories_.setItems(categoryNames(showCounts)); }
 
     void updateTabs() {
         if (context_.narrow) {
-            setTabItems(true);
+            arrangeNarrow(); // the counts may wrap the tabs otherwise
             return;
         }
         const float available = width() - px(120.0f);
@@ -764,6 +819,9 @@ class Library final : public Panel {
                 shown.push_back(static_cast<int>(i));
         }
         empty_ = shown.empty() && !entries_.empty();
+        category_menu_.setLabel(category_ == 0   ? std::string("All")
+                                : category_ == 1 ? std::string("Favourites")
+                                                 : counts_[static_cast<std::size_t>(category_ - 2)].first);
         redraw();
         grid_.setEntries(&entries_, std::move(shown));
         grid_.reveal(grid_.selected);
@@ -774,6 +832,7 @@ class Library final : public Panel {
     Grid& grid_;
     EditField& search_;
     TextButton &import_, &export_, &rename_, &trash_, &folder_;
+    TextButton &category_menu_, &files_menu_;
     int picked_ = -1;
     std::optional<std::uint64_t> filesSeen_;
     std::vector<Entry> entries_;

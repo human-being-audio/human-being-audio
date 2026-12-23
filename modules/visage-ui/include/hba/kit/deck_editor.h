@@ -4,6 +4,7 @@
 // open(); what it adds beyond them stays its own.
 #pragma once
 
+#include "narrow.h"
 #include "shell.h"
 #include "top_bar.h"
 
@@ -16,8 +17,8 @@ namespace hba::kit {
 struct DeckLayout {
     float width, height; // the design size
     hba::ui::DesignRect topBar, stage, deck, macroBar;
-    // In a window narrower than hba::ui::kNarrowBelow, with fingers, the four one under another in a column, each as
-    // tall as its narrowHeight. Only a product whose stage lays itself out there has one.
+    // In a window narrower than hba::ui::kNarrowBelow, with fingers, the editor laid out for it (narrow.h). Only a
+    // product whose stage is a NarrowStage has it.
     bool narrow = false;
 };
 
@@ -48,12 +49,12 @@ template <class ContextT> class DeckEditor {
         shell.place(macroBar.get(), layout_.macroBar);
         shell.setDeck(deck.get());
         if (layout_.narrow) {
+            narrow_ = std::make_unique<NarrowLayout>(context, NarrowLayout::Parts{topBar, *stage, *deck, *macroBar});
+            shell.place(&narrow_->tabs(), {});
             context.relayout = [this] { shell.host().layout(); };
-            context.reveal = [this](const visage::Frame& frame) { shell.host().reveal(frame); };
-            shell.host().setNarrow({{&topBar, [this](float w) { return topBar.narrowHeight(w); }},
-                                    {stage.get(), [this](float w) { return stage->narrowHeight(w); }},
-                                    {deck.get(), [this](float w) { return deck->narrowHeight(w); }},
-                                    {macroBar.get(), [this](float w) { return macroBar->narrowHeight(w); }}});
+            shell.host().setNarrow({.frames = {&topBar, stage.get(), deck.get(), macroBar.get(), &narrow_->tabs()},
+                                    .lay = [this](float w, float h) { narrow_->lay(w, h); },
+                                    .leave = [this] { narrow_->leave(); }});
         }
         shell.finish();
     }
@@ -65,6 +66,7 @@ template <class ContextT> class DeckEditor {
 
   private:
     DeckLayout layout_;
+    std::unique_ptr<NarrowLayout> narrow_;
 };
 
 } // namespace hba::kit

@@ -47,12 +47,14 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/hit.h
         include/hba/kit/hotspot.h
         include/hba/kit/learn.h
+        include/hba/kit/leaves.h
         include/hba/kit/library.h
         include/hba/kit/macros.h
         include/hba/kit/mapping.h
         include/hba/kit/mod.h
         include/hba/kit/model.h
         include/hba/kit/motion.h
+        include/hba/kit/narrow.h
         include/hba/kit/page.h
         include/hba/kit/pads.h
         include/hba/kit/sample_engine.h
@@ -82,6 +84,8 @@ if(NOT TARGET hba_studio_kit)
         src/kit/model.cpp
         src/kit/motion.cpp
         src/kit/motion_page.cpp
+        src/kit/narrow.cpp
+        src/kit/page.cpp
         src/kit/script.cpp
         src/kit/shape_banks.cpp
         src/kit/shapes.cpp

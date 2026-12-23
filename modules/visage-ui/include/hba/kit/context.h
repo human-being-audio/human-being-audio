@@ -3,6 +3,7 @@
 // light, and the modulation state that lets a source and a control see each other.
 #pragma once
 
+#include "leaves.h"
 #include "model.h"
 
 #include <hba/ui/menu.h>
@@ -69,10 +70,10 @@ struct Context {
 #else
     bool touch = false;
 #endif
-    // Laid out in one narrow column (hba::ui::kNarrowBelow): the window sets it before it lays its frames out.
+    // In the narrow layout (narrow.h): the window sets it before it lays its frames out.
     bool narrow = false;
     // How far an iPad window's own controls reach in from the editor's top-left corner, in logical pixels: what the
-    // narrow column's first row leaves clear (EditorBase::setCornerInset).
+    // narrow layout's first row leaves clear (EditorBase::setCornerInset).
     float cornerInset = 0.0f;
     // A control's size across: px(designPixels), and with fingers at least the square Apple asks of a touch target.
     float touchPx(float designPixels) const {
@@ -220,17 +221,28 @@ struct Context {
     std::function<void(int source, int slot)> openMapping;
     // Opens the page with the voicing (voice mode, glide, bend, octave, oversampling).
     std::function<void()> openVoicing;
-    // Lays the window out again: a panel whose height in a narrow column changed (another deck page) calls it.
+    // Lays the window out again: what changes the rows a narrow window shows (another deck page, a cover) calls it.
     std::function<void()> relayout;
-    // Scrolls a narrow column so a frame's top shows just under the top bar (a cover opening over its page).
-    std::function<void(const visage::Frame&)> reveal;
-    // Set by what opens a deck page from outside the deck (the library, the matrix, a source, the voicing): the deck
-    // then reveals itself, since a narrow column may show none of it.
-    bool revealPage = false;
+    // The leaves the page showing turns in a narrow window (narrow.h), for the off-screen harness: their tabs' names,
+    // which one shows, turning to one, and the names of the page's frames that stand on none.
+    struct Leaves {
+        std::function<std::vector<std::string>()> names;
+        std::function<int()> shown;
+        std::function<void(int)> show;
+        std::function<std::vector<std::string>()> strays;
+    };
+    Leaves leaves;
+    // The group of a page's controls that what opens the page is after (the voicing, an envelope): a narrow window
+    // turns the page to its leaf. The deck forgets it once the page shows.
+    std::string turnTo;
     // Opens a source's own page (kNoSource: the matrix). isSourceOpen says whether it is showing.
     std::function<void(int source)> openSource;
     std::function<bool(int source)> isSourceOpen;
 };
+
+// The group of a page's controls that says how notes are played, in every product (voicing.h): what the macro bar's
+// summary opens.
+inline constexpr const char* kVoiceGroup = "Voice";
 
 // A frame that ticks with the editor and owns its children.
 class Panel : public visage::Frame, public Live {
@@ -240,8 +252,9 @@ class Panel : public visage::Frame, public Live {
 
     void tick() override {}
 
-    // Its height in a narrow column `width` design pixels across, in design pixels: what it lays itself out in there.
-    virtual float narrowHeight(float /*width*/) const { return 0.0f; }
+    // How tall it is in a narrow window, `width` design pixels across, where it lays itself out for one: the least it
+    // needs and the most it can use, in design pixels.
+    virtual Span narrowHeight(float /*width*/) const { return {}; }
 
   protected:
     template <class Child, class... Args> Child& add(Args&&... args) {

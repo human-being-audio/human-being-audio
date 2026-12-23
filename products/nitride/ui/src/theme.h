@@ -68,6 +68,9 @@ inline std::string midiNoteName(int midi) { return hba::core::midiNoteName(std::
 enum class Focus { oscA, oscB, filter1, filter2, envelopes, space, motion, library };
 inline constexpr int kStationCount = 6;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "stations precede Motion");
+// The envelopes' groups in a narrow window, which their sources open.
+inline constexpr const char* kFilterEnvelope = "Filter";
+inline constexpr const char* kModEnvelope = "Mod";
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
@@ -79,6 +82,7 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;
+    std::string sourceGroup(int source) const override;
 };
 
 } // namespace hl::ui

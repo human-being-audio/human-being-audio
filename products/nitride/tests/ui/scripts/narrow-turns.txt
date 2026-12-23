@@ -1,0 +1,75 @@
+# What turns a page of the narrow layout: a tab, or something tapped that opens on another of its leaves. What a finger
+# held then is let go of, where it was. On an iPhone upright.
+touch on
+window 402 482
+tick 10
+focus 0
+tick 10
+# The voicing's line, under the macros, opens the leaf with the voicing on it.
+leaf Macros
+tick 4
+finger 1 down 350 497
+finger 1 up 350 497
+tick 40
+tap Portamento
+offers Legato
+dismiss
+# A source opens the leaf its own values are on.
+focus 0
+tick 10
+leaf Sources
+tick 4
+finger 1 down 208 385
+finger 1 up 208 385
+tick 40
+pull 20 0 Filter Attack
+expect gestures 0
+focus 0
+tick 10
+leaf Sources
+tick 4
+finger 1 down 257 385
+finger 1 up 257 385
+tick 40
+pull 20 0 Mod Attack
+expect gestures 0
+# Another finger on a tab while one drags a value: the value stays as the finger left it, and what stands there next is
+# not moved.
+focus 0
+tick 10
+leaf Osc A
+tick 4
+param oscALevel 0.5
+finger 1 down 358 400
+finger 1 drag 358 380
+finger 1 drag 358 360
+tick 30
+expect oscALevel 0.71 0.03
+finger 2 down 143 336
+finger 2 up 143 336
+tick 4
+finger 1 drag 358 460
+finger 1 up 358 460
+tick 40
+expect gestures 0
+expect oscALevel 0.71 0.03
+# The window grown past the narrow layout under a finger that holds one, and back.
+leaf Osc A
+tick 4
+finger 1 down 358 400
+finger 1 drag 370 400
+tick 2
+window 1280 800
+tick 4
+finger 1 up 370 400
+tick 40
+expect gestures 0
+window 402 482
+tick 10
+# Every source can move any control from the control's own menu, whichever leaf it is on.
+expect route.29.source 0
+finger 1 hold 358 400
+choose M2
+tick 10
+expect route.29.source 2
+expect gestures 0

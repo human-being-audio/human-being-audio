@@ -8,8 +8,9 @@
 // and a finger that lands on nothing that takes a press, within kReach of a control, presses that control. A finger
 // that lands on a control already pressed does nothing until it lifts, unless the control takes many fingers
 // (TakesFingers: a picture with two handles). A finger held still for kHoldSeconds opens the control's menu, as a
-// right-click does. Two taps in quick succession on one control are a double-click, whichever fingers make them.
-// While a menu is open every new finger is the menu's, and one at a time plays it (hba/ui/menu.h).
+// right-click does. A finger whose control is hidden under it (another finger turned the page) is let go of, cancelled,
+// and does nothing more until it lifts. Two taps in quick succession on one control are a double-click, whichever
+// fingers make them. While a menu is open every new finger is the menu's, and one at a time plays it (hba/ui/menu.h).
 #pragma once
 
 #include <visage/ui.h>
@@ -51,13 +52,6 @@ class KeepsToSquare {
 class HasNoMenu {
   public:
     virtual ~HasNoMenu() = default;
-};
-
-// A control a finger only taps, which acts as the finger lifts (hba::kit::LiftedPress): it has nothing to drag, so
-// where the frame under it scrolls (TouchRouter::scrolls) a finger that moves on it scrolls that frame.
-class TappedOnly {
-  public:
-    virtual ~TappedOnly() = default;
 };
 
 class TouchRouter {
@@ -117,12 +111,6 @@ class TouchRouter {
     // A frame pressed by something besides the fingers (the desktop tests' pointer): a finger landing on it does
     // nothing, unless it takes many fingers.
     std::function<bool(const visage::Frame*)> pressedElsewhere;
-    // A finger that lands on no control or on a TappedOnly one, on a frame that scrolls (an editor's narrow column,
-    // never a menu open over it), presses what it lands on as any finger does, and once it moves further than kSlop it
-    // lets go (a cancelled press) and scrolls the frame instead: pan is given how far the finger moved down, in the
-    // window's logical pixels.
-    std::function<bool(const visage::Frame&)> scrolls;
-    std::function<void(float)> pan;
 
   private:
     struct Finger {
@@ -134,9 +122,9 @@ class TouchRouter {
         double downAt = 0.0;
         int clicks = 1;
         bool moved = false, opened = false;
-        bool opens = true;                    // held still, it opens its control's menu
-        bool mayPan = false, panning = false; // landed on nothing to drag, where the frame scrolls; now scrolling it
-        const visage::Frame* menu = nullptr;  // the open menu it plays
+        bool opens = true;                   // held still, it opens its control's menu
+        const visage::Frame* menu = nullptr; // the open menu it plays
+        bool scrolling = false;              // that menu's list, which is longer than the window
     };
     struct Tap {
         const visage::Frame* frame = nullptr;
@@ -153,6 +141,7 @@ class TouchRouter {
     void moveOnMenu(Finger& finger, visage::Point at, float dy);
     void release(Finger& finger, visage::Point at, bool cancelled);
     void openMenu(Finger& finger);
+    void letGoOfHidden();
     void forget(visage::Frame* frame);
 
     visage::Frame& window_;

@@ -60,7 +60,7 @@ constexpr EditorExtent fittedExtent(EditorExtent design, EditorExtent area) {
 }
 
 // An editor narrower than this, in points, with fingers (an iPad app in Split View or Slide Over, or a Stage Manager
-// window), shows its product's narrow layout where it has one: one column, kNarrowColumn design pixels across at a
+// window), shows its product's narrow layout where it has one: a page kNarrowColumn design pixels across at a
 // scale of 1, shown at the window's width between kNarrowMinScale and kNarrowMaxScale.
 inline constexpr float kNarrowBelow = 700.0f;
 inline constexpr float kNarrowColumn = 440.0f;
@@ -96,10 +96,10 @@ constexpr float touchDeckGrowth(float scale) {
 static_assert(touchDeckGrowth(1.0f) == 110.0f && touchDeckGrowth(1133.0f / 1280.0f) == 110.0f);
 static_assert(touchDeckGrowth(1024.0f / 1280.0f) > 130.0f && touchDeckGrowth(834.0f / 1280.0f) == 110.0f);
 
-// What an area shows of an editor, and how big: the design whole in it, or the editor's narrow column, where it has one
+// What an area shows of an editor, and how big: the design whole in it, or the editor's narrow layout, where it has one
 // and the design would be narrower than `least`, for want of width or of height (a phone on its side). `shown` is the
-// design as it is shown there, with its deck away or not. The column has the area's whole height and scrolls. In an
-// area wide but short it stands as wide as a column gets, since the window it is drawn in tells by its width alone.
+// design as it is shown there, with its deck away or not. The narrow layout has the area's whole height. In
+// an area wide but short it stands as wide as it gets, since the window it is drawn in tells by its width alone.
 struct EditorPart {
     bool column = false;
     EditorExtent extent;

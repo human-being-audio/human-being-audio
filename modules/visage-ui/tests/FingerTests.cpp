@@ -105,24 +105,6 @@ class Handles final : public visage::Frame, public hba::ui::TakesFingers {
     std::vector<std::string> log;
 };
 
-// A panel as tall in a narrow column as it says, with the cutoff tape across it where it has one.
-class ColumnPanel final : public hba::kit::Panel {
-  public:
-    ColumnPanel(Context& context, float narrowHeight, bool withTape)
-        : Panel(context), height_(narrowHeight),
-          tape_(withTape ? &add<hba::kit::Tape>(context, 1, "Cutoff") : nullptr) {}
-    float narrowHeight(float) const override { return height_; }
-    void resized() override {
-        if (tape_ != nullptr)
-            tape_->setBounds(px(20.0f), px(300.0f), width() - px(40.0f), px(60.0f));
-    }
-    const hba::kit::Tape& tape() const { return *tape_; }
-
-  private:
-    float height_;
-    hba::kit::Tape* tape_;
-};
-
 } // namespace
 
 TEST_CASE("Two fingers move two controls at once, each in its own gesture", "[kit][touch]") {
@@ -340,6 +322,50 @@ TEST_CASE("A control that leaves the window takes its fingers' presses with it",
     shell.finger(1, Pointer::up, 140.0f, 150.0f);
     CHECK(handles.log == std::vector<std::string>{"down 1 touch"});
     CHECK_FALSE(shell.fingerHeld(1));
+}
+
+TEST_CASE("A control hidden under a finger is let go of and stays as it was", "[kit][touch]") {
+    Pair pair;
+    auto& [model, context, shell, position, cutoff] = pair;
+    Handles handles;
+    shell.rootFrame().addChild(&handles);
+    handles.setBounds(0.0f, 120.0f, 800.0f, 80.0f);
+    visage::Frame page; // hidden with what is in it, as a leaf turned by another finger is
+    shell.rootFrame().addChild(&page);
+    page.setBounds(0.0f, 0.0f, 800.0f, 110.0f);
+    page.addChild(&cutoff);
+
+    shell.finger(1, Pointer::down, 100.0f, 150.0f);
+    shell.finger(2, Pointer::down, 590.0f, 70.0f);
+    shell.finger(2, Pointer::drag, 590.0f, 40.0f);
+    REQUIRE(model.open == std::array{0, 1});
+    const float left = model.values[1];
+    REQUIRE(left != 0.5f);
+    SECTION("before the next frame") {}
+    SECTION("and shown again while the finger is still down") {
+        page.setVisible(false);
+        handles.setVisible(false);
+        shell.advance(1);
+        page.setVisible(true);
+        handles.setVisible(true);
+    }
+    page.setVisible(false);
+    handles.setVisible(false);
+    shell.finger(1, Pointer::drag, 140.0f, 150.0f);
+    shell.finger(2, Pointer::drag, 590.0f, 100.0f);
+    page.setVisible(true);
+    handles.setVisible(true);
+    shell.finger(1, Pointer::drag, 180.0f, 150.0f);
+    shell.finger(2, Pointer::drag, 590.0f, 20.0f);
+    shell.finger(1, Pointer::up, 180.0f, 150.0f);
+    shell.finger(2, Pointer::up, 590.0f, 20.0f);
+    pair.settle();
+    CHECK(handles.log == std::vector<std::string>{"down 1 touch", "cancel 1"});
+    CHECK(model.open == std::array{0, 0});
+    CHECK(model.values[1] == left);
+    page.removeChild(&cutoff);
+    shell.rootFrame().removeChild(&page);
+    shell.rootFrame().removeChild(&handles);
 }
 
 TEST_CASE("Two fingers on two handles of one graph move both, each in its own gesture", "[kit][touch]") {
@@ -1111,45 +1137,43 @@ TEST_CASE("The shape browser's last row stays in reach when the window changes s
     CHECK(editor.model.played == editor.model.saved.back().curve);
 }
 
-TEST_CASE("A finger that scrolls a narrow column over the shape browser or strip chooses nothing in it",
-          "[kit][touch]") {
-    const bool open = GENERATE(true, false); // the browser, or the strip that opens it
+TEST_CASE("A finger scrolls the shape browser in a narrow window and picks only as it taps", "[kit][touch]") {
     ShapeModel model;
     Context context(model);
     hba::kit::Shell shell(context, 1280.0f, 400.0f);
     hba::kit::Page page(context, "Motion", [] { return std::string("One"); });
     const auto parts = hba::kit::addMotion(page, 0);
-    ColumnPanel top(context, 50.0f, false);
-    shell.place(&top, {0.0f, 0.0f, 1280.0f, 50.0f});
-    shell.place(&page, {0.0f, 50.0f, 1280.0f, 350.0f});
-    shell.host().setNarrow(
-        {{&top, [&](float w) { return top.narrowHeight(w); }}, {&page, [&](float w) { return page.narrowHeight(w); }}});
+    shell.place(&page, {0.0f, 0.0f, 1280.0f, 400.0f});
+    shell.host().setNarrow({.frames = {&page},
+                            .lay =
+                                [&page](float w, float h) {
+                                    page.setBounds(0.0f, 0.0f, w, h);
+                                    page.placeNarrow({});
+                                },
+                            .leave = [] {}});
     shell.finish();
     shell.setTouch(true);
-    shell.openOffscreen(400, open ? 600 : 400);
+    shell.openOffscreen(400, 480);
     REQUIRE(context.narrow);
-    context.relayout = [&] { shell.host().relayoutAll(); };
-    parts.browser->setVisible(open);
+    context.relayout = [&shell] { shell.host().layout(); };
+    parts.browser->setVisible(true);
     shell.advance(2);
+    CHECK(parts.browser->height() == page.height());
 
     const float s = context.scale;
-    // Up the column from the middle of a shape, or from the foot of BROWSE, short enough to lift on the strip.
-    if (!open) {
-        shell.host().scrollBy(parts.strip->positionInWindow().y - 300.0f);
-        shell.advance(2);
-    }
-    const auto strip = parts.strip->positionInWindow();
-    const float x = open ? 100.0f : strip.x + 80.0f;
-    const float y = open ? 520.0f : strip.y + parts.strip->height() - 8.0f, reach = open ? 100.0f : 40.0f;
-    const float before = shell.host().scrolled();
-    shell.finger(1, Pointer::down, x / s, y / s);
-    for (float dy = 10.0f; dy <= reach; dy += 10.0f)
-        shell.finger(1, Pointer::drag, x / s, (y - dy) / s);
-    shell.finger(1, Pointer::up, x / s, (y - reach) / s);
-    shell.advance(frames(1.0));
-    CHECK(shell.host().scrolled() > before);
+    const auto slide = [&](float x, float from, float to) {
+        shell.finger(1, Pointer::down, x / s, from / s);
+        for (int step = 1; step <= 10; ++step)
+            shell.finger(1, Pointer::drag, x / s, (from + (to - from) * 0.1f * static_cast<float>(step)) / s);
+        shell.finger(1, Pointer::up, x / s, to / s);
+        shell.advance(frames(1.0));
+    };
+    slide(80.0f, 440.0f, 120.0f);
     CHECK(model.picks == 0);
-    CHECK(parts.browser->isVisible() == open);
+    CHECK(parts.browser->isVisible());
+    shell.finger(1, Pointer::down, 80.0f / s, 160.0f / s);
+    shell.finger(1, Pointer::up, 80.0f / s, 160.0f / s);
+    CHECK(model.picks == 1);
     shell.release();
 }
 
@@ -1266,55 +1290,6 @@ TEST_CASE("Words on a row meet, each a finger's square where the row has the wid
             CHECK(across(cells.front()) == kSquare);
     }
     CHECK(row.fit({}, 100.0f).empty());
-}
-
-TEST_CASE("A finger on no control scrolls a narrow column, and the top stays put", "[kit][touch]") {
-    PairModel model;
-    Context context{model};
-    hba::kit::Shell shell{context, 800.0f, 600.0f};
-    ColumnPanel top(context, 50.0f, false), body(context, 900.0f, true), foot(context, 300.0f, false);
-    shell.place(&top, {0.0f, 0.0f, 800.0f, 50.0f});
-    shell.place(&body, {0.0f, 50.0f, 800.0f, 450.0f});
-    shell.place(&foot, {0.0f, 500.0f, 800.0f, 100.0f});
-    shell.host().setNarrow({{&top, [&](float w) { return top.narrowHeight(w); }},
-                            {&body, [&](float w) { return body.narrowHeight(w); }},
-                            {&foot, [&](float w) { return foot.narrowHeight(w); }}});
-    shell.finish();
-    shell.setTouch(true);
-
-    // Wider than kNarrowBelow, the design whole; narrower, the column.
-    shell.openOffscreen(800, 600);
-    CHECK_FALSE(shell.host().isNarrow());
-    shell.openOffscreen(400, 600);
-    REQUIRE(shell.host().isNarrow());
-    CHECK(context.narrow);
-    CHECK(context.scale == hba::ui::narrowScale(400.0f, 600.0f));
-    const float s = context.scale;
-
-    // Dragged up from a place with no control near it, the column follows the finger; the top stays.
-    const float x = 200.0f / s, y = 400.0f / s;
-    shell.finger(1, Pointer::down, x, y);
-    shell.finger(1, Pointer::drag, x, y - 150.0f / s);
-    shell.finger(1, Pointer::up, x, y - 150.0f / s);
-    CHECK(shell.host().scrolled() == 150.0f);
-    CHECK(top.y() == 0.0f);
-    CHECK(body.y() == std::round(50.0f * s) - 150.0f);
-    CHECK(model.begun == std::array{0, 0});
-
-    // A finger on a control moves the control, and the column stays where it was.
-    const visage::Point onTape = body.tape().positionInWindow() + visage::Point{40.0f, body.tape().height() * 0.5f};
-    shell.finger(2, Pointer::down, onTape.x / s, onTape.y / s);
-    shell.finger(2, Pointer::drag, (onTape.x + 100.0f) / s, (onTape.y - 100.0f) / s);
-    shell.finger(2, Pointer::up, (onTape.x + 100.0f) / s, (onTape.y - 100.0f) / s);
-    shell.advance(120);
-    CHECK(model.begun == std::array{0, 1});
-    CHECK(model.open == std::array{0, 0});
-    CHECK(shell.host().scrolled() == 150.0f);
-
-    // It scrolls no further than its end.
-    shell.host().scrollBy(10000.0f);
-    CHECK(shell.host().scrolled() == std::round(50.0f * s) + std::round(900.0f * s) + std::round(300.0f * s) - 600.0f);
-    shell.release();
 }
 
 namespace {
@@ -1548,52 +1523,6 @@ TEST_CASE("A dropdown opens as a finger lifts from it, however long it rested, a
     editor.shell.advance(frames(2.0 * hba::ui::TouchRouter::kHoldSeconds));
     editor.shell.finger(1, Pointer::up, 100.0f, 30.0f);
     CHECK(editor.menu() != nullptr);
-}
-
-TEST_CASE("A finger that moves on a dropdown scrolls a narrow column and opens nothing", "[kit][touch][menu]") {
-    PairModel model;
-    Context context{model};
-    hba::kit::Shell shell{context, 800.0f, 600.0f};
-    ColumnPanel top(context, 50.0f, false), body(context, 900.0f, false);
-    hba::kit::SessionChooser chooser{context,          "Filter",
-                                     [] { return 4; }, [](int i) { return "Model " + std::to_string(i); },
-                                     [] { return 0; }, [](int) {}};
-    body.addChild(&chooser);
-    shell.place(&top, {0.0f, 0.0f, 800.0f, 50.0f});
-    shell.place(&body, {0.0f, 50.0f, 800.0f, 550.0f});
-    shell.host().setNarrow(
-        {{&top, [&](float w) { return top.narrowHeight(w); }}, {&body, [&](float w) { return body.narrowHeight(w); }}});
-    shell.finish();
-    shell.setTouch(true);
-    shell.openOffscreen(400, 600);
-    REQUIRE(context.narrow);
-    chooser.setBounds(20.0f, 300.0f, 360.0f, 22.0f);
-    const auto menu = [&] { return hba::ui::Menu::over(*shell.rootFrame().topParentFrame()); };
-    const float s = context.scale;
-    // On the chooser's blank end, `up` pixels above its middle.
-    const auto finger = [&](int number, Pointer phase, float up) {
-        shell.finger(number, phase, 350.0f / s, (body.y() + 311.0f - up) / s);
-    };
-
-    const float start = body.y();
-    finger(1, Pointer::down, 0.0f);
-    // A second finger on it does nothing, and moves nothing.
-    finger(2, Pointer::down, 0.0f);
-    finger(2, Pointer::drag, 100.0f);
-    CHECK(shell.host().scrolled() == 0.0f);
-    finger(2, Pointer::up, 100.0f);
-    finger(1, Pointer::drag, 100.0f);
-    CHECK(shell.host().scrolled() == 100.0f);
-    CHECK(body.y() == start - 100.0f);
-    finger(1, Pointer::up, 0.0f);
-    CHECK(menu() == nullptr);
-
-    finger(1, Pointer::down, 0.0f);
-    finger(1, Pointer::drag, 5.0f); // no further than a tap wanders
-    finger(1, Pointer::up, 5.0f);
-    CHECK(menu() != nullptr);
-    CHECK(shell.host().scrolled() == 100.0f);
-    shell.release();
 }
 
 TEST_CASE("A menu that loses the keyboard takes no more fingers", "[kit][touch][menu]") {

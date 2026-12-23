@@ -255,8 +255,6 @@ void TouchRouter::down(long long id, visage::Point at) {
     if (finger.frame != nullptr && takes == nullptr && pressed(finger.frame))
         finger.frame = nullptr;
     finger.opens = dynamic_cast<const HasNoMenu*>(aimed.control) == nullptr;
-    const bool taps = finger.frame != nullptr && dynamic_cast<const TappedOnly*>(aimed.control) != nullptr;
-    finger.mayPan = (aimed.control == nullptr || taps) && aimed.frame != nullptr && scrolls && scrolls(*aimed.frame);
     if (finger.frame == nullptr) {
         fingers_.push_back(finger);
         return;
@@ -298,7 +296,21 @@ void TouchRouter::down(long long id, visage::Point at) {
     }
 }
 
+void TouchRouter::letGoOfHidden() {
+    std::vector<long long> hidden;
+    for (const Finger& finger : fingers_)
+        if (finger.frame != nullptr && !finger.frame->isDrawing())
+            hidden.push_back(finger.id);
+    for (long long id : hidden)
+        if (Finger* finger = find(id); finger != nullptr && finger->frame != nullptr) {
+            release(*finger, finger->last, true);
+            if (Finger* still = find(id))
+                still->frame = nullptr;
+        }
+}
+
 void TouchRouter::move(long long id, visage::Point at) {
+    letGoOfHidden();
     Finger* finger = find(id);
     if (finger == nullptr)
         return;
@@ -308,22 +320,6 @@ void TouchRouter::move(long long id, visage::Point at) {
         finger->moved = true;
     if (finger->menu != nullptr) {
         moveOnMenu(*finger, at, dy);
-        return;
-    }
-    if (finger->mayPan && !finger->panning && finger->moved && !finger->opened) {
-        finger->panning = true;
-        if (finger->frame != nullptr) {
-            release(*finger, at, true);
-            if (Finger* again = find(id))
-                again->frame = nullptr;
-        }
-        if (Finger* again = find(id); again != nullptr && pan)
-            pan(at.y - again->start.y);
-        return;
-    }
-    if (finger->panning) {
-        if (pan)
-            pan(dy);
         return;
     }
     if (finger->frame == nullptr || finger->opened)
@@ -347,10 +343,10 @@ void TouchRouter::moveOnMenu(Finger& finger, visage::Point at, float dy) {
     }
     if (!finger.moved)
         return;
-    if (!finger.panning)
+    if (!finger.scrolling)
         menu->highlightNone();
-    Menu::scroll(*list, -(finger.panning ? dy : at.y - finger.start.y));
-    finger.panning = true;
+    Menu::scroll(*list, -(finger.scrolling ? dy : at.y - finger.start.y));
+    finger.scrolling = true;
 }
 
 void TouchRouter::release(Finger& finger, visage::Point at, bool cancelled) {
@@ -368,6 +364,7 @@ void TouchRouter::release(Finger& finger, visage::Point at, bool cancelled) {
 }
 
 void TouchRouter::up(long long id, visage::Point at, bool cancelled) {
+    letGoOfHidden();
     Finger* finger = find(id);
     if (finger == nullptr)
         return;
@@ -376,7 +373,7 @@ void TouchRouter::up(long long id, visage::Point at, bool cancelled) {
         const Finger lifted = *finger;
         std::erase_if(fingers_, [id](const Finger& f) { return f.id == id; });
         // The option may open another menu or rebuild the editor, so nothing here follows the pick.
-        if (Menu* menu = Menu::over(root_); menu != nullptr && menu == lifted.menu && !lifted.panning) {
+        if (Menu* menu = Menu::over(root_); menu != nullptr && menu == lifted.menu && !lifted.scrolling) {
             if (cancelled)
                 menu->highlightNone();
             else
@@ -420,6 +417,7 @@ void TouchRouter::openMenu(Finger& finger) {
 
 void TouchRouter::tick(double seconds) {
     now_ = seconds;
+    letGoOfHidden();
     std::vector<long long> due;
     for (const Finger& finger : fingers_)
         if (finger.frame != nullptr && finger.opens && !finger.moved && !finger.opened &&
