@@ -142,10 +142,20 @@ class StudioAboutPage : public juce::Component {
                         .withTrimmedTop(static_cast<float>(pageTop()))
                         .reduced(static_cast<float>(getWidth()) * 0.075f, 0);
         const float iconSize = juce::jmin(config_.iconMaxSize, body.getWidth() * config_.iconWidthFrac);
-        auto iconArea = body.removeFromRight(iconSize);
-        body.removeFromRight(32);
+        const juce::Font headlineFont{juce::FontOptions(config_.headlineFont)};
+        const auto headline = juce::String::fromUTF8(config_.headline);
+        const float headlineWidth = juce::GlyphArrangement::getStringWidth(headlineFont, headline);
+#if JUCE_IOS
+        // A phone upright gives the words the mark's room, and as many lines as they take.
+        const bool wordsOnly = headlineWidth > body.getWidth() - iconSize - 32.0f;
+#else
+        constexpr bool wordsOnly = false;
+#endif
+        const auto iconArea = wordsOnly ? juce::Rectangle<float>() : body.removeFromRight(iconSize);
+        if (!wordsOnly)
+            body.removeFromRight(32);
         body.removeFromTop(body.getHeight() * config_.topPadFrac);
-        if (monogram_ != nullptr) {
+        if (monogram_ != nullptr && !wordsOnly) {
             monogram_->drawWithin(g, {iconArea.getX(), body.getY(), iconSize, iconSize},
                                   juce::RectanglePlacement::centred, 1.0f);
         }
@@ -159,17 +169,21 @@ class StudioAboutPage : public juce::Component {
             }
         }
         body.removeFromTop(20);
-        g.setFont(juce::FontOptions(config_.headlineFont));
+        g.setFont(headlineFont);
         g.setColour(juce::Colour(config_.headlineArgb));
-        g.drawText(juce::String::fromUTF8(config_.headline), body.removeFromTop(34), juce::Justification::centredLeft);
+        if (wordsOnly && headlineWidth > body.getWidth())
+            g.drawFittedText(headline, body.removeFromTop(60).toNearestInt(), juce::Justification::centredLeft, 2,
+                             1.0f);
+        else
+            g.drawText(headline, body.removeFromTop(34), juce::Justification::centredLeft);
         body.removeFromTop(12);
         g.setColour(juce::Colour(config_.bodyArgb));
         g.setFont(juce::FontOptions(config_.bodyFont));
         g.drawFittedText(juce::String::fromUTF8(config_.body),
-                         body.removeFromTop(config_.bodyHeight)
+                         body.removeFromTop(wordsOnly ? 2.5f * config_.bodyHeight : config_.bodyHeight)
                              .withWidth(juce::jmin(config_.bodyMaxWidth, body.getWidth()))
                              .toNearestInt(),
-                         juce::Justification::topLeft, config_.bodyMaxLines);
+                         juce::Justification::topLeft, wordsOnly ? 3 * config_.bodyMaxLines : config_.bodyMaxLines);
     }
 
     void paintOverChildren(juce::Graphics& g) override {

@@ -20,9 +20,8 @@ export const EFFECT_ONLY = [
 // The browser code that fetches with the page's own fetch, which no Effect service stands for. Only
 // a "use client" file belongs here (tests/boundaries.test.ts).
 export const BROWSER_FETCH = [
+  "app/aligned-loop.ts",
   "app/email-signup-form.tsx",
-  "app/learn/player.tsx",
-  "app/research/breakbone/listening-bench.tsx",
 ];
 
 const twins = (rules: readonly string[]) =>

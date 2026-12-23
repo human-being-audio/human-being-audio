@@ -1288,7 +1288,7 @@ TEST_CASE("A finger on no control scrolls a narrow column, and the top stays put
     shell.openOffscreen(400, 600);
     REQUIRE(shell.host().isNarrow());
     CHECK(context.narrow);
-    CHECK(context.scale == hba::ui::narrowScale(400.0f));
+    CHECK(context.scale == hba::ui::narrowScale(400.0f, 600.0f));
     const float s = context.scale;
 
     // Dragged up from a place with no control near it, the column follows the finger; the top stays.

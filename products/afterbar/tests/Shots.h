@@ -50,11 +50,11 @@ class Shots {
         button->triggerClick();
         settle();
     }
-    void shot(const juce::String& name) {
+    void shot(const juce::String& name, float scale = 1.f) {
         settle();
         juce::MemoryOutputStream png;
-        REQUIRE(
-            juce::PNGImageFormat().writeImageToStream(editor->createComponentSnapshot(editor->getLocalBounds()), png));
+        REQUIRE(juce::PNGImageFormat().writeImageToStream(
+            editor->createComponentSnapshot(editor->getLocalBounds(), true, scale), png));
         const auto file = folder.getChildFile(juce::String(++count).paddedLeft('0', 2) + " " + name + ".png");
         REQUIRE(file.replaceWithData(png.getData(), png.getDataSize()));
     }

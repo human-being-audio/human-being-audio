@@ -291,7 +291,7 @@ export const Comparison = ({
   const solo = choice.take >= 3;
   const practice = (i: number, isolated: boolean) => {
     setSelected(i);
-    select({ ...choice, take: i + (isolated ? 3 : 0) });
+    select({ ...choice, blind: [], take: i + (isolated ? 3 : 0) });
   };
   const reset = () => {
     setHidden(null);
@@ -302,7 +302,7 @@ export const Comparison = ({
     const answer = toss();
     setHidden(answer);
     setSelected(2);
-    select({ ...choice, take: pair[answer] });
+    select({ ...choice, blind: pair, take: pair[answer] });
   };
   const startTest = () => {
     newTrial();

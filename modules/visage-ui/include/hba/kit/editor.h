@@ -45,9 +45,9 @@ class EditorBase {
     // (hba/host/editor_dock.h). An editor without a deck stays whole.
     void showDeck(bool shown);
     int heightWithoutDeck() const;
-    // Whether an area `width` logical pixels across, with fingers, shows the product's narrow column, which fills
-    // whatever area it is given and scrolls (hba::ui::kNarrowBelow; a product without one never does).
-    bool narrowAt(int width) const;
+    // Whether the product has a narrow column and fingers to scroll it: what an area too small for the design shows
+    // (hba::ui::partShown).
+    bool hasColumn() const;
     // How far the window's own controls reach in from the editor's top-left corner, in logical pixels (an iPad
     // window's close and resize buttons): the narrow column's top bar starts after them.
     void setCornerInset(float logicalPixels);
