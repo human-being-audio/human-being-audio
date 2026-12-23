@@ -23,6 +23,7 @@ struct HitReport {
     float boxCutDepthDb = 0.0f; // the box cut's depth as played (Box cut + 2.5 dB x Tight)
     int slot = 0;
     int note = 36;
+    bool key = false;   // a MIDI note played it (Chromatic transposes those), not a pad, a step or Strike
     unsigned count = 0; // hits so far: changes with every hit
 };
 

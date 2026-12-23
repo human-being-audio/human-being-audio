@@ -9,6 +9,8 @@
 // - Draw on it: click to light a step with the brush's layer, drag along a lane to paint, drag a lit step sideways to
 //   erase or up and down for its velocity, Option-drag to nudge, Option-click for a flam, Shift-click for a ratchet,
 //   right-click for the step's menu. One press is one undo step.
+// - In MIDI Slicer mode the gate takes the grid's place, with the same gestures but for Option-click, which strums. The
+//   phrase is as long as the pattern: gate steps past its end are dimmed, as they do not play.
 // - Along its foot, the phrase (which bar is playing, which bars fill), the stations that open each page, and the
 //   corner that hands the clip to the host as MIDI or as WAV.
 #include "grid_edit.h"
@@ -121,7 +123,7 @@ class Grid final : public visage::Frame, public Live {
 
     float px(float d) const { return ctx_.px(d); }
     bool drum() const { return ctx_.mode() == EngineMode::drum; }
-    bool fillView() const { return drum() && ctx_.fillView; }
+    bool fillView() const { return ctx_.showsFill(); }
     int columns() const {
         if (!drum())
             return kMaxSlicerSteps;
@@ -666,8 +668,10 @@ void Grid::drawSlicer(visage::Canvas& canvas) {
         const float y = gateY() + px(3.0f);
         const float h = gateH() - px(6.0f);
         const bool inside = st < length;
+        const bool plays = grid::gateStepPlays(ctx_.pattern(), st);
         const bool hovered = hoverLane_ == kSlicerRow && hoverStep_ == st;
-        canvas.setColor(t.inkA(!inside ? 0.012f : (hovered ? 0.1f : (st == playStep ? 0.09f : 0.04f))));
+        canvas.setColor(
+            t.inkA(!inside ? 0.012f : (hovered ? 0.1f : (!plays ? 0.012f : (st == playStep ? 0.09f : 0.04f)))));
         canvas.roundedRectangle(x, y, w, h, std::min(px(3.0f), w * 0.2f));
         if (!inside)
             continue;
@@ -677,7 +681,7 @@ void Grid::drawSlicer(visage::Canvas& canvas) {
         grid::Cell cell;
         cell.look = grid::CellLook::core;
         cell.velocity = applyDynamics(step.velocity, p.dynamics, p.velocity);
-        drawBlock(canvas, cell, grid::slicerTicks(step, st, timing), x, w, y, h, 0.92f, t.ink);
+        drawBlock(canvas, cell, grid::slicerTicks(step, st, timing), x, w, y, h, plays ? 0.92f : 0.32f, t.ink);
     }
     // The gate's length: drag its end.
     const float hx = slicerEndX();
@@ -738,21 +742,11 @@ void Grid::drawSlicer(visage::Canvas& canvas) {
 
 // What the step under the pointer does: "Snare · 2.1 · Core · vel 118 · 12 ms late".
 std::string Grid::describe(int lane, int step) const {
-    if (lane == kSlicerRow) {
-        const GrooveBank& bank = ctx_.model.groove().bank;
-        if (step >= static_cast<int>(bank.slicerLength))
-            return "Past the gate's end: drag its end to lengthen it";
-        const Step& s = bank.slicerSteps[static_cast<std::size_t>(step)];
-        if (!s.on())
-            return "Gate step " + std::to_string(step + 1) + " · click to open it";
-        std::string out = "Gate step " + std::to_string(step + 1) + " · " + velocityText(s.velocity);
-        if (s.ratchet > 1)
-            out += " · ×" + std::to_string(s.ratchet);
-        if (s.flam)
-            out += " · strummed";
-        return out;
-    }
     const Pattern& pattern = ctx_.pattern();
+    const Playing p = playingValues(ctx_);
+    const HitTiming timing = grid::tickTimingAtRate(p.swing, ctx_.model.visuals().bpm, p.rate);
+    if (lane == kSlicerRow)
+        return grid::gateStepText(ctx_.model.groove().bank, pattern, step, timing);
     const bool fill = fillView();
     const int bar = fill ? patternBars(pattern) - 1 : step / kStepsPerBar;
     const int inBar = step % kStepsPerBar;
@@ -764,8 +758,6 @@ std::string Grid::describe(int lane, int step) const {
         return fill ? out + " · before the fill: the pattern plays here" : out;
     if (!s->on())
         return out + (fill ? " · click to draw a fill hit" : " · click to draw");
-    const Playing p = playingValues(ctx_);
-    const auto& v = ctx_.model.visuals();
     if (!fill)
         out += std::string(" · ") + (s->layer == Layer::core     ? "Core"
                                      : s->layer == Layer::groove ? "Groove"
@@ -788,22 +780,13 @@ std::string Grid::describe(int lane, int step) const {
     if (r.flam)
         out += " · flam";
     grid::BarTicks ticks{};
-    const HitTiming timing = grid::tickTimingAtRate(p.swing, v.bpm, p.rate);
     grid::barTicks(pattern, resolved, timing, ticks, grid::shiftBeatsOf(p.shiftMs, timing));
     const auto& cell = ticks[static_cast<std::size_t>(lane)][static_cast<std::size_t>(inBar)];
     for (int i = 0; i < cell.count; ++i) {
         const auto& tick = cell.ticks[static_cast<std::size_t>(i)];
         if (tick.grace)
             continue;
-        // The tick's place in its cell, back in milliseconds from the straight grid at this tempo and rate.
-        const double beats = tick.beats;
-        const double ms = beats * 60000.0 / (std::max(20.0, v.bpm) * std::max(0.25, p.rate));
-        char late[32];
-        if (std::abs(ms) < 0.5)
-            std::snprintf(late, sizeof late, " · on the grid");
-        else
-            std::snprintf(late, sizeof late, " · %.0f ms %s", std::abs(ms), ms > 0.0 ? "late" : "early");
-        out += late;
+        out += " · " + grid::offsetText(tick.beats, timing);
         break;
     }
     return out;
@@ -1082,11 +1065,9 @@ void Grid::showStepMenu(int lane, int step) {
         menu.addOption(i + 1, hits[static_cast<std::size_t>(i)]).select(now.on() && now.ratchet == i + 1);
     menu.addBreak();
     menu.addOption(10, slicer ? "Strum the chord" : "Flam").select(now.on() && now.flam);
-    if (!slicer) {
-        menu.addOption(11, "Nudge early");
-        menu.addOption(12, "Nudge late");
-        menu.addOption(14, "On the grid").select(now.on() && now.nudge == 0);
-    }
+    menu.addOption(11, "Nudge early");
+    menu.addOption(12, "Nudge late");
+    menu.addOption(14, "On the grid").select(now.on() && now.nudge == 0);
     menu.addBreak();
     menu.addOption(13, "Clear step");
     const Layer brush = ctx_.brush;
@@ -1231,12 +1212,12 @@ class Stage final : public Panel {
           bars_(add<hba::kit::ChoiceRow>(
               ctx,
               [&ctx] {
-                  return ctx.fillView ? std::vector<std::string>{"1", "2", "4 beats"}
-                                      : std::vector<std::string>{"1", "2", "4 bars"};
+                  return ctx.showsFill() ? std::vector<std::string>{"1", "2", "4 beats"}
+                                         : std::vector<std::string>{"1", "2", "4 bars"};
               },
               [&ctx] {
                   const Pattern& p = ctx.pattern();
-                  const int n = ctx.fillView ? (kStepsPerBar - fillWindowStart(p.fill)) / 4 : patternBars(p);
+                  const int n = ctx.showsFill() ? (kStepsPerBar - fillWindowStart(p.fill)) / 4 : patternBars(p);
                   return n >= 4 ? 2 : n - 1;
               },
               [this](int i) { setLength(i == 2 ? 4 : i + 1); }, 12.0f, 12.0f)),
@@ -1281,7 +1262,7 @@ class Stage final : public Panel {
         }
         const auto& v = context_.model.visuals();
         const bool drum = context_.mode() == EngineMode::drum;
-        const bool fill = drum && context_.fillView;
+        const bool fill = context_.showsFill();
         if (drum != lastDrum_ || fill != lastFill_) {
             lastDrum_ = drum;
             lastFill_ = fill;
@@ -1371,7 +1352,7 @@ class Stage final : public Panel {
 
     void layoutHeader() {
         const bool drum = context_.mode() == EngineMode::drum;
-        const bool fill = drum && context_.fillView;
+        const bool fill = context_.showsFill();
         float x = 226.0f;
         const auto put = [&](visage::Frame& f, float w, bool visible, float lift = 0.0f) {
             f.setVisible(visible);
@@ -1380,7 +1361,7 @@ class Stage final : public Panel {
             f.setBounds(px(x), px(kHeaderY + 2.0f - lift), px(w), px(kHeaderH - 4.0f));
             x += w + 18.0f;
         };
-        put(bars_, 104.0f, drum);
+        put(bars_, 104.0f, true);
         put(view_, 104.0f, drum);
         put(brush_, 166.0f, drum && !fill);
         put(vary_, 38.0f, drum && !fill, 3.0f);
@@ -1391,7 +1372,7 @@ class Stage final : public Panel {
     }
 
     void setLength(int n) {
-        const bool fill = context_.fillView;
+        const bool fill = context_.showsFill();
         const auto scene = static_cast<std::size_t>(context_.scene());
         GrooveBank bank = context_.model.groove().bank;
         Pattern& p = bank.scenes[scene];

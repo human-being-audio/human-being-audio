@@ -314,8 +314,9 @@ struct Voice {
             src[static_cast<std::size_t>(ModSource::env2)] = envSend(p, curves, 1, timeSec);
     }
 
-    void trigger(double fs, const Params& p, const HitContext& ctx, int note, int slot, float vel,
-                 std::uint64_t triggerId, std::uint32_t randSeed) noexcept HBA_NONBLOCKING {
+    // `key`: struck by a MIDI note, which Chromatic plays at its pitch. `draw` picks what Random sends.
+    void trigger(double fs, const Params& p, const HitContext& ctx, int note, bool key, int slot, float vel,
+                 std::uint64_t triggerId, std::uint64_t draw, std::uint32_t randSeed) noexcept HBA_NONBLOCKING {
         reset(fs);
         active = true;
         subActive = true;
@@ -331,8 +332,8 @@ struct Voice {
         src[static_cast<std::size_t>(ModSource::velocity)] = v;
         src[static_cast<std::size_t>(ModSource::note)] = noteSourceValue(note);
         src[static_cast<std::size_t>(ModSource::random)] =
-            static_cast<double>(hba::dsp::laneHash(static_cast<std::uint32_t>(triggerId) * 0x9e3779b9u ^
-                                                   static_cast<std::uint32_t>(note))) /
+            static_cast<double>(
+                hba::dsp::laneHash(static_cast<std::uint32_t>(draw) * 0x9e3779b9u ^ static_cast<std::uint32_t>(note))) /
                 2147483647.5 -
             1.0;
         src[static_cast<std::size_t>(ModSource::wheel)] = ctx.wheel;
@@ -366,10 +367,9 @@ struct Voice {
         const double humPitch = hum > 1.0e-4 ? (rng.nextBipolar() * 0.004 * hum) : 0.0;
         const double humLen = hum > 1.0e-4 ? (1.0 + rng.nextBipolar() * 0.03 * hum) : 1.0;
 
-        // Pitch: Kit mode uses tuneHz + slot offset; Chromatic transposes around C1 (MIDI 36)
-        const double semiOffset = (h.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::chromatic))
-                                      ? (static_cast<double>(note - 36) + slTune)
-                                      : slTune;
+        // Tune moved by the slot's offset, and in Chromatic by a key's distance from C1 (MIDI 36)
+        const bool transposes = key && h.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::chromatic);
+        const double semiOffset = (transposes ? static_cast<double>(note - 36) : 0.0) + slTune;
         baseHz = kick::baseHz(static_cast<double>(h[ParamId::tuneHz]), semiOffset, humPitch);
         lengthSec = kick::hitLengthSec(static_cast<double>(h[ParamId::lengthMs]), slLen, humLen, tight);
 
@@ -723,6 +723,9 @@ struct Engine::Impl {
 
     std::array<Voice, kMaxVoices + kReleaseVoices> voices{};
     std::uint64_t triggerCounter = 0;
+    // The hits in one pass of a loop render, once its first pass has played: each pass then draws the same random
+    // values, so a tail is the same at both ends of the file. 0: every hit draws its own.
+    std::uint64_t hitsPerPass = 0;
     std::uint32_t randSeed = 0x13579BDFu;
 
     hba::dsp::SampleExchange<ClickSlot> clicks;
@@ -873,6 +876,7 @@ struct Engine::Impl {
         freeSamples = 0;
         lfoPlayback = {};
         triggerCounter = 0;
+        hitsPerPass = 0;
         randSeed = 0x13579BDFu;
         lfoNow = 0.0;
         lfoPhaseNow = 0.0;
@@ -881,17 +885,22 @@ struct Engine::Impl {
         tel = {};
     }
 
+    // Which random values the newest hit takes.
+    std::uint64_t draw() const noexcept HBA_NONBLOCKING {
+        return hitsPerPass > 0 ? (triggerCounter - 1) % hitsPerPass + 1 : triggerCounter;
+    }
+
     hba::dsp::LaneClock clockAt(double hostPpq) const noexcept HBA_NONBLOCKING {
         hba::dsp::LaneClock clock;
         clock.hostPpq = hostPpq;
         clock.notePpq = quartersSinceHit;
         clock.noteSec = static_cast<double>(samplesSinceHit) / fs;
         clock.freeSec = static_cast<double>(freeSamples) / fs;
-        clock.seed = static_cast<std::uint32_t>(triggerCounter);
+        clock.seed = static_cast<std::uint32_t>(draw());
         return clock;
     }
 
-    void startVoice(const Params& p, int midiNote, int slotIndex, float velocity,
+    void startVoice(const Params& p, int midiNote, bool key, int slotIndex, float velocity,
                     std::array<hba::dsp::LaneConfig, 1>& lfoLanes, const std::array<hba::dsp::Curve, 1>& lfoCurves,
                     double hostPpq) noexcept HBA_NONBLOCKING {
         const int choke = p.choice(ParamId::chokeMode);
@@ -936,7 +945,7 @@ struct Engine::Impl {
         ctx.lfo = lfoNow;
         ctx.macros = &macros;
         auto& voice = voices[chosen];
-        voice.trigger(fs, p, ctx, midiNote, slotIndex, velocity, triggerCounter, randSeed);
+        voice.trigger(fs, p, ctx, midiNote, key, slotIndex, velocity, triggerCounter, draw(), randSeed);
         newestVoice = static_cast<int>(chosen);
 
         // Start trigger-synced oscilloscope capture window when the hit leaves the oversampler
@@ -964,6 +973,7 @@ struct Engine::Impl {
             static_cast<float>(kick::boxCutDepthDb(static_cast<double>(voice.hit[ParamId::boxCutDb]), voice.tight));
         hit.slot = voice.slotIndex;
         hit.note = midiNote;
+        hit.key = key;
         ++hit.count;
         captureHit = hit; // the scopes this hit starts are published with it
     }
@@ -1022,19 +1032,20 @@ struct Engine::Impl {
     }
 
     // Queued trigger requests (supports triggerMidi/triggerSlot before process() runs with params). A request
-    // names its MIDI note and its kit slot; a slot of -1 is the key mode's (Kit: the note's, Chromatic: the
-    // active one).
+    // names its MIDI note, whether a key played it and its kit slot; a slot of -1 is the key mode's (Kit: the
+    // note's, Chromatic: the active one).
     struct PendingTrig {
         int note = 36;
+        bool key = false;
         int slot = -1;
         float velocity = kFullVelocity;
     };
     std::array<PendingTrig, 8> pendingTrigs{};
     int pendingCount = 0;
 
-    void enqueueTrigger(int note, int slot, float vel) noexcept HBA_NONBLOCKING {
+    void enqueueTrigger(int note, bool key, int slot, float vel) noexcept HBA_NONBLOCKING {
         if (pendingCount < static_cast<int>(pendingTrigs.size()))
-            pendingTrigs[static_cast<std::size_t>(pendingCount++)] = {note, slot, vel};
+            pendingTrigs[static_cast<std::size_t>(pendingCount++)] = {note, key, slot, vel};
     }
 
     // The newest voice's index among the sounding ones, or -1.
@@ -1123,7 +1134,7 @@ struct Engine::Impl {
                 slot = (p.choice(ParamId::keyTrack) == static_cast<int>(KeyTrackMode::kit))
                            ? std::clamp(pt.note - 36, 0, kKitSlots - 1)
                            : p.choice(ParamId::activeSlot);
-            startVoice(p, pt.note, slot, pt.velocity, lfoLanes, lfoCurves, startPpq);
+            startVoice(p, pt.note, pt.key, slot, pt.velocity, lfoLanes, lfoCurves, startPpq);
         }
         pendingCount = 0;
 
@@ -1201,8 +1212,8 @@ struct Engine::Impl {
                         if (st.velocity > 0) {
                             const float rVel = static_cast<float>(st.velocity) / 127.0f *
                                                (subIdx == 0 ? 1.0f : (0.82f - 0.08f * static_cast<float>(subIdx)));
-                            startVoice(p, 36 + static_cast<int>(st.slot), static_cast<int>(st.slot), rVel, lfoLanes,
-                                       lfoCurves, curPpq);
+                            startVoice(p, 36 + static_cast<int>(st.slot), false, static_cast<int>(st.slot), rVel,
+                                       lfoLanes, lfoCurves, curPpq);
                         }
                     }
                 }
@@ -1480,13 +1491,14 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 
 void Engine::triggerMidi(int midiNote, float velocity) noexcept HBA_NONBLOCKING {
-    impl_->enqueueTrigger(std::clamp(midiNote, 0, 127), -1, velocity);
+    impl_->enqueueTrigger(std::clamp(midiNote, 0, 127), true, -1, velocity);
 }
 
-// A slot is struck on MIDI note 36 + its index (a pad, Strike, the sequencer, or its key in Kit mode).
+// A slot is struck on MIDI note 36 + its index (a pad, Strike or the sequencer), which the Note source reads and
+// Chromatic does not transpose by.
 void Engine::triggerSlot(int slotIndex, float velocity) noexcept HBA_NONBLOCKING {
     const int slot = std::clamp(slotIndex, 0, kKitSlots - 1);
-    impl_->enqueueTrigger(36 + slot, slot, velocity);
+    impl_->enqueueTrigger(36 + slot, false, slot, velocity);
 }
 
 void Engine::noteOff(int) noexcept HBA_NONBLOCKING {
@@ -1693,7 +1705,7 @@ float Engine::solveSubLinkPhase(const Params& params, const Patch& patch,
     Engine eng;
     eng.prepare(kFs, 256, 2);
     eng.setPatch(patch);
-    // The captured hit as it was struck: its slot, its note (which a Chromatic key plays) and its velocity.
+    // The captured hit as it was struck: its slot, its note, whether a key played it and its velocity.
     const int slot = std::clamp(hit.slot, 0, kKitSlots - 1);
     const int note = std::clamp(hit.note, 0, 127);
     const float velocity = std::clamp(hit.velocity, 0.05f, 1.0f);
@@ -1707,7 +1719,7 @@ float Engine::solveSubLinkPhase(const Params& params, const Patch& patch,
     auto evalAngle = [&](float deg) -> double {
         trial[ParamId::startPhase] = std::fmod(deg + 360.0f, 360.0f);
         eng.reset();
-        eng.impl_->enqueueTrigger(note, slot, velocity);
+        eng.impl_->enqueueTrigger(note, hit.key, slot, velocity);
         kBins.fill(0.0f);
         for (int pos = 0; pos < total; pos += 256) {
             const int n = std::min(256, total - pos);
@@ -1798,7 +1810,7 @@ void Engine::autoAlignClick(const Params& params, const Patch& patch, ClickSampl
     ctx.macros = &macros;
     Voice voice;
     voice.prepare(rate);
-    voice.trigger(rate, core, ctx, 36 + slot, slot, kFullVelocity, 1, 0x51A7E123u);
+    voice.trigger(rate, core, ctx, 36 + slot, false, slot, kFullVelocity, 1, 1, 0x51A7E123u);
     const double subLvl = static_cast<double>(voice.hit[ParamId::subLevel]);
     const double bodyLvl = static_cast<double>(voice.hit[ParamId::bodyLevel]);
     const int window = std::max(4, sample.maxDelaySamples());
@@ -1855,6 +1867,7 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
 
     const int latency = eng.latencySamples();
     int totalFrames = 0;
+    int leadIn = 0; // frames of the loop played before the pass that is kept
     std::array<float, 256> firstL{}, firstR{};
     int startPos = 0;
     if (renderPatternLoop) {
@@ -1865,6 +1878,8 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
         const double beats = static_cast<double>(steps) / stepsPerBeat;
         const double sec = beats * (60.0 / tempo(bpm));
         totalFrames = std::max(4096, static_cast<int>(std::round((fixedSeconds > 0.0 ? fixedSeconds : sec) * fs)));
+        // As many passes before the kept one as the longest hit rings into: one, unless the pattern is shorter.
+        leadIn = totalFrames * static_cast<int>(std::ceil(kick::kLongestHitSec * fs / totalFrames));
     } else {
         p[ParamId::seqRun] = 0.0f;
         eng.triggerSlot(slotIndex, velocity);
@@ -1885,7 +1900,7 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
     }
 
     // Render `latency` extra frames and drop that many from the front, so the hit starts at sample 0.
-    const int rendered = totalFrames + latency;
+    const int rendered = leadIn + totalFrames + latency;
     outLeft.assign(static_cast<std::size_t>(rendered), 0.0f);
     outRight.assign(static_cast<std::size_t>(rendered), 0.0f);
     if (startPos > 0) {
@@ -1894,18 +1909,27 @@ void Engine::renderOffline(const Params& params, const Patch& patch, const Click
     }
     const double ppqPerSample = (tempo(bpm) / 60.0) / fs;
 
-    for (int pos = startPos; pos < rendered; pos += 256) {
+    for (int pos = startPos, n = 0; pos < rendered; pos += n) {
         if (cancelled && cancelled()) {
             outLeft.clear();
             outRight.clear();
             return;
         }
-        const int n = std::min(256, rendered - pos);
-        Transport tr{bpm, ppqPerSample * static_cast<double>(pos), renderPatternLoop};
+        n = std::min(256, rendered - pos);
+        int beatAt = pos;
+        if (renderPatternLoop) { // each pass plays from beat 0, as a host looping the pattern plays it
+            beatAt = pos % totalFrames;
+            n = std::min(n, totalFrames - beatAt);
+            if (beatAt == 0)
+                eng.impl_->freeSamples = 0;
+            if (pos == totalFrames)
+                eng.impl_->hitsPerPass = eng.impl_->triggerCounter;
+        }
+        Transport tr{bpm, ppqPerSample * static_cast<double>(beatAt), renderPatternLoop};
         eng.process(p, tr, outLeft.data() + pos, outRight.data() + pos, n);
     }
-    outLeft.erase(outLeft.begin(), outLeft.begin() + latency);
-    outRight.erase(outRight.begin(), outRight.begin() + latency);
+    outLeft.erase(outLeft.begin(), outLeft.begin() + leadIn + latency);
+    outRight.erase(outRight.begin(), outRight.begin() + leadIn + latency);
 }
 
 std::vector<std::uint8_t> Engine::encodePatternMidi(const Params& params, const ComposePattern& pattern, double bpm) {

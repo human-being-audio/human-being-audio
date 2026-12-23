@@ -609,6 +609,91 @@ TEST_CASE("The steps and the loop WAV keep the song's tempo from 20 to 400 BPM",
     }
 }
 
+TEST_CASE("In Chromatic only a MIDI note transposes: pads, steps and exports play each slot at its own Tune",
+          "[engine]") {
+    auto kit = dt::Params::defaults();
+    auto chromatic = kit;
+    chromatic[dt::ParamId::keyTrack] = static_cast<float>(dt::KeyTrackMode::chromatic);
+    const auto baseHz = [](dt::Params p, const dt::ComposePattern& pattern, const auto& strike) {
+        dt::Engine eng;
+        eng.prepare(48000.0, 64, 4);
+        eng.setPattern(pattern);
+        strike(eng, p);
+        std::vector<float> l(64), r(64);
+        eng.process(p, {172.0, 0.0, true}, l.data(), r.data(), 64);
+        REQUIRE(eng.telemetry().hit.count == 1u);
+        return static_cast<double>(eng.telemetry().hit.baseHz);
+    };
+    dt::Patch patch;
+    for (int slot = 0; slot < dt::kKitSlots; ++slot) {
+        CAPTURE(slot);
+        chromatic[dt::ParamId::activeSlot] = kit[dt::ParamId::activeSlot] = static_cast<float>(slot);
+        const double own =
+            static_cast<double>(kit[dt::ParamId::tuneHz]) *
+            std::exp2(static_cast<double>(patch.pattern.slots[static_cast<std::size_t>(slot)].tuneOffsetSt) / 12.0);
+        const auto pad = [slot](dt::Engine& eng, dt::Params&) { eng.triggerSlot(slot); };
+        const auto step = [](dt::Engine&, dt::Params& p) { p[dt::ParamId::seqRun] = 1.0f; };
+        dt::ComposePattern first = patch.pattern; // one step, on the slot
+        first.steps = {};
+        first.steps[0] = {120, static_cast<std::uint8_t>(slot), 1};
+        for (const auto& p : {kit, chromatic}) {
+            CHECK(baseHz(p, patch.pattern, pad) == Catch::Approx(own).epsilon(1.0e-5));
+            CHECK(baseHz(p, first, step) == Catch::Approx(own).epsilon(1.0e-5));
+        }
+        for (const int note : {26, 36, 39, 48}) {
+            CAPTURE(note);
+            const auto key = [note](dt::Engine& eng, dt::Params&) { eng.triggerMidi(note); };
+            CHECK(baseHz(chromatic, patch.pattern, key) ==
+                  Catch::Approx(own * std::exp2((note - 36) / 12.0)).epsilon(1.0e-5));
+        }
+        for (const bool loop : {false, true}) {
+            if (loop && slot > 0)
+                continue; // the pattern strikes every slot by itself
+            CAPTURE(loop);
+            std::vector<float> a, b, r;
+            dt::Engine::renderOffline(kit, patch, nullptr, 48000.0, 172.0, loop, slot, a, r);
+            dt::Engine::renderOffline(chromatic, patch, nullptr, 48000.0, 172.0, loop, slot, b, r);
+            CHECK(maxAbsDiff(a, b) == 0.0);
+        }
+    }
+}
+
+TEST_CASE("The loop WAV carries the last hit's tail round to its start", "[engine]") {
+    constexpr double fs = 48000.0;
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::lengthMs] = 900.0f;
+    p[dt::ParamId::seqRate] = 2.0f; // 1/32: the hits ring for longer than the pattern lasts
+    p[dt::ParamId::chokeMode] = static_cast<float>(dt::ChokeMode::poly4);
+    dt::Patch patch;
+    patch.pattern.steps = {};
+    patch.pattern.steps[4] = {120, 0, 1};
+    patch.pattern.steps[14] = {120, 3, 1};
+    // Random moves each hit's pitch: the tail at the file's start is the hit's at its end only if it drew the same.
+    patch.routes[0] = dt::ModRoute{dt::ModSource::random, *dt::modDestFor(dt::ParamId::tuneHz), 0.4f, {}};
+    for (const double bpm : {172.0, 400.0}) {
+        CAPTURE(bpm);
+        std::vector<float> left, right;
+        dt::Engine::renderOffline(p, patch, nullptr, fs, bpm, true, 0, left, right);
+        REQUIRE(left.size() == static_cast<std::size_t>(std::lround(120.0 / bpm * fs)));
+        // Nothing is struck for the first two steps, so what the file starts with is the last pass's tail.
+        const auto rest = static_cast<std::ptrdiff_t>(left.size() / 8);
+        CHECK(peakOf({left.begin(), left.begin() + rest}) > 0.2);
+        for (const auto& side : {left, right}) {
+            const auto slope = [&side](std::size_t i) {
+                return std::abs(static_cast<double>(side[(i + 1) % side.size()]) - static_cast<double>(side[i]));
+            };
+            // The step over the seam is no bigger than the ones around it.
+            double around = 0.0;
+            for (std::size_t i = side.size() - 200; i < side.size() - 1; ++i)
+                around = std::max(around, slope(i));
+            for (std::size_t i = 0; i < 200; ++i)
+                around = std::max(around, slope(i));
+            INFO("seam step " << slope(side.size() - 1) << ", the largest within 200 samples " << around);
+            CHECK(slope(side.size() - 1) <= around);
+        }
+    }
+}
+
 TEST_CASE("A voice stolen in Poly 4 fades out over 2 ms instead of cutting", "[engine]") {
     constexpr int total = 26000;
     auto p = linearPatch(dt::CoreTopology::sine);

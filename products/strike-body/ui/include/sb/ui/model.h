@@ -82,6 +82,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     bool curvePlayed(int index) const final;
     void playCurve(int index) final;
     float curvePhase(int index) const final;
+    std::string stockName(int index) const final;
+    bool stockValue(int index, double phase, float& value) const final;
+    hba::dsp::Curve stockCurve(int index) const final;
 
     float reportedSource(int s) const { return visuals().source[static_cast<std::size_t>(s)]; }
     float reportedPlayed(ParamId id) const { return visuals().played[static_cast<std::size_t>(id)]; }
