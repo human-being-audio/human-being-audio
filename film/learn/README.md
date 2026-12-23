@@ -4,7 +4,7 @@
 
 ## Reprinting the original audio
 
-The published listening studies and Blind Corner use the earlier Tract Form engine, including its Warm Analog Sub and Throat Formant Post presets. To reproduce those recordings, run the audio recipes from the complete studio checkout at `de890abb7`, including that revision’s preset converter. Build the converter in a separate `HBA_MEDIA_HOME` to keep the current one available. Build the [editable Live Set](track/live/README.md) from the current checkout using that score. The Tract Form product film has its own score and editor recordings in [Product Sessions](../series/README.md).
+The published listening studies and Blind Corner use the earlier Tract Form engine, including its Warm Analog Sub and Throat Formant Post presets. To reproduce those recordings, or to prepare the Tract Form lesson with the editor picture it shows, run the recipes from the complete studio checkout at `de890abb7`, including that revision’s preset converter. Build the converter in a separate `HBA_MEDIA_HOME` to keep the current one available. Build the [editable Live Set](track/live/README.md) from the current checkout using that score. The Tract Form product film has its own score and editor recordings in [Product Sessions](../series/README.md).
 
 ## Foundations · chapters 01–04
 

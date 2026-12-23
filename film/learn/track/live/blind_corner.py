@@ -114,10 +114,13 @@ def cached(slug):
 def state_tag(snapshot, name):
     """The root of a saved device's state, which a later version of the plug-in can have renamed."""
     info = next(info for info in snapshot.iter("Vst3PluginInfo") if info.find("Name").get("Value") == name)
-    _, _, state = bytes.fromhex(info.find(".//ProcessorState").text).partition(b"?>")
-    root = re.match(rb"\s*<([\w-]+)", state)
+    return state_root(bytes.fromhex(info.find(".//ProcessorState").text))
+
+
+def state_root(state):
+    root = re.match(rb"\s*<([\w-]+)", state.partition(b"?>")[2])
     if root is None:
-        raise ValueError(f"No state saved for {name}")
+        raise ValueError("The device has no saved state")
     return root[1].decode()
 
 
@@ -390,9 +393,13 @@ def save(root, ids, project, name):
     ids.finish()
     validate(root)
     path = project / f"Blind Corner - {name}.als"
-    raw = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
-    path.write_bytes(gzip.compress(raw, mtime=0))
+    path.write_bytes(packed(root))
     return path
+
+
+def packed(root):
+    raw = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
+    return gzip.compress(raw, mtime=0)
 
 
 def write_set(score, project):
