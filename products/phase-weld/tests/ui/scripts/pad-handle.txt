@@ -1,0 +1,41 @@
+# The field display's handle sits where Field X and Field Y rest, whatever moves them while the plug-in plays, so
+# taking it where it sits changes nothing. Macros 1 and 2 raise the two by 0.35 here.
+focus 4 0
+tick 10
+right 1
+down 970 508
+up 970 508
+right 0
+choose Macro 1
+right 1
+down 1130 508
+up 1130 508
+right 0
+choose Macro 2
+param perfX -0.5
+param perfY -0.4
+param macro1 1
+param macro2 1
+note on
+tick 30
+# The handle, ring and all, is drawn at the resting place.
+expect contrast.257.288.22.22 200 60
+down 268 299
+tick 3
+up 268 299
+tick 5
+expect perfX -0.5 0.01
+expect perfY -0.4 0.01
+# A double-click still centres it, and a drag still puts it where the pointer is.
+dbl 400 300
+tick 5
+expect perfX 0 0.01
+expect perfY 0 0.01
+down 477 259
+drag 685.5 218.6
+tick 3
+up 685.5 218.6
+tick 5
+expect perfX 0.5 0.01
+expect perfY 0.4 0.01
+expect gestures 0

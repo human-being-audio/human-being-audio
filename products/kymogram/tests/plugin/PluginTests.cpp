@@ -62,6 +62,17 @@ struct GuiSession {
     std::unique_ptr<vn::PluginProcessor> proc = std::make_unique<vn::PluginProcessor>();
     GuiSession() { proc->prepareToPlay(48000.0, 256); }
 };
+
+struct SongTempo final : juce::AudioPlayHead {
+    double bpm = 120.0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(0.0);
+        info.setIsPlaying(true);
+        return info;
+    }
+};
 } // namespace
 
 TEST_CASE("Kymogram exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
@@ -194,6 +205,140 @@ TEST_CASE("Kymogram Bouncer renders stereo drag-out WAV stem cleanly", "[plugin]
     REQUIRE(file.existsAsFile());
     REQUIRE(file.getSize() > 4096);
     file.deleteFile();
+}
+
+TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plugin][bounce]") {
+    constexpr int kHoldFrames = 96000; // a bar at 120 BPM
+    vn::BounceRequest req;
+    req.oversampling = 1;
+    const auto never = [] { return false; };
+    const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2); };
+    const auto peakOver = [](const std::vector<float>& audio, int from, int to) {
+        float peak = 0.0f;
+        for (auto i = static_cast<std::size_t>(from) * 2u; i < static_cast<std::size_t>(to) * 2u; ++i)
+            peak = std::max(peak, std::abs(audio[i]));
+        return peak;
+    };
+
+    SECTION("a macro can stretch a 100 ms release, and a cancelled render is empty") {
+        CHECK(vn::renderBounce(req, [] { return true; }).empty());
+        req.params[vn::ParamId::ampRelease] = 100.0f;
+        req.params[vn::ParamId::macro1] = 1.0f;
+        const int plain = frames(vn::renderBounce(req, never));
+        req.routes[0] = vn::Matrix::route(vn::ModSource::macro1, vn::ParamId::ampRelease, 1.0f);
+        const auto audio = vn::renderBounce(req, never);
+        CHECK(frames(audio) > plain + 24000);
+        CHECK(peakOver(audio, plain, plain + 2400) > 1.0e-3f);
+        CHECK(audio.back() == 0.0f);
+    }
+
+    SECTION("a long delay is kept for eight seconds and faded, not chopped") {
+        req.params[vn::ParamId::delayMix] = 0.6f;
+        req.params[vn::ParamId::delayTone] = 1.0f;
+        req.params[vn::ParamId::delayFeedback] = 0.95f;
+        const auto audio = vn::renderBounce(req, never);
+        const int n = frames(audio);
+        REQUIRE(n == kHoldFrames + 8 * 48000);
+        const float before = peakOver(audio, n - 48000, n - 24000);
+        REQUIRE(before > 1.0e-3f);
+        CHECK(peakOver(audio, n - 256, n) < 0.01f * before);
+        CHECK(audio[audio.size() - 2u] == 0.0f);
+        CHECK(audio[audio.size() - 1u] == 0.0f);
+    }
+
+    SECTION("the factory's longest sounds die away before their files end") {
+        for (const std::string stem : {"50-ice-cathedral", "55-reverse-ghost", "67-velour-swell"}) {
+            std::string error;
+            const auto file = juce::File(VN_PRESET_DIR).getChildFile(juce::String(stem) + ".json");
+            const auto preset = vn::parsePreset(file.loadFileAsString().toStdString(), &error);
+            INFO(stem << " " << error);
+            REQUIRE(preset.has_value());
+            req.params = preset->params;
+            req.routes = preset->routes;
+            req.curves = preset->curves;
+            const auto audio = vn::renderBounce(req, never);
+            const int n = frames(audio);
+            CHECK(peakOver(audio, n - 960, n) < 0.001f * peakOver(audio, 0, n));
+            CHECK(audio.back() == 0.0f);
+        }
+    }
+}
+
+TEST_CASE("A dragged-out WAV plays at the song's tempo, slow or fast", "[plugin][bounce]") {
+    vn::BounceRequest req;
+    req.oversampling = 1;
+    req.params[vn::ParamId::mod1On] = 1.0f;
+    req.params[vn::ParamId::mod1Depth] = 1.0f;
+    req.params[vn::ParamId::delayMix] = 0.5f;
+    req.params[vn::ParamId::roomMix] = 0.0f;
+    req.routes[0] = vn::Matrix::route(vn::ModSource::mod1, vn::ParamId::zFreq, 1.0f);
+    for (const double bpm : {20.0, 50.0, 120.0, 250.0, 400.0}) {
+        INFO(bpm << " bpm");
+        req.bpm = bpm;
+        const auto file = vn::renderBounce(req, [] { return false; });
+
+        vn::Engine song;
+        song.prepare(req.sampleRate, 256);
+        song.setRoutes(req.routes);
+        song.setModCurves(req.curves);
+        song.setOversamplingOverride(1);
+        song.setNoteParams(req.params);
+        song.noteOn(48, 0.86f);
+        song.noteOn(55, 0.78f);
+        song.noteOn(58, 0.76f);
+        song.noteOn(62, 0.78f);
+        std::array<float, 256> l{}, r{};
+        float apart = 0.0f;
+        for (int pos = 0; pos + 256 <= 72000; pos += 256) {
+            song.process(req.params, {bpm, pos * bpm / 60.0 / req.sampleRate, true}, {}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < 256u; ++i)
+                apart = std::max(apart, std::abs(l[i] - file[(static_cast<std::size_t>(pos) + i) * 2u]));
+        }
+        CHECK(apart < 1.0e-6f);
+    }
+}
+
+TEST_CASE("A finished WAV is dropped once the host changes the sound or tempo, and made again if its file is gone",
+          "[plugin][bounce]") {
+    GuiSession s;
+    vn::PluginModel model(*s.proc);
+    const auto finish = [&model] {
+        for (int tries = 0; tries < 400 && model.bounceState() == vn::ui::BounceState::rendering; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        return model.bounceState() == vn::ui::BounceState::ready;
+    };
+    model.prepareWavBounce(true);
+    REQUIRE(finish());
+    const auto first = s.proc->bouncer.file();
+    hba::host::setParameter(*s.proc, "zFreq", 0.4f);
+    CHECK(model.bounceState() == vn::ui::BounceState::idle);
+
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto second = s.proc->bouncer.file();
+    CHECK(second != first);
+    model.prepareWavBounce(false);
+    CHECK(s.proc->bouncer.file() == second);
+
+    SongTempo song;
+    song.bpm = 90.0;
+    s.proc->setPlayHead(&song);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    s.proc->processBlock(audio, midi);
+    CHECK(model.bounceState() == vn::ui::BounceState::idle);
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto third = s.proc->bouncer.file();
+    CHECK(third != second);
+
+    REQUIRE(third.deleteFile());
+    model.startWavDrag();
+    REQUIRE(finish());
+    CHECK(s.proc->bouncer.file().existsAsFile());
+    s.proc->setPlayHead(nullptr);
+    for (const auto& file : {first, second, s.proc->bouncer.file()})
+        file.deleteFile();
 }
 
 TEST_CASE("Kymogram PluginEditor constructs and destroys cleanly", "[plugin]") {
@@ -811,4 +956,22 @@ TEST_CASE("A DAW macro plays all 21 engine controls through a recalled matrix", 
 
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<vn::PluginProcessor>();
+}
+
+TEST_CASE("Kymogram's meter rests while the host bypasses it", "[plugin][bypass]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 8; ++block)
+        proc.processBlock(audio, midi);
+    const auto heard = proc.telemetry.read();
+    REQUIRE(heard.peakL > 0.01f);
+    REQUIRE(heard.peakR > 0.01f);
+    proc.processBlockBypassed(audio, midi);
+    const auto passed = proc.telemetry.read();
+    CHECK(passed.peakL == 0.0f);
+    CHECK(passed.peakR == 0.0f);
+    CHECK(passed.limiterGrDb == 0.0f);
 }

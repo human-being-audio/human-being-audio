@@ -21,6 +21,7 @@ struct BounceRequest {
     double sampleRate = 48000.0;
     double bpm = 120.0;
     int oversampling = 2;
+    bool operator==(const BounceRequest&) const = default;
 };
 
 // The longest a dragged-out file plays on after its keys lift. A tail the engine reports longer than this is faded

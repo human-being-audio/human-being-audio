@@ -13,7 +13,9 @@
 #include <juce_core/juce_core.h>
 
 #include <cstdint>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace rc {
 
@@ -27,6 +29,14 @@ struct BounceRequest {
     double bpm = 140.0;
     std::string presetName = "Hitglide";
 };
+
+// After the phrase the file plays on until it falls silent, up to this long. Every file ends on a short fade.
+inline constexpr double kBounceMaxTailSeconds = 30.0;
+inline constexpr double kBounceEndFadeSeconds = 0.02;
+
+// The dragged-out file's audio, interleaved stereo: one phrase from its first beat, and what rings on after it. Empty
+// when `cancelled` says so.
+std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled);
 
 class Bouncer {
   public:

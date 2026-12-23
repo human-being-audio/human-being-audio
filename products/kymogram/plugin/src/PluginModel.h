@@ -9,6 +9,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,7 +28,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     const TelemetrySnapshot& visuals() const override { return visuals_; }
 
     void setTouchPlay(bool active, int midiNote, int chordMode = 0) override;
-    ui::BounceState bounceState() const override { return processor_.bouncer.state(); }
+    ui::BounceState bounceState() const override;
     void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
 
@@ -51,6 +52,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
         invalidateRest();
     }
 
+    BounceRequest bounceRequest() const;
+
+    std::optional<BounceRequest> prepared_; // what the finished bounce plays
     TelemetrySnapshot visuals_{};
     // Held between ticks, so the pointer the editor reads stays alive while it draws.
     std::shared_ptr<const SampleData> sample_;

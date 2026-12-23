@@ -7,6 +7,7 @@
 #include <hba/host/editor_scale.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/message_thread.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -22,6 +23,35 @@ std::unique_ptr<rc::PluginProcessor> makeProcessor() {
     auto proc = std::make_unique<rc::PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);
     return proc;
+}
+
+// Plays silence, or a decaying hit at `hitHz`, and gives the loudest sample heard.
+float play(rc::PluginProcessor& proc, double seconds, double hitHz = 0.0, juce::MidiBuffer midi = {},
+           bool bypassed = false) {
+    juce::AudioBuffer<float> audio(2, 256);
+    float peak = 0.0f;
+    int at = 0;
+    for (int b = 0; b < static_cast<int>(std::ceil(seconds * 48000.0 / 256.0)); ++b) {
+        for (int i = 0; i < 256; ++i, ++at) {
+            const double t = at / 48000.0;
+            const auto x = static_cast<float>(0.7 * std::sin(6.2831853 * hitHz * t) * std::exp(-t * 18.0));
+            audio.setSample(0, i, x);
+            audio.setSample(1, i, x);
+        }
+        if (bypassed)
+            proc.processBlockBypassed(audio, midi);
+        else
+            proc.processBlock(audio, midi);
+        midi.clear();
+        peak = std::max(peak, audio.getMagnitude(0, 256));
+    }
+    return peak;
+}
+
+juce::MidiBuffer noteEvent(bool on) {
+    juce::MidiBuffer midi;
+    midi.addEvent(on ? juce::MidiMessage::noteOn(1, 41, 1.0f) : juce::MidiMessage::noteOff(1, 41), 0);
+    return midi;
 }
 
 struct ProgramCounter final : juce::AudioProcessorListener {
@@ -311,7 +341,7 @@ TEST_CASE("A dropped file loads trimmed to its first hit, capped at 2 s, and ref
     const auto file = dir.getChildFile("Dusty Hit.wav");
     REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), mono, 1, kRate));
 
-    REQUIRE(proc->samples.loadAudioFile(file));
+    REQUIRE(proc->samples.loadAudioFile(file) == "");
     const auto loaded = proc->samples.copySample();
     CHECK(loaded.name == "Dusty Hit");
     CHECK(loaded.sampleRate == Catch::Approx(kRate));
@@ -326,11 +356,12 @@ TEST_CASE("A dropped file loads trimmed to its first hit, capped at 2 s, and ref
 
     const auto silent = dir.getChildFile("Silent.wav");
     REQUIRE(hba::core::writeWavFloat(silent.getFullPathName().toStdString(), std::vector<float>(4096, 0.0f), 1, kRate));
-    CHECK_FALSE(proc->samples.loadAudioFile(silent));
+    CHECK(proc->samples.loadAudioFile(silent) == "Silent.wav is silent.");
     const auto tooFast = dir.getChildFile("Too Fast.wav");
     REQUIRE(
         hba::core::writeWavFloat(tooFast.getFullPathName().toStdString(), std::vector<float>(4096, 0.5f), 1, 768000));
-    CHECK_FALSE(proc->samples.loadAudioFile(tooFast));
+    CHECK(proc->samples.loadAudioFile(tooFast) ==
+          "Too Fast.wav has a sample rate above 384 kHz; Hitglide plays files from 8 kHz to 384 kHz.");
     CHECK(proc->samples.name() == "Dusty Hit");
     dir.deleteRecursively();
 }
@@ -351,4 +382,141 @@ TEST_CASE("Bouncer writes a valid beat-locked Standard MIDI File for drag-out", 
     CHECK(std::string(raw, 4) == "MThd");
     CHECK(std::string(raw, bytes.getSize()).find("MTrk") != std::string::npos);
     mid.deleteFile();
+}
+
+TEST_CASE("The live hit Freeze holds outlives a host's reset and a new sample rate, and is saved", "[plugin][sample]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    rc::PluginModel model(*proc);
+    play(*proc, 0.5, 180.0);
+    model.set(rc::ParamId::freeze, 1.0f);
+    play(*proc, 0.1);
+    rc::UserSample held;
+    REQUIRE(proc->copyActiveLiveSample(held));
+
+    const auto saved = [&proc] {
+        juce::MemoryBlock blob;
+        proc->getStateInformation(blob);
+        auto reopened = std::make_unique<rc::PluginProcessor>();
+        reopened->setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
+        reopened->prepareToPlay(48000.0, 256);
+        play(*reopened, 0.1);
+        rc::UserSample sample;
+        return reopened->copyActiveLiveSample(sample) ? sample.refRms : 0.0;
+    };
+    const double level = held.refRms;
+    CHECK(saved() == Catch::Approx(level).epsilon(0.02));
+
+    SECTION("a reset") { proc->reset(); }
+    SECTION("prepared again") { proc->prepareToPlay(48000.0, 512); }
+    SECTION("prepared at another rate") { proc->prepareToPlay(44100.0, 256); }
+    SECTION("both, as a host opens a bounce") {
+        proc->prepareToPlay(48000.0, 512);
+        proc->reset();
+    }
+    CHECK(saved() == Catch::Approx(level).epsilon(0.02));
+    play(*proc, 0.1);
+    rc::UserSample after;
+    REQUIRE(proc->copyActiveLiveSample(after));
+    CHECK(after.refRms == Catch::Approx(level).epsilon(0.02));
+}
+
+TEST_CASE("A bypass leaves no note let go in it and no phrase it cut off to sound later", "[plugin][bypass]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    rc::PluginModel model(*proc);
+    model.set(rc::ParamId::trigger, static_cast<float>(rc::TriggerMode::midi));
+    model.set(rc::ParamId::source, static_cast<float>(rc::SourceMode::internal));
+    model.set(rc::ParamId::span, 5.0f);
+    play(*proc, 0.1);
+
+    SECTION("a note struck and let go in it") {
+        play(*proc, 0.2, 0.0, noteEvent(true), true);
+        play(*proc, 0.2, 0.0, noteEvent(false), true);
+        CHECK(play(*proc, 2.0) == 0.0f);
+    }
+    SECTION("a phrase playing when it began") {
+        play(*proc, 0.3, 0.0, noteEvent(true));
+        play(*proc, 0.1, 0.0, noteEvent(false));
+        REQUIRE(play(*proc, 0.2) > 0.05f);
+        play(*proc, 5.0, 0.0, {}, true);
+        CHECK(play(*proc, 2.0) == 0.0f);
+    }
+    SECTION("a note held through its end still plays") {
+        play(*proc, 0.2, 0.0, noteEvent(true), true);
+        CHECK(play(*proc, 0.5) > 0.05f);
+    }
+}
+
+TEST_CASE("A WAV rendered of an earlier live hit or tempo is not dragged out", "[plugin][bounce]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    struct Playing final : juce::AudioPlayHead {
+        double bpm = 140.0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(bpm);
+            info.setIsPlaying(true);
+            return info;
+        }
+    } host;
+    auto proc = makeProcessor();
+    proc->setPlayHead(&host);
+    rc::PluginModel model(*proc);
+    const auto render = [&] {
+        model.renderPhraseWav();
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return model.wavExportStatus().ready; }));
+        return proc->bouncer.wavFile();
+    };
+    play(*proc, 0.5, 180.0);
+    juce::File file = render();
+
+    SECTION("another hit is captured") {
+        play(*proc, 0.5, 2400.0);
+        CHECK_FALSE(model.wavExportStatus().ready);
+    }
+    SECTION("another hit of the history is chosen") {
+        play(*proc, 0.5, 2400.0);
+        file.deleteFile();
+        file = render();
+        model.selectHitSlot(0);
+        play(*proc, 0.1);
+        CHECK_FALSE(model.wavExportStatus().ready);
+    }
+    SECTION("the internal kit plays, whatever is captured") {
+        model.set(rc::ParamId::source, static_cast<float>(rc::SourceMode::internal));
+        file.deleteFile();
+        file = render();
+        play(*proc, 0.5, 2400.0);
+        CHECK(model.wavExportStatus().ready);
+    }
+    SECTION("the tempo moves by less than a tenth") {
+        host.bpm = 140.04;
+        play(*proc, 0.1);
+        CHECK_FALSE(model.wavExportStatus().ready);
+    }
+    file.deleteFile();
+    proc->setPlayHead(nullptr);
+}
+
+TEST_CASE("A dragged-out WAV rings out and ends at zero", "[plugin][bounce]") {
+    rc::BounceRequest req;
+    req.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+    req.params[rc::ParamId::spaceMix] = 0.8f;
+    const auto peak = [](const std::vector<float>& audio, std::size_t from) {
+        float loudest = 0.0f;
+        for (std::size_t i = from; i < audio.size(); ++i)
+            loudest = std::max(loudest, std::abs(audio[i]));
+        return loudest;
+    };
+    for (const float decay : {480.0f, 3600.0f}) {
+        CAPTURE(decay);
+        req.params[rc::ParamId::spaceDecay] = decay;
+        const auto audio = rc::renderBounce(req, [] { return false; });
+        REQUIRE(audio.size() > 96000u);
+        // The last 70 ms have fallen 54 dB.
+        CHECK(peak(audio, audio.size() - 2u * 3360u) < 2.0e-3f * peak(audio, 0));
+        CHECK(audio[audio.size() - 2u] == 0.0f);
+        CHECK(audio.back() == 0.0f);
+    }
+    CHECK(rc::renderBounce(req, [] { return true; }).empty());
 }

@@ -249,18 +249,17 @@ class Caliper final : public visage::Frame, public Live {
             ctx_.model.endPair(ParamId::start, ParamId::loopLength);
             return;
         }
-        const Params set = ctx_.model.setValues();
-        const SampleData* s = ctx_.model.sourceData(set.choice(ParamId::source));
+        const Params rest = ctx_.model.restParams();
+        const SampleData* s = ctx_.model.sourceData(rest.choice(ParamId::source));
         if (s == nullptr)
             return;
         pressAt_ = e.position;
-        start0_ = set[ParamId::start];
-        length0_ = set[ParamId::loopLength];
-        clock0_ = set[ParamId::dacClock];
-        win0_ = windowOf(s, set, slice());
-        region0_ = regionOf(s, static_cast<PlayMode>(set.choice(ParamId::playMode)), slice());
+        start0_ = rest[ParamId::start];
+        clock0_ = rest[ParamId::dacClock];
+        win0_ = windowOf(s, rest, slice());
+        region0_ = regionOf(s, static_cast<PlayMode>(rest.choice(ParamId::playMode)), slice());
         minFrac_ = static_cast<float>(kMinLoopSamples) / static_cast<float>(std::max(s->length, kMinLoopSamples + 1));
-        drag_ = scansFrames(s, set) ? kBody : part;
+        drag_ = scansFrames(s, rest) ? kBody : part;
         if (drag_ == kNone)
             drag_ = kBody;
         axis_ = drag_ == kBody ? 0 : 1;
@@ -290,20 +289,19 @@ class Caliper final : public visage::Frame, public Live {
             const Params set = ctx_.model.setValues();
             const bool frames = scansFrames(ctx_.model.sourceData(set.choice(ParamId::source)), set);
             const float per = frames ? 1.0f : travel;
-            ctx_.model.set(ParamId::start, std::clamp(start0_ + dx / pl.w / per, 0.0f, 1.0f));
+            store(ParamId::start, std::clamp(start0_ + dx / pl.w / per, 0.0f, 1.0f));
         } else if (drag_ == kBody && axis_ == 2) {
             const float octaves = -dy / ctx_.px(90.0f);
-            ctx_.model.set(ParamId::dacClock,
-                           std::clamp(clock0_ * std::exp2(octaves), static_cast<float>(dac::kMinClockHz),
-                                      static_cast<float>(dac::kMaxClockHz)));
+            store(ParamId::dacClock, std::clamp(clock0_ * std::exp2(octaves), static_cast<float>(dac::kMinClockHz),
+                                                static_cast<float>(dac::kMaxClockHz)));
         } else if (drag_ == kRightJaw) {
             const float b = std::clamp(win0_.b + dx / pl.w, win0_.a + minFrac_, region0_.b);
-            ctx_.model.set(ParamId::loopLength, std::clamp((b - win0_.a) / region, kMinLoopFraction, 1.0f));
+            store(ParamId::loopLength, std::clamp((b - win0_.a) / region, kMinLoopFraction, 1.0f));
         } else if (drag_ == kLeftJaw) {
             const float a = std::clamp(win0_.a + dx / pl.w, region0_.a, win0_.b - minFrac_);
             const float travel = std::max(1.0e-4f, region - minFrac_);
-            ctx_.model.set(ParamId::start, std::clamp((a - region0_.a) / travel, 0.0f, 1.0f));
-            ctx_.model.set(ParamId::loopLength, std::clamp((win0_.b - a) / region, kMinLoopFraction, 1.0f));
+            store(ParamId::start, std::clamp((a - region0_.a) / travel, 0.0f, 1.0f));
+            store(ParamId::loopLength, std::clamp((win0_.b - a) / region, kMinLoopFraction, 1.0f));
         }
         redraw();
     }
@@ -476,7 +474,8 @@ class Caliper final : public visage::Frame, public Live {
             }
         }
 
-        drawJaws(canvas, pl, xa, xb, s, win);
+        const Span set = windowOf(&s, ctx_.model.restParams(), slice());
+        drawJaws(canvas, pl, xOf(pl, set.a), xOf(pl, set.b), s, set);
 
         // Each sounding voice's playhead and the window it plays (zero-locked, modulated).
         if (snap.active) {
@@ -728,14 +727,14 @@ class Caliper final : public visage::Frame, public Live {
         if (p.x < pl.x - ctx_.px(8.0f) || p.x > pl.x + pl.w + ctx_.px(8.0f) || p.y < pl.y - ctx_.px(10.0f) ||
             p.y > pl.y + pl.h + ctx_.px(26.0f))
             return kNone;
-        const Params set = ctx_.model.setValues();
-        const SampleData* s = ctx_.model.sourceData(set.choice(ParamId::source));
-        if (s == nullptr || scansFrames(s, set))
+        const Params rest = ctx_.model.restParams();
+        const SampleData* s = ctx_.model.sourceData(rest.choice(ParamId::source));
+        if (s == nullptr || scansFrames(s, rest))
             return kBody;
-        const auto mode = static_cast<PlayMode>(set.choice(ParamId::playMode));
+        const auto mode = static_cast<PlayMode>(rest.choice(ParamId::playMode));
         if (mode == PlayMode::slice && s->sliceCount > 0 && p.y >= pillTop(pl) && p.y <= pillTop(pl) + pillHeight())
             return kSlicePill;
-        const Span win = windowOf(s, set, slice());
+        const Span win = windowOf(s, rest, slice());
         const float xa = xOf(pl, win.a), xb = xOf(pl, win.b);
         const float reach = ctx_.px(7.0f);
         if (std::abs(p.x - xb) <= reach && std::abs(p.x - xb) <= std::abs(p.x - xa))
@@ -785,6 +784,8 @@ class Caliper final : public visage::Frame, public Live {
         redraw();
     }
 
+    void store(ParamId id, float value) { ctx_.model.set(id, ctx_.model.throughRoutes(id, value)); }
+
     void endDrag() {
         touch_.release();
         if (drag_ == kNone)
@@ -810,7 +811,7 @@ class Caliper final : public visage::Frame, public Live {
     int hover_ = kNone, hoverChip_ = -1, pressedChip_ = -1;
     int drag_ = kNone, axis_ = 0; // axis: 0 undecided, 1 across (Start), 2 up and down (Clock)
     visage::Point pressAt_{};
-    float start0_ = 0.0f, length0_ = 1.0f, clock0_ = 32000.0f, minFrac_ = 0.0f;
+    float start0_ = 0.0f, clock0_ = 32000.0f, minFrac_ = 0.0f;
     Span win0_{}, region0_{};
     int slicePlaying_ = -1;
     bool lit_ = false;
@@ -966,11 +967,11 @@ class ZPlaneCard final : public visage::Frame, public Live {
         if (snap.active) {
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
-                const float u0 = static_cast<float>(b) / static_cast<float>(kTelemetrySpecBins);
-                const float bw = g.plotW() / static_cast<float>(kTelemetrySpecBins);
+                const float x0 = g.plotX() + hzUnit(static_cast<float>(spectrumBandHz(b - 0.5))) * g.plotW();
+                const float x1 = g.plotX() + hzUnit(static_cast<float>(spectrumBandHz(b + 0.5))) * g.plotW();
                 const float bh = lvl * g.plotH() * 0.8f;
                 canvas.setColor(withAlpha(t.accent, 0.10f + 0.14f * lvl));
-                canvas.rectangle(g.plotX() + u0 * g.plotW(), g.plotY() + g.plotH() - bh, std::max(1.0f, bw - 1.0f), bh);
+                canvas.rectangle(x0, g.plotY() + g.plotH() - bh, std::max(1.0f, x1 - x0 - 1.0f), bh);
             }
         }
         constexpr int kN = 128;

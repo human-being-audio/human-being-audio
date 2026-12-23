@@ -374,6 +374,12 @@ class ExportPill final : public Panel {
         const float dx = e.position.x - pressAt_.x;
         const float dy = e.position.y - pressAt_.y;
         if (dx * dx + dy * dy >= px(4.0f) * px(4.0f)) {
+            // A phrase the press set rendering is dragged out as soon as it is ready.
+            if (const auto status = statusFn_(); !status.ready) {
+                if (!status.failed && prepareFn_)
+                    prepareFn_();
+                return;
+            }
             dragged_ = true;
             pressed_ = false;
             redraw();
@@ -601,6 +607,7 @@ class BallisticHero final : public Panel {
     void draw(visage::Canvas& canvas) override {
         const auto& t = context_.theme;
         const Pictures& now = pictured_->now();
+        const Pictures& rest = pictured_->rest();
         const auto& e = context_.model.visuals().engine;
         const float r = px(6.0f);
 
@@ -731,9 +738,9 @@ class BallisticHero final : public Panel {
         }
 
         // Three direct interactive handles: Start Rate (left), Apex x Curve (middle), Target Pitch (right)
-        const auto startPt = startHandlePos(now, pr);
-        const auto apexPt = apexHandlePos(now, pr);
-        const auto pitchPt = pitchHandlePos(now, pr);
+        const auto startPt = startHandlePos(rest, pr);
+        const auto apexPt = apexHandlePos(rest, pr);
+        const auto pitchPt = pitchHandlePos(rest, pr);
 
         if (dragMode_ != DragMode::none) {
             const visage::Point activePt =
@@ -744,7 +751,7 @@ class BallisticHero final : public Panel {
 
         drawHandle(canvas, startPt, "START", fusionColour(), hoverHandle_ == 1 || dragMode_ == DragMode::start);
         drawHandle(canvas, apexPt, "CURVE", crimsonColour(), hoverHandle_ == 2 || dragMode_ == DragMode::apexCurve);
-        drawHandle(canvas, pitchPt, hba::core::midiNoteName(static_cast<int>(std::lround(now.targetNote))).c_str(),
+        drawHandle(canvas, pitchPt, hba::core::midiNoteName(static_cast<int>(std::lround(rest.targetNote))).c_str(),
                    apexColour(), hoverHandle_ == 3 || dragMode_ == DragMode::pitch);
 
         // Floating precision cursor HUD pill while dragging any handle
@@ -754,16 +761,16 @@ class BallisticHero final : public Panel {
             if (dragMode_ == DragMode::start) {
                 anchor = startPt;
                 std::snprintf(hud, sizeof hud, "START %s  \xc2\xb7  %s",
-                              choiceText(context_, ParamId::startRate).c_str(), hzText(now.startHz).c_str());
+                              choiceText(context_, ParamId::startRate).c_str(), hzText(rest.startHz).c_str());
             } else if (dragMode_ == DragMode::pitch) {
                 anchor = pitchPt;
                 std::snprintf(hud, sizeof hud, "%s  \xc2\xb7  %s  \xc2\xb7  N=%d",
-                              hba::core::midiNoteName(static_cast<int>(std::lround(now.targetNote))).c_str(),
-                              hzText(now.targetHz).c_str(), now.traj.totalHits);
+                              hba::core::midiNoteName(static_cast<int>(std::lround(rest.targetNote))).c_str(),
+                              hzText(rest.targetHz).c_str(), rest.traj.totalHits);
             } else {
                 std::snprintf(hud, sizeof hud, "APEX %d%%  \xc2\xb7  CURVE %+d%%  \xc2\xb7  N=%d",
-                              static_cast<int>(std::lround(now.apex * 100.0)),
-                              static_cast<int>(std::lround(now.curve * 100.0)), now.traj.totalHits);
+                              static_cast<int>(std::lround(rest.apex * 100.0)),
+                              static_cast<int>(std::lround(rest.curve * 100.0)), rest.traj.totalHits);
             }
             const float hudW = px(176.0f);
             const float hudH = px(18.0f);
@@ -895,6 +902,7 @@ class BallisticHero final : public Panel {
         return {l, t, std::max(10.0f, r - l), std::max(10.0f, b - t), r, b};
     }
 
+    // The handles are drawn, found and dragged where the values rest, clear of what a note's modulation adds.
     visage::Point startHandlePos(const Pictures& now, const PlotRect& pr) const {
         const float u = kTrajAxis.unit(std::clamp(static_cast<float>(now.startHz), kTrajLowHz, kTrajHighHz));
         return {pr.l + px(4.0f), pr.b - u * pr.h};
@@ -924,16 +932,16 @@ class BallisticHero final : public Panel {
 
     int handleWithin(visage::Point p, float rad) const {
         const PlotRect pr = plotRect();
-        const Pictures& now = pictured_->now();
+        const Pictures& rest = pictured_->rest();
         const auto dist2 = [](visage::Point a, visage::Point b) {
             const float dx = a.x - b.x, dy = a.y - b.y;
             return dx * dx + dy * dy;
         };
-        if (dist2(p, pitchHandlePos(now, pr)) <= rad * rad)
+        if (dist2(p, pitchHandlePos(rest, pr)) <= rad * rad)
             return 3;
-        if (dist2(p, startHandlePos(now, pr)) <= rad * rad)
+        if (dist2(p, startHandlePos(rest, pr)) <= rad * rad)
             return 1;
-        if (dist2(p, apexHandlePos(now, pr)) <= rad * rad)
+        if (dist2(p, apexHandlePos(rest, pr)) <= rad * rad)
             return 2;
         return 0;
     }
@@ -964,9 +972,9 @@ class BallisticHero final : public Panel {
         if (dragMode_ == DragMode::start) {
             const double hz = static_cast<double>(kTrajAxis.value(uy));
             if (choiceOf(context_, ParamId::startRate) == 6) {
-                m.set(ParamId::startHz, static_cast<float>(std::clamp(hz, 2.0, 28.0)));
+                m.set(ParamId::startHz, m.throughRoutes(ParamId::startHz, std::clamp(hz, 2.0, 28.0)));
             } else {
-                const double bpm = std::max(30.0, static_cast<double>(m.visuals().engine.bpm));
+                const double bpm = pictured_->rest().bpm;
                 int best = 0;
                 double bestErr = 1.0e9;
                 for (int k = 0; k < 6; ++k) {
@@ -981,10 +989,10 @@ class BallisticHero final : public Panel {
             }
         } else if (dragMode_ == DragMode::pitch) {
             const double hz = static_cast<double>(kTrajAxis.value(uy));
-            double midi = std::clamp(hba::dsp::hzToMidi(std::max(hz, 16.0)), 24.0, 84.0);
-            if (!fine)
-                midi = std::round(midi);
-            m.set(ParamId::targetNote, static_cast<float>(midi));
+            const double cents = static_cast<double>(m.restParams()[ParamId::fineTune]);
+            const double midi = std::clamp(hba::dsp::hzToMidi(std::max(hz, 16.0)) - 0.01 * cents, 24.0, 84.0);
+            const float note = m.throughRoutes(ParamId::targetNote, midi);
+            m.set(ParamId::targetNote, fine ? note : std::round(note));
         } else if (dragMode_ == DragMode::apexCurve) {
             const double ap = std::clamp(static_cast<double>(ux), 0.15, 0.85);
             const double cv = std::clamp((static_cast<double>(uy) - 0.5) / 0.42, -1.0, 1.0);
@@ -1097,6 +1105,7 @@ class FusionCoreHero final : public Panel {
     void draw(visage::Canvas& canvas) override {
         const auto& t = context_.theme;
         const Pictures& now = pictured_->now();
+        const Pictures& rest = pictured_->rest();
         const auto& e = context_.model.visuals().engine;
         const float r = px(6.0f);
 
@@ -1134,12 +1143,11 @@ class FusionCoreHero final : public Panel {
         }
 
         // Hit Offset start bar + PSOLA grain window overlay
-        const float startU = std::clamp(static_cast<float>(now.captureStartMs) / 260.0f, 0.0f, 0.72f);
-        const float winU = std::clamp(static_cast<float>(now.grainWidth) * 0.16f, 0.08f, 1.0f - startU);
-        const float sx = waveR.x + startU * waveR.w;
+        const GrainSpan grain = grainSpan(now.captureStartMs, now.grainWidth);
         canvas.setColor(hba::ui::colour::withAlpha(crimsonColour(), 0.14f));
-        canvas.rectangle(sx, waveR.y, winU * waveR.w, waveR.h);
-        vline(canvas, sx, waveR.y, waveR.h, px(1.8f), crimsonColour());
+        canvas.rectangle(waveR.x + grain.start * waveR.w, waveR.y, grain.length * waveR.w, waveR.h);
+        vline(canvas, waveR.x + grainSpan(rest.captureStartMs, rest.grainWidth).start * waveR.w, waveR.y, waveR.h,
+              px(1.8f), crimsonColour());
 
         if (dropHover) {
             canvas.setColor(t.ink);
@@ -1221,7 +1229,8 @@ class FusionCoreHero final : public Panel {
         vline(canvas, padR.x + padR.w * 0.5f, padR.y, padR.h, 1.0f, t.inkA(0.055f));
 
         // Soft glowing radial energy halo + tightening harmonic phase-lock ring at Cutoff x Fusion
-        const auto [pxDot, pyDot] = dotAt(now);
+        const auto [pxDot, pyDot] = dotAt(rest);
+        const auto [pxNow, pyNow] = dotAt(now);
 
         hline(canvas, padR.x, pyDot, padR.w, 1.0f, hba::ui::colour::withAlpha(crimsonColour(), 0.22f));
         vline(canvas, pxDot, padR.y, padR.h, 1.0f, hba::ui::colour::withAlpha(crimsonColour(), 0.22f));
@@ -1229,12 +1238,12 @@ class FusionCoreHero final : public Panel {
         const float liveFus = e.phraseActive ? std::clamp(e.fusion, 0.0f, 1.0f) : 0.0f;
         const float halo = px(18.0f + 12.0f * (e.phraseActive ? liveFus : 0.25f));
         canvas.setColor(hba::ui::colour::withAlpha(crimsonColour(), 0.16f + 0.14f * hover_.value));
-        canvas.circle(pxDot - halo, pyDot - halo, halo * 2.0f);
+        canvas.circle(pxNow - halo, pyNow - halo, halo * 2.0f);
 
         // Harmonic phase-lock ring tightens crisply onto the dot as Fusion crosses 30 Hz
         const float lockRad = px(16.0f - 7.5f * liveFus);
         canvas.setColor(hba::ui::colour::withAlpha(fusionColour(), 0.18f + 0.62f * liveFus));
-        canvas.ring(pxDot - lockRad, pyDot - lockRad, lockRad * 2.0f, px(1.2f + 0.7f * liveFus));
+        canvas.ring(pxNow - lockRad, pyNow - lockRad, lockRad * 2.0f, px(1.2f + 0.7f * liveFus));
 
         const float dotR = px(kDotR);
         canvas.setColor(t.bg);
@@ -1389,7 +1398,7 @@ class FusionCoreHero final : public Panel {
 
     // On the pad, or on the part of the dot drawn past its edge.
     bool padTakesPress(visage::Point at) const {
-        const auto [x, y] = dotAt(pictured_->now());
+        const auto [x, y] = dotAt(pictured_->rest());
         return contains(padRect(), at) || std::hypot(at.x - x, at.y - y) <= px(kDotR);
     }
 
@@ -1416,7 +1425,7 @@ class FusionCoreHero final : public Panel {
         const Rect wr = waveRect();
         const double u =
             std::clamp(static_cast<double>(p.x - wr.x) / std::max(1.0, static_cast<double>(wr.w)), 0.0, 1.0);
-        const double ms = std::clamp(u * 150.0, 0.0, 150.0);
+        const double ms = std::clamp(static_cast<double>(kHitAxis.value(static_cast<float>(u))), 0.0, kMaxHitOffsetMs);
         context_.model.set(ParamId::captureStart, context_.model.throughRoutes(ParamId::captureStart, ms));
         redraw();
     }

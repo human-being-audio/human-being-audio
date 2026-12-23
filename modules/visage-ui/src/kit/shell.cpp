@@ -171,7 +171,8 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
         e.position = at - frame->positionInWindow();
         e.relative_position = e.position;
         const visage::MouseButton button = right_ ? visage::kMouseButtonRight : visage::kMouseButtonLeft;
-        e.button_id = button;
+        // Visage names no button when a window loses a drag.
+        e.button_id = phase == Pointer::cancel ? visage::kMouseButtonNone : button;
         e.button_state = phase == Pointer::down || phase == Pointer::drag || phase == Pointer::doubleClick ? button : 0;
         e.is_down = e.button_state != 0;
         e.is_cancelled = phase == Pointer::cancel;

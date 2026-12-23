@@ -1,0 +1,19 @@
+# The strip that shows while no Key arrives links to another track's Send, never to this track's own.
+focus 0 0
+param triggerSource 5
+param mix 1
+note on
+tick 10
+# Peer 1 is another track's: the strip's middle button takes it as the Key.
+down 704 349
+up 704 349
+tick 6
+expect triggerSource 2 0.01
+# Peer 1 is this track's own, and the strip offers the next that sends.
+param triggerSource 5
+param peerSendBus 1
+tick 6
+down 704 349
+up 704 349
+tick 6
+expect triggerSource 3 0.01

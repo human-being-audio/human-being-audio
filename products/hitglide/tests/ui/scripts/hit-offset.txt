@@ -1,0 +1,28 @@
+# Hit Offset is one place on the captured hit's 260 ms: along the stage's strip, and across the Capture page.
+focus 1
+param captureStart 20
+tick 12
+down 1001 190
+drag 937 190
+expect captureStart 50.3 1
+drag 1001 190
+up 1001 190
+expect captureStart 100 1
+# It goes no further than 150 ms.
+down 1190 190
+up 1190 190
+expect captureStart 150
+# The page's handle stands on the line it moves, so taking it there leaves it.
+param captureStart 100
+tick 12
+down 577 575
+tick 5
+up 577 575
+tick 5
+expect captureStart 100 1
+expect grainWidth 1.85 0.02
+down 577 575
+drag 540 560
+drag 493 540
+up 493 540
+expect captureStart 50.2 1

@@ -1,0 +1,46 @@
+# Every control Tab reaches has a name a screen reader reads, and Tab leaves every one, on every page and Motion tab.
+focus 0 0
+tick 10
+named
+focus 1 0
+tick 10
+named
+focus 2 0
+tick 10
+named
+focus 3 0
+tick 10
+named
+focus 4 0
+tick 10
+named
+focus 5 0
+tick 10
+named
+focus 6 0
+tick 10
+named
+focus 6 1
+tick 10
+named
+focus 6 2
+tick 10
+named
+focus 6 3
+tick 10
+named
+focus 6 4
+tick 10
+named
+focus 6 5
+tick 10
+named
+focus 6 6
+tick 10
+named
+focus 6 7
+tick 10
+named
+focus 7 0
+tick 10
+named

@@ -761,7 +761,7 @@ struct Engine::Impl {
 
         const double osSr = sampleRate * static_cast<double>(os);
         const double bpm =
-            (transport.bpm > 20.0 && transport.bpm < 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
+            (transport.bpm >= 20.0 && transport.bpm <= 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
         lastBpm.store(bpm, std::memory_order_relaxed);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
 
@@ -821,7 +821,6 @@ struct Engine::Impl {
 
         ModConfigs lastLiveMods{};
         ModSums lastSums{};
-        ModSends lastSends{};
         Params modParams = params;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
@@ -961,7 +960,7 @@ struct Engine::Impl {
             laneClock.freeSec = freeClockSec;
             lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
                                                                   motionScale, &modPlayback);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
 
             auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
                 return Matrix::moved(params, lastSums, id);
@@ -978,8 +977,7 @@ struct Engine::Impl {
                 } else {
                     ModSourceValues vs = modSources;
                     fillVoiceSources(v, vs);
-                    ModSends voiceSends{};
-                    const ModSums vSums = Matrix::sums(routes, vs, voiceSends);
+                    const ModSums vSums = Matrix::sums(routes, vs);
                     voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(vSums);
                 }
             }
@@ -1016,9 +1014,10 @@ struct Engine::Impl {
             const double phaserRate = std::clamp(mv(ParamId::phaserRate), 0.02, 8.0);
             const double phaserFb = std::clamp(mv(ParamId::phaserFeedback), -0.85, 0.85);
             const double echoMix = std::clamp(mv(ParamId::echoMix), 0.0, 1.0);
-            const double echoFb = std::clamp(mv(ParamId::echoFeedback), 0.0, 0.92);
             const double echoDiff = std::clamp(mv(ParamId::echoDiffusion), 0.0, 1.0);
             const double echoDamp = std::clamp(mv(ParamId::echoDamp), 0.0, 1.0);
+            const double echoFb = HadamardCrystalEcho::decayingFeedback(
+                std::clamp(mv(ParamId::echoFeedback), 0.0, 0.90), echoDiff, echoDamp);
             const double echoSec = echoDelaySeconds(echoSync, echoDiv, mv(ParamId::echoTime), bpm);
             const double targetOutGain = hba::dsp::dbToGain(mv(ParamId::outputGain));
             if (!spaceSmoothInit) {
@@ -1490,20 +1489,24 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     impl_->process(params, transport, expression, outL, outR, numSamples);
 }
 
-double Engine::tailSeconds(const Params& params) const noexcept HBA_NONBLOCKING {
-    const double relSec = std::clamp(static_cast<double>(params[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
-    const double echoMix = std::clamp(static_cast<double>(params[ParamId::echoMix]), 0.0, 1.0);
+double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
+    // Routes can lengthen the release or the echo after the host has asked, so read them where they ring the longest.
+    const auto [low, high] = Matrix::ends(params, routes);
+    const double relSec = std::clamp(static_cast<double>(high[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
     double echoTail = 0.0;
-    if (echoMix > 0.01) {
-        const double fb = std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.92);
-        const double rawBpm = impl_->lastBpm.load(std::memory_order_relaxed);
-        const double bpm = (rawBpm > 20.0 && rawBpm < 400.0) ? rawBpm : 120.0;
-        const double delaySec = echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv),
-                                                 params[ParamId::echoTime], bpm);
-        const double repeats = (fb > 0.02) ? std::min(16.0, -3.0 / std::log10(std::max(0.05, fb))) : 1.0;
+    if (high[ParamId::echoMix] > 0.01f) {
+        // The echo takes the most feedback where Diffusion is lowest and Damp highest.
+        const double fb = HadamardCrystalEcho::decayingFeedback(
+            std::clamp(static_cast<double>(high[ParamId::echoFeedback]), 0.0, 0.90),
+            static_cast<double>(low[ParamId::echoDiffusion]), static_cast<double>(high[ParamId::echoDamp]));
+        const double delaySec =
+            echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv), high[ParamId::echoTime],
+                             impl_->lastBpm.load(std::memory_order_relaxed));
+        // The first repeat comes back whole; each one after it is down by the feedback, to -60 dB.
+        const double repeats = fb > 0.0 ? 1.0 + std::ceil(-3.0 / std::log10(fb)) : 1.0;
         echoTail = delaySec * repeats;
     }
-    return std::clamp(relSec + echoTail + 0.05, 0.05, 16.0);
+    return relSec + echoTail + 0.05;
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }
@@ -1560,9 +1563,10 @@ void Engine::measureEchoBlock(const Params& params, double bpm, double sampleRat
     echo.prepare(sampleRate);
     const double delaySec =
         echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv), params[ParamId::echoTime], bpm);
-    const double fb = std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.92);
     const double diffusion = std::clamp(static_cast<double>(params[ParamId::echoDiffusion]), 0.0, 1.0);
     const double damp = std::clamp(static_cast<double>(params[ParamId::echoDamp]), 0.0, 1.0);
+    const double fb = HadamardCrystalEcho::decayingFeedback(
+        std::clamp(static_cast<double>(params[ParamId::echoFeedback]), 0.0, 0.90), diffusion, damp);
     for (int i = 0; i < numSamples; ++i) {
         const double dry = i == 0 ? kClick : 0.0;
         double l = dry;

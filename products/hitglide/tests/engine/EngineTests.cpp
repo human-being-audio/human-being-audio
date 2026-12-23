@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "capture_ring.h"
 #include "rc/engine.h"
 
 #include <hba/dsp/biquad.h>
@@ -7,7 +8,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -25,6 +29,84 @@ void fillBreakPulse(std::vector<float>& l, std::vector<float>& r, double sr, dou
         r[i] = static_cast<float>(s * 0.92);
     }
 }
+
+// An engine played block by block from a parameter set and a transport, with nothing or a hit coming in.
+struct Rig {
+    static constexpr int kBlock = 64;
+
+    rc::Engine engine;
+    rc::Params params = rc::Params::defaults();
+    rc::Transport transport{120.0, 0.0, true};
+    std::vector<float> left = std::vector<float>(kBlock), right = std::vector<float>(kBlock);
+    int launches = 0;
+    bool wasActive = false;
+    float lastProgress = 0.0f;
+    float step = 0.0f, last = 0.0f; // the largest step from one output sample to the next since `step` was cleared
+
+    Rig() {
+        engine.prepare(kSr, kBlock);
+        engine.setRoutes({});
+        params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::perform);
+        params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::automatic);
+        params[rc::ParamId::spaceMix] = 0.0f;
+    }
+
+    // Plays for `seconds`, fed `input` (from the time since it was called), and returns the loudest sample.
+    float play(double seconds, const std::function<float(double)>& input = {}) {
+        float peak = 0.0f;
+        const int blocks = static_cast<int>(std::ceil(seconds * kSr / kBlock));
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < kBlock; ++i)
+                left[static_cast<std::size_t>(i)] = right[static_cast<std::size_t>(i)] =
+                    input ? input((b * kBlock + i) / kSr) : 0.0f;
+            engine.process(params, transport, left.data(), right.data(), kBlock);
+            transport.ppq += transport.bpm / 60.0 * kBlock / kSr;
+            const auto& t = engine.telemetry();
+            if (t.phraseActive && (!wasActive || t.phraseProgress < lastProgress - 0.3f))
+                ++launches;
+            wasActive = t.phraseActive;
+            lastProgress = t.phraseProgress;
+            for (int i = 0; i < kBlock; ++i) {
+                peak = std::max(
+                    {peak, std::abs(left[static_cast<std::size_t>(i)]), std::abs(right[static_cast<std::size_t>(i)])});
+                step = std::max(step, std::abs(left[static_cast<std::size_t>(i)] - last));
+                last = left[static_cast<std::size_t>(i)];
+            }
+        }
+        return peak;
+    }
+
+    // Presses Fire for one block and plays the phrase it launches.
+    float fire(double seconds) {
+        params[rc::ParamId::fire] = 1.0f;
+        const float first = play(kBlock / kSr);
+        params[rc::ParamId::fire] = 0.0f;
+        return std::max(first, play(seconds));
+    }
+
+    float source(rc::ModSource s) const { return engine.telemetry().source[static_cast<std::size_t>(s)]; }
+};
+
+// A hit at `hz`, struck as the input starts.
+std::function<float(double)> hitAt(double hz, double amp = 0.7) {
+    return [=](double t) { return static_cast<float>(amp * std::sin(6.2831853 * hz * t) * std::exp(-t * 18.0)); };
+}
+
+// What a captured hit measures from its first `frames` frames alone.
+struct Measured {
+    double rms = 0.0;
+    std::array<float, 8> imprint{};
+
+    Measured(const rc::UserSample& hit, int frames, double sr) {
+        const int n = std::min(frames, static_cast<int>(0.060 * sr));
+        double sum = 0.0;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i)
+            sum += 0.5 *
+                   (static_cast<double>(hit.left[i]) * hit.left[i] + static_cast<double>(hit.right[i]) * hit.right[i]);
+        rms = std::clamp(std::sqrt(sum / n), 0.02, 0.70);
+        rc::computeSpectralImprint(hit.left.data(), hit.right.data(), frames, rc::ImprintCoefs::make(sr), sr, imprint);
+    }
+};
 
 } // namespace
 
@@ -332,4 +414,275 @@ TEST_CASE("Engine: live audio capture ring latches incoming breakbeat and respec
     for (float v : sl)
         pk = std::max(pk, std::abs(v));
     CHECK(pk > 0.05f);
+}
+
+TEST_CASE("Auto Bar launches a phrase in every cycle, one as long as the cycle too", "[engine][trigger]") {
+    struct Case {
+        float span, cycle;
+        double beatsEach;
+    };
+    // 2 beats, 1 bar and 2 bars, in cycles of 1, 2 and 4 bars.
+    for (const Case c : {Case{3, 0, 4}, Case{4, 0, 4}, Case{4, 1, 8}, Case{5, 0, 8}, Case{5, 1, 8}, Case{5, 2, 16}}) {
+        CAPTURE(c.span, c.cycle);
+        Rig rig;
+        rig.params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::autoBar);
+        rig.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+        rig.params[rc::ParamId::span] = c.span;
+        rig.params[rc::ParamId::cycle] = c.cycle;
+        rig.play(32.0 * 60.0 / rig.transport.bpm - 0.01);
+        CHECK(rig.launches == static_cast<int>(32.0 / c.beatsEach));
+    }
+
+    SECTION("and on every lap of a host's one-bar loop") {
+        // A bar of a one-bar cycle, and the last bar of a two-bar one.
+        for (const float cycle : {0.0f, 1.0f}) {
+            CAPTURE(cycle);
+            Rig rig;
+            rig.params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::autoBar);
+            rig.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+            rig.params[rc::ParamId::span] = 4.0f;
+            rig.params[rc::ParamId::cycle] = cycle;
+            for (int lap = 0; lap < 4; ++lap) {
+                rig.transport.ppq = 12.0;
+                rig.play(1.99);
+            }
+            CHECK(rig.launches == 4);
+        }
+    }
+}
+
+TEST_CASE("A host's reset keeps the hit Freeze holds, and forgets one it does not", "[engine][capture]") {
+    for (const bool frozen : {true, false}) {
+        CAPTURE(frozen);
+        Rig rig;
+        rig.play(0.5, hitAt(180.0));
+        rig.params[rc::ParamId::freeze] = frozen ? 1.0f : 0.0f;
+        rig.play(0.1);
+        rc::UserSample before, after;
+        REQUIRE(rig.engine.copyActiveLiveSample(before));
+
+        rig.engine.reset();
+        CHECK(rig.engine.copyActiveLiveSample(after) == frozen);
+        rig.play(0.1);
+        CHECK(rig.engine.telemetry().capturedLive == frozen);
+        if (frozen) {
+            CHECK(after.left == before.left);
+            // Another hit passing does not take its place.
+            rig.play(0.5, hitAt(2400.0));
+            REQUIRE(rig.engine.copyActiveLiveSample(after));
+            CHECK(after.left == before.left);
+        }
+    }
+}
+
+TEST_CASE("A captured hit plays however long the track has been silent since", "[engine][capture]") {
+    const auto after = [](double silence) {
+        Rig rig;
+        rig.params[rc::ParamId::fusionDrive] = 0.0f;
+        rig.params[rc::ParamId::subLevel] = 0.0f;
+        rig.play(0.4, hitAt(180.0));
+        rig.play(silence);
+        return rig.fire(0.6);
+    };
+    const float soon = after(0.5);
+    REQUIRE(soon > 0.1f);
+    for (const double silence : {2.0, 2.6, 5.0}) {
+        CAPTURE(silence);
+        CHECK(after(silence) > 0.7f * soon);
+    }
+}
+
+TEST_CASE("One hit takes one place in the history, however many phrases play it", "[engine][capture]") {
+    Rig rig;
+    rig.params[rc::ParamId::span] = 0.0f;
+    rig.play(0.3, hitAt(180.0));
+    REQUIRE(rig.engine.telemetry().hitSlotCount == 1);
+    for (int phrase = 0; phrase < 4; ++phrase)
+        REQUIRE(rig.fire(0.4) > 0.05f);
+    CHECK(rig.engine.telemetry().hitSlotCount == 1);
+    rig.play(0.4, hitAt(400.0));
+    CHECK(rig.engine.telemetry().hitSlotCount == 2);
+}
+
+TEST_CASE("A hit still coming in is read at its own level and imprint, never at a former hit's", "[engine][capture]") {
+    struct Hit {
+        double amp, hz;
+    };
+    constexpr Hit loud{0.7, 180.0}, quiet{0.07, 3000.0};
+    for (const double sr : {44100.0, 48000.0, 96000.0}) {
+        for (const auto& [former, next] : {std::pair{loud, quiet}, std::pair{quiet, loud}}) {
+            CAPTURE(sr, former.amp, next.amp);
+            rc::CaptureRing ring;
+            ring.prepare(sr);
+            const auto push = [&](const Hit& hit, int i) {
+                const float x = hitAt(hit.hz, hit.amp)(i / sr);
+                ring.push(x, x, 1.0, false);
+            };
+            for (int h = 0; h < rc::CaptureRing::kHistorySlots; ++h)
+                for (int i = 0; i < static_cast<int>(0.5 * sr); ++i)
+                    push(former, i);
+
+            rc::UserSample sample;
+            sample.left.resize(static_cast<std::size_t>(ring.hitLength()));
+            sample.right.resize(sample.left.size());
+            const auto soFar = [&] {
+                REQUIRE(ring.copyActiveTo(sample));
+                int frames = ring.hitLength();
+                while (frames > 0 && sample.left[static_cast<std::size_t>(frames - 1)] == 0.0f)
+                    --frames;
+                return Measured(sample, frames, sr);
+            };
+            double lastRms = ring.latchedRms(), jump = 0.0;
+            int at = 0;
+            const auto playTo = [&](double seconds) {
+                for (; at <= static_cast<int>(seconds * sr); ++at) {
+                    push(next, at);
+                    jump = std::max(jump, std::abs(ring.latchedRms() - lastRms));
+                    lastRms = ring.latchedRms();
+                }
+            };
+            for (const double seconds : {0.020, 0.050, 0.100}) {
+                playTo(seconds);
+                const auto own = soFar();
+                CAPTURE(seconds, own.rms, ring.latchedRms());
+                CHECK(std::abs(hba::dsp::gainToDb(ring.latchedRms() / own.rms)) < 0.25);
+                for (std::size_t b = 0; b < own.imprint.size() && seconds >= 0.050; ++b)
+                    CHECK(ring.imprint()[b] == Catch::Approx(own.imprint[b]).margin(1.0e-4));
+            }
+            CHECK(jump < 0.02); // of 0.29 between the two hits: a few milliseconds' glide
+
+            // The whole hit measures what it did 60 ms in.
+            jump = 0.0;
+            const auto before = ring.imprint();
+            playTo(0.4);
+            const auto whole = soFar();
+            CHECK(jump < 1.0e-9);
+            CHECK(ring.imprint() == before);
+            CHECK(ring.latchedRms() == Catch::Approx(whole.rms).epsilon(1.0e-12));
+            CHECK(ring.imprint() == whole.imprint);
+        }
+    }
+}
+
+TEST_CASE("A hit that comes in under a phrase makes no larger step than its own", "[engine][capture]") {
+    for (const float tone : {static_cast<float>(rc::CarrierTone::pure), static_cast<float>(rc::CarrierTone::matched)}) {
+        for (const float span : {3.0f, 4.0f}) {
+            for (const double at : {0.15, 0.55, 0.90}) {
+                for (const auto& [former, next] : {std::pair{0.7, 0.07}, std::pair{0.07, 0.7}}) {
+                    CAPTURE(tone, span, at, former, next);
+                    // The largest step of the phrase over the first milliseconds of what comes in under it.
+                    const auto stepUnder = [&](const std::function<float(double)>& input) {
+                        Rig rig;
+                        rig.transport.playing = false;
+                        rig.params[rc::ParamId::carrierTone] = tone;
+                        rig.params[rc::ParamId::span] = span;
+                        rig.params[rc::ParamId::mix] = 1.0f;
+                        rig.params[rc::ParamId::dryDuck] = 1.0f;
+                        rig.play(0.4, hitAt(180.0, former));
+                        rig.fire(at * (span == 3.0f ? 2.0 : 4.0) * 60.0 / rig.transport.bpm);
+                        rig.step = 0.0f;
+                        rig.play(0.008, input);
+                        return rig.step;
+                    };
+                    const auto own = static_cast<float>(next * 6.2831853 * 180.0 / kSr);
+                    CHECK(stepUnder(hitAt(180.0, next)) <= std::max(stepUnder({}), own));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("The reported tail covers the phrase the last note launched", "[engine][tail]") {
+    for (const float span : {2.0f, 4.0f, 5.0f}) {
+        for (const double bpm : {25.0, 80.0, 140.0}) {
+            CAPTURE(span, bpm);
+            Rig rig;
+            rig.params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::midi);
+            rig.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+            rig.params[rc::ParamId::span] = span;
+            rig.transport.bpm = bpm;
+            rig.play(0.01);
+            rig.engine.noteOn(41);
+            rig.play(0.01);
+            rig.engine.noteOff(41);
+            // A faster song from here on leaves the phrase playing as long as it was launched.
+            rig.transport.bpm = 200.0;
+            rig.play(0.01);
+            const double tail = rig.engine.tailSeconds(rig.params, {});
+            REQUIRE(std::isfinite(tail));
+            rig.play(tail - 0.4);
+            CHECK(rig.play(0.4) > 1.0e-3f);
+            CHECK(rig.play(1.0) < 1.0e-3f);
+        }
+    }
+}
+
+TEST_CASE("Slide rests in its middle, and a reset puts every wheel back to rest", "[engine][midi]") {
+    Rig rig;
+    rig.play(0.01);
+    CHECK(rig.source(rc::ModSource::slide) == 0.0f);
+
+    rig.engine.setModWheel(1.0f);
+    rig.engine.setTimbre(1.0f);
+    rig.engine.setAftertouch(1.0f);
+    rig.engine.pitchBend(12.0f);
+    rig.play(0.01);
+    CHECK(rig.source(rc::ModSource::slide) == 1.0f);
+    CHECK(rig.source(rc::ModSource::wheel) == 1.0f);
+
+    rig.engine.reset();
+    rig.play(0.01);
+    for (const auto s : {rc::ModSource::slide, rc::ModSource::wheel, rc::ModSource::pressure, rc::ModSource::bend}) {
+        CAPTURE(static_cast<int>(s));
+        CHECK(rig.source(s) == 0.0f);
+    }
+}
+
+TEST_CASE("Phrases keep the song's tempo from 20 to 400 BPM", "[engine][trigger]") {
+    for (const double bpm : {20.0, 25.0, 140.0, 350.0, 400.0}) {
+        CAPTURE(bpm);
+        Rig rig;
+        rig.params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::autoBar);
+        rig.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+        rig.params[rc::ParamId::span] = 3.0f;
+        rig.transport.bpm = bpm;
+        rig.transport.ppq = 1.99;
+        const double halfBar = 2.0 * 60.0 / bpm;
+        rig.play(0.01 * 60.0 / bpm + 0.5 * halfBar);
+        CHECK(rig.launches == 1);
+        CHECK(rig.engine.telemetry().phraseProgress == Catch::Approx(0.5f).margin(0.02f));
+        CHECK(rig.engine.telemetry().bpm == Catch::Approx(static_cast<float>(bpm)));
+    }
+}
+
+TEST_CASE("A new hit, a chosen one and a forgotten one each change the live hit's version", "[engine][capture]") {
+    Rig rig;
+    rig.params[rc::ParamId::span] = 0.0f;
+    auto version = rig.engine.liveHitVersion();
+    const auto changed = [&] {
+        const auto was = std::exchange(version, rig.engine.liveHitVersion());
+        return version != was;
+    };
+    rig.play(0.4, hitAt(180.0));
+    CHECK(changed());
+    rig.fire(0.4);
+    CHECK_FALSE(changed()); // the hit it plays is the one it had
+    rig.play(0.4, hitAt(400.0));
+    CHECK(changed());
+    rc::UserSample newest, first;
+    REQUIRE(rig.engine.copyActiveLiveSample(newest));
+
+    rig.engine.selectHitSlot(0);
+    rig.play(0.01);
+    CHECK(changed());
+    REQUIRE(rig.engine.copyActiveLiveSample(first));
+    CHECK(first.left != newest.left);
+    rig.engine.selectHitSlot(-1);
+    rig.play(0.01);
+    CHECK(changed());
+    REQUIRE(rig.engine.copyActiveLiveSample(first));
+    CHECK(first.left == newest.left);
+
+    rig.engine.reset();
+    CHECK(changed());
 }

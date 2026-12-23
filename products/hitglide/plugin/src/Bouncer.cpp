@@ -13,11 +13,9 @@
 
 namespace rc {
 
-namespace {
-
-std::vector<float> renderPhraseStereo(const BounceRequest& req, const hba::host::RenderCancel& cancel) {
+std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
     const double sr = std::clamp(req.sampleRate, 22050.0, 192000.0);
-    const double bpm = std::clamp(req.bpm, 30.0, 300.0);
+    const double bpm = std::clamp(req.bpm, kMinBpm, kMaxBpm);
     const double spanBeats = resolvedSpanBeats(req.params.choice(ParamId::span));
     const double phraseSec = std::max(0.08, spanBeats * 60.0 / bpm);
     const int phraseFrames = static_cast<int>(std::llround(phraseSec * sr));
@@ -40,7 +38,7 @@ std::vector<float> renderPhraseStereo(const BounceRequest& req, const hba::host:
     if (static_cast<SourceMode>(p.choice(ParamId::source)) == SourceMode::live && !req.frozenLive.valid())
         p[ParamId::source] = static_cast<float>(SourceMode::automatic);
 
-    const double tailSec = std::min(2.4, engine.tailSeconds(p, req.routes));
+    const double tailSec = std::min(kBounceMaxTailSeconds, engine.releaseSeconds(p, req.routes));
     const int tailFrames = static_cast<int>(std::llround(tailSec * sr));
     const int totalFrames = phraseFrames + tailFrames;
 
@@ -52,7 +50,7 @@ std::vector<float> renderPhraseStereo(const BounceRequest& req, const hba::host:
     const double beatsPerSample = bpm / 60.0 / sr;
     int done = 0;
     while (done < totalFrames) {
-        if (cancel.requested())
+        if (cancelled())
             return {};
         const int n = std::min(256, totalFrames - done);
         std::fill_n(blockL.data(), n, 0.0f);
@@ -80,16 +78,22 @@ std::vector<float> renderPhraseStereo(const BounceRequest& req, const hba::host:
         }
     }
     interleaved.resize(static_cast<std::size_t>(keep) * 2u);
+
+    const int fadeFrames = std::min(keep, static_cast<int>(std::llround(kBounceEndFadeSeconds * sr)));
+    for (int i = 0; i < fadeFrames; ++i) {
+        const double gain = 0.5 * (1.0 + std::cos(3.14159265358979323846 * (i + 1) / static_cast<double>(fadeFrames)));
+        const auto frame = static_cast<std::size_t>(keep - fadeFrames + i);
+        interleaved[frame * 2u] = static_cast<float>(interleaved[frame * 2u] * gain);
+        interleaved[frame * 2u + 1u] = static_cast<float>(interleaved[frame * 2u + 1u] * gain);
+    }
     return interleaved;
 }
-
-} // namespace
 
 juce::File Bouncer::directory() { return hba::host::studioUserDirectory("Hitglide", "Bounces"); }
 
 Bouncer::Bouncer()
     : worker_("Hitglide bounce", [](const BounceRequest& req, const hba::host::RenderCancel& cancel) {
-          return renderPhraseStereo(req, cancel);
+          return renderBounce(req, [&cancel] { return cancel.requested(); });
       }) {}
 
 bool Bouncer::startWav(const BounceRequest& request, std::uint64_t key) {
@@ -107,7 +111,7 @@ bool Bouncer::startWav(const BounceRequest& request, std::uint64_t key) {
 
 juce::File Bouncer::writeMidiClip(const Params& params, double bpm, const std::string& presetName) {
     constexpr std::uint16_t kPpq = 480u;
-    const double safeBpm = std::clamp(bpm, 30.0, 300.0);
+    const double safeBpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     const double spanBeats = resolvedSpanBeats(params.choice(ParamId::span));
     const double durSec = std::max(0.05, spanBeats * 60.0 / safeBpm);
     constexpr double kSimSr = 48000.0;
