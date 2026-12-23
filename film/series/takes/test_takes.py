@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import json
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -35,6 +36,15 @@ class Sessions(unittest.TestCase):
                     self.assertLessEqual(1, shot["bar"])
                     self.assertLessEqual(shot["bar"], 9)
                     self.assertGreater(takes.start(shot), 0)
+
+    def test_every_still_is_in_the_galleries_the_films_were_cut_from(self):
+        try:
+            names = takes.git("ls-tree", "-r", "--name-only", takes.GALLERIES, "web/public/media").decode().split()
+        except subprocess.CalledProcessError:
+            self.skipTest("a shallow clone lacks that commit")
+        for slug, edit in takes.sessions().items():
+            if isinstance(edit["detail"], str):
+                self.assertIn(f"web/public/media/{slug}/gallery/{edit['detail']}", names)
 
     def test_dub_reprises_the_last_bar_of_the_snare_take(self):
         edit = takes.sessions()["sendust"]
