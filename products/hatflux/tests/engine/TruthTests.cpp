@@ -2,9 +2,11 @@
 // Hatflux Empirical DSP Truth Tests:
 //   - Metal Matrix TPT SVF Bandpass matches ss::law::svfBandpassResponse within <= 0.05 dB
 //   - Master High-Pass + 2.2 kHz Pivot Tilt matches ss::law::masterToneResponse within <= 0.05 dB
+//   - The bronze plate's bands, stick bands, FM pairs and rivets sound where ss::law places them, within <= 0.05 dB
 //   - ADAA1 Console Drive matches static transfer within <= 0.05 dB
 //   - Physical Hi-Hat Choke: Closed Hat & Pedal Chick damp Open Hat cleanly within chokeMs
 //   - 4-lane polymetric Micro-Groove Top-Loop, PhISEM stereo shaker, 0% CPU room sleep & real-time benchmark
+#include "cymbal_plate.h"
 #include "groove_runtime.h"
 #include "tone_bus.h"
 
@@ -489,6 +491,183 @@ TEST_CASE("Metal Matrix Bandpass matches ss::law::svfBandpassResponse within 0.0
             REQUIRE(std::abs(measuredDb - expectedDb) <= 0.05);
         }
     }
+}
+
+namespace {
+
+// A plate struck once at full velocity whose envelopes then stand still.
+ss::dsp::CymbalPlate heldPlate(const ss::law::PlateHit& hit, double fs, double panSpread) {
+    ss::dsp::CymbalPlate plate;
+    plate.reset(0x1357u);
+    plate.strike(hit.alloy, hit.strike, 1.0, hit.hardness, hit.open, hit.brush);
+    plate.prepareBlock(fs, hit.alloy, hit.pitchHz, hit.stretch, 5000.0, hit.open, hit.shimmer, 1.0, panSpread);
+    plate.bandAtk.fill(1.0);
+    plate.beatPh.fill(0.0);
+    plate.bc.beatInc.fill(0.0);
+    plate.bc.bandDecMul.fill(1.0);
+    plate.bc.pingImpDecMul = 1.0;
+    plate.bc.pingRingDecMul = 1.0;
+    plate.sloshEnv = 0.0;
+    plate.strikeEnergy = 0.0;
+    return plate;
+}
+
+double levelAt(const std::vector<double>& x, double hz, double fs) {
+    std::complex<double> sum{};
+    for (std::size_t n = 0; n < x.size(); ++n)
+        sum += x[n] * std::polar(1.0, -2.0 * std::numbers::pi_v<double> * hz * static_cast<double>(n) / fs);
+    return std::abs(sum);
+}
+
+double inDb(double gain) { return 20.0 * std::log10(std::max(gain, 1.0e-12)); }
+
+constexpr double kStickToBands = 0.22; // of what strikes the plate, beside its FM pairs
+constexpr double kStickToStickBands = 1.35;
+
+} // namespace
+
+TEST_CASE("The plate rings where its picture draws it and as loud, within 0.05 dB", "[engine][truth][plate]") {
+    using ss::PlateAlloy;
+    using ss::law::PlateHit;
+    const double fs = GENERATE(44100.0, 48000.0, 96000.0);
+    const auto hit = GENERATE(PlateHit{PlateAlloy::b20Bronze, 340.0, 0.10, 0.42, 0.58, 0.60, 0.18, false},
+                              PlateHit{PlateAlloy::b20Bronze, 420.0, 0.32, 0.45, 0.45, 0.80, 0.90, false},
+                              PlateHit{PlateAlloy::b8Sheet, 520.0, -0.35, 0.90, 0.92, 0.30, 1.00, false},
+                              PlateHit{PlateAlloy::titaniumDry, 1600.0, 0.65, 0.00, 0.50, 1.00, 0.70, false},
+                              PlateHit{PlateAlloy::chinaTrash, 140.0, 0.00, 0.70, 0.10, 0.50, 0.60, false},
+                              PlateHit{PlateAlloy::bellDome, 560.0, 0.10, 0.20, 0.05, 0.70, 0.80, false},
+                              PlateHit{PlateAlloy::b20Bronze, 340.0, 0.10, 0.42, 0.58, 0.60, 0.80, true});
+    constexpr double kPan = 0.34;
+    CAPTURE(fs, static_cast<int>(hit.alloy), hit.pitchHz, hit.strike, hit.open, hit.brush);
+
+    auto still = heldPlate(hit, fs, kPan);
+    auto drive = ss::law::plateDriveAtHit(hit);
+    for (int b = 0; b < ss::law::kPlateBands; ++b) {
+        CAPTURE(b);
+        const auto ub = static_cast<std::size_t>(b);
+        CHECK(still.bandEnv[ub] == Catch::Approx(drive.band[ub]));
+        CHECK(still.bandLevel(b) == Catch::Approx(drive.band[ub] * ss::law::plateBand(hit, b, fs).gain));
+    }
+    if (!hit.brush)
+        CHECK(0.85 * 1.45 * still.pingImpEnv * still.pingRingEnv == Catch::Approx(drive.stick));
+
+    // The plate plays its FM pairs either way, so what a tap adds is what it makes of any sound.
+    for (auto& band : drive.band)
+        band *= kStickToBands;
+    drive.stick = hit.brush ? 0.0 : drive.stick * kStickToBands + kStickToStickBands * ss::law::plateStickRing(hit);
+    auto tapped = still;
+    const auto frames = static_cast<std::size_t>(0.12 * fs);
+    std::vector<double> left(frames), right(frames);
+    for (std::size_t n = 0; n < frames; ++n) {
+        const auto a = tapped.tick(0.0, 1.0, n == 0 ? 1.0 : 0.0, kPan);
+        const auto b = still.tick(0.0, 1.0, 0.0, kPan);
+        left[n] = a.l - b.l;
+        right[n] = a.r - b.r;
+    }
+    const auto check = [&](double hz) {
+        for (int side = 0; side < 2; ++side) {
+            const double drawn = inDb(std::abs(ss::law::plateResponse(hit, drive, side, kPan, hz, fs)));
+            const double played = inDb(levelAt(side == 0 ? left : right, hz, fs));
+            CAPTURE(hz, side, drawn, played);
+            CHECK(std::abs(drawn - played) <= 0.05);
+        }
+    };
+    for (int i = 0; i <= 48; ++i)
+        check(100.0 * std::pow(195.0, i / 48.0));
+    for (int b = 0; b < ss::law::kPlateBands; ++b)
+        if (const auto band = ss::law::plateBand(hit, b, fs); band.hz > 0.0)
+            check(band.hz);
+    for (int b = 0; b < ss::law::kPlateStickBands; ++b)
+        if (const auto band = ss::law::plateStickBand(hit, b, fs); band.hz > 0.0)
+            check(band.hz);
+}
+
+TEST_CASE("Each band, FM pair and rivet of the plate peaks where the picture marks it", "[engine][truth][plate]") {
+    using ss::PlateAlloy;
+    constexpr double kFs = 48000.0;
+    const auto alloy = GENERATE(PlateAlloy::b20Bronze, PlateAlloy::b8Sheet, PlateAlloy::titaniumDry,
+                                PlateAlloy::chinaTrash, PlateAlloy::bellDome);
+    const ss::law::PlateHit hit{alloy, 420.0, 0.20, 0.0, 0.50, 0.60, 0.90, false};
+    CAPTURE(static_cast<int>(alloy));
+    const auto frames = static_cast<std::size_t>(kFs);
+    std::vector<double> out(frames);
+    const auto peaksAt = [&](double hz, double beside, double byDb) {
+        CAPTURE(hz);
+        const double peak = inDb(levelAt(out, hz, kFs));
+        CHECK(peak > inDb(levelAt(out, hz * (1.0 + beside), kFs)) + byDb);
+        CHECK(peak > inDb(levelAt(out, hz / (1.0 + beside), kFs)) + byDb);
+    };
+
+    SECTION("bands") {
+        for (int part = 0; part < ss::law::kPlateBands + ss::law::kPlateStickBands; ++part) {
+            const int stick = part - ss::law::kPlateBands;
+            const auto band = stick < 0 ? ss::law::plateBand(hit, part, kFs) : ss::law::plateStickBand(hit, stick, kFs);
+            if (band.hz <= 0.0)
+                continue;
+            auto still = heldPlate(hit, kFs, 0.34);
+            for (int b = 0; b < ss::law::kPlateBands; ++b)
+                still.bc.bandWeight[static_cast<std::size_t>(b)] *= b == part ? 1.0 : 0.0;
+            for (int p = 0; p < ss::law::kPlateStickBands; ++p)
+                still.bc.pGain[static_cast<std::size_t>(p)] *= p == stick ? 1.0 : 0.0;
+            auto tapped = still;
+            for (std::size_t n = 0; n < frames; ++n)
+                out[n] = tapped.tick(0.0, 1.0, n == 0 ? 1.0 : 0.0, 0.34).l - still.tick(0.0, 1.0, 0.0, 0.34).l;
+            peaksAt(band.hz, 0.06, 0.0);
+        }
+    }
+    SECTION("FM pairs") {
+        auto held = heldPlate(hit, kFs, 0.34);
+        held.betaEnv = 0.0;
+        for (std::size_t n = 0; n < frames; ++n)
+            out[n] = held.tick(0.0, 1.0, 0.0, 0.34).l *
+                     (0.5 - 0.5 * std::cos(ss::law::kTwoPi * static_cast<double>(n) / kFs));
+        for (int i = 0; i < ss::law::kPlateFmPairs; ++i)
+            peaksAt(ss::law::plateFmPair(hit, i, kFs).carrierHz, 0.01, 12.0);
+    }
+    SECTION("rivets") {
+        for (int m = 0; m < ss::law::kPlateRivets; ++m) {
+            ss::dsp::CymbalPlate plate;
+            plate.reset(0x1357u);
+            plate.prepareBlock(kFs, alloy, 420.0, 0.0, 620.0, 0.9, 0.0, 1.0, 0.34);
+            plate.rivetEnv = 1.0;
+            plate.rivRe[static_cast<std::size_t>(m)] = 1.0;
+            for (auto& x : out)
+                x = plate.tick(0.01, 1.0, 0.0, 0.34).l;
+            peaksAt(ss::law::plateRivetHz(m, kFs), 0.01, 3.0);
+        }
+    }
+}
+
+TEST_CASE("The plate's picture follows the hit that rings, its note and its tuning", "[engine][truth][plate]") {
+    ss::Params p{};
+    p[ss::ParamId::midiMap] = 1.0f; // Chromatic
+    p[ss::ParamId::pitchTune] = 3.0f;
+    p[ss::ParamId::plateStrike] = 0.30f;
+    p[ss::ParamId::plateShimmer] = 0.0f;
+    ss::Engine engine;
+    engine.prepare(48000.0, 256);
+    engine.syncParams(p);
+    std::array<float, 256> l{}, r{};
+    ss::Expression expr{};
+    const auto play = [&] { engine.process(p, ss::Transport{}, expr, l.data(), r.data(), 256); };
+    play();
+    CHECK_FALSE(engine.telemetry().plateRings);
+    engine.noteOn(67, 1.0f, 1);
+    play();
+    const auto low = engine.telemetry().plate;
+    REQUIRE(engine.telemetry().plateRings);
+    CHECK(low.strike == Catch::Approx(0.30));
+    engine.noteOn(79, 1.0f, 1);
+    expr.pitchBend = 1.0f;
+    play();
+    const auto& now = engine.telemetry();
+    const double bend =
+        static_cast<double>(ss::kBendSemitones[static_cast<std::size_t>(p.choice(ss::ParamId::bendRange))]);
+    CHECK(now.plate.pitchHz == Catch::Approx(2.0 * low.pitchHz * std::exp2(bend / 12.0)));
+    double loudest = 0.0;
+    for (int b = 0; b < ss::law::kPlateBands; ++b)
+        loudest = std::max(loudest, static_cast<double>(now.plateBands[static_cast<std::size_t>(b)]));
+    CHECK(loudest > 0.2);
 }
 
 TEST_CASE("Master HPF + 2.2 kHz Tilt matches ss::law::masterToneResponse within 0.05 dB", "[engine][truth][tone]") {

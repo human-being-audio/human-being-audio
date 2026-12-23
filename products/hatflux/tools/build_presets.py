@@ -7,7 +7,7 @@ Covers all 11 studio categories:
   MPE Kits (2).
 
 Zero third-party trademarks. Every preset is tailored across all 4 engines (6-Osc Metallic Matrix,
-24-Mode Bronze Plate & Foot-Clutch, PhISEM Granular Shaker, Stick/Air/Console Drive/12-Bit Crunch/Room),
+Bronze Plate & Foot-Clutch, PhISEM Granular Shaker, Stick/Air/Console Drive/12-Bit Crunch/Room),
 4 Motion curve lanes, and bespoke 4-lane polymetric grooves.
 
 Usage:

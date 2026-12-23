@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Hatflux real-time synthesis engine: 6-osc analog metallic matrix, 24-mode Chladni bronze cymbal plate,
+// Hatflux real-time synthesis engine: 6-osc analog metallic matrix, bronze cymbal plate,
 // PhISEM granular shaker, stick/air/crunch/overhead room, and 4-lane polymetric micro-groove top-loop engine.
 #pragma once
 

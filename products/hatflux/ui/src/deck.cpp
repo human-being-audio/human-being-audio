@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Hatflux Deck: 6 Knob-Twister & Automation Station Pages:
 //   0 = 6-Osc Metallic Matrix & Stick Exciter
-//   1 = 24-Mode Bronze Plate & Foot-Clutch
+//   1 = Bronze Plate & Foot-Clutch
 //   2 = PhISEM Granular Shaker & Decay Shaping
 //   3 = 4-Lane Polymetric Micro-Groove Sequencer
 //   4 = Console Drive, 12-Bit Crunch & Overhead Room
@@ -185,13 +185,52 @@ std::unique_ptr<Page> matrixStationPage(Context& ctx) {
 }
 
 // ============================================================================
-// 1. 24-MODE BRONZE PLATE & PHYSICAL FOOT-CLUTCH PAGE
+// 1. BRONZE PLATE & PHYSICAL FOOT-CLUTCH PAGE
 // ============================================================================
+constexpr float kPlateLoHz = 100.0f;
+constexpr float kPlateHiHz = 19500.0f;
+
+struct PlateMark {
+    std::string_view name;
+    int number = 0;
+    double hz = 0.0;
+    double gain = 0.0; // as a hit at full velocity drives it
+    unsigned colour = 0;
+};
+
+// Everything the plate sounds at within the plot. The FM carriers have no level of their own.
+std::vector<PlateMark> plateMarks(const Context& ctx, const law::PlateHit& hit, double rivets) {
+    const double fs = ctx.model.sampleRate();
+    const auto drive = law::plateDriveAtHit(hit);
+    std::vector<PlateMark> marks;
+    const auto add = [&](std::string_view name, int i, double hz, double gain, unsigned colour) {
+        if (hz >= kPlateLoHz && hz <= kPlateHiHz)
+            marks.push_back({name, i + 1, hz, gain, colour});
+    };
+    for (int b = 0; b < law::kPlateBands; ++b) {
+        const auto band = law::plateBand(hit, b, fs);
+        add("Band", b, band.hz, law::kPlateWashGain * band.gain * drive.band[static_cast<std::size_t>(b)],
+            brassLight());
+    }
+    for (int b = 0; b < law::kPlateStickBands; ++b) {
+        const auto band = law::plateStickBand(hit, b, fs);
+        add("Stick", b, band.hz, law::kPlateStickGain * band.gain * law::plateStickLevel(hit) * drive.stick,
+            titaniumLight());
+    }
+    for (int r = 0; r < law::kPlateRivets && rivets > 0.005; ++r)
+        add("Rivet", r, law::plateRivetHz(r, fs), law::kPlateRivetGain * law::plateRivetKick(r, rivets, 1.0),
+            copperLight());
+    for (int i = 0; i < law::kPlateFmPairs; ++i)
+        add("FM pair", i, law::plateFmPair(hit, i, fs).carrierHz, 0.0, 0);
+    return marks;
+}
+
 std::unique_ptr<Page> cymbalStationPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "BRONZE PLATE  ·  24-MODE CHLADNI & CLUTCH",
+    auto page = std::make_unique<Page>(ctx, "BRONZE PLATE  ·  16 BANDS & CLUTCH",
                                        [&ctx] { return choiceText(ctx, ParamId::plateAlloy); });
     Page& p = *page;
-    p.setRole("24-mode hammered cymbal plate, von Karman nonlinear shimmer, brass sizzle rivets & foot-clutch.");
+    p.setRole(
+        "Six FM pairs ring sixteen bands and the stick three more. The curve is a full hit, the bars what rings.");
     p.chooser(ParamId::plateAlloy, "CYMBAL ALLOY");
     p.chooser(ParamId::stickType, "STICK TIP");
 
@@ -217,6 +256,27 @@ std::unique_ptr<Page> cymbalStationPage(Context& ctx) {
         };
         g.addHandle(std::move(h));
     }
+    g.describe = [&ctx](visage::Point u) {
+        const Params played = ctx.model.playedParams();
+        const auto marks = plateMarks(ctx, ctx.model.plateHit(played), played[ParamId::plateRivets]);
+        const PlateMark* nearest = nullptr;
+        float reach = 0.02f;
+        for (const auto& m : marks) {
+            if ((m.gain <= 0.0) != (u.y < 0.06f))
+                continue;
+            const float away = std::abs(logFreqToU(static_cast<float>(m.hz), kPlateLoHz, kPlateHiHz) - u.x);
+            if (away < reach) {
+                reach = away;
+                nearest = &m;
+            }
+        }
+        if (!nearest)
+            return std::string();
+        char said[64];
+        std::snprintf(said, sizeof said, "%s %d  ·  %.0f Hz", std::string(nearest->name).c_str(), nearest->number,
+                      nearest->hz);
+        return std::string(said);
+    };
     g.animate = [&ctx] { return ctx.model.sounding(); };
     g.watch = [&ctx] {
         Key k;
@@ -228,22 +288,24 @@ std::unique_ptr<Page> cymbalStationPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::plateShimmer));
         k.add(ctx.model.get(ParamId::plateRivets));
         k.add(ctx.model.get(ParamId::clutchOpen));
+        k.add(ctx.model.get(ParamId::stickType));
+        k.add(ctx.model.get(ParamId::stickHardness));
+        k.add(ctx.model.get(ParamId::pitchTune));
+        k.add(ctx.model.get(ParamId::panSpread));
+        k.add(ctx.model.visuals().plateRings ? 1.0f : 0.0f);
         return k.asFloat();
     };
     g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const auto& v = ctx.model.visuals();
         const Params played = ctx.model.playedParams();
-        const auto alloy = static_cast<PlateAlloy>(played.choice(ParamId::plateAlloy));
-        const double pitch = played[ParamId::platePitch];
-        const double strike = played[ParamId::plateStrike];
-        const double stretch = played[ParamId::plateStretch];
-        const double clutch = played[ParamId::clutchOpen];
+        const law::PlateHit hit = ctx.model.plateHit(played);
+        const double fs = ctx.model.sampleRate();
 
         char cap[112];
         std::snprintf(cap, sizeof cap, "%s  ·  PITCH %.0f Hz  ·  STRIKE %.0f%%  ·  CLUTCH %.0f%%",
-                      upper(choices::plateAlloy[static_cast<std::size_t>(alloy)]).c_str(), pitch, strike * 100.0,
-                      clutch * 100.0);
+                      upper(choices::plateAlloy[static_cast<std::size_t>(hit.alloy)]).c_str(), law::platePitch(hit),
+                      hit.strike * 100.0, hit.open * 100.0);
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX();
@@ -252,22 +314,52 @@ std::unique_ptr<Page> cymbalStationPage(Context& ctx) {
         const float ph = graph.plotH();
         hline(canvas, px0, py0 + ph - graph.px(1.0f), pw, graph.px(1.0f), t.inkA(0.10f));
 
-        // 24 Eigenmode stems scaled by radial Strike Position gain + live modal displacement!
-        for (int i = 0; i < law::kPlateModeCount; ++i) {
-            const double fMode = pitch * law::plateModeRatio(alloy, i, stretch);
-            if (fMode < 100.0 || fMode > 19500.0)
+        const auto xOf = [&](double hz) {
+            return px0 + logFreqToU(static_cast<float>(hz), kPlateLoHz, kPlateHiHz) * pw;
+        };
+        const auto heightOf = [&](double gain) {
+            const double db = 20.0 * std::log10(std::max(gain, 1.0e-6));
+            return ph * std::clamp(static_cast<float>((db + 36.0) / 42.0), 0.0f, 1.0f);
+        };
+
+        // The FM carriers stand along the foot. Each band has a dot where a full hit drives it and a bar as it rings.
+        for (const auto& m : plateMarks(ctx, hit, played[ParamId::plateRivets])) {
+            const float x = xOf(m.hz);
+            if (m.gain <= 0.0) {
+                canvas.setColor(t.inkA(0.42f));
+                canvas.rectangle(x - graph.px(0.75f), py0 + ph - graph.px(7.0f), graph.px(1.5f), graph.px(7.0f));
                 continue;
-            const double gain = law::plateModeStrikeGain(alloy, i, strike);
-            const float liveM = std::clamp(v.plateModes[static_cast<std::size_t>(i)] * 2.2f, 0.0f, 1.0f);
-            const float x = px0 + logFreqToU(static_cast<float>(fMode), 100.0f, 19500.0f) * pw;
-            const float barH = ph * std::clamp(static_cast<float>(gain) * 0.72f + liveM * 0.35f, 0.06f, 0.96f);
-            const unsigned col =
-                alloyColor(alloy, std::clamp(static_cast<float>(i) / 24.0f + liveM * 0.4f, 0.0f, 1.0f));
-            canvas.setColor(hba::ui::colour::withAlpha(col, 0.48f + 0.45f * liveM));
-            canvas.roundedRectangle(x - graph.px(2.0f), py0 + ph - barH, graph.px(4.0f), barH, graph.px(1.5f));
-            canvas.setColor(brassLight());
-            canvas.circle(x - graph.px(2.4f), py0 + ph - barH - graph.px(2.4f), graph.px(4.8f));
+            }
+            if (m.name == "Band") {
+                const float level = v.plateBands[static_cast<std::size_t>(m.number - 1)];
+                const float barH = heightOf(law::kPlateWashGain * static_cast<double>(level));
+                canvas.setColor(
+                    hba::ui::colour::withAlpha(alloyColor(hit.alloy, static_cast<float>(m.number) / 16.0f), 0.62f));
+                canvas.roundedRectangle(x - graph.px(2.0f), py0 + ph - barH, graph.px(4.0f), barH, graph.px(1.5f));
+            }
+            canvas.setColor(m.colour);
+            canvas.circle(x - graph.px(2.4f), py0 + ph - heightOf(m.gain) - graph.px(2.4f), graph.px(4.8f));
         }
+
+        const law::PlateDrive drive = law::plateDriveAtHit(hit);
+        visage::Path curve;
+        constexpr int kN = 384; // fine enough for the bell's narrow bands
+        const double spread = played[ParamId::panSpread];
+        for (int i = 0; i <= kN; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(kN);
+            const double hz = uToLogFreq(u, kPlateLoHz, kPlateHiHz);
+            const double power = std::norm(law::plateResponse(hit, drive, 0, spread, hz, fs)) +
+                                 std::norm(law::plateResponse(hit, drive, 1, spread, hz, fs));
+            const float x = px0 + u * pw;
+            const float y = py0 + ph - heightOf(std::sqrt(0.5 * power));
+            if (i == 0)
+                curve.moveTo(x, y);
+            else
+                curve.lineTo(x, y);
+        }
+        canvas.setColor(brassLight());
+        canvas.stroke(curve, 0.0f, 0.0f, graph.width(), graph.height(), graph.px(2.0f), visage::Path::Join::Round,
+                      visage::Path::EndCap::Round);
     };
 
     constexpr float kSubW = 154.0f;
