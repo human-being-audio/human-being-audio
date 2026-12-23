@@ -72,7 +72,7 @@ TEST_CASE("The next hit the editor draws is the hit the engine plays", "[ui][pla
         model.set(ParamId::boxCutDb, 6.0f);
         checkRestHitIsPlayed(model);
     }
-    SECTION("Chromatic keys strike a slot on its note") {
+    SECTION("in Chromatic a struck slot keeps its own Tune") {
         FakeModel model;
         model.set(ParamId::keyTrack, 1.0f);
         model.set(ParamId::activeSlot, 2.0f);
@@ -219,9 +219,9 @@ TEST_CASE("A route that pins a value at its range's end still inverts", "[ui][pl
     CHECK(restParams(ctx)[ParamId::punchAmt] == Approx(0.6f).margin(1.0e-5));
 }
 
-TEST_CASE("Tune to root puts the hit's base pitch on the root, through the slot, the key and the routes",
+TEST_CASE("Tune to root puts the hit's base pitch on the root, through the slot and the routes, in Chromatic too",
           "[ui][played][sublink]") {
-    // Slot C three semitones down, struck in Chromatic on its own note (two up), Tune up a quarter octave by a macro.
+    // Slot C three semitones down, struck in Chromatic, Tune up a quarter octave by a macro.
     FakeModel model;
     auto pat = model.pattern();
     pat.slots[2].tuneOffsetSt = -3.0f;
