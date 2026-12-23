@@ -28,6 +28,10 @@ inline constexpr float kTrajLowHz = 2.0f;
 inline constexpr float kTrajHighHz = 1100.0f;
 inline constexpr hba::kit::Axis kTrajAxis{kTrajLowHz, kTrajHighHz, true};
 
+// Hit Offset is drawn and dragged on the captured hit's own 260 ms, and sets up to 150 of them.
+inline constexpr hba::kit::Axis kHitAxis{0.0f, 260.0f};
+inline constexpr double kMaxHitOffsetMs = 150.0;
+
 using Curve = std::array<float, kCurvePoints>;
 
 float gridHz(int index);
@@ -36,6 +40,12 @@ std::vector<hba::kit::GridLine> filterDbLines();
 std::vector<hba::kit::GridLine> trajHzLines();
 std::string hzText(double hz);
 std::string msText(double ms);
+
+// Where the grain starts on the captured hit, and how much of it the window drawn over it covers, 0..1.
+struct GrainSpan {
+    float start, length;
+};
+GrainSpan grainSpan(double offsetMs, double grainWidth);
 
 struct Pictures {
     Shape shape = Shape::accel;

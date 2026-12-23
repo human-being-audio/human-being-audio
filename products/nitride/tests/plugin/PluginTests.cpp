@@ -24,6 +24,17 @@ struct GuiSession {
     std::unique_ptr<hl::PluginProcessor> proc = std::make_unique<hl::PluginProcessor>();
     GuiSession() { proc->prepareToPlay(48000.0, 256); }
 };
+
+struct SongTempo final : juce::AudioPlayHead {
+    double bpm = 120.0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(0.0);
+        info.setIsPlaying(true);
+        return info;
+    }
+};
 } // namespace
 
 TEST_CASE("Nitride exposes musical controls, honest latency, and stereo/mono synth buses", "[plugin]") {
@@ -228,6 +239,81 @@ TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plu
         CHECK(audio[audio.size() - 2u] == 0.0f);
         CHECK(audio[audio.size() - 1u] == 0.0f);
     }
+}
+
+TEST_CASE("A dragged-out WAV plays at the song's tempo, slow or fast", "[plugin][bounce]") {
+    hl::BounceRequest req;
+    req.oversampling = 1;
+    req.params[hl::ParamId::echoMix] = 0.0f;
+    req.params[hl::ParamId::mod1On] = 1.0f;
+    req.params[hl::ParamId::mod1Depth] = 1.0f;
+    req.routes[0] = hl::Matrix::route(hl::ModSource::mod1, hl::ParamId::filt1Cutoff, 1.0f);
+    for (const double bpm : {20.0, 50.0, 120.0, 250.0, 400.0}) {
+        INFO(bpm << " bpm");
+        req.bpm = bpm;
+        const auto file = hl::renderBounce(req, [] { return false; });
+
+        hl::Engine song;
+        song.prepare(req.sampleRate, 256);
+        song.setRoutes(req.routes);
+        song.setOversamplingOverride(1);
+        song.noteOn(48, 0.86f);
+        song.noteOn(55, 0.78f);
+        song.noteOn(58, 0.76f);
+        song.noteOn(62, 0.78f);
+        std::array<float, 256> l{}, r{};
+        float apart = 0.0f;
+        for (int pos = 0; pos + 256 <= 72000; pos += 256) {
+            song.process(req.params, {bpm, pos * bpm / 60.0 / req.sampleRate, true}, {}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < 256u; ++i)
+                apart = std::max(apart, std::abs(l[i] - file[(static_cast<std::size_t>(pos) + i) * 2u]));
+        }
+        CHECK(apart < 1.0e-6f);
+    }
+}
+
+TEST_CASE("A finished WAV is dropped once the host changes the sound or tempo, and made again if its file is gone",
+          "[plugin][bounce]") {
+    GuiSession s;
+    hl::PluginModel model(*s.proc);
+    hba::host::setParameter(*s.proc, "echoMix", 0.0f);
+    const auto finish = [&model] {
+        for (int tries = 0; tries < 400 && model.bounceState() == hl::ui::BounceState::rendering; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        return model.bounceState() == hl::ui::BounceState::ready;
+    };
+    model.prepareWavBounce(true);
+    REQUIRE(finish());
+    const auto first = s.proc->bouncer.file();
+    hba::host::setParameter(*s.proc, "filt1Cutoff", 900.0f);
+    CHECK(model.bounceState() == hl::ui::BounceState::idle);
+
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto second = s.proc->bouncer.file();
+    CHECK(second != first);
+    model.prepareWavBounce(false);
+    CHECK(s.proc->bouncer.file() == second);
+
+    SongTempo song;
+    song.bpm = 90.0;
+    s.proc->setPlayHead(&song);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    s.proc->processBlock(audio, midi);
+    CHECK(model.bounceState() == hl::ui::BounceState::idle);
+    model.prepareWavBounce(false);
+    REQUIRE(finish());
+    const auto third = s.proc->bouncer.file();
+    CHECK(third != second);
+
+    REQUIRE(third.deleteFile());
+    model.startWavDrag();
+    REQUIRE(finish());
+    CHECK(s.proc->bouncer.file().existsAsFile());
+    s.proc->setPlayHead(nullptr);
+    for (const auto& file : {first, second, s.proc->bouncer.file()})
+        file.deleteFile();
 }
 
 TEST_CASE("Nitride PluginEditor constructs and destroys cleanly", "[plugin]") {
@@ -529,8 +615,8 @@ TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]")
     hba::host::test::probeMemberIsolation<hl::PluginProcessor>();
 }
 
-TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and through a bypass only its releases",
-          "[plugin][mpe]") {
+TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and hears it unheard through a bypass",
+          "[plugin][mpe][bypass]") {
     GuiSession s;
     auto& p = *s.proc;
     p.mpe.set(true);
@@ -548,13 +634,33 @@ TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and t
     };
     REQUIRE(energy(8) < 1.0e-9);
 
-    // A note the editor played while the host bypassed the plug-in is gone when the bypass ends.
-    REQUIRE(p.played.push(0x91, 60, 100));
+    // A finger that came down and lifted while the host bypassed the plug-in is never heard.
+    p.setCurrentProgram(0);
+    hba::host::setParameter(p, "echoMix", 0.0f);
+    hba::host::setParameter(p, "ampRelease", 10.0f);
     juce::AudioBuffer<float> bypassed(2, 256);
-    bypassed.clear();
     juce::MidiBuffer none;
-    p.processBlockBypassed(bypassed, none);
+    double heard = 0.0;
+    const auto bypass = [&](int blocks) {
+        for (int block = 0; block < blocks; ++block) {
+            p.processBlockBypassed(bypassed, none);
+            heard += static_cast<double>(bypassed.getMagnitude(0, 256));
+        }
+    };
+    REQUIRE(p.played.push(0x91, 60, 100));
+    bypass(4);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    bypass(60);
     CHECK(energy(8) < 1.0e-9);
+
+    // One still down when the bypass ends is heard from there, as a host's key is.
+    REQUIRE(p.played.push(0x91, 60, 100));
+    bypass(4);
+    CHECK(energy(8) > 0.01);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    (void)energy(60);
+    CHECK(energy(8) < 1.0e-9);
+    CHECK(heard == 0.0);
 
     // The surface's order for a finger on member channel 2: bend, slide, note.
     REQUIRE(p.played.push(0xe1, 0x00, 0x40));
@@ -563,13 +669,26 @@ TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and t
     CHECK(energy(16) > 0.05);
 
     // The finger lifts while the host bypasses the plug-in: the note is not still down when the bypass ends.
-    p.processBlockBypassed(bypassed, none);
+    bypass(1);
     REQUIRE(p.played.push(0x81, 60, 0));
-    p.processBlockBypassed(bypassed, none);
-    const double ringing = energy(16);
-    INFO("the 16 blocks after the bypass: " << ringing);
-    (void)energy(1500);
-    const double later = energy(16);
-    INFO("16 blocks, 1500 blocks later: " << later);
-    CHECK(later < 1.0e-6);
+    bypass(60);
+    CHECK(energy(16) < 1.0e-6);
+}
+
+TEST_CASE("Nitride's meter rests while the host bypasses it", "[plugin][bypass]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(110)), 0);
+    for (int block = 0; block < 8; ++block)
+        proc.processBlock(audio, midi);
+    const auto heard = proc.telemetry.read();
+    REQUIRE(heard.peakL > 0.01f);
+    REQUIRE(heard.peakR > 0.01f);
+    proc.processBlockBypassed(audio, midi);
+    const auto passed = proc.telemetry.read();
+    CHECK(passed.peakL == 0.0f);
+    CHECK(passed.peakR == 0.0f);
+    CHECK(passed.limiterGrDb == 0.0f);
 }

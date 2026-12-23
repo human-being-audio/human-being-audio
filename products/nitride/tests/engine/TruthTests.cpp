@@ -140,7 +140,7 @@ TEST_CASE("Engine polyphonic rendering, Thru-Zero FM, MPE, Sustain, and TouchPla
     }
     CHECK(energy > 1.0);
     CHECK(diffEnergy > 0.05); // True stereo spread from Unison + Ensemble + Phaser + Echo
-    CHECK(engine.tailSeconds(params) > 0.3);
+    CHECK(engine.tailSeconds(params, {}) > 0.3);
 }
 
 TEST_CASE("Thru-Zero Linear FM maintains exact fundamental pitch across modulation depths", "[engine]") {
@@ -285,7 +285,114 @@ TEST_CASE("GlideMode::always glides from previous note and high-rate 192kHz Spac
     }
     // Synced 1/2 note echo at 120 BPM with 0.65 feedback must report > 4 s tail even if echoTime is short.
     params[hl::ParamId::echoTime] = 40.0f;
-    CHECK(engine.tailSeconds(params) > 4.0);
+    CHECK(engine.tailSeconds(params, {}) > 4.0);
+}
+
+namespace {
+
+// The loudest sample a short note leaves once the tail the engine reported at its end has passed.
+double peakAfterTail(const hl::Params& p, const hl::ModRoutes& routes) {
+    constexpr int kBlock = 240; // 5 ms
+    hl::Engine e;
+    e.prepare(48000.0, kBlock);
+    e.setOversamplingOverride(1);
+    e.setRoutes(routes);
+    std::array<float, kBlock> l{}, r{};
+    const auto peak = [&](double seconds) {
+        double top = 0.0;
+        for (int b = 0; b < static_cast<int>(std::ceil(seconds * 48000.0 / kBlock)); ++b) {
+            e.process(p, {120.0, 0.0, true}, {}, l.data(), r.data(), kBlock);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                top = std::max({top, std::abs(static_cast<double>(l[i])), std::abs(static_cast<double>(r[i]))});
+        }
+        return top;
+    };
+    e.noteOn(48, 0.9f, 1);
+    REQUIRE(peak(0.2) > 0.05);
+    e.noteOff(48, 1);
+    (void)peak(e.tailSeconds(p, routes));
+    return peak(0.1);
+}
+
+} // namespace
+
+TEST_CASE("The reported tail lasts until a routed release or a long echo has died away", "[engine][tail]") {
+    using P = hl::ParamId;
+    hl::Params p;
+    p[P::ampRelease] = 100.0f;
+    hl::ModRoutes routes{};
+    SECTION("a macro lengthens the release") {
+        p[P::echoMix] = 0.0f;
+        p[P::macro1] = 1.0f;
+        routes[0] = hl::Matrix::route(hl::ModSource::macro1, P::ampRelease, 1.0f);
+    }
+    SECTION("a macro raises the echo's feedback") {
+        p[P::echoMix] = 0.6f;
+        p[P::echoSync] = 0.0f;
+        p[P::echoTime] = 60.0f;
+        p[P::echoFeedback] = 0.0f;
+        p[P::echoDiffusion] = 0.0f;
+        p[P::macro1] = 1.0f;
+        routes[0] = hl::Matrix::route(hl::ModSource::macro1, P::echoFeedback, 1.0f);
+    }
+    SECTION("the echo's feedback is at the top") {
+        p[P::echoMix] = 0.6f;
+        p[P::echoSync] = 0.0f;
+        p[P::echoTime] = 60.0f;
+        p[P::echoFeedback] = 0.92f;
+        p[P::echoDiffusion] = 0.0f;
+    }
+    CHECK(peakAfterTail(p, routes) < 0.001);
+}
+
+TEST_CASE("One note's echo dies away with Diffusion and Echo Feedback at the top", "[engine]") {
+    using P = hl::ParamId;
+    constexpr int kBlock = 480; // 10 ms
+    hl::Params p;
+    p[P::echoMix] = 1.0f;
+    p[P::echoSync] = 0.0f;
+    p[P::echoTime] = 40.0f;
+    p[P::echoFeedback] = 0.92f;
+    p[P::echoDiffusion] = 1.0f;
+    p[P::echoDamp] = 0.0f;
+    hl::Engine e;
+    e.prepare(48000.0, kBlock);
+    e.setOversamplingOverride(1);
+    std::array<float, kBlock> l{}, r{};
+    const auto peak = [&](int blocks) {
+        float top = 0.0f;
+        for (int b = 0; b < blocks; ++b) {
+            e.process(p, {}, {}, l.data(), r.data(), kBlock);
+            top = std::max({top, e.telemetry().peakL, e.telemetry().peakR});
+        }
+        return top;
+    };
+    e.noteOn(48, 0.9f, 1);
+    CHECK(peak(25) > 0.05f);
+    e.noteOff(48, 1);
+    (void)peak(300);
+    const float early = peak(100);
+    (void)peak(700);
+    CHECK(early < 0.02f);
+    CHECK(peak(100) < 0.5f * early);
+}
+
+TEST_CASE("The echo and its tail follow a host at 20 and at 400 BPM", "[engine][tail]") {
+    using P = hl::ParamId;
+    hl::Params p;
+    p[P::echoMix] = 0.5f;
+    p[P::echoSync] = 1.0f;
+    p[P::echoFeedback] = 0.0f; // one repeat
+    const double quarters = hl::kEchoDivQuarters[static_cast<std::size_t>(p.choice(P::echoDiv))];
+    for (const double bpm : {20.0, 400.0}) {
+        hl::Engine e;
+        e.prepare(48000.0, 128);
+        std::array<float, 128> l{}, r{};
+        e.process(p, {bpm, 0.0, true}, {}, l.data(), r.data(), 128);
+        hl::Params dry = p;
+        dry[P::echoMix] = 0.0f;
+        CHECK(e.tailSeconds(p, {}) - e.tailSeconds(dry, {}) == Catch::Approx(quarters * 60.0 / bpm));
+    }
 }
 
 TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than real time", "[benchmark]") {

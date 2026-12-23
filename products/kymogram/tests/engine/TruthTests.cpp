@@ -747,6 +747,90 @@ TEST_CASE("A route that lengthens the release lengthens the tail, with its sourc
     CHECK(engine.tailSeconds(p, routes) >= plain);
 }
 
+TEST_CASE("The Dub Delay repeats on the beat from 20 to 400 BPM, and a reset empties it", "[engine][tail]") {
+    using P = vn::ParamId;
+    constexpr int kSmall = 64;
+    vn::Params p;
+    p[P::ampAttack] = 0.5f;
+    p[P::ampRelease] = 10.0f;
+    p[P::chorusMix] = 0.0f;
+    p[P::roomMix] = 0.0f;
+    p[P::delayMix] = 1.0f;
+    p[P::delayFeedback] = 0.0f;
+    p[P::delayDiv] = static_cast<float>(vn::kDelayDivQuarters.size() - 1u); // a whole note
+    for (const double bpm : {20.0, 28.0, 50.0, 120.0, 400.0}) {
+        vn::Engine e;
+        e.prepare(48000.0, kSmall);
+        e.setOversamplingOverride(1);
+        std::array<float, kSmall> l{}, r{};
+        const auto peak = [&] {
+            float top = 0.0f;
+            e.process(p, {bpm, 0.0, true}, {}, l.data(), r.data(), kSmall);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                top = std::max({top, std::abs(l[i]), std::abs(r[i])});
+            return top;
+        };
+        const double due = vn::kDelayDivQuarters.back() * 60.0 / bpm;
+        const auto blocks = [](double seconds) { return static_cast<int>(std::lround(seconds * 48000.0 / kSmall)); };
+        (void)peak(); // the tempo the tail below is asked at
+        e.noteOn(60, 0.9f, 1);
+        float dry = 0.0f;
+        for (int b = 0; b < blocks(0.05); ++b)
+            dry = std::max(dry, peak());
+        e.noteOff(60, 1);
+        double echo = 0.0;
+        for (int b = blocks(0.05); b < blocks(due + 0.5) && echo == 0.0; ++b)
+            if (const float now = peak(); b > blocks(0.25) && now > 0.05f * dry)
+                echo = b * kSmall / 48000.0;
+        INFO(bpm << " BPM: a repeat due at " << due << " s came at " << echo << " s");
+        CHECK(echo == Catch::Approx(due).margin(0.02));
+        vn::Params off = p;
+        off[P::delayMix] = 0.0f;
+        CHECK(e.tailSeconds(p, {}) - e.tailSeconds(off, {}) == Catch::Approx(due));
+
+        e.reset();
+        float left = 0.0f;
+        for (int b = 0; b < blocks(due + 0.5); ++b)
+            left = std::max(left, peak());
+        CHECK(left == 0.0f);
+    }
+}
+
+TEST_CASE("The reported tail lasts until the Dub Delay's last repeat has died away", "[engine][tail]") {
+    using P = vn::ParamId;
+    vn::Params p;
+    p[P::ampRelease] = 100.0f;
+    p[P::chorusMix] = 0.0f;
+    p[P::roomMix] = 0.0f;
+    p[P::delayMix] = 1.0f;
+    p[P::delayTone] = 1.0f;
+    p[P::delayDiv] = 0.0f; // a sixteenth
+    for (const float feedback : {0.3f, 0.8f, 0.95f}) {
+        p[P::delayFeedback] = feedback;
+        vn::Engine e;
+        e.prepare(48000.0, kBlock);
+        e.setOversamplingOverride(1);
+        e.setRoutes({});
+        std::array<float, kBlock> l{}, r{};
+        const auto peak = [&](double seconds) {
+            float top = 0.0f;
+            for (int b = 0; b < static_cast<int>(std::ceil(seconds * 48000.0 / kBlock)); ++b) {
+                e.process(p, {240.0, 0.0, true}, {}, l.data(), r.data(), kBlock);
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    top = std::max({top, std::abs(l[i]), std::abs(r[i])});
+            }
+            return top;
+        };
+        e.noteOn(48, 0.9f, 1);
+        const float held = peak(0.3);
+        e.noteOff(48, 1);
+        (void)peak(e.tailSeconds(p, {}));
+        const float after = peak(0.1);
+        INFO("feedback " << feedback << ": " << held << " held, " << after << " after the tail");
+        CHECK(after < 0.002f * held);
+    }
+}
+
 TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than real time", "[benchmark]") {
     vn::Engine engine;
     engine.prepare(48000.0, 256);

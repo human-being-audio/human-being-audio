@@ -95,7 +95,7 @@ class SeamView final : public visage::Frame, public Live {
         const float w = width(), h = height();
         canvas.setColor(0xff08090du);
         canvas.roundedRectangle(0.0f, 0.0f, w, h, ctx_.px(4.0f));
-        const Params p = ctx_.model.sounding() ? ctx_.model.playedParams() : ctx_.model.setValues();
+        const Params p = ctx_.model.playedParams();
         const SampleData* s = ctx_.model.sourceData(p.choice(ParamId::source));
         const float top = ctx_.px(22.0f), bottom = h - ctx_.px(16.0f);
         const float mid = 0.5f * (top + bottom), amp = 0.46f * (bottom - top);
@@ -179,24 +179,24 @@ class SeamView final : public visage::Frame, public Live {
             ctx_.model.end(id);
             return;
         }
-        const Params set = ctx_.model.setValues();
-        const SampleData* s = ctx_.model.sourceData(set.choice(ParamId::source));
+        const Params rest = ctx_.model.restParams();
+        const SampleData* s = ctx_.model.sourceData(rest.choice(ParamId::source));
         if (s == nullptr)
             return;
-        const auto mode = static_cast<PlayMode>(set.choice(ParamId::playMode));
+        const auto mode = static_cast<PlayMode>(rest.choice(ParamId::playMode));
         region_ = loop::region(*s, mode, shownSlice(ctx_));
-        a0_ = loop::startOf(region_, static_cast<double>(set[ParamId::start]));
-        b0_ = std::min(region_.b, a0_ + loop::width(*s, region_, static_cast<double>(set[ParamId::loopLength]),
-                                                    set.on(ParamId::freeze)));
-        if (scansFrames(s, set)) {
-            frameStart0_ = set[ParamId::start];
+        a0_ = loop::startOf(region_, static_cast<double>(rest[ParamId::start]));
+        b0_ = std::min(region_.b, a0_ + loop::width(*s, region_, static_cast<double>(rest[ParamId::loopLength]),
+                                                    rest.on(ParamId::freeze)));
+        if (scansFrames(s, rest)) {
+            frameStart0_ = rest[ParamId::start];
             trim_ = kFrame;
             ctx_.model.begin(ParamId::start);
         } else {
-            const auto dir = static_cast<Direction>(set.choice(ParamId::direction));
-            const double xf = stretch::usesEngine(set)
+            const auto dir = static_cast<Direction>(rest.choice(ParamId::direction));
+            const double xf = stretch::usesEngine(rest)
                                   ? 0.0
-                                  : loop::crossfade({a0_, b0_}, dir, static_cast<double>(set[ParamId::loopXfade]));
+                                  : loop::crossfade({a0_, b0_}, dir, static_cast<double>(rest[ParamId::loopXfade]));
             perPx_ = streamSpan({a0_, b0_}, dir, xf) * 2.0 / std::max(1.0f, width());
             // In Reverse the seam runs from the window's start back into its end: the sides swap.
             trim_ = dir == Direction::reverse ? (side == kEnd ? kStart : kEnd) : side;
@@ -214,20 +214,19 @@ class SeamView final : public visage::Frame, public Live {
         const double fine = e.isShiftDown() ? 0.1 : 1.0;
         const double dx = static_cast<double>(e.position.x - press_.x);
         if (trim_ == kFrame) {
-            ctx_.model.set(ParamId::start,
-                           std::clamp(frameStart0_ + static_cast<float>(fine * dx) / width(), 0.0f, 1.0f));
+            store(ParamId::start, static_cast<double>(frameStart0_) + fine * dx / static_cast<double>(width()));
             return;
         }
         const double span = std::max(region_.b - region_.a, loop::kMinLoop);
         const double delta = dx * perPx_ * fine;
         if (trim_ == kEnd) {
             const double b = std::clamp(b0_ + delta, a0_ + loop::kMinLoop, region_.b);
-            ctx_.model.set(ParamId::loopLength, static_cast<float>(std::clamp((b - a0_) / span, 0.0, 1.0)));
+            store(ParamId::loopLength, (b - a0_) / span);
         } else {
             const double a = std::clamp(a0_ + delta, region_.a, b0_ - loop::kMinLoop);
             const double travel = std::max(1.0e-9, span - loop::kMinLoop);
-            ctx_.model.set(ParamId::start, static_cast<float>(std::clamp((a - region_.a) / travel, 0.0, 1.0)));
-            ctx_.model.set(ParamId::loopLength, static_cast<float>(std::clamp((b0_ - a) / span, 0.0, 1.0)));
+            store(ParamId::start, (a - region_.a) / travel);
+            store(ParamId::loopLength, (b0_ - a) / span);
         }
     }
 
@@ -251,6 +250,10 @@ class SeamView final : public visage::Frame, public Live {
   private:
     enum Side { kNone = -1, kEnd = 0, kStart = 1, kFrame = 2 };
     static constexpr double kMostShown = 4096.0;
+
+    void store(ParamId id, double unit) {
+        ctx_.model.set(id, ctx_.model.throughRoutes(id, std::clamp(unit, 0.0, 1.0)));
+    }
 
     // The played signal either side of the seam, sample by sample, and the two signals the crossfade mixes.
     struct Stream {
@@ -614,7 +617,7 @@ std::unique_ptr<Page> timePage(Context& ctx) {
             const float y = rest->reverse ? 1.0f - u.y : u.y;
             const double slope = static_cast<double>(std::max(0.0f, y)) / std::max(1.0e-3, static_cast<double>(u.x));
             const double speed = slope / TimeMap::kAcross / std::max(1.0e-6, rest->fit);
-            ctx.model.set(ParamId::timeSpeed, static_cast<float>(std::clamp(speed, 0.0, 4.0)));
+            ctx.model.set(ParamId::timeSpeed, ctx.model.throughRoutes(ParamId::timeSpeed, std::clamp(speed, 0.0, 4.0)));
         };
         // Freeze holds the grains of Stretch and Beats still; under Varispeed it holds a short loop Speed still plays.
         h.shown = [&ctx, acting] {
@@ -821,10 +824,12 @@ std::unique_ptr<Page> converterPage(Context& ctx) {
                                  kAxisY.unit(static_cast<float>(dac::stepDb(static_cast<double>(bits), mu)))};
         };
         h.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::dacClock, std::clamp(2.0f * kAxisX.value(u.x), static_cast<float>(dac::kMinClockHz),
-                                                        static_cast<float>(dac::kMaxClockHz)));
-            ctx.model.set(ParamId::bits,
-                          bitsForStep(static_cast<double>(kAxisY.value(u.y)), flagOf(ctx, ParamId::muLaw)));
+            ctx.model.set(
+                ParamId::dacClock,
+                ctx.model.throughRoutes(ParamId::dacClock, std::clamp(2.0 * static_cast<double>(kAxisX.value(u.x)),
+                                                                      dac::kMinClockHz, dac::kMaxClockHz)));
+            const float bits = bitsForStep(static_cast<double>(kAxisY.value(u.y)), flagOf(ctx, ParamId::muLaw));
+            ctx.model.set(ParamId::bits, ctx.model.throughRoutes(ParamId::bits, bits));
         };
         g.addHandle(std::move(h));
     }
@@ -883,7 +888,9 @@ std::unique_ptr<Page> converterPage(Context& ctx) {
         h.name = "Preamp";
         h.y = static_cast<int>(ParamId::preamp);
         h.place = [&ctx](bool played) { return visage::Point{0.88f, playedOrRest(ctx, ParamId::preamp, played)}; };
-        h.pick = [&ctx](visage::Point u) { ctx.model.set(ParamId::preamp, std::clamp(u.y, 0.0f, 1.0f)); };
+        h.pick = [&ctx](visage::Point u) {
+            ctx.model.set(ParamId::preamp, ctx.model.throughRoutes(ParamId::preamp, std::clamp(u.y, 0.0f, 1.0f)));
+        };
         shaper.addHandle(std::move(h));
     }
     shaper.watch = [&ctx] { return ctx.model.get(ParamId::preamp); };
@@ -955,13 +962,13 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), kAxisY,
                            {{12.0f, "+12"}, {0.0f, "0 dB", true}, {-12.0f, "-12"}, {-24.0f, "-24"}});
         if (snap.active) {
-            const float bw = graph.plotW() / static_cast<float>(kTelemetrySpecBins);
             for (int b = 0; b < kTelemetrySpecBins; ++b) {
                 const float lvl = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
+                const float x0 = graph.toX(kFreqAxis.unit(static_cast<float>(spectrumBandHz(b - 0.5))));
+                const float x1 = graph.toX(kFreqAxis.unit(static_cast<float>(spectrumBandHz(b + 0.5))));
                 const float bh = lvl * graph.plotH() * 0.8f;
                 canvas.setColor(withAlpha(ctx.theme.accent, 0.08f + 0.14f * lvl));
-                canvas.rectangle(graph.plotX() + static_cast<float>(b) * bw, graph.plotY() + graph.plotH() - bh,
-                                 std::max(1.0f, bw - 1.0f), bh);
+                canvas.rectangle(x0, graph.plotY() + graph.plotH() - bh, std::max(1.0f, x1 - x0 - 1.0f), bh);
             }
         }
         constexpr int kN = 192;
@@ -1075,8 +1082,10 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                     std::abs(std::log(kDelayDivQuarters[best] / beats)))
                     best = i;
             ctx.model.set(ParamId::delayDiv, static_cast<float>(best));
-            ctx.model.set(ParamId::delayFeedback,
-                          std::clamp(kTapLevel.value(u.y), 0.0f, static_cast<float>(space::kMaxDelayFeedback)));
+            ctx.model.set(
+                ParamId::delayFeedback,
+                ctx.model.throughRoutes(ParamId::delayFeedback, std::clamp(static_cast<double>(kTapLevel.value(u.y)),
+                                                                           0.0, space::kMaxDelayFeedback)));
         };
         delay.addHandle(std::move(h));
     }
@@ -1134,9 +1143,10 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         };
         h.pick = [&ctx](visage::Point u) {
             const double t = std::clamp(static_cast<double>(kSeconds.value(u.x)), 0.35, 8.0);
-            ctx.model.set(ParamId::roomSize, static_cast<float>(std::sqrt((t - 0.35) / 7.65)));
+            ctx.model.set(ParamId::roomSize, ctx.model.throughRoutes(ParamId::roomSize, std::sqrt((t - 0.35) / 7.65)));
             const double db = static_cast<double>(kTailDb.value(u.y));
-            ctx.model.set(ParamId::roomMix, u.y <= 0.0f ? 0.0f : static_cast<float>(std::pow(10.0, db / 20.0)));
+            ctx.model.set(ParamId::roomMix,
+                          ctx.model.throughRoutes(ParamId::roomMix, u.y <= 0.0f ? 0.0 : std::pow(10.0, db / 20.0)));
         };
         room.addHandle(std::move(h));
     }
@@ -1394,11 +1404,11 @@ Graph::Handle zPlaneHandle(Context& ctx) {
         return visage::Point{kFreqAxis.unit(hz), std::clamp(prm[ParamId::zMorph], 0.0f, 1.0f)};
     };
     h.pick = [&ctx](visage::Point u) {
-        const float morph = std::clamp(u.y, 0.0f, 1.0f);
-        ctx.model.set(ParamId::zMorph, morph);
-        const zplane::Setting set = ctx.model.zSetting(ctx.model.setValues(), false);
-        ctx.model.set(ParamId::zFreq, static_cast<float>(zFreqForAnchor(set, static_cast<double>(kFreqAxis.value(u.x)),
-                                                                        ctx.model.filterRate())));
+        ctx.model.set(ParamId::zMorph, ctx.model.throughRoutes(ParamId::zMorph, std::clamp(u.y, 0.0f, 1.0f)));
+        const zplane::Setting set = ctx.model.zSetting(ctx.model.restParams(), false);
+        ctx.model.set(ParamId::zFreq, ctx.model.throughRoutes(
+                                          ParamId::zFreq, zFreqForAnchor(set, static_cast<double>(kFreqAxis.value(u.x)),
+                                                                         ctx.model.filterRate())));
     };
 
     return h;

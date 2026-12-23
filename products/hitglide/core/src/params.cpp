@@ -18,28 +18,6 @@ std::optional<ParamId> findParam(std::string_view key) noexcept {
     return std::nullopt;
 }
 
-std::string_view sectionName(Section section) noexcept {
-    switch (section) {
-    case Section::macros:
-        return "Macros";
-    case Section::trajectory:
-        return "Trajectory";
-    case Section::fusion:
-        return "Fusion";
-    case Section::capture:
-        return "Capture";
-    case Section::filter:
-        return "Filter";
-    case Section::space:
-        return "Space";
-    case Section::output:
-        return "Output";
-    case Section::motion:
-        return "Motion";
-    }
-    return "Output";
-}
-
 std::string formatValue(const ParamSpec& s, float value) {
     const float v = clampParam(s, value);
     if (s.kind != ParamKind::continuous) {

@@ -66,7 +66,7 @@ inline constexpr std::array<hba::core::ParamHelp, 72> kParamHelp{{
     {"limit", "Engages the linked C2 soft-clip safety ceiling on the final stereo output."},
     {"ceiling", "Sets the maximum output level enforced when Ceiling Limit is active."},
     {"mixLock", "Keeps your current Mix setting unchanged across preset loads, Undo and A/B switches."},
-    {"audioThresh", "Sets the onset detection level for automatic transient capture and Audio trigger mode."},
+    {"audioThresh", "Sets the level that launches a phrase in Audio trigger mode."},
     {"internalBpm", "Sets the fallback tempo used when the host transport is stopped or in Standalone mode."},
     {"touchPlay", "Fires phrases while dragging on the Stage trajectory canvas or Cutoff x Fusion performance pad."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in musical steps, from a quarter to four times."},

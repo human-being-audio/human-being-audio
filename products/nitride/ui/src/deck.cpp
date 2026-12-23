@@ -189,8 +189,9 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
         return visage::Point{std::clamp(pos, 0.0f, 1.0f), std::clamp(0.5f * (wrp + 1.0f), 0.0f, 1.0f)};
     };
     h.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::oscAPos, std::clamp(u.x, 0.0f, 1.0f));
-        ctx.model.set(ParamId::oscAWarp, std::clamp(u.y * 2.0f - 1.0f, -1.0f, 1.0f));
+        ctx.model.set(ParamId::oscAPos, ctx.model.throughRoutes(ParamId::oscAPos, std::clamp(u.x, 0.0f, 1.0f)));
+        ctx.model.set(ParamId::oscAWarp,
+                      ctx.model.throughRoutes(ParamId::oscAWarp, std::clamp(u.y * 2.0f - 1.0f, -1.0f, 1.0f)));
     };
     g.addHandle(std::move(h));
     g.watch = [&ctx] {
@@ -308,8 +309,9 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         return visage::Point{std::clamp(fm, 0.0f, 1.0f), std::clamp(fb, 0.0f, 1.0f)};
     };
     h.pick = [&ctx](visage::Point u) {
-        ctx.model.set(ParamId::oscBFmAmt, std::clamp(u.x, 0.0f, 1.0f));
-        ctx.model.set(ParamId::oscBFeedback, std::clamp(u.y, 0.0f, 1.0f));
+        ctx.model.set(ParamId::oscBFmAmt, ctx.model.throughRoutes(ParamId::oscBFmAmt, std::clamp(u.x, 0.0f, 1.0f)));
+        ctx.model.set(ParamId::oscBFeedback,
+                      ctx.model.throughRoutes(ParamId::oscBFeedback, std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(h));
     g.watch = [&ctx] {
@@ -496,7 +498,7 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     fh.pick = [&ctx](visage::Point u) {
         ctx.model.set(ParamId::filt1Cutoff,
                       ctx.model.throughRoutes(ParamId::filt1Cutoff, static_cast<double>(kFreqAxis.value(u.x))));
-        ctx.model.set(ParamId::filt1Res, std::clamp(u.y, 0.0f, 1.0f));
+        ctx.model.set(ParamId::filt1Res, ctx.model.throughRoutes(ParamId::filt1Res, std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(fh));
 
@@ -613,7 +615,7 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     fh.pick = [&ctx](visage::Point u) {
         ctx.model.set(ParamId::filt2Cutoff,
                       ctx.model.throughRoutes(ParamId::filt2Cutoff, static_cast<double>(kFreqAxis.value(u.x))));
-        ctx.model.set(ParamId::filt2Res, std::clamp(u.y, 0.0f, 1.0f));
+        ctx.model.set(ParamId::filt2Res, ctx.model.throughRoutes(ParamId::filt2Res, std::clamp(u.y, 0.0f, 1.0f)));
     };
     g.addHandle(std::move(fh));
 
@@ -794,8 +796,11 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
         };
         eh.pick = [&ctx](visage::Point u) {
             const auto& time = spec(ParamId::echoTime);
-            ctx.model.set(ParamId::echoTime, std::clamp(u.x * kEchoFreeSpanSec * 1000.0f, time.min, time.max));
-            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
+            ctx.model.set(ParamId::echoTime,
+                          ctx.model.throughRoutes(ParamId::echoTime,
+                                                  std::clamp(u.x * kEchoFreeSpanSec * 1000.0f, time.min, time.max)));
+            ctx.model.set(ParamId::echoFeedback,
+                          ctx.model.throughRoutes(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f)));
         };
         g.addHandle(std::move(eh));
     }
@@ -813,8 +818,10 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
             return visage::Point{std::clamp(diff, 0.0f, 1.0f), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
         };
         sh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f));
-            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f));
+            ctx.model.set(ParamId::echoDiffusion,
+                          ctx.model.throughRoutes(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f)));
+            ctx.model.set(ParamId::echoFeedback,
+                          ctx.model.throughRoutes(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f)));
         };
         g.addHandle(std::move(sh));
     }

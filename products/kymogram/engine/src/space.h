@@ -177,14 +177,14 @@ struct DubDelay {
     double lpL = 0.0, lpR = 0.0, hpL = 0.0, hpR = 0.0;
     double lastTone = -1.0;
     double lpA = 0.5, hpA = 0.99;
-    // Samples written before `validFrom` predate the last mute and read as silence.
+    // Samples written before `validFrom` predate the last mute or reset and read as silence.
     std::int64_t written = 0;
     std::int64_t validFrom = 0;
     bool muted = false;
 
     void prepare(double sampleRate) {
         sr = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 768000.0);
-        size = nextPow2Clamped(static_cast<int>(std::ceil(sr * kMaxSeconds)) + 8, 1 << 14, 1 << 23);
+        size = nextPow2Clamped(static_cast<int>(std::ceil(sr * kMaxSeconds)) + 8, 1 << 14, 1 << 24);
         mask = size - 1;
         bufL.assign(static_cast<std::size_t>(size), 0.0f);
         bufR.assign(static_cast<std::size_t>(size), 0.0f);
@@ -194,12 +194,6 @@ struct DubDelay {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        float* l = bufL.data();
-        float* r = bufR.data();
-        for (int i = 0; i < size; ++i) {
-            l[i] = 0.0f;
-            r[i] = 0.0f;
-        }
         writePos = 0;
         delaySamples = 0.0;
         lpL = lpR = hpL = hpR = 0.0;
@@ -209,7 +203,8 @@ struct DubDelay {
         muted = false;
     }
 
-    static constexpr double kMaxSeconds = 4.2;
+    // One whole note at 20 BPM, the longest synced repeat.
+    static constexpr double kMaxSeconds = 12.0;
 
     double read(const std::vector<float>& buf, double d) const noexcept HBA_NONBLOCKING {
         const double dd = std::clamp(d, 1.0, static_cast<double>(size - 4));
@@ -226,7 +221,7 @@ struct DubDelay {
                  double& ioR) noexcept HBA_NONBLOCKING {
         if (size == 0)
             return;
-        const double target = std::clamp(seconds, 0.01, kMaxSeconds - 0.05) * sr;
+        const double target = std::clamp(seconds, 0.01, kMaxSeconds) * sr;
         if (delaySamples <= 0.0)
             delaySamples = target;
         delaySamples += slew * (target - delaySamples);

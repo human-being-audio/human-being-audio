@@ -53,6 +53,11 @@ std::string msText(double ms) {
     return buf;
 }
 
+GrainSpan grainSpan(double offsetMs, double grainWidth) {
+    const float start = std::clamp(kHitAxis.unit(static_cast<float>(offsetMs)), 0.0f, 0.72f);
+    return {start, std::clamp(static_cast<float>(grainWidth) * 0.16f, 0.08f, 1.0f - start)};
+}
+
 Pictures Pictured::compute(const Params& p, double sr, double bpm, const std::array<float, 8>& imprint) {
     Pictures out{};
     out.shape = static_cast<Shape>(p.choice(ParamId::shape));
@@ -66,7 +71,7 @@ Pictures Pictured::compute(const Params& p, double sr, double bpm, const std::ar
     out.kitHit = static_cast<KitHit>(p.choice(ParamId::kitHit));
     out.filterModel = filterModelAt(p.choice(ParamId::filterModel));
 
-    out.bpm = std::clamp(bpm, 30.0, 300.0);
+    out.bpm = std::clamp(bpm, kMinBpm, kMaxBpm);
     out.spanBeats = resolvedSpanBeats(p.choice(ParamId::span));
     out.durSec = std::max(0.05, out.spanBeats * 60.0 / out.bpm);
     out.startHz = resolvedStartHz(p.choice(ParamId::startRate), static_cast<double>(p[ParamId::startHz]), out.bpm);
@@ -159,7 +164,7 @@ void Pictured::refresh() {
     const double sr = ctx_.model.sampleRate();
     const auto& eng = ctx_.model.visuals().engine;
     const double bpm =
-        eng.bpm >= 30.0f ? static_cast<double>(eng.bpm) : static_cast<double>(ctx_.model.get(ParamId::internalBpm));
+        eng.bpm > 0.0f ? static_cast<double>(eng.bpm) : static_cast<double>(ctx_.model.get(ParamId::internalBpm));
     const Params nowP = ctx_.model.playedParams();
     const Params& restP = ctx_.model.restParams();
 

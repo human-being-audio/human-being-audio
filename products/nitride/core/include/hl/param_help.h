@@ -29,7 +29,7 @@ inline constexpr std::array<hba::core::ParamHelp, kParamCount> kParamHelp{{
     {"oscALevel", "Adjusts Oscillator A gain into the dual-filter stage."},
     {"oscAPan", "Positions Oscillator A across the stereo field before filtering."},
     {"unisonVoices", "Stacks one, two, three, or five detuned copies of Oscillator A per note."},
-    {"unisonDetune", "Spreads pitch detuning and stereo width across stacked unison voices."},
+    {"unisonDetune", "Tunes the stacked copies of Oscillator A apart, by up to 34 cents either way."},
 
     // Bank 2: Oscillator B & Strike
     {"oscBShape", "Selects the waveform of Oscillator B for audio output and thru-zero FM."},

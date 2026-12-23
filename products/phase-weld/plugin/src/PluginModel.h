@@ -31,13 +31,14 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     hba::core::Level signalLevel(const Params& params) const;
 
-    ui::ExportState exportState() const override { return processor_.exporter.state(); }
+    ui::ExportState exportState() const override;
     void bounceExport() override;
     void dragExportedFile() override;
 
   private:
     // A finished export no longer plays what is set.
     void restored() override { processor_.exporter.invalidate(); }
+    ExportRequest exportRequest() const;
 
     ui::Visuals visuals_{};
     EngineTelemetry lastTel_{};

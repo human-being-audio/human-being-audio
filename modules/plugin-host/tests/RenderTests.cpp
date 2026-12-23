@@ -19,7 +19,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace {
@@ -165,10 +164,6 @@ void playsEveryProgramAt(double rate) {
                << ": a block of any length, none at all included, plays finite and below +18 dBFS");
     CHECK_FALSE(fault.has_value());
 }
-
-// The plug-ins that still leave a note, a pedal or a wheel, by name. One that no longer does fails until it is off this
-// list.
-constexpr std::array<std::string_view, 3> kStillHang{"Hitglide", "Kymogram", "Nitride"};
 
 // Below this nothing is heard: -60 dBFS.
 constexpr float kSilence = 1.0e-3f;
@@ -401,11 +396,6 @@ TEST_CASE("Nothing let go in a bypass, or held at a reset, sounds on", "[render]
             heard += "\n  " + where + (way == Bypass::parameter ? " (by its Bypass parameter)" : "") + ": " +
                      std::to_string(value);
     }
-    if (std::find(kStillHang.begin(), kStillHang.end(), name) != kStillHang.end()) {
-        INFO(name << " leaves nothing any more: take it off kStillHang");
-        CHECK_FALSE(heard.empty());
-    } else {
-        INFO(name << " is heard where it should be silent, or silent where it should be heard:" << heard);
-        CHECK(heard.empty());
-    }
+    INFO(name << " is heard where it should be silent, or silent where it should be heard:" << heard);
+    CHECK(heard.empty());
 }

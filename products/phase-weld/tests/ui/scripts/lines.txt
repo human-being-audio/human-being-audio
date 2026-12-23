@@ -1,0 +1,24 @@
+# The stage's guide lines end with their pictures: nothing is drawn past the 0 dB line's right end, below the grid
+# lines' feet, or beside and below the sub phase dial's crosshair.
+focus 0 0
+param force 0
+param parting 0
+param perfX 0
+param perfY 0
+tick 10
+expect contrast.918.216.8.10 0 3
+expect contrast.104.396.8.4 0 3
+expect contrast.516.396.8.4 0 3
+expect contrast.1184.183.60.9 0 3
+expect contrast.1092.239.12.7 0 3
+# The lines themselves are there, to their ends.
+expect contrast.900.216.8.10 33 12
+expect contrast.104.366.8.8 23 8
+expect contrast.1120.183.12.9 21 8
+expect contrast.1092.212.12.8 17 8
+# The pad's own two lines end there too.
+param perfX 0.5
+param perfY 0.4
+tick 10
+expect contrast.681.396.8.4 0 3
+expect contrast.918.206.8.26 0 3

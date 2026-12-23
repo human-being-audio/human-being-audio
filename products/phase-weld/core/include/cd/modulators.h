@@ -15,12 +15,6 @@ namespace cd {
 
 using hba::dsp::LaneClock;
 
-inline double modShapeValue(ModShape shape, double phase, int mod) noexcept HBA_NONBLOCKING {
-    if (shape == ModShape::drift)
-        return hba::dsp::laneDrift(phase, mod, 0);
-    return hba::dsp::laneWaveform(shape, phase, mod);
-}
-
 using ModCurves = std::array<Curve, kModCount>;
 
 inline ModCurves defaultModCurves() noexcept {

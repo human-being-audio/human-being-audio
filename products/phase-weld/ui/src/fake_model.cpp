@@ -221,7 +221,6 @@ void FakeModel::redo() {
 
 void FakeModel::compute() {
     visuals_.sounding = sounding_;
-    visuals_.keyActive = sounding_;
     constexpr double kBpm = 136.0;
     visuals_.sampleRate = 48000.0;
     const int fft = stftSizeFor(params_);
@@ -362,7 +361,13 @@ void FakeModel::compute() {
     const double subDuckDb = sounding_ ? static_cast<double>(params_[ParamId::subDuck]) * 9.5 : 0.0;
     visuals_.collisionPeak = static_cast<float>(collPk);
 
-    visuals_.peerActive = {sounding_, sounding_, false, false};
+    // Two other tracks send, on Peer 1 and 2, and this one where its Send puts it. A Key taken from a bus nobody sends
+    // on is silent.
+    const int sendsOn = params_.choice(ParamId::peerSendBus) - static_cast<int>(PeerSendBus::peer1);
+    const int keyFrom = params_.choice(ParamId::triggerSource) - static_cast<int>(TriggerSource::peer1);
+    for (int p = 0; p < kPeerBusCount; ++p)
+        visuals_.peerActive[static_cast<std::size_t>(p)] = sounding_ && (p < 2 || p == sendsOn);
+    visuals_.keyActive = sounding_ && (keyFrom < 0 || visuals_.peerActive[static_cast<std::size_t>(keyFrom)]);
     visuals_.peerRole = {static_cast<int>(PeerRole::kick), static_cast<int>(PeerRole::vocal),
                          static_cast<int>(PeerRole::pad), static_cast<int>(PeerRole::bus)};
     visuals_.peerRms = {sounding_ ? 0.62f : 0.0f, sounding_ ? 0.48f : 0.0f, 0.0f, 0.0f};

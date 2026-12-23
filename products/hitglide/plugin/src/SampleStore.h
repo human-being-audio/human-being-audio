@@ -25,7 +25,8 @@ class SampleStore {
     SampleStore(PublishFn onPublish, ClearFn onClear);
     ~SampleStore();
 
-    bool loadAudioFile(const juce::File& file);
+    // Returns why the file did not load, in words for the player; empty when it did.
+    std::string loadAudioFile(const juce::File& file);
     void browseLoadAsync(std::function<void(const juce::File&)> onChosen);
     void replace(UserSample sample);
     void clear();

@@ -59,6 +59,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void selectHitSlot(int slot) noexcept { engine_.selectHitSlot(slot); }
     void auditionHit() noexcept { engine_.auditionHit(); }
     bool copyActiveLiveSample(UserSample& out) const { return engine_.copyActiveLiveSample(out); }
+    std::uint32_t liveHitVersion() const noexcept { return engine_.liveHitVersion(); }
     bool pinLiveCapture();
 
     struct HistorySnapshot {
@@ -84,6 +85,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
   private:
     void prepareEngine();
+    // The live hit Freeze holds: the engine's, or a session's that no block has taken up yet.
+    UserSample frozenLive() const;
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 

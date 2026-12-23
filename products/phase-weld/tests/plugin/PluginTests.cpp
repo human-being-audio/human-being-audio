@@ -9,6 +9,7 @@
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/message_thread.h>
 
 #include <embedded/cd_brand.h>
 
@@ -434,4 +435,184 @@ TEST_CASE("Phase Weld bounces at its on-render Quality and plays live as before"
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+namespace {
+
+// One block of 512 silent samples with these messages in it, as a host hands them over, and what the engine reports.
+cd::EngineTelemetry playNotes(cd::PluginProcessor& proc,
+                              std::initializer_list<std::pair<int, juce::MidiMessage>> messages = {}) {
+    juce::AudioBuffer<float> buffer(2, 512);
+    buffer.clear();
+    juce::MidiBuffer midi;
+    for (const auto& [at, message] : messages)
+        midi.addEvent(message, at);
+    proc.processBlock(buffer, midi);
+    return proc.readTelemetry();
+}
+
+juce::MidiMessage on(int note, int channel = 1) { return juce::MidiMessage::noteOn(channel, note, 0.8f); }
+juce::MidiMessage off(int note, int channel = 1) { return juce::MidiMessage::noteOff(channel, note); }
+
+struct Host final : juce::AudioPlayHead {
+    double bpm = 120.0;
+    double ppq = 8.0;
+    juce::Optional<PositionInfo> getPosition() const override {
+        PositionInfo info;
+        info.setBpm(bpm);
+        info.setPpqPosition(ppq);
+        info.setIsPlaying(true);
+        return info;
+    }
+};
+
+} // namespace
+
+TEST_CASE("Letting go of the newer of two held notes returns Phase Weld's Note to the older", "[plugin][midi]") {
+    cd::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    const auto key = [&](std::initializer_list<std::pair<int, juce::MidiMessage>> messages) {
+        return playNotes(proc, messages).sourceValues[static_cast<std::size_t>(cd::ModSource::note)];
+    };
+    // Note reads 0 at note 60 and moves 1 over 36 notes.
+    const auto at = [](int note) { return Approx((note - 60) / 36.0).margin(1.0e-6); };
+    CHECK(key({{0, on(60)}}) == at(60));
+    CHECK(key({{0, on(84)}}) == at(84));
+    CHECK(key({{0, off(84)}}) == at(60));
+
+    // The older let go first leaves the newer playing, and the last let go leaves Note where it was.
+    CHECK(key({{0, on(72)}}) == at(72));
+    CHECK(key({{0, off(60)}}) == at(72));
+    CHECK(key({{0, off(72)}}) == at(72));
+
+    // A note held on two channels is held until both let go.
+    CHECK(key({{0, on(60, 1)}, {10, on(72, 1)}, {20, on(60, 2)}, {30, off(60, 2)}}) == at(60));
+    CHECK(key({{0, off(60, 1)}}) == at(72));
+    CHECK(key({{0, off(72, 1)}}) == at(72));
+
+    // All notes off and a reset forget what was held.
+    CHECK(key({{0, on(48)}, {10, juce::MidiMessage::allNotesOff(1)}, {20, on(70)}, {30, off(70)}}) == at(70));
+    CHECK(key({{0, on(48)}}) == at(48));
+    proc.reset();
+    CHECK(key({{0, on(84)}, {10, off(84)}}) == at(84));
+
+    // The bypass follows the notes too.
+    CHECK(key({{0, on(60)}, {10, on(84)}}) == at(84));
+    juce::AudioBuffer<float> bypassed(2, 512);
+    bypassed.clear();
+    juce::MidiBuffer release;
+    release.addEvent(off(84), 0);
+    proc.processBlockBypassed(bypassed, release);
+    CHECK(key({}) == at(60));
+}
+
+TEST_CASE("Phase Weld's envelopes let go of a note when its last key does", "[plugin][midi]") {
+    cd::PluginProcessor proc;
+    hba::host::setParameter(proc, "mod1On", 1.0f);
+    hba::host::setParameter(proc, "mod1Mode", static_cast<float>(cd::ModMode::oneShot));
+    hba::host::setParameter(proc, "mod1Rate", 7.0f);
+    hba::host::setParameter(proc, "mod1Sustain", 0.5f);
+    proc.prepareToPlay(48000.0, 512);
+    const auto phaseLater = [&](std::initializer_list<std::pair<int, juce::MidiMessage>> messages) {
+        playNotes(proc, messages);
+        for (int block = 0; block < 200; ++block)
+            playNotes(proc);
+        return proc.readTelemetry().modPhases[0];
+    };
+    const auto held = Approx(0.5).margin(1.0e-4);
+    // On and off at one place in the block.
+    CHECK(phaseLater({{10, on(60)}, {10, off(60)}}) > 0.99f);
+    CHECK(phaseLater({{10, on(60)}, {200, off(60)}}) > 0.99f);
+    // One key held on two channels is held until both let go.
+    CHECK(phaseLater({{0, on(60, 1)}, {0, on(60, 2)}}) == held);
+    CHECK(phaseLater({{0, off(60, 1)}}) == held);
+    CHECK(phaseLater({{0, off(60, 2)}}) > 0.99f);
+}
+
+TEST_CASE("Phase Weld follows a host's beats through a block at any tempo it can send", "[plugin][tempo]") {
+    for (const double bpm : {20.0, 120.0, 320.0, 400.0}) {
+        INFO(bpm << " BPM");
+        Host host;
+        host.bpm = bpm;
+        cd::PluginProcessor proc;
+        hba::host::setParameter(proc, "mod1On", 1.0f);
+        proc.setPlayHead(&host);
+        proc.prepareToPlay(48000.0, 512);
+        // The engine plays the block 128 samples at a time and reports the beat the last of them starts on.
+        CHECK(playNotes(proc).modClocks[0] == Approx(8.0 + 384.0 / 48000.0 * bpm / 60.0).margin(1.0e-9));
+        proc.setPlayHead(nullptr);
+    }
+}
+
+TEST_CASE("A WAV of an earlier sound, tempo or sample rate is not dragged out", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Host host;
+    cd::PluginProcessor proc;
+    proc.setPlayHead(&host);
+    proc.prepareToPlay(48000.0, 512);
+    playNotes(proc);
+    cd::PluginModel model(proc);
+    model.bounceExport();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.exportState() == cd::ui::ExportState::ready; }));
+    const auto file = proc.exporter.readyFile();
+    REQUIRE(file.existsAsFile());
+    const auto ready = [&] { return model.exportState() == cd::ui::ExportState::ready; };
+
+    SECTION("nothing changes") {
+        playNotes(proc);
+        CHECK(ready());
+    }
+    SECTION("the host automates a parameter") {
+        hba::host::setParameter(proc, "force", 0.7f);
+        CHECK_FALSE(ready());
+    }
+    SECTION("a preset is loaded") {
+        model.loadPreset(5);
+        CHECK_FALSE(ready());
+    }
+    SECTION("an edit is undone") {
+        model.begin(cd::ParamId::force);
+        model.set(cd::ParamId::force, 0.7f);
+        model.end(cd::ParamId::force);
+        file.deleteFile();
+        model.bounceExport();
+        REQUIRE(hba::host::runMessageThreadUntil(ready));
+        const auto edited = proc.exporter.readyFile();
+        model.undo();
+        CHECK_FALSE(ready());
+        edited.deleteFile();
+    }
+    SECTION("the tempo moves") {
+        host.bpm = 121.0;
+        playNotes(proc);
+        CHECK_FALSE(ready());
+    }
+    SECTION("the sample rate changes") {
+        proc.prepareToPlay(44100.0, 512);
+        CHECK_FALSE(ready());
+    }
+    SECTION("the editor closes and opens again") {
+        const cd::PluginModel reopened(proc);
+        CHECK(reopened.exportState() == cd::ui::ExportState::ready);
+    }
+    file.deleteFile();
+    proc.setPlayHead(nullptr);
+}
+
+TEST_CASE("A second press while a WAV renders does not pass that WAV off as the newer sound", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    cd::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    cd::PluginModel model(proc);
+    model.bounceExport();
+    hba::host::setParameter(proc, "force", 0.7f);
+    REQUIRE(proc.exporter.state() == cd::ui::ExportState::rendering);
+    model.bounceExport();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return proc.exporter.state() == cd::ui::ExportState::ready; }));
+    CHECK(model.exportState() == cd::ui::ExportState::idle);
+    proc.exporter.readyFile().deleteFile();
+
+    model.bounceExport();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.exportState() == cd::ui::ExportState::ready; }));
+    proc.exporter.readyFile().deleteFile();
 }

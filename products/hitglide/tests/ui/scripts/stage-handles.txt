@@ -1,0 +1,54 @@
+# Each of the stage's handles sits where its value rests, so taking one where it sits changes nothing. Macro 3
+# raises Target Pitch from 41 to 47.2 and Fine Tune by half a semitone.
+param macro3 0.5
+param macro5 0
+tick 12
+down 816 211
+tick 5
+up 816 211
+tick 5
+expect targetNote 41
+param macro3 0
+param targetNote 41
+param fineTune 50
+tick 12
+down 816 219.6
+tick 5
+up 816 219.6
+tick 5
+expect targetNote 41
+param targetNote 41
+param fineTune 0
+# Macro 1 raises a free start rate of 8 Hz to 10.2.
+param startRate 6
+param startHz 8
+tick 12
+right 1
+down 112 285
+up 112 285
+right 0
+choose Macro 1
+param macro1 0.5
+tick 12
+down 112 281
+tick 5
+up 112 281
+tick 5
+expect startHz 8 0.2
+param macro1 0
+param startRate 0
+tick 12
+# While a phrase sounds its fusion raises the pitch it lands on: the curve moves, and the wheel still finds the handle
+# where it was put.
+right 1
+down 816 221
+up 816 221
+right 0
+choose Fus
+note on
+tick 45
+wheel 816 234 1
+tick 5
+expect targetNote 42
+expect curve 0.25
+note off
