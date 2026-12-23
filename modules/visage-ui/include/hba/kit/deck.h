@@ -3,6 +3,7 @@
 
 #include <hba/kit/anim.h>
 #include <hba/kit/context.h>
+#include <hba/kit/narrow.h>
 #include <visage/ui.h>
 
 #include <concepts>
@@ -14,18 +15,18 @@
 namespace hba::kit {
 
 namespace detail {
-// A deck on the kit's Panel is as tall in a narrow column as its page showing; one on a product's own panel
-// (HBA-2X9's) has no narrow column.
+// A deck on the kit's Panel tells a narrow window which page shows; one on a product's own panel (HBA-2X9's) has no
+// narrow layout.
 template <class ProductPanel, class Pages> class PagesPanel : public ProductPanel {
   public:
     using ProductPanel::ProductPanel;
 };
 template <class ProductPanel, class Pages>
     requires std::derived_from<ProductPanel, Panel>
-class PagesPanel<ProductPanel, Pages> : public ProductPanel {
+class PagesPanel<ProductPanel, Pages> : public ProductPanel, public NarrowDeck {
   public:
     using ProductPanel::ProductPanel;
-    float narrowHeight(float width) const override { return static_cast<const Pages&>(*this).pageNarrowHeight(width); }
+    visage::Frame* shownPage() const override { return static_cast<const Pages&>(*this).currentPage(); }
 };
 } // namespace detail
 
@@ -53,11 +54,7 @@ template <class ProductPanel> class DeckPages : public detail::PagesPanel<Produc
     }
 
   public:
-    // The page showing, as tall as it lays itself out in the narrow column.
-    float pageNarrowHeight(float width) const {
-        const auto* panel = dynamic_cast<const Panel*>(pages_.empty() ? nullptr : pages_[current_].get());
-        return panel != nullptr ? panel->narrowHeight(width) : 0.0f;
-    }
+    visage::Frame* currentPage() const { return pages_.empty() ? nullptr : pages_[current_].get(); }
 
   private:
     virtual std::size_t wanted() const = 0;
@@ -73,24 +70,34 @@ template <class ProductPanel> class DeckPages : public detail::PagesPanel<Produc
             pages_[current_]->setVisible(true);
             reveal_.snap(0.0f);
             reveal_.target = 1.0f;
-            if constexpr (requires { this->context_.relayout; })
-                if (this->context_.narrow && this->context_.relayout)
-                    this->context_.relayout();
-            place();
+            place(); // first: a page is laid out in its size, and the deck may keep the one it has
+            layOutNarrow();
         }
-        if constexpr (requires { this->context_.revealPage; })
-            if (std::exchange(this->context_.revealPage, false) && this->context_.narrow && this->context_.reveal)
-                this->context_.reveal(*this);
+        if constexpr (requires { this->context_.turnTo; })
+            if (!this->context_.turnTo.empty()) { // the page it is on was open already
+                layOutNarrow();
+                this->context_.turnTo.clear();
+            }
         if (reveal_.step(this->context_.dt, 0.07f)) {
             place();
             this->redraw();
         }
     }
 
+    void layOutNarrow() {
+        if constexpr (requires { this->context_.relayout; })
+            if (this->context_.narrow && this->context_.relayout)
+                this->context_.relayout();
+    }
+
     void place() {
         const float t = smoothstep(reveal_.value);
         auto& page = *pages_[current_];
-        page.setBounds(0.0f, (1.0f - t) * this->px(10.0f), this->width(), this->height());
+        float slide = (1.0f - t) * this->px(10.0f);
+        if constexpr (requires { this->context_.narrow; })
+            if (this->context_.narrow) // a finger may land on it before it would settle
+                slide = 0.0f;
+        page.setBounds(0.0f, slide, this->width(), this->height());
         page.setAlphaTransparency(reveal_.value >= 1.0f ? 1.0f : t);
     }
 

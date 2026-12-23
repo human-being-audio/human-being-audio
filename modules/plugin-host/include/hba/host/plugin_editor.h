@@ -198,7 +198,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
     // Where the design is drawn in the editor: all of it on a desktop, where the editor is always the design at some
     // scale. iOS gives the editor an area of any shape, and the design is shown in the middle of the part an app's dock
     // (hba/host/editor_dock.h) gives it of what the system leaves clear: whole, with its deck away where the dock asks
-    // for that, or as the product's narrow column, which fills the part's height and scrolls.
+    // for that, or as the product's narrow layout, which fills the part.
     juce::Rectangle<int> surfaceArea() const {
 #if JUCE_IOS
         const auto share = dockShare();
@@ -219,7 +219,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
 #endif
     }
 
-    // Whether the product has a narrow column: only on iOS, where an area of any shape is given.
+    // Whether the product has a narrow layout: only on iOS, where an area of any shape is given.
     bool hasColumn() const {
 #if JUCE_IOS
         if constexpr (requires { view_.hasColumn(); })

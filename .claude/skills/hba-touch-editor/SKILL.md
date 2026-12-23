@@ -45,7 +45,7 @@ Do these in order. Each one changes what the next measures.
 2. **Stage height**, then **rows**, then anything the counts still name (`references/layout.md`).
 3. **Reach.** Go through the product's own stage and pages for actions a finger has no way to do
    (`references/fingers.md`).
-4. **Narrow column**, if the product is to work in Split View. It is a layout of its own, so agree it with the founder
+4. **Narrow layout**, if the product is to work in Split View or on a phone. It is a layout of its own, so agree it with the founder
    as a separate piece of work.
 5. **Playing.** An instrument needs notes from its own editor: `PlayedMidi` and `MpeSwitch` (`references/ios.md`).
 

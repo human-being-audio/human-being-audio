@@ -171,7 +171,6 @@ constexpr std::string_view kTuningHelp =
 class TuningChooser final : public visage::Frame,
                             public Live,
                             public hba::ui::ActionControl,
-                            public hba::ui::TappedOnly,
                             public hba::ui::HasNoMenu {
   public:
     explicit TuningChooser(Context& ctx) : context_(ctx) {
@@ -295,6 +294,7 @@ SessionChooser* renderQualityChooser(Page& page, int quality) {
 
 void voicingColumn(Page& page, const Voicing& v) {
     Context& ctx = page.context();
+    page.group(kVoiceGroup);
     if (v.mode >= 0)
         page.chooser(v.mode, "VOICE");
     if (v.keys >= 0)
@@ -311,6 +311,7 @@ void voicingColumn(Page& page, const Voicing& v) {
     } else if (auto mpe = makeMpeChooser(ctx)) {
         page.leftFrame(*page.adopt(std::move(mpe)), 22.0f);
     }
+    page.group(kTuningGroup);
     if (v.octave >= 0) {
         if (v.refPitch >= 0) {
             page.leftFrame(page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.octave, "OCTAVE"),
@@ -338,6 +339,7 @@ void voicingColumn(Page& page, const Voicing& v) {
 Graph& glideGraph(Page& page, const Voicing& v, float x, float y, float w, float h) {
     Context& ctx = page.context();
     auto& g = page.own<Graph>(ctx);
+    page.group(kVoiceGroup);
     page.place(g, x, y, w, h);
     g.setInsets(10.0f, 20.0f, 10.0f, 16.0f);
     const int glide = v.glide, mode = v.glideMode;

@@ -6,11 +6,11 @@
 #include <hba/core/mutate.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <initializer_list>
-#include <optional>
 #include <string>
 #include <utility>
 
@@ -73,7 +73,8 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
               if (context_.model.openEditorSizeMenu)
                   context_.model.openEditorSizeMenu(size_);
           },
-          10.5f) {
+          10.5f),
+      more_(ctx, "More", [this] { showMore(); }) {
     wordmark_.setName("About " + config_.wordmark);
     wordmark_.setWeight(Weight::medium);
     wordmark_.setActive(true);
@@ -112,6 +113,8 @@ TopBar::TopBar(Context& ctx, TopBarConfig config)
                                                                       &mutateAmount_, &slotA_, &slotB_, &undo_, &redo_})
         addChild(child);
     addChild(&size_);
+    addChild(&more_);
+    more_.setVisible(false);
     context_.live.push_back(this);
     tick();
 }
@@ -154,13 +157,14 @@ void TopBar::tick() {
     }
 
     // The plug-in's editor sets the size hooks after it builds the editor: the size appears at the first tick after.
-    const bool sized = context_.model.openEditorSizeMenu && context_.model.editorScale;
-    const int percent = sized ? static_cast<int>(context_.model.editorScale() * 100.0 + 0.5) : -1;
+    const int percent = sized() ? static_cast<int>(context_.model.editorScale() * 100.0 + 0.5) : -1;
     if (percent != shownPercent_) {
         shownPercent_ = percent;
-        size_.setVisible(sized);
+        size_.setVisible(sized());
         size_.setLabel(std::to_string(percent) + "%");
         size_.setName("Editor size, " + std::to_string(percent) + "%");
+        if (context_.narrow)
+            resized();
     }
 
     libraryOpen_.target = config_.libraryOpen && config_.libraryOpen() ? 1.0f : 0.0f;
@@ -186,22 +190,28 @@ void TopBar::tick() {
     }
 }
 
-void TopBar::showMutateAmounts(visage::Frame& anchor) {
+void TopBar::addMutateAmounts(visage::PopupMenu& menu) const {
     const auto& amounts = hba::core::kMutateAmounts;
     const float now = context_.model.mutateAmount();
     std::size_t current = 0;
     for (std::size_t i = 1; i < amounts.size(); ++i)
         if (std::abs(amounts[i] - now) < std::abs(amounts[current] - now))
             current = i;
-    visage::PopupMenu menu;
-    menu.addOption(-1, "Mutate amount").enable(false);
     for (std::size_t i = 0; i < amounts.size(); ++i)
         menu.addOption(static_cast<int>(i), std::to_string(std::lround(amounts[i] * 100.0f)) + "%")
             .select(i == current);
-    menu.onSelection() = [this](int index) {
-        if (index >= 0 && index < static_cast<int>(hba::core::kMutateAmounts.size()))
-            context_.model.setMutateAmount(hba::core::kMutateAmounts[static_cast<std::size_t>(index)]);
-    };
+}
+
+void TopBar::pickMutateAmount(int index) {
+    if (index >= 0 && index < static_cast<int>(hba::core::kMutateAmounts.size()))
+        context_.model.setMutateAmount(hba::core::kMutateAmounts[static_cast<std::size_t>(index)]);
+}
+
+void TopBar::showMutateAmounts(visage::Frame& anchor) {
+    visage::PopupMenu menu;
+    menu.addOption(-1, "Mutate amount").enable(false);
+    addMutateAmounts(menu);
+    menu.onSelection() = [this](int index) { pickMutateAmount(index); };
     context_.showMenu(menu, anchor, {0.0f, anchor.height()});
 }
 
@@ -231,112 +241,177 @@ TopBar::MeterLook TopBar::meterLook() const {
     return look;
 }
 
-float TopBar::narrowRowHeight() const { return std::max(context_.px(48.0f), hba::ui::TouchRouter::kTarget + 4.0f); }
+float TopBar::narrowHeight() const { return std::max(context_.px(48.0f), hba::ui::TouchRouter::kTarget + 4.0f); }
 
-float TopBar::narrowHeight(float width) const {
-    const int rows = const_cast<TopBar*>(this)->flowNarrow(context_.px(width), false);
-    return narrowRowHeight() * static_cast<float>(rows) / context_.scale;
-}
-
-int TopBar::flowNarrow(float widthPx, bool apply) {
+void TopBar::layNarrow() {
     const auto px = [this](float v) { return context_.px(v); };
-    const float rowH = narrowRowHeight(), margin = px(14.0f), gap = px(12.0f);
-    const auto place = [apply](TextButton& b, float x, float y, float w, float h) {
-        if (apply)
-            b.setBounds(x, y, w, h);
-    };
+    constexpr float kFinger = hba::ui::TouchRouter::kSquare;
+    const float h = height(), gap = px(6.0f);
+    const float lead = std::max(px(8.0f), context_.cornerInset + px(6.0f));
+    // The least room the preset's name keeps: a little while Undo is placed, and enough to read most names by before
+    // anything else comes out of More.
+    constexpr float kLeastName = 1.4f * kFinger, kReadName = 2.6f * kFinger;
 
-    // The wordmark, clear of the window's own controls, then the preset and its arrows across the rest of the first
-    // row.
-    const float lead = std::max(margin, context_.cornerInset + px(6.0f));
-    const float markW = px(30.0f);
-    const float wordW = textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f);
-    place(wordmark_, lead + markW, 0.0f, wordW, rowH);
-    const float arrowW = context_.touchPx(28.0f);
-    const float nextX = widthPx - margin - arrowW;
-    const float prevX = lead + markW + wordW + px(8.0f);
-    const float nameX = prevX + arrowW, nameW = std::max(0.0f, nextX - nameX);
-    if (apply) {
-        markX_ = lead + markW * 0.5f;
-        markY_ = rowH * 0.5f;
-        presetDetail_ = false;
-        name_.setLabel(
-            fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_, nameW - px(16.0f), 14.0f, Weight::medium));
-    }
-    place(prev_, prevX, 0.0f, arrowW, rowH);
-    place(name_, nameX, 0.0f, nameW, rowH);
-    place(next_, nextX, 0.0f, arrowW, rowH);
-
-    // Then each group whole, from the second row, on the row it fits.
-    int rows = 2;
-    float x = margin;
-    const auto group = [&](float w) {
-        if (x > margin && x + w > widthPx - margin) {
-            ++rows;
-            x = margin;
-        }
-        const float at = x;
-        x += w + gap;
-        return std::pair{at, static_cast<float>(rows - 1) * rowH};
-    };
-    // What only reads (the CPU figure, the meter) takes room left on a row, never a row of its own: off the page.
-    const auto spare = [&](float w) -> std::optional<std::pair<float, float>> {
-        if (x + w > widthPx - margin)
-            return std::nullopt;
-        return group(w);
-    };
-    if (mutate_.isVisible()) {
-        const float mutateW = textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f);
-        const float amountW = context_.touchPx(32.0f);
-        const auto [gx, gy] = group(mutateW + amountW);
-        place(mutate_, gx, gy, mutateW, rowH);
-        place(mutateAmount_, gx + mutateW, gy, amountW, rowH);
-    }
-    const float slotW = context_.touchPx(22.0f);
-    {
-        const auto [gx, gy] = group(2.0f * slotW + px(2.0f));
-        place(slotA_, gx, gy, slotW, rowH);
-        place(slotB_, gx + slotW + px(2.0f), gy, slotW, rowH);
-    }
-    const float undoW = context_.touchPx(38.0f);
-    {
-        const auto [gx, gy] = group(2.0f * undoW + px(6.0f));
-        place(undo_, gx, gy, undoW, rowH);
-        place(redo_, gx + undoW + px(6.0f), gy, undoW, rowH);
-    }
-    if (size_.isVisible()) {
-        const auto [gx, gy] = group(px(38.0f));
-        place(size_, gx, gy, px(38.0f), rowH);
-    }
-    const auto meter = spare(px(52.0f) + px(8.0f) + px(36.0f));
-    if (apply) {
-        meterShown_ = meter.has_value();
-        if (meter) {
-            meterX_ = meter->first;
-            meterY_ = meter->second + rowH * 0.5f;
-            readoutRight_ = meter->first + px(52.0f) + px(8.0f) + px(36.0f);
-        }
-    }
+    const float wordW = textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(4.0f);
+    const float mutateW = std::max(kFinger, textWidth(context_, "Mutate", kMutateTextSize) + px(14.0f));
+    const float meterW = px(52.0f + 8.0f + 36.0f);
     const float cpuW =
         std::max(textWidth(context_, cpuLoadText(1.0f), 11.0f), textWidth(context_, cpuLoadText(0.0f), 11.0f));
-    const auto cpu = context_.model.cpuLoad ? spare(cpuW) : std::nullopt;
-    if (apply) {
-        cpuShown_ = cpu.has_value();
-        if (cpu) {
-            cpuRight_ = cpu->first + cpuW;
-            cpuRow_ = cpu->second;
+    enum Part { undo, redo, slots, mutate, size, word, meter, cpu, kParts };
+    struct Offer {
+        bool there;
+        float width, name;
+        bool listed; // More has it when it does not show
+    };
+    const std::array<Offer, kParts> offers{{{true, kFinger, kLeastName, true},
+                                            {true, kFinger, kReadName, true},
+                                            {true, 2.0f * kFinger + gap, kReadName, true},
+                                            {context_.model.mutates(), mutateW + kFinger + gap, kReadName, true},
+                                            {sized(), kFinger, kReadName, true},
+                                            {true, wordW, kReadName, false},
+                                            {true, meterW + gap, kReadName, false},
+                                            {context_.model.cpuLoad != nullptr, cpuW + gap, kReadName, false}}};
+    std::array<bool, kParts> shown{};
+    const auto fit = [&](bool more) {
+        float room = width() - lead - 3.0f * kFinger - px(8.0f) - (more ? kFinger : 0.0f);
+        shown = {};
+        bool whole = true;
+        for (std::size_t i = 0; i < offers.size(); ++i) {
+            const Offer& offer = offers[i];
+            if (!offer.there)
+                continue;
+            if (room - offer.width < offer.name) {
+                whole = whole && !offer.listed;
+                if (offer.listed)
+                    continue;
+                break; // what only reads goes in its order
+            }
+            room -= offer.width;
+            shown[i] = true;
         }
+        return whole;
+    };
+    const bool more = !fit(false);
+    if (more)
+        fit(true);
+
+    // From the right: More, what there was room for, then the preset between its arrows across what is left.
+    float x = width() - px(8.0f);
+    const auto take = [&x](float w) { return x -= w; };
+    const auto show = [h](TextButton& button, bool on, float left, float w) {
+        if (button.isVisible() != on)
+            button.setVisible(on);
+        if (on)
+            button.setBounds(left, 0.0f, w, h);
+    };
+    show(more_, more, more ? take(kFinger) : 0.0f, kFinger);
+    show(size_, shown[size], shown[size] ? take(kFinger) : 0.0f, kFinger);
+    meterShown_ = shown[meter];
+    if (meterShown_) {
+        readoutRight_ = x - 0.5f * gap;
+        meterX_ = take(meterW + gap) + 0.5f * gap;
+        meterY_ = h * 0.5f;
     }
-    return rows;
+    show(redo_, shown[redo], shown[redo] ? take(kFinger) : 0.0f, kFinger);
+    show(undo_, shown[undo], shown[undo] ? take(kFinger) : 0.0f, kFinger);
+    if (shown[slots])
+        take(0.5f * gap);
+    show(slotB_, shown[slots], shown[slots] ? take(kFinger) : 0.0f, kFinger);
+    show(slotA_, shown[slots], shown[slots] ? take(kFinger) : 0.0f, kFinger);
+    if (shown[slots])
+        take(0.5f * gap);
+    show(mutateAmount_, shown[mutate], shown[mutate] ? take(kFinger) : 0.0f, kFinger);
+    show(mutate_, shown[mutate], shown[mutate] ? take(mutateW) : 0.0f, mutateW);
+    if (shown[mutate])
+        take(gap);
+    cpuShown_ = shown[cpu];
+    if (cpuShown_) {
+        cpuRight_ = x - 0.5f * gap;
+        take(cpuW + gap);
+    }
+
+    wordmark_.setLabel(shown[word] ? config_.wordmark : std::string());
+    markX_ = lead + 0.5f * kFinger;
+    markY_ = h * 0.5f;
+    // The mark is the button; the words, where they show, stand after it.
+    wordmark_.setBounds(shown[word] ? lead + kFinger : lead, 0.0f, shown[word] ? wordW : kFinger, h);
+    const float prevX = wordmark_.x() + wordmark_.width(), nameX = prevX + kFinger;
+    const float nameW = std::max(0.0f, x - kFinger - nameX);
+    presetDetail_ = false;
+    name_.setLabel(
+        fitText(context_, shownPreset_.empty() ? "Init" : shownPreset_, nameW - px(6.0f), 14.0f, Weight::medium));
+    prev_.setBounds(prevX, 0.0f, kFinger, h);
+    name_.setBounds(nameX, 0.0f, nameW, h);
+    next_.setBounds(nameX + nameW, 0.0f, kFinger, h);
+}
+
+void TopBar::showMore() {
+    enum { kUndo = 100, kRedo, kMutate, kSlotA, kSlotB, kCopy, kSize, kAbout };
+    auto& model = context_.model;
+    visage::PopupMenu menu;
+    if (!undo_.isVisible())
+        menu.addOption(kUndo, "Undo").enable(model.canUndo());
+    if (!redo_.isVisible())
+        menu.addOption(kRedo, "Redo").enable(model.canRedo());
+    if (model.mutates() && !mutate_.isVisible()) {
+        menu.addOption(kMutate, "Mutate");
+        visage::PopupMenu amounts("Mutate amount");
+        addMutateAmounts(amounts);
+        menu.addSubMenu(amounts);
+    }
+    if (!slotA_.isVisible()) {
+        const bool slotB = model.isSlotB();
+        menu.addBreak();
+        menu.addOption(kSlotA, "A").select(!slotB);
+        menu.addOption(kSlotB, "B").select(slotB);
+        menu.addOption(kCopy, slotB ? "Copy B -> A" : "Copy A -> B");
+    }
+    menu.addBreak();
+    if (sized() && !size_.isVisible())
+        menu.addOption(kSize, "Editor size, " + std::to_string(shownPercent_) + "%");
+    if (config_.showAbout)
+        menu.addOption(kAbout, "About " + config_.wordmark);
+    menu.onSelection() = [this](int option) {
+        auto& m = context_.model;
+        if (option == kUndo)
+            m.undo();
+        else if (option == kRedo)
+            m.redo();
+        else if (option == kMutate)
+            m.mutate();
+        else if ((option == kSlotA && m.isSlotB()) || (option == kSlotB && !m.isSlotB()))
+            m.toggleAB();
+        else if (option == kCopy)
+            m.copyAB();
+        else if (option == kSize)
+            m.openEditorSizeMenu(more_);
+        else if (option == kAbout)
+            config_.showAbout();
+        else
+            pickMutateAmount(option);
+    };
+    context_.showMenu(menu, more_, {0.0f, more_.height()});
 }
 
 void TopBar::resized() {
     const auto px = [this](float v) { return context_.px(v); };
     const float h = height();
     if (context_.narrow) {
-        flowNarrow(width(), true);
+        layNarrow();
         return;
     }
+    // What a narrow window left out or wrote short.
+    const auto show = [](TextButton& button, bool on) {
+        if (button.isVisible() != on)
+            button.setVisible(on);
+    };
+    show(more_, false);
+    for (auto* button : {&undo_, &redo_, &slotA_, &slotB_})
+        show(*button, true);
+    show(mutate_, context_.model.mutates());
+    show(mutateAmount_, context_.model.mutates());
+    show(size_, shownPercent_ >= 0);
+    wordmark_.setLabel(config_.wordmark);
     // How far past each of its sides a control this wide answers a finger (hba::ui::TouchRouter).
     const auto overhang = [this](float w) {
         return context_.touch ? std::max(0.0f, (hba::ui::TouchRouter::kSquare - w) * 0.5f) : 0.0f;
@@ -351,7 +426,6 @@ void TopBar::resized() {
     // Text stops shrinking at kMinTextPx, so on an upright iPad the read-out outgrows its place beside the meter.
     if (context_.touch)
         meterX_ = std::min(meterX_, readoutRight_ - textWidth(context_, "-88.8", 11.0f) - px(6.0f) - px(52.0f));
-    cpuRow_ = 0.0f;
     // As wide as the product's name ("strike body" outruns a fixed width), plus room to click.
     wordmark_.setBounds(px(58.0f) + context_.cornerInset, 0.0f,
                         textWidth(context_, config_.wordmark, 15.5f, Weight::medium) + px(10.0f), h);
@@ -452,7 +526,7 @@ void TopBar::draw(visage::Canvas& canvas) {
 
     // What the processor takes of each audio block's time, quiet beside the controls it does not belong to.
     if (cpuShown_ && !cpuText_.empty())
-        text(canvas, context_, cpuText_, cpuRight_ - px(88.0f), cpuRow_, px(88.0f), rowH, 11.0f, 0.4f, Weight::regular,
+        text(canvas, context_, cpuText_, cpuRight_ - px(88.0f), 0.0f, px(88.0f), rowH, 11.0f, 0.4f, Weight::regular,
              visage::Font::kRight);
 
     // Output: two hairlines and the peak. Red means a real over (a peak at full scale); a limiter

@@ -171,12 +171,16 @@ std::unique_ptr<Page> oscAPage(Context& ctx) {
         std::make_unique<Page>(ctx, "OSC A  ·  WAVETABLE", [&ctx] { return choiceText(ctx, ParamId::oscATable); });
     Page& p = *page;
     p.setRole("32 mip-mapped wavetables with phase/amplitude modifiers and equal-power unison.");
+    p.group("Osc A");
+    p.group("Table");
     p.tokens(ParamId::oscABank, "BANK", 11.5f, 14.0f);
     p.chooser(ParamId::oscATable, "WAVETABLE");
     p.chooser(ParamId::oscAModMode, "MODIFIER");
+    p.group("Osc A");
     p.tokens(ParamId::unisonVoices, "UNISON VOICES", 11.5f, 14.0f);
 
     auto& g = p.display();
+    p.wideOnly(g); // the stage's prism is this page's picture
     g.setInsets(16.0f, 24.0f, 16.0f, 20.0f);
     Graph::Handle h;
     h.name = "Wave Pos · Warp";
@@ -291,8 +295,10 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         std::make_unique<Page>(ctx, "OSC B  ·  THRU-ZERO FM", [&ctx] { return choiceText(ctx, ParamId::oscBShape); });
     Page& p = *page;
     p.setRole("Phase-preserving thru-zero linear FM modulator, ring mod, and Strike exciter.");
+    p.group("Osc B");
     p.chooser(ParamId::oscBShape, "OSC B SHAPE");
     p.toggle(ParamId::oscBRatioMode, "Harmonic Ratio Quantize");
+    p.group("Strike");
     p.chooser(ParamId::strikeMode, "STRIKE EXCITER");
     p.leftValue(ParamId::strikeDecay, "STRIKE DECAY");
 
@@ -442,12 +448,14 @@ std::unique_ptr<Page> oscBPage(Context& ctx) {
         }
     };
 
+    p.group("Osc B");
     auto& pitchTape = p.valueAt(ParamId::oscBPitch, "PITCH / RATIO", 0, 0);
     p.valueAt(ParamId::oscBFine, "FINE", 1, 0);
     p.valueAt(ParamId::oscBFmAmt, "TZ-FM DEPTH", 0, 1);
     p.valueAt(ParamId::oscBRingAmt, "RING MOD", 1, 1);
     p.valueAt(ParamId::oscBLevel, "OSC B LEVEL", 0, 2);
     p.valueAt(ParamId::oscBFeedback, "FEEDBACK", 1, 2);
+    p.group("Strike");
     p.valueAt(ParamId::strikeLevel, "STRIKE LVL", 0, 3);
     p.valueAt(ParamId::strikeTone, "STRIKE TONE", 1, 3);
 
@@ -479,11 +487,15 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
         std::make_unique<Page>(ctx, "FILTER 1  ·  DRIVE", [&ctx] { return choiceText(ctx, ParamId::filt1Model); });
     Page& p = *page;
     p.setRole("Ten nonlinear filter topologies with audio-rate FM and inter-stage ADAA1 shaper.");
+    p.group("Filter");
     p.chooser(ParamId::filt1Model, "FILTER 1 MODEL");
-    p.tokens(ParamId::driveMode, "INTER-STAGE SHAPER", 11.0f, 11.0f);
+    p.group("Shaper");
+    p.wideOnly(p.tokens(ParamId::driveMode, "INTER-STAGE SHAPER", 11.0f, 11.0f)); // the card's buttons choose it
+    p.narrowOnly([&ctx] { return makeShaperCard(ctx); }, {112.0f, 170.0f});
     p.toggle(ParamId::filtGainComp, "Quadratic Bass Gain Comp");
 
     auto& g = p.display();
+    p.wideOnly(g); // the stage draws both filters
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
     Graph::Handle fh;
     fh.name = "Filter 1 Cutoff · Res";
@@ -565,12 +577,14 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
         trace->draw(canvas, graph, Look::light, 0.0f, 1.0f);
     };
 
+    p.group("Filter");
     p.valueAt(ParamId::filt1Cutoff, "F1 CUTOFF", 0, 0);
     p.valueAt(ParamId::filt1Res, "F1 RES", 1, 0);
     auto& shp1Tape = p.valueAt(ParamId::filt1Shape, "SINE FB", 0, 1);
     p.valueAt(ParamId::filt1EnvAmt, "F1 ENV AMT", 1, 1);
     p.valueAt(ParamId::filt1FmAmt, "F1 AUDIO FM", 0, 2);
     p.valueAt(ParamId::filt1KeyTrack, "F1 KEY TRK", 1, 2);
+    p.group("Shaper");
     p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 0, 3);
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 1, 3);
 
@@ -594,7 +608,9 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     Page& p = *page;
     p.setRole("Secondary resonant filter in Series, Parallel, Oscillator-Split, or Cross-Feedback.");
     auto f2On = [&ctx] { return filt2ModelAt(choiceOf(ctx, ParamId::filt2Model)) != FilterModel::bypass; };
+    p.group("Filter");
     p.chooser(ParamId::filt2Model, "FILTER 2 MODEL");
+    p.group("Routing");
     auto& routeTokens = p.tokens(ParamId::filtRouting, "DUAL ROUTING", 11.2f, 12.0f);
     routeTokens.setRelevant(f2On);
     p.toggle(ParamId::filtGainComp, "Quadratic Bass Gain Comp");
@@ -674,6 +690,8 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
         traceDual->draw(canvas, graph, Look::ink);
     };
 
+    p.wideOnly(g); // the stage draws both filters
+    p.group("Filter");
     p.valueAt(ParamId::filt2Cutoff, "F2 CUTOFF", 0, 0).setRelevant(f2On);
     p.valueAt(ParamId::filt2Res, "F2 RES", 1, 0).setRelevant(f2On);
     auto& shp2Tape = p.valueAt(ParamId::filt2Shape, "SHAPE", 0, 1);
@@ -681,6 +699,7 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1).setRelevant(f2On);
     p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2).setRelevant(f2On);
     p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant(f2On);
+    p.group("Routing");
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 0, 3);
     p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 1, 3);
 
@@ -702,6 +721,9 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
     auto page =
         std::make_unique<Page>(ctx, "ENVELOPES  ·  VOICING", [&ctx] { return choiceText(ctx, ParamId::voiceMode); });
     Page& p = *page;
+    static constexpr std::array<const char*, 3> kEnvelopes{"Amp", kFilterEnvelope, kModEnvelope};
+    for (const char* envelope : kEnvelopes)
+        p.group(envelope);
     hba::kit::voicingColumn(p, voicing());
 
     // Three side-by-side interactive ADSR EnvGraphs across kCentreW (488 px = 3 * 156 + 2 * 10)
@@ -711,8 +733,11 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
                                                ParamId::fltRelease, [&ctx] { return ctx.model.visuals().fltEnvPeak; });
     auto& modGraph = p.own<hba::kit::EnvGraph>(ctx, ParamId::modAttack, ParamId::modDecay, ParamId::modSustain,
                                                ParamId::modRelease, [&ctx] { return ctx.model.visuals().modEnvPeak; });
+    p.group(kEnvelopes[0]);
     p.place(ampGraph, kCentreX, 28.0f, 156.0f, 114.0f);
+    p.group(kEnvelopes[1]);
     p.place(fltGraph, kCentreX + 166.0f, 28.0f, 156.0f, 114.0f);
+    p.group(kEnvelopes[2]);
     p.place(modGraph, kCentreX + 332.0f, 28.0f, 156.0f, 114.0f);
 
     auto& glide = hba::kit::glideGraph(p, voicing(), kCentreX, 166.0f, kCentreW, 98.0f);
@@ -729,35 +754,33 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
     static constexpr std::array<const char*, 4> kStageNames{"ATTACK", "DECAY", "SUSTAIN", "RELEASE"};
     const auto columnX = [](int column) { return hba::kit::kRightX + static_cast<float>(column) * kColumnPitch; };
     const auto rowY = [](int row) { return kRowTop + static_cast<float>(row) * kRowPitch; };
-    std::array<hba::kit::Tape*, 3> heads{};
-    for (int column = 0; column < 3; ++column)
-        for (int row = 0; row < 4; ++row) {
-            auto& tape = p.value(kStages[static_cast<std::size_t>(column)][static_cast<std::size_t>(row)],
-                                 kStageNames[static_cast<std::size_t>(row)], columnX(column), rowY(row), kColumnW);
-            if (row == 0)
-                heads[static_cast<std::size_t>(column)] = &tape;
-        }
+    for (int column = 0; column < 3; ++column) {
+        p.group(kEnvelopes[static_cast<std::size_t>(column)]);
+        for (int row = 0; row < 4; ++row)
+            p.value(kStages[static_cast<std::size_t>(column)][static_cast<std::size_t>(row)],
+                    kStageNames[static_cast<std::size_t>(row)], columnX(column), rowY(row), kColumnW);
+    }
+    p.group(kEnvelopes[0]);
     p.value(ParamId::velToAmp, "VELOCITY", columnX(0), rowY(4), kColumnW);
+    p.group(kEnvelopes[1]);
     p.value(ParamId::velToFilt, "VELOCITY", columnX(1), rowY(4), kColumnW);
 
-    // Each name over what it names: in a narrow column the graphs and the columns stand elsewhere.
-    p.onDraw = [&p, &ctx, columnX, heads,
-                graphs = std::array<visage::Frame*, 3>{&ampGraph, &fltGraph, &modGraph}](visage::Canvas& canvas) {
+    p.onDraw = [&p, &ctx, columnX](visage::Canvas& canvas) {
+        if (ctx.narrow) // there each envelope's group has its name
+            return;
         static constexpr std::array<const char*, 3> kGraphs{"AMP ENVELOPE", "FILTER ENVELOPE", "MOD ENVELOPE"};
         static constexpr std::array<const char*, 3> kColumns{"AMP", "FILTER", "MOD"};
         const std::array<unsigned, 3> tints{0u, prismLight(), cyanLight()};
         for (std::size_t i = 0; i < 3; ++i) {
-            const float graphX = ctx.narrow ? graphs[i]->x() : p.px(kCentreX + 166.0f * static_cast<float>(i));
-            const float graphY = ctx.narrow ? graphs[i]->y() - p.px(16.0f) : p.px(12.0f);
-            const float columnLeft = ctx.narrow ? heads[i]->x() : p.px(columnX(static_cast<int>(i)));
-            const float columnY = ctx.narrow ? heads[i]->y() - p.px(15.0f) : p.px(12.0f);
+            const float graphX = p.px(kCentreX + 166.0f * static_cast<float>(i));
+            const float columnLeft = p.px(columnX(static_cast<int>(i))), top = p.px(12.0f);
             if (i == 0) {
-                caps(canvas, ctx, kGraphs[i], graphX, graphY, p.px(11.0f), 0.58f, 8.2f);
-                caps(canvas, ctx, kColumns[i], columnLeft, columnY, p.px(11.0f), 0.58f, 8.2f);
+                caps(canvas, ctx, kGraphs[i], graphX, top, p.px(11.0f), 0.58f, 8.2f);
+                caps(canvas, ctx, kColumns[i], columnLeft, top, p.px(11.0f), 0.58f, 8.2f);
             } else {
-                caps(canvas, ctx, kGraphs[i], graphX, graphY, p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
+                caps(canvas, ctx, kGraphs[i], graphX, top, p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
                      tints[i]);
-                caps(canvas, ctx, kColumns[i], columnLeft, columnY, p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
+                caps(canvas, ctx, kColumns[i], columnLeft, top, p.px(11.0f), 0.58f, 8.2f, visage::Font::kLeft, 0.0f,
                      tints[i]);
             }
         }
@@ -772,9 +795,14 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SPACE  ·  OUTPUT", [] { return std::string("Crystal Space"); });
     Page& p = *page;
     p.setRole("Three-phase ensemble, 6-stage stereo phaser, and 8-tap Hadamard crystal echo.");
+    for (const char* part : {"Echo", "Ensemble", "Phaser", "Output"})
+        p.group(part);
+    p.group("Echo");
     p.toggle(ParamId::echoSync, "Sync Echo to Tempo");
     auto& divChooser = p.chooser(ParamId::echoDiv, "ECHO DIVISION");
     divChooser.setRelevant([&ctx] { return flagOf(ctx, ParamId::echoSync); });
+    p.group("Output");
+    p.narrowOnly([&ctx] { return makeBloomCard(ctx); }, {104.0f, 170.0f});
     p.toggle(ParamId::limit, "Output Ceiling Limiter");
     p.toggle(ParamId::touchPlay, "Stage Touch Play");
 
@@ -938,22 +966,30 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
     constexpr float kSubW = 91.0f;
     constexpr float kSubPitch = 99.2f;
     constexpr float kSubY = 214.0f;
+    p.group("Ensemble");
     p.value(ParamId::chorusRate, "ENS RATE", kCentreX, kSubY, kSubW);
+    p.group("Phaser");
     p.value(ParamId::phaserFeedback, "PHS FB", kCentreX + kSubPitch, kSubY, kSubW);
+    p.group("Echo");
     p.value(ParamId::echoDiffusion, "DIFFUSE", kCentreX + 2.0f * kSubPitch, kSubY, kSubW);
     p.value(ParamId::echoDamp, "DAMP", kCentreX + 3.0f * kSubPitch, kSubY, kSubW);
+    p.group("Output");
     p.value(ParamId::ceiling, "CEILING", kCentreX + 4.0f * kSubPitch, kSubY, kSubW).setRelevant([&ctx] {
         return flagOf(ctx, ParamId::limit);
     });
 
+    p.group("Ensemble");
     p.valueAt(ParamId::chorusMix, "ENSEMBLE", 0, 0);
     p.valueAt(ParamId::chorusDepth, "ENS DEPTH", 1, 0);
+    p.group("Phaser");
     p.valueAt(ParamId::phaserMix, "PHASER", 0, 1);
     p.valueAt(ParamId::phaserRate, "PHASER RATE", 1, 1);
+    p.group("Echo");
     p.valueAt(ParamId::echoMix, "ECHO MIX", 0, 2);
     auto& echoTimeTape = p.valueAt(ParamId::echoTime, "ECHO TIME", 1, 2);
     echoTimeTape.setRelevant([&ctx] { return !flagOf(ctx, ParamId::echoSync); });
     p.valueAt(ParamId::echoFeedback, "ECHO FB", 0, 3);
+    p.group("Output");
     p.valueAt(ParamId::outputGain, "OUTPUT", 1, 3);
     return page;
 }
@@ -972,8 +1008,12 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     p.setTabs(
         {"M1", "M2", "M3", "M4", "MATRIX"}, [&ctx] { return std::clamp(ctx.motionTab, 0, kMatrixTab); },
         [&ctx](int tab) { ctx.setMotion(tab); });
+    for (const char* part : {"Time", "Shape", "Mode"})
+        p.group(part);
     p.toggle(field(ModField::on), "On");
+    p.group("Shape");
     p.tokens(field(ModField::shape), nullptr, 11.0f, 11.0f);
+    p.group("Mode");
     p.tokens(field(ModField::mode), "MODE", 11.0f, 11.0f);
     p.toggle(field(ModField::loop), "Loop to sustain");
 
@@ -1008,6 +1048,8 @@ std::unique_ptr<Page> matrixPage(Context& ctx) {
     p.setTabs(
         {"M1", "M2", "M3", "M4", "MATRIX"}, [&ctx] { return std::clamp(ctx.motionTab, 0, kMatrixTab); },
         [&ctx](int tab) { ctx.setMotion(tab); });
+    p.group("Routes");
+    p.group("Motion");
     p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
     hba::kit::addMatrix(p, 176.0f);
     return page;
@@ -1033,7 +1075,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
     void draw(visage::Canvas& canvas) override {
         canvas.setColor(context_.theme.bg);
         canvas.rectangle(0.0f, 0.0f, width(), height());
-        hline(canvas, 0.0f, 0.5f, width(), 1.0f, context_.theme.inkA(0.07f));
+        if (!context_.narrow) // there it reaches only as far as the leaf open
+            hline(canvas, 0.0f, 0.5f, width(), 1.0f, context_.theme.inkA(0.07f));
     }
 
   private:

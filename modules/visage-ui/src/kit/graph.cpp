@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string_view>
 
 namespace hba::kit {
 
@@ -813,7 +814,15 @@ void drawGrid(visage::Canvas& canvas, const Graph& graph, const Axis& x, const s
 }
 
 void drawCaption(visage::Canvas& canvas, const Graph& graph, const std::string& caption) {
-    caps(canvas, graph.context(), caption, graph.plotX(), graph.px(1.0f), graph.px(12.0f), 0.5f);
+    // In a narrow window its parts, set apart by dots, are said as far as the picture has the width.
+    static constexpr std::string_view kDot = "  \xc2\xb7  ";
+    std::string said = caption;
+    const float room = graph.width() - graph.plotX();
+    for (std::size_t dot = said.rfind(kDot);
+         graph.context().narrow && dot != std::string::npos && capsWidth(graph.context(), said) > room;
+         dot = said.rfind(kDot))
+        said.resize(dot);
+    caps(canvas, graph.context(), said, graph.plotX(), graph.px(1.0f), graph.px(12.0f), 0.5f);
 }
 
 } // namespace hba::kit

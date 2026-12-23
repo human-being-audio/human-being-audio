@@ -7,6 +7,8 @@
 
 #include "controls.h"
 
+#include <visage/widgets.h>
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -37,14 +39,14 @@ class TopBar final : public visage::Frame, public Live {
     void tick() override;
     void resized() override;
     void draw(visage::Canvas& canvas) override;
-    // In a narrow column (Context::narrow): the wordmark and the preset on the first row, and the rest flowed onto as
-    // many rows under it as the width needs.
-    float narrowHeight(float width) const;
+    // In a narrow window (Context::narrow), one row this tall in the window's pixels: the mark, the preset and Undo,
+    // then as much of the rest as the width has room for. More lists what it has not.
+    float narrowHeight() const;
 
   private:
-    // Lays the narrow rows out `widthPx` across (setting the controls' bounds where `apply`), and returns how many.
-    int flowNarrow(float widthPx, bool apply);
-    float narrowRowHeight() const;
+    void layNarrow();
+    void showMore();
+    bool sized() const { return context_.model.openEditorSizeMenu && context_.model.editorScale; }
     // What the meter shows, in whole pixels and the read-out's text: what it draws, and what it redraws on a change of.
     struct MeterLook {
         std::array<long, 2> bar{};
@@ -55,12 +57,14 @@ class TopBar final : public visage::Frame, public Live {
     };
     MeterLook meterLook() const;
     // The amounts Mutate offers, the one set marked; a click on the amount steps to the next, round again.
+    void addMutateAmounts(visage::PopupMenu& menu) const;
+    void pickMutateAmount(int index);
     void showMutateAmounts(visage::Frame& anchor);
     void stepMutateAmount();
 
     Context& context_;
     TopBarConfig config_;
-    TextButton wordmark_, prev_, name_, next_, mutate_, mutateAmount_, slotA_, slotB_, undo_, redo_, size_;
+    TextButton wordmark_, prev_, name_, next_, mutate_, mutateAmount_, slotA_, slotB_, undo_, redo_, size_, more_;
     std::string shownPreset_, category_, number_;
     int selected_ = -1;    // the row the number and category were read for, -1 where the model selects none
     int shownAmount_ = -1; // the Mutate amount the label shows, in whole percent
@@ -74,7 +78,6 @@ class TopBar final : public visage::Frame, public Live {
     // Where draw() puts the mark, the meter (its left end and its middle) and the peak read-out (its right end), and
     // whether the preset's number and category show beside its name: set in resized().
     float markX_ = 0.0f, markY_ = 0.0f, meterX_ = 0.0f, meterY_ = 0.0f, readoutRight_ = 0.0f;
-    float cpuRow_ = 0.0f; // the top of the CPU figure's row
     bool presetDetail_ = true, meterShown_ = true, cpuShown_ = true;
     double cpuReadAt_ = -1.0;
     Smooth libraryOpen_;

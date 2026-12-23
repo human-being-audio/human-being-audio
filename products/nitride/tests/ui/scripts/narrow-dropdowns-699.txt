@@ -1,148 +1,98 @@
-# The widest narrow column, 699 points across: a finger that moves on a dropdown scrolls and opens nothing, and a tap
-# opens it (narrow-dropdowns.txt).
+# The widest narrow window, 699 points across: a finger that slides off a dropdown opens nothing, and a tap opens it
+# (narrow-dropdowns.txt).
 touch on
 window 699 1110
 tick 10
 focus 4
 tick 20
-scroll 5000
+leaf Voice
 tick 4
-finger 1 down 500 537
-finger 1 drag 500 557
-finger 1 drag 500 597
-finger 1 up 500 597
-tick 30
-lacks Poly
-finger 1 down 80 597
-finger 1 up 80 597
-tick 30
-offers Poly
-dismiss
-tick 30
-scroll 5000
-tick 4
-finger 1 down 500 573
-finger 1 drag 500 593
-finger 1 drag 500 633
-finger 1 up 500 633
+pull 0 60 Voice
 tick 30
 lacks Legato
-finger 1 down 80 633
-finger 1 up 80 633
+tap Voice
 tick 30
 offers Legato
 dismiss
 tick 30
-scroll 5000
+leaf Voice
 tick 4
-finger 1 down 100 609
-finger 1 drag 100 629
-finger 1 drag 100 669
-finger 1 up 100 669
+pull 0 60 Bend
 tick 30
 lacks ±2 st
-finger 1 down 100 669
-finger 1 up 100 669
+tap Bend
 tick 30
 offers ±2 st
 dismiss
 tick 30
-scroll 5000
+leaf Voice
 tick 4
-finger 1 down 400 609
-finger 1 drag 400 629
-finger 1 drag 400 669
-finger 1 up 400 669
+pull 0 60 MPE
 tick 30
 lacks Off
-finger 1 down 200 669
-finger 1 up 200 669
+tap MPE
 tick 30
 offers Off
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 100 645
-finger 1 drag 100 665
-finger 1 drag 100 705
-finger 1 up 100 705
+pull 0 60 Octave
 tick 30
 lacks 0 oct
-finger 1 down 100 705
-finger 1 up 100 705
+tap Octave
 tick 30
 offers 0 oct
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 500 681
-finger 1 drag 500 701
-finger 1 drag 500 741
-finger 1 up 500 741
+pull 0 60 TUNING
 tick 30
 lacks Load Scala
-finger 1 down 80 741
-finger 1 up 80 741
+tap TUNING
 tick 30
 greyed Load Scala
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 100 717
-finger 1 drag 100 737
-finger 1 drag 100 777
-finger 1 up 100 777
+pull 0 60 Quality
 tick 30
 lacks 2×
-finger 1 down 100 777
-finger 1 up 100 777
+tap Quality
 tick 30
 offers 2×
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 500 717
-finger 1 drag 500 737
-finger 1 drag 500 777
-finger 1 up 500 777
+pull 0 60 ON RENDER
 tick 30
 lacks As live
-finger 1 down 220 777
-finger 1 up 220 777
+tap ON RENDER
 tick 30
 offers As live
 dismiss
 tick 30
-focus 6
+focus 6 0
 tick 20
-scroll 5000
+leaf Mode
 tick 4
-finger 1 down 100 705
-finger 1 drag 100 725
-finger 1 drag 100 765
-finger 1 up 100 765
+pull 0 60 Mod 1 Follow
 tick 30
 lacks Own
-finger 1 down 100 765
-finger 1 up 100 765
+tap Mod 1 Follow
 tick 30
 offers Own
 dismiss
 tick 30
-scroll 5000
+leaf Mode
 tick 4
-finger 1 down 500 705
-finger 1 drag 500 725
-finger 1 drag 500 765
-finger 1 up 500 765
+pull 0 60 Mod 1 Ratio
 tick 30
 lacks ×2
-finger 1 down 310 765
-finger 1 up 310 765
+tap Mod 1 Ratio
 tick 30
 offers ×2
 dismiss

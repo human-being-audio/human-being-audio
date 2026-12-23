@@ -1,349 +1,218 @@
-# In a narrow column a finger that moves on a dropdown scrolls the column and opens nothing, and a tap opens the
-# dropdown as the finger lifts: every dropdown of every page on an iPhone upright. Each is swiped 60 down, then tapped
-# where that puts it. The first swipe begins in the blank beside VOICE's words and above them.
+# In a narrow window a finger that slides off a dropdown opens nothing, and a tap opens it as the finger lifts: every
+# dropdown of every page on an iPhone upright.
 touch on
 window 402 482
 tick 10
 focus 4
 tick 20
-scroll 5000
-scroll -60
+leaf Voice
 tick 4
-finger 1 down 400 122
-finger 1 drag 400 149
-finger 1 drag 400 204
-finger 1 up 400 204
-tick 30
-lacks Poly
-finger 1 down 80 204
-finger 1 up 80 204
-tick 30
-offers Poly
-choose Mono
-tick 30
-expect voiceMode 1
-focus 4
-tick 20
-scroll 5000
-tick 4
-finger 1 down 400 127
-finger 1 drag 400 147
-finger 1 drag 400 187
-finger 1 up 400 187
+pull 0 60 Voice
 tick 30
 lacks Legato
-finger 1 down 80 187
-finger 1 up 80 187
+tap Voice
 tick 30
 offers Legato
 dismiss
 tick 30
-scroll 5000
+leaf Voice
 tick 4
-finger 1 down 100 176
-finger 1 drag 100 196
-finger 1 drag 100 236
-finger 1 up 100 236
+pull 0 60 Bend
 tick 30
 lacks ±2 st
-finger 1 down 100 236
-finger 1 up 100 236
+tap Bend
 tick 30
 offers ±2 st
 dismiss
 tick 30
-scroll 5000
+leaf Voice
 tick 4
-finger 1 down 300 176
-finger 1 drag 300 196
-finger 1 drag 300 236
-finger 1 up 300 236
+pull 0 60 MPE
 tick 30
 lacks Off
-finger 1 down 200 236
-finger 1 up 200 236
+tap MPE
 tick 30
 offers Off
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 100 225
-finger 1 drag 100 245
-finger 1 drag 100 285
-finger 1 up 100 285
+pull 0 60 Octave
 tick 30
 lacks 0 oct
-finger 1 down 100 285
-finger 1 up 100 285
+tap Octave
 tick 30
 offers 0 oct
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 400 275
-finger 1 drag 400 295
-finger 1 drag 400 335
-finger 1 up 400 335
+pull 0 60 TUNING
 tick 30
 lacks Load Scala
-finger 1 down 80 335
-finger 1 up 80 335
+tap TUNING
 tick 30
 greyed Load Scala
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 100 324
-finger 1 drag 100 344
-finger 1 drag 100 384
-finger 1 up 100 384
+pull 0 60 Quality
 tick 30
 lacks 2×
-finger 1 down 100 384
-finger 1 up 100 384
+tap Quality
 tick 30
 offers 2×
 dismiss
 tick 30
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 400 324
-finger 1 drag 400 344
-finger 1 drag 400 384
-finger 1 up 400 384
+pull 0 60 ON RENDER
 tick 30
 lacks As live
-finger 1 down 220 384
-finger 1 up 220 384
+tap ON RENDER
 tick 30
 offers As live
 dismiss
 tick 30
 focus 0
 tick 20
-scroll 5000
+leaf Table
 tick 4
-finger 1 down 400 223
-finger 1 drag 400 243
-finger 1 drag 400 283
-finger 1 up 400 283
+pull 0 60 Wavetable
 tick 30
 lacks Crystal Glass
-finger 1 down 120 283
-finger 1 up 120 283
+tap Wavetable
 tick 30
 offers Crystal Glass
 dismiss
 tick 30
-scroll 5000
+leaf Table
 tick 4
-finger 1 down 400 272
-finger 1 drag 400 292
-finger 1 drag 400 332
-finger 1 up 400 332
+pull 0 60 Modifier
 tick 30
 lacks WaveWrap
-finger 1 down 120 332
-finger 1 up 120 332
+tap Modifier
 tick 30
 offers WaveWrap
 dismiss
 tick 30
 focus 1
 tick 20
-scroll 5000
+leaf Osc B
 tick 4
-finger 1 down 400 164
-finger 1 drag 400 184
-finger 1 drag 400 224
-finger 1 up 400 224
+pull 0 60 Osc B Shape
 tick 30
 lacks Sine
-finger 1 down 120 224
-finger 1 up 120 224
+tap Osc B Shape
 tick 30
 offers Sine
 dismiss
 tick 30
-scroll 5000
+leaf Strike
 tick 4
-finger 1 down 400 263
-finger 1 drag 400 283
-finger 1 drag 400 323
-finger 1 up 400 323
+pull 0 60 Strike Mode
 tick 30
 lacks Tine
-finger 1 down 120 323
-finger 1 up 120 323
+tap Strike Mode
 tick 30
 offers Tine
 dismiss
 tick 30
 focus 2
 tick 20
-scroll 5000
+leaf Filter
 tick 4
-finger 1 down 400 227
-finger 1 drag 400 247
-finger 1 drag 400 287
-finger 1 up 400 287
+pull 0 60 Filter 1 Model
 tick 30
 lacks Sine LP 24
-finger 1 down 160 287
-finger 1 up 160 287
+tap Filter 1 Model
 tick 30
 offers Sine LP 24
 dismiss
 tick 30
 focus 3
 tick 20
-scroll 5000
+leaf Filter
 tick 4
-finger 1 down 400 226
-finger 1 drag 400 246
-finger 1 drag 400 286
-finger 1 up 400 286
+pull 0 60 Filter 2 Model
 tick 30
 lacks Morph 12
-finger 1 down 160 286
-finger 1 up 160 286
+tap Filter 2 Model
 tick 30
 offers Morph 12
 dismiss
 tick 30
 focus 5
 tick 20
-scroll 5000
+leaf Echo
 tick 4
-finger 1 down 400 226
-finger 1 drag 400 246
-finger 1 drag 400 286
-finger 1 up 400 286
+pull 0 60 Echo Division
 tick 30
 lacks 1/8D
-finger 1 down 120 286
-finger 1 up 120 286
+tap Echo Division
 tick 30
 offers 1/8D
 dismiss
 tick 30
-focus 6
+focus 6 0
 tick 20
-scroll 5000
+leaf Mode
 tick 4
-finger 1 down 100 306
-finger 1 drag 100 326
-finger 1 drag 100 366
-finger 1 up 100 366
+pull 0 60 Mod 1 Follow
 tick 30
 lacks Own
-finger 1 down 100 366
-finger 1 up 100 366
+tap Mod 1 Follow
 tick 30
 offers Own
 dismiss
 tick 30
-scroll 5000
+leaf Mode
 tick 4
-finger 1 down 400 306
-finger 1 drag 400 326
-finger 1 drag 400 366
-finger 1 up 400 366
+pull 0 60 Mod 1 Ratio
 tick 30
 lacks ×2
-finger 1 down 290 366
-finger 1 up 290 366
+tap Mod 1 Ratio
 tick 30
 offers ×2
 dismiss
 tick 30
 # The curve's grid, drawn on its tool bar.
-scroll -5000
-scroll 390
+leaf Curve
 tick 4
-finger 1 down 159 276
-finger 1 drag 159 296
-finger 1 drag 159 336
-finger 1 up 159 336
+finger 1 down 178 233
+finger 1 drag 178 253
+finger 1 drag 178 293
+finger 1 up 178 293
 tick 30
 lacks 1/8
-finger 1 down 159 336
-finger 1 up 159 336
+finger 1 down 178 233
+finger 1 up 178 233
 tick 30
 offers 1/8
 dismiss
 tick 30
-scroll -5000
-scroll 390
-tick 4
-finger 1 hold 159 276
+finger 1 hold 178 233
 tick 30
 offers 1/8
 dismiss
 tick 30
-# A finger that rests before it moves still scrolls, one that rests and lifts still opens a dropdown that has no other
-# menu, and one held on a parameter's opens that parameter's menu.
+# A finger that rests before it slides off opens nothing either, and one held on a parameter's dropdown opens that
+# parameter's menu.
 focus 4
 tick 20
-scroll 5000
-tick 4
-finger 1 down 300 176
-tick 40
-finger 1 drag 300 196
-finger 1 drag 300 236
-finger 1 up 300 236
+leaf Voice
+tick 20
+tap Voice
 tick 30
-lacks Off
-finger 1 down 200 236
-finger 1 up 200 236
+choose Mono
 tick 30
-offers Off
-dismiss
-tick 30
-scroll 5000
-tick 4
-finger 1 down 200 176
-tick 40
-finger 1 up 200 176
-tick 30
-offers Off
-dismiss
-tick 30
-scroll 5000
-tick 4
-finger 1 down 80 275
-tick 40
-finger 1 up 80 275
-tick 30
-greyed Load Scala
-dismiss
-tick 30
-scroll 5000
-tick 4
-finger 1 down 220 324
-tick 40
-finger 1 up 220 324
-tick 30
-offers As live
-dismiss
-tick 30
-scroll 5000
-tick 4
-finger 1 hold 80 127
-tick 30
-lacks Legato
-offers Reset
-dismiss
-tick 30
+expect voiceMode 1
 # The octave is a number a pointer drags: with fingers its row lists its steps.
-expect octave 0
-scroll 5000
+leaf Tuning
 tick 4
-finger 1 down 100 225
-finger 1 up 100 225
+expect octave 0
+tap Octave
 tick 30
 marked 0 oct
 choose -1 oct

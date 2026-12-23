@@ -404,7 +404,7 @@ class TabRow final : public visage::Frame, public Live {
         strip_.setItems(std::move(items));
         redraw();
     }
-    // One row, except in a narrow column (Context::narrow), where the tabs wrap onto as many as `width` needs.
+    // One row, except in a narrow window (Context::narrow), where the tabs wrap onto as many as `width` needs.
     float preferredHeight(float width) {
         strip_.layout(context_, width);
         return strip_.contentHeight(context_);

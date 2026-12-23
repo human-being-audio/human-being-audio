@@ -397,7 +397,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                           "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×   ·   DRAG X WARP / Y POS",
                           static_cast<double>(pos * 100.0f), static_cast<double>(warp * 100.0f), uniStr.c_str());
         }
-        // The hint goes first where a narrow column has no room for it.
+        // The hint goes first where a narrow window has no room for it.
         if (ctx_.px(14.0f) + capsWidth(ctx_, botBuf, 7.8f) > w)
             if (char* hint = std::strstr(botBuf, "   ·   DRAG"))
                 *hint = '\0';
@@ -598,7 +598,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         const float cy = ctx_.px(7.0f);
         const float gap = ctx_.px(5.0f);
         float rx = width() - ctx_.px(10.0f);
-        // In a narrow column, at least a finger's square across each.
+        // In a narrow window, at least a finger's square across each.
         const auto across = [this](float w) {
             return ctx_.narrow && ctx_.touch ? std::max(ctx_.px(w), hba::ui::TouchRouter::kSquare) : ctx_.px(w);
         };
@@ -987,7 +987,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         static constexpr std::array<float, 4> kW{58.0f, 72.0f, 48.0f, 74.0f};
         float rx = width() - ctx_.px(10.0f);
         for (int i = 3; i >= 0; --i) {
-            // In a narrow column, at least a finger's square across each.
+            // In a narrow window, at least a finger's square across each.
             const float cw = ctx_.narrow && ctx_.touch
                                  ? std::max(ctx_.px(kW[static_cast<std::size_t>(i)]), hba::ui::TouchRouter::kSquare)
                                  : ctx_.px(kW[static_cast<std::size_t>(i)]);
@@ -1785,7 +1785,7 @@ class StationStrip final : public visage::Frame, public Live {
 // ============================================================================
 // STAGE CONTAINER PANEL
 // ============================================================================
-class StagePanel final : public Panel {
+class StagePanel final : public Panel, public hba::kit::NarrowStage {
   public:
     explicit StagePanel(Context& ctx)
         : Panel(ctx), prism_(add<WavetablePrismCanvas>(ctx)), filters_(add<DualFilterRefractionCanvas>(ctx)),
@@ -1799,15 +1799,11 @@ class StagePanel final : public Panel {
                                     static_cast<int>(ModSource::slide), hba::kit::kNoSource})) {}
 
     // Designed 411 tall; shorter (a deck grown for fingers) the cards give up the difference, the strips keep theirs.
-    // In a narrow column: the stations' tabs, then the card of the station open, then the sources.
     void resized() override {
-        shownFocus_ = context_.focus;
-        if (context_.narrow) {
-            arrangeNarrow(width() / context_.scale, true);
-            return;
-        }
-        for (visage::Frame* card : cards())
-            card->setVisible(true);
+        if (context_.narrow)
+            return; // placeNarrow
+        for (visage::Frame* frame : frames())
+            show(*frame, true);
         const float cut = std::max(0.0f, 411.0f - height() / context_.scale);
         const float k = (346.0f - cut) / 346.0f;
         prism_.setBounds(px(24.0f), px(12.0f), px(550.0f), px(346.0f * k));
@@ -1830,13 +1826,41 @@ class StagePanel final : public Panel {
         sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut), sw, px(26.0f));
     }
 
-    float narrowHeight(float width) const override {
-        return const_cast<StagePanel*>(this)->arrangeNarrow(width, false);
+    // In a narrow window: the stations' tabs, the picture of the station whose page draws none, and the sources.
+    float stationsHeight() const override { return tabsHeight() + 2.0f * px(kTabsMargin); }
+    std::optional<hba::kit::NarrowPicture> narrowPicture(float width) const override {
+        const hba::kit::Span height{px(104.0f), 0.63f * width};
+        switch (context_.focus) {
+        case Focus::oscA:
+            return hba::kit::NarrowPicture{"Wave", height};
+        case Focus::filter1:
+        case Focus::filter2:
+            return hba::kit::NarrowPicture{"Response", height};
+        default:
+            return std::nullopt;
+        }
     }
-
-    void tick() override {
-        if (context_.narrow && context_.focus != shownFocus_)
-            resized();
+    float sourcesHeight(float width) override {
+        return std::max(px(26.0f), hba::ui::TouchRouter::kSquare) * static_cast<float>(sources_.rowsIn(width));
+    }
+    void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds> picture,
+                     std::optional<visage::Bounds> sources) override {
+        const auto place = [](visage::Frame& frame, const visage::Bounds& at) {
+            frame.setBounds(at.x(), at.y(), at.width(), at.height());
+        };
+        place(strip_,
+              {stations.x() + px(16.0f), stations.y() + px(kTabsMargin), stations.width() - px(32.0f), tabsHeight()});
+        visage::Frame* card = !picture                        ? nullptr
+                              : context_.focus == Focus::oscA ? static_cast<visage::Frame*>(&prism_)
+                                                              : &filters_;
+        if (picture) { // its buttons stand along its top, and keep a finger's square clear of the tabs
+            const float clear = std::max(0.0f, 0.5f * hba::ui::TouchRouter::kSquare - px(13.0f));
+            place(*card, {picture->x(), picture->y() + clear, picture->width(), picture->height() - clear});
+        }
+        if (sources)
+            place(sources_, *sources);
+        for (visage::Frame* frame : frames())
+            show(*frame, frame == &strip_ || frame == card || (frame == &sources_ && sources));
     }
 
     void draw(visage::Canvas& canvas) override {
@@ -1845,56 +1869,14 @@ class StagePanel final : public Panel {
     }
 
   private:
-    std::array<visage::Frame*, 4> cards() { return {&prism_, &filters_, &shaper_, &bloom_}; }
-
-    // The column `width` design pixels across, its frames placed where `apply`: how tall it is, in design pixels.
-    float arrangeNarrow(float width, bool apply) {
-        constexpr float kMargin = 16.0f, kGap = 10.0f;
-        const float inner = width - 2.0f * kMargin;
-        const float finger = context_.touch ? hba::ui::TouchRouter::kSquare / context_.scale : 0.0f;
-        const auto place = [this, apply](visage::Frame& frame, float x, float y, float w, float h) {
-            if (apply) {
-                frame.setVisible(true);
-                frame.setBounds(px(x), px(y), px(w), px(h));
-            }
-        };
-        if (apply)
-            for (visage::Frame* card : cards())
-                card->setVisible(false);
-
-        float y = 10.0f;
-        const float stripH = std::max(38.0f, finger);
-        place(strip_, kMargin, y, inner, stripH);
-        // The cards' own chips along their top edge keep a finger's reach from the tabs.
-        y += stripH + (context_.touch ? 2.0f * kGap : kGap);
-        switch (context_.focus) {
-        case Focus::filter1:
-        case Focus::filter2: {
-            const float h = std::round(inner * 0.5f);
-            place(filters_, kMargin, y, inner, h);
-            y += h + kGap;
-            place(shaper_, kMargin, y, inner, 124.0f);
-            y += 124.0f + kGap;
-            break;
-        }
-        case Focus::space: {
-            const float h = std::round(inner * 0.55f);
-            place(bloom_, kMargin, y, inner, h);
-            y += h + kGap;
-            break;
-        }
-        default: {
-            const float h = std::round(inner * 0.63f);
-            place(prism_, kMargin, y, inner, h);
-            y += h + kGap;
-        }
-        }
-        const float sourcesH = std::max(26.0f, finger) * static_cast<float>(sources_.rowsIn(px(inner)));
-        place(sources_, kMargin, y, inner, sourcesH);
-        return y + sourcesH + 12.0f;
+    static constexpr float kTabsMargin = 4.0f;
+    float tabsHeight() const { return std::max(px(38.0f), hba::ui::TouchRouter::kSquare); }
+    std::array<visage::Frame*, 6> frames() { return {&prism_, &filters_, &shaper_, &bloom_, &strip_, &sources_}; }
+    static void show(visage::Frame& frame, bool shown) {
+        if (frame.isVisible() != shown)
+            frame.setVisible(shown);
     }
 
-    Focus shownFocus_ = Focus::oscA;
     WavetablePrismCanvas& prism_;
     DualFilterRefractionCanvas& filters_;
     ShaperTransferCard& shaper_;
@@ -1906,5 +1888,9 @@ class StagePanel final : public Panel {
 } // namespace
 
 std::unique_ptr<Panel> makeStage(Context& context) { return std::make_unique<StagePanel>(context); }
+std::unique_ptr<visage::Frame> makeShaperCard(Context& context) {
+    return std::make_unique<ShaperTransferCard>(context);
+}
+std::unique_ptr<visage::Frame> makeBloomCard(Context& context) { return std::make_unique<StereoBloomCard>(context); }
 
 } // namespace hl::ui

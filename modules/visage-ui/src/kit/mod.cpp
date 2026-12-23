@@ -373,7 +373,7 @@ void carryCancel(Context& ctx) {
 
 namespace {
 constexpr float kSourceGap = 17.0f;    // design px between two sources
-constexpr float kColumnMargin = 16.0f; // what a narrow column keeps at its edge, where a finger can still land
+constexpr float kColumnMargin = 16.0f; // what a narrow window keeps at its edge, where a finger can still land
 } // namespace
 
 SourceStrip::SourceStrip(Context& context, std::vector<int> sources) : context_(context) {
@@ -404,7 +404,7 @@ SourceStrip::~SourceStrip() {
     std::erase(context_.live, static_cast<Live*>(this));
 }
 
-// The chips in rows `width` across in a narrow column (one row elsewhere), each row's from the left, and how many
+// The chips in rows `width` across in a narrow window (one row elsewhere), each row's from the left, and how many
 // rows: one row stands at the right end.
 int SourceStrip::flow(float width) {
     if (context_.touch)
@@ -430,7 +430,7 @@ int SourceStrip::flow(float width) {
     return row + 1;
 }
 
-// As flow(), each source in a finger's square: a narrow column wraps them for it, its first at the column's edge; the
+// As flow(), each source in a finger's square: a narrow window wraps them for it, its first at the row's edge; the
 // one row elsewhere gives them what `width` lets it.
 int SourceStrip::flowForFingers(float width) {
     const auto words = measured();

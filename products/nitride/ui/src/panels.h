@@ -41,6 +41,9 @@ inline hba::kit::Voicing voicing() {
 }
 
 std::unique_ptr<Panel> makeStage(Context& context);
+// The stage's two smaller cards, which a narrow window shows with the controls they belong to.
+std::unique_ptr<visage::Frame> makeShaperCard(Context& context);
+std::unique_ptr<visage::Frame> makeBloomCard(Context& context);
 std::unique_ptr<Panel> makeDeck(Context& context);
 std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);

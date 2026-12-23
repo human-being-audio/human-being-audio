@@ -4,41 +4,71 @@ window 375 667
 tick 10
 focus 6 4
 tick 30
-scroll 400
-tick 4
 # The next preset's first route has the same source and destination: the finger on its depth lets go of it.
 expect route.1.amount -0.64 0.001
-finger 1 down 296 313
+finger 1 down 296 305
 tick 5
-finger 2 down 400 28
-finger 2 up 400 28
+tap Next preset
 tick 5
 expect route.1.dest 25
 expect route.1.amount 0.68 0.001
-finger 1 drag 299 313
+finger 1 drag 299 305
 tick 40
-finger 1 drag 320 313
-finger 1 up 320 313
+finger 1 drag 320 305
+finger 1 up 320 305
 tick 10
 expect route.1.amount 0.68 0.001
-# A page tab: the press on a source, lifted over the page now showing, opens no list there. A list would take the tap
-# on MATRIX, and the drag after it.
-finger 1 down 60 313
-tick 3
-finger 2 down 22 136
-finger 2 up 22 136
-tick 10
-finger 1 up 60 313
-tick 10
-finger 1 down 238 136
-finger 1 up 238 136
-tick 40
-scroll -2000
-scroll 400
-tick 4
-finger 1 down 296 313
-finger 1 drag 281 313
-finger 1 up 281 313
+# The arrow turns no page while a finger is on the routes: the one it holds stays under it, whether it drags a depth or
+# rests on a source, whose list opens for that route as the finger lifts.
+finger 1 down 296 305
+finger 1 drag 290 305
+tick 5
+tap Next routes
+tick 5
+finger 1 drag 281 305
+finger 1 up 281 305
 tick 10
 expect route.1.amount 0.18 0.03
+expect gestures 0
+finger 1 down 60 305
+tick 3
+tap Next routes
+tick 5
+finger 1 up 60 305
+tick 10
+choose Macro 2
+tick 10
+expect route.1.source 15
+finger 1 down 60 305
+finger 1 up 60 305
+choose Macro 1
+tick 10
+expect route.1.source 14
+# Another of the page's leaves, then a page's own tab: the press on a source, lifted over what now shows, opens no list
+# there. A list would take the tap that comes back, and the drag after it.
+finger 1 down 60 305
+tick 3
+finger 2 down 142 197
+finger 2 up 142 197
+tick 10
+finger 1 up 60 305
+tick 10
+lacks Macro 2
+finger 1 down 35 197
+finger 1 up 35 197
+tick 10
+finger 1 down 60 305
+tick 3
+finger 2 down 22 142
+finger 2 up 22 142
+tick 10
+finger 1 up 60 305
+tick 10
+lacks Macro 2
+finger 1 down 238 142
+finger 1 up 238 142
+tick 40
+pull 15 0 Depth of Macro 1 to Filter 1 Cutoff
+tick 10
+expect route.1.amount 0.68 0.03
 expect gestures 0

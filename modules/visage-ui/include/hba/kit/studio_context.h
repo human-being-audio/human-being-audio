@@ -42,26 +42,22 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     StudioContext(ModelT& m, float hue, const DeckPlan<F>& plan)
         : Context(m), model(m), focus(plan.home), beforeLibrary(plan.home), matrixTab(plan.matrixTab) {
         theme.accent = oklchArgb(hue);
-        showMatrix = [this] {
-            revealPage = true;
-            setMotion(matrixTab);
-        };
+        showMatrix = [this] { setMotion(matrixTab); };
         openMapping = [this](int source, int slot) {
             mapSource = source;
             mapSlot = slot;
-            revealPage = true;
             setMotion(matrixTab + 1);
         };
         if (plan.voicing)
             openVoicing = [this, station = *plan.voicing] {
-                revealPage = true;
+                turnTo = kVoiceGroup;
                 setFocus(station);
             };
         openSource = [this](int source) {
-            revealPage = true;
-            if (const auto station = sourceStation(source))
+            if (const auto station = sourceStation(source)) {
+                turnTo = sourceGroup(source);
                 setFocus(*station);
-            else
+            } else
                 setMotion(sourcePage(source));
         };
         isSourceOpen = [this](int source) {
@@ -88,6 +84,8 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     virtual int sourcePage(int source) const = 0;
     // The station that shows a source in place of Motion (an envelope drawn on a station's page).
     virtual std::optional<F> sourceStation(int /*source*/) const { return std::nullopt; }
+    // The group of that station's controls that holds it (Page::group), which a narrow window turns to.
+    virtual std::string sourceGroup(int /*source*/) const { return {}; }
 
     void setFocus(F f) {
         if (f == focus)
@@ -107,7 +105,6 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
             setFocus(beforeLibrary);
         } else {
             beforeLibrary = focus;
-            revealPage = true;
             setFocus(F::library);
         }
     }

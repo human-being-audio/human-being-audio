@@ -339,11 +339,16 @@ class CurveEditor final : public Panel {
         return std::clamp(static_cast<int>(std::lround(steps)), 1, 4096);
     }
 
-    static constexpr float kBarH = 18.0f, kPlotTop = 26.0f, kTimelineH = 48.0f, kMeterW = 16.0f;
+    static constexpr float kBarH = 18.0f, kPlotTop = 26.0f, kTimelineH = 48.0f, kMeterW = 16.0f, kPlotLeast = 84.0f;
     edit::Area plotArea() const {
         const float top = twoRows() ? px(2.0f * rowH() + kPlotTop - kBarH) : px(kPlotTop);
-        const float bottom = height() - px(kTimelineH) - px(12.0f);
+        const float bottom = height() - (timed() ? px(kTimelineH + 12.0f) : px(4.0f));
         return {0.0f, top, std::max(40.0f, width() - px(kMeterW)), std::max(36.0f, bottom - top)};
+    }
+    // The timeline under the plot, which a narrow window's leaf shows only where the plot keeps the height to draw in.
+    bool timed() const {
+        const float tools = twoRows() ? 2.0f * rowH() + kPlotTop - kBarH : kPlotTop;
+        return !context_.narrow || height() >= px(tools + kPlotLeast + 12.0f + kTimelineH);
     }
     edit::Area innerArea(const edit::Area& a) const {
         const float pad = px(6.0f);
@@ -359,7 +364,7 @@ class CurveEditor final : public Panel {
         float y = 0.0f; // the top of its row
         std::string label;
     };
-    // A narrow column too narrow for the row at its natural spacing gives the tools the first row and the
+    // A narrow window too narrow for the row at its natural spacing gives the tools the first row and the
     // whole-shape edits a second, each a finger's row tall with fingers: a row closed up is too close for a finger.
     bool twoRows() const { return twoRowsAt(width()); }
     bool twoRowsAt(float across) const {
@@ -373,10 +378,12 @@ class CurveEditor final : public Panel {
     float rowH() const { // design pixels
         return context_.touch ? std::max(kBarH, hba::ui::TouchRouter::kTarget / context_.scale) : kBarH;
     }
-    // With a second row, the picture the page gives a frame in a narrow column (its width by 0.55) and that row.
+    // Its tools, a plot with room to place a point and, where there is more, its timeline.
   public:
-    float narrowHeight(float designWidth) const override {
-        return twoRowsAt(px(designWidth)) ? designWidth * 0.55f + 2.0f * rowH() - kBarH : 0.0f;
+    Span narrowHeight(float designWidth) const override {
+        const float tools = twoRowsAt(px(designWidth)) ? 2.0f * rowH() : rowH();
+        const float over = tools + kPlotTop - kBarH;
+        return {over + kPlotLeast + 4.0f, over + std::max(kPlotLeast, 0.55f * designWidth) + 12.0f + kTimelineH};
     }
 
   private:
@@ -790,8 +797,9 @@ class CurveEditor final : public Panel {
         canvas.rectangle(x - line, top, 2.0f * line, std::max(line, bottom - top));
         hline(canvas, x - px(3.0f), top, px(6.0f), line, t.inkA(0.5f));
         hline(canvas, x - px(3.0f), bottom, px(6.0f), line, t.inkA(0.5f));
-        caps(canvas, context_, "OUT", area.x + area.width, area.y - px(1.0f), px(10.0f), 0.35f, 7.0f,
-             visage::Font::kCenter, px(kMeterW));
+        const float over = context_.narrow ? std::min(area.y - px(1.0f), inner.y - px(12.0f)) : area.y - px(1.0f);
+        caps(canvas, context_, "OUT", area.x + area.width, over, px(10.0f), 0.35f, 7.0f, visage::Font::kCenter,
+             px(kMeterW));
         float send = 0.0f;
         if (context_.model.curveSend(lane_, send)) {
             const float y = edit::toY(inner, std::clamp(send, -1.0f, 1.0f));
@@ -803,6 +811,8 @@ class CurveEditor final : public Panel {
 
     void drawTimeline(visage::Canvas& canvas) {
         const Theme& t = context_.theme;
+        if (!timed())
+            return;
         const auto box = timelineArea();
         const float line = std::max(1.0f, px(0.7f));
         hline(canvas, box.x, box.y, box.width, line, t.inkA(0.08f));

@@ -1,111 +1,133 @@
-# The Responses page in a narrow window (an iPad's Slide Over): the source, its whole list, the curve, the depth and the
-# shapes stand one under another. A finger that moves on the list or a shape scrolls the column and chooses nothing; one
-# that moves on the curve or the depth plays it, and the column stays where it is. Macro 1 moves four things in Init.
+# The Responses page in a narrow window (an iPad's Slide Over): the curve stands still over the source, its list, the depth
+# and the shapes. The list alone scrolls, under a finger that chooses nothing in it; one that slides off a shape picks
+# none. Macro 1 moves four things in Init.
 touch on
 window 375 667
 tick 10
 focus 6 5
 tick 30
-scroll 400
-tick 4
-# From the second row up: the column follows, which puts the depth at 672, and the first row stays the one it plays.
-finger 1 down 120 325
-finger 1 drag 120 300
-finger 1 drag 120 160
-finger 1 up 120 160
-tick 10
-finger 1 down 220 672
-finger 1 drag 240 672
-finger 1 drag 260 672
-finger 1 up 260 672
+# From the second row up: the list follows, and the first row stays the one the page plays.
+finger 1 down 120 561
+finger 1 drag 120 540
+finger 1 drag 120 400
+finger 1 up 120 400
+tick 40
+pull 40 0 Depth of Filter 1 Cutoff
 tick 10
 expect route.1.amount -0.4 0.12
 expect route.2.amount 0.34 0.001
-scroll -2000
-scroll 400
-tick 4
+finger 1 down 120 510
+finger 1 drag 120 530
+finger 1 drag 120 670
+finger 1 up 120 670
+tick 40
 # The second row, tapped, is the one the rest of the page plays.
-finger 1 down 120 325
-finger 1 up 120 325
+finger 1 down 120 561
+finger 1 up 120 561
 tick 10
-scroll 280
-tick 4
-finger 1 down 220 509
-finger 1 drag 240 509
-finger 1 drag 260 509
-finger 1 up 260 509
+pull 40 0 Depth of Filter 1 Res
 tick 10
 expect route.1.amount -0.4 0.12
 expect route.2.amount 0.57 0.12
 # The line between its two points, bent downward.
-finger 1 down 235 274
-finger 1 drag 235 290
-finger 1 drag 235 310
-finger 1 up 235 310
+finger 1 down 232 190
+finger 1 drag 232 199
+finger 1 drag 232 208
+finger 1 up 232 208
 tick 10
 expect route.2.points 2
 expect route.2.at.0.5 0.3 0.15
-# From a shape down 30: the column follows, the shape stays unpicked, and it answers 30 lower.
-finger 1 down 86 710
-finger 1 drag 86 725
-finger 1 drag 86 740
-finger 1 up 86 740
+# From a shape up to the one over it: neither is picked, and the shape answers a tap where it stood.
+finger 1 down 137 747
+finger 1 drag 137 730
+finger 1 drag 137 690
+finger 1 up 137 690
 tick 10
 expect route.2.points 2
-finger 1 down 86 760
-finger 1 up 86 760
+finger 1 down 137 747
+finger 1 up 137 747
 tick 10
 expect route.2.points 3
 expect route.2.at.0.5 1
 expect route.2.at.1 0
-scroll -2000
-scroll 680
-tick 4
 # A held finger opens the curve's menu beside it, and adds no point.
-expect contrast.170.360.60.60 0 70
-finger 1 hold 150 345
-expect contrast.170.360.60.60 200 60
+expect contrast.170.300.60.40 0 110
+finger 1 hold 150 270
+expect contrast.170.300.60.40 200 60
 offers Straight response
 dismiss
 expect route.2.points 3
-# One more destination, and what stands under the list moves down by its row.
+# One more destination, from the foot of the list, takes the shape tapped next.
 expect route.29.source 0
-finger 1 down 120 151
-finger 1 up 120 151
+finger 1 down 120 561
+finger 1 drag 120 540
+finger 1 drag 120 400
+finger 1 up 120 400
+tick 40
+finger 1 down 120 561
+finger 1 up 120 561
 choose Drive
 tick 30
 expect route.29.source 14
-finger 1 down 86 762
-finger 1 up 86 762
+finger 1 down 137 747
+finger 1 up 137 747
 tick 10
 expect route.29.points 3
 expect route.29.at.0.5 1
 # Another source, whose first row is the one its depth plays: Macro 2 moves two things.
-scroll -2000
-scroll 400
-tick 4
-finger 1 down 100 220
-finger 1 up 100 220
+finger 1 down 100 456
+finger 1 up 100 456
 choose Macro 2
 tick 10
 expect route.5.amount 0.64 0.001
-finger 1 down 300 735
-finger 1 drag 285 735
-finger 1 drag 265 735
-finger 1 up 265 735
+pull -35 0 Depth of Wave Pos
 tick 10
 expect route.5.amount 0.43 0.12
 # A slow drag: resting past the half-second a hold takes, before it has gone the 10 points a hold allows, then on.
-finger 1 down 265 735
-finger 1 drag 270 735
+finger 1 down 265 642
+finger 1 drag 270 642
 tick 40
-finger 1 drag 290 735
-finger 1 up 290 735
+finger 1 drag 290 642
+finger 1 up 290 642
 tick 10
 expect route.5.amount 0.58 0.05
 expect route.5.points 0
 expect gestures 0
 touchTargets 44
+# A leaf turned while a finger holds the depth lets go of it: the depth stays where the finger had it.
+window 402 482
+tick 10
+leaf Shapes
+tick 4
+finger 1 down 265 387
+finger 1 drag 250 387
+tick 4
+expect route.5.amount 0.49 0.01
+leaf Routes
+tick 4
+finger 1 drag 100 387
+finger 1 up 100 387
+tick 10
+expect gestures 0
+expect route.5.amount 0.49 0.01
+# So does one that holds the curve, where the curve has a leaf of its own.
+window 375 381
+tick 10
+leaf Response
+tick 4
+finger 1 down 232 251
+finger 1 drag 232 260
+finger 1 drag 232 268
+tick 4
+expect gestures 1
+expect route.5.at.0.5 0.3 0.1
+leaf Routes
+tick 4
+finger 1 drag 100 150
+finger 1 up 100 150
+tick 10
+expect gestures 0
+expect route.5.at.0.5 0.3 0.1
 window 590 820
 tick 10
 touchTargets 44

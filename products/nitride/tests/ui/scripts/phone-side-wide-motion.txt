@@ -1,4 +1,5 @@
-# An iPhone on its side with its app's keys folded away: the widest column there is, in the least height. The pages from Motion on.
+# An iPhone on its side with its app's keys folded away: the widest narrow window there is, in the least height.
+# The pages from Motion on.
 touch on
 window 699 321
 tick 10

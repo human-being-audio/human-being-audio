@@ -4,6 +4,7 @@
 // anything else, and each control must still be one a finger can press. What the bar only draws (the preset's number
 // and category, the CPU figure, the meter and the peak's read-out) is no frame, so it is found where it is drawn: in
 // the pixels a change of its value changes. With a pointer the bar stands where the design has it.
+#include <hba/core/mutate.h>
 #include <hba/kit/shell.h>
 #include <hba/kit/text.h>
 #include <hba/kit/top_bar.h>
@@ -202,6 +203,20 @@ class Bar {
         return shell_.screenshot();
     }
 
+    // The menu a right-click opens on the control so named.
+    hba::kit::Shell& menuOf(std::string_view name) {
+        const auto spans = controls();
+        const auto at = std::find_if(spans.begin(), spans.end(), [name](const Span& s) { return s.name == name; });
+        REQUIRE(at != spans.end());
+        const float x = 0.5f * (at->left + at->right) / context_.scale;
+        shell_.setPointerState(false, true);
+        shell_.pointer(hba::kit::Shell::Pointer::down, x, 28.0f);
+        shell_.pointer(hba::kit::Shell::Pointer::up, x, 28.0f);
+        shell_.setPointerState(false, false);
+        return shell_;
+    }
+    float mutateAmount() const { return model_.mutateAmount(); }
+
     // How much of the bar's middle, from left to right, a finger presses each control from.
     float pressedAcross(std::string_view name) {
         constexpr float kStep = 0.5f;
@@ -359,6 +374,19 @@ TEST_CASE("Of two presets by one name, the top bar numbers the one selected", "[
     const auto factory = bar.select(0);
     CHECK_FALSE(bar.same(factory, players));
     CHECK(bar.same(alone, bar.select(1)));
+}
+
+TEST_CASE("Mutate's amount lists every step and marks the one set", "[kit]") {
+    Bar bar({.touch = false}, 1280.0f);
+    for (const float amount : hba::core::kMutateAmounts) {
+        const std::string step = std::to_string(std::lround(amount * 100.0f)) + "%";
+        INFO(step);
+        for (const float other : hba::core::kMutateAmounts)
+            CHECK(bar.menuOf("Mutate amount").offers(std::to_string(std::lround(other * 100.0f)) + "%") == true);
+        REQUIRE(bar.menuOf("Mutate amount").choose(step));
+        CHECK(bar.mutateAmount() == amount);
+        CHECK(bar.menuOf("Mutate amount").marked() == std::vector<std::string>{step});
+    }
 }
 
 TEST_CASE("An infinite reading leaves the top bar's meter", "[kit]") {

@@ -1,4 +1,4 @@
-# An iPhone on its side with its app's keys folded away: the widest column there is, in the least height.
+# An iPhone on its side with its app's keys folded away: the widest narrow window there is, in the least height.
 touch on
 window 699 321
 tick 10

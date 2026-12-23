@@ -18,6 +18,9 @@
 
 namespace hba::kit {
 
+// The groups the voicing's controls stand in in a narrow window (Page::group).
+inline constexpr const char* kTuningGroup = "Tuning";
+
 struct Voicing {
     int mode = -1;      // voice mode: mono, legato, poly... (a drum's choke)
     int keys = -1;      // what keys play: kit (articulations, slots) or chromatic

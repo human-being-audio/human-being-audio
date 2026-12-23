@@ -4,13 +4,14 @@
 // (display(): a Graph with handles); the values it moves compact on the right, two columns of four
 // (valueAt()). Pages whose scale is itself the information (a modulator's rate in note values) stack
 // engraved tapes in the centre instead (tape()), and envelopeZone() puts an envelope where it is asked.
-// In a narrow column (Context::narrow) the same parts stand one under another across it: the tabs or eyebrow and the
-// title, then what is placed (the picture first), each row of the deck a row here, then the values in the deck's
-// columns and rows, the tapes, and the choices.
+// In a narrow window (Context::narrow) the same parts are turned in leaves (narrow.h): the picture stays and the rest
+// comes in the groups the page names as it adds them (group()), each group's rows in one order: what is placed, the
+// values, the tapes, then the choices.
 #pragma once
 
 #include "controls.h"
 #include "graph.h"
+#include "narrow.h"
 #include "pads.h"
 
 #include <hba/ui/accessible_controls.h>
@@ -19,6 +20,8 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -38,17 +41,40 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     Page(Context& ctx, std::string eyebrow, std::function<std::string()> title)
         : Panel(ctx), eyebrow_(std::move(eyebrow)), title_(std::move(title)) {}
 
+    // In a narrow window, what is added from here on stands in this group, under this name. Groups come in the order
+    // they are first named, and one can be named again to add to it.
+    void group(const std::string& name);
+    // The page's picture there, which stays while its leaves turn, and its leaf's name where it needs one of its own.
+    // display() makes its graph the picture.
+    void picture(visage::Frame& frame, std::string name);
+    // A frame only the design has room for: what it does, another part of the narrow page does.
+    void wideOnly(visage::Frame& frame);
+    // A frame only a narrow window shows, in the group being added to: made the first time one does, so a desktop
+    // never has it. As tall as `height`, in design pixels.
+    void narrowOnly(std::function<std::unique_ptr<visage::Frame>()> make, Span height);
+    // A frame over the whole page that draws some of its groups itself: each a row whose bounds, in the frame, it is
+    // told, and nothing while the row's leaf is not showing. The first is the page's picture where `picture` names it.
+    struct DrawnRow {
+        std::string group;
+        std::function<Span(float width)> height; // the window's pixels
+        std::function<void(std::optional<visage::Bounds>)> place;
+    };
+    void drawn(visage::Frame& frame, std::vector<DrawnRow> rows, std::string picture = {});
+    // Shows or hides one of the page's frames for the page's own reasons (a mode that has no use for it), whichever
+    // leaf shows.
+    void setShown(visage::Frame& frame, bool shown);
+
     Tape& tape(int id, const char* label = nullptr, bool right = false) {
         auto& t = add<Tape>(context_, id, label ? std::string(label) : std::string());
         (right ? tapesRight_ : tapes_).push_back(&t);
+        tapeGroups_.push_back({&t, group_});
         twoColumn_ = twoColumn_ || right;
         return t;
     }
 
     TokenRow& tokens(int id, const char* caption = nullptr, float size = 12.0f, float gap = 14.0f) {
         auto& row = add<TokenRow>(context_, id, size, gap, size + 12.0f);
-        left_.push_back({&row, &row, caption ? std::string(caption) : std::string(), 0.0f});
-        left_.back().line = size + 10.0f;
+        addLeft({&row, &row, caption ? std::string(caption) : std::string(), 0.0f}).line = size + 10.0f;
         return row;
     }
 
@@ -58,25 +84,25 @@ class Page : public Panel, public hba::ui::DescribedGroup {
                        float gap = 14.0f) {
         auto& row =
             add<ChoiceRow>(context_, std::move(items), std::move(selected), std::move(pick), size, gap, size + 12.0f);
-        left_.push_back({&row, nullptr, caption ? std::string(caption) : std::string(), 0.0f});
-        left_.back().preferred = [&row](float w) { return row.preferredHeight(w); };
-        left_.back().line = size + 10.0f;
+        auto& item = addLeft({&row, nullptr, caption ? std::string(caption) : std::string(), 0.0f});
+        item.preferred = [&row](float w) { return row.preferredHeight(w); };
+        item.line = size + 10.0f;
         return row;
     }
     // Any frame down the left, `height` design pixels tall (a row of buttons).
     void leftFrame(visage::Frame& frame, float height, const char* caption = nullptr, float w = 0.0f) {
-        left_.push_back({&frame, nullptr, caption ? std::string(caption) : std::string(), height, w});
+        addLeft({&frame, nullptr, caption ? std::string(caption) : std::string(), height, w});
     }
 
     Chooser& chooser(int id, const char* caption) {
         auto& c = add<Chooser>(context_, id, caption);
-        left_.push_back({&c, nullptr, {}, 22.0f});
+        addLeft({&c, nullptr, {}, 22.0f}).shares = kNarrowChooserW;
         return c;
     }
 
     Toggle& toggle(int id, const char* label) {
         auto& t = add<Toggle>(context_, id, label);
-        left_.push_back({&t, nullptr, {}, 20.0f});
+        addLeft({&t, nullptr, {}, 20.0f}).shares = kNarrowToggleW;
         return t;
     }
 
@@ -93,21 +119,21 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     template <ParamEnum E> Toggle& toggle(E id, const char* label) { return toggle(static_cast<int>(id), label); }
 
     // Lays a frame out with the page, in design pixels. Chains onto onLayout, so a page that calls
-    // envelopeZone (which sets onLayout) calls it first. In a narrow column it stands across it at its height,
-    // beside the frames placed at the same top.
-    void place(visage::Frame& frame, float x, float y, float w, float h) {
+    // envelopeZone (which sets onLayout) calls it first. In a narrow window it is a row of its group, beside the frames
+    // placed at the same top, with `over` left free above it for a caption the page draws.
+    void place(visage::Frame& frame, float x, float y, float w, float h, float over = 0.0f) {
         placeWide(frame, x, y, w, h);
-        blocks_.push_back({&frame, x, y, w, h});
+        blocks_.push_back({&frame, x, y, w, h, over, group_});
     }
-    // A frame opened over the page (a browser), at its place in the deck; over the whole page in a narrow column.
+    // A frame opened over the page (a browser), at its place in the deck; over the whole page in a narrow window.
     void cover(visage::Frame& frame, float x, float y, float w, float h) {
         placeWide(frame, x, y, w, h);
         covers_.push_back(&frame);
     }
-    // Frames the page lays out itself in the deck (its own onLayout), in a narrow column side by side in a row
-    // `height` design pixels tall, after its choices.
+    // Frames the page lays out itself in the deck (its own onLayout), in a narrow window side by side in a row of their
+    // group, `height` design pixels tall, after its choices.
     void narrowRow(std::vector<visage::Frame*> frames, float height) {
-        narrowRows_.push_back({std::move(frames), height});
+        narrowRows_.push_back({std::move(frames), height, group_});
     }
 
     // A value beside the picture, read, typed, stepped, right-clicked and dropped on: label, number and
@@ -118,7 +144,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         if (context_.model.reportsPlayed(id))
             t.setLive([&model = context_.model, id] { return model.played(id); });
         placeWide(t, x, y, w, 46.0f);
-        values_.push_back({&t, x, y});
+        values_.push_back({&t, x, y, w, group_});
         return t;
     }
     // ... in the right-hand zone's two columns (0, 1) and four rows (0..3).
@@ -132,7 +158,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         t.setCompact(true);
         if (context_.model.reportsPlayed(id))
             t.setLive([&model = context_.model, id] { return model.played(id); });
-        left_.push_back({&t, nullptr, {}, 46.0f, w});
+        addLeft({&t, nullptr, {}, 46.0f, w}).value = true;
         return t;
     }
     template <ParamEnum E> Tape& leftValue(E id, const char* label, float w = 200.0f) {
@@ -151,6 +177,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     Graph& display(float x = kCentreX, float y = kPlotTop, float w = kCentreW, float h = kPlotH) {
         auto& g = add<Graph>(context_);
         place(g, x, y, w, h);
+        picture(g, "Curve");
         g.animate = [&model = context_.model] { return model.sounding(); };
         return g;
     }
@@ -180,9 +207,24 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     std::function<bool()> onTick; // return true to repaint
 
     float leftBottom() const { return leftBottom_; }
-    float narrowHeight(float width) const override {
-        return const_cast<Page*>(this)->arrangeNarrow(px(width), false) / context_.scale;
-    }
+
+    // For NarrowLayout, `width` across in the window's pixels. Its own tabs' row, 0 where it has none; its picture; its
+    // groups; and whether something opened over the page has the whole of it.
+    float narrowTabsHeight() const;
+    std::optional<NarrowPicture> narrowPicture(float width) const;
+    std::vector<NarrowGroup> narrowGroups(float width);
+    bool covered() const;
+    // What stands where, in the page: its tabs and picture, the names over its groups (`captions`, their left end and
+    // top), and the frames of the leaf that shows. Every other frame is put away.
+    struct NarrowPlace {
+        std::optional<visage::Bounds> tabs, picture;
+        std::vector<std::pair<std::string, visage::Point>> captions;
+        std::vector<visage::Frame*> shown;
+    };
+    void placeNarrow(NarrowPlace place);
+    // The names of the page's frames that no group, picture or wideOnly holds.
+    std::vector<std::string> strays() const;
+
     // Where a row `height` tall placed after the left column goes: just below it, or with fingers a finger's square
     // below its last row.
     float rowAfter(float height) const {
@@ -191,15 +233,9 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     }
 
     void resized() override {
-        if (context_.narrow) {
-            arrangeNarrow(width(), true);
-            return;
-        }
-        headerX_ = px(kLeftX);
-        eyebrowY_ = px(24.0f);
-        titleY_ = px(44.0f);
-        titleSize_ = 31.0f;
-        titleW_ = px(kLeftW + 20.0f);
+        if (context_.narrow)
+            return; // NarrowLayout places its frames
+        leaveNarrow();
         if (tabs_)
             tabs_->setBounds(px(kLeftX), px(21.0f), px(kLeftW), px(20.0f));
         // With fingers the rows sit a finger's square apart, and the description gives them its room.
@@ -267,24 +303,27 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     }
 
     void draw(visage::Canvas& canvas) override {
+        if (context_.narrow) {
+            drawNarrow(canvas);
+            return;
+        }
         if (!tabs_)
-            caps(canvas, context_, eyebrow_, headerX_, eyebrowY_, px(12.0f), 0.5f);
+            caps(canvas, context_, eyebrow_, px(kLeftX), px(24.0f), px(12.0f), 0.5f);
         if (title_)
-            text(canvas, context_, drawnTitle_.empty() ? title_() : drawnTitle_,
-                 context_.narrow ? headerX_ - px(1.0f) : px(kLeftX - 1.0f), titleY_, titleW_, px(titleSize_ + 9.0f),
-                 titleSize_, 1.0f, Weight::semibold);
+            text(canvas, context_, drawnTitle_.empty() ? title_() : drawnTitle_, px(kLeftX - 1.0f), px(44.0f),
+                 px(kLeftW + 20.0f), px(40.0f), 31.0f, 1.0f, Weight::semibold);
         for (std::size_t i = 0; i < roleLines_.size(); ++i)
             text(canvas, context_, roleLines_[i], px(kLeftX), px(88.0f + 17.0f * static_cast<float>(i)),
                  px(kLeftW + 20.0f), px(17.0f), 11.5f, 0.5f);
         for (const auto& item : left_) {
             if (!item.caption.empty())
-                caps(canvas, context_, item.caption, context_.narrow ? item.frame->x() : px(kLeftX),
-                     item.frame->y() - px(15.0f), px(12.0f), 0.42f, 8.5f);
+                caps(canvas, context_, item.caption, px(kLeftX), item.frame->y() - px(15.0f), px(12.0f), 0.42f, 8.5f);
         }
         float noteY = leftBottom_ + px(2.0f);
         for (std::size_t start = 0; start <= note_.size() && !note_.empty();) {
             const auto end = std::min(note_.find('\n', start), note_.size());
-            text(canvas, context_, note_.substr(start, end - start), headerX_, noteY, titleW_, px(16.0f), 11.0f, 0.4f);
+            text(canvas, context_, note_.substr(start, end - start), px(kLeftX), noteY, px(kLeftW + 20.0f), px(16.0f),
+                 11.0f, 0.4f);
             noteY += px(16.0f);
             start = end + 1;
         }
@@ -302,12 +341,9 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     }
 
   private:
-    // In design pixels: a narrow column's margin and the gap between what stands side by side in it.
-    static constexpr float kNarrowMargin = 16.0f, kNarrowGap = 12.0f;
-    // The least a value is given across in a narrow column, in design pixels: its name and number read whole.
-    static constexpr float kNarrowValueW = 120.0f;
-    // The room left over what stands in a narrow column, for the caption a page draws over it.
-    static constexpr float kNarrowCaption = 10.0f;
+    // In design pixels, the least each is given across in a narrow window, its words read whole: a value, a toggle and
+    // a chooser.
+    static constexpr float kNarrowValueW = 110.0f, kNarrowToggleW = 176.0f, kNarrowChooserW = 236.0f;
 
     void placeWide(visage::Frame& frame, float x, float y, float w, float h) {
         auto before = std::move(onLayout);
@@ -334,7 +370,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
                 y = std::max(y, centre + hba::ui::TouchRouter::kTarget + 1.0f - line * 0.5f);
             const float across = item.width > 0.0f ? px(item.width) : w;
             if (apply)
-                item.frame->setBounds(x, y, context_.narrow ? std::min(across, w) : across, h);
+                item.frame->setBounds(x, y, across, h);
             centre = y + h - line * 0.5f;
             y += h + px(item.row || item.preferred ? 8.0f : 5.0f);
         }
@@ -345,169 +381,31 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         return y;
     }
 
-    // The page in a narrow column `w` across (in the window's pixels), its frames placed where `apply`: how tall it is.
-    float arrangeNarrow(float w, bool apply) {
-        const float margin = px(kNarrowMargin), gap = px(kNarrowGap), inner = std::max(0.0f, w - 2.0f * margin);
-        // A row a finger presses keeps a finger's square from the next.
-        const float fingerRow = context_.touch ? hba::ui::TouchRouter::kSquare + 2.0f : 0.0f;
-        float y = px(14.0f);
-        if (apply) {
-            headerX_ = margin;
-            titleSize_ = 22.0f;
-            titleW_ = inner;
-            roleLines_.clear();
-        }
-        if (tabs_) {
-            // With fingers, tabs that wrap stand a square apart, and what follows gives them the room.
-            const float wrapped = context_.touch ? tabs_->preferredHeight(inner) : 0.0f;
-            if (apply)
-                tabs_->setBounds(margin, y, inner, std::max({px(20.0f), fingerRow - px(4.0f), wrapped}));
-            y += std::max({px(28.0f), fingerRow, wrapped + px(4.0f)});
-        } else {
-            if (apply)
-                eyebrowY_ = y;
-            y += px(16.0f);
-        }
-        if (title_) {
-            if (apply)
-                titleY_ = y;
-            y += px(40.0f);
-        }
-
-        // What is placed, a row for each top it has in the deck, side by side as there, each with room for a caption
-        // over it.
-        y += px(kNarrowCaption);
-        std::vector<const Block*> blocks;
-        for (const auto& b : blocks_)
-            blocks.push_back(&b);
-        std::stable_sort(blocks.begin(), blocks.end(), [](const Block* a, const Block* b) { return a->y < b->y; });
-        for (std::size_t i = 0; i < blocks.size();) {
-            std::size_t end = i;
-            float across = 0.0f, tall = 0.0f;
-            while (end < blocks.size() && blocks[end]->y == blocks[i]->y) {
-                across += blocks[end]->w;
-                tall = std::max(tall, blocks[end]->h);
-                ++end;
-            }
-            std::stable_sort(blocks.begin() + static_cast<std::ptrdiff_t>(i),
-                             blocks.begin() + static_cast<std::ptrdiff_t>(end),
-                             [](const Block* a, const Block* b) { return a->x < b->x; });
-            const float room = inner - gap * static_cast<float>(end - i - 1);
-            // A picture keeps the shape it has in the deck, never taller than its width.
-            const float scaleDown = std::min(1.0f, room / px(across));
-            float rowH =
-                std::max(std::min(px(tall), std::max(px(tall) * scaleDown, room * 0.55f)), fingerRow - px(4.0f));
-            float x = margin;
-            // A panel alone on its row that lays itself out in a narrow column is as tall as it asks.
-            const auto* own = end - i == 1 ? dynamic_cast<const Panel*>(blocks[i]->frame) : nullptr;
-            const float asked = own != nullptr ? px(own->narrowHeight(room / context_.scale)) : 0.0f;
-            if (asked > 0.0f)
-                rowH = asked;
-            for (std::size_t k = i; k < end; ++k) {
-                const float bw = room * blocks[k]->w / std::max(1.0f, across);
-                const float bh =
-                    blocks[k]->h == tall ? rowH : std::max(rowH * blocks[k]->h / tall, fingerRow - px(4.0f));
-                if (apply)
-                    blocks[k]->frame->setBounds(x, y, bw, bh);
-                x += bw + gap;
-            }
-            y += rowH + gap + px(kNarrowCaption);
-            i = end;
-        }
-
-        // The values, in the deck's columns and rows.
-        if (!values_.empty()) {
-            std::vector<float> xs, ys;
-            for (const auto& v : values_) {
-                xs.push_back(v.x);
-                ys.push_back(v.y);
-            }
-            const auto distinct = [](std::vector<float>& list) {
-                std::sort(list.begin(), list.end());
-                list.erase(std::unique(list.begin(), list.end()), list.end());
-            };
-            distinct(xs);
-            distinct(ys);
-            // The deck's own columns where up to three fit across, each kNarrowValueW wide at least; otherwise every
-            // value in reading order, two to a row.
-            const bool ownColumns = xs.size() <= 3 && inner >= static_cast<float>(xs.size()) * px(kNarrowValueW);
-            const float columns = ownColumns ? static_cast<float>(xs.size()) : 2.0f;
-            const float columnW = (inner - gap * (columns - 1.0f)) / columns;
-            const float pitch = std::max(px(56.0f), fingerRow);
-            std::vector<const Value*> order;
-            for (const auto& v : values_)
-                order.push_back(&v);
-            std::stable_sort(order.begin(), order.end(),
-                             [](const Value* a, const Value* b) { return a->y != b->y ? a->y < b->y : a->x < b->x; });
-            float rows = 0.0f;
-            for (std::size_t i = 0; i < order.size(); ++i) {
-                const Value& v = *order[i];
-                const auto column = ownColumns
-                                        ? static_cast<float>(std::lower_bound(xs.begin(), xs.end(), v.x) - xs.begin())
-                                        : static_cast<float>(i % 2);
-                const auto row = ownColumns
-                                     ? static_cast<float>(std::lower_bound(ys.begin(), ys.end(), v.y) - ys.begin())
-                                     : static_cast<float>(i / 2);
-                rows = std::max(rows, row + 1.0f);
-                if (apply)
-                    v.tape->setBounds(margin + column * (columnW + gap), y + row * pitch, columnW, px(46.0f));
-            }
-            y += rows * pitch + px(4.0f);
-        }
-
-        for (auto* list : {&tapes_, &tapesRight_})
-            for (Tape* t : *list) {
-                if (apply)
-                    t->setBounds(margin, y, inner, px(46.0f));
-                y += std::max(px(56.0f), fingerRow);
-            }
-
-        y = layLeft(margin, inner, y + px(6.0f), apply);
-
-        // The page's own rows, each a finger's row clear of what stands above it, its frames centred in it.
-        if (!narrowRows_.empty())
-            y += fingerRow * 0.5f;
-        for (const auto& row : narrowRows_) {
-            const float h = px(row.height), tall = std::max(h, fingerRow);
-            const auto n = static_cast<float>(row.frames.size());
-            const float each = (inner - gap * (n - 1.0f)) / n;
-            float x = margin;
-            for (auto* frame : row.frames) {
-                if (apply)
-                    frame->setBounds(x, y + (tall - h) * 0.5f, each, h);
-                x += each + gap;
-            }
-            y += tall + px(8.0f);
-        }
-        // The last row keeps half a finger's square from what stands under the page.
-        y += std::max(px(14.0f), fingerRow * 0.5f);
-
-        if (!covers_.empty())
-            y = std::max(y, px(kCoverHeight));
-        // A cover showing that lays itself out in the column (the shape browser) is as tall as it needs.
-        for (const auto* frame : covers_)
-            if (const auto* panel = dynamic_cast<const Panel*>(frame); panel != nullptr && frame->isVisible())
-                y = std::max(y, px(panel->narrowHeight(w / context_.scale)));
-        if (apply)
-            for (auto* frame : covers_)
-                frame->setBounds(0.0f, 0.0f, w, std::max(height(), y));
-        return y;
-    }
-
-    // How tall a narrow page with a frame over it is at least: room for what covers it.
-    static constexpr float kCoverHeight = 420.0f;
-
     struct Block {
         visage::Frame* frame;
-        float x, y, w, h;
+        float x, y, w, h, over;
+        int group;
     };
     struct Value {
         Tape* tape;
-        float x, y;
+        float x, y, w;
+        int group;
     };
-    struct NarrowRow {
+    struct OwnRow {
         std::vector<visage::Frame*> frames;
         float height;
+        int group;
+    };
+    struct LateFrame {
+        std::function<std::unique_ptr<visage::Frame>()> make;
+        Span height;
+        int group;
+        visage::Frame* frame = nullptr;
+    };
+    struct Drawn {
+        visage::Frame* frame = nullptr;
+        std::vector<DrawnRow> rows;
+        std::string picture;
     };
 
     struct LeftItem {
@@ -518,7 +416,24 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         float width = 0.0f;                         // 0: the column's
         std::function<float(float)> preferred = {}; // a row whose height follows its width (ChoiceRow)
         float line = 0.0f;                          // one row of its words, 0 for a frame that has none
+        int group = -1;
+        float shares = 0.0f; // narrow: how wide it is at least beside others of its kind, 0 for a row of its own
+        bool value = false;  // narrow: it stands with the values
     };
+    LeftItem& addLeft(LeftItem item) {
+        item.group = group_;
+        left_.push_back(std::move(item));
+        return left_.back();
+    }
+
+    void addBlockRows(NarrowGroup& group, int index, float width);
+    void addValueRows(NarrowGroup& group, int index, float width);
+    void addChoiceRows(NarrowGroup& group, int index, float width);
+    // Every frame a narrow window places or puts away.
+    std::vector<visage::Frame*> managed() const;
+    void applyShown(visage::Frame& frame);
+    void leaveNarrow();
+    void drawNarrow(visage::Canvas& canvas);
     std::string eyebrow_;
     std::function<std::string()> title_;
     std::string drawnTitle_, note_, role_;
@@ -533,9 +448,18 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     std::vector<Block> blocks_;
     std::vector<Value> values_;
     std::vector<visage::Frame*> covers_;
-    std::vector<NarrowRow> narrowRows_;
-    // Where draw() puts the eyebrow and the title, and the title's size: set in resized().
-    float headerX_ = 0.0f, eyebrowY_ = 0.0f, titleY_ = 0.0f, titleW_ = 0.0f, titleSize_ = 31.0f;
+    std::vector<OwnRow> narrowRows_;
+    std::vector<std::pair<Tape*, int>> tapeGroups_;
+    std::vector<LateFrame> late_;
+    std::vector<visage::Frame*> wideOnly_;
+    Drawn drawn_;
+    std::vector<std::string> groups_;
+    int group_ = -1; // the one being added to
+    visage::Frame* picture_ = nullptr;
+    std::string pictureName_;
+    std::set<const visage::Frame*> turned_, off_; // not on the leaf that shows, and hidden by the page itself
+    std::vector<std::pair<std::string, visage::Point>> captions_;
+    bool narrowed_ = false;
 };
 
 // A page whose context is the product's own (so its code sees its own model and focus).

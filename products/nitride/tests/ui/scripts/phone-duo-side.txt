@@ -1,4 +1,4 @@
-# A folded iPhone Duo on its side, the narrowest column beside keys: 330 points across.
+# A folded iPhone Duo on its side, the narrowest window beside keys: 330 points across.
 touch on
 window 330 432
 tick 10

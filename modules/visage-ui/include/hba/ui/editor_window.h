@@ -43,14 +43,6 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         // Add to Visage's own resize handler rather than replacing it.
         window_.onResize() += [this] { layout(); };
         window_.setAcceptsKeystrokes(true);
-        touch_.scrolls = [this](const visage::Frame& frame) { return inColumn(frame); };
-        touch_.pan = [this](float down) { scrollBy(-down); };
-        window_.onMouseWheel() = [this](const visage::MouseEvent& e) {
-            if (!narrowNow_)
-                return false;
-            scrollBy(-e.precise_wheel_delta_y * kWheelPixels);
-            return true;
-        };
         window_.onKeyPress() = [this](const visage::KeyEvent& key) {
             if (onKeyInput)
                 onKeyInput();
@@ -134,33 +126,18 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     // end where it starts (the stage) that much shorter, so its rows sit a finger apart.
     void setDeck(visage::Frame* deck) { deck_ = deck; }
 
-    // The column an editor shows in a window narrower than kNarrowBelow with fingers: each frame under the one before
-    // at its own height (in design pixels) for the column's width, also in design pixels, the first staying at the top
-    // while the rest scroll under it. What is placed outside the column (the overlays) covers the window. An editor
-    // without a column shows its design whole at every width.
-    struct NarrowItem {
-        visage::Frame* frame = nullptr;
-        std::function<float(float)> height;
+    // How an editor shows in a window narrower than kNarrowBelow with fingers: `lay` places `frames` in a window of
+    // this many logical pixels, and `leave` puts back what the design shows of them. What is placed besides them (the
+    // overlays) covers the window. Nothing scrolls it: what `lay` leaves outside the window is out of a finger's reach.
+    // An editor without one shows its design whole at every width.
+    struct Narrow {
+        std::vector<visage::Frame*> frames;
+        std::function<void(float width, float height)> lay;
+        std::function<void()> leave;
     };
-    void setNarrow(std::vector<NarrowItem> column) { narrow_ = std::move(column); }
-    bool hasNarrow() const { return !narrow_.empty(); }
+    void setNarrow(Narrow narrow) { narrow_ = std::move(narrow); }
+    bool hasNarrow() const { return static_cast<bool>(narrow_.lay); }
     bool isNarrow() const { return narrowNow_; }
-    // Scrolls the column by `dy` of the window's logical pixels (positive: toward its end), within its length.
-    void scrollBy(float dy) {
-        if (!narrowNow_)
-            return;
-        const float was = scroll_;
-        scroll_ = std::clamp(scroll_ + dy, 0.0f, std::max(0.0f, length_ - window_.height()));
-        if (scroll_ != was)
-            layout();
-    }
-    float scrolled() const { return scroll_; }
-    // Scrolls the column so `frame`'s top shows just under the frame that stays at the top.
-    void reveal(const visage::Frame& frame) {
-        if (!narrowNow_ || narrow_.empty())
-            return;
-        scrollBy(frame.positionInWindow().y - window_.positionInWindow().y - narrow_.front().frame->height());
-    }
     // Lays the editor out again after a change in the context that moves no frame (the window's corner controls): each
     // placed frame lays itself out, whether or not its bounds changed.
     void relayoutAll() {
@@ -176,10 +153,11 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             return;
         if constexpr (requires { context_.narrow = false; })
             context_.narrow = false;
-        for (const auto& item : narrow_) {
-            item.frame->setOnTop(false);
-            if (item.frame == away_)
-                item.frame->setVisible(false);
+        if (std::exchange(wasNarrow_, false)) {
+            if (narrow_.leave)
+                narrow_.leave();
+            if (away_ != nullptr)
+                away_->setVisible(false);
         }
         context_.scale = window_.width() / defaultWidth_;
         float grow = 0.0f;
@@ -216,29 +194,14 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
         if constexpr (requires { static_cast<bool>(context_.touch); })
             touch = context_.touch;
         const float w = window_.width();
-        narrowNow_ = touch && !narrow_.empty() && w > 0.0f && w < kNarrowBelow;
+        narrowNow_ = touch && hasNarrow() && w > 0.0f && w < kNarrowBelow;
         if (!narrowNow_)
             return false;
         if constexpr (requires { context_.narrow = true; })
             context_.narrow = true;
+        wasNarrow_ = true;
         context_.scale = narrowScale(w, window_.height());
-        const float column = w / context_.scale;
-        std::vector<float> heights;
-        heights.reserve(narrow_.size());
-        length_ = 0.0f;
-        for (const auto& item : narrow_) {
-            heights.push_back(std::round(item.height(column) * context_.scale));
-            length_ += heights.back();
-        }
-        scroll_ = std::clamp(scroll_, 0.0f, std::max(0.0f, length_ - window_.height()));
-        float y = 0.0f;
-        for (std::size_t i = 0; i < narrow_.size(); ++i) {
-            auto* frame = narrow_[i].frame;
-            frame->setVisible(true);
-            frame->setOnTop(i == 0);
-            frame->setBounds(0.0f, i == 0 ? 0.0f : y - scroll_, w, heights[i]);
-            y += heights[i];
-        }
+        narrow_.lay(w, window_.height());
         for (const auto& [frame, placed] : placed_)
             if (!inNarrow(frame))
                 frame->setBounds(0.0f, 0.0f, w, window_.height());
@@ -332,19 +295,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     std::function<void()> onKeyInput;
 
   private:
-    // How far one step of a mouse wheel scrolls the column.
-    static constexpr float kWheelPixels = 40.0f;
-
     bool inNarrow(const visage::Frame* frame) const {
-        return std::any_of(narrow_.begin(), narrow_.end(), [frame](const auto& item) { return item.frame == frame; });
-    }
-    bool inColumn(const visage::Frame& frame) const {
-        if (!narrowNow_)
-            return false;
-        for (const visage::Frame* f = &frame; f != nullptr; f = f->parent())
-            if (inNarrow(f))
-                return true;
-        return false;
+        return std::find(narrow_.frames.begin(), narrow_.frames.end(), frame) != narrow_.frames.end();
     }
 
     ContextT& context_;
@@ -363,9 +315,8 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
     std::vector<std::pair<visage::Frame*, DesignRect>> placed_;
     visage::Frame* away_ = nullptr;
     visage::Frame* deck_ = nullptr;
-    std::vector<NarrowItem> narrow_;
-    bool narrowNow_ = false;
-    float scroll_ = 0.0f, length_ = 0.0f;
+    Narrow narrow_;
+    bool narrowNow_ = false, wasNarrow_ = false;
     std::remove_cvref_t<decltype(std::declval<ContextT&>().live)> tickList_;
 };
 

@@ -1,172 +1,136 @@
-# The matrix in a narrow window (an iPad's Slide Over). A finger on a route's depth drags it and the column stays where
-# it is. One that moves on any other part of a row scrolls the column and opens nothing; a tap there picks as it lifts.
+# The matrix in a narrow window (an iPad's Slide Over): its routes stand still, nine to a page, and the arrows turn the
+# page. A finger on a route's depth drags it; a tap on any other part of a row picks as it lifts, and one that slides off
+# picks nothing.
 touch on
 window 375 667
 tick 10
 focus 6 4
 tick 30
-scroll 400
-tick 4
 # Half of the bar's own half, and only the route under the finger.
-finger 1 down 290 313
-finger 1 drag 296 313
-finger 1 drag 305 313
-finger 1 up 305 313
+pull 15 0 Depth of Macro 1 to Filter 1 Cutoff
 tick 10
 expect route.1.amount -0.14 0.03
 expect route.2.amount 0.34 0.001
-# Up and down on the bar moves neither the depth nor the column: route 2 is still where it was.
-finger 1 down 296 367
-finger 1 drag 296 340
-finger 1 drag 296 200
-finger 1 up 296 200
+# Up and down on the bar moves neither the depth nor the page: route 2 is still where it was.
+pull 0 -160 Depth of Macro 1 to Filter 1 Res
 tick 10
 expect route.2.amount 0.34 0.001
-finger 1 down 296 367
-finger 1 drag 281 367
-finger 1 up 281 367
+finger 1 down 296 360
+finger 1 drag 281 360
+finger 1 up 281 360
 tick 10
 expect route.2.amount -0.16 0.03
 # A slow one: under the 10 points a hold allows, resting past the half-second a hold takes, then on.
-finger 1 down 296 421
-finger 1 drag 302 421
+finger 1 down 296 415
+finger 1 drag 302 415
 tick 40
 expect route.3.amount -0.02 0.03
-finger 1 drag 296 421
-finger 1 up 296 421
+finger 1 drag 296 415
+finger 1 up 296 415
 tick 40
 expect route.3.amount -0.22 0.001
 expect gestures 0
 # Two taps put it at nothing.
-finger 1 down 296 475
-finger 1 up 296 475
-finger 1 down 296 475
-finger 1 up 296 475
+tap Depth of Macro 1 to Filter 2 Cutoff
+tap Depth of Macro 1 to Filter 2 Cutoff
 tick 40
 expect route.4.amount 0
 # So do two on its value.
-finger 1 down 405 313
-finger 1 up 405 313
-finger 1 down 405 313
-finger 1 up 405 313
+finger 1 down 405 305
+finger 1 up 405 305
+finger 1 down 405 305
+finger 1 up 405 305
 tick 40
 expect route.1.amount 0
-finger 1 down 290 313
-finger 1 drag 286 313
-finger 1 up 286 313
+pull -4 0 Depth of Macro 1 to Filter 1 Cutoff
 tick 40
 expect route.1.amount -0.14 0.03
-# From the response, the source, what scales it, the destination and the value: up 54 each time, a row's height, and the
-# bar that then stands at 367 is the next route's.
-finger 1 down 352 475
-finger 1 drag 352 460
-finger 1 drag 352 421
-finger 1 up 352 421
+# From the source, what scales it, the destination, the response and the value, up a row's height and lifted there:
+# nothing opens, and the row under the finger is still the one it was.
+finger 1 down 60 469
+finger 1 drag 60 454
+finger 1 drag 60 415
+finger 1 up 60 415
 tick 10
-finger 1 down 296 367
-finger 1 drag 281 367
-finger 1 up 281 367
+lacks Macro 2
+finger 1 down 104 469
+finger 1 drag 104 454
+finger 1 drag 104 415
+finger 1 up 104 415
 tick 10
-expect route.3.amount -0.72 0.03
-finger 1 down 60 475
-finger 1 drag 60 460
-finger 1 drag 60 421
-finger 1 up 60 421
+lacks Scaled by Macro 2
+finger 1 down 180 469
+finger 1 drag 180 454
+finger 1 drag 180 415
+finger 1 up 180 415
 tick 10
-finger 1 down 296 367
-finger 1 drag 281 367
-finger 1 up 281 367
+lacks Drive
+finger 1 down 352 469
+finger 1 drag 352 454
+finger 1 drag 352 415
+finger 1 up 352 415
+tick 30
+finger 1 down 405 469
+finger 1 drag 405 454
+finger 1 drag 405 415
+finger 1 up 405 415
+tick 10
+finger 1 down 296 469
+finger 1 drag 281 469
+finger 1 up 281 469
 tick 10
 expect route.4.amount -0.5 0.03
-finger 1 down 104 475
-finger 1 drag 104 460
-finger 1 drag 104 421
-finger 1 up 104 421
-tick 10
-finger 1 down 296 367
-finger 1 drag 281 367
-finger 1 up 281 367
-tick 10
-expect route.5.amount 0.14 0.03
-finger 1 down 180 475
-finger 1 drag 180 460
-finger 1 drag 180 421
-finger 1 up 180 421
-tick 10
-finger 1 down 296 367
-finger 1 drag 281 367
-finger 1 up 281 367
-tick 10
-expect route.6.amount -0.02 0.03
-finger 1 down 405 475
-finger 1 drag 405 460
-finger 1 drag 405 421
-finger 1 up 405 421
-tick 10
-finger 1 down 296 367
-finger 1 drag 281 367
-finger 1 up 281 367
-tick 10
-expect route.7.amount 0.18 0.03
 # Taps. The source and the destination open their lists, and a held finger opens the same ones.
-scroll -2000
-scroll 400
-tick 4
-finger 1 down 60 313
-finger 1 up 60 313
+finger 1 down 60 305
+finger 1 up 60 305
 choose Macro 2
 tick 10
 expect route.1.source 15
-finger 1 hold 60 313
+finger 1 hold 60 305
 choose Macro 1
 tick 10
 expect route.1.source 14
 expect route.1.dest 25
-finger 1 down 180 313
-finger 1 up 180 313
+finger 1 down 180 305
+finger 1 up 180 305
 choose Drive
 tick 10
 expect route.1.dest 31
-finger 1 hold 104 313
+finger 1 hold 104 305
 offers Scaled by Macro 2
 dismiss
 tick 40
-# 33 to 48 are empty in Init: a drag across an empty route's bar scrolls and makes no route.
-finger 1 down 392 262
-finger 1 up 392 262
+# Three pages on, 33 to 48 are empty in Init: a drag across an empty route's bar makes no route.
+tap Next routes
+tap Next routes
+tap Next routes
 tick 10
 expect route.33.source 0
-finger 1 down 296 367
-finger 1 drag 281 360
-finger 1 drag 270 313
-finger 1 up 270 313
+finger 1 down 296 579
+finger 1 drag 281 572
+finger 1 drag 270 525
+finger 1 up 270 525
 tick 10
+lacks Macro 3
+expect route.32.source 0
 expect route.33.source 0
-expect route.34.source 0
-# A tap there offers its source: route 34 stands where route 33 did.
-finger 1 down 296 313
-finger 1 up 296 313
+# A tap there offers its source.
+finger 1 down 296 579
+finger 1 up 296 579
 choose Macro 3
 tick 10
-expect route.34.source 16
-expect route.33.source 0
-# The response, tapped as near its route's bar as it answers, opens its page with that route chosen: its depth stands at
-# 699 there.
-scroll -2000
-scroll 400
-tick 4
-finger 1 down 287 262
-finger 1 up 287 262
+expect route.33.source 16
+expect route.32.source 0
+# Back the same three, and the response, tapped as near its route's bar as it answers, opens its page with that route
+# chosen.
+tap Previous routes
+tap Previous routes
+tap Previous routes
 tick 10
-finger 1 down 338 367
-finger 1 up 338 367
+finger 1 down 338 360
+finger 1 up 338 360
 tick 30
-scroll 119
-tick 4
-finger 1 down 220 699
-finger 1 drag 240 699
-finger 1 drag 260 699
-finger 1 up 260 699
+pull 40 0 Depth of Filter 1 Res
 tick 10
 expect route.2.amount 0.08 0.05
 expect route.1.amount -0.14 0.03

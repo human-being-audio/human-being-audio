@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdio>
 #include <numeric>
+#include <optional>
 
 namespace hba::kit {
 
@@ -70,15 +71,16 @@ constexpr float kSideX = 1016.0f, kSideW = 204.0f, kDepthY = 40.0f, kShapesY = 9
 constexpr int kShapeCols = 3;
 constexpr float kCellW = 64.0f, kCellH = 54.0f, kCellGap = 6.0f;
 
-// Where the editor's parts stand, in design pixels: in the deck as here, in a narrow column one under another
-// (MappingEditor::placesAt).
+// Where the editor's parts stand, in design pixels: in the deck as here, in a narrow window where its leaves put them
+// (MappingEditor::places). A part of a leaf that is not showing stands nowhere.
 struct Places {
+    bool list = true, plot = true, side = true;
     float listX = kListX, listW = kListW, sourceY = kSourceY, rowsY = kRowsY;
-    float plotX = kPlotX, plotY = kPlotY, plotW = kPlotW, plotCaptionY = 14.0f;
+    float plotX = kPlotX, plotY = kPlotY, plotW = kPlotW, plotH = kPlotH, plotCaptionY = 14.0f;
     float sideX = kSideX, sideW = kSideW, depthCaptionY = 14.0f, depthY = kDepthY;
     float depthTop = kDepthY - 4.0f, depthBottom = kDepthY + 22.0f; // what answers for the depth
+    int shapeColumns = kShapeCols;
     float shapesY = kShapesY, cellW = kCellW, cellH = kCellH;
-    float height = 0.0f; // of them all, in a narrow column
 };
 
 class MappingEditor final : public Panel {
@@ -94,19 +96,52 @@ class MappingEditor final : public Panel {
         placeSpots();
     }
 
-    float narrowHeight(float width) const override { return placesAt(width).height; }
+    // The parts a narrow window turns: the curve, which stays, then the source with its routes, then the depth and the
+    // shapes a response starts from.
+    std::vector<Page::DrawnRow> narrowRows() {
+        // What a finger holds in a part turned away is let go of while the part still has the place it was held in.
+        const auto keep = [this](std::optional<visage::Bounds>& room) {
+            return [this, &room](std::optional<visage::Bounds> at) {
+                if (!at) {
+                    if ((&room == &plotRoom_ && drag_ == Drag::plot) || (&room == &sideRoom_ && drag_ == Drag::depth))
+                        finish();
+                    if (&room == &listRoom_)
+                        finger_.drop();
+                    if (&room != &plotRoom_)
+                        lifted_ = {};
+                }
+                room = at;
+                placeSpots();
+                redraw();
+            };
+        };
+        const auto design = [this](Span span) { return Span{px(span.least), px(span.most)}; };
+        return {{"Response",
+                 [design](float) {
+                     return design({kPlotCaption + 84.0f + kPlotTicks, kPlotCaption + kPlotH + kPlotTicks});
+                 },
+                 keep(plotRoom_)},
+                {"Routes",
+                 [this, design](float) {
+                     const float source = fingerTall(24.0f), rows = static_cast<float>(std::max(3, listRows()));
+                     return design({source + 2.0f * rowPitch(), source + rows * rowPitch()});
+                 },
+                 keep(listRoom_)},
+                {"Shapes",
+                 [this, design](float width) {
+                     const float least = fingerTall(kNarrowDepth) +
+                                         static_cast<float>(shapeRows(shapeColumnsIn(width / context_.scale))) *
+                                             (fingerTall(kCellH) + kCellGap);
+                     return design({least, 1.4f * least});
+                 },
+                 keep(sideRoom_)}};
+    }
     void resized() override { placeSpots(); }
 
     void tick() override {
         if (!isDrawing())
             return;
         settle();
-        // The column holds every row, so it follows the source's routes.
-        if (const int rows = listRows(); context_.narrow && rows != laidRows_) {
-            laidRows_ = rows;
-            if (context_.relayout)
-                context_.relayout();
-        }
         placeSpots();
         if (key() != drawnKey_)
             redraw();
@@ -115,14 +150,28 @@ class MappingEditor final : public Panel {
     void draw(visage::Canvas& canvas) override {
         settle();
         drawnKey_ = key();
-        const Model& m = context_.model;
-        const Theme& t = context_.theme;
-        const float line = std::max(1.0f, px(0.8f));
-        const int source = context_.mapSource;
-        const bool bipolar = bipolarSource(m, source);
-        const auto routes = routesOf(source);
+        const bool bipolar = bipolarSource(context_.model, context_.mapSource);
+        const auto routes = routesOf(context_.mapSource);
         const Places z = places();
 
+        if (z.list)
+            drawList(canvas, z, routes, bipolar);
+        if (z.plot)
+            drawPlot(canvas, z, routes, bipolar);
+        if (z.side)
+            drawSide(canvas, z, selectedRoute(routes), bipolar);
+    }
+
+  private:
+    struct Held {
+        int slot;
+        Route route;
+    };
+
+    void drawList(visage::Canvas& canvas, const Places& z, const std::vector<Held>& routes, bool bipolar) {
+        const Model& m = context_.model;
+        const Theme& t = context_.theme;
+        const int source = context_.mapSource;
         caps(canvas, context_, "Source", px(z.listX), px(z.sourceY + 5.0f), px(12.0f), 0.5f);
         const std::string name = source > kNoSource ? std::string(m.source(source).name) : std::string("\xe2\x80\x94");
         const float nameX = px(z.listX + 64.0f);
@@ -171,7 +220,12 @@ class MappingEditor final : public Panel {
             canvas.rectangle(px(z.listX + z.listW + 8.0f), trackY + trackH * static_cast<float>(scroll_) / total,
                              px(2.0f), trackH * shown / total);
         }
+    }
 
+    void drawPlot(visage::Canvas& canvas, const Places& z, const std::vector<Held>& routes, bool bipolar) {
+        const Model& m = context_.model;
+        const Theme& t = context_.theme;
+        const float line = std::max(1.0f, px(0.8f));
         const edit::Area area = plotArea(), inner = innerArea();
         const Route* selected = selectedRoute(routes);
         caps(canvas, context_, selected ? "Response  \xc2\xb7  " + m.destName(selected->dest) : std::string("Response"),
@@ -194,7 +248,7 @@ class MappingEditor final : public Panel {
                  9.5f, 0.38f, Weight::regular, visage::Font::kRight);
 
         float across = 0.0f;
-        const bool live = sourceAcross(m, source, across);
+        const bool live = sourceAcross(m, context_.mapSource, across);
         // Where every curve ends, for the labels; the other destinations drawn faint, with a dot where each plays now.
         std::vector<float> ends;
         for (const Held& h : routes) {
@@ -265,7 +319,11 @@ class MappingEditor final : public Panel {
                  inner.y + inner.height * 0.5f - px(8.0f), inner.width, px(16.0f), 12.0f, 0.4f, Weight::regular,
                  visage::Font::kCenter);
         }
+    }
 
+    void drawSide(visage::Canvas& canvas, const Places& z, const Route* selected, bool bipolar) {
+        const Theme& t = context_.theme;
+        const float line = std::max(1.0f, px(0.8f));
         caps(canvas, context_, "Depth", px(z.sideX), px(z.depthCaptionY), px(12.0f), 0.5f);
         if (selected) {
             const float ax = px(z.sideX), aw = px(z.sideW - 56.0f), mid = ax + aw * 0.5f, ay = px(z.depthY + 8.0f);
@@ -279,7 +337,8 @@ class MappingEditor final : public Panel {
             text(canvas, context_, percentText(selected->amount), px(z.sideX + z.sideW - 52.0f), ay - px(9.0f),
                  px(52.0f), px(18.0f), 12.0f, 0.95f, Weight::regular, visage::Font::kRight);
         }
-        caps(canvas, context_, "Shapes", px(z.sideX), px(z.shapesY - 18.0f), px(12.0f), 0.5f);
+        if (!context_.narrow) // there the leaf's tab says so
+            caps(canvas, context_, "Shapes", px(z.sideX), px(z.shapesY - 18.0f), px(12.0f), 0.5f);
         const auto& shapes = mapShapes();
         for (std::size_t i = 0; i < shapes.size(); ++i) {
             const auto cell = shapeCell(static_cast<int>(i));
@@ -295,6 +354,7 @@ class MappingEditor final : public Panel {
         }
     }
 
+  public:
     void mouseMove(const visage::MouseEvent& e) override {
         const int h = hoverAt(e.position.x, e.position.y);
         if (h != hover_) {
@@ -314,8 +374,8 @@ class MappingEditor final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        // In a narrow column every row shows, and the column scrolls them.
-        if (context_.narrow || e.position.x > px(kListX + kListW + 20.0f) || e.position.y < px(kRowsY) ||
+        const Places z = places();
+        if (!z.list || e.position.x > px(z.listX + z.listW + 20.0f) || e.position.y < px(z.rowsY) ||
             e.wheel_delta_y == 0.0f)
             return false;
         scrollBy(e.wheel_delta_y > 0.0f ? -1 : 1);
@@ -328,7 +388,6 @@ class MappingEditor final : public Panel {
         settle();
         Model& m = context_.model;
         const int h = hoverAt(e.position.x, e.position.y);
-        // A finger may be about to scroll the column from here.
         if (isWord(h) && !e.shouldTriggerPopup() && lifted_.keep(context_, e))
             return;
         if (h == kHoverSource) {
@@ -477,65 +536,71 @@ class MappingEditor final : public Panel {
     static constexpr int kHoverNone = -1, kHoverSource = 0, kHoverPlot = 1, kHoverDepth = 2, kHoverAdd = 3,
                          kHoverRow0 = 100, kHoverShape0 = 1000;
 
-    struct Held {
-        int slot;
-        Route route;
-    };
-
     // A finger's square in design pixels, no less than `designHeight`.
     float fingerTall(float designHeight) const {
         return context_.touch ? std::max(designHeight, hba::ui::TouchRouter::kSquare / context_.scale) : designHeight;
     }
-    // A narrow column `width` across: the source, every row of its list, the plot, the depth and the shapes, one under
-    // another.
-    Places placesAt(float width) const {
+    static constexpr float kPlotCaption = 20.0f, kPlotTicks = 16.0f, kNarrowDepth = 46.0f;
+    int shapeColumnsIn(float width) const { // as many as read their names whole
+        return std::max(kShapeCols, static_cast<int>((width + kCellGap) / (kCellW + kCellGap)));
+    }
+    static int shapeRows(int columns) { return (static_cast<int>(mapShapes().size()) + columns - 1) / columns; }
+
+    Places places() const {
         Places z;
         if (!context_.narrow)
             return z;
-        constexpr float kHang = 6.0f;      // a chosen row's ground stands this far out at each side
-        constexpr float kScale = 44.0f;    // the plot's scale, on its left
-        constexpr float kLastTick = 14.0f; // half of "100%", past its right end
-        constexpr float kPart = 18.0f;     // between one part and the next one's caption
-        constexpr float kUnderCaption = 20.0f, kTicks = 16.0f;
-        const float finger = fingerTall(24.0f);
-        z.listX = kHang;
-        z.listW = width - 2.0f * kHang;
-        z.sourceY = 0.5f * (finger - 22.0f);
-        z.rowsY = finger;
-        z.plotCaptionY = z.rowsY + rowPitch() * static_cast<float>(listRows()) + kPart;
-        z.plotX = kScale;
-        z.plotY = z.plotCaptionY + kUnderCaption;
-        z.plotW = width - kScale - kLastTick;
-        z.sideX = kHang;
-        z.sideW = width - 2.0f * kHang;
-        z.depthCaptionY = z.plotY + kPlotH + kTicks + kPart;
-        z.depthTop = z.depthCaptionY + 12.0f;
-        z.depthBottom = z.depthTop + finger;
-        z.depthY = 0.5f * (z.depthTop + z.depthBottom) - 8.0f;
-        z.shapesY = z.depthBottom + 26.0f;
-        z.cellW = (z.sideW - static_cast<float>(kShapeCols - 1) * kCellGap) / static_cast<float>(kShapeCols);
-        z.cellH = fingerTall(kCellH);
-        const int shapeRows = (static_cast<int>(mapShapes().size()) + kShapeCols - 1) / kShapeCols;
-        z.height = z.shapesY + static_cast<float>(shapeRows) * (z.cellH + kCellGap);
+        const float s = context_.scale;
+        z.list = listRoom_.has_value();
+        z.plot = plotRoom_.has_value();
+        z.side = sideRoom_.has_value();
+        if (z.list) {
+            constexpr float kHang = 6.0f; // a chosen row's ground stands this far out at each side
+            z.listX = listRoom_->x() / s + kHang;
+            z.listW = listRoom_->width() / s - 2.0f * kHang;
+            z.sourceY = listRoom_->y() / s + 0.5f * (fingerTall(24.0f) - 22.0f);
+            z.rowsY = listRoom_->y() / s + fingerTall(24.0f);
+        }
+        if (z.plot) {
+            constexpr float kScale = 40.0f, kLastTick = 14.0f; // its scale on the left, half of "100%" on the right
+            z.plotCaptionY = plotRoom_->y() / s + 2.0f;
+            z.plotX = plotRoom_->x() / s + kScale;
+            z.plotY = plotRoom_->y() / s + kPlotCaption;
+            z.plotW = plotRoom_->width() / s - kScale - kLastTick;
+            z.plotH = std::max(40.0f, plotRoom_->height() / s - kPlotCaption - kPlotTicks);
+        }
+        if (z.side) {
+            z.sideX = sideRoom_->x() / s;
+            z.sideW = sideRoom_->width() / s;
+            z.depthTop = sideRoom_->y() / s;
+            z.depthBottom = z.depthTop + fingerTall(kNarrowDepth);
+            z.depthCaptionY = z.depthTop + 4.0f;
+            z.depthY = z.depthBottom - 24.0f;
+            z.shapesY = z.depthBottom + kCellGap;
+            z.shapeColumns = shapeColumnsIn(z.sideW);
+            const auto columns = static_cast<float>(z.shapeColumns);
+            z.cellW = (z.sideW - (columns - 1.0f) * kCellGap) / columns;
+            const float bottom = sideRoom_->bottom() / s, rows = static_cast<float>(shapeRows(z.shapeColumns));
+            z.cellH = (bottom - z.shapesY) / rows - kCellGap;
+        }
         return z;
     }
-    Places places() const { return placesAt(width() / context_.scale); }
     // The source's routes and the row that adds one.
     int listRows() const { return static_cast<int>(routesOf(context_.mapSource).size()) + 1; }
 
-    // In a narrow column a finger that lands on no control scrolls it, so the plot and the depth, which a finger
-    // drags, are controls of their own there.
+    // In a narrow window the plot and the depth, which a finger drags, are controls of their own, for the router to aim
+    // at and touchTargets to count.
     void placeSpots() {
-        const bool shown = context_.narrow && hasSelection();
-        for (Hotspot* spot : {&plotSpot_, &depthSpot_}) {
-            if (spot->isVisible() != shown)
-                spot->setVisible(shown);
-            if (shown)
-                spot->sync();
-        }
-        if (!shown)
-            return;
         const Places z = places();
+        const bool selected = context_.narrow && hasSelection();
+        const auto show = [](Hotspot& spot, bool shown) {
+            if (spot.isVisible() != shown)
+                spot.setVisible(shown);
+            if (shown)
+                spot.sync();
+        };
+        show(plotSpot_, selected && z.plot);
+        show(depthSpot_, selected && z.side);
         const auto a = plotArea();
         plotSpot_.setBounds(a.x, a.y, a.width, a.height);
         depthSpot_.setBounds(px(z.sideX), px(z.depthTop), px(z.sideW), px(z.depthBottom - z.depthTop));
@@ -566,7 +631,7 @@ class MappingEditor final : public Panel {
     // The source's name answers from a finger's square above the rows.
     float sourceTop() const {
         if (context_.narrow)
-            return 0.0f;
+            return px(places().rowsY - fingerTall(24.0f));
         return std::min(px(kSourceY),
                         context_.touch ? px(kSourceY + 24.0f) - hba::ui::TouchRouter::kTarget : px(kSourceY));
     }
@@ -738,7 +803,7 @@ class MappingEditor final : public Panel {
 
     edit::Area plotArea() const {
         const Places z = places();
-        return {px(z.plotX), px(z.plotY), px(z.plotW), px(kPlotH)};
+        return {px(z.plotX), px(z.plotY), px(z.plotW), px(z.plotH)};
     }
     edit::Area innerArea() const {
         const auto a = plotArea();
@@ -748,23 +813,26 @@ class MappingEditor final : public Panel {
 
     int visibleRows() const {
         if (context_.narrow)
-            return listRows();
+            return listRoom_
+                       ? std::max(1,
+                                  static_cast<int>((listRoom_->bottom() - px(places().rowsY)) / px(rowPitch()) + 0.01f))
+                       : 1;
         const float bottom = context_.touch ? std::max(kRowsBottom, height() / context_.scale) : kRowsBottom;
         return std::max(1, static_cast<int>((bottom - kRowsY) / rowPitch()));
     }
 
     edit::Area shapeCell(int i) const {
         const Places z = places();
-        const int col = i % kShapeCols, rowIndex = i / kShapeCols;
+        const int col = i % z.shapeColumns, rowIndex = i / z.shapeColumns;
         return {px(z.sideX + static_cast<float>(col) * (z.cellW + kCellGap)),
                 px(z.shapesY + static_cast<float>(rowIndex) * (z.cellH + kCellGap)), px(z.cellW), px(z.cellH)};
     }
 
     int hoverAt(float x, float y) const {
         const Places z = places();
-        if (x >= px(z.listX) && x <= px(z.listX + z.listW) && y >= sourceTop() && y < sourceBottom())
+        if (z.list && x >= px(z.listX) && x <= px(z.listX + z.listW) && y >= sourceTop() && y < sourceBottom())
             return kHoverSource;
-        if (x >= px(z.listX - 6.0f) && x <= px(z.listX + z.listW + 6.0f) && y >= px(z.rowsY) &&
+        if (z.list && x >= px(z.listX - 6.0f) && x <= px(z.listX + z.listW + 6.0f) && y >= px(z.rowsY) &&
             y < rowY(static_cast<float>(visibleRows()))) {
             const int at = static_cast<int>((y - px(z.rowsY)) / px(rowPitch())) + scroll_;
             const int count = static_cast<int>(routesOf(context_.mapSource).size());
@@ -773,8 +841,10 @@ class MappingEditor final : public Panel {
             return at == count ? kHoverAdd : kHoverNone;
         }
         const auto a = plotArea();
-        if (x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height)
+        if (z.plot && x >= a.x && x <= a.x + a.width && y >= a.y && y <= a.y + a.height)
             return context_.mapSlot >= 0 ? kHoverPlot : kHoverNone;
+        if (!z.side)
+            return kHoverNone;
         if (x >= px(z.sideX) && x <= px(z.sideX + z.sideW) && y >= px(z.depthTop) && y < px(z.depthBottom))
             return context_.mapSlot >= 0 ? kHoverDepth : kHoverNone;
         for (int i = 0; i < static_cast<int>(mapShapes().size()); ++i) {
@@ -898,7 +968,7 @@ class MappingEditor final : public Panel {
         context_.showMenu(menu, *this, at);
     }
 
-    // At `at` in a narrow column, whose editor is taller than its window; in the deck under the editor.
+    // At `at` in a narrow window, whose editor covers all of its page; in the deck under the editor.
     void routeMenu(int slot, visage::Point at) {
         Model& m = context_.model;
         const Route held = m.route(slot);
@@ -942,7 +1012,8 @@ class MappingEditor final : public Panel {
     }
 
     Hotspot &plotSpot_, &depthSpot_;
-    int laidRows_ = -1; // the rows the narrow column was last laid out for
+    // Where a narrow window's leaf has each part, in the page; nothing where it has not.
+    std::optional<visage::Bounds> plotRoom_, listRoom_, sideRoom_;
     edit::Gesture gesture_{};
     MapCurve edit_{}, before_{};
     Route written_{};
@@ -980,8 +1051,8 @@ std::unique_ptr<Panel> makeResponsesPage(Context& context) {
     auto page =
         std::make_unique<Page>(context, "MOTION  \xc2\xb7  RESPONSES", [&context] { return mappingTitle(context); });
     auto& editor = page->own<MappingEditor>(context);
-    // In a narrow column the editor is a block of its own height; in the deck it covers the page, however tall.
-    page->place(editor, 0.0f, 0.0f, 1280.0f, kRowsBottom);
+    // It covers the page, however tall. In a narrow window its parts turn with the page's leaves.
+    page->drawn(editor, editor.narrowRows(), "Response");
     page->onLayout = [&view = *page, &editor] { editor.setBounds(0.0f, 0.0f, view.width(), view.height()); };
     return page;
 }

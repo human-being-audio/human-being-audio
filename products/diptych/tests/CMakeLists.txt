@@ -55,6 +55,7 @@ if(TARGET dp_ui)
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/FingerTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MatrixTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MenuTests.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/NarrowTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TopBarTests.cpp")
     hba_build_for_host_only(dp-ui-tests)

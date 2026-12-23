@@ -32,13 +32,14 @@ class MatrixEditor final : public Panel {
         : Panel(ctx), slots_(ctx.model.routeSlots()), shown_(static_cast<std::size_t>(slots_)),
           glow_(static_cast<std::size_t>(slots_)), drawn_(static_cast<std::size_t>(slots_)),
           via_(ctx.model.routesVia()) {
-        for (int pg = 0; pages() > 1 && pg < pages(); ++pg) {
+        const int widePages = (slots_ + kMatrixPageSlots - 1) / kMatrixPageSlots;
+        for (int pg = 0; widePages > 1 && pg < widePages; ++pg) {
             auto spot = std::make_unique<RowHotspot>(
                 ctx,
                 [this, pg] {
                     return "Routes " + std::to_string(pg * kMatrixPageSlots + 1) + " to " +
                            std::to_string(std::min(slots_, (pg + 1) * kMatrixPageSlots)) +
-                           (pg == page_ ? ", shown" : "");
+                           (pg == page() ? ", shown" : "");
                 },
                 [this, pg] { showPage(pg); });
             spot->setVisible(false);
@@ -46,6 +47,16 @@ class MatrixEditor final : public Panel {
             addChild(spot.get());
             spotRow_.push_back(spot.get());
             spots_.push_back(std::move(spot));
+        }
+        for (int by : {-1, 1}) {
+            auto spot = std::make_unique<RowHotspot>(
+                ctx, [by] { return std::string(by < 0 ? "Previous routes" : "Next routes"); },
+                [this, by] { turn(by); });
+            spot->setVisible(false);
+            spot->setRow(&turnRow_);
+            addChild(spot.get());
+            turnRow_.push_back(spot.get());
+            turnSpots_.push_back(std::move(spot));
         }
         for (int at = 0; at < std::min(slots_, kMatrixPageSlots); ++at) {
             auto spot = std::make_unique<BarHotspot>(
@@ -67,7 +78,7 @@ class MatrixEditor final : public Panel {
     }
 
     void tick() override {
-        if (!spots_.empty() && spots_.front()->isVisible() != context_.touch)
+        if (!spots_.empty() && spots_.front()->isVisible() != (context_.touch && !context_.narrow))
             placeSpots();
         placeDepthSpots();
         if (!isDrawing()) {
@@ -108,12 +119,24 @@ class MatrixEditor final : public Panel {
         const float line = std::max(1.0f, px(0.8f));
         for (int i = 0; i < slots_; ++i) // every slot, shown or not: tick compares them all
             drawn_[static_cast<std::size_t>(i)] = m.route(i);
-        if (pages() > 1) { // more slots than fit: pages of sixteen
+        if (context_.narrow && pages() > 1) {
+            const Turner turner = turnerAt();
+            const float half = 0.5f * hba::ui::TouchRouter::kSquare;
+            for (const float reach : {-1.0f, 1.0f}) {
+                const visage::Point& at = reach < 0.0f ? turner.back : turner.on;
+                const float cx = at.x + half, middle = at.y + half;
+                canvas.setColor(t.inkA(0.7f));
+                canvas.segment(cx - reach * px(2.5f), middle - px(5.0f), cx + reach * px(2.5f), middle, px(1.4f), true);
+                canvas.segment(cx + reach * px(2.5f), middle, cx - reach * px(2.5f), middle + px(5.0f), px(1.4f), true);
+            }
+            text(canvas, context_, turnerLabel(page()), turner.label.x, turner.label.y - px(8.0f), turner.labelW,
+                 px(16.0f), 11.0f, 0.8f, Weight::medium, visage::Font::kCenter);
+        } else if (pages() > 1) { // more slots than fit: pages of sixteen
             const float y = context_.touch ? (pagerHeight() - px(14.0f)) * 0.5f : 0.0f;
             for (const PageTab& tab : pageTabs()) {
                 text(canvas, context_, pageLabel(tab.page), tab.x, y, tab.w + px(4.0f), px(14.0f), 10.5f,
-                     tab.page == page_ ? 1.0f : 0.4f, tab.page == page_ ? Weight::medium : Weight::regular);
-                if (tab.page == page_) {
+                     tab.page == page() ? 1.0f : 0.4f, tab.page == page() ? Weight::medium : Weight::regular);
+                if (tab.page == page()) {
                     canvas.setColor(t.accent);
                     canvas.rectangle(tab.x, y + px(16.0f), tab.w, std::max(1.0f, px(1.2f)));
                 }
@@ -213,6 +236,15 @@ class MatrixEditor final : public Panel {
     void mouseDown(const visage::MouseEvent& e) override {
         if (dragSlot_ >= 0)
             return; // a second button mid-drag must not nest or overwrite an open matrix edit
+        if (context_.narrow && pages() > 1 && (e.position.y < pagerHeight() || e.position.x >= rowsRight())) {
+            constexpr float kFinger = hba::ui::TouchRouter::kSquare;
+            const Turner turner = turnerAt();
+            for (const auto& [at, by] : {std::pair{turner.back, -1}, std::pair{turner.on, 1}})
+                if (e.position.x >= at.x && e.position.x < at.x + kFinger && e.position.y >= at.y &&
+                    e.position.y < at.y + kFinger)
+                    turn(by);
+            return;
+        }
         if (e.position.y < pagerHeight()) {
             for (const PageTab& tab : pageTabs())
                 if (e.position.x >= tab.left && e.position.x <= tab.right)
@@ -227,7 +259,7 @@ class MatrixEditor final : public Panel {
             automationMenu(h.slot);
             return;
         }
-        if (context_.narrow) { // any press but a depth's may turn into a scroll, so it picks as it lifts
+        if (context_.narrow) { // a row's words are tapped, so they pick as the finger lifts, and its depth is dragged
             const bool depth = h.zone == 2 && s.source != kNoSource;
             if (!depth && (e.isRightButton() || !lifted_.keep(context_, e)))
                 pick(h);
@@ -319,8 +351,13 @@ class MatrixEditor final : public Panel {
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (const auto pressed = lifted_.lift(*this, e))
-            pick(hit(pressed->position.x, pressed->position.y), pressed->repeat_click_count);
+        if (const auto pressed = lifted_.lift(*this, e)) {
+            const Hit on = hit(pressed->position.x, pressed->position.y), off = hit(e.position.x, e.position.y);
+            const bool still = std::hypot(e.position.x - pressed->position.x, e.position.y - pressed->position.y) <=
+                               hba::ui::TouchRouter::kSlop;
+            if (still || (on.slot == off.slot && on.zone == off.zone)) // one that slid on to another chooses neither
+                pick(on, pressed->repeat_click_count);
+        }
         if (dragSlot_ < 0 || (e.button_id != button_ && !e.isCancelled()))
             return;
         dragSlot_ = -1;
@@ -499,7 +536,7 @@ class MatrixEditor final : public Panel {
         int zone = 0; // 0 source, 1 destination, 2 amount, 3 response, 4 what scales it (via), 5 a narrow row's value
     };
 
-    // What a finger's tap picks in a narrow column's row. An empty one has only a source and a destination to give.
+    // What a finger's tap picks in a narrow window's row. An empty one has only a source and a destination to give.
     void pick(const Hit& h, int taps = 1) {
         if (h.slot < 0)
             return;
@@ -522,17 +559,66 @@ class MatrixEditor final : public Panel {
     }
 
     static constexpr float kPager = 22.0f; // design px reserved for the page switch
-    int pages() const { return (slots_ + kMatrixPageSlots - 1) / kMatrixPageSlots; }
-    int first() const { return page_ * kMatrixPageSlots; }
-    int last() const { return std::min(slots_, first() + kMatrixPageSlots); }
+    // A narrow window turns pages of as many whole rows as it has the height for.
+    int perPage() const {
+        if (!context_.narrow)
+            return kMatrixPageSlots;
+        const float pitch = rowPitch();
+        if (slots_ <= kMatrixPageSlots && height() >= static_cast<float>(slots_) * pitch)
+            return slots_;
+        const float over = broad(width()) ? 0.0f : hba::ui::TouchRouter::kSquare;
+        return std::clamp(static_cast<int>((height() - over) / pitch), 1, kMatrixPageSlots);
+    }
+    // A narrow window with width to spare (a phone on its side) has little height: the arrows stand beside the rows.
+    bool broad(float across) const { return context_.narrow && across >= px(600.0f); }
+    float rowsRight() const { return broad(width()) && pages() > 1 ? width() - px(96.0f) : width(); }
+    int pages() const { return (slots_ + perPage() - 1) / perPage(); }
+    int page() const { return top_ / perPage(); }
+    int first() const { return page() * perPage(); }
+    int last() const { return std::min(slots_, first() + perPage()); }
+    void turn(int by) { showPage((page() + by + pages()) % pages()); }
+    // In a narrow window, the arrows that turn the page stand still at either side of the routes' numbers: over the
+    // rows, at the right, or one over the other beside them.
+    struct Turner {
+        visage::Point back, label, on; // the arrows' corners, and the left of the numbers' middle
+        float labelW;
+    };
+    std::string turnerLabel(int pg) const {
+        return std::to_string(pg * perPage() + 1) + "\xe2\x80\x93" +
+               std::to_string(std::min(slots_, (pg + 1) * perPage())) + " of " + std::to_string(slots_);
+    }
+    Turner turnerAt() const {
+        constexpr float kFinger = hba::ui::TouchRouter::kSquare;
+        const std::string widest = "88\xe2\x80\x93"
+                                   "88 of " +
+                                   std::to_string(slots_);
+        const float labelW = textWidth(context_, widest, 11.0f, Weight::medium) + px(4.0f);
+        if (broad(width())) {
+            const float middle = 0.5f * height(), centre = width() - 0.5f * std::max(labelW, kFinger);
+            const float reach = px(10.0f);
+            return {{centre - 0.5f * kFinger, middle - reach - kFinger},
+                    {centre - 0.5f * labelW, middle},
+                    {centre - 0.5f * kFinger, middle + reach},
+                    labelW};
+        }
+        const float on = width() - kFinger, label = on - labelW;
+        return {{label - kFinger, 0.0f}, {label, 0.5f * kFinger}, {on, 0.0f}, labelW};
+    }
     std::string pageLabel(int pg) const {
         return std::to_string(pg * kMatrixPageSlots + 1) + "\xe2\x80\x93" +
                std::to_string(std::min(slots_, (pg + 1) * kMatrixPageSlots));
     }
     void showPage(int pg) {
-        if (pg == page_)
+        if (pg == page())
             return;
-        page_ = pg;
+        // Another finger's press is on a route that no longer shows.
+        lifted_ = {};
+        if (dragSlot_ >= 0) {
+            dragSlot_ = -1;
+            button_ = visage::kMouseButtonNone;
+            context_.model.endMatrixEdit();
+        }
+        top_ = pg * perPage();
         hover_ = {};
         for (auto& spot : spots_)
             spot->sync();
@@ -541,7 +627,7 @@ class MatrixEditor final : public Panel {
 
     // The page switch's row: a finger's square tall with fingers, none where one page holds every route.
     float pagerHeight() const {
-        if (pages() <= 1)
+        if (pages() <= 1 || broad(width()))
             return 0.0f;
         return context_.touch ? std::max(px(kPager), hba::ui::TouchRouter::kSquare) : px(kPager);
     }
@@ -566,14 +652,26 @@ class MatrixEditor final : public Panel {
     }
     // With fingers each page's square is a control of its own, which the router aims at and touchTargets counts.
     void placeSpots() {
-        if (spots_.empty())
+        const auto show = [](Hotspot& spot, bool shown) {
+            if (spot.isVisible() != shown)
+                spot.setVisible(shown);
+        };
+        const bool turns = context_.narrow && pages() > 1;
+        for (auto& spot : turnSpots_)
+            show(*spot, turns);
+        if (turns) {
+            const Turner turner = turnerAt();
+            constexpr float kFinger = hba::ui::TouchRouter::kSquare;
+            turnSpots_[0]->setBounds(turner.back.x, turner.back.y, kFinger, kFinger);
+            turnSpots_[1]->setBounds(turner.on.x, turner.on.y, kFinger, kFinger);
+        }
+        for (auto& spot : spots_)
+            show(*spot, context_.touch && !context_.narrow);
+        if (spots_.empty() || context_.narrow)
             return;
         const auto tabs = pageTabs();
-        for (std::size_t i = 0; i < spots_.size(); ++i) {
-            if (spots_[i]->isVisible() != context_.touch)
-                spots_[i]->setVisible(context_.touch);
+        for (std::size_t i = 0; i < spots_.size(); ++i)
             spots_[i]->setBounds(tabs[i].left, 0.0f, tabs[i].right - tabs[i].left, pagerHeight());
-        }
     }
 
     std::string depthName(int slot) const {
@@ -585,8 +683,8 @@ class MatrixEditor final : public Panel {
                (s.dest >= 0 ? m.destName(s.dest) : std::string("nothing")) + ", " +
                std::to_string(static_cast<int>(std::lround(s.amount * 100.0f))) + "%";
     }
-    // In a narrow column a finger that lands on no control scrolls it, so there each route's depth is one. An empty
-    // slot has none, and scrolls.
+    // In a narrow window each route's depth is a control of its own, for the router to aim at and touchTargets to
+    // count. An empty slot has none.
     void placeDepthSpots() {
         for (std::size_t at = 0; at < depthSpots_.size(); ++at) {
             const int slot = first() + static_cast<int>(at);
@@ -603,23 +701,26 @@ class MatrixEditor final : public Panel {
         }
     }
 
-    // In a narrow column, one route a row, a finger apart with fingers: as tall as a page of them.
-    float narrowHeight(float) const override {
-        return (pagerHeight() + static_cast<float>(std::min(slots_, kMatrixPageSlots)) * rowPitch()) / context_.scale;
+    // In a narrow window, one route a row, a finger apart: a few rows at least, and a page of them at most.
+    Span narrowHeight(float across) const override {
+        const auto rows = [this](int most) { return static_cast<float>(std::min(slots_, most)) * rowPitch(); };
+        const float pager = broad(px(across)) ? 0.0f : hba::ui::TouchRouter::kSquare;
+        return {(pager + rows(3)) / context_.scale, (pager + 1.1f * rows(kMatrixPageSlots)) / context_.scale};
     }
 
     // A row and the room under it, where the page has it.
     float rowPitch() const { return context_.touch ? std::max(px(40.0f), hba::ui::TouchRouter::kSquare) : px(40.0f); }
 
     Row row(int i) const {
-        const int shownSlots = std::min(slots_, kMatrixPageSlots);
+        const int shownSlots = std::min(slots_, perPage());
         const int columns = context_.narrow ? 1 : 2;
         const int kPerColumn = std::max(1, (shownSlots + columns - 1) / columns);
         const int local = i - first();
         const float top = pagerHeight();
         const float gap = px(56.0f);
-        const float w = columns == 1 ? width() : (width() - gap) * 0.5f;
-        const float h = std::min(rowPitch(), (height() - top) / static_cast<float>(kPerColumn));
+        const float w = columns == 1 ? rowsRight() : (width() - gap) * 0.5f;
+        const float room = (height() - top) / static_cast<float>(kPerColumn);
+        const float h = context_.narrow ? std::min(1.2f * rowPitch(), room) : std::min(rowPitch(), room);
         Row r{};
         r.x = static_cast<float>(local / kPerColumn) * (w + gap);
         r.y = top + static_cast<float>(local % kPerColumn) * h;
@@ -663,10 +764,12 @@ class MatrixEditor final : public Panel {
     int dragSlot_ = -1;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     Route dragRoute_{}; // the route being dragged, to notice if the matrix changes underneath
-    int page_ = 0;
+    int top_ = 0;       // a slot of the page that shows
     std::vector<std::unique_ptr<Hotspot>> spots_; // one a page
+    std::vector<std::unique_ptr<Hotspot>> turnSpots_;
+    std::vector<Hotspot*> turnRow_;
     std::vector<Hotspot*> spotRow_;
-    std::vector<std::unique_ptr<Hotspot>> depthSpots_; // one a row of a narrow column
+    std::vector<std::unique_ptr<Hotspot>> depthSpots_; // one a row of a narrow window
     LiftedPress lifted_; // on anything in such a row but its depth, and on a wide row's names
     float lastX_ = 0.0f;
     bool primed_ = false, wasLive_ = false;
