@@ -5,8 +5,11 @@ import { preload } from "react-dom";
 
 import { stems } from "../../lib/arrangement.ts";
 import type { Takes } from "../../lib/lessons.ts";
+import type { Hearing, LoopStatus } from "../../lib/loop-order.ts";
 import { dispatchPlay, onPlay } from "../../lib/play-event.ts";
 import type { Practice, GuideSlug } from "../../lib/practice.ts";
+import { startAlignedLoop } from "../aligned-loop.ts";
+import type { AlignedLoop } from "../aligned-loop.ts";
 import { TakeDiagram } from "./take-diagram.tsx";
 
 export const claim = (slug: string) => {
@@ -72,9 +75,8 @@ export const Film = ({
 
 interface Session {
   context: AudioContext;
-  gains: GainNode[];
   bus: GainNode;
-  request: AbortController;
+  loop: AlignedLoop | null;
   frame: number;
 }
 
@@ -83,6 +85,8 @@ interface Choice {
   mix: boolean;
   mono?: boolean;
   audible?: boolean[];
+  // The takes a blind test draws from.
+  blind?: readonly number[];
 }
 const takes = ["x", "y", "z"];
 const tracks = {
@@ -92,21 +96,18 @@ const tracks = {
   loop: ["a", "b", "c", "backing"],
   challenge: ["x", "y", "z", "backing"],
 };
-const level = (index: number, { take, mix, audible }: Choice) => {
-  if (audible) {
-    return audible[index] ? 0.9 : 0;
-  }
-  return index === take || (mix && index === 3) ? 0.74 : 0;
-};
-
-const switchTo = (session: Session, choice: Choice) => {
-  session.bus.channelCount = choice.mono === true ? 1 : 2;
-  const time = session.context.currentTime;
-  for (const [i, gain] of session.gains.entries()) {
-    gain.gain.cancelScheduledValues(time);
-    gain.gain.setValueAtTime(gain.gain.value, time);
-    gain.gain.linearRampToValueAtTime(level(i, choice), time + 0.016);
-  }
+const hearingOf = (
+  keys: readonly string[],
+  { audible, blind = [], mix, take }: Choice
+): Hearing => {
+  const heard = keys.filter(
+    (_, i) => audible?.[i] ?? (i === take || (mix && i === 3))
+  );
+  const level = audible ? 0.9 : 0.74;
+  return {
+    levels: Object.fromEntries(heard.map((key) => [key, level])),
+    together: keys.filter((_, i) => blind.includes(i)),
+  };
 };
 
 interface Intro {
@@ -133,13 +134,12 @@ export const useLoop = (slug: string, mode: keyof typeof tracks) => {
     latest.current = next;
     setChoice(next);
     if (session.current) {
-      switchTo(session.current, next);
+      session.current.bus.channelCount = next.mono === true ? 1 : 2;
+      session.current.loop?.hear(hearingOf(tracks[mode], next));
     }
   };
-  const [status, setStatus] = useState<
-    "idle" | "loading" | "playing" | "error"
-  >("idle");
-  const [buffers, setBuffers] = useState<AudioBuffer[]>();
+  const [status, setStatus] = useState<"idle" | "error" | LoopStatus>("idle");
+  const loaded = useRef(new Map<string, AudioBuffer>());
   const source = `${slug}:${mode}`;
   const close = useCallback(() => {
     const live = session.current;
@@ -148,7 +148,7 @@ export const useLoop = (slug: string, mode: keyof typeof tracks) => {
     }
     session.current = null;
     cancelAnimationFrame(live.frame);
-    live.request.abort();
+    live.loop?.stop();
     void live.context.close();
     if (progress.current) {
       progress.current.style.transform = "scaleX(0)";
@@ -185,9 +185,8 @@ export const useLoop = (slug: string, mode: keyof typeof tracks) => {
     }
     const live: Session = {
       context: ctx,
-      request: new AbortController(),
-      gains: [],
       bus: ctx.createGain(),
+      loop: null,
       frame: 0,
     };
     session.current = live;
@@ -198,46 +197,33 @@ export const useLoop = (slug: string, mode: keyof typeof tracks) => {
       }
       const root =
         mode === "loop" || mode === "challenge" ? `${slug}/audio` : slug;
-      const sounds =
-        buffers ??
-        (await Promise.all(
-          tracks[mode].map(async (key) => {
-            const response = await fetch(`/learn/${root}/${key}.flac`, {
-              signal: live.request.signal,
-            });
-            if (!response.ok) {
-              throw new Error("Missing example");
-            }
-            return await ctx.decodeAudioData(await response.arrayBuffer());
-          })
-        ));
-      if (session.current !== live) {
-        return;
-      }
-      setBuffers(sounds);
       live.bus.channelCountMode = "explicit";
       live.bus.channelCount = latest.current.mono === true ? 1 : 2;
       live.bus.connect(ctx.destination);
-      const start = ctx.currentTime + 0.04;
-      for (const [i, buffer] of sounds.entries()) {
-        const voice = ctx.createBufferSource();
-        voice.buffer = buffer;
-        voice.loop = true;
-        const gain = ctx.createGain();
-        gain.gain.value = level(i, latest.current);
-        voice.connect(gain).connect(live.bus);
-        live.gains.push(gain);
-        voice.start(start);
-      }
+      const loop = startAlignedLoop(
+        {
+          context: ctx,
+          files: new Map(
+            tracks[mode].map((key) => [key, `/learn/${root}/${key}.flac`])
+          ),
+          loaded: loaded.current,
+          onError: () => {
+            close();
+            setStatus("error");
+          },
+          onStatus: setStatus,
+          output: live.bus,
+        },
+        hearingOf(tracks[mode], latest.current)
+      );
+      live.loop = loop;
       const animate = () => {
-        const phase = Math.max(0, ctx.currentTime - start) / sounds[0].duration;
         if (progress.current) {
-          progress.current.style.transform = `scaleX(${phase % 1})`;
+          progress.current.style.transform = `scaleX(${loop.phase()})`;
         }
         live.frame = requestAnimationFrame(animate);
       };
       animate();
-      setStatus("playing");
     } catch {
       if (session.current === live) {
         close();

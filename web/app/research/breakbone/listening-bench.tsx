@@ -9,12 +9,10 @@ import type {
   StemKey,
   StudioMixerDemo,
 } from "../../../lib/breakbone-paper.ts";
+import type { Hearing, LoopStatus } from "../../../lib/loop-order.ts";
 import { dispatchPlay, onPlay } from "../../../lib/play-event.ts";
-
-interface TrackSpec {
-  readonly id: string;
-  readonly src: string;
-}
+import { startAlignedLoop } from "../../aligned-loop.ts";
+import type { AlignedLoop } from "../../aligned-loop.ts";
 
 interface MixerState {
   readonly mode: string;
@@ -28,10 +26,11 @@ interface CompareState {
 
 interface AudioSession {
   readonly context: AudioContext;
-  readonly gains: Map<string, GainNode>;
-  readonly request: AbortController;
+  loop: AlignedLoop | null;
   frame: number;
 }
+
+type BenchStatus = "idle" | "error" | LoopStatus;
 
 const DEFAULT_MUTED: Readonly<Record<StemKey, boolean>> = {
   "clap-perc": false,
@@ -45,75 +44,63 @@ const DEFAULT_MUTED: Readonly<Record<StemKey, boolean>> = {
 };
 
 const SOURCE_KEY = "research:breakbone-bench";
+const LEVEL = 0.92;
 
-const tracksForDemo = (demo: AudioDemo): readonly TrackSpec[] => {
-  if (demo.kind === "mixer") {
-    return [
-      { id: "mix", src: demo.mixSrc },
-      ...STEMS.map(({ key }) => ({ id: `stem:${key}`, src: demo.stems[key] })),
-      ...demo.transforms.map(({ id, src }) => ({ id: `tx:${id}`, src })),
-    ];
+const filesForDemo = (demo: AudioDemo): ReadonlyMap<string, string> =>
+  new Map(
+    demo.kind === "mixer"
+      ? [
+          ["mix", demo.mixSrc],
+          ...STEMS.map(({ key }) => [`stem:${key}`, demo.stems[key]] as const),
+          ...demo.transforms.map(({ id, src }) => [`tx:${id}`, src] as const),
+        ]
+      : [
+          ["mix", demo.mixSrc],
+          ...STEMS.flatMap(
+            ({ key }) =>
+              [
+                [`ref:${key}`, demo.refStems[key]],
+                [`bb:${key}`, demo.estStems[key]],
+              ] as const
+          ),
+        ]
+  );
+
+const mixerHearing = ({ mode, muted, solo }: MixerState): Hearing => {
+  if (mode === "mix") {
+    return { levels: { mix: LEVEL } };
   }
-  return [
-    { id: "mix", src: demo.mixSrc },
-    ...STEMS.flatMap(({ key }) => [
-      { id: `ref:${key}`, src: demo.refStems[key] },
-      { id: `bb:${key}`, src: demo.estStems[key] },
-    ]),
-  ];
+  if (mode !== "mixer") {
+    return { levels: { [`tx:${mode}`]: LEVEL } };
+  }
+  const heard = STEMS.filter(({ key }) =>
+    solo === null ? !muted[key] : key === solo
+  );
+  return {
+    levels: Object.fromEntries(heard.map(({ key }) => [`stem:${key}`, LEVEL])),
+    // The eight stems sum to the mix (tests/browser/audio-loops.spec.ts).
+    ...(heard.length === STEMS.length ? { standIn: { mix: LEVEL } } : {}),
+  };
 };
 
-const isStemKey = (value: string): value is StemKey => value in DEFAULT_MUTED;
-
-const mixerGainFor = (trackId: string, state: MixerState): number => {
-  if (state.mode === "mix") {
-    return trackId === "mix" ? 0.92 : 0;
-  }
-  if (state.mode !== "mixer") {
-    return trackId === `tx:${state.mode}` ? 0.92 : 0;
-  }
-  if (!trackId.startsWith("stem:")) {
-    return 0;
-  }
-  const stem = trackId.slice(5);
-  if (!isStemKey(stem)) {
-    return 0;
-  }
-  if (state.solo !== null) {
-    return state.solo === stem ? 0.92 : 0;
-  }
-  return state.muted[stem] ? 0 : 0.92;
-};
-
-const applyMixerGains = (session: AudioSession, state: MixerState): void => {
-  const now = session.context.currentTime;
-  for (const [id, gain] of session.gains.entries()) {
-    gain.gain.cancelScheduledValues(now);
-    gain.gain.setValueAtTime(gain.gain.value, now);
-    gain.gain.linearRampToValueAtTime(mixerGainFor(id, state), now + 0.016);
-  }
-};
-
-const applyCompareGains = (
-  session: AudioSession,
-  state: CompareState
-): void => {
-  const now = session.context.currentTime;
-  for (const [id, gain] of session.gains.entries()) {
-    gain.gain.cancelScheduledValues(now);
-    gain.gain.setValueAtTime(gain.gain.value, now);
-    gain.gain.linearRampToValueAtTime(
-      id === state.activeId ? 0.92 : 0,
-      now + 0.016
-    );
-  }
-};
+const hearingFor = (
+  demo: AudioDemo,
+  mixer: MixerState,
+  compare: CompareState
+): Hearing =>
+  demo.kind === "mixer"
+    ? mixerHearing(mixer)
+    : { levels: { [compare.activeId]: LEVEL } };
 
 const activeLabelFor = (
   demo: AudioDemo,
   mixer: MixerState,
-  compare: CompareState
+  compare: CompareState,
+  status: BenchStatus
 ): string => {
+  if (status === "standing-in") {
+    return `Original Mix · loading ${STEMS.length} stems`;
+  }
   if (demo.kind === "mixer") {
     if (mixer.mode === "mix") {
       return "Original Mix";
@@ -150,22 +137,8 @@ const formatLeak = (value: number): string =>
 const sdrPercent = (value: number): number =>
   Math.max(4, Math.min(100, ((value + 6) / 20) * 100));
 
-const initialGainFor = (
-  target: AudioDemo,
-  trackId: string,
-  mixer: MixerState,
-  compare: CompareState
-): number => {
-  if (target.kind === "mixer") {
-    return mixerGainFor(trackId, mixer);
-  }
-  return trackId === compare.activeId ? 0.92 : 0;
-};
-
-const playButtonLabel = (
-  status: "idle" | "loading" | "playing" | "error"
-): string => {
-  if (status === "playing") {
+const playButtonLabel = (status: BenchStatus): string => {
+  if (status === "playing" || status === "standing-in") {
     return "Stop";
   }
   if (status === "loading") {
@@ -401,9 +374,7 @@ export const ListeningBench = () => {
   const [compareState, setCompareState] = useState<CompareState>({
     activeId: "bb:main-snare",
   });
-  const [status, setStatus] = useState<
-    "idle" | "loading" | "playing" | "error"
-  >("idle");
+  const [status, setStatus] = useState<BenchStatus>("idle");
   const [elapsedSec, setElapsedSec] = useState(0);
 
   const sessionRef = useRef<AudioSession | null>(null);
@@ -419,7 +390,7 @@ export const ListeningBench = () => {
     }
     sessionRef.current = null;
     cancelAnimationFrame(live.frame);
-    live.request.abort();
+    live.loop?.stop();
     void live.context.close();
     if (progressRef.current) {
       progressRef.current.style.transform = "scaleX(0)";
@@ -461,8 +432,7 @@ export const ListeningBench = () => {
       const live: AudioSession = {
         context: ctx,
         frame: 0,
-        gains: new Map(),
-        request: new AbortController(),
+        loop: null,
       };
       sessionRef.current = live;
 
@@ -472,53 +442,32 @@ export const ListeningBench = () => {
           return;
         }
 
-        let decoded = cacheRef.current.get(target.id);
-        if (!decoded) {
-          const specs = tracksForDemo(target);
-          const entries = await Promise.all(
-            specs.map(async ({ id, src }) => {
-              const res = await fetch(src, { signal: live.request.signal });
-              if (!res.ok) {
-                throw new Error(`Failed to fetch ${src}`);
-              }
-              const buf = await ctx.decodeAudioData(await res.arrayBuffer());
-              return [id, buf] as const;
-            })
-          );
-          decoded = new Map(entries);
-          cacheRef.current.set(target.id, decoded);
-        }
-
-        if (sessionRef.current !== live) {
-          return;
-        }
-
-        const startAt = ctx.currentTime + 0.04;
-        const duration = decoded.get("mix")?.duration ?? target.durationSec;
-
-        for (const [id, buffer] of decoded.entries()) {
-          const srcNode = ctx.createBufferSource();
-          srcNode.buffer = buffer;
-          srcNode.loop = true;
-          const gain = ctx.createGain();
-          gain.gain.value = initialGainFor(
-            target,
-            id,
-            mixerRef.current,
-            compareRef.current
-          );
-          srcNode.connect(gain).connect(ctx.destination);
-          live.gains.set(id, gain);
-          srcNode.start(startAt);
-        }
+        const loaded =
+          cacheRef.current.get(target.id) ?? new Map<string, AudioBuffer>();
+        cacheRef.current.set(target.id, loaded);
+        const loop = startAlignedLoop(
+          {
+            context: ctx,
+            files: filesForDemo(target),
+            loaded,
+            onError: () => {
+              closeSession();
+              setStatus("error");
+            },
+            onStatus: setStatus,
+            output: ctx.destination,
+          },
+          hearingFor(target, mixerRef.current, compareRef.current)
+        );
+        live.loop = loop;
 
         let lastDisplay = -1;
         const tick = () => {
-          const pos = Math.max(0, ctx.currentTime - startAt) % duration;
+          const phase = loop.phase();
           if (progressRef.current) {
-            progressRef.current.style.transform = `scaleX(${pos / duration})`;
+            progressRef.current.style.transform = `scaleX(${phase})`;
           }
-          const tenth = Math.round(pos * 10) / 10;
+          const tenth = Math.round(phase * target.durationSec * 10) / 10;
           if (tenth !== lastDisplay) {
             lastDisplay = tenth;
             setElapsedSec(tenth);
@@ -526,7 +475,6 @@ export const ListeningBench = () => {
           live.frame = requestAnimationFrame(tick);
         };
         tick();
-        setStatus("playing");
       } catch {
         if (sessionRef.current === live) {
           closeSession();
@@ -575,7 +523,7 @@ export const ListeningBench = () => {
     mixerRef.current = next;
     setMixerState(next);
     if (sessionRef.current) {
-      applyMixerGains(sessionRef.current, next);
+      sessionRef.current.loop?.hear(mixerHearing(next));
     } else {
       void startDemo(demo);
     }
@@ -586,7 +534,7 @@ export const ListeningBench = () => {
     compareRef.current = next;
     setCompareState(next);
     if (sessionRef.current) {
-      applyCompareGains(sessionRef.current, next);
+      sessionRef.current.loop?.hear(hearingFor(demo, mixerRef.current, next));
     } else {
       void startDemo(demo);
     }
@@ -644,7 +592,9 @@ export const ListeningBench = () => {
         </button>
         <div className="codex-transport__track">
           <div className="codex-transport__now">
-            <span>{activeLabelFor(demo, mixerState, compareState)}</span>
+            <span>
+              {activeLabelFor(demo, mixerState, compareState, status)}
+            </span>
             <span>
               {elapsedSec.toFixed(1)} s / {demo.durationSec.toFixed(1)} s
             </span>
@@ -667,8 +617,8 @@ export const ListeningBench = () => {
 
       <p className="codex-bench__sub" style={{ marginBlockStart: "0.95rem" }}>
         <strong>Provenance:</strong> {demo.provenance}. Click any stem,
-        reference, or edit while playing to switch instantaneously at the exact
-        same sample position.
+        reference, or edit while playing to switch at the exact same sample
+        position.
       </p>
 
       <div aria-live="polite">
