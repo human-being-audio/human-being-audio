@@ -15,7 +15,8 @@
 //         draggable Hit Offset & PSOLA bracket.
 //       * Lower 2D Performance Pad: Filter Cutoff (X) x Fusion Carrier (Y), Touch-Play live ribbon support,
 //         harmonic phase-lock resonance ring, scroll-wheel Sub Anchor, chord badge & live mono sub correlation.
-//   - Bottom strip: Five clickable live-preview stations (Trajectory, Capture, Fusion, Filter, Space) with Hotspots.
+//   - Bottom strip: Six clickable live-preview stations (Trajectory, Capture, Fusion, Filter, Space, Output) with
+//   Hotspots.
 #include "panels.h"
 #include "pictures.h"
 
@@ -73,6 +74,7 @@ constexpr std::array<Station, kStationCount> kStations{{
     {"Fusion", Focus::fusion},
     {"Filter", Focus::filter},
     {"Space", Focus::space},
+    {"Output", Focus::output},
 }};
 
 std::string pct(float v) {
@@ -115,7 +117,10 @@ std::string stationValue(Context& ctx, Focus f) {
     case Focus::filter:
         return choiceText(ctx, ParamId::filterModel) + "  " + hzText(m.get(ParamId::filterCutoff));
     case Focus::space:
-        return pct(m.get(ParamId::spaceMix)) + " spc  " + m.format(ParamId::outputGain, m.get(ParamId::outputGain));
+        return pct(m.get(ParamId::spaceMix)) + "  " + m.format(ParamId::spaceDecay, m.get(ParamId::spaceDecay));
+    case Focus::output:
+        return pct(m.get(ParamId::mix)) + (flagOf(ctx, ParamId::mixLock) ? " lock  " : " mix  ") +
+               m.format(ParamId::outputGain, m.get(ParamId::outputGain));
     default:
         return {};
     }
@@ -1474,7 +1479,7 @@ std::vector<int> stageSources() {
     return list;
 }
 
-// Full Stage container: header telemetry + source strip + Ballistic Hero + Fusion Core Hero + 5 Live Stations.
+// Full Stage container: header telemetry + source strip + Ballistic Hero + Fusion Core Hero + 6 Live Stations.
 class Stage final : public Panel {
   public:
     explicit Stage(Context& ctx)
@@ -1548,7 +1553,7 @@ class Stage final : public Panel {
                       hzText(now.targetHz).c_str(), now.traj.totalHits);
         caps(canvas, context_, head, px(kMarginX), px(18.0f), px(16.0f), 0.72f, 9.6f);
 
-        // Five live-preview stations below the heroes
+        // Six live-preview stations below the heroes
         const float slotW = px(kStageW / static_cast<float>(kStationCount));
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
@@ -1657,7 +1662,7 @@ class Stage final : public Panel {
                 canvas.setColor(col);
                 canvas.segment(x + u0 * w, y0, x + u1 * w, y1, px(1.5f), true);
             }
-        } else {
+        } else if (idx == 4) {
             const float decayNorm = std::clamp(static_cast<float>(now.spaceDecayMs) / 3600.0f, 0.05f, 1.0f);
             for (int k = 1; k <= 24; ++k) {
                 const float u0 = static_cast<float>(k - 1) / 24.0f;
@@ -1669,6 +1674,16 @@ class Stage final : public Panel {
                 canvas.setColor(sec);
                 canvas.segment(x + u0 * w, y + h - a0 * h * 0.85f, x + u1 * w, y + h - a1 * h * 0.85f, px(1.5f), true);
             }
+        } else {
+            const auto& v = context_.model.visuals();
+            const auto bar = [&](float db, float row) {
+                canvas.setColor(context_.theme.inkA(0.10f));
+                canvas.rectangle(x, y + row, w, px(3.0f));
+                canvas.setColor(col);
+                canvas.rectangle(x, y + row, w * std::clamp((db + 60.0f) / 60.0f, 0.0f, 1.0f), px(3.0f));
+            };
+            bar(v.peakDbLeft, h * 0.28f);
+            bar(v.peakDbRight, h * 0.64f);
         }
     }
 

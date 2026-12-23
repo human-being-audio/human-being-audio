@@ -25,10 +25,10 @@ const manual: ProductManual = {
         "On Capture choose Live and keep Band at Mid. Play the break and click the numbered slots at the foot of the waveform to audition them. Select a snare with a clean attack, press PIN and check Source changes to Sample.",
         "On Trajectory keep Auto Bar, set Cycle to 4 Bars and Span to 2 Beats. The roll starts on beat three of bar four. Keep Release at Cut.",
         "Set Apex to 75% so the acceleration reaches its pitch halfway through beat four. Keep the target at MIDI note 45, A at 110 Hz. Leave a gap in the bass there for the sub an octave below.",
-        "On Space, set Mix to 100% and compare Duck at 0% and 85%. Listen for how much of the original break remains under the fill.",
+        "On Output, set Mix to 100% and compare Duck at 0% and 85%. Listen for how much of the original break remains under the fill.",
       ],
       listen:
-        "Loop the join into bar one. If the kick returns under a wash despite Cut, turn Space down from 22% to 5%. The room can outlast the roll.",
+        "Loop the join into bar one. If the kick returns under a wash despite Cut, go to the Space page and turn Space down from 22% to 5%. The room can outlast the roll.",
       controls: ["captureBand", "cycle", "span", "apex", "dryDuck"],
     },
     {
@@ -48,10 +48,10 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "Hitglide follows the studio layout: top bar, stage, deck of five pages and the macro bar. The stage’s headline displays the active shape, musical span, start-to-target frequency trajectory and solved integer hit count N.",
+    "Hitglide follows the studio layout: top bar, stage, deck of six pages and the macro bar. The stage’s headline displays the active shape, musical span, start-to-target frequency trajectory and solved integer hit count N.",
     "On the left sits the Playable Ballistic Stage: tactile FIRE (momentary), LATCH, TOUCH (mouse-press performance play), FREEZE and REV pills alongside Shape, Trigger, Span and Pitch pills above an interactive trajectory canvas showing the glowing cyan 30 Hz Temporal-Fusion Horizon, dynamics-contoured hit pillars, oscillating fused harmonic ribbon, Beat-1 lock bar, live sweeping playhead and WAV ↗ / MIDI ↗ drag-out pills.",
     "On the right sits the Fusion Core & Transient Sculptor: clickable Source, Kit/Sample (click to audition) and Carrier Tone pills above a live captured transient waveform (with ▸ audition badge, LOAD button, draggable Hit Offset, Last-4 Hit History chips 1–4 and PIN) and a 2D Cutoff × Fusion performance pad with scroll-wheel Sub Anchor control, tightening cyan phase-lock ring and live Mono Sub correlation badge.",
-    "Five live stations run beneath the stage: Trajectory, Capture, Fusion, Filter and Space. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Fus (live 0..1 fusion progress), Env, Key, Bnd, Whl, Sld, AT and Matrix. Hitglide opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
+    "Six live stations run beneath the stage: Trajectory, Capture, Fusion, Filter, Space and Output. Click any station to open its page in the deck. The source strip at top right holds M1 to M4, Fus (live 0..1 fusion progress), Env, Key, Bnd, Whl, Sld, AT and Matrix. Hitglide opens at 1280 × 800 (or scaled to fit smaller screens), with a 70%–200% size menu remembered per session.",
   ],
   pages: [
     {
@@ -93,11 +93,19 @@ const manual: ProductManual = {
     {
       title: "Space",
       body: [
-        "Space & Output pairs a sub-safe 4×4 unitary Hadamard stereo diffusion bloom (> Sub Split) with stereo grain width, automatic dry groove ducking, output trim, parallel Mix with session Mix Lock, and a linked C² 0-sample safety ceiling.",
+        "Space pairs a sub-safe 4×4 unitary Hadamard stereo diffusion bloom (> Sub Split) with stereo grain width.",
         "Drag the handle on the diffusion tail plot horizontally for DECAY (60 ms to 3.60 s) and vertically for SPACE MIX (0% to 100%). Because the Hadamard bloom runs strictly above Sub Split and rings across Beat 1 after the phrase finishes, soaring rises dissolve smoothly into the next bar’s downbeat while the mono sub stays dry and centred.",
-        "DRY DUCK automatically ducks the incoming dry drum loop during active ballistic bursts so fills cut cleanly through dense breaks without double-triggering. FOLLOWER switches the Env modulation source between Input and Sidechain, and Lock Mix preserves your send/return blend across preset loads.",
       ],
-      sections: ["Space", "Output"],
+      sections: ["Space"],
+    },
+    {
+      title: "Output",
+      body: [
+        "Output holds the wet/dry MIX, the INPUT trim before the capture and the OUTPUT trim after everything else. Lock Mix keeps your send/return blend when you load a preset.",
+        "DUCK turns the dry drum loop down while a phrase plays, so fills cut through dense breaks. The Env source in the matrix follows the Input or the Sidechain. SENS raises or lowers what it hears, and ATTACK and RELEASE set how fast it rises and falls. The page shows the follower beside the output’s sample peaks.",
+        "With Ceiling Limit on, a soft clipper holds the output at CEILING without adding latency. GR shows how much it takes off.",
+      ],
+      sections: ["Output"],
     },
     {
       title: "Motion and the matrix",

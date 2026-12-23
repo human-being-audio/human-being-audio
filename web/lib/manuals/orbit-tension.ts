@@ -129,7 +129,7 @@ const manual: ProductManual = {
     springTime:
       "Return settling time for Spring mode on the Orbital Morph Arena, from 60.0 ms to 1.20 s.",
     tempoSync:
-      "Locks Phaser-DDL, Doppler, Octa-Chorus, Vortex and Non-Lin Halo delay times and orbital modulation rates to musical subdivisions of host BPM.",
+      "Locks Phaser-DDL, Doppler, Octa-Chorus, Vortex and Non-Lin Halo delay times and orbital modulation rates to musical subdivisions of host BPM, from 20 to 400 BPM. At slow tempos the longest delays stop at a limit: 920 ms in Vortex, 950 and 640 ms in Phaser-DDL and 520 ms in Non-Lin Halo.",
     nodeAEngine: "Selects the active DSP engine loaded into Node A.",
     nodeARate:
       "Primary rate, tuning, scale or window size control for Node A (0% to 100%).",

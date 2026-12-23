@@ -85,7 +85,8 @@ inline constexpr std::array<hba::core::ParamHelp, 122> kParamHelp{{
     // Setup
     {"springMode", "Switches the Orbital Morph Orb between Latch hold and critically damped Spring return."},
     {"springTime", "Sets how quickly the Orbital Morph Orb returns to rest when Spring mode is active."},
-    {"tempoSync", "Locks rhythmic node rates and delay times to host DAW tempo divisions."},
+    {"tempoSync",
+     "Locks rhythmic node rates and delay times to host tempo divisions, with no delay longer than a second."},
     {"subLock", "Keeps low frequencies below the Mono Below crossover dry and mono-centered."},
     {"mixLock", "Preserves the current Mix setting while stepping through factory and user presets."},
     {"filterShape", "Morphs slope, mode blend, or vowel character on filter models that expose a shape control."},

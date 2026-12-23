@@ -20,9 +20,12 @@
 #include <hba/host/render_quality.h>
 #include <hba/host/stereo_analysis_channel.h>
 #include <hba/host/studio_processor.h>
+#include <hba/host/tail_memo.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <array>
+#include <atomic>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -85,6 +88,13 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     Transport readTransport() const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
+    // What the tail is worked out from: how many times the engine has been prepared, the routes' revision, the tempo
+    // and Engine::kTailParams by their bits.
+    struct TailKey {
+        std::uint64_t prepared = 0, routes = 0, bpm = 0;
+        std::array<std::uint64_t, Engine::kTailParams.size()> params{};
+    };
+
     hba::host::ParameterSnapshotter<Params, decltype(kParams)> values_;
     Engine engine_;
     hba::host::StereoDryDelay dryDelay_;
@@ -94,6 +104,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::vector<float> monoScratchR_;
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
+    std::atomic<std::uint64_t> prepared_{0};
+    mutable hba::host::TailMemo<TailKey> tail_;
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)

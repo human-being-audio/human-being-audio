@@ -405,7 +405,7 @@ struct AuditionSynth {
         const double dt = 1.0 / sampleRate;
         const double beatIn2Bars = std::fmod(std::max(0.0, barBeat), 8.0);
         const double beatInBar = std::fmod(beatIn2Bars, 4.0);
-        const double secPerBeat = 60.0 / std::clamp(bpm, 40.0, 260.0);
+        const double secPerBeat = 60.0 / std::clamp(bpm, kMinBpm, kMaxBpm);
 
         switch (loop) {
         case AuditionLoop::neuroBass: {
@@ -887,7 +887,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     auto& d = *impl_;
     const double sr = d.sr;
     const double dt = 1.0 / sr;
-    const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 320.0) : 128.0;
+    const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, kMinBpm, kMaxBpm) : 128.0;
     const double beatsPerSec = bpm / 60.0;
     const double beatsPerSample = beatsPerSec * dt;
 
@@ -1458,7 +1458,7 @@ RenderResult renderAudition(const Params& params, const ModRoutes& routes, const
                             int qualityOverride, const std::function<bool()>& shouldCancel) {
     RenderResult res;
     const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
-    const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, 40.0, 260.0) : 128.0;
+    const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, kMinBpm, kMaxBpm) : 128.0;
     const int safeBars = std::clamp(bars, 1, 16);
     const int totalSamples = static_cast<int>(std::llround(sr * (60.0 / safeBpm) * 4.0 * safeBars));
 

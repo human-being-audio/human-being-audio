@@ -19,6 +19,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 using Catch::Approx;
 
@@ -567,6 +568,69 @@ TEST_CASE("A Backplane note that starts and ends in one block releases its envel
     CHECK(phaseAfter({{10, on(60)}, {200, off(60)}}, {}) > 0.99f);
     // Held into the block, let go, pressed and let go again inside it.
     CHECK(phaseAfter({{0, on(60)}}, {{10, off(60)}, {20, on(62)}, {200, off(62)}}) > 0.99f);
+}
+
+TEST_CASE("Backplane's notes land on their own samples whatever the host's buffer", "[plugin][midi]") {
+    // A 220 Hz sine through one module on Lane A alone, with 10 ms notes that start and end inside a buffer.
+    constexpr int kFrames = 48 * 1024;
+    const auto play = [](bn::ModuleKind module, const bn::ModRoutes& routes, int buffer, bool notes) {
+        bn::PluginProcessor proc;
+        const auto set = [&](const char* id, float value) { hba::host::setParameter(proc, id, value); };
+        set("splitMode", static_cast<float>(bn::SplitMode::parallel));
+        set("laneASolo", 1.0f);
+        set("laneAMod1", static_cast<float>(module));
+        set("laneAMod2", 0.0f);
+        set("laneAAmt1", 0.8f);
+        set("subShield", 0.0f);
+        set("limit", 0.0f);
+        proc.matrix.setRoutes(routes);
+        proc.prepareToPlay(48000.0, buffer);
+        std::vector<float> out;
+        for (int start = 0; start < kFrames; start += buffer) {
+            juce::AudioBuffer<float> audio(2, buffer);
+            for (int i = 0; i < buffer; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    audio.setSample(ch, i, 0.3f * std::sin(0.0287979f * static_cast<float>(start + i)));
+            juce::MidiBuffer midi;
+            const auto add = [&](int at, const juce::MidiMessage& message) {
+                if (notes && at >= start && at < start + buffer)
+                    midi.addEvent(message, at - start);
+            };
+            for (const int at : {8192, 16901, 24007, 33333}) {
+                add(at, on(at % 2 == 0 ? 72 : 67));
+                add(at + 480, off(at % 2 == 0 ? 72 : 67));
+            }
+            proc.processBlock(audio, midi);
+            out.insert(out.end(), audio.getReadPointer(0), audio.getReadPointer(0) + buffer);
+        }
+        return out;
+    };
+    // How far apart two takes are, in dB below the first.
+    const auto apart = [](const std::vector<float>& a, const std::vector<float>& b) {
+        double difference = 1.0e-20, level = 1.0e-20;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            difference += std::pow(static_cast<double>(a[i]) - static_cast<double>(b[i]), 2.0);
+            level += std::pow(static_cast<double>(a[i]), 2.0);
+        }
+        return 10.0 * std::log10(difference / level);
+    };
+    const auto check = [&](bn::ModuleKind module, const bn::ModRoutes& routes) {
+        const auto small = play(module, routes, 64, true);
+        const double heard = apart(small, play(module, routes, 64, false));
+        CAPTURE(static_cast<int>(module), heard);
+        CHECK(heard > -40.0);
+        for (const int buffer : {512, 2048}) {
+            const double off = apart(small, play(module, routes, buffer, true));
+            CAPTURE(buffer, off);
+            CHECK(off < -100.0);
+        }
+    };
+    for (const auto module : {bn::ModuleKind::loopbackFm, bn::ModuleKind::schumannPll, bn::ModuleKind::rattleSav,
+                              bn::ModuleKind::rateFollow})
+        check(module, {});
+    bn::ModRoutes routes{};
+    routes[0] = bn::ModMatrix::route(bn::ModSource::note, bn::ParamId::laneAAmt1, -1.0f);
+    check(bn::ModuleKind::lutAdaa, routes);
 }
 
 TEST_CASE("Letting go of the newer of two held notes returns Backplane's Key to the older", "[plugin][midi]") {

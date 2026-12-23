@@ -39,15 +39,15 @@ inline unsigned crimsonColour() { return hba::kit::oklchArgb(kHue); }
 inline unsigned fusionColour() { return hba::kit::oklchArgb(kFusionHue, 0.78f, 0.13f); }
 inline unsigned apexColour() { return hba::kit::oklchArgb(kApexHue, 0.82f, 0.14f); }
 
-enum class Focus { trajectory, capture, fusion, filter, space, motion, library };
-inline constexpr int kStationCount = 5;
+enum class Focus { trajectory, capture, fusion, filter, space, output, motion, library };
+inline constexpr int kStationCount = 6;
 static_assert(static_cast<int>(Focus::motion) == kStationCount, "the stations are the foci before Motion");
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
 struct Context : hba::kit::StudioContext<Model, Focus> {
     explicit Context(Model& m)
-        : StudioContext(m, kHue, {.home = Focus::trajectory, .matrixTab = kMatrixTab, .voicing = Focus::space}) {
+        : StudioContext(m, kHue, {.home = Focus::trajectory, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::mod1);
     }
 

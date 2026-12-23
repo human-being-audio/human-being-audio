@@ -54,6 +54,7 @@ struct GrainVoice {
     int slot = 0;       // the captured hit it plays
     int formerSlot = 0; // the one it played before that
     double taken = 1.0; // how far it has gone from the one to the other
+    bool ends = false;  // the other has not come in as far as the grain has: it fades out
     double pos = 0.0;
     double step = 1.0;
     double envPos = 0.0;
@@ -529,16 +530,21 @@ struct Engine::Impl {
         v.kitIndex = p.choice(ParamId::kitHit);
         v.slot = capture.activeSlot();
         v.taken = 1.0;
+        v.ends = false;
         v.step = step;
         v.envPos = 0.0;
         v.envLen = std::max(64.0, envLen);
         v.fusionAtLaunch = fusion;
 
+        const double newest =
+            src == ActiveSource::live ? capture.newestPosition(v.slot) : std::numeric_limits<double>::infinity();
+        const double last = std::min(static_cast<double>(hitLen - 2), newest);
         if (!rev) {
-            v.pos = std::clamp(startOff + (1.0 - triggerFrac) * step, 0.0, static_cast<double>(hitLen - 2));
+            v.pos = std::clamp(startOff + (1.0 - triggerFrac) * step, 0.0, last);
         } else {
-            const double revStart = std::min(static_cast<double>(hitLen - 2), startOff + v.envLen * step);
+            const double revStart = std::min(last, startOff + v.envLen * step);
             v.pos = std::max(0.0, revStart - (1.0 - triggerFrac) * step);
+            v.envLen = std::min(v.envLen, newest / step);
         }
 
         // Exact overlap-density RMS normalization smoothly bridging incoherent (sqrt) to coherent (linear) overlap,
@@ -563,15 +569,29 @@ struct Engine::Impl {
             v.formerSlot = v.slot;
             v.slot = capture.activeSlot();
             v.taken = 0.0;
+            v.ends = v.pos > capture.newestPosition(v.slot);
         }
-        capture.readHermite(v.slot, v.pos, outL, outR);
+        if (!v.ends)
+            capture.readHermite(v.slot, v.pos, outL, outR);
         if (v.taken < 1.0) {
             double formerL = 0.0, formerR = 0.0;
             capture.readHermite(v.formerSlot, v.pos, formerL, formerR);
             outL = formerL + v.taken * (outL - formerL);
             outR = formerR + v.taken * (outR - formerR);
             v.taken += step;
+            v.active = !v.ends || v.taken < 1.0;
         }
+    }
+
+    // Moves a grain on. One faster than the hit coming in plays the newest of it once it has caught it up.
+    void advance(GrainVoice& v) const noexcept HBA_NONBLOCKING {
+        const double newest =
+            v.source == ActiveSource::live ? capture.newestPosition(v.slot) : std::numeric_limits<double>::infinity();
+        if (v.reverse)
+            v.pos -= v.step;
+        else
+            v.pos = v.pos <= newest ? std::min(v.pos + v.step, newest) : v.pos + v.step;
+        v.envPos += 1.0;
     }
 
     void launchPhrase(const Params& p, double bpm, double durationBeats) noexcept HBA_NONBLOCKING {
@@ -840,6 +860,7 @@ struct Engine::Impl {
                 const double rem = std::max(0.125, cycleBeats - cycPos);
                 launchPhrase(played, bpm, rem);
             } else if (trigMode == TriggerMode::audio && audioOnset && !solver.active()) {
+                capture.latchLoud();
                 launchPhrase(played, bpm, spanBeats);
             } else if (trigMode == TriggerMode::perform && heldNow && !solver.active() && !midiSustaining) {
                 launchPhrase(played, bpm, spanBeats);
@@ -992,8 +1013,7 @@ struct Engine::Impl {
                     const double env = win * v.gain;
                     gL += env * sL * v.panL;
                     gR += env * sR * v.panR;
-                    v.pos += v.reverse ? -v.step : v.step;
-                    v.envPos += 1.0;
+                    advance(v);
                 }
 
                 // Soft RMS stabilizer keeping discrete->fused loudness steady while faithfully preserving
