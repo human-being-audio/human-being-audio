@@ -12,7 +12,7 @@ int main(int argc, char** argv) {
     using Json = nlohmann::json;
     if (argc < 4) {
         std::cerr << "kd-index CATALOG ingest FOLDER | build NAME FOLDERS... | open NAME [REPEATS] | refresh NAME | "
-                     "qualify NAME\n";
+                     "qualify NAME | dump NAME\n";
         return 1;
     }
     auto start = Clock::now();
@@ -70,7 +70,20 @@ int main(int argc, char** argv) {
                 info = m;
         if (info.id.isEmpty())
             throw std::invalid_argument("Unknown map.");
-        if (command == "qualify")
+        if (command == "dump") {
+            const auto lib = maps.open(info.id);
+            auto sounds = Json::array();
+            for (const auto& s : lib->sounds)
+                sounds.push_back({{"path", s.path.getFullPathName().toStdString()},
+                                  {"title", s.title.toStdString()},
+                                  {"digest", juce::String::toHexString(s.clip.digest.data(),
+                                                                       static_cast<int>(s.clip.digest.size()), 0)
+                                                 .toStdString()},
+                                  {"role", s.role().toStdString()},
+                                  {"x", s.point.x},
+                                  {"y", s.point.y}});
+            std::cout << sounds << std::endl;
+        } else if (command == "qualify")
             log(maps.qualify(info.id));
         else if (command == "refresh")
             log(maps.build(info, {}, progress, kd::Update::refresh));
