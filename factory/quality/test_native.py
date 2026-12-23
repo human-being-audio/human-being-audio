@@ -1397,8 +1397,8 @@ class NativeQualityTests(unittest.TestCase):
         own = [f"products/{p}/engine/a.cpp" for p in plugins]
         message = (
             "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 4 jobs "
-            "(3 batches + Livecut) while Ubuntu runs 6 batches of 5, Windows 4 batches of 8, and RealtimeSanitizer "
-            "3 batches of 10. Past these counts, add places to the lane's job and raise native.BATCH."
+            "(3 batches + Livecut) while Ubuntu runs 6 batches of 6, Windows 4 batches of 8, and RealtimeSanitizer "
+            "3 batches of 11. Past these counts, add places to the lane's job and raise native.BATCH."
         )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
