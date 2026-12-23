@@ -97,6 +97,8 @@ npm run boundary   # a hostile scene tries to reach the main process
 HOST=../build/dev/tests/stage-host npm run e2e   # the real app, played by the real plug-ins
 ```
 
+CI runs the type check, the unit tests, the build and `npm run boundary` when anything under `app/` changes. Its runners have no graphics card, so it sets `STAGE_SOFTWARE=1`, which draws with Chromium's own renderer. That is too slow for `npm run e2e` and `npm run scenes`: run those on a Mac before you change how the picture is made.
+
 `stage-host [seconds] [bpm] [blockSize]` is a stand-in DAW: three tracks with Stage and one with Stage Sound, at real-time pace. `STAGE_HOME` keeps the app away from `~/Music/Stage`, and `STAGE_DATA` away from its data folder.
 
 `tools/build_presets.py` holds the factory bank. `st-render --preset P.json --out W.csv` writes what a preset does to the eight controls over the studio's test material.
