@@ -36,6 +36,7 @@ def play(product, patch, notes, beats, lanes=None, bpm=120, edit=None):
         raw = subprocess.run([host], input=data, capture_output=True, check=False)
         if raw.returncode:
             raise RuntimeError(raw.stderr.decode())
+        cache.parent.mkdir(parents=True, exist_ok=True)
         np.save(cache, np.frombuffer(raw.stdout, "f4").reshape(-1, 2))
     return np.load(cache).astype(float)
 

@@ -58,8 +58,10 @@ for (name, text), a, b in zip(cues, cuts, cuts[1:], strict=False):
     i, j = int(a * rate / 240), int(b * rate / 240)
     on = np.flatnonzero(loud[i:j] > floor)
     start, end = a + max(0, on[0] * 240 / rate - 0.06), min(b, a + on[-1] * 240 / rate + 0.14)
-    said = " ".join(w.strip() for w, s, e in heard if start - 0.1 <= (s + e) / 2 <= end + 0.1)
+    inside = [(w.strip(), s, e) for w, s, e in heard if start - 0.1 <= (s + e) / 2 <= end + 0.1]
+    said = " ".join(w for w, _, _ in inside)
     ratio = difflib.SequenceMatcher(None, words(text), words(said)).ratio()
-    table.append(dict(id=name, start=round(start, 3), end=round(end, 3), text=text))
+    spoken = [(w, round(s - start, 2), round(e - start, 2)) for w, s, e in inside]  # seconds into the cue
+    table.append(dict(id=name, start=round(start, 3), end=round(end, 3), text=text, words=spoken))
     print(f"{name:8} {start:7.2f} {end:7.2f} {end - start:5.1f}s match {ratio:.2f}  {said[:60]} … {said[-34:]}")
 (VOICE / "cues.json").write_text(json.dumps(table, indent=1))

@@ -54,6 +54,20 @@ IN_TAKE = {
     "voice": ("voice-times.json", SPEAK),
     "peers": ("peer-times.json", PEERS),
 }  # these lines were played through Live
+# When each click lands in its own take, in seconds, read off the footage. A new take needs new ones.
+CLICKS = dict(
+    menu=2.17,
+    choose=4.3,
+    hear=6.77,
+    send=5.07,
+    thru=6.83,
+    key=5.33,
+    tab=5.53,
+    load=5.3,
+    open=3.97,
+    point=10.73,
+    pick=11.23,
+)
 
 
 def first_sound(a):
@@ -71,7 +85,7 @@ def loudness(a):
 
 
 def main():
-    cues = {c["id"]: c for c in json.loads((VOICE / "words.json").read_text())}
+    cues = {c["id"]: c for c in json.loads((VOICE / "cues.json").read_text())}
     at = dict(NARRATION)
     for file, start in IN_TAKE.values():
         for name, beat in json.loads((WORK / file).read_text())["at"].items():
@@ -131,9 +145,8 @@ def main():
         lay("kick2", start, length, begin=48, target=-19, duck=11, fade=fade)
     lay("bed", 75.5, 24, begin=0, target=-33, fade=(2.0, 1.0), audio=sf.read(STEMS / "bed.wav")[0])
     lay("kick2", 99.3, 7.6, gain=sub * 0.8, duck=3, fade=(0.01, 1.2))
-    events = json.loads((BUILD / "events.json").read_text())
     demo, _ = sf.read(TAKES / "demo.wav")
-    lay("demo", 117.9 + 1.0, 9.6, begin=events["choose"], target=-20, duck=8, fade=(0.02, 1.6), audio=demo)
+    lay("demo", 117.9 + 1.0, 9.6, begin=CLICKS["choose"], target=-20, duck=8, fade=(0.02, 1.6), audio=demo)
     lay("kick2", KICK, 48, gain=sub, duck=4, fade=(0.01, 0.01))
     lay("kick2", KICK + 48, 35, begin=48, gain=sub, duck=9, fade=(0.01, 3.0))
     # The narrator went through these two takes with the music: a little under the bare read, so the voice stays level.
@@ -188,7 +201,7 @@ def main():
                 hook=np.round(first, 2).tolist(),
                 hits=np.round(second, 2).tolist(),
                 waves=waves,
-                events=events,
+                events=CLICKS,
             )
         )
     )

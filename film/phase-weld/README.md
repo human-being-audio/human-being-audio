@@ -33,7 +33,7 @@ uv run --isolated --no-project --python 3.12 --with openai-whisper==20250625 --w
 ```
 
 1. The last command above cuts the narrator's read into cues.
-2. `weld_parts.py` prints the parts, `demos.py` writes the Live sets through [live_set.py](live_set.py). The template is any set Live has saved with Phase Weld on its first audio track.
+2. `weld_parts.py` prints the parts, `demos.py` writes the Live sets through [live_set.py](live_set.py). The template is any set Live has saved with Phase Weld on its first audio track. Build `preset2state` first with `build_preset2state.sh phase-weld` from the media skill.
 3. Record with the [Ableton capture tools](../../.claude/skills/hba-product-media/references/live-control.md). Read `scale 2` in every take's log before moving on: when Screen Sharing drops, the display falls to 1080p without a word.
 4. `clips.py` cuts the takes from bar 1 and paints out the sharing badges and private folder names.
 5. `telemetry.py`, then `Blender -b -P phase-weld/sculpture.py -- <shot> <dir>` and `plates.sh <shot>`.
