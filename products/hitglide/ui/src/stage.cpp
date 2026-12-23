@@ -1615,7 +1615,7 @@ class Stage final : public Panel {
     }
 
     void drawStationMini(visage::Canvas& canvas, int idx, float x, float y, float w, float h, const Pictures& now,
-                         const TelemetrySnapshot& e, bool selected) const {
+                         const TelemetrySnapshot& e, bool selected) {
         const unsigned col = selected ? crimsonColour() : context_.theme.inkA(0.45f);
         const unsigned sec = selected ? fusionColour() : context_.theme.inkA(0.25f);
 
@@ -1654,14 +1654,14 @@ class Stage final : public Panel {
                                         std::max(px(2.0f), bw - px(4.0f)), bh, px(1.0f));
             }
         } else if (idx == 3) {
-            for (int k = 4; k < kCurvePoints; k += 4) {
-                const float u0 = static_cast<float>(k - 4) / static_cast<float>(kCurvePoints - 1);
-                const float u1 = static_cast<float>(k) / static_cast<float>(kCurvePoints - 1);
-                const float y0 = y + h * (1.0f - dbUnit(now.filterRestDb[static_cast<std::size_t>(k - 4)]));
-                const float y1 = y + h * (1.0f - dbUnit(now.filterRestDb[static_cast<std::size_t>(k)]));
-                canvas.setColor(col);
-                canvas.segment(x + u0 * w, y0, x + u1 * w, y1, px(1.5f), true);
-            }
+            // The box runs past the thumbnail, so that a line along its edge keeps its width.
+            const float pad = px(2.0f), tall = h + 2.0f * pad;
+            if (filterLine_.numPoints() != kCurvePoints)
+                filterLine_.setNumPoints(kCurvePoints);
+            for (int k = 0; k < kCurvePoints; ++k)
+                filterLine_[k] = (pad + (1.0f - dbUnit(now.filterRestDb[static_cast<std::size_t>(k)])) * h) / tall;
+            canvas.setColor(col);
+            canvas.graphLine(filterLine_, x, y - pad, w, tall, px(1.5f));
         } else if (idx == 4) {
             const float decayNorm = std::clamp(static_cast<float>(now.spaceDecayMs) / 3600.0f, 0.05f, 1.0f);
             for (int k = 1; k <= 24; ++k) {
@@ -1691,6 +1691,7 @@ class Stage final : public Panel {
     hba::kit::SourceStrip sourceStrip_;
     BallisticHero ballisticHero_;
     FusionCoreHero fusionCore_;
+    visage::GraphData filterLine_;
     std::vector<std::unique_ptr<Hotspot>> spots_;
     std::vector<Hotspot*> spotRow_;
     std::array<Smooth, kStationCount> stationHover_{};

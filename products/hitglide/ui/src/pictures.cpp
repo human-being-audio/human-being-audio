@@ -116,12 +116,16 @@ Pictures Pictured::compute(const Params& p, double sr, double bpm, const std::ar
     const hba::dsp::FilterResponse restResp(restC);
     const hba::dsp::FilterResponse fusedResp(fusedC);
 
+    const double step = hba::dsp::pictureStep(static_cast<double>(kLowHz), static_cast<double>(kHighHz), kCurvePoints);
+    const auto drawnDb = [step](const hba::dsp::FilterResponse& response, double hz) {
+        return static_cast<float>(std::clamp(response.db(response.pictureRead(hz, step).hz),
+                                             static_cast<double>(kFloorDb - 6.0f),
+                                             static_cast<double>(kCeilingDb + 6.0f)));
+    };
     for (int i = 0; i < kCurvePoints; ++i) {
         const double hz = static_cast<double>(gridHz(i));
-        out.filterRestDb[static_cast<std::size_t>(i)] = static_cast<float>(
-            std::clamp(restResp.db(hz), static_cast<double>(kFloorDb - 6.0f), static_cast<double>(kCeilingDb + 6.0f)));
-        out.filterFusedDb[static_cast<std::size_t>(i)] = static_cast<float>(
-            std::clamp(fusedResp.db(hz), static_cast<double>(kFloorDb - 6.0f), static_cast<double>(kCeilingDb + 6.0f)));
+        out.filterRestDb[static_cast<std::size_t>(i)] = drawnDb(restResp, hz);
+        out.filterFusedDb[static_cast<std::size_t>(i)] = drawnDb(fusedResp, hz);
 
         const double loMag = std::abs(hba::dsp::response::lr4Lp(hz, out.subSplitHz, sr));
         const double hiMag = std::abs(hba::dsp::response::lr4Hp(hz, out.subSplitHz, sr));
