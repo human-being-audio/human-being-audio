@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   isProductSlug,
+  isReleasedSlug,
   PRODUCTS,
   RELEASED_PRODUCTS,
   STUDIO,
@@ -15,6 +16,7 @@ import {
   resolveCollection,
   STOCKED_COLLECTIONS,
 } from "../lib/collections.ts";
+import { LISTED_GUIDE } from "../lib/guide.ts";
 import { PAID_PRODUCTS_LISTED } from "../lib/listing.ts";
 import {
   MAX_DESCRIPTION_LENGTH,
@@ -41,21 +43,26 @@ void test("every collection hub meets snippet budgets, has no slug collision and
       !productSlugs.has(collection.slug),
       `collection slug ${collection.slug} collides with a product slug`
     );
-    const fullTitle = `${collection.title}${TITLE_SUFFIX}`;
-    assert.ok(
-      fullTitle.length <= MAX_TITLE_LENGTH,
-      `${collection.slug}: title "${fullTitle}" exceeds ${MAX_TITLE_LENGTH} chars`
-    );
-    assert.ok(
-      collection.description.length >= 120 &&
-        collection.description.length <= MAX_DESCRIPTION_LENGTH,
-      `${collection.slug}: description length ${collection.description.length} outside 120..${MAX_DESCRIPTION_LENGTH}`
-    );
-    for (const term of ["VST3", "CLAP", "macOS", "Windows", "Linux"]) {
+    for (const { description, title } of [
+      collection,
+      ...(collection.whileFree === undefined ? [] : [collection.whileFree]),
+    ]) {
+      const fullTitle = `${title}${TITLE_SUFFIX}`;
       assert.ok(
-        collection.description.includes(term),
-        `${collection.slug}: description missing "${term}"`
+        fullTitle.length <= MAX_TITLE_LENGTH,
+        `${collection.slug}: title "${fullTitle}" exceeds ${MAX_TITLE_LENGTH} chars`
       );
+      assert.ok(
+        description.length >= 120 &&
+          description.length <= MAX_DESCRIPTION_LENGTH,
+        `${collection.slug}: description length ${description.length} outside 120..${MAX_DESCRIPTION_LENGTH}`
+      );
+      for (const term of ["VST3", "CLAP", "macOS", "Windows", "Linux"]) {
+        assert.ok(
+          description.includes(term),
+          `${collection.slug}: description missing "${term}"`
+        );
+      }
     }
   }
 
@@ -99,6 +106,44 @@ void test("every collection hub meets snippet budgets, has no slug collision and
     jsonLd.url,
     new URL(collectionPath(freeHub.slug), STUDIO.website).href
   );
+});
+
+// What each word tells a visitor they will find, and the plug-ins that are it.
+const PROMISES: readonly (readonly [RegExp, readonly string[]])[] = [
+  [/reverb/iu, ["lumenverb"]],
+  [/resonator|dual/iu, ["diptych", "prism-vein"]],
+  [/snare|claps|modal/iu, ["strike-body"]],
+  [/cymbal|hi-hat/iu, ["hatflux"]],
+  [/samplers|sample instrument|sample-map/iu, ["kindred", "kymogram"]],
+  [/sequenc/iu, ["cutline"]],
+  [/bass instrument|bass synth|reese/iu, ["subprint", "tract-form"]],
+  [/synthesizers|pads and keys/iu, ["hba-2x9", "nitride", "torus-glide"]],
+  [/mastering|multiband/iu, ["backplane", "peak-mantle"]],
+  [/track separation/iu, ["phase-weld"]],
+  [/ballistic|rhythm-to-pitch/iu, ["hitglide"]],
+];
+
+void test("hubs and the home page's guide name only kinds of plug-in the site lists", () => {
+  const copy = [
+    ...STOCKED_COLLECTIONS.map(
+      ({ description, intro, name, slug, title }) =>
+        [slug, [title, name, description, intro].join(" ")] as const
+    ),
+    ...LISTED_GUIDE.map(({ id, summary }) => [id, summary] as const),
+  ];
+  for (const [where, text] of copy) {
+    for (const [word, slugs] of PROMISES) {
+      assert.ok(
+        !word.test(text) || slugs.some((slug) => isProductSlug(slug)),
+        `${where} promises ${word.exec(text)?.[0]}, and the site lists none of ${slugs.join(", ")}: give it copy for the free plug-ins (whileFree, summaryWhileFree)`
+      );
+    }
+  }
+  for (const [word, slugs] of PROMISES) {
+    for (const slug of slugs) {
+      assert.ok(isReleasedSlug(slug), `${word}: unknown product ${slug}`);
+    }
+  }
 });
 
 void test("relatedProducts returns semantically related listed plugins and prefers same-shelf siblings", () => {

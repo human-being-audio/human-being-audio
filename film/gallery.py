@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+"""Retake a product's gallery, catalogue card and press picture from its editor, off screen.
+
+    cd products/<slug> && cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
+    cmake --build --preset dev --target editor-harness
+    python3 film/gallery.py <slug>
+
+Each shot is one factory preset on one page, played by the editor harness. Labels and alt text are web/lib/media.ts's.
+The first shot is also the card and, where the product has one, the press picture. Afterbar's editor has no harness:
+its pictures are the "website's gallery" case in its tests/Shots.cpp, so build its afterbar-tests target instead.
+Needs ffmpeg and cwebp.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import NamedTuple
+
+REPO = Path(__file__).resolve().parents[1]
+
+
+class Shot(NamedTuple):
+    preset: str
+    page: str
+    # Harness lines played once the page shows (modules/visage-ui/include/hba/kit/script.h).
+    then: tuple[str, ...] = ("tick 51",)
+
+
+SHOTS: dict[str, tuple[Shot, ...]] = {
+    "diptych": (
+        Shot("night-bus-dub", "0"),
+        # Browse filters opens the bank over the response.
+        Shot("hot-ladder", "0", ("tick 40", "down 138 692", "up 138 692", "tick 20")),
+        Shot("glass-elevator", "1"),
+        Shot("twin-choir", "2"),
+        Shot("halo-sides", "2"),
+        Shot("quack-pedal", "3"),
+        Shot("hot-ladder", "5 0"),
+        Shot("halo-sides", "5 4"),
+    ),
+    "hatflux": (
+        Shot("100-mpe-palm-catch", "0"),
+        # The test note's last hit is an open crash. HIT strikes the hat at the preset's own clutch.
+        Shot("02-tight-club-ticker", "1", ("tick 45", "down 456 86", "up 456 86", "tick 6")),
+        Shot("03-dry-studio-b20", "2"),
+        Shot("101-mpe-skipping-wire", "3"),
+        Shot("08-acid-bandpass-needle", "4"),
+        Shot("07-brushed-vinyl-velvet", "5"),
+        Shot("100-mpe-palm-catch", "6"),
+        Shot("02-tight-club-ticker", "0"),
+    ),
+    "pole-field": (
+        Shot("ocean-phase-halo", "0"),
+        Shot("parallel-choir", "1"),
+        Shot("west-fold-serpent", "2"),
+        Shot("subterranean-drift", "3"),
+        Shot("env-acid-snap", "4"),
+        Shot("imprint-glass-harp", "5"),
+        Shot("free-drift-choir", "7 0"),
+        Shot("side-phase-halo", "7 4"),
+    ),
+}
+
+
+def run(*command: str | Path) -> None:
+    subprocess.run([str(part) for part in command], check=True)
+
+
+def take(harness: Path, slug: str, shot: Shot, png: Path) -> None:
+    script = png.with_suffix(".txt")
+    script.write_text("\n".join(("note on", f"focus {shot.page}", *shot.then, f"shot {png}")) + "\n")
+    preset = REPO / "products" / slug / "presets" / f"{shot.preset}.json"
+    run(harness, "--script", script, preset, "--display-scale", "2")
+
+
+def encode(png: Path, webp: Path, quality: int) -> None:
+    run("cwebp", "-quiet", "-m", "5", "-q", str(quality), "-sharp_yuv", png, "-o", webp)
+
+
+def take_all(slug: str, folder: Path, pool: ThreadPoolExecutor) -> list[Path]:
+    build = REPO / "products" / slug / "build" / "dev"
+    if slug == "afterbar":
+        case = "Screenshots: the website's gallery"
+        tests = str(build / "tests" / "afterbar-tests")
+        subprocess.run([tests, case], check=True, env={**os.environ, "AB_SHOTS": str(folder)})
+        return sorted((folder / "website").glob("*.png"))
+    harness = next((build / "ui").glob("*-ui-snapshot"), None)
+    if harness is None:
+        raise SystemExit(f"Build {slug}'s editor-harness first; the top of this file has the commands.")
+    pngs = [folder / f"{number}.png" for number in range(1, len(SHOTS[slug]) + 1)]
+    list(pool.map(lambda shot, png: take(harness, slug, shot, png), SHOTS[slug], pngs))
+    return pngs
+
+
+def main() -> int:
+    slugs = ("afterbar", *SHOTS)
+    if len(sys.argv) != 2 or sys.argv[1] not in slugs:
+        raise SystemExit(f"usage: gallery.py {{{','.join(slugs)}}}")
+    slug = sys.argv[1]
+    media = REPO / "web" / "public" / "media" / slug
+    with tempfile.TemporaryDirectory() as temporary, ThreadPoolExecutor(4) as pool:
+        folder = Path(temporary)
+        pngs = take_all(slug, folder, pool)
+        webps = [media / "gallery" / f"{number}.webp" for number in range(1, len(pngs) + 1)]
+        list(pool.map(lambda png, webp: encode(png, webp, 91), pngs, webps))
+        # Afterbar's first screen is its empty start; its card is the editor at work.
+        front = pngs[2] if slug == "afterbar" else pngs[0]
+        card = folder / "card.png"
+        fit = "scale=1728:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:-1:-1:0x090a0c"
+        run("ffmpeg", "-v", "error", "-y", "-i", front, "-vf", fit, card)
+        encode(card, media / f"{slug}-card.webp", 93)
+        press = REPO / "products" / slug / "press" / "screenshots" / f"{slug}-interface.png"
+        if press.exists():
+            fit = "scale=1920:1200:flags=lanczos"
+            run("ffmpeg", "-v", "error", "-y", "-i", front, "-vf", fit, "-compression_level", "9", press)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

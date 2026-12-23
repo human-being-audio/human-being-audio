@@ -224,6 +224,9 @@ struct Context {
     std::function<void()> relayout;
     // Scrolls a narrow column so a frame's top shows just under the top bar (a cover opening over its page).
     std::function<void(const visage::Frame&)> reveal;
+    // Set by what opens a deck page from outside the deck (the library, the matrix, a source, the voicing): the deck
+    // then reveals itself, since a narrow column may show none of it.
+    bool revealPage = false;
     // Opens a source's own page (kNoSource: the matrix). isSourceOpen says whether it is showing.
     std::function<void(int source)> openSource;
     std::function<bool(int source)> isSourceOpen;

@@ -118,27 +118,43 @@ const afterbarShots = [
     "The stereo waveform fills the four-bar recording in time with the host.",
   ],
   [
-    "Identify parts",
-    "Afterbar suggests a chord part and a drum kit from one stereo recording.",
-  ],
-  [
-    "One key bass",
-    "The Close bass take follows the stereo piano above the typed brief.",
+    "Bridge",
+    "A bass take plays between its two-bar lead-in and the landing bar, with the brief that wrote it below.",
   ],
   [
     "Pick bars",
     "Two bars of Close lead into one bar of Lift and one of Twist.",
   ],
-  ["Sound map", "Four quiet sixteenths in the last bar of the drum recording."],
   [
-    "Kit map",
-    "The drum notes mapped to their destinations in Addictive Drums 2.",
+    "Printed sound",
+    "The last bar of the chords’ recording goes with the request, beside the notes it was printed from.",
   ],
   [
-    "Night Relay",
-    "Electric piano, bass, break and lead playing together with the edited bass take selected.",
+    "What the model gets",
+    "Every clip sent with a request for four bars of chords, and the text the model reads.",
+  ],
+  [
+    "Drum keys",
+    "The drum part’s panel, its notes sent to the keys of Addictive Drums 2.",
+  ],
+  [
+    "All four parts",
+    "Drums, bass, chords and lead each continue from their chosen take in one request.",
   ],
 ] as const;
+
+// The editor's own pictures, numbered from 1 as film/gallery.py writes them.
+const editorShots = (
+  slug: ProductSlug,
+  shots: readonly (readonly [label: string, alt: string])[]
+): ProductMediaEntry["gallery"] =>
+  shots.map(([label, alt], index) => ({
+    label,
+    alt,
+    src: `/media/${slug}/gallery/${index + 1}.webp`,
+    width: 2560,
+    height: 1600,
+  }));
 
 const listeningSession = (
   slug: ProductSlug,
@@ -153,13 +169,13 @@ const listeningSession = (
       ...session(slug, `Hear ${name}`, art, caption, null),
       chapters: chapters.map(([seconds, title]) => ({ seconds, title })),
     },
-    gallery: labels.map((label, index) => ({
-      label,
-      alt: `${name} with ${label} in the lower panel beneath the ${PRODUCTS_BY_SLUG[slug].kind.toLowerCase()} controls.`,
-      src: `/media/${slug}/gallery/${index + 1}.webp`,
-      width: 2560,
-      height: 1600,
-    })),
+    gallery: editorShots(
+      slug,
+      labels.map((label) => [
+        label,
+        `${name} with ${label} in the lower panel beneath the ${PRODUCTS_BY_SLUG[slug].kind.toLowerCase()} controls.`,
+      ])
+    ),
   };
 };
 
@@ -245,7 +261,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         { seconds: 68, title: "The full riff" },
       ],
     },
-    gallery: [
+    gallery: editorShots("hba-3x12", [
       [
         "Timing",
         "Night Ferry with two, five and eight pulses per bar and Split at 100%.",
@@ -278,13 +294,7 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         "Vowel",
         "Call Sign with the formant peaks beside the vowel and focus pad.",
       ],
-    ].map(([label, alt], i) => ({
-      label,
-      alt,
-      src: `/media/hba-3x12/gallery/${i + 1}.webp`,
-      width: 2560,
-      height: 1600,
-    })),
+    ]),
   },
   varactor: listeningSession(
     "varactor",
@@ -333,12 +343,12 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
         },
       ],
       caption:
-        "Hear a synth phrase become MIDI, then watch a one-key bass rhythm take its pitches from a stereo piano. Recorded in Afterbar and Ableton Live 12. Model wait times cut.",
+        "Hear a synth phrase become MIDI, then watch a one-key bass rhythm take its pitches from a stereo piano. Recorded in Afterbar 0.12 and Ableton Live 12. Model wait times cut.",
     },
     gallery: afterbarShots.map(([label, alt], index) => ({
       label,
       alt,
-      src: `/media/afterbar/gallery/${String(index + 1).padStart(2, "0")}.webp`,
+      src: `/media/afterbar/gallery/${index + 1}.webp`,
       width: 2980,
       height: 2050,
     })),
@@ -504,67 +514,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "dual filter with a yellow wave of metal fins",
       "Compare a dry Reese with two ladder filters in series. Listen for a different vowel in each ear, then a low-pass filter on the middle and a comb filter on the sides."
     ),
-    gallery: [
-      {
-        src: "/media/diptych/gallery/01-live-session-ladder.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Hot Ladder",
-        alt: "Diptych in Ableton Live 12 on the reese track: the held reese clip with the automation lanes for the Close and Reso macros, and the Hot Ladder editor open on its Motion Mod 1 page",
-      },
-      {
-        src: "/media/diptych/gallery/02-hot-ladder-serial.webp",
-        width: 2560,
-        height: 1596,
-        label: "Serial · Hot Ladder",
-        alt: "Hot Ladder on the Serial circuit, a Ladder 24 into a Ladder 6, with each filter's response and what the circuit does drawn over the input spectrum, above the Motion Mod 1 page: a one-bar sine in Sync mode, and the Close and Reso macros raised",
-      },
-      {
-        src: "/media/diptych/gallery/03-twin-choir-left-right.webp",
-        width: 2560,
-        height: 1596,
-        label: "Left/Right · Twin Choir",
-        alt: "Twin Choir on the Left/Right circuit, a Vowel filter on each side, with the Circuit page open: the left and right responses in to out, beside Balance, Mix, Cutoff 1 at 300 Hz, Cutoff 2 at 1.40 kHz, both resonances and Motion, and the Vowel and Chew macros raised",
-      },
-      {
-        src: "/media/diptych/gallery/04-halo-sides-mid-side.webp",
-        width: 2560,
-        height: 1596,
-        label: "Mid/Side · Halo Sides",
-        alt: "Halo Sides on the Mid/Side circuit, an LP 12 on the mid and a Comb− on the side, its comb's teeth drawn across the response, with the Motion Matrix page listing route slots 1 to 16 of 32, and the Halo and Sweep macros raised",
-      },
-      {
-        src: "/media/diptych/gallery/05-mod1-sine.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Mod 1 · one-bar sine",
-        alt: "Hot Ladder up close: the Mod 1 sine with its playhead, beside Length 1 bar, Speed ×1, Straight feel, Phase 0°, Swing 50 % and Depth 100 %, under the Ladder 24 into Ladder 6 circuit and the right half of the response",
-      },
-      {
-        src: "/media/diptych/gallery/06-left-right-circuit.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Left/Right · two vowels",
-        alt: "Twin Choir up close: the two Vowel responses and their handles on the response graph, beside the Circuit panel with Vowel on the left channel and Vowel on the right and Left/Right selected",
-      },
-      {
-        src: "/media/diptych/gallery/07-matrix-routes.webp",
-        width: 1920,
-        height: 1080,
-        detail: true,
-        label: "Matrix routes",
-        alt: "Halo Sides up close: matrix slots 1 to 16, among them Macro 2 to Filter 2 Resonance at +70 %, Macro 2 to Balance at +45 % and Macro 5 to Motion at +100 %, each with its amount and response curve, above the macro bar with Sweep raised",
-      },
-      {
-        src: "/media/diptych/gallery/08-live-session-halo.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Halo Sides",
-        alt: "Diptych in Ableton Live 12 on the chords track: the held chords clip with the automation lanes for the Halo and Sweep macros, and the Halo Sides editor open on its Motion Matrix page",
-      },
-    ],
+    gallery: editorShots("diptych", [
+      [
+        "Two filters",
+        "Night Bus Dub with a compensated ladder and a tuned comb in parallel, each response and their sum drawn over the input spectrum",
+      ],
+      [
+        "Filter bank",
+        "The filter bank open on Hot Ladder: 45 models from five plug-ins, each with its response, over the Ladder 24 page",
+      ],
+      [
+        "Filter 2",
+        "Glass Elevator on the Filter 2 page: a low-pass that sweeps to a high-pass, after a swept formant in Filter 1",
+      ],
+      [
+        "Left/Right",
+        "Twin Choir on the Circuit page: one vowel filter on the left channel and another on the right, with both sides drawn",
+      ],
+      [
+        "Mid/Side",
+        "Halo Sides on the Circuit page: a 12 dB low-pass on the mid and a comb on the sides, its teeth drawn across the response",
+      ],
+      [
+        "Follower",
+        "Quack Pedal on the Follow page: the envelope follower that opens its band-pass, with sensitivity, attack and release",
+      ],
+      [
+        "Motion 1",
+        "Hot Ladder on the Motion 1 page: a one-bar sine in time with the host, moving the cutoff of Ladder 24",
+      ],
+      [
+        "Matrix",
+        "Halo Sides on the Matrix page: sixteen of its thirty-two routes, each with source, destination, response curve and depth",
+      ],
+    ]),
   },
   lumenverb: {
     video: session(
@@ -847,67 +830,40 @@ export const PRODUCT_MEDIA: Partial<Record<ProductSlug, ProductMediaEntry>> = {
       "morphing filterbank with a pink wave of metal fins",
       "Compare dry and filtered phrases. A Reese moves through the Phase Razor cube, a held chord shifts slowly and Flange Jaw colours a pair of open fifths."
     ),
-    gallery: [
-      {
-        src: "/media/pole-field/gallery/01-live-session-halo.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Halo",
-        alt: "Pole Field in Ableton Live 12 over a track of a held reese, with Ocean Phase Halo open on its Morph page and Macro 2 and Macro 6 automation lanes behind it",
-      },
-      {
-        src: "/media/pole-field/gallery/02-ocean-phase-halo.webp",
-        width: 2560,
-        height: 1600,
-        label: "Ocean Phase Halo",
-        alt: "Ocean Phase Halo: the Phase Razor cube in Serial at 14 poles, the dot inside the cube, the filter's response over the reese's spectrum, the Z-plane, and the Rip to Width macro bar",
-      },
-      {
-        src: "/media/pole-field/gallery/03-free-drift-choir-motion.webp",
-        width: 2560,
-        height: 1600,
-        label: "Motion 1 · Choir",
-        alt: "Free Drift Choir on the Motion 1 page: a sine curve with its playhead, Rate 0.34 Hz in Free mode, Speed, Phase and Depth, under the Liquid Choir cube and its response and Z-plane",
-      },
-      {
-        src: "/media/pole-field/gallery/04-side-phase-halo-matrix.webp",
-        width: 2560,
-        height: 1600,
-        label: "Matrix · Side Phase",
-        alt: "Side Phase Halo on the Matrix page: sixteen of its thirty-two routes, each with its source, destination, depth and response curve, under the Flange Jaw cube",
-      },
-      {
-        src: "/media/pole-field/gallery/05-morph-response-z-plane.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Response & Z-plane",
-        alt: "The response and Z-plane up close in Ocean Phase Halo: the 14-pole magnitude response over the reese's spectrum beside the poles and zeros on the unit circle, with the Motion tabs above",
-      },
-      {
-        src: "/media/pole-field/gallery/06-motion-curve.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Motion curve",
-        alt: "The Motion 1 curve up close in Free Drift Choir: a sine with its playhead, the next seconds of the cycle below it, and Rate, Speed, Feel, Phase, Depth and Shape on the right",
-      },
-      {
-        src: "/media/pole-field/gallery/07-matrix-routes.webp",
-        detail: true,
-        width: 1920,
-        height: 1080,
-        label: "Matrix routes",
-        alt: "The matrix up close in Side Phase Halo: routes from Mod 1, Mod 2, Wheel, Slide, Pressure, Bend and Macros 1 to 5 to Morph X, Morph Y, Morph Z, Transform, Drive, Output, Fit and Freq, each with a response curve",
-      },
-      {
-        src: "/media/pole-field/gallery/08-live-session-choir.webp",
-        width: 2560,
-        height: 1440,
-        label: "In Live · Choir",
-        alt: "Pole Field in Ableton Live 12 over a track of held chords, with Free Drift Choir open on its Motion 1 page and Macro 3 and Macro 6 automation lanes",
-      },
-    ],
+    gallery: editorShots("pole-field", [
+      [
+        "Morph",
+        "Ocean Phase Halo on the Morph page: the Phase Razor cube with its eight corner responses, beside the 14-pole response and its poles and zeros on the unit circle",
+      ],
+      [
+        "Filter",
+        "Parallel Choir on the Filter page: the seven sections drawn one by one under their sum, with topology, pole count and routing on the left",
+      ],
+      [
+        "Drive",
+        "West Fold Serpent on the Drive page: a wavefolder between the filter sections, its transfer curve drawn through both stages",
+      ],
+      [
+        "Sub lock",
+        "Subterranean Drift on the Sub page: the low end kept mono below a 95 Hz split, with the phase it meets the body at",
+      ],
+      [
+        "Follower",
+        "Env Acid Snap on the Follow page: the rise and fall of the envelope follower, with its attack, release and sensitivity",
+      ],
+      [
+        "Imprint",
+        "Imprint Glass Harp on the Imprint page: four sounds analysed into the front corners of the Imprint Cube, each with its response",
+      ],
+      [
+        "Motion 1",
+        "Free Drift Choir on the Motion 1 page: a sine running free at 0.34 Hz, with the next seconds of its cycle below the curve",
+      ],
+      [
+        "Matrix",
+        "Side Phase Halo on the Matrix page: sixteen of its thirty-two routes, each with source, destination, response curve and depth",
+      ],
+    ]),
   },
   cutline: {
     video: session(

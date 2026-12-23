@@ -78,6 +78,9 @@ template <class ProductPanel> class DeckPages : public detail::PagesPanel<Produc
                     this->context_.relayout();
             place();
         }
+        if constexpr (requires { this->context_.revealPage; })
+            if (std::exchange(this->context_.revealPage, false) && this->context_.narrow && this->context_.reveal)
+                this->context_.reveal(*this);
         if (reveal_.step(this->context_.dt, 0.07f)) {
             place();
             this->redraw();

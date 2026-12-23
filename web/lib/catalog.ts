@@ -73,7 +73,6 @@ export interface ProductDetail {
   form: SculptureFormId;
   tagline: string;
   learnHref?: string;
-  alt: string;
   body: string;
   features: readonly (readonly [string, string])[];
   credits: string;
@@ -140,7 +139,6 @@ const PRODUCT_DETAILS = {
     form: "monoliths",
     tagline:
       "Re-edits a live break into jungle cuts, in time with your host’s bars.",
-    alt: "Livecut Redux 2.1’s stage drawing the phrase as it is cut: each block and cut as long as it lasts and as tall as its gain, threaded to the slice it replays in the input lane, the playhead on the host’s beat and the rest of the phrase forecast ahead, with its eight macros",
     body: "Cut a live break into phrases the way a jungle producer re-edits one: blocks of cuts repeated, rolled and stuttered in time with the host’s bars by eight cutting modes. Crush, filter, drive, ring or tape-stop the cuts, keep the low end mono beneath them with Sub Anchor, and drag the last whole phrase out as a WAV.",
     features: [
       [
@@ -166,7 +164,6 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "prisms",
     tagline: "Make a bass sound like a voice.",
-    alt: "Tract Form showing the formant ribbon and eight pairs of pitched and noise operators.",
     body: "Hold a low note and draw the vowels it sings. Send a voice into the sidechain and capture the movement of a phrase. Play it back as a bass line, a chord or a choir.",
     features: [
       [
@@ -193,7 +190,6 @@ const PRODUCT_DETAILS = {
     tagline:
       "Fourteen poles and zeros you drag through a cube while the filter redraws.",
     learnHref: "/learn/pole-field",
-    alt: "Pole Field’s morph cube with its playing point, the 14-pole response with the sub split, the z-plane’s poles and zeros, the stations and the Morph page’s corner tiles",
     body: "Drag through a 3D cube of fourteen poles and fourteen zeros and watch them move on the z-plane while the response you hear redraws. Twelve cubes with log-polar interpolation, audio-rate FM, an envelope follower, inter-stage ADAA2 drive, a mono Sub Lock and Burg LPC imprinting.",
     features: [
       [
@@ -219,7 +215,6 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "tube",
     tagline: "An eight-lane drum machine whose grid is exactly what plays.",
-    alt: "Cutline’s eight-lane drum grid, each hit drawn where and how hard it plays, over scenes A to D, the phrase strip and the Groove page’s Density ladder",
     body: "Draw a beat across eight lanes in three layers and the grid is what plays: every hit sits at its real, swung time and its real velocity, locked to the host’s bars. Each lane plays a drum Cutline synthesises itself, and the same beat goes out as MIDI to any drum instrument. Bring layers in with Density, switch four scenes, and hold the PLAY pad to repeat, roll or drop parts without losing your place. MIDI Slicer plays held chords and captured clips through a gate.",
     features: [
       [
@@ -246,7 +241,6 @@ const PRODUCT_DETAILS = {
     form: "helix",
     tagline:
       "Endless Shepard-Risset spirals and chord bends, locked to the bar.",
-    alt: "Torus Glide’s pitch-manifold stage: Shepard-Risset partials climbing under the bell, five chord ribbons bending through scenes A–D, six XY performance worlds, the bell and chord pages, and eight macros",
     body: "Unify bar-locked Shepard-Risset bass spirals, programmable non-pop polyphonic chord bends and hybrid Möbius endless chord glides in one engine. Lock a mono Sub-Anchor beneath 7-octave spirals, bend five voices smoothly through Scale and Just-Intonation Gravity Wells, or stream live MPE.",
     features: [
       [
@@ -272,7 +266,6 @@ const PRODUCT_DETAILS = {
     form: "membrane",
     tagline:
       "Phase-locked snares, claps, rims and toms from a modal drum model.",
-    alt: "Strike Body’s hit anatomy: the measured hit as a glowing heat map with the body’s falling pitch, the shell’s modes and the wire’s band drawn on it, the first 12 ms lined up in lanes, audition pads and eight macros",
     body: "Synthesize phase-locked neuro snares, claps, rims, metallic anvils and chromatic toms from three coupled layers: a pitch-dropping Body, a 24-mode nonlinear tensioned Modal Shell, and transient-ducked Wire & Click.",
     features: [
       [
@@ -297,7 +290,6 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "strata",
     tagline: "Reese basses you print, stack and replay as stereo generations.",
-    alt: "Subprint 2.0’s five live XY performance worlds and Gen-3 Strata resampling deck above eight interactive DSP curve pages, 32-slot modulation matrix, and eight-macro performance bar",
     body: "Sculpt analog, Saw Stack, Formant Grain, sync and TZFM Reese basses, then print and stack them non-destructively into a mipmapped Strata resampler without leaving the synth. Play polyphonic Gen-3 layers chromatically—forward, reversed, scrubbed or granular-frozen—through Re-Sculpt or an LR4 crossover while a phase-locked mono sub anchors the lowest note.",
     features: [
       [
@@ -322,7 +314,6 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "piston",
     tagline: "Kicks synthesized from pure DSP and lined up against your sub.",
-    alt: "Kick Stencil’s hit anatomy: the measured kick as a glowing heat map with its pitch sweep and partials drawn on it, Sub-Link lining the kick up against the sidechain bass, audition pads and eight macros",
     body: "Synthesize phase-locked neurofunk, Twin-T, and modal membrane kicks from pure DSP before any FX chain. Sculpt analytical pitch and amplitude splines with Zero-X tail snap, balance Sub/Body/Click without crossover phase smear, align directly against a live sidechain sub-bass with Sub-Link, and compose 4-slot A/B/C/D grooves.",
     features: [
       [
@@ -348,7 +339,6 @@ const PRODUCT_DETAILS = {
     form: "lattice",
     tagline:
       "Rings any sound in a chord: resonators, combs, a vocoder and a freeze.",
-    alt: "Prism Vein colouring a reese: the output’s spectrum as a heat map with every chord note’s partials drawn as coloured veins and named at the right, the chord it pulls toward on a keyboard above its four progression slots, eight stations from Colour to Output, the Lattice page’s response and ring curves with their handles, and eight macros along the bottom",
     body: "Ring any sound in a chord. Prism Vein runs drums, reeses and growls through four engines tuned to the chord you pick or play: a Lattice of resonators on every partial, Combs that growl inside their loops, a Vocoder that sings the input on a chord bank or your sidechain, and a Freeze that holds it as a cloud on the chord’s exact partials. The sub stays mono and untouched beneath, and a Bark tame keeps the top smooth.",
     features: [
       [
@@ -374,7 +364,6 @@ const PRODUCT_DETAILS = {
     form: "wavetable",
     tagline:
       "A sixteen-voice Saw Stack and wavetable synth with dual driven filters.",
-    alt: "HBA-2X9 2.0’s dual-oscillator Saw Stack and User WAV engine, dual morphing Post-P1/FreqShift/VariSlope filters, 16-mode saturation and pedal drive stage, visual 32-slot Mod Matrix and studio FX rack",
     body: "Sixteen-voice virtual-analog, Saw Stack, formant and FFT wavetable synthesizer built for modern bass weight and stereo breadth. Drive dual filters with Post-Pole-1 ladder asymmetry, elliptic Hilbert Bode frequency shifting and continuous 6–36 dB/oct VariSlope through 14 ADAA2 shapers and pedal drives, an interactive 32-slot Mod Matrix, drag-and-drop User WAV resynthesis and a locked LR4 mono sub.",
     features: [
       [
@@ -400,7 +389,6 @@ const PRODUCT_DETAILS = {
     form: "geodesic",
     tagline:
       "Glides every partial into the harmony you choose, without smearing the sound.",
-    alt: "Resolvent’s citrine-gold Field: the spectrum coming in and going out on one frequency axis, the target’s tones as blue lines and every moved partial drawn as an arc to the tone it heads for, over a keyboard of the target’s notes, with the Glide, Target, Echo and Output stations below and eight macros along the bottom",
     body: "Retune a chord, a vocal, a pad or a whole mix by moving its partials instead of its waveform. Resolvent finds every peak in an 85 ms window, pairs it with the nearest tones of a target by 1-D optimal transport and moves its main lobe whole, phases and all, so notes glide into a chord, a scale, a harmonic series or another track’s notes while breath, noise and drum hits stay exactly where they were.",
     features: [
       [
@@ -430,7 +418,6 @@ const PRODUCT_DETAILS = {
     form: "triad",
     tagline:
       "Splits audio into sines, transients and noise, and patches each one.",
-    alt: "Backplane’s blueprint-cobalt 3-way structural workbench with live Sines, Transients, and Noise lane spectra, three dual-slot modular racks, interactive 3-Way Fuzzy STN raised-cosine mask display, compact engraved tapes, six unified Motion modulators, and eight bespoke macros",
     body: "Decompose any audio into Sines, Transients, and Noise—or 3-Band LR4, Mid/Side + Sub, or Parallel—at exact phase-coherent unity reconstruction, route each lane through two oversampled modular slots including a Drawable Poly-ADAA2 LUT lab, and cross-patch lanes with live envelope followers and guarded ring feedback.",
     features: [
       [
@@ -456,7 +443,6 @@ const PRODUCT_DETAILS = {
     form: "dipole",
     tagline:
       "Parts colliding mixes in stereo, locks sub phase to 0°, and links tracks over Peer Bus.",
-    alt: "Phase Weld’s magnetic-emerald cross-track acoustic force-field interface showing the live 24-band Bark Mix Radar with Main vs Key collision overlay, symmetric Stereo-Azimuth Spectral Parting halos, circular 0-degree Kick-Sub Polar Phase Radar, 4-bus Peer Field Bus matrix, exact analytical station graphs, and eight bespoke macros",
     body: "Make competing tracks physically part around each other in 3D acoustic space instead of pumping. Phase Weld couples a 24-band Bark spectral collision field, energy-conserving quadrature Stereo-Azimuth Spectral Parting, a zero-ripple 4+4 elliptic Hilbert 0° Adaptive Kick–Sub Phase Servo, Sympathetic Magnet attraction, 3-way fuzzy STN weighting, and a lock-free 4-bus in-process Peer Field Bus.",
     features: [
       [
@@ -481,7 +467,6 @@ const PRODUCT_DETAILS = {
     bpm: 172,
     form: "panels",
     tagline: "Pair any two of 45 filters in four circuits.",
-    alt: "Diptych’s response graph with each filter’s own curve and the whole circuit’s in to out, the circuit diagram with its two plates, the five stations and Filter 1’s page with its model, picture and six values",
     body: "Put Nitride’s Phase Warp into Kymogram’s Neuro Snarl, or let an HBA-2X9 ladder shape the mid while a Tract Form filter works on the sides. Drag the two handles to hear how the filters interact and see the combined response change.",
     features: [
       [
@@ -508,7 +493,6 @@ const PRODUCT_DETAILS = {
     form: "iris",
     tagline:
       "Non-exponential Dark Velvet Noise meets an 8×8 Kronecker shimmer chamber.",
-    alt: "Lumenverb non-exponential Dark Velvet Noise and 8x8 Kronecker FDN reverb interface",
     body: "A hybrid playable reverb built from two acoustic worlds: a 128-pulse Dark Velvet Noise chamber that morphs continuously from tight exponential decay to tempo-synced reverse suction swells, and an 8×8 Kronecker Givens FDN with four acoustic geometries, bilinear Jot multiband Decay Tilt, decorrelated quadrature shimmer and a MIDI-playable acoustic Choke door.",
     features: [
       [
@@ -534,7 +518,6 @@ const PRODUCT_DETAILS = {
     form: "spools",
     tagline:
       "A tape echo you play: time and feedback in one handle, a spring, a reel under your thumb.",
-    alt: "Sendust Jiles-Atherton ferromagnetic WDF magnetic tape machine and 4-head dub echo matrix interface",
     body: "A physical magnetic tape machine and four-head nonlinear dub echo built from a zero-allocation Wave Digital Filter head network coupled to a Jiles–Atherton ferromagnetic hysteresis core. Switch across Ferric, Chrome, Metal and Worn oxide formulations and four tape speeds (3.75 to 30 IPS), use Tape Bus mode for sub-safe dry saturation, or push four fractional Hermite playback heads through Kronecker 4×4 scattering bounded by a passive energy tank.",
     features: [
       [
@@ -568,7 +551,6 @@ const PRODUCT_DETAILS = {
     form: "horizon",
     tagline:
       "Dispersive chirp, phase-coherent OTT, 24-band Bark clipping and 4× safety limiting.",
-    alt: "Peak Mantle Waveform Horizon, 24-band Bark masking headroom meter, Dispersive Chirp group-delay canvas and four-stage dynamics workstation interface",
     body: "A four-stage loudness and crest-control workstation built for masters, drum buses, basses and vocals. Condition transient crest factor with flat-magnitude allpass dispersion while Sub Anchor protects low-end phase, compress cleanly through linear-phase OTT, allocate clipping residual beneath a real-time 24-band Zwicker Bark masking floor, and hold output strictly beneath a 4× inter-sample peak safety ceiling.",
     features: [
       [
@@ -594,7 +576,6 @@ const PRODUCT_DETAILS = {
     form: "pendulum",
     tagline:
       "Boundary-locked ballistic fills that accelerate live drums across 30 Hz into pitched bass.",
-    alt: "Hitglide playable ballistic stage showing the 30 Hz temporal-fusion horizon, compressing hit pillars, live captured transient waveform, 2D Cutoff × Fusion sculpt pad and five deck stations",
     body: "A closed-loop ballistic rhythm-to-pitch continuum instrument and live break-to-tone audio effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Accelerate live captured drum transients, dropped audio samples or six built-in studio hits across the ~30 Hz temporal-fusion threshold until rhythmic ratchets melt into phase-locked bass, leads and stereo chords — landing sample-exact on Beat 1 with 0-sample latency.",
     features: [
       [
@@ -620,7 +601,6 @@ const PRODUCT_DETAILS = {
     form: "voronoi",
     tagline:
       "Play any sound as a 2D Voronoi mosaic with Silk WSOLA, 23 filters and Kronecker Halo.",
-    alt: "HBA-G96 2D Voronoi timbre-terrain granular synthesizer showing 96 Lloyd-relaxed glacial facets, orbiting cursor, zoomed grain window prism, 2D filter sculpt pad and deck controls",
     body: "Drop any audio file or play six built-in soundscapes tessellated into 96 Lloyd-relaxed Voronoi cells across Timbre, Pitch and Time projections. Twelve polyphonic and MPE voices run Silk, Cloud and Prism extrema-locked grain engines with YIN pitch-locking and rate-aware mid-overlap WSOLA, feeding 23 studio filters, ADAA2 warmth, lowest-note mono sub lock and an 8×8 Kronecker Halo.",
     features: [
       [
@@ -646,7 +626,6 @@ const PRODUCT_DETAILS = {
     form: "octahedron",
     tagline:
       "Crystalline wavetables, thru-zero linear FM, ten nonlinear filters and Hadamard space.",
-    alt: "Nitride wavetable and thru-zero linear FM polyphonic synthesizer showing its 3D wavetable crystal ribbon, dual nonlinear filter refraction spectrum, ADAA1 shaper curve, stereo bloom vectorscope and deck controls",
     body: "Twelve polyphonic and MPE voices pair 32 band-limited mip-mapped wavetables and five phase or amplitude modifiers with pitch-stable thru-zero linear FM, balanced ring modulation and six Strike transient exciters. Sculpt through ten nonlinear filter topologies in Series, Parallel, Split or Cross-FB routing around an antiderivative-antialiased inter-stage shaper, clean pitch-locked sub anchor and three-stage Stereo Space.",
     features: [
       [
@@ -672,7 +651,6 @@ const PRODUCT_DETAILS = {
     form: "vortex",
     tagline:
       "Four cross-coupled modulation nodes, nonlinear resonance and a live spring-morph arena.",
-    alt: "Orbit Tension Orbital Morph Arena, cross-feedback routing filaments, Van der Pol phase portrait and four-node modulation workstation interface",
     body: "A four-node cross-feedback modulation, nonlinear resonance and live audio-morphing effect built for Neuro, Jungle, IDM, Tech House, Hip-Hop, Phonk, Synthwave and Dreamwave. Load any of eight engines — Phaser-DDL, 3D binaural Doppler, Van der Pol relaxation entrainment, 3-band Tunable Cavity, 8-voice Octa-Chorus, 6-tap Kronecker Vortex, Micro-Pitch and Non-Lin Halo — into nodes A, B, C and D, wire them through Serial, Dual, Quad or Cross topologies stabilized by a passive energy tank, and perform live with Latch or Spring return, Freeze and an LR4 Mono Sub Shield.",
     features: [
       [
@@ -698,7 +676,6 @@ const PRODUCT_DETAILS = {
     form: "caliper",
     tagline:
       "Loop any sample through a 4–48 kHz converter and a sixteen-model z-plane filter.",
-    alt: "Kymogram sampler synthesizer showing the caliper over its source waveform with the loop window's jaws and voice playheads, the z-plane pole map and filter response, the converter's staircase, the voices and stereo field card and deck controls",
     body: "A twelve-voice polyphonic and MPE sampler built for Jungle, Drum & Bass, UK Garage, Footwork, Techno, House, Halftime and experimental music. Play 12 built-in scan tables, 12 built-in samples or your own dropped audio file in Chromatic, Wavescan, Slice or Loop Synth mode through a loop window you set with the caliper's jaws, then resample every voice through a vintage converter clocked from 4 kHz to 48 kHz and a sixteen-model morphing z-plane filter before bus drive, ensemble, dub delay and a shimmer room.",
     features: [
       [
@@ -724,7 +701,6 @@ const PRODUCT_DETAILS = {
     form: "chladni",
     tagline:
       "Dispersive waveguides, 16-mode Chladni bodies, VPM carriers and 3-band formant cavities.",
-    alt: "Vitrelith physical-modeling, VPM and formant-exciter synthesizer showing its 3D waveguide over a Chladni nodal plate, 3-band formant and filter spectrum, 16-mode modal body bars, Chamber Bloom vectorscope and deck controls",
     body: "Twelve polyphonic and MPE voices pair six physical exciters and four pitch-stable VPM carriers with six phase-delay-compensated dispersive waveguides and eight 16-mode 2D modal bodies in Series, Parallel, Coupled or Split routing. Shape through an exact-response 3-band formant skirt cavity, eight nonlinear sculpt filters with ADAA2 stage warmth, a clean pitch-locked sub anchor, a 4-lane tempo-synced Free EG Gesture Looper and a 4-line Hadamard Glide Diffusion Chamber.",
     features: [
       [
@@ -750,7 +726,6 @@ const PRODUCT_DETAILS = {
     form: "ribbons",
     tagline:
       "Pull three bands of harmonics apart and hear them meet at the bar line.",
-    alt: "HBA-3X12 – Night Ferry’s orange, gold and turquoise ribbons above the Timing display.",
     body: "Put motion into a held note. Set a slow sway in the lower harmonics, a faster one in the middle and a flutter at the top.",
     features: [
       [
@@ -776,7 +751,6 @@ const PRODUCT_DETAILS = {
     form: "tide",
     tagline:
       "Move the overtones of a chord while its fundamental stays centred.",
-    alt: "Isotidal – Violet partials fanning across the spectral field with the Source page open.",
     body: "A slow sweep can make one note sound like a changing chord. Move the upper partials with two fingers on a keyboard or drag across the field with a mouse.",
     features: [
       [
@@ -802,7 +776,6 @@ const PRODUCT_DETAILS = {
     form: "fold",
     tagline:
       "Run a repeating melody against a second loop of changing knob positions.",
-    alt: "Varactor – Folded waveform, glowing low-pass gate and sequencer steps.",
     body: "Start with a pluck. Let the next note through before the gate closes and use the wavefolder to push one accent out of the loop.",
     features: [
       [
@@ -828,7 +801,6 @@ const PRODUCT_DETAILS = {
     form: "clutch",
     tagline:
       "Strike a virtual bronze plate and catch its ring with finger pressure.",
-    alt: "Hatflux – Bronze cymbal, clutch controls and four lanes of percussion steps.",
     body: "Program the pulse, then play the metal over it. The plate, the hi-hat pedal and the shaker each give you a different way to control how a hit ends.",
     features: [
       [
@@ -854,7 +826,6 @@ const PRODUCT_DETAILS = {
     form: "clusters",
     tagline:
       "Find related sounds in your folders and turn them into a nine-pad kit.",
-    alt: "Kindred – A sample map with coloured groups beside nine drum pads.",
     body: "Start with a folder of drum hits. Pick a kick that works with your bass, then look around it on the map for a softer version to use in the verse.",
     features: [
       [
@@ -879,7 +850,6 @@ const PRODUCT_DETAILS = {
     bpm: 174,
     form: "roll",
     tagline: "Turn audio into editable MIDI. Tell the model what to play next.",
-    alt: "Afterbar’s arrangement grid showing bass, piano and drum takes above an editable piano roll and a written brief",
     body: "Drop in a recording, play MIDI or tap one note for rhythm. Afterbar sends the sound, locally measured clues about pitch and timing, and your written brief to a large language model. Ask for a sparse answer, a bridge into a chorus or a bass part under the piano. Listen for missed notes, especially octaves and the middle voices of chords.",
     features: [
       [
