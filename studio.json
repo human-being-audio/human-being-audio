@@ -430,6 +430,23 @@
       "price": 19,
       "firstEdition": 2027
     },
+    "stage": {
+      "name": "Stage",
+      "artifacts": "plugin/Stage_artefacts/Release",
+      "bundle": "com.humanbeingmusic.stage",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Stge",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "tier": "paid",
+      "stage": "development",
+      "companions": {
+        "StageSound": {
+          "name": "Stage Sound",
+          "bundle": "com.humanbeingmusic.stagesound",
+          "pluginCode": "Stsd"
+        }
+      }
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",

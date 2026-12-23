@@ -292,7 +292,7 @@ std::unique_ptr<Page> coreSweepPage(Context& ctx) {
         return visage::Point{time.unit(static_cast<float>(h.lengthSec)), freq.unit(static_cast<float>(h.baseHz))};
     };
     end.pick = [&ctx, time, freq](visage::Point u) {
-        const double semis = restHit(ctx).semis;
+        const double semis = restHit(ctx).slot.tuneSt;
         ctx.model.set(ParamId::tuneHz, storeFor(ctx, ParamId::tuneHz, freq.value(u.y) * std::exp2(-semis / 12.0)));
         ctx.model.set(ParamId::lengthMs, lengthForEnd(ctx, time.value(u.x))); // after Tune: Zero-X snaps to it
     };

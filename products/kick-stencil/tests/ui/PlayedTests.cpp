@@ -6,11 +6,15 @@
 #include "../../ui/tools/fake_model.h"
 #include "played.h"
 
+#include <hba/dsp/lane_math.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -72,7 +76,7 @@ TEST_CASE("The next hit the editor draws is the hit the engine plays", "[ui][pla
         model.set(ParamId::boxCutDb, 6.0f);
         checkRestHitIsPlayed(model);
     }
-    SECTION("Chromatic keys strike a slot on its note") {
+    SECTION("in Chromatic a struck slot keeps its own Tune") {
         FakeModel model;
         model.set(ParamId::keyTrack, 1.0f);
         model.set(ParamId::activeSlot, 2.0f);
@@ -219,9 +223,9 @@ TEST_CASE("A route that pins a value at its range's end still inverts", "[ui][pl
     CHECK(restParams(ctx)[ParamId::punchAmt] == Approx(0.6f).margin(1.0e-5));
 }
 
-TEST_CASE("Tune to root puts the hit's base pitch on the root, through the slot, the key and the routes",
+TEST_CASE("Tune to root puts the hit's base pitch on the root, through the slot and the routes, in Chromatic too",
           "[ui][played][sublink]") {
-    // Slot C three semitones down, struck in Chromatic on its own note (two up), Tune up a quarter octave by a macro.
+    // Slot C three semitones down, struck in Chromatic, Tune up a quarter octave by a macro.
     FakeModel model;
     auto pat = model.pattern();
     pat.slots[2].tuneOffsetSt = -3.0f;
@@ -303,4 +307,34 @@ TEST_CASE("Sub-Link's moves let go of a control gliding on their parameter befor
     matchPhase(ctx);
     CHECK(log.params == std::vector<int>{static_cast<int>(ParamId::tuneHz), static_cast<int>(ParamId::startPhase)});
     CHECK(model.openGestures() == 0);
+}
+
+TEST_CASE("The LFO's page draws and edits the shape the LFO plays", "[ui][motion]") {
+    using hba::dsp::LaneWaveform;
+    FakeModel model;
+    model.set(ParamId::lfoMode, static_cast<float>(LfoMode::retrig));
+    const int lfo = static_cast<int>(Modulator::lfo);
+    for (std::size_t s = 0; s < choices::lfoShape.size(); ++s) {
+        model.set(ParamId::lfoShape, static_cast<float>(s));
+        INFO(choices::lfoShape[s]);
+        CHECK(model.stockName(lfo) == choices::lfoShape[s]);
+        float drawn = 0.0f;
+        if (static_cast<LaneWaveform>(s) == LaneWaveform::drift) { // a random walk has no one cycle to draw
+            CHECK_FALSE(model.stockValue(lfo, 0.3, drawn));
+            continue;
+        }
+        const std::array<hba::dsp::LaneConfig, 1> lanes{lfoConfig(model.setValues())};
+        const std::array<hba::dsp::Curve, 1> curves{model.modCurve(lfo)};
+        const hba::dsp::Curve start = model.stockCurve(lfo);
+        for (int k = 0; k < 16; ++k) {
+            hba::dsp::LaneClock clock;
+            clock.notePpq = (k + 0.37) / 16.0 * lanes[0].rates[static_cast<std::size_t>(lanes[0].rateIndex)];
+            const double phase = hba::dsp::resolveLanePhase(lanes, 0, clock);
+            const double plays = hba::dsp::evaluateLaneOutput(lanes, curves, 0, clock);
+            INFO("phase " << phase);
+            REQUIRE(model.stockValue(lfo, phase, drawn));
+            CHECK(drawn == Approx(plays).margin(1.0e-6));
+            CHECK(hba::dsp::evaluate(start, phase) == Approx(plays).margin(0.01));
+        }
+    }
 }

@@ -229,6 +229,7 @@ class ProductIdentityTests(unittest.TestCase):
             "vitrelith": ("ABCDEF019182FAEB48626D755674726C", "ABCDEF011234ABCD48626D755674726C"),
             "varactor": ("ABCDEF019182FAEB48626D7556726374", "ABCDEF011234ABCD48626D7556726374"),
             "hatflux": ("ABCDEF019182FAEB48626D7548746678", "ABCDEF011234ABCD48626D7548746678"),
+            "stage": ("ABCDEF019182FAEB48626D7553746765", "ABCDEF011234ABCD48626D7553746765"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():
@@ -312,6 +313,14 @@ class InstallerPluginTests(unittest.TestCase):
                 where = path.relative_to(release.ROOT)
                 with self.subTest(product=slug, target=target):
                     plugin = listed.get(artifacts)
+                    if (
+                        plugin is None
+                        and target in item.get("companions", {})
+                        and release.catalog.stage(item) == release.catalog.DEVELOPMENT
+                    ):
+                        # Nothing releases a product in development. Releasing it means deciding first how a second
+                        # plug-in reaches people: this fails again the day its stage goes.
+                        continue
                     if plugin is None:
                         self.fail(
                             f"{where} builds {target}, which no {item['name']} installer holds: a product's "

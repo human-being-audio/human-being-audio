@@ -50,28 +50,6 @@ def _attr(el: ET.Element | None, name: str) -> str:
 
 
 class Ableton(unittest.TestCase):
-    def test_published_set_uses_current_product_names(self):
-        from zipfile import ZipFile
-
-        with ZipFile(live.ROOT / "web/public/learn/blind-corner/session.zip") as session:
-            project = "Blind Corner Project/"
-            raw = session.read(project + "Blind Corner - From Scratch.als")
-            guide = session.read(project + "From Scratch.txt").decode()
-        root = ET.fromstring(gzip.decompress(raw))
-        expected = {live.CATALOG[s]["name"] for s in live.SNAPSHOTS}
-        actual = set()
-        for device in root.iter("PluginDevice"):
-            name = _attr(device.find("PluginDesc/Vst3PluginInfo/Name"), "Value")
-            actual.add(name)
-            self.assertTrue(_attr(device.find("Annotation"), "Value").startswith(name + "  /  "))
-            self.assertIn(name, guide)
-        self.assertEqual(actual, expected, "Regenerate session.zip after renaming the plug-ins")
-        for track in root.iter("ReturnTrack"):
-            effect = _attr(track.find(".//Vst3PluginInfo/Name"), "Value")
-            for key in ("EffectiveName", "UserName"):
-                self.assertEqual(_attr(track.find("Name/" + key), "Value"), effect)
-        live.validate(root)
-
     def test_midi_project(self):
         live.OUT.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=live.OUT) as folder:

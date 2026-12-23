@@ -55,7 +55,7 @@ const manual: ProductManual = {
     {
       title: "Play",
       body: [
-        `The voicing column sets how notes play. VOICE is the choke: Mono chokes every ringing hit over 1.2 ms; Split Sub fades only the older hits’ sub; Poly 4 has no choke and plays up to four hits, stealing the oldest. KEYS is Kit, where notes 36 to 39 play slots A to D and other notes play the nearest slot, or Chromatic, where every note plays the active slot transposed by its distance from note 36. QUALITY oversamples the shaper 4×, 8× or 16×. ${ON_RENDER} A note-off is ignored: a kick plays its whole length.`,
+        `The voicing column sets how notes play. VOICE is the choke: Mono chokes every ringing hit over 1.2 ms; Split Sub fades only the older hits’ sub; Poly 4 has no choke and plays up to four hits, stealing the oldest. KEYS is Kit, where notes 36 to 39 play slots A to D and other notes play the nearest slot, or Chromatic, where every MIDI note plays the active slot transposed by its distance from note 36. The pads, the pattern, Strike and the exports always play a slot at its own tune. QUALITY oversamples the shaper 4×, 8× or 16×. ${ON_RENDER} A note-off is ignored: a kick plays its whole length.`,
         "The four pads strike the slots, from full velocity at the top to a quarter at the bottom. In Kit mode they show each slot’s key. Beside them are the kick’s main values, from Tune to Humanize, and the line “Tune it to the track’s key first; Length and Tight set how it sits in the groove.”",
       ],
       sections: ["Play"],
@@ -97,7 +97,7 @@ const manual: ProductManual = {
       body: [
         "Compose is a step pattern for the four slots. Play the pattern runs it. STEPS is 16 or 32, RATE is 1/16, 1/16T or 1/32, and SWING delays every second step, by up to half a step. The grooves 2-step, Half and 4/4 fill the grid, and Clear empties it. On the grid, drag to paint steps, with velocity set by height. Right-click a step to cycle its ratchet from one to three hits, click a slot’s letter to cycle the step through the slots, and double-click to clear. While the host plays, the pattern follows its position; otherwise it runs on its own clock at the host’s tempo.",
         "The slot table sets each slot’s Tune offset (±12 semitones), Length, Click, Drive and Level against the main values. REFERENCE SUB plays a sub-bass line under the pattern so you can judge the kick against one. It plays only while the pattern or the host plays, and it is left out of presets and undo.",
-        "Drag MIDI out for the pattern as a clip (960 PPQ, notes 36 to 39), or Loop WAV for it as audio. Bounces, like the stage’s WAV, render at 16× as 32-bit float stereo WAVs in Music/Human Being Audio/Kick Stencil/Bounces.",
+        "Drag MIDI out for the pattern as a clip (960 PPQ, notes 36 to 39), or Loop WAV for it as audio; a hit that rings past the pattern’s end carries on at the file’s start, so the file loops. Bounces, like the stage’s WAV, render at 16× as 32-bit float stereo WAVs in Music/Human Being Audio/Kick Stencil/Bounces.",
       ],
       sections: ["Compose"],
     },

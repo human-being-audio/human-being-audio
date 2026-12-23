@@ -1,0 +1,16 @@
+# An iPhone on its side with its app's keys folded away: the widest column there is, in the least height. The pages from Motion on.
+touch on
+window 699 321
+tick 10
+focus 4
+tick 8
+touchTargets 44
+focus 5
+tick 8
+touchTargets 44
+focus 6
+tick 8
+touchTargets 44
+focus 7
+tick 8
+touchTargets 44

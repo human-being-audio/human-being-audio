@@ -23,9 +23,7 @@ void EditorBase::renderToPng(const std::string& path, int width, int height) {
 }
 
 void EditorBase::showDeck(bool shown) { shell_->showDeck(shown); }
-bool EditorBase::narrowAt(int width) const {
-    return shell_->host().hasNarrow() && shell_->context().touch && static_cast<float>(width) < hba::ui::kNarrowBelow;
-}
+bool EditorBase::hasColumn() const { return shell_->host().hasNarrow() && shell_->context().touch; }
 void EditorBase::setCornerInset(float logicalPixels) { shell_->setCornerInset(logicalPixels); }
 int EditorBase::heightWithoutDeck() const { return static_cast<int>(std::lround(shell_->heightWithoutDeck())); }
 void EditorBase::showMenu(visage::PopupMenu& menu, visage::Frame& anchor) { shell_->showMenu(menu, anchor); }

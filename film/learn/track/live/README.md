@@ -19,6 +19,12 @@ The two project folders and these downloads are regenerated under `build/learn/t
 | `drop.zip` | Drop A, original bars 33–40 cut directly from the stem mix. Includes [instructions](Drop%20A.txt) and eight aligned FLACs ready for other DAWs. No plug-ins required. |
 | `blind-corner-stems.zip` | Full-length [stem project](Stems.txt). Audio Only plays the premaster. Stems + Peak Mantle plays those same files through one bypassable VST3. |
 
+When a plug-in is renamed, Live looks for it under the old identity and finds nothing. This gives the published `session.zip` the present names and keeps every note and setting. It needs none of the studio media:
+
+```sh
+uv run --project . --locked python learn/track/live/renew.py
+```
+
 ## Changes and verification
 
 Edit the [notes, patches, moves and throws](../score/score.py) first and render again. Change `SECTIONS` for locators and MIDI boundaries. Keep note tails inside their sections. Match revised mix decisions in `mix`, `HIGH_PASS`, `PAN` and the return levels. The editable MIDI rendition approximates the mix with Live controls. Drum shaping and reversed transitions are baked into the stems.

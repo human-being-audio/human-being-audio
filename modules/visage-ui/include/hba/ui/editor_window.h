@@ -222,7 +222,7 @@ template <typename ContextT> class StudioEditorWindow final : public visage::Eve
             return false;
         if constexpr (requires { context_.narrow = true; })
             context_.narrow = true;
-        context_.scale = narrowScale(w);
+        context_.scale = narrowScale(w, window_.height());
         const float column = w / context_.scale;
         std::vector<float> heights;
         heights.reserve(narrow_.size());

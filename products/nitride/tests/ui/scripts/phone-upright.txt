@@ -1,0 +1,29 @@
+# An iPhone upright, 402 points across, the keys of its app under the editor: every page's controls in a 44-point
+# square once scrolled to.
+touch on
+window 402 482
+tick 10
+focus 0
+tick 8
+touchTargets 44
+focus 1
+tick 8
+touchTargets 44
+focus 2
+tick 8
+touchTargets 44
+focus 3
+tick 8
+touchTargets 44
+focus 4
+tick 8
+touchTargets 44
+focus 5
+tick 8
+touchTargets 44
+focus 6
+tick 8
+touchTargets 44
+focus 7
+tick 8
+touchTargets 44

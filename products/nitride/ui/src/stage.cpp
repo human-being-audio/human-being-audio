@@ -27,6 +27,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -395,6 +396,10 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                           "POS %.0f%%   ·   WARP %+.0f%%   ·   UNISON %s×   ·   DRAG X WARP / Y POS",
                           static_cast<double>(pos * 100.0f), static_cast<double>(warp * 100.0f), uniStr.c_str());
         }
+        // The hint goes first where a narrow column has no room for it.
+        if (ctx_.px(14.0f) + capsWidth(ctx_, botBuf, 7.8f) > w)
+            if (char* hint = std::strstr(botBuf, "   ·   DRAG"))
+                *hint = '\0';
         caps(canvas, ctx_, botBuf, ctx_.px(14.0f), botY + ctx_.px(8.0f), ctx_.px(10.0f), 0.48f, 7.8f);
 
         // Active polyphonic note pills aligned right in bottom HUD
@@ -1698,8 +1703,9 @@ class StationStrip final : public visage::Frame, public Live {
             }
             caps(canvas, ctx_, tab.title, tab.x + ctx_.px(8.0f), ctx_.px(7.5f), ctx_.px(10.0f),
                  active ? 0.98f : (hov ? 0.85f : 0.60f), 8.6f, visage::Font::kLeft, 0.0f, active ? accent : t.ink);
-            text(canvas, ctx_, sub, tab.x + ctx_.px(8.0f), ctx_.px(19.0f), tab.w - ctx_.px(12.0f), ctx_.px(13.0f), 9.5f,
-                 active ? 0.78f : 0.42f);
+            const float subW = tab.w - ctx_.px(12.0f);
+            text(canvas, ctx_, hba::kit::fitText(ctx_, sub, subW, 9.5f), tab.x + ctx_.px(8.0f), ctx_.px(19.0f), subW,
+                 ctx_.px(13.0f), 9.5f, active ? 0.78f : 0.42f);
             if (active) {
                 canvas.setColor(accent);
                 canvas.rectangle(tab.x + ctx_.px(6.0f), h - ctx_.px(2.5f), tab.w - ctx_.px(12.0f), ctx_.px(2.0f));

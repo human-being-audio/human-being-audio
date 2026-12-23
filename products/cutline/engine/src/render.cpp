@@ -38,6 +38,7 @@ std::vector<float> renderFrames(const RenderRequest& request, std::int64_t frame
     engine->setMotionCurves(request.curves);
     engine->setRoutes(request.routes);
     engine->setGroove(GrooveState(request.bank));
+    engine->inputControls(request.controls);
     for (int i = 0; i < request.held.count; ++i)
         engine->inputNoteOn(request.held.notes[static_cast<std::size_t>(i)],
                             request.held.velocities[static_cast<std::size_t>(i)]);

@@ -74,7 +74,8 @@ Six programs, locked to the grid. They engage on the next 1/16, release at once,
 | Fill | while held every bar plays its fill, each hit ratcheted 1 to 4 times | a crescendo through the fill from 30% |
 
 The pad draws the notes Cutline sent, one row per lane, fading over a bar. Pad MIDI (notes 60 to 65, C4 to F4 with
-C4 = 60) and XY to CC are off by default. Bypassing Cutline sends a note-off for every note it has sounding.
+C4 = 60) and XY to CC are off by default. Bypassing Cutline sends a note-off for every note it has sounding and ends
+its own kit's ring.
 
 Click the pad and the keyboard plays it: 1 to 6 pick the program, the arrows move the puck (Shift finely) and Return
 holds; every other key goes to the host. Its menu learns a MIDI controller for X, Y or the program. Keys sets what
@@ -98,13 +99,17 @@ engine reports, so a macro or a Motion build shows on the grid as it plays.
 The stage's corner hands the edited scene's clip to the host, as long as it takes to loop: the pattern's bars, or with
 a fill every 2 to 16 bars the whole cycle, so each fill is in it where the engine plays it. MIDI is what the engine
 plays from bar 1, rendered through it (macros, routes, Motion and Shift included; a test compares it note for note);
-WAV is the kit playing it. Both are rendered twice and the second pass kept, so the loop's start carries
-the end's tails and a hit pushed early by a flam, a nudge or Shift sits at the clip's end.
+WAV is the kit playing it. Both play with the mod wheel and the pitch bend where they are when you drag; Cutline sends
+neither on to the instrument, so the MIDI clip has no events of theirs. Both are rendered twice and the second pass
+kept, so the loop's start carries the end's tails and a hit pushed early by a flam, a nudge or Shift sits at the
+clip's end.
 
 ## MIDI Slicer
 
 Plays the notes you hold through a literal gate strip of up to 32 steps: Stab Chop, Strum / Flam, Break Arp, Bass /
-Stab, or Clip Slice for a captured clip.
+Stab, or Clip Slice for a captured clip. The phrase is as long as the scene's pattern (1, 2 or 4 bars, set over the
+gate); gate steps past its end are dimmed, as they do not play. A gate step takes a drum step's gestures, nudge
+included, except that Option-click strums the chord.
 
 ## Factory content
 

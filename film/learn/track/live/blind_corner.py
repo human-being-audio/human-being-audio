@@ -114,10 +114,13 @@ def cached(slug):
 def state_tag(snapshot, name):
     """The root of a saved device's state, which a later version of the plug-in can have renamed."""
     info = next(info for info in snapshot.iter("Vst3PluginInfo") if info.find("Name").get("Value") == name)
-    _, _, state = bytes.fromhex(info.find(".//ProcessorState").text).partition(b"?>")
-    root = re.match(rb"\s*<([\w-]+)", state)
+    return state_root(bytes.fromhex(info.find(".//ProcessorState").text))
+
+
+def state_root(state):
+    root = re.match(rb"\s*<([\w-]+)", state.partition(b"?>")[2])
     if root is None:
-        raise ValueError(f"No state saved for {name}")
+        raise ValueError("The device has no saved state")
     return root[1].decode()
 
 
@@ -317,6 +320,15 @@ def mix(track, key, score):
     setv(track, "DeviceChain/Mixer/Pan/Manual", PAN.get(key, 0))
 
 
+def vst3_uid(product):
+    """The four words of the VST3 class ID JUCE gives a plug-in."""
+    return [
+        0xABCDEF01,
+        0x9182FAEB,
+        *(int.from_bytes(product[k].encode(), "big") for k in ("manufacturerCode", "pluginCode")),
+    ]
+
+
 def validate(root):
     ls = root.find("LiveSet")
     pointers = [
@@ -341,9 +353,8 @@ def validate(root):
     for pd in root.iter("PluginDevice"):
         info = pd.find("PluginDesc/Vst3PluginInfo")
         product = next(v for v in CATALOG.values() if v["name"] == info.find("Name").get("Value"))
-        code = [int.from_bytes(product[k].encode(), "big") for k in ("manufacturerCode", "pluginCode")]
         uids = [[int(f.get("Value")) & 0xFFFFFFFF for f in uid] for uid in info.iter("Uid")]
-        if uids != [[0xABCDEF01, 0x9182FAEB, *code]] * 2:
+        if uids != [vst3_uid(product)] * 2:
             raise ValueError(f"Invalid device or preset UID for {product['name']}")
         processor(pd)
     for clip in ls.findall("Tracks//MidiClip"):
@@ -390,9 +401,13 @@ def save(root, ids, project, name):
     ids.finish()
     validate(root)
     path = project / f"Blind Corner - {name}.als"
-    raw = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
-    path.write_bytes(gzip.compress(raw, mtime=0))
+    path.write_bytes(packed(root))
     return path
+
+
+def packed(root):
+    raw = b'<?xml version="1.0" encoding="UTF-8"?>\n' + ET.tostring(root, encoding="utf-8")
+    return gzip.compress(raw, mtime=0)
 
 
 def write_set(score, project):

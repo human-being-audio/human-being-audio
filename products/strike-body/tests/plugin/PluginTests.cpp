@@ -808,7 +808,8 @@ TEST_CASE("A hit on a block's first sample reads a synced LFO where the song is"
     }
 }
 
-TEST_CASE("Notes and pads struck in Strike Body's Bypass are not heard when it ends", "[plugin][bypass]") {
+TEST_CASE("A hit sounding when Strike Body is bypassed, or struck in the Bypass, is not heard when it ends",
+          "[plugin][bypass]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = makeProcessor();
     proc->prepareToPlay(48000.0, 256);
@@ -834,4 +835,9 @@ TEST_CASE("Notes and pads struck in Strike Body's Bypass are not heard when it e
     bypass->setValueNotifyingHost(0.0f);
     CHECK(play(200) == 0.0f);
     REQUIRE(play(4, note) > 0.05f); // and the next note plays
+
+    bypass->setValueNotifyingHost(1.0f); // 21 ms into that hit
+    play(375);                           // 2 s
+    bypass->setValueNotifyingHost(0.0f);
+    CHECK(play(19) == 0.0f); // 100 ms
 }

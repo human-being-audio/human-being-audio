@@ -102,7 +102,7 @@ inline constexpr std::array<hba::core::ParamHelp, 71> kParamHelp{{
     {"chokeMode",
      "Split Sub fades earlier hits' body on each new hit, Poly 4 lets four hits ring, Mono cuts them all."},
     {"quality", "Oversamples the drive 2, 4 or 8 times: higher aliases less and costs more CPU."},
-    {"bypass", "Silences the output; a hit already sounding holds and carries on when it is off."},
+    {"bypass", "Silences the output and ends every hit, so nothing carries on when it is off."},
     {"bodyMute", "Silences the body layer, unless Layer Solo picks a layer."},
     {"shellMute", "Silences the shell layer, unless Layer Solo picks a layer."},
     {"wireMute", "Silences the wire and the click, unless Layer Solo picks a layer."},
