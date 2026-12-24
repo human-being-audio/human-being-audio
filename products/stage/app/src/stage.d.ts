@@ -1,12 +1,14 @@
 // The shapes that cross between the app's page, the main process and the output frame.
 export type Layer = { name: string; cutBeats: number; scenes: Record<string, string> };
 export type StageSet = { file: string; name: string; cut: string | null; look: string | null; layers: Layer[] };
-export type Item = { kind: "scenes" | "cuts" | "looks"; url: string; name: string; bars: number | null; thumb: string | null };
+// `error` on an item, a set or a take is why its file could not be read.
+export type SetEntry = { file: string; name: string; error?: string };
+export type Item = { kind: "scenes" | "cuts" | "looks"; url: string; name: string; bars: number | null; thumb: string | null; error?: string };
 export type Library = { scenes: Item[]; cuts: Item[]; looks: Item[] };
 export type Checks = { passed: boolean; lint?: string[]; errors?: string[]; blank?: boolean; followsDrums?: boolean; sameTwice?: boolean; changesAcrossTheCut?: boolean; scriptMsPerFrame?: number };
 export type MadeFile = { url: string; kind: "scenes" | "cuts"; passed: boolean; said: string; note: string | null; seconds: number; saves: number; checks: Checks | null };
 export type Made = MadeFile | { error: string };
-export type Take = { name: string; set: string | null; made: number; seconds: number | null };
+export type Take = { name: string; set: string | null; made: number; seconds: number | null; error?: string };
 export type ExportedFile = { file: string; frames: number; framesPerSecond: number; megabytes: number };
 export type Exported = ExportedFile | { error: string };
 // The model that writes, and where its sign-in comes from: a key typed here, the environment, or an
@@ -17,7 +19,7 @@ export type Showing = { from: number | null; to: number | null; knobs: string[] 
 
 type Calls = {
   "set:get": [undefined, StageSet];
-  "set:list": [undefined, { file: string; name: string }[]];
+  "set:list": [undefined, SetEntry[]];
   "set:open": [{ file: string }, StageSet];
   "set:new": [undefined, StageSet];
   "set:rename": [{ name: string }, StageSet];

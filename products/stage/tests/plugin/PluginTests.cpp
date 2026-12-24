@@ -88,6 +88,28 @@ TEST_CASE("Each new instance takes the lowest free layer, and gives it back", "[
     CHECK(third.role() == 1);
 }
 
+TEST_CASE("The layer an instance leaves is free for the next one, and one that two play is taken until both go",
+          "[plugin][role]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const st::PluginProcessor picture;
+    st::PluginProcessor drums;
+    drums.setRole(st::kDrumsRole);
+    auto third = std::make_unique<st::PluginProcessor>();
+    CHECK(third->role() == 2);
+
+    juce::MemoryBlock session;
+    drums.getStateInformation(session);
+    third->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    CHECK(third->role() == st::kDrumsRole);
+    CHECK(st::PluginProcessor{}.role() == 2);
+
+    third->setRole(1);
+    third.reset();
+    CHECK(st::PluginProcessor{}.role() == 2);
+    drums.setRole(2);
+    CHECK(st::PluginProcessor{}.role() == 3);
+}
+
 TEST_CASE("What a track plays comes back with the session, and no preset moves it", "[plugin][role][state]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     st::PluginProcessor drums;

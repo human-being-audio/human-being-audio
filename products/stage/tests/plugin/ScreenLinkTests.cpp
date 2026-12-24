@@ -10,6 +10,8 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <chrono>
+#include <clocale>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -36,6 +38,20 @@ st::Event noteAt(st::Event::Type type, int note, double ppq) {
     event.velocity = 0.5f;
     return event;
 }
+
+// A host's language, as some hosts set it for the whole process.
+struct CommaLocale {
+    std::string before = std::setlocale(LC_NUMERIC, nullptr);
+    bool set = false;
+    CommaLocale() {
+        for (const char* name : {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8", "German_Germany.1252"})
+            if (std::setlocale(LC_NUMERIC, name) != nullptr && *std::localeconv()->decimal_point == ',') {
+                set = true;
+                return;
+            }
+    }
+    ~CommaLocale() { std::setlocale(LC_NUMERIC, before.c_str()); }
+};
 } // namespace
 
 TEST_CASE("Every line starts with the token and says who plays what, where", "[link]") {
@@ -85,6 +101,40 @@ TEST_CASE("Nothing pitched is null, and a line without a new analysis frame has 
     REQUIRE(waitFor([&] { return screen.lines->lines().size() == 2; }));
     CHECK(screen.lines->lines()[0]["hear"]["pitch"].is_null());
     CHECK_FALSE(screen.lines->lines()[1].contains("hear"));
+}
+
+TEST_CASE("A line is the same JSON in a host whose language writes a decimal comma", "[link]") {
+    const Screen screen;
+    screen.announce();
+    const auto wire = std::make_unique<st::Wire>();
+    const st::ScreenLink link(*wire, screen.file.getFile());
+    const std::vector<float> sound(64, 0.25f);
+    {
+        const CommaLocale host;
+        if (!host.set)
+            SKIP("no locale with a decimal comma is installed");
+        wire->samples.push(sound.data(), sound.data(), 64);
+        wire->events.push(blockAt(4.25));
+        REQUIRE(waitFor([&] {
+            return screen.lines->bytes().ends_with('\n') && screen.sound->bytes().find('\n') != std::string::npos;
+        }));
+    }
+    CHECK(screen.lines->bytes().find("\"ppq\":4.25000,") != std::string::npos);
+    CHECK(screen.sound->bytes().find("\"rate\":48000.0}}") != std::string::npos);
+    CHECK(Json::accept(screen.lines->bytes()));
+}
+
+TEST_CASE("A number that is not one leaves the line valid", "[link]") {
+    const Screen screen;
+    screen.announce();
+    const auto wire = std::make_unique<st::Wire>();
+    const st::ScreenLink link(*wire, screen.file.getFile());
+    auto block = blockAt(std::numeric_limits<double>::quiet_NaN());
+    block.bpm = std::numeric_limits<double>::infinity();
+    block.knobs[0] = -std::numeric_limits<float>::infinity();
+    wire->events.push(block);
+    REQUIRE(waitFor([&] { return screen.lines->bytes().ends_with('\n'); }));
+    CHECK(Json::accept(screen.lines->bytes()));
 }
 
 TEST_CASE("A Screen that opens mid-note is told what is held", "[link]") {

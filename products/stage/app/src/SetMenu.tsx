@@ -1,11 +1,11 @@
 // The set, in the top bar. Its name is edited in place, as a note's title is. The arrow beside it
 // lists the other sets and makes a new one.
 import { useEffect, useRef, useState } from "react";
-import type { StageSet } from "./stage.d";
+import type { SetEntry, StageSet } from "./stage.d";
 
 export function SetMenu({ set, onChange }: { set: StageSet; onChange(next: StageSet): void }) {
   const [name, setName] = useState(set.name);
-  const [sets, setSets] = useState<{ file: string; name: string }[] | null>(null);   // null while the menu is shut
+  const [sets, setSets] = useState<SetEntry[] | null>(null);   // null while the menu is shut
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const fresh = useRef(false);
@@ -42,7 +42,7 @@ export function SetMenu({ set, onChange }: { set: StageSet; onChange(next: Stage
       {sets && (
         <div className="menu" role="menu">
           {sets.map((entry) => (
-            <button key={entry.file} role="menuitemradio" aria-checked={entry.file === set.file} onClick={() => open(entry.file)}>{entry.name}</button>
+            <button key={entry.file} role="menuitemradio" aria-checked={entry.file === set.file} disabled={Boolean(entry.error)} title={entry.error} onClick={() => open(entry.file)}>{entry.name}{entry.error && <span className="unread">can’t be read</span>}</button>
           ))}
           <hr />
           <button role="menuitem" onClick={create}>New set</button>

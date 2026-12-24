@@ -36,7 +36,13 @@ const allowed = (address) => {
 app.setName("Stage Screen");
 // Tests keep the app's own data (the hub file, the key, the settings) away from the person's.
 if (process.env.STAGE_DATA) app.setPath("userData", process.env.STAGE_DATA);
+// One Stage Screen for each data folder: the plug-ins find it through the one hub file there.
+const first = app.requestSingleInstanceLock();
+if (!first) app.quit();
 registerOrigins();
+// A name to look up leaves the computer before any request is made, so the filter below never sees it: a scene could
+// spell a file out in names. Chromium looks up none. The agent's requests are Node's, which does its own.
+app.commandLine.appendSwitch("host-resolver-rules", `MAP * ~NOTFOUND${DEV ? `, EXCLUDE ${DEV.hostname}` : ""}`);
 
 app.on("web-contents-created", (_event, contents) => {
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -49,18 +55,22 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
+  if (!first) return;
   session.defaultSession.webRequest.onBeforeRequest((details, respond) => respond({ cancel: !allowed(details.url) }));
   // A proxy that is not there: anything that slips past the filter has nowhere to go. stage:// is
   // served by this process and never touches it. Chromium leaves localhost unproxied, which is
   // what development needs.
   await session.defaultSession.setProxy({ proxyRules: "127.0.0.1:9" });
+  // Electron grants what a page asks for unless it is told not to. Nothing in Stage asks for anything.
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   const library = await openLibrary(process.env.STAGE_HOME ?? path.join(app.getPath("music"), "Stage"), path.join(ROOT, "starter"));
   let setFile = await library.lastSet();
   let set = await library.readSet(setFile);
   const open = async (name) => {
     if (!(await library.sets()).includes(name)) throw new Error("no such set");
-    setFile = name;
     set = await library.readSet(name);
+    setFile = name;
     await library.rememberSet(name);
     return { file: setFile, ...set };
   };
@@ -85,8 +95,7 @@ app.whenReady().then(async () => {
 
   const handlers = {
     "set:get": () => ({ file: setFile, ...set }),
-    // Every set, by file, with the name inside it.
-    "set:list": async () => Promise.all((await library.sets()).map(async (file) => ({ file, name: (await library.readSet(file)).name }))),
+    "set:list": () => library.listSets(),
     "set:open": ({ file }) => open(file),
     "set:new": async () => open(await library.createSet()),
     async "set:rename"({ name }) {
@@ -137,7 +146,7 @@ app.whenReady().then(async () => {
         if (!result.attempts.length) return { error: result.note ?? "Claude replied without making anything." };
         const picture = result.pictures[pair ? 2 : 0];
         if (picture) await fs.writeFile(file.replace(/\.\w+$/, ".jpg"), Buffer.from(picture, "base64"));
-        return { url, kind, passed: result.passed, said: result.said, note: result.note, seconds: result.seconds, saves: result.attempts.length, checks: result.attempts.at(-1) };
+        return { url, kind, passed: result.passed, said: result.said, note: result.note, seconds: result.seconds, saves: result.attempts.length, checks: result.checks };
       } catch (error) {
         await fs.rm(file, { force: true });
         return { error: explain(error, mine.signal.aborted) };
@@ -197,6 +206,17 @@ app.whenReady().then(async () => {
 
   // One window: when it closes the app is done, whatever hidden windows a job may still hold.
   window.on("closed", () => app.quit());
-  app.on("will-quit", () => hub.stop());
+  app.on("second-instance", () => {
+    if (window.isDestroyed()) return;   // quitting, with a take to finish
+    if (window.isMinimized()) window.restore();
+    window.show();
+  });
+  // Electron does not wait for a handler, and a take being recorded still has to be finished.
+  let stopping = null, stopped = false;
+  app.on("will-quit", (event) => {
+    if (stopped) return;
+    event.preventDefault();
+    stopping ??= hub.stop().catch((error) => console.error(error)).then(() => { stopped = true; app.quit(); });
+  });
   await window.loadURL(APP_PAGE);
 });

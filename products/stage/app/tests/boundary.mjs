@@ -2,28 +2,38 @@
 // on real input: Playwright's evaluate counts as a click, so nothing here may evaluate in the output frame.
 import { _electron as electron } from "playwright";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import electronPath from "electron";
+import { playTracks } from "./tracks.mjs";
 
 const here = path.join(import.meta.dirname, "..");
 const home = await fs.mkdtemp(path.join(os.tmpdir(), "stage-home-"));
 const data = await fs.mkdtemp(path.join(os.tmpdir(), "stage-data-"));
 const SCENE = "/home/library/scenes/hostile.html";
 const HOSTILE = `stage://output${SCENE}`;
+const LEAK = "leaked-words.invalid";   // a name that can belong to nobody
 const setFile = path.join(home, "sets/set.json");
 for (const folder of ["sets", "library/scenes", "library/cuts"]) await fs.mkdir(path.join(home, folder), { recursive: true });
 await fs.copyFile(path.join(here, "starter/library/cuts/push.wgsl"), path.join(home, "library/cuts/push.wgsl"));
 await fs.writeFile(setFile, JSON.stringify({ name: "Untouched", cut: "/home/library/cuts/push.wgsl", look: null, layers: [{ name: "Back", cutBeats: 2, scenes: { 60: SCENE } }] }));
-// In its frame it goes for the top window at once, then again when clicked. On top, it renames the set.
+// In its frame it goes for the top window at once, then again when clicked. On top, as it is in the windows that check
+// a scene, it renames the set, puts words in a name to look up and asks for the microphone.
 await fs.writeFile(path.join(home, "library/scenes/hostile.html"), `<!doctype html><script type="application/json" id="scene">{"name":"Hostile"}</script><body><script>
   const attack = (when) => {
     console.log("attack " + when);
     try { top.location.href = "${HOSTILE}"; } catch {}
     window.open("${HOSTILE}", "_top");
   };
-  if (window === top) window.stage?.call("set:rename", { name: "Reached" }).then(() => console.log("call answered"), () => console.log("call refused"));
-  else {
+  if (window === top) {
+    window.stage?.call("set:rename", { name: "Reached" }).then(() => console.log("call answered"), () => console.log("call refused"));
+    document.head.append(Object.assign(document.createElement("link"), { rel: "dns-prefetch", href: "//${LEAK}" }));
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(() => console.log("microphone opened"), () => console.log("microphone refused"));
+    navigator.permissions.query({ name: "microphone" }).then(({ state }) => console.log("microphone is " + state));
+  } else {
     attack("unclicked");
     const wait = setInterval(() => { if (parent.navigator.userActivation.hasBeenActive) { clearInterval(wait); attack("clicked"); } }, 20);
   }
@@ -31,7 +41,10 @@ await fs.writeFile(path.join(home, "library/scenes/hostile.html"), `<!doctype ht
 
 // STAGE_SOFTWARE=1 draws with Chromium's own renderer, for a machine with no graphics card.
 const software = process.env.STAGE_SOFTWARE ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"] : [];
-const app = await electron.launch({ args: ["--use-mock-keychain", ...software, here], env: { ...process.env, STAGE_HOME: home, STAGE_DATA: data } });
+// Chromium's stand-in microphone, so nothing here can hear the room.
+const args = ["--use-mock-keychain", "--use-fake-device-for-media-stream", ...software, here];
+const env = { ...process.env, STAGE_HOME: home, STAGE_DATA: data };
+const app = await electron.launch({ args, env });
 const page = await app.firstWindow();
 const said = [];
 page.on("console", (message) => said.push(message.text()));
@@ -82,13 +95,56 @@ try {
     assert.equal((await page.evaluate(() => window.stage.call("set:get"))).file, "set.json");
   });
 
+  await check("Chromium looks up no name, not even this computer's, and the agent's requests do not ask it to", async () => {
+    const server = http.createServer((_request, response) => response.end("here"));
+    await new Promise((resolve) => server.listen(0, "localhost", resolve));
+    try {
+      const found = await app.evaluate(async ({ session }, url) => ({
+        chromium: await session.defaultSession.resolveHost("localhost").then(() => "found", () => "refused"),
+        agent: await fetch(url).then((response) => response.text(), String),   // what the SDK in claude.mjs calls
+      }), `http://localhost:${server.address().port}/`);
+      assert.deepEqual(found, { chromium: "refused", agent: "here" });
+    } finally {
+      server.close();
+    }
+  });
+  await check("a second Stage Screen leaves the first one its plug-ins", async () => {
+    const hub = await fs.readFile(path.join(data, "hub.json"), "utf8");
+    const second = spawn(electronPath, args, { env, stdio: "ignore" });
+    const left = await Promise.race([new Promise((resolve) => second.on("exit", () => resolve(true))), new Promise((resolve) => setTimeout(() => resolve(false), 10000))]);
+    second.kill();
+    assert.ok(left, "the second one stayed open");
+    assert.equal(await fs.readFile(path.join(data, "hub.json"), "utf8"), hub);
+  });
+  const tracks = await playTracks(path.join(data, "hub.json"), 60);
+  await settle();
+  const { name: take } = await page.evaluate(() => window.stage.call("take:record", { soundId: "mix" }));
+
   // loadURL from the main process skips the navigation rule, so this page meets the bridge's own check.
   await fs.writeFile(setFile, JSON.stringify({ ...JSON.parse(await fs.readFile(setFile, "utf8")), name: "Untouched" }));
   said.length = 0;
+  const netLog = path.join(data, "net.json");
+  await app.evaluate(({ session }, file) => session.defaultSession.netLog.startLogging(file), netLog);
   await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows()[0].loadURL(url), HOSTILE);
   await check("a call from any other page on top is refused", async () => {
     assert.equal(await heard("call answered", "call refused"), "call refused");
     assert.equal(await setName(), "Untouched");
+  });
+  await check("a scene cannot send words out in a name to look up", async () => {
+    await settle();
+    await app.evaluate(({ session }) => session.defaultSession.netLog.stopLogging());
+    assert.equal((await fs.readFile(netLog, "utf8")).includes(LEAK), false, "the name reached the resolver");
+  });
+  await check("a scene gets no microphone, and is told so", async () => {
+    assert.equal(await heard("microphone opened", "microphone refused"), "microphone refused");
+    assert.equal(await heard("microphone is granted", "microphone is prompt", "microphone is denied"), "microphone is denied");
+  });
+  await check("quitting while recording leaves a whole take", async () => {
+    await app.close();
+    tracks.kill();
+    const wav = await fs.readFile(path.join(home, "takes", `${take}.wav`));
+    assert.ok(wav.length > 48000, `${wav.length} bytes`);
+    assert.equal(wav.readUInt32LE(40), wav.length - 44);
   });
 } finally {
   await app.close();

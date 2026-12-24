@@ -26,7 +26,7 @@ export async function startHub(file, deliver) {
   const prefix = `{"token":"${token}",`;
   const sockets = new Set();
   const sources = new Map();   // plugin id -> its sound: { rate, channels, bytes } with bytes the stream position so far
-  let take = null;
+  let take = null, closing = null;   // the take being recorded, and the last one being closed
   const accept = (socket) => {
     sockets.add(socket);
     socket.setNoDelay(true);
@@ -73,6 +73,24 @@ export async function startHub(file, deliver) {
     });
   });
 
+  // Another Stage Screen may have put its own address there since.
+  async function withdraw() {
+    if ((await fs.promises.readFile(file, "utf8").catch(() => "")).includes(token)) await fs.promises.rm(file, { force: true });
+  }
+  async function close(done) {
+    await finished(done.events);
+    if (!done.wav) return { lines: done.lines, seconds: null };
+    await finished(done.wav);
+    // Whole frames only, and the real sizes in the header.
+    const bytes = done.sound.bytes - (done.sound.bytes % done.sound.frameBytes);
+    const wavFile = path.join(done.folder, done.sound.file);
+    await fs.promises.truncate(wavFile, 44 + bytes);
+    const handle = await fs.promises.open(wavFile, "r+");
+    await handle.write(wavHeader(done.sound.rate, done.sound.channels, bytes), 0, 44, 0);
+    await handle.close();
+    return { lines: done.lines, seconds: bytes / done.sound.frameBytes / done.sound.rate };
+  }
+
   await fs.promises.writeFile(file, JSON.stringify({ port: await listen(lines), soundPort: await listen(sound), token }), { mode: 0o600 });
 
   return {
@@ -91,30 +109,21 @@ export async function startHub(file, deliver) {
       wav?.write(wavHeader(source.rate, source.channels, 0));
       take = { folder, events, wav, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
     },
-    async finish() {
+    finish() {
       const done = take;
       take = null;
-      await finished(done.events);
-      if (!done.wav) return { lines: done.lines, seconds: null };
-      await finished(done.wav);
-      // Whole frames only, and the real sizes in the header.
-      const bytes = done.sound.bytes - (done.sound.bytes % done.sound.frameBytes);
-      const wavFile = path.join(done.folder, done.sound.file);
-      await fs.promises.truncate(wavFile, 44 + bytes);
-      const handle = await fs.promises.open(wavFile, "r+");
-      await handle.write(wavHeader(done.sound.rate, done.sound.channels, bytes), 0, 44, 0);
-      await handle.close();
-      return { lines: done.lines, seconds: bytes / done.sound.frameBytes / done.sound.rate };
+      return (closing = close(done));
     },
     get recording() {
       return take !== null;
     },
-    // Stopping: hang up on every plugin, or the process cannot exit while they are connected.
+    // Stopping: hang up on every plugin, or the process cannot exit while they are connected, and finish the take.
     async stop() {
       for (const socket of sockets) socket.destroy();
       lines.close();
       sound.close();
-      await fs.promises.rm(file, { force: true });
+      await withdraw();
+      await (take ? this.finish() : closing);
     },
   };
 }
