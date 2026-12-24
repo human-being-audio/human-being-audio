@@ -38,6 +38,7 @@ class DownloadRecord(TypedDict):
 
 
 class _ReleaseManifestOptional(TypedDict, total=False):
+    workflowSource: str
     aaxPayloads: dict[str, str]
     aaxSource: str
 
@@ -547,8 +548,12 @@ def manifest(item: ProductItem, directory: Path, sha: str) -> tuple[ReleaseManif
     return metadata, "\n".join(sums) + "\n"
 
 
-def record(item: ProductItem, directory: Path, sha: str) -> None:
+def record(item: ProductItem, directory: Path, sha: str, workflow_source: str | None = None) -> None:
     metadata, sums = manifest(item, directory, sha)
+    if workflow_source is not None and workflow_source != sha:
+        if not re.fullmatch("[a-f0-9]{40}", workflow_source):
+            raise ValueError("Expected a full workflow commit SHA")
+        metadata["workflowSource"] = workflow_source
     (directory / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (directory / "SHA256SUMS").write_text(sums)
 
@@ -643,7 +648,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             item["aaxSource"] = aax_source_commit(source)
         item["formats"] = (*FORMATS, "AAX")
     if args.command == "notes":
-        print(notes(item, os.environ["GITHUB_SHA"]))
+        print(notes(item, os.environ.get("HBA_RELEASE_SOURCE") or os.environ["GITHUB_SHA"]))
         return
     if args.command == "store-files":
         if args.record:
@@ -651,7 +656,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("\n".join(store_files(item)))
         return
     if args.command == "record":
-        record(item, Path("dist"), os.environ["GITHUB_SHA"])
+        workflow = os.environ["GITHUB_SHA"]
+        record(item, Path("dist"), os.environ.get("HBA_RELEASE_SOURCE") or workflow, workflow)
         return
     if args.command == "plugins":
         for plugin in plugins(item):

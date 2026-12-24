@@ -89,6 +89,10 @@ def verify(
         assert private is not None
         copies = archived(private, item["tag"], names)
     digests: dict[Path, bytes] = {}
+    # Verify release.json first. Its attested source must equal the draft target even
+    # when the main workflow that attested all five files ran at a later commit.
+    workflow = source
+    recorded = {}
     for name in names:
         if name in missing:
             assert private is not None
@@ -99,6 +103,12 @@ def verify(
         digest = client.download(asset, path)
         if not archive.same(asset, path, digest):
             raise ValueError(f"Check the size and SHA-256 of {name} on {client.repository}")
+        if name == "release.json":
+            recorded = json.loads(path.read_bytes())
+            if "workflowSource" in recorded:
+                workflow = recorded["workflowSource"]
+                if not isinstance(workflow, str) or not re.fullmatch("[a-f0-9]{40}", workflow) or workflow == source:
+                    raise ValueError("Invalid workflow source in release.json")
         subprocess.run(
             [
                 "gh",
@@ -110,12 +120,12 @@ def verify(
                 "--signer-workflow",
                 github.repository + "/.github/workflows/release.yml",
                 "--source-digest",
-                source,
+                workflow,
+                *(["--source-ref", "refs/heads/main"] if workflow != source else []),
             ],
             check=True,
         )
         digests[path] = digest
-    recorded = json.loads((directory / "release.json").read_bytes())
     if "AAX" in recorded.get("formats", []):
         item = {
             **item,
@@ -125,6 +135,8 @@ def verify(
         if "aaxSource" in recorded:
             item["aaxSource"] = release.aax_source_commit(recorded["aaxSource"])
     manifest, sums = release.manifest(item, directory, source)
+    if workflow != source:
+        manifest["workflowSource"] = workflow
     if recorded != manifest or (directory / "SHA256SUMS").read_bytes() != sums.encode():
         raise ValueError(f"{item['tag']} does not match its attested record. Check the catalogue, commit and packages")
     return manifest["downloads"], digests
