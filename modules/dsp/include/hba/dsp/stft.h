@@ -146,8 +146,12 @@ template <int MaxN = 2048> class RealFft {
         const int mask = size_ - 1;
         gatherGroups<false>(
             first, scratchRe, scratchIm,
-            [&](int at) noexcept { return fft_detail::load(ringL + ((start + at) & mask)) * fft_detail::load(window + at); },
-            [&](int at) noexcept { return fft_detail::load(ringR + ((start + at) & mask)) * fft_detail::load(window + at); });
+            [&](int at) noexcept {
+                return fft_detail::load(ringL + ((start + at) & mask)) * fft_detail::load(window + at);
+            },
+            [&](int at) noexcept {
+                return fft_detail::load(ringR + ((start + at) & mask)) * fft_detail::load(window + at);
+            });
     }
 
     void forwardFinish(float* scratchRe, float* scratchIm, float* reL, float* imL, float* reR,
@@ -158,7 +162,8 @@ template <int MaxN = 2048> class RealFft {
 
   private:
     void unpackStereo(const float* __restrict scratchRe, const float* __restrict scratchIm, float* __restrict reL,
-                      float* __restrict imL, float* __restrict reR, float* __restrict imR) const noexcept HBA_NONBLOCKING {
+                      float* __restrict imL, float* __restrict reR,
+                      float* __restrict imR) const noexcept HBA_NONBLOCKING {
         const int n = size_;
         // DC and Nyquist bins are purely real for both real inputs.
         const int half = n / 2;
@@ -356,22 +361,12 @@ template <int MaxN = 2048> class RealFft {
     [[gnu::always_inline]] void gatherGroups(int first, float* __restrict dstRe, float* __restrict dstIm, Re&& re,
                                              Im&& im) const noexcept HBA_NONBLOCKING {
         const int eighth = size_ / 8;
-        fft_detail::Four r[8] = {re(first),
-                                 re(first + 4 * eighth),
-                                 re(first + 2 * eighth),
-                                 re(first + 6 * eighth),
-                                 re(first + eighth),
-                                 re(first + 5 * eighth),
-                                 re(first + 3 * eighth),
-                                 re(first + 7 * eighth)};
-        fft_detail::Four i[8] = {im(first),
-                                 im(first + 4 * eighth),
-                                 im(first + 2 * eighth),
-                                 im(first + 6 * eighth),
-                                 im(first + eighth),
-                                 im(first + 5 * eighth),
-                                 im(first + 3 * eighth),
-                                 im(first + 7 * eighth)};
+        fft_detail::Four r[8] = {
+            re(first),          re(first + 4 * eighth), re(first + 2 * eighth), re(first + 6 * eighth),
+            re(first + eighth), re(first + 5 * eighth), re(first + 3 * eighth), re(first + 7 * eighth)};
+        fft_detail::Four i[8] = {
+            im(first),          im(first + 4 * eighth), im(first + 2 * eighth), im(first + 6 * eighth),
+            im(first + eighth), im(first + 5 * eighth), im(first + 3 * eighth), im(first + 7 * eighth)};
         stages248Block<Inverse>(r, i);
         const auto* rev = bitRev_.data() + first;
         fft_detail::storeTransposed(r[0], r[1], r[2], r[3], [&](int g) noexcept { return dstRe + rev[g]; });

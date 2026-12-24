@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Powers, sines and magnitudes for loops over a spectrum's bins. A call into the C library keeps a loop from being
-// vectorised; these are plain arithmetic with no branch and no call. Their error is a few times 1e-16 of the result, so
-// a value worked out with them and rounded to float is the C library's in all but about one in ten million.
+// vectorised; these are plain arithmetic with no branch and no call. Their error is a few times 1e-15 of the result at
+// most (of 1, for the sines), so a value worked out with them and rounded to float is nearly always the C library's.
 #pragma once
 
 #include <hba/dsp/nonblocking.h>
@@ -55,17 +55,18 @@ inline double cosQuarter(double x) noexcept HBA_NONBLOCKING {
     const double p0 = (-0.5 + z * (1.0 / 24.0)) + z2 * (-1.0 / 720.0 + z * (1.0 / 40320.0));
     const double p4 =
         (-1.0 / 3628800.0 + z * (1.0 / 479001600.0)) + z2 * (-1.0 / 87178291200.0 + z * (1.0 / 20922789888000.0));
-    const double p8 = (-1.0 / 6402373705728000.0 + z * (1.0 / 2432902008176640000.0)) +
-                      z2 * (-1.0 / 1124000727777607680000.0);
+    const double p8 =
+        (-1.0 / 6402373705728000.0 + z * (1.0 / 2432902008176640000.0)) + z2 * (-1.0 / 1124000727777607680000.0);
     return 1.0 + z * (p0 + z4 * (p4 + z4 * p8));
 }
 
-// sin(x) for |x| up to 1e7. Pi is taken away in three parts, the first two short enough that their products with a whole
-// number of half turns are exact.
+// sin(x) for |x| up to 1e7. Pi is taken away in three parts, the first two short enough that their products with a
+// whole number of half turns are exact.
 inline double sin(double x) noexcept HBA_NONBLOCKING {
     const double sum = x * 0.318309886183790671538 + kWhole;
     const double halfTurns = sum - kWhole;
-    const double r = ((x - halfTurns * 0x1.921fb54p+1) - halfTurns * 0x1.10b4611p-29) - halfTurns * 0x1.4c4c6628b80dcp-58;
+    const double r =
+        ((x - halfTurns * 0x1.921fb54p+1) - halfTurns * 0x1.10b4611p-29) - halfTurns * 0x1.4c4c6628b80dcp-58;
     const std::uint64_t sign = std::bit_cast<std::uint64_t>(sum) << 63u;
     return std::bit_cast<double>(std::bit_cast<std::uint64_t>(sinQuarter(r)) ^ sign);
 }

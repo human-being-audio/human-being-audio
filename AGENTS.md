@@ -81,6 +81,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `harmonic_phase.h`
     - `lane_math.h` (shared Motion clocks, phase integration and edit transitions)
     - `limiter.h`
+    - `loop_math.h` (`hba::dsp::loop`: powers, sines and magnitudes without a branch or a library call, for loops over a spectrum's bins that must vectorise)
     - `nonblocking.h`
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
     - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, `ExpressiveChord` for per-finger resonance and spectral targets, and `KeyPressures` for unison notes)
@@ -106,8 +107,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `partial_engine.h` (`PartialEngine`, Additive: the model played at any speed, backward and stopped, each hit's attack read as the file has it, kept to its bounds and the loop)
     - `scattering.h`
     - `spice_drive.h`
-    - `stft.h`
-    - `stn.h` (`stnMedians`, the two median filters of a sine, transient and noise split)
+    - `stft.h` (`RealFft`; `FrameAnalysis`, a signal's spectrum every quarter window, its transform begun as the samples come in; `StereoStft`, both ways)
+    - `stn.h` (a sine, transient and noise split: `stnMedians`, its two median filters, and `stnMasks`, each bin's three shares)
     - `svf.h`
     - `svf_response.h` (what an SVF, an LR4 split and a tilt play, as a display draws them)
     - `tilt.h` (the first-order tilt pivoted at 1 kHz: `TiltCoefs`, `TiltState`)

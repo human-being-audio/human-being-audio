@@ -71,9 +71,9 @@ void stnMedians(const std::array<std::array<float, Bins>, 9>& history, const std
 
 // The sine, transient and noise shares of `count` bins, from each bin's median over time and its median over frequency:
 // raised cosines of each one's part of their sum, and what they leave. They sum to one at every bin, and Focus narrows
-// the transitions. The two parts sum to one and a share starts past 0.62 of it, so one of the two is always none and one
-// cosine a bin serves both. The library's cosine has a pass of its own, so that the rest vectorises. The outputs may be
-// the inputs.
+// the transitions. The two parts sum to one and a share starts past 0.62 of it, so one of the two is always none and
+// one cosine a bin serves both. The library's cosine has a pass of its own, so that the rest vectorises. The outputs
+// may be the inputs.
 inline void stnMasks(const float* overTime, const float* overFrequency, std::size_t count, float focus01, float* sines,
                      float* transients, float* noise) noexcept HBA_NONBLOCKING {
     const float focus = std::clamp(focus01, 0.0f, 1.0f);

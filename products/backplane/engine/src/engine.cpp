@@ -201,8 +201,8 @@ class StnSplitter {
 
         if (runStnSynthesis) {
             hba::dsp::stnMedians(magHist_, curMag, numBins_, timeL_, maskA_, maskB_);
-            hba::dsp::stnMasks(maskA_.data(), maskB_.data(), static_cast<std::size_t>(numBins_), focus01,
-                               maskA_.data(), maskB_.data(), maskC_.data());
+            hba::dsp::stnMasks(maskA_.data(), maskB_.data(), static_cast<std::size_t>(numBins_), focus01, maskA_.data(),
+                               maskB_.data(), maskC_.data());
 
             const std::array laneMasks{maskA_.data(), maskB_.data(), maskC_.data()};
             for (std::size_t lu = 0; lu < laneMasks.size(); ++lu) {

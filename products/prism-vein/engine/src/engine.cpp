@@ -25,15 +25,14 @@ int sanitizeOversamplingFactor(int factor) noexcept HBA_NONBLOCKING {
 
 constexpr double kSlowLiftSeconds = 0.36;
 
-// The frame's work is done strip by strip, each step a pass over the strip with no branch or library call in its way, so
-// that every pass vectorises: bin by bin, a frame at 192 kHz outlasted a block of 128 samples.
+// The frame's work is done strip by strip, each step a pass over the strip with no branch or library call in its way,
+// so that every pass vectorises: bin by bin, a frame at 192 kHz outlasted a block of 128 samples.
 constexpr std::size_t kStrip = 64;
 using Strip = std::array<double, kStrip>;
 using StripF = std::array<float, kStrip>;
 
 // Calls pass(k, count) for the bins [1, bins - 1) a strip at a time, k its first bin.
-template <typename Pass>
-void forEachStrip(int bins, Pass&& pass) noexcept HBA_NONBLOCKING {
+template <typename Pass> void forEachStrip(int bins, Pass&& pass) noexcept HBA_NONBLOCKING {
     const auto last = static_cast<std::size_t>(std::max(bins - 1, 1));
     for (std::size_t k = 1; k < last; k += kStrip)
         pass(k, std::min(kStrip, last - k));
@@ -1190,12 +1189,14 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
                 ring[j] = b.retention[first + j];
                 fresh[j] = std::sqrt(std::max(0.0f, 1.0f - ring[j] * ring[j]));
             }
-            const auto side = [&](const float* carrierRe, const float* carrierIm, float* re, float* im, float* previousRe,
-                                  float* previousIm, float* tailRe, float* tailIm) noexcept HBA_NONBLOCKING {
+            const auto side = [&](const float* carrierRe, const float* carrierIm, float* re, float* im,
+                                  float* previousRe, float* previousIm, float* tailRe,
+                                  float* tailIm) noexcept HBA_NONBLOCKING {
                 Strip voicedRe, voicedIm;
                 StripF turnedRe, turnedIm;
                 vocode(carrierRe, carrierIm, re, im, noiseMask, gain, morph, count, voicedRe, voicedIm);
-                turnTail(carrierRe, carrierIm, previousRe, previousIm, tailRe, tailIm, first, count, turnedRe, turnedIm);
+                turnTail(carrierRe, carrierIm, previousRe, previousIm, tailRe, tailIm, first, count, turnedRe,
+                         turnedIm);
                 for (std::size_t j = 0; j < count; ++j) {
                     tailRe[j] = ring[j] * turnedRe[j] + fresh[j] * static_cast<float>(voicedRe[j]);
                     tailIm[j] = ring[j] * turnedIm[j] + fresh[j] * static_cast<float>(voicedIm[j]);

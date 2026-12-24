@@ -787,14 +787,9 @@ class ForceFieldStft {
                        binBarkLo_[fu + static_cast<std::size_t>(count)] == b0 &&
                        binBarkHi_[fu + static_cast<std::size_t>(count)] == b1)
                     ++count;
-                const BarkSpan span{pressL[b0],
-                                    pressL[b1] - pressL[b0],
-                                    pressR[b0],
-                                    pressR[b1] - pressR[b0],
-                                    barkPan[b0],
-                                    barkPan[b1] - barkPan[b0],
-                                    barkFocus[b0],
-                                    barkFocus[b1] - barkFocus[b0]};
+                const BarkSpan span{
+                    pressL[b0],  pressL[b1] - pressL[b0],   pressR[b0],    pressR[b1] - pressR[b0],
+                    barkPan[b0], barkPan[b1] - barkPan[b0], barkFocus[b0], barkFocus[b1] - barkFocus[b0]};
                 Strip part;
                 applyField(fp, needStn, span, first, static_cast<std::size_t>(count), part);
                 for (std::size_t j = 0; j < static_cast<std::size_t>(count); ++j)
@@ -981,8 +976,9 @@ class ForceFieldStft {
     }
 
     // Turns each bin's Mid into its Side, or pushes it away from the Key, by `part`. A bin with next to none is left.
-    static void applyParting(const ForceFieldFrameParams& fp, const BarkSpan& span, const float* frac, std::size_t count,
-                             const Strip& part, Strip& mRe, Strip& mIm, Strip& sRe, Strip& sIm) noexcept HBA_NONBLOCKING {
+    static void applyParting(const ForceFieldFrameParams& fp, const BarkSpan& span, const float* frac,
+                             std::size_t count, const Strip& part, Strip& mRe, Strip& mIm, Strip& sRe,
+                             Strip& sIm) noexcept HBA_NONBLOCKING {
         const double width = std::clamp(fp.partWidth, 0.0, 2.0);
         // Turns Mid by theta where `turned`, and adds what leaves it to Side in quadrature.
         const auto turn = [&](std::size_t j, bool turned, double theta) noexcept HBA_NONBLOCKING {
