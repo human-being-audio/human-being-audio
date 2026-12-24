@@ -73,7 +73,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     static const auto kAudio = hba::core::testSignal(hba::core::TestSource::mix, kBlock * kBlocks, kRate, 172.0);
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, 2);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
     for (std::size_t i = 0; i < left.size(); ++i) {

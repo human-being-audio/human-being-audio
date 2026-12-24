@@ -6,7 +6,8 @@
 // processBlock or processBlockBypassed that allocates, locks or calls the system ends the test with its stack.
 //
 // Then what a player lets go of while the plug-in is bypassed, and what a host's reset leaves: neither may leave a note
-// sounding, a pedal down or a wheel moved.
+// sounding, a pedal down or a wheel moved. Last, notes and controllers a host sends in a block of no samples, as some do
+// to pass changes on while nothing plays.
 #include <hba/dsp/nonblocking.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -234,6 +235,12 @@ class Take {
         }
         return peak;
     }
+    // A block of no samples, with whatever was sent since the last one.
+    void playEmpty() {
+        juce::AudioBuffer<float> empty(audio_.getArrayOfWritePointers(), audio_.getNumChannels(), 0);
+        playBlock(*processor_, empty, midi_, bypassed_);
+        midi_.clear();
+    }
     // Plays beside `other` for `seconds` and returns the loudest difference between them.
     float playBeside(Take& other, double seconds) {
         float apart = 0.0f;
@@ -398,4 +405,34 @@ TEST_CASE("Nothing let go in a bypass, or held at a reset, sounds on", "[render]
     }
     INFO(name << " is heard where it should be silent, or silent where it should be heard:" << heard);
     CHECK(heard.empty());
+}
+
+TEST_CASE("Notes and controllers in a block of no samples play as at the start of the next", "[render][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+    REQUIRE(plugin != nullptr);
+    if (const auto name = plugin->getName(); name == "Kindred" || name == "Stage")
+        SKIP("it opens silent; its own tests play it");
+    Take empty(Bypass::block), next(Bypass::block);
+    // What its own random parts set apart between two instances told the same.
+    float alike = 0.0f;
+    {
+        Take one(Bypass::block), other(Bypass::block);
+        one.press();
+        other.press();
+        alike = one.playBeside(other, kListenSeconds);
+    }
+    empty.press();
+    empty.playEmpty();
+    next.press();
+    CHECK(empty.playBeside(next, kHeldSeconds) <= kSilence + 2.0f * alike);
+    empty.moveWheels(true);
+    empty.playEmpty();
+    next.moveWheels(true);
+    CHECK(empty.playBeside(next, kHeldSeconds) <= kSilence + 2.0f * alike);
+    empty.moveWheels(false);
+    empty.letGo();
+    empty.playEmpty();
+    if (empty.instrument())
+        CHECK(empty.afterTail() < kSilence);
 }

@@ -152,7 +152,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     static const auto kKey = hba::core::testSignal(hba::core::TestSource::drums, kBlock * kBlocks, kRate, 172.0);
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, 2); // 2x oversampling for fast offline level probing
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     engine->setImprint(processor_.imprint.get());
     std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());

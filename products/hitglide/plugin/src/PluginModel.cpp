@@ -91,7 +91,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
 
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     if (processor_.samples.hasSample())
         engine->setUserSample(processor_.samples.copySample());
@@ -243,7 +243,7 @@ void PluginModel::renderPhraseWav() {
         return;
     BounceRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.userSample = processor_.samples.copySample();
     (void)processor_.copyActiveLiveSample(req.frozenLive);

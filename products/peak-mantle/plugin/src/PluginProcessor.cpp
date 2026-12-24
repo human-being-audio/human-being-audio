@@ -25,7 +25,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() { stopTimer(); }
 
-double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
+double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), playedRoutes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     learn_.resetWheel();
@@ -43,7 +43,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
     engine_.setModCurves(curves.all());
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     const int lat = Engine::latencySamplesFor(values_.snapshot(), sampleRate_);
     audioLatency_ = lat;
     desiredLatency_.store(lat, std::memory_order_release);
@@ -112,10 +112,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     }
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
+    hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
     if (channels < 1)
         return;
     TelemetrySnapshot rest{};
@@ -132,8 +129,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || totalChannels < 1)
+    if (numSamples <= 0 || totalChannels < 1) {
+        hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
         return;
+    }
 
     Params params = values_.snapshot();
     // The clipper switches its oversampling block by block at the same latency for every step, so it follows a host

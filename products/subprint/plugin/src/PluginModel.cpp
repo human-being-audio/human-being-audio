@@ -271,7 +271,7 @@ void PluginModel::resample() {
     const auto perf = processor_.lastPerformance();
     ExportRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.printBuf = processor_.printStore.playing();
     req.sampleRate = processor_.currentSampleRate();
@@ -314,7 +314,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     const double rate = processor_.currentSampleRate() > 8000.0 ? processor_.currentSampleRate() : 48000.0;
     const auto print = processor_.printStore.playing();
     std::vector<float> left, right;
-    Engine::renderOffline(params, processor_.routes(), processor_.curves.all(), rate, 172.0, 29, 1, print.get(), left,
+    Engine::renderOffline(params, processor_.playedRoutes(), processor_.curves.all(), rate, 172.0, 29, 1, print.get(), left,
                           right, 2);
     return hba::core::measureLevel(left, right, rate);
 }

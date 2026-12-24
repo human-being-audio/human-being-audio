@@ -19,6 +19,7 @@
 #include <hba/host/parameter_gestures.h>
 #include <hba/host/parameters.h>
 #include <hba/host/preset_save_dialog.h>
+#include <hba/host/route_store.h>
 #include <hba/host/studio_dialog.h>
 #include <hba/host/user_library.h>
 #include <hba/kit/model.h>
@@ -42,18 +43,6 @@ namespace detail {
 
 template <class Processor> using SnapshotOf = typename Processor::HistorySnapshot;
 
-// Where the processor keeps the matrix's routes and the macros' names: behind its own routes() and macroNames() (whose
-// setters tell its renders of a change), else in its `modulation` (a RouteStore) or its `matrix`.
-template <class P>
-concept HasRouteStore = requires(P& p) { p.modulation.routes(); } || requires(P& p) { p.matrix.routes(); };
-
-template <HasRouteStore P> auto& routeStore(P& p) {
-    if constexpr (requires { p.modulation.routes(); })
-        return p.modulation;
-    else
-        return p.matrix;
-}
-
 template <class P>
 concept KeepsRoutes =
     requires(P& p) { p.setRoutes(p.routes()); } || requires(P& p) { routeStore(p).setRoutes(routeStore(p).routes()); };
@@ -61,13 +50,6 @@ concept KeepsRoutes =
 template <class P>
 concept KeepsMacroNames = requires(P& p) { p.setMacroNames(p.macroNames()); } ||
                           requires(P& p) { routeStore(p).setMacroNames(routeStore(p).macroNames()); };
-
-template <KeepsRoutes P> auto routesOf(P& p) {
-    if constexpr (requires { p.routes(); })
-        return p.routes();
-    else
-        return routeStore(p).routes();
-}
 
 template <KeepsRoutes P, class Routes> void setRoutesOf(P& p, const Routes& routes) {
     if constexpr (requires { p.setRoutes(routes); })

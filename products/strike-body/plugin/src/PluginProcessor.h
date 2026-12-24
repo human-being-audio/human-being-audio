@@ -45,7 +45,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    double getTailLengthSeconds() const override { return Engine::tailSeconds(currentParams(), matrix.routes()); }
+    double getTailLengthSeconds() const override { return Engine::tailSeconds(currentParams(), playedRoutes()); }
     // The "bypass" parameter is the host's bypass, so hosts show one switch, not two.
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter("bypass"); }
 

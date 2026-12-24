@@ -79,7 +79,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine_.setOversamplingOverride(factor);
     cpuLoad.prepare(sr);
     engine_.prepare(sr, blockSize_);
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     engine_.setModCurves(curves.all());
     engine_.setFreeCurves(freeCurves.all());
     engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
@@ -190,7 +190,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || numChannels < 1) {
+    if (numChannels < 1) {
         buffer.clear();
         midi.clear();
         return;

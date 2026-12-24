@@ -50,7 +50,7 @@ void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
 BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.modulation.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.freeCurves = processor_.freeCurves.all();
     req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));
@@ -201,7 +201,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     const double rate = processor_.sampleRate() > 8000.0 ? processor_.sampleRate() : 48000.0;
     auto engine = std::make_unique<Engine>();
     engine->prepare(rate, kBlock);
-    engine->setRoutes(processor_.modulation.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     engine->setFreeCurves(processor_.freeCurves.all());
     engine->setOversamplingOverride(1);

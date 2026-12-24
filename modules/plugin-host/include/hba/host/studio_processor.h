@@ -12,12 +12,16 @@
 // - Bypassed, an instrument plays on unheard: a key, pedal, wheel or controller moved meanwhile has moved when the
 //   bypass ends, and a sequencer is still in time with the host. An effect answers processBlockBypassed() itself, with
 //   the audio it passes through.
+// - playedRoutes() is the matrix as the engine plays it now: the session's, with each route whose depth the host holds
+//   (hba/host/depth_automation.h) at the host's amount. A bounce, a tail, a level check or a picture of the sound asks
+//   for these; a preset, Undo and an edit keep the routes the session holds. Any thread.
 //
 // Only the bypass runs on the audio thread; it adds nothing to the product's own block but the silence.
 #pragma once
 
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_learn.h>
+#include <hba/host/route_store.h>
 #include <hba/host/session_processor.h>
 #include <studio/Product.h>
 
@@ -49,11 +53,21 @@ template <typename Product> class StudioProcessor : public SessionProcessor, pub
     const juce::String getProgramName(int index) override { return product().programs.name(index); }
     void changeProgramName(int, const juce::String&) override {}
 
+    auto playedRoutes() const { return playedRoutes(heldDepths()); }
+
   protected:
     using SessionProcessor::SessionProcessor;
 
     // Whether the block being played goes unheard, so what the editor is told of it is the plug-in at rest.
     bool bypassed() const noexcept { return bypassed_; }
+
+    // The depths the host holds now and the routes with them: what a tail that is kept is worked out from.
+    DepthAutomation::Held heldDepths() const {
+        return const_cast<StudioProcessor&>(*this).midiLearn().depths.held(); // only reads
+    }
+    auto playedRoutes(const DepthAutomation::Held& held) const {
+        return DepthAutomation::played(detail::routesOf(static_cast<const Product&>(*this)), held);
+    }
 
     void writeSession(juce::ValueTree session, juce::MemoryBlock& destination) {
         midiLearn().save(session);

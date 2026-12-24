@@ -242,8 +242,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
     // An empty slot shows the destination picked for it before its source, if one was.
     hba::core::DepthTarget depthKey(int slot) const override { return hba::core::depthTarget(slot, modRoute(slot)); }
     Route route(int slot) const override {
-        ModRoute r = modRoute(slot);
-        r.amount = this->shownDepth(slot, r.amount);
+        const ModRoute r = routeNow(slot);
         if (r.source == ModSource::off && r.dest == typename Matrix::Dest{})
             return {kNoSource, -1, r.amount, r.map};
         return {static_cast<int>(r.source), static_cast<int>(Matrix::destInfo(r.dest).param), r.amount, r.map,
@@ -470,7 +469,7 @@ template <typename Self, typename Product> class TypedModel : public Model {
             return Model::wiredKey();
     }
 
-    // Every parameter as set, and the matrix's routes.
+    // Every parameter as set, and the matrix's routes as the engine plays them.
     Params setValues() const {
         Params p = blankParams();
         for (int i = 0; i < kParamTotal; ++i)
@@ -480,8 +479,13 @@ template <typename Self, typename Product> class TypedModel : public Model {
     ModRoutes routesNow() const {
         ModRoutes routes{};
         for (std::size_t slot = 0; slot < routes.size(); ++slot)
-            routes[slot] = modRoute(static_cast<int>(slot));
+            routes[slot] = routeNow(static_cast<int>(slot));
         return routes;
+    }
+    ModRoute routeNow(int slot) const {
+        ModRoute r = modRoute(slot);
+        r.amount = this->playedDepth(hba::core::depthTarget(slot, r), r.amount);
+        return r;
     }
 
     // Every parameter as the engine plays it: while something sounds, what it reports; at rest, restParams() (or the

@@ -133,7 +133,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     p.set(ParamId::demo, 0.0f);
     engine->setParams(p);
     engine->prepare(kRate, kBlock, 1);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setCurves(processor_.curves.all());
     const Chords chords = processor_.chords.get();
     engine->setChords(chords);

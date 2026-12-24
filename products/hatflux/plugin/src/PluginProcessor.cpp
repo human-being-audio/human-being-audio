@@ -92,7 +92,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     engine_.setOversamplingOverride(factor);
     cpuLoad.prepare(sr);
     engine_.prepare(sr, blockSize_);
-    engine_.setModRoutes(modulation.routes());
+    engine_.setModRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     engine_.setModCurves(curves.all());
     engine_.setGroove(groove.get());
     engine_.syncParams(snap);
@@ -211,7 +211,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || numChannels < 1) {
+    if (numChannels < 1) {
         buffer.clear();
         midi.clear();
         return;

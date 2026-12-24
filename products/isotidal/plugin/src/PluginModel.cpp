@@ -107,7 +107,7 @@ BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.image = image();
     req.params = processor_.currentParams();
-    req.routes = processor_.modulation.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
@@ -243,7 +243,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     engine->prepare(rate, kBlock);
     const auto map = image();
     engine->setImage(map.get());
-    engine->setRoutes(processor_.modulation.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     engine->setOversamplingOverride(1);
     engine->setVoicing(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)),

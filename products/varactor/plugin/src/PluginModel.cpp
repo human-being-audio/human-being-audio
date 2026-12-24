@@ -94,7 +94,7 @@ void PluginModel::prepareWavBounce(bool force) {
         return;
     BounceRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.modulation.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sequence = processor_.sequence.get();
     req.sampleRate = processor_.sampleRate();
@@ -252,7 +252,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     eval[ParamId::seqMode] = 0.0f;
     auto engine = std::make_unique<Engine>();
     engine->prepare(rate, kBlock);
-    engine->setRoutes(processor_.modulation.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     engine->setSequence(processor_.sequence.get());
     engine->setOversamplingOverride(1);

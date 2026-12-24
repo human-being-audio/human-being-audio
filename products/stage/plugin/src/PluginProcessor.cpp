@@ -54,7 +54,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int) {
     sender_.allNotesOff();
     engine_.prepare(sampleRate_);
     engine_.setModCurves(curves.all());
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
 }
 
 void PluginProcessor::reset() {

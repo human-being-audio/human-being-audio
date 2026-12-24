@@ -98,7 +98,7 @@ std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> 
 }
 
 hba::core::Level PluginModel::signalLevel(const Params& params) const {
-    const Settled played = renderSettled(params, processor_.routes(), processor_.curves.all());
+    const Settled played = renderSettled(params, processor_.playedRoutes(), processor_.curves.all());
     const auto start = static_cast<std::size_t>(kWarmupBlocks * kBlock);
     const auto len = static_cast<std::size_t>(kMeasureBlocks * kBlock);
     return hba::core::measureLevel(std::span<const float>(played.left).subspan(start, len),

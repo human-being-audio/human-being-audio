@@ -40,9 +40,7 @@ inline Rest rest(const Context& ctx) {
     Params set = Params::defaults();
     for (std::size_t i = 0; i < kParamCount; ++i)
         set.values[i] = ctx.model.get(static_cast<ParamId>(i));
-    ModRoutes routes{};
-    for (int s = 0; s < kModSlotCount; ++s)
-        routes[static_cast<std::size_t>(s)] = ctx.model.modRoute(s);
+    const ModRoutes routes = ctx.model.routesNow();
     ModCurves curves{};
     for (int m = 0; m < kModulatorCount; ++m)
         curves[static_cast<std::size_t>(m)] = ctx.model.modCurve(m);
@@ -172,8 +170,7 @@ inline float playedKey(const Context& ctx) {
             h(p.x)(p.y)(p.tension)(p.segment);
         }
     };
-    for (int s = 0; s < kModSlotCount; ++s) {
-        const ModRoute r = ctx.model.modRoute(s);
+    for (const ModRoute& r : ctx.model.routesNow()) {
         h(r.source)(r.dest)(r.via)(r.amount);
         points(r.map);
     }

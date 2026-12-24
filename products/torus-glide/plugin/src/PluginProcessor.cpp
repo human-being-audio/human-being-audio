@@ -95,7 +95,7 @@ double PluginProcessor::getTailLengthSeconds() const {
     const Params params = currentParams();
     double releaseMs = static_cast<double>(params[ParamId::releaseMs]);
     if (const auto dest = modDestFor(ParamId::releaseMs)) {
-        const auto [low, high] = hba::core::modSumBounds(routes(), *dest, kModSources);
+        const auto [low, high] = hba::core::modSumBounds(playedRoutes(), *dest, kModSources);
         (void)low;
         releaseMs = hba::core::applyModulation(modDestInfo(*dest), releaseMs, high);
     }
@@ -124,7 +124,7 @@ void PluginProcessor::prepareEngine() {
     midiParser_.setMpe(mpe.on());
     auditionPlaying_ = false;
     engine_.setModCurves(curves.all());
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     engine_.setSceneMatrix(matrix.get());
     pipelineTailSeconds_.store((engine_.latencySamples() + 3.0) / sampleRate_, std::memory_order_relaxed);
     setLatencySamples(engine_.latencySamples());
@@ -268,7 +268,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || numChannels < 1) {
+    if (numChannels < 1) {
         buffer.clear();
         midi.clear();
         return;
@@ -360,12 +360,14 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     midi.clear();
     if (!generatedMidi_.isEmpty())
         midi.addEvents(generatedMidi_, 0, numSamples, 0);
+    if (rendered == 0)
+        return;
     published_ = engine_.telemetry();
     published_.peakL = peakL;
     published_.peakR = peakR;
     published_.gainReductionDb = gainReductionDb;
     published_.limiterGain = limiterGain;
-    published_.rmsLevel = rendered > 0 ? static_cast<float>(std::sqrt(squares / rendered)) : 0.0f;
+    published_.rmsLevel = static_cast<float>(std::sqrt(squares / rendered));
     telemetry.publish(published_);
 }
 

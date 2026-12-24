@@ -42,7 +42,7 @@ Params PluginProcessor::currentParams() const { return values_.snapshot(); }
 // The MIDI ends with its note-offs; only the kit rings on.
 double PluginProcessor::getTailLengthSeconds() const {
     const Params params = currentParams();
-    return params.on(ParamId::audition) ? Engine::auditionTailSeconds(params, matrix.routes()) : 0.0;
+    return params.on(ParamId::audition) ? Engine::auditionTailSeconds(params, playedRoutes()) : 0.0;
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -98,9 +98,6 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     learn_.process(midi);
 
     const int numSamples = buffer.getNumSamples();
-    if (numSamples <= 0)
-        return;
-
     const Transport transport = readTransport(numSamples);
     ingestMidi(midi, transport);
     // A note or sustain pedal that passed through while bypassed ends at the instrument, not in Cutline.
@@ -133,6 +130,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     midi.clear();
     midi.addEvents(releaseMidi_, 0, -1, 0);
+    if (numSamples <= 0)
+        return;
 
     Params params = values_.snapshot();
     if (curves.pull(audioCurves_))

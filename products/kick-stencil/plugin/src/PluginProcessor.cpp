@@ -91,7 +91,7 @@ void PluginProcessor::prepareEngine() {
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(engineSampleRate(), blockSize_, kQualityFactors[qIdx]);
     audioKick_ = kick.get();
-    audioRoutes_ = modulation.routes();
+    midiLearn().depths.prepared(modulation, audioRoutes_);
     audioCurves_ = curves.all();
     engine_.setPatch({audioKick_.pitchCurve, audioKick_.ampCurve, audioKick_.pattern, audioRoutes_, audioCurves_});
     setLatencySamples(engine_.latencySamples());
@@ -148,7 +148,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = buffer.getNumSamples();
     auto outBus = getBusBuffer(buffer, false, 0);
     const int outChannels = outBus.getNumChannels();
-    if (numSamples <= 0 || outChannels < 1) {
+    if (outChannels < 1) {
         buffer.clear();
         midi.clear();
         return;

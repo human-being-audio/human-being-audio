@@ -107,4 +107,27 @@ template <class Codec> class RouteStore {
     std::atomic<std::uint64_t> revision_{1};
 };
 
+namespace detail {
+
+// Where the processor keeps the matrix's routes and the macros' names: behind its own routes() and macroNames() (whose
+// setters tell its renders of a change), else in its `modulation` (a RouteStore) or its `matrix`.
+template <class P>
+concept HasRouteStore = requires(P& p) { p.modulation.routes(); } || requires(P& p) { p.matrix.routes(); };
+
+template <HasRouteStore P> auto& routeStore(P& p) {
+    if constexpr (requires { p.modulation.routes(); })
+        return p.modulation;
+    else
+        return p.matrix;
+}
+
+template <class P> auto routesOf(const P& p) {
+    if constexpr (requires { p.routes(); })
+        return p.routes();
+    else
+        return routeStore(p).routes();
+}
+
+} // namespace detail
+
 } // namespace hba::host

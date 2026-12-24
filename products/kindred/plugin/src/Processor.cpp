@@ -100,7 +100,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     bypassed_ = false;
     learn_.process(midi, mpe.on());
     const int frames = audio.getNumSamples();
-    if (audio.getNumChannels() < 2 || !prepared() || frames <= 0) {
+    if (audio.getNumChannels() < 2 || !prepared()) {
         audio.clear();
         midi.clear();
         return;
@@ -181,7 +181,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
 // one shot only while its key is down, so its tail is its release. A very slow head is held to ten minutes, as long
 // as a print may be. Every route counts at the end of its travel that lengthens the tail most.
 double Processor::getTailLengthSeconds() const {
-    const auto [low, high] = Matrix::ends(currentParams(), modulation.routes());
+    const auto [low, high] = Matrix::ends(currentParams(), playedRoutes());
     const bool expressive = mpe.on();
     double tail = kPreviewSeconds;
     for (int pad = 0; pad < kPadCount; ++pad) {

@@ -66,7 +66,7 @@ std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> 
         params.set(static_cast<ParamId>(i), values[static_cast<std::size_t>(i)]);
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     const auto audio = tools::testSignal(tools::Source::mix, kBlock * kBlocks, kRate, 172.0);
     std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());

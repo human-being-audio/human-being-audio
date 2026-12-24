@@ -1800,7 +1800,7 @@ Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
     job.audio = b.work->rendered;
     job.bpm = beatTempo(p, b.host.sampler);
     job.params = p;
-    job.routes = b.host.routes();
+    job.routes = b.host.playedRoutes();
     job.curves = b.host.curves.all();
     for (Id i = 0; i < kPads; ++i) {
         const auto* s = b.padSource(i);
@@ -1877,7 +1877,7 @@ Path Browser::patternFile() const {
     if (!kit::beatNotes(k.beat))
         return {};
     const auto p = host.currentParams();
-    const auto bytes = kit::beatMidi(k.beat, p, host.routes(), beatTempo(p, host.sampler));
+    const auto bytes = kit::beatMidi(k.beat, p, host.playedRoutes(), beatTempo(p, host.sampler));
     const auto kitName = host.presets.currentName();
     const auto name = juce::File::createLegalFileName(
         (kitName.empty() ? Text("Kindred") : Text::fromUTF8(kitName.c_str())) + " beat.mid");

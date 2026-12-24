@@ -84,7 +84,7 @@ void PluginProcessor::prepareEngine() {
     const auto qualityIdx = static_cast<std::size_t>(renderQuality.played(p.choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(currentSampleRate(), blockSize_, kQualityFactors[qualityIdx]);
     audioCurves_ = curves.all();
-    audioRoutes_ = matrix.routes();
+    midiLearn().depths.prepared(matrix, audioRoutes_);
     audioSolo_ = solo_.get();
     applyPatch();
     auditionPlaying_ = false;
@@ -238,7 +238,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int numChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || numChannels < 1) {
+    if (numChannels < 1) {
         buffer.clear();
         midi.clear();
         return;
@@ -327,7 +327,7 @@ PluginProcessor::Performance PluginProcessor::lastPerformance() const noexcept {
 void PluginProcessor::triggerPrint(bool stackGeneration) {
     const auto perf = lastPerformance();
     const Params p = currentParams();
-    printStore.print({{p, matrix.routes(), curves.all(), matrix.macroNames()},
+    printStore.print({{p, playedRoutes(), curves.all(), matrix.macroNames()},
                       currentSampleRate(),
                       perf.bpm,
                       soundingMidiFor(perf.note, p)},

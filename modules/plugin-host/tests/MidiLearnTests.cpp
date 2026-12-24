@@ -662,3 +662,53 @@ TEST_CASE("Learned faders pick up after automation and encoders accumulate withi
     CHECK(table.modeOf(cc) == MidiLearn::Mode::twosComplement);
     CHECK(table.paramOf(cc) == macro);
 }
+
+TEST_CASE("A learned whole-number control steps by one with an encoder and follows a pickup fader", "[midi-learn]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& table = learnOf(*processor).table();
+    // A row of the product's table whose values are whole numbers, few enough that a controller can reach each.
+    const auto whole = [&](int index) {
+        const auto* p = dynamic_cast<const juce::AudioParameterFloat*>(processor->getParameters()[index]);
+        if (p == nullptr || p->range.end - p->range.start < 2.0f || p->range.end - p->range.start > 64.0f)
+            return false;
+        for (int i = 1; i < 32; ++i)
+            if (const float value = p->convertFrom0to1(static_cast<float>(i) / 32.7f); value != std::round(value))
+                return false;
+        return true;
+    };
+    int param = MidiLearn::kNone;
+    for (int i = 0; i < table.paramCount() && param == MidiLearn::kNone; ++i)
+        if (table.learnableParam(i) && whole(i))
+            param = i;
+    if (param == MidiLearn::kNone)
+        SKIP("no whole-number control a controller may move");
+    auto& parameter = dynamic_cast<juce::RangedAudioParameter&>(*processor->getParameters()[param]);
+    const auto range = parameter.getNormalisableRange();
+    const auto now = [&] { return parameter.convertFrom0to1(parameter.getValue()); };
+    const int cc = freeController(table);
+    INFO("control " << table.key(param) << ", " << range.start << " to " << range.end);
+
+    REQUIRE(table.assign(cc, param, MidiLearn::Mode::twosComplement));
+    parameter.setValueNotifyingHost(0.0f);
+    play(*processor, {{cc, 1}});
+    CHECK(now() == range.start + 1.0f);
+    play(*processor, {{cc, 1}});
+    CHECK(now() == range.start + 2.0f);
+    play(*processor, {{cc, 127}});
+    CHECK(now() == range.start + 1.0f);
+
+    // Down from the top and part of the way back up, in single steps of the fader: always on the value nearest it.
+    table.setMode(cc, MidiLearn::Mode::pickup);
+    parameter.setValueNotifyingHost(1.0f);
+    std::string lost;
+    for (int step = 0; step <= 160; ++step) {
+        const int value = step <= 100 ? 127 - step : step - 73;
+        play(*processor, {{cc, value}});
+        if (const float nearest = range.start + std::round(static_cast<float>(value) / 127.0f * (range.end - range.start));
+            now() != nearest)
+            lost += " " + std::to_string(value);
+    }
+    INFO("fader positions the control did not follow:" << lost);
+    CHECK(lost.empty());
+}

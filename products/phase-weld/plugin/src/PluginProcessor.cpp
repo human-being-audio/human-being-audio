@@ -34,7 +34,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 double PluginProcessor::getTailLengthSeconds() const {
-    return engine_.tailSeconds(values_.snapshot(), matrix.routes());
+    return engine_.tailSeconds(values_.snapshot(), playedRoutes());
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -68,7 +68,7 @@ void PluginProcessor::prepareEngine() {
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     engine_.setParams(params);
     audioCurves_ = curves.all();
-    audioRoutes_ = matrix.routes();
+    midiLearn().depths.prepared(matrix, audioRoutes_);
     engine_.setModCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
     engine_.prepare(sr, std::min(blockSize_, kMaxSubBlock));
@@ -155,10 +155,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
+    hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
     if (channels < 1)
         return;
     const auto passing =
@@ -189,8 +186,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     learn_.process(midi);
     meteringBypass_ = false;
     const int numSamples = buffer.getNumSamples();
-    if (numSamples <= 0)
+    if (numSamples <= 0) {
+        hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
         return;
+    }
 
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);

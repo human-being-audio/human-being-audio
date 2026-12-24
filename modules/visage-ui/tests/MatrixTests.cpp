@@ -10,6 +10,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <array>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,6 +22,25 @@ namespace {
 using hba::kit::kNoSource;
 using hba::kit::Route;
 using Pointer = hba::kit::Shell::Pointer;
+
+// A host's hold on one route's depth, which it moves as it likes.
+struct HeldDepth final : hba::core::DepthControls {
+    hba::core::DepthTarget key = 0;
+    float depth = 0.0f;
+    int moves = 0;
+    hba::core::DepthTarget target(int index) const override { return index == 0 ? key : 0; }
+    std::string label(int) const override { return {}; }
+    void assign(int, hba::core::DepthTarget held, const std::string&, float amount) override {
+        key = held;
+        depth = amount;
+    }
+    float amount(int) const override { return depth; }
+    void move(int, float to) override {
+        depth = to;
+        ++moves;
+    }
+    void finish() override {}
+};
 
 // Three sources, three destinations and a page of routes, each scaled by a second source where it names one.
 class RoutesModel final : public hba::kit::Model {
@@ -44,8 +64,21 @@ class RoutesModel final : public hba::kit::Model {
     float reach(int) const override { return 0.5f; }
     int routeSlots() const override { return static_cast<int>(routes.size()); }
     bool routesVia() const override { return true; }
-    Route route(int slot) const override { return routes[static_cast<std::size_t>(slot)]; }
-    void setRoute(int slot, const Route& route) override { routes[static_cast<std::size_t>(slot)] = route; }
+    Route route(int slot) const override {
+        Route shown = routes[static_cast<std::size_t>(slot)];
+        shown.amount = playedDepth(depthKey(slot), shown.amount);
+        return shown;
+    }
+    void setRoute(int slot, const Route& to) override {
+        auto& kept = routes[static_cast<std::size_t>(slot)];
+        Route next = to;
+        editDepth(slot, kept, next);
+        kept = next;
+    }
+    hba::core::DepthControls* depthControls() const override { return &held; }
+    hba::core::DepthTarget depthKey(int slot) const override {
+        return hba::core::depthTarget(slot, routes[static_cast<std::size_t>(slot)]);
+    }
     void beginMatrixEdit() override {
         if (open++ == 0)
             before_ = routes;
@@ -56,6 +89,7 @@ class RoutesModel final : public hba::kit::Model {
     }
 
     std::vector<Route> routes = std::vector<Route>(8);
+    mutable HeldDepth held;
     int open = 0, steps = 0;
 
   private:
@@ -164,4 +198,31 @@ TEST_CASE("A right-click steps a route's names back and clears what scales it", 
     }
     CHECK(model.routes[0] == Route{.source = 1, .dest = 0, .amount = 0.5f, .via = kNoSource});
     CHECK(model.steps == 3);
+}
+
+TEST_CASE("A bar dragged while the host moves its depth goes on from where the host put it", "[kit][matrix]") {
+    Matrix matrix;
+    auto& [model, context, shell, panel] = matrix;
+    const Route patch{.source = 2, .dest = 1, .amount = 0.1f};
+    model.routes[0] = patch;
+    model.held.assign(0, model.depthKey(0), "Depth", 0.2f);
+
+    shell.pointer(Pointer::move, kBar, kRow);
+    shell.pointer(Pointer::down, kBar, kRow);
+    shell.pointer(Pointer::drag, kBar + 4.0f, kRow);
+    const float step = model.held.depth - 0.2f;
+    CHECK(step > 0.0f);
+    model.held.depth = -0.4f; // the host's automation
+    shell.pointer(Pointer::drag, kBar + 8.0f, kRow);
+    CHECK(std::abs(model.held.depth - (-0.4f + step)) < 1.0e-4f);
+    CHECK(model.held.moves == 2);
+
+    // A preset loaded under the finger is still not dragged.
+    model.routes[0].dest = 2;
+    shell.pointer(Pointer::drag, kBar + 12.0f, kRow);
+    CHECK(model.routes[0] == Route{.source = 2, .dest = 2, .amount = patch.amount});
+    CHECK(model.held.moves == 2);
+    shell.pointer(Pointer::up, kBar + 12.0f, kRow);
+    CHECK(model.open == 0);
+    CHECK(model.steps == 1);
 }

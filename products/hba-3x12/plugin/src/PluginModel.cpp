@@ -50,7 +50,7 @@ void PluginModel::selectAudition(ui::Audition next) {
 BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.modulation.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
@@ -172,7 +172,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     const double rate = processor_.sampleRate() > 8000.0 ? processor_.sampleRate() : 48000.0;
     auto engine = std::make_unique<Engine>();
     engine->prepare(rate, kBlock);
-    engine->setRoutes(processor_.modulation.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     engine->setOversamplingOverride(1);
     engine->setVoicing(static_cast<VoiceMode>(params.choice(ParamId::voiceMode)),

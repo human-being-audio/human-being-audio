@@ -170,7 +170,6 @@ void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
         livecut::RollingBarCapture::Prepared retiredBars;
         auto preparedAudition = livecut::AuditionPlayer::prepareStorage(sampleRate);
         livecut::AuditionPlayer::Prepared retiredAudition;
-        const auto preparedRoutes = modulation.routes();
         const auto preparedCurves = curves.all();
         if (!enterCurrentOperation(operation))
             return;
@@ -183,7 +182,7 @@ void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
             prepared->cutter.setIdle(play == lc::Play::held);
             prepared->cutter.setBlockSettingsSource(&runtime);
             runtime.prepare(sampleRate);
-            audioRoutes = preparedRoutes;
+            midiLearn().depths.prepared(modulation, audioRoutes);
             audioCurves = preparedCurves;
             waves.clear();
             renderSettings = settings; // a first context never counts as a Play switch
@@ -527,9 +526,11 @@ void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffe
     }
     if (stream->mode == livecut::ProcessingMode::studio || stream->spectralEnabled) {
         process(buffer, midi, true);
-    } else if (buffer.getNumSamples() > 0) {
+    } else {
         for (auto event : midi)
             handleMidiInput(event);
+        if (buffer.getNumSamples() <= 0)
+            return;
         if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2)
             buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
         observeTransport();
@@ -652,8 +653,11 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
         publishTelemetry(buffer, true);
         return;
     }
-    if (frames == 0 || buffer.getNumChannels() < 1)
+    if (frames == 0 || buffer.getNumChannels() < 1) {
+        for (const auto event : midi)
+            handleMidiInput(event);
         return;
+    }
     midiLearn().depths.pull(modulation, audioRoutes);
     curves.pull(audioCurves);
     if (!resources.recordPatch({audioRoutes, audioCurves})) {
@@ -1279,7 +1283,7 @@ juce::AudioProcessorEditor* LivecutAudioProcessor::createEditor() { return livec
 
 double LivecutAudioProcessor::getTailLengthSeconds() const {
     // Each control at whichever end of its routes rings longest, as a lane or macro may move it after the host asks.
-    const auto [low, high] = lc::Matrix::ends(currentParams(), routes());
+    const auto [low, high] = lc::Matrix::ends(currentParams(), playedRoutes());
     const auto most = [&](P id) { return std::max(low.real(id), high.real(id)); };
     const auto on = [&](P id) { return low.flag(id) || high.flag(id); };
     // Hold loops a phrase and Freeze holds the spectrum until switched off; JUCE reports infinity as VST3's

@@ -77,7 +77,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     if (const auto& wav = processor_.userWav(); !wav.samples.empty())
         engine->loadUserWavetable(wav.samples.data(), wav.samples.size(), wav.cycles);
     engine->setCustomLfoCurves(processor_.curves.all());
-    engine->setModMatrix(processor_.modMatrix());
+    engine->setModMatrix(processor_.playedRoutes());
     engine->setPlayMode(static_cast<PlayMode>(params.choice(ParamId::playMode)));
     engine->setTuning(processor_.tuning.currentTable(static_cast<double>(params[ParamId::refPitch])));
     engine->noteOn(kNote, 0.88f);

@@ -258,7 +258,7 @@ std::string Model::destName(int param) const {
 // An empty slot keeps the destination it last had, as the matrix page shows it.
 hba::kit::Route Model::route(int slot) const {
     const ModSlot s = modSlot(slot);
-    return {static_cast<int>(s.source), destId(s.dest), shownDepth(slot, s.amount), s.map};
+    return {static_cast<int>(s.source), destId(s.dest), playedDepth(hba::core::depthTarget(slot, s), s.amount), s.map};
 }
 
 void Model::setRoute(int slot, const hba::kit::Route& route) {
