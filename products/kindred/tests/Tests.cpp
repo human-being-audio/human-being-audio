@@ -275,6 +275,103 @@ TEST_CASE("A corrupted index stays intact until the player requests a rebuild") 
     CHECK(b.library()->hits == 12);
 }
 
+TEST_CASE("The editor offers a rebuild of a damaged map, and the rebuild makes it again from its folder", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    const auto cache = fixture.root.getChildFile("cache");
+    kd::Processor p(cache);
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    const auto data = b.maps().baseDirectory();
+    const auto damage = [&] {
+        const auto blocks = data.getChildFile("blocks").findChildFiles(juce::File::findFiles, false);
+        REQUIRE_FALSE(blocks.isEmpty());
+        for (const auto& block : blocks)
+            REQUIRE(block.replaceWithText("damaged"));
+    };
+    const auto opens = [&] {
+        CHECK_FALSE(model.scan().rebuild);
+        CHECK(model.scan().notice == "");
+        REQUIRE(b.library());
+        CHECK(b.library()->sounds.size() == 12);
+        REQUIRE(model.maps().size() == 1);
+        CHECK(model.maps().front().open);
+        CHECK(model.maps().front().name == "library");
+        CHECK(b.maps().open(b.session().mapId)->sounds.size() == 12);
+    };
+    b.createMap({}, {fixture.dir});
+    ready(b);
+    opens();
+    damage();
+    SECTION("Map again") {
+        model.refreshMap(model.maps().front().id);
+        ready(b);
+    }
+    SECTION("Forgotten, then its folder mapped again") {
+        model.removeMap(model.maps().front().id);
+        b.createMap({}, {fixture.dir});
+        ready(b);
+    }
+    CHECK(model.scan().notice == "Damaged local map data. Rebuild from the original folders.");
+    REQUIRE(model.scan().rebuild);
+    model.rebuildMap();
+    CHECK(model.scan().scanning);
+    CHECK_FALSE(model.scan().rebuild);
+    ready(b);
+    opens();
+    CHECK(b.library()->hits == 0);
+}
+
+TEST_CASE("A project that opens on a damaged map plays its kit and offers the rebuild", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    const auto cache = fixture.root.getChildFile("cache");
+    juce::MemoryBlock saved;
+    {
+        kd::Processor p(cache);
+        p.prepareToPlay(48000, 256);
+        auto& b = p.browser();
+        b.createMap({}, {fixture.dir});
+        ready(b);
+        b.assignPin(0);
+        ready(b);
+        p.getStateInformation(saved);
+        const auto revision = b.maps().info(b.session().mapId).revision;
+        REQUIRE(b.maps().baseDirectory().getChildFile("revisions").getChildFile(revision).deleteFile());
+    }
+    kd::Processor p(cache);
+    p.prepareToPlay(48000, 256);
+    p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    ready(b);
+    CHECK_FALSE(b.library());
+    CHECK(b.renderedPad(0).source);
+    REQUIRE(model.scan().rebuild);
+    model.rebuildMap();
+    ready(b);
+    REQUIRE(b.library());
+    CHECK(b.library()->sounds.size() == 12);
+    CHECK(model.scan().notice == "");
+}
+
+TEST_CASE("A damaged map whose folders are lost with it says to map them again and offers no rebuild", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    b.createMap("Drums", {fixture.dir});
+    ready(b);
+    const auto id = b.session().mapId;
+    REQUIRE(b.maps().baseDirectory().getChildFile("catalog").getChildFile(id + ".map").replaceWithText("damaged"));
+    model.refreshMap(id.toStdString());
+    ready(b);
+    CHECK_FALSE(model.scan().rebuild);
+    CHECK(model.scan().notice.find("Map a Folder") != std::string::npos);
+    CHECK(model.maps().size() == 1);
+}
+
 TEST_CASE("The host tail covers the last audible frame of a maximum-length audition", "[tail]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     constexpr int rate = 48000;

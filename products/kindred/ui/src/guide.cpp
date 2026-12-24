@@ -80,12 +80,14 @@ class Guide final : public visage::Frame, public Live {
         const bool scanning = ctx_.model.scan().scanning;
         if (map_.isVisible() == scanning)
             map_.setVisible(!scanning);
+        if (buttonsY() != laidButtons_)
+            resized();
         if (drawKey() != drawn_)
             redraw();
     }
 
     void resized() override {
-        const float y = height() - px(kInset) - px(kButtonsH);
+        const float y = laidButtons_ = buttonsY();
         map_.setBounds(px(kInset), y, px(170.0f), px(kButtonsH));
         later_.setBounds(px(kInset) + px(180.0f), y, px(96.0f), px(kButtonsH));
     }
@@ -113,7 +115,7 @@ class Guide final : public visage::Frame, public Live {
 
         const auto scan = ctx_.model.scan();
         if (scan.scanning) {
-            const float y = height() - px(kInset) - px(kButtonsH), bw = px(170.0f);
+            const float y = buttonsY(), bw = px(170.0f);
             const std::string pct = std::to_string(std::lround(scan.done * 100.0f)) + "%";
             caps(canvas, ctx_, scan.stage, x, y, px(16.0f), 0.65f, 9.0f);
             tabular(canvas, ctx_, pct, x, y, px(16.0f), 11.0f, 0.65f, Weight::regular, visage::Font::kRight, bw);
@@ -140,6 +142,12 @@ class Guide final : public visage::Frame, public Live {
   private:
     float px(float v) const { return ctx_.px(v); }
 
+    // Above the notice bar while one shows, as the maps sheet's are.
+    float buttonsY() const {
+        const float notice = ctx_.model.scan().notice.empty() ? 0.0f : px(noticeBarHeight() + noticeBarGap());
+        return height() - px(kInset) - px(kButtonsH) - notice;
+    }
+
     void dismiss() {
         dismissed_ = true;
         setVisible(false);
@@ -163,7 +171,7 @@ class Guide final : public visage::Frame, public Live {
     std::uint64_t drawKey() const {
         const auto scan = ctx_.model.scan();
         Key k;
-        k(scan.scanning)(std::lround(scan.done * 100.0f))(scan.stage);
+        k(scan.scanning)(std::lround(scan.done * 100.0f))(scan.stage)(scan.notice.empty());
         k(width())(height())(ctx_.scale)(ctx_.displayScale());
         return k.value();
     }
@@ -172,6 +180,7 @@ class Guide final : public visage::Frame, public Live {
     std::function<bool()> covered_;
     hba::kit::TextButton map_, later_;
     bool dismissed_ = false;
+    float laidButtons_ = -1.0f;
     std::uint64_t drawn_ = 0;
 };
 

@@ -83,7 +83,11 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     // Maps: three made already, one more from "Map a Folder" (always "New Folder"). A mapping takes three seconds on
     // the clock and leaves a notice that two files could not be read; every map is the same six hundred sounds.
     ScanStatus scan() const override { return scan_; }
-    void dismissNotice() override { scan_.notice.clear(); }
+    void dismissNotice() override {
+        scan_.notice.clear();
+        scan_.rebuild = false;
+    }
+    void rebuildMap() override;
     void chooseFolder() override;
     void rescan() override;
     std::vector<MapEntry> maps() const override { return maps_; }

@@ -331,24 +331,33 @@ class MapsSheet final : public visage::Frame, public Live {
 class NoticeBar final : public visage::Frame, public Live {
   public:
     explicit NoticeBar(Context& ctx)
-        : ctx_(ctx), dismiss_(ctx, "Dismiss", [&ctx] { ctx.model.dismissNotice(); }, 11.0f) {
+        : ctx_(ctx), rebuild_(
+                         ctx, "Rebuild", [&ctx] { ctx.model.rebuildMap(); }, 11.0f),
+          dismiss_(ctx, "Dismiss", [&ctx] { ctx.model.dismissNotice(); }, 11.0f) {
         setName("Notice");
+        rebuild_.setLook(Look::primary);
         dismiss_.setLook(Look::framed);
+        addChild(&rebuild_);
+        rebuild_.setVisible(false);
         addChild(&dismiss_);
         ctx_.live.push_back(this);
     }
     ~NoticeBar() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
 
     void tick() override {
-        const std::string notice = ctx_.model.scan().notice;
-        if (isVisible() != !notice.empty())
-            setVisible(!notice.empty());
-        if (notice != drawn_ && isVisible())
+        const auto scan = ctx_.model.scan();
+        if (isVisible() != !scan.notice.empty())
+            setVisible(!scan.notice.empty());
+        const bool offered = rebuild_.isVisible() != scan.rebuild;
+        if (offered)
+            rebuild_.setVisible(scan.rebuild);
+        if ((offered || scan.notice != drawn_) && isVisible())
             redraw();
     }
     void resized() override {
-        dismiss_.setBounds(width() - ctx_.px(6.0f) - ctx_.px(76.0f), ctx_.px(4.0f), ctx_.px(76.0f),
-                           height() - ctx_.px(8.0f));
+        const float w = ctx_.px(76.0f), y = ctx_.px(4.0f), h = height() - ctx_.px(8.0f);
+        dismiss_.setBounds(width() - ctx_.px(6.0f) - w, y, w, h);
+        rebuild_.setBounds(dismiss_.x() - ctx_.px(8.0f) - w, y, w, h);
     }
     void draw(visage::Canvas& canvas) override {
         drawn_ = ctx_.model.scan().notice;
@@ -361,13 +370,14 @@ class NoticeBar final : public visage::Frame, public Live {
         canvas.setColor(t.alert);
         const float d = ctx_.px(6.0f);
         canvas.circle(ctx_.px(12.0f), (height() - d) * 0.5f, d);
-        const float tx = ctx_.px(26.0f), tw = width() - tx - ctx_.px(90.0f);
+        const auto& first = rebuild_.isVisible() ? rebuild_ : dismiss_;
+        const float tx = ctx_.px(26.0f), tw = first.x() - tx - ctx_.px(8.0f);
         text(canvas, ctx_, hba::kit::fitText(ctx_, drawn_, tw, 11.0f), tx, 0.0f, tw, height(), 11.0f, 0.9f);
     }
 
   private:
     Context& ctx_;
-    hba::kit::TextButton dismiss_;
+    hba::kit::TextButton rebuild_, dismiss_;
     std::string drawn_;
 };
 
