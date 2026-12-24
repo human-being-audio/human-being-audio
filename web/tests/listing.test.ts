@@ -128,6 +128,24 @@ void test("the site lists every released free plug-in, and a paid one only while
   }
 });
 
+void test("Support quotes a price or a credit only while paid plug-ins are listed", () => {
+  const source = readFileSync(
+    new URL("../app/support/page.tsx", import.meta.url),
+    "utf-8"
+  );
+  const always = source
+    .slice(source.indexOf("const SupportPage"))
+    .replaceAll(
+      /^(?<indent> *)\{PAID_PRODUCTS_LISTED && \(\n.*?^\k<indent>\)\}$/gmsu,
+      ""
+    );
+  assert.doesNotMatch(
+    always,
+    /INTRO_PRICE|PRICE_PROMISE|CREDIT_DAYS|formatPrice/u,
+    "app/support/page.tsx: put what only a listed paid plug-in has inside {PAID_PRODUCTS_LISTED && (…)}, as the FAQ does"
+  );
+});
+
 void test("nothing the site shows leads to a plug-in it doesn't list", () => {
   const paths = buildSitemap([]).map(({ url }) => new URL(url).pathname);
   for (const slug of HIDDEN) {

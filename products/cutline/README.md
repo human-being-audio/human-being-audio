@@ -89,8 +89,8 @@ The first eight host parameters are macros, the bank Live and Push show first. E
 and every factory preset ships its own eight. Routes reach Density, Swing, Dynamics, Velocity, Gate, Shift, Strum, the
 Motion modulators' own settings, every voice of the kit and its bus; each route can carry a response curve. The hit's
 velocity, a random value for each hit, the mod wheel and pitch bend are sources too. The two Motion modulators are
-shapes in note values on the host's bars (length, feel, speed, swing, phase, depth; ninety factory shapes and your
-own), sent to routes, and optionally out as CC74, CC1, CC11, CC71, channel pressure or pitch bend. A voice reads its
+shapes in note values on the host's bars (length, feel, speed, swing, phase, depth; a library of factory shapes and
+your own), sent to routes, and optionally out as CC74, CC1, CC11, CC71, channel pressure or pitch bend. A voice reads its
 routes when it is struck; every other destination is read once per block, and the grid resolves with the values the
 engine reports, so a macro or a Motion build shows on the grid as it plays.
 

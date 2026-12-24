@@ -55,10 +55,17 @@ export const auType = ({
 }: Pick<Product, "family" | "slug">): string =>
   AU_TYPE[isComposer(slug) ? "effect" : family];
 
-const names = (type: string): string =>
-  new Intl.ListFormat("en").format(
-    PRODUCTS.filter((p) => auType(p) === type).map((p) => p.name)
-  );
+const auTypes = Object.values(AU_TYPE)
+  .map((type) => ({
+    names: PRODUCTS.filter((p) => auType(p) === type).map((p) => p.name),
+    type,
+  }))
+  .filter(({ names, type }) => type !== AU_TYPE.instrument && names.length > 0)
+  .map(
+    ({ names, type }) =>
+      `${type} for ${new Intl.ListFormat("en").format(names)}`
+  )
+  .join(", ");
 
 const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
   if (product === undefined) {
@@ -95,7 +102,7 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
 const macosNotes = (product: InstallProduct | undefined): Paragraph[] => {
   const audioUnit =
     product === undefined
-      ? `Audio Unit (Music Effect for ${names(AU_TYPE.effect)}, MIDI FX for ${names(AU_TYPE.midi)})`
+      ? `Audio Unit (${auTypes})`
       : `Audio Unit ${auType(product)}`;
   const requires =
     product === undefined

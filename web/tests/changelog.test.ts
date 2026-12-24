@@ -4,7 +4,12 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { withoutFragment } from "../lib/analytics.ts";
-import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../lib/catalog.ts";
+import {
+  PRODUCT_SLUGS,
+  PRODUCTS_BY_SLUG,
+  RELEASED_SLUGS,
+  STUDIO,
+} from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import {
   changelogPath,
@@ -218,6 +223,21 @@ void test("every plug-in loads all of its repo release notes newest first withou
         ),
         `${slug} ${entry.version} sourceUrl mismatch`
       );
+    }
+  }
+
+  for (const slug of RELEASED_SLUGS) {
+    const dir = path.join(productsRoot, slug, "docs", "releases");
+    for (const name of readdirSync(dir)) {
+      const note = readFileSync(path.join(dir, name), "utf-8");
+      for (const { groups } of note.matchAll(
+        /humanbeingaudio\.com\/plugins\/(?<linked>[a-z0-9-]+)/gu
+      )) {
+        assert.ok(
+          RELEASED_SLUGS.some((released) => released === groups?.linked),
+          `products/${slug}/docs/releases/${name} links to /plugins/${groups?.linked}, which is no page: link to the plug-in's address today`
+        );
+      }
     }
   }
 
