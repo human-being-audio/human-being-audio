@@ -326,15 +326,13 @@ def long_guide_lines(root: Path = ROOT) -> list[str]:
     ]
 
 
-# Agents meet Rule Zero's motto in AGENTS.md, designers in the brief and the rules: a copy that drifts holds them to a
-# promise the Product Standard no longer makes.
-CREDO_SOURCE = "docs/HBA-Product-Standard.md"
-CREDO_COPIES = (AGENTS_GUIDE, "docs/HBA-Product-Brief.md", "docs/HBA-Product-Rules.md")
+CREDO_SOURCE = "docs/PRODUCT.md"
+CREDO_COPIES = (AGENTS_GUIDE, "docs/HBA-Product-Brief.md", "docs/DESIGN.md")
 _CREDO = re.compile(r"Invent first\. Engineer meticulously\. [^.*\n]+\.")
 
 
 def credo_drift(root: Path = ROOT) -> list[str]:
-    """Each copy of Rule Zero's motto that is missing or differs from the Product Standard's, with what it says."""
+    """Each missing or different copy of the product motto, with what it says."""
 
     def motto(rel: str) -> str | None:
         found = _CREDO.search((root / rel).read_text(encoding="utf-8"))

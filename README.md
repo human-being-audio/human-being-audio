@@ -76,6 +76,8 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
 
 ## Working across the studio
 
+The studio principles cover [which ideas deserve a product](docs/PRODUCT.md), [how it should sound and feel](docs/DESIGN.md), [how we protect the player’s work](docs/SECURITY.md) and [what the software must prove](docs/ENGINEERING.md). Use the [one-page brief](docs/HBA-Product-Brief.md) for a new product or major feature.
+
 | When you are working on… | Start here | What belongs there |
 | --- | --- | --- |
 | A product name, publisher, website or plug-in identity | [Studio catalogue](studio.json) and [CMake integration](cmake/StudioProduct.cmake) | The catalogue feeds every product. Bundle and host IDs are permanent once shipped. |
