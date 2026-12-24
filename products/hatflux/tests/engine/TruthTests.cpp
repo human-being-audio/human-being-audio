@@ -1080,3 +1080,59 @@ TEST_CASE("Hatflux live hands can play across a Top-Loop or Latch without borrow
         CHECK((caught.second == loop.second));
     }
 }
+
+TEST_CASE("Every way of letting a key go sends an Envelope Motion lane past its sustain point as a note-off does",
+          "[engine][motion]") {
+    constexpr int kBlock = 256;
+    // The lane's phase every eighth of a second from `letGo` on, after `heldBlocks` blocks of a held key.
+    const auto phases = [&](int heldBlocks, const auto& letGo) {
+        ss::Engine eng;
+        eng.prepare(48000.0, kBlock);
+        ss::Params p;
+        p[ss::ParamId::mod1On] = 1.0f;
+        p[ss::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::oneShot);
+        p[ss::ParamId::mod1Rate] = 6.0f; // half a bar: a second
+        p[ss::ParamId::mod1Sustain] = 0.5f;
+        std::array<float, kBlock> l{}, r{};
+        ss::Transport tr{};
+        tr.bpm = 120.0;
+        tr.playing = true;
+        const auto run = [&](int blocks) {
+            for (int b = 0; b < blocks; ++b) {
+                eng.process(p, tr, {}, l.data(), r.data(), kBlock);
+                tr.ppq += 2.0 * kBlock / 48000.0;
+            }
+            return eng.telemetry().modPhases[0];
+        };
+        if (heldBlocks > 0) {
+            eng.noteOn(42, 0.9f, 1);
+            run(heldBlocks);
+        }
+        letGo(eng);
+        std::array<float, 5> out{};
+        for (auto& phase : out)
+            phase = run(24);
+        return out;
+    };
+    const auto allNotesOff = [](ss::Engine& e) { e.allNotesOff(); };
+    for (const int heldBlocks : {20, 120}) { // on the way to the sustain point, and waiting at it
+        CAPTURE(heldBlocks);
+        const auto lifted = phases(heldBlocks, [](ss::Engine& e) { e.noteOff(42, 1); });
+        REQUIRE(lifted[0] > 0.6f);
+        REQUIRE(lifted.back() > 0.95f);
+        CHECK(phases(heldBlocks, allNotesOff) == lifted);
+        // A key let go under a Touch Play press is let go when the press ends.
+        CHECK(phases(heldBlocks, [](ss::Engine& e) {
+                  e.setTouchPlayState(true, 0.5f, 0.1f);
+                  e.noteOff(42, 1);
+                  e.setTouchPlayState(false, 0.5f, 0.1f);
+              }) == lifted);
+        // A second note-off for the same key is not a second release.
+        CHECK(phases(heldBlocks, [](ss::Engine& e) {
+                  e.noteOff(42, 1);
+                  e.allNotesOff();
+              }) == lifted);
+    }
+    // With nothing played there is nothing to release.
+    CHECK(phases(0, allNotesOff) == phases(0, [](ss::Engine&) {}));
+}

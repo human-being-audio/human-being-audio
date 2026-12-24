@@ -279,6 +279,7 @@ struct Engine::Impl {
     hba::dsp::MemberPedals pedals{};
     hba::dsp::MemberNotes members{};
     int heldKeys = 0;
+    bool lanesHeld = false; // a key started the lanes and has not let them go
 
     // Touch Play surface state
     bool touchActive = false;
@@ -304,8 +305,17 @@ struct Engine::Impl {
         reset();
     }
 
+    // Sends the Envelope lanes past their sustain point once the last key played is let go.
+    void releaseLanesIfIdle() noexcept HBA_NONBLOCKING {
+        if (lanesHeld && heldKeys == 0 && !touchActive && members.top().note < 0) {
+            modClock.releasePpq = modClock.notePpq;
+            lanesHeld = false;
+        }
+    }
+
     void reset() noexcept HBA_NONBLOCKING {
         nextAge = 1;
+        lanesHeld = false;
         heldKeys = 0;
         touchActive = false;
         touchRetrigTimer = 0.0;
@@ -599,6 +609,7 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
         impl_->modClock.noteSec = 0.0;
         impl_->modClock.releasePpq = -1.0;
         impl_->modClock.seed += 1u;
+        impl_->lanesHeld = true;
     }
     if (channel > 1 && channel <= 16) {
         impl_->members.push(midiNote, channel, velocity);
@@ -624,8 +635,7 @@ void Engine::noteOff(int midiNote, int channel, float lift) noexcept HBA_NONBLOC
     } else {
         impl_->heldKeys = std::max(0, impl_->heldKeys - 1);
     }
-    if (impl_->heldKeys == 0 && !impl_->touchActive && impl_->members.top().note < 0)
-        impl_->modClock.releasePpq = impl_->modClock.notePpq;
+    impl_->releaseLanesIfIdle();
 }
 
 void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
@@ -645,8 +655,7 @@ void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
             }
         }
     }
-    if (member && impl_->heldKeys == 0 && !impl_->touchActive && impl_->members.top().note < 0)
-        impl_->modClock.releasePpq = impl_->modClock.notePpq;
+    impl_->releaseLanesIfIdle();
 }
 
 void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING {
@@ -726,6 +735,7 @@ void Engine::setTouchPlayState(bool active, float strikePos, float clutchOpen) n
                          role == VoiceRole::closedHat, 1.0f);
         impl_->touchRetrigTimer = 0.14;
     }
+    impl_->releaseLanesIfIdle();
 }
 
 void Engine::process(const Params& params, const Transport& transport, const Expression& expr, float* outL, float* outR,
