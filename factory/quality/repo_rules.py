@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import tokenize
+import urllib.parse
 from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
 from typing import Callable
@@ -236,6 +237,41 @@ def dangling_citations(files: Collection[str], root: Path = ROOT) -> list[str]:
         for line, token in cited_paths(text, bare_names=guide.rsplit("/", 1)[-1] == "AGENTS.md"):
             if not citation_resolves(token, guide, known):
                 hits.append(f"{guide}:{line}: {token}")
+    return hits
+
+
+_FENCE = re.compile(r"^( *)(```+|~~~+).*?^ *\2[`~]*[ \t]*$", re.M | re.S)
+_INLINE_CODE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
+_MARKDOWN_LINK = re.compile(r"\]\(\s*<?([^)>\s]+)>?(?:\s+[\"'(][^\n]*?)?\)|^ {0,3}\[[^\]\n]+\]:\s*<?([^>\s]+)", re.M)
+
+
+def relative_links(text: str) -> list[tuple[int, str]]:
+    """Every link in a Markdown text that leads into the repo, by line: no address, page anchor or code."""
+    blank = _FENCE.sub(lambda fence: "\n" * fence.group().count("\n"), text)
+    found: list[tuple[int, str]] = []
+    for number, line in enumerate(blank.split("\n"), 1):
+        for match in _MARKDOWN_LINK.finditer(_INLINE_CODE.sub("", line)):
+            target = match.group(1) or match.group(2)
+            if not re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|[#/]", target):
+                found.append((number, target))
+    return found
+
+
+def dangling_links(files: Collection[str], root: Path = ROOT) -> list[str]:
+    """Links in the repo's own Markdown to a file or folder that is not in it, a moved or deleted one's old path."""
+    known = set(files)
+    for path in files:
+        while path := posixpath.dirname(path):
+            known.add(path)
+    hits: list[str] = []
+    for page in files:
+        if not page.endswith(".md") or not (root / page).is_file():
+            continue
+        text = (root / page).read_text(encoding="utf-8", errors="replace")
+        for line, target in relative_links(text):
+            path = urllib.parse.unquote(re.split(r"[#?]", target, maxsplit=1)[0])
+            if posixpath.normpath(posixpath.join(posixpath.dirname(page), path)) not in known | {"."}:
+                hits.append(f"{page}:{line}: {target}")
     return hits
 
 
