@@ -538,7 +538,7 @@ def former_name_gaps(root: Path = ROOT) -> list[str]:
 
 _FORMATS = re.compile(r"^\s*FORMATS\s+([^)\n]+)", re.M)
 # What each plug-in lists last in its FORMATS: AAX only in a build that asks for it with HBA_AAX
-# (cmake/StudioProduct.cmake), which no release does.
+# (cmake/StudioProduct.cmake). A release builds none: it packs the signed ones it is given (release.yml).
 AAX_FORMAT = "${HBA_aax_format}"
 
 # The oldest Windows each JUCE runs on: the Windows deployment target its README states. Visage asks for Windows 10
@@ -1913,11 +1913,16 @@ def realtime_stl_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
 _WRAPPING_COUNTER = re.compile(r"\bgetMillisecondCounter\s*\(")
 
 
+# A plug-in's processor: every product's PluginProcessor, and Kindred's Processor. Afterbar has a Processor.h outside
+# plugin/src, a worker's.
+_PROCESSOR = re.compile(r"products/[^/]+/(?:(?:[^/]+/)*PluginProcessor|plugin/src/Processor)\.(?:h|cpp)$")
+
+
 def updater_without_stop_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Processors that are a RealtimeAsyncUpdater and never call stopUpdates()."""
     tracked = set(files)
     hits: list[str] = []
-    for header in sorted(f for f in tracked if f.startswith("products/") and f.endswith("/PluginProcessor.h")):
+    for header in sorted(f for f in tracked if _PROCESSOR.match(f) and f.endswith(".h")):
         if not (root / header).is_file():
             continue
         sources = [header, header[: -len(".h")] + ".cpp"]
@@ -2122,7 +2127,7 @@ def processor_async_updater_hits(files: Iterable[str], root: Path = ROOT) -> lis
     thread too, where triggerAsyncUpdate posts to the system queue and may block."""
     hits: list[str] = []
     for path in sorted(files):
-        if not (path.startswith("products/") and Path(path).name in ("PluginProcessor.h", "PluginProcessor.cpp")):
+        if not _PROCESSOR.match(path):
             continue
         if not (root / path).is_file():
             continue
@@ -3136,7 +3141,10 @@ def program_list_gaps(slugs: Iterable[str], files: Collection[str], root: Path =
         processors = [
             path
             for path in sorted(files)
-            if path.startswith(f"products/{slug}/") and Path(path).name == "PluginProcessor.h" and "/tests/" not in path
+            if path.startswith(f"products/{slug}/")
+            and _PROCESSOR.match(path)
+            and path.endswith(".h")
+            and "/tests/" not in path
         ]
         gaps.extend(
             f"{path}: does not answer the host's program calls through hba::host::HostPrograms"

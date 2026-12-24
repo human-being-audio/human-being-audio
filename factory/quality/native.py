@@ -408,18 +408,28 @@ FILM_HOST_INPUTS = re.compile(
 # The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts), its changelog and the digest from
 # its release notes (web/lib/changelog-fs.ts), and the site's Afterbar text names the controls in Afterbar's sources
-# (web/tests/afterbar-words.test.ts).
+# (web/tests/afterbar-words.test.ts). The videos' order, chapters and lengths are the film's (web/lib/youtube-fs.ts), and
+# each Audio Unit's type is its CMakeLists.txt's (web/tests/requirements.test.ts).
 WEBSITE_INPUTS = re.compile(
     r"products/[^/]+/presets/|products/[^/]+/docs/releases/|products/cutline/(patterns|fills)/|"
     r"products/pole-field/(core|engine)/src/|"
     r"products/afterbar/(?:[^/]+\.(?:h|cpp)|tests/WordsTests\.cpp)$|"
     r"products/[^/]+/(?:docs/parameters\.json|ui/src/theme\.h|LICENSE|README\.md)$|"
-    r"products/[^/]+/(?:plugin/)?src/(?:(?:PluginProcessor|Presets)\.(?:h|cpp)|PluginModel\.cpp)$|"
+    r"products/[^/]+/(?:plugin/)?src/(?:(?:PluginProcessor|Processor|Presets)\.(?:h|cpp)|PluginModel\.cpp)$|"
+    r"products/[^/]+/(?:plugin/|ui/)?CMakeLists\.txt$|"
+    r"film/series/.*\.json$|film/src/(?:Root|Sessions)\.tsx$|"
+    r"\.claude/skills/hba-product-media/scripts/profiles\.json$|"
     r"products/[^/]+/core/.*params\.(?:h|cpp)$|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|modules/core/include/hba/core/mutate\.h$|"
     r"modules/core/include/hba/core/history\.h$|cmake/Product\.h\.in$|"
     r"modules/plugin-host/include/hba/host/studio_preset_bank\.h$|"
-    r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|pluginval\.sh|fixtures/store/)"
+    r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|pluginval\.sh|"
+    r"clap-validator\.sh|former-names\.json|installer-history\.json|fixtures/store/)"
+)
+# What the film's tests read besides Python (film/tests/run_ci.py, in the python job).
+FILM_TEST_INPUTS = re.compile(
+    r"film/.*\.(?:json|txt|html|js|css)$|\.claude/skills/hba-product-media/scripts/profiles\.json$|"
+    r"factory/release/former-names\.json$|web/lib/practice-charts\.json$|web/public/learn/[^/]+/part\.mid$"
 )
 
 
@@ -863,11 +873,15 @@ def modules_job_source(path: str) -> bool:
 
 
 def changes_python(paths: Iterable[str] | None) -> bool:
-    """Whether any changed path affects Python code, Python tooling config, or the Python CI gate."""
+    """Whether any changed path affects Python code, what the film's tests read, Python tooling config, or the Python
+    CI gate."""
     if paths is None:
         return True
     return any(
-        p.endswith((".py", ".pyi")) or p in PYTHON_CONFIG_INPUTS or p in {"studio.json", ".github/workflows/native.yml"}
+        p.endswith((".py", ".pyi"))
+        or p in PYTHON_CONFIG_INPUTS
+        or p in {"studio.json", ".github/workflows/native.yml"}
+        or FILM_TEST_INPUTS.match(p)
         for p in paths
     )
 
@@ -1173,7 +1187,8 @@ def _selected_checks(
     # The website job installs Playwright's Ubuntu packages through apt-install.sh (web/scripts/playwright-deps.sh).
     sources = json.loads((ROOT / "web/lib/native-sources.json").read_text())
     website_sources = {*sources["lessonEngines"].values(), *sources["testMacros"]}
-    practice = (ROOT / "web/lib/practice.ts").read_text()
+    # The lessons and the course quote product code by line.
+    quoted = "".join((ROOT / "web/lib" / name).read_text() for name in ("practice.ts", "blind-corner.ts"))
     if (
         full
         or linux_apt
@@ -1181,7 +1196,7 @@ def _selected_checks(
         or any(
             p.startswith(("web/", "design/studio/"))
             or p in website_sources
-            or (p.startswith(("modules/", "products/")) and p in practice)
+            or (p.startswith(("modules/", "products/")) and p in quoted)
             or "/press/screenshots/" in p
             or p == ".github/workflows/website.yml"
             or WEBSITE_INPUTS.match(p)
@@ -1205,6 +1220,8 @@ def _selected_checks(
                 and (p.endswith("/CMakeLists.txt") or (p.endswith("/LICENSE") and len(Path(p).parts) == 3))
             )
             or p == "THIRD-PARTY-NOTICES.txt"
+            # test_live_layouts.py holds its table of excluded controls to the parameters.
+            or p == "docs/Host-Automation.md"
             for p in paths
         )
         or any(showcase_source(p) for p in cross_platform - shared_tests)

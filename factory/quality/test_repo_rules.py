@@ -1703,10 +1703,12 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
                     "products/b/plugin/src/PluginProcessor.cpp": "P::~P() { stopUpdates(); }\n",
                     "products/c/plugin/src/PluginProcessor.h": "class P {};\n",
+                    "products/d/plugin/src/Processor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
                 },
             )
             self.assertEqual(
-                repo_rules.updater_without_stop_hits(files, root), ["products/a/plugin/src/PluginProcessor.h"]
+                repo_rules.updater_without_stop_hits(files, root),
+                ["products/a/plugin/src/PluginProcessor.h", "products/d/plugin/src/Processor.h"],
             )
 
     def test_no_processor_is_a_juce_async_updater(self):
@@ -3208,10 +3210,13 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     ),
                     "products/a/plugin/src/PluginEditor.h": "class E : private juce::AsyncUpdater {};\n",
                     "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+                    "products/c/plugin/src/Processor.h": "class P : private juce::AsyncUpdater {};\n",
+                    "products/d/Processor.h": "class Analysis : private juce::AsyncUpdater {};\n",
                 },
             )
             self.assertEqual(
-                repo_rules.processor_async_updater_hits(files, root), ["products/a/plugin/src/PluginProcessor.h:2"]
+                repo_rules.processor_async_updater_hits(files, root),
+                ["products/a/plugin/src/PluginProcessor.h:2", "products/c/plugin/src/Processor.h:1"],
             )
 
     def test_editor_history_ignores_visual_ring_buffer_and_catches_studio_history(self):
@@ -3270,9 +3275,13 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "products/b/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
                     "products/c/presets/one.json": '{"name": "One"}',
                     "products/d/plugin/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
+                    "products/e/presets/one.json": '{"name": "One"}',
+                    "products/e/presets/programs.txt": "one.json\n",
+                    "products/e/plugin/src/Processor.h": "int getNumPrograms() override { return 1; }\n",
                 },
             )
             self.assertEqual(repo_rules.program_list_gaps(["a", "d"], files, root), [])
+            self.assertEqual(len(repo_rules.program_list_gaps(["e"], files, root)), 1)
             gaps = repo_rules.program_list_gaps(["b", "c"], files, root)
             self.assertEqual(len(gaps), 6, gaps)
             self.assertTrue(any("one.json is listed twice" in g for g in gaps))

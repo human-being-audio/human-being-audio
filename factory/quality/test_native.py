@@ -635,11 +635,77 @@ class NativeQualityTests(unittest.TestCase):
             "products/livecut-redux/src/Presets.h",
             "modules/plugin-host/include/hba/host/studio_preset_bank.h",
             "factory/release/pluginval.sh",
+            "factory/release/clap-validator.sh",
+            "factory/release/former-names.json",
+            "factory/release/installer-history.json",
+            "products/kindred/plugin/src/Processor.h",
+            "products/diptych/plugin/CMakeLists.txt",
+            "products/diptych/ui/CMakeLists.txt",
+            "film/series/direction.json",
+            "film/series/effects/chapters.json",
+            "film/series/listening.json",
+            "film/series/takes/cuts.json",
+            "film/src/Root.tsx",
+            "film/src/Sessions.tsx",
+            ".claude/skills/hba-product-media/scripts/profiles.json",
         ):
             with self.subTest(path=path):
+                self.assertTrue((native.ROOT / path).is_file(), f"{path} has moved: name a file the website reads")
                 plan = native.plan_checks(CATALOGUE, [path], event="pull_request")
                 self.assertIn("website", plan["jobs"], f"Add {path} to WEBSITE_INPUTS in native.py")
         self.assertEqual(native.plan_checks(CATALOGUE, ["products/kick-stencil/README.md"])["jobs"], ["website"])
+
+    def test_a_change_to_code_the_course_quotes_by_line_runs_the_website(self):
+        course = (native.ROOT / "web/lib/blind-corner.ts").read_text(encoding="utf-8")
+        quoted = set(re.findall(r'source: \[\s*"((?:modules|products)/[^"]+)"', course))
+        self.assertGreaterEqual(len(quoted), 4, "The course quotes its sources another way: read them here as it does")
+        for path in sorted(quoted):
+            for event in native.EVENTS:
+                with self.subTest(path=path, event=event):
+                    self.assertIn("website", native.plan_checks(CATALOGUE, [path], event=event)["jobs"])
+
+    def test_a_change_to_what_the_film_tests_read_runs_them(self):
+        for path in (
+            "film/YouTube.txt",
+            "film/edit.json",
+            "film/footage/cuts.json",
+            "film/learn/edits.json",
+            "film/learn/track/cuts.json",
+            "film/series/direction.json",
+            "film/series/screening/layout.html",
+            "film/series/screening/screen.js",
+            "film/series/screening/style.css",
+            ".claude/skills/hba-product-media/scripts/profiles.json",
+            "factory/release/former-names.json",
+            "web/lib/practice-charts.json",
+            "web/public/learn/cutline/part.mid",
+        ):
+            for event in native.EVENTS:
+                with self.subTest(path=path, event=event):
+                    self.assertTrue(
+                        (native.ROOT / path).is_file(), f"{path} has moved: name a file the film tests read"
+                    )
+                    self.assertIn("python", native.plan_checks(CATALOGUE, [path], event=event)["jobs"])
+        self.assertNotIn("python", native.plan_checks(CATALOGUE, ["film/series/README.md"])["jobs"])
+
+    def test_a_suite_that_finds_no_tests_fails(self):
+        presets = json.loads((native.ROOT / "cmake/native-presets.json").read_text(encoding="utf-8"))["testPresets"]
+        shared = next(preset for preset in presets if preset["name"] == "tests")
+        self.assertEqual(
+            shared["execution"].get("noTestsAction"), "error", "A build that loses its tests must not pass"
+        )
+        for preset in presets:
+            with self.subTest(preset=preset["name"]):
+                self.assertEqual(preset.get("execution", {}).get("noTestsAction", "error"), "error")
+        for path in (*sorted((native.ROOT / ".github").rglob("*.yml")), native.ROOT / "cmake/windows-release.ps1"):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "ctest --test-dir" in line:
+                    with self.subTest(path=path.name, line=number):
+                        self.assertIn("--no-tests=error", line, "ctest passes on an empty build folder without it")
+
+    def test_the_automation_guide_runs_the_test_that_holds_it_to_the_parameters(self):
+        for event in native.EVENTS:
+            self.assertIn("factory", native.plan_checks(CATALOGUE, ["docs/Host-Automation.md"], event=event)["jobs"])
 
     def record_fixture(self, path, before, after):
         directory = tempfile.TemporaryDirectory()
