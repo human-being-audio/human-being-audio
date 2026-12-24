@@ -75,3 +75,44 @@ TEST_CASE("An invalid slice or a non-numeric tail cannot leave a partial WAV", "
                  [] { return std::numeric_limits<double>::quiet_NaN(); })
               .empty());
 }
+
+TEST_CASE("A WAV plays on while a note outlasts its key, and its tail starts when that note ends", "[bounce]") {
+    const StereoBounce wav(48000., 120.);
+    constexpr int release = 700;
+    int played = 0;
+    int noteEnds = 0;
+    const auto play = [&](BounceBlock& block) {
+        CHECK(block.start == played);
+        for (int i = 0; i < block.frames; ++i)
+            block.left[i] = block.right[i] = played + i < noteEnds ? 1.f : .25f;
+        played += block.frames;
+    };
+    const auto lift = [&] {
+        CHECK(played == release);
+        return .01;
+    };
+    const auto sounding = [&] { return played < noteEnds; };
+    const auto file = [&](int ends) {
+        played = 0;
+        noteEnds = ends;
+        return wav.renderHeld(release, .1, {1., .001, .02}, never, play, lift, sounding);
+    };
+
+    // It ends 1000 frames after the key: four blocks, then 10 ms of tail.
+    const auto outlasts = file(release + 1000);
+    REQUIRE(outlasts.size() == 2 * (release + 1024 + 480));
+    CHECK(outlasts[2 * (release + 999)] == 1.f);
+    CHECK(outlasts[2 * (release + 1000)] == .25f);
+    CHECK(outlasts.back() == 0.f);
+
+    CHECK(file(release - 1).size() == 2 * (release + 480));
+
+    // One that would never end is kept for .1 s and fades out over the longer fade, though its tail is short.
+    const auto endless = file(std::numeric_limits<int>::max());
+    REQUIRE(endless.size() == 2 * (release + 4800 + 480));
+    CHECK(endless[endless.size() - 2 * 480 - 2] == .5f);
+    CHECK(endless.back() == 0.f);
+
+    played = 0;
+    CHECK(wav.renderHeld(release, .1, {1., .001, .02}, [&] { return played > release; }, play, lift, sounding).empty());
+}

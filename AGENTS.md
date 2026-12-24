@@ -218,7 +218,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - Every product but Afterbar, whose editor is JUCE components, is built on it; their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
-    - shared timing, cancellation, stereo output, release tails and fades for offline WAV exports (`stereo_bounce.h`, in `hba_host_core`)
+    - shared timing, cancellation, stereo output, notes that outlast their keys, release tails and fades for offline WAV exports (`stereo_bounce.h`, in `hba_host_core`)
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
       - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
       - the message thread run until what a test waits for holds (`message_thread.h`)

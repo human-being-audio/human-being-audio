@@ -289,6 +289,7 @@ struct Engine::Impl {
     ModSourceValues lastGlobalSources{};
     // The route sums the sequencer plays by: the last chunk's, as this one's read what it strikes.
     Matrix::Sums lastGlobalSums{};
+    bool hasGlobalSums = false;
 
     // Manual PING latch (lock-free atomic audio-thread accumulator)
     std::atomic<float> pendingPing{0.0f};
@@ -378,6 +379,7 @@ struct Engine::Impl {
         for (auto& x : lastGlobalSources)
             x = 0.0;
         lastGlobalSums = {};
+        hasGlobalSums = false;
         waveWritePos = 0;
         foldWritePos = 0;
         visualPhaseSpin = 0.0;
@@ -775,6 +777,23 @@ struct Engine::Impl {
         }
     }
 
+    static constexpr double kIdleVelocity = 0.8;
+
+    // The sources that need no voice: the last key, the wheels and the macros.
+    void setPlayedSources(ModSourceValues& sources, const Params& params,
+                          const Expression& expression) const noexcept HBA_NONBLOCKING {
+        const auto set = [&sources](ModSource source, double value, double low) noexcept HBA_NONBLOCKING {
+            sources[static_cast<std::size_t>(source)] = std::clamp(value, low, 1.0);
+        };
+        set(ModSource::key, (static_cast<double>(lastPlayedMidiNote) - 60.0) / 48.0, -1.0);
+        set(ModSource::bend, static_cast<double>(expression.pitchBend), -1.0);
+        set(ModSource::wheel, static_cast<double>(expression.modWheel), 0.0);
+        set(ModSource::slide, static_cast<double>(expression.slide), -1.0);
+        set(ModSource::pressure, static_cast<double>(expression.pressure), 0.0);
+        for (int m = 0; m < kMacroCount; ++m)
+            sources[static_cast<std::size_t>(macroSource(m))] = static_cast<double>(params[macroParam(m)]);
+    }
+
     // Track last seen params so noteOn/noteOff outside process() knows seqMode & seqLatch.
     Params lastParams{};
     bool hasLastParams = false;
@@ -842,6 +861,17 @@ struct Engine::Impl {
             dsp::SeqEventQueue seqEvents{};
             const double chunkPpq =
                 transport.playing ? (transport.ppq + (static_cast<double>(offset) / sampleRate) * (bpm / 60.0)) : 0.0;
+            if (!hasGlobalSums) {
+                // The sequencer plays by the last chunk's modulation, and here there was none.
+                auto sources = lastGlobalSources;
+                sources[static_cast<std::size_t>(ModSource::vel)] = kIdleVelocity;
+                setPlayedSources(sources, params, expression);
+                auto clock = laneClock;
+                clock.hostPpq = transport.playing ? chunkPpq : internalBeatPos;
+                hba::core::runModulators<MotionTraits>(params, routes, curves, clock, sources);
+                lastGlobalSums = Matrix::sums(routes, sources);
+                hasGlobalSums = true;
+            }
             const Params seqParams = Matrix::apply(params, lastGlobalSums);
             seq.advance(chunk, sampleRate, bpm, transport.playing, chunkPpq, seqParams, sequence, seqEvents);
             const double slideMs = static_cast<double>(seqParams[ParamId::seqSlideTime]);
@@ -876,7 +906,7 @@ struct Engine::Impl {
             double maxVacFast = 0.0;
             double maxVacSlow = 0.0;
             double maxAccent = 0.0;
-            double newestVel = 0.8;
+            double newestVel = kIdleVelocity;
             std::uint64_t newestAge = 0;
             int leadVoiceIdx = -1;
             for (int vi = 0; vi < kMaxVoices; ++vi) {
@@ -923,20 +953,9 @@ struct Engine::Impl {
                 std::clamp(std::max(static_cast<double>(seq.liveAccent), maxAccent * 0.7), 0.0, 1.0);
             globalSrc[static_cast<std::size_t>(ModSource::modEnv)] = maxModEnv;
             globalSrc[static_cast<std::size_t>(ModSource::ampEnv)] = maxAmpEnv;
-            globalSrc[static_cast<std::size_t>(ModSource::key)] =
-                std::clamp((static_cast<double>(lastPlayedMidiNote) - 60.0) / 48.0, -1.0, 1.0);
             globalSrc[static_cast<std::size_t>(ModSource::vel)] = newestVel;
-            globalSrc[static_cast<std::size_t>(ModSource::bend)] =
-                std::clamp(static_cast<double>(expression.pitchBend), -1.0, 1.0);
-            globalSrc[static_cast<std::size_t>(ModSource::wheel)] =
-                std::clamp(static_cast<double>(expression.modWheel), 0.0, 1.0);
-            globalSrc[static_cast<std::size_t>(ModSource::slide)] =
-                std::clamp(static_cast<double>(expression.slide), -1.0, 1.0);
-            globalSrc[static_cast<std::size_t>(ModSource::pressure)] =
-                std::clamp(static_cast<double>(expression.pressure), 0.0, 1.0);
             globalSrc[static_cast<std::size_t>(ModSource::voiceRnd)] = 0.0;
-            for (int m = 0; m < kMacroCount; ++m)
-                globalSrc[static_cast<std::size_t>(macroSource(m))] = static_cast<double>(params[macroParam(m)]);
+            setPlayedSources(globalSrc, params, expression);
 
             double liveMotion = 1.0;
             const auto liveModCfg = hba::core::runModulators<MotionTraits>(params, routes, curves, laneClock, globalSrc,

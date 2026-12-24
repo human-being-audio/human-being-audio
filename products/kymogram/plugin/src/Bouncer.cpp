@@ -40,6 +40,8 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     engine.setNoteParams(req.params);
     // Slice mode plays its slices in turn, an eighth apart; otherwise a chord (or one note in mono).
     const bool slicing = static_cast<PlayMode>(req.params.choice(ParamId::playMode)) == PlayMode::slice;
+    const bool oneShot =
+        slicing && static_cast<SliceTrigger>(req.params.choice(ParamId::sliceTrigger)) == SliceTrigger::oneShot;
     const int eighth = wav.framesForBeats(.5);
     int nextSlice = 0;
     if (!slicing && vMode == VoiceMode::poly) {
@@ -53,7 +55,8 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     }
 
     return wav.renderHeld(
-        releaseFrame, {kBounceMaxTailSeconds, kBounceEndFadeSeconds, kBounceCutFadeSeconds}, cancelled,
+        releaseFrame, kBounceMaxHitSeconds, {kBounceMaxTailSeconds, kBounceEndFadeSeconds, kBounceCutFadeSeconds},
+        cancelled,
         [&](hba::host::BounceBlock& block) {
             if (slicing && block.start < releaseFrame) {
                 if (block.start == nextSlice * eighth) {
@@ -69,9 +72,17 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
             engine.process(req.params, tr, expression, block.left, block.right, block.frames);
         },
         [&] {
-            engine.allNotesOff();
-            return engine.tailSeconds(req.params, req.routes);
-        });
+            // All Notes Off would stop a One Shot slice, which its own key does not.
+            if (slicing)
+                engine.noteOff(kSliceBaseNote + nextSlice - 1);
+            else
+                engine.allNotesOff();
+            // The file waits for the slices themselves, so its tail leaves out how long they might last.
+            auto afterSlices = req.params;
+            afterSlices[ParamId::sliceTrigger] = static_cast<float>(SliceTrigger::gate);
+            return engine.tailSeconds(afterSlices, req.routes);
+        },
+        [&] { return oneShot && engine.telemetry().activeVoices > 0; });
 }
 
 } // namespace vn

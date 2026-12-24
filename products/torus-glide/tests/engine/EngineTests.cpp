@@ -310,7 +310,7 @@ TEST_CASE("The dragged MIDI file sounds the engine's pitches however far a voice
             CAPTURE(static_cast<int>(dir), ratio);
             CHECK(worst(tg::Mode::spiral, ratio, 0, dir, 41, 0) < 0.01);
             CHECK((strikes > 1) == (tg::kSpiralRatioSemitones[static_cast<std::size_t>(ratio)] > 11.5));
-            CHECK(strikes <= 3); // a fall reads the loop's bottom at its first point, then its top
+            CHECK(strikes <= 2);
             CHECK(worst(tg::Mode::spiral, ratio, 0, dir, 41, 2) < 0.01);
             CHECK(strikes == 1); // 48 semitones reach the whole loop
         }
@@ -322,6 +322,72 @@ TEST_CASE("The dragged MIDI file sounds the engine's pitches however far a voice
             CAPTURE(static_cast<int>(dir), pack);
             CHECK(worst(tg::Mode::mobius, 0, pack, dir, 41, 0) < kSmoothing);
             CHECK(worst(tg::Mode::copedent, 0, pack, dir, 41, 0) < 0.01);
+        }
+    }
+}
+
+TEST_CASE("A falling spiral starts each loop on its top note, in the MIDI file and in MPE Out",
+          "[engine][export][mpe]") {
+    constexpr double sr = 12000.0, bpm = 234.375; // every 1/64 falls on a control tick
+    constexpr int block = tg::Engine::kControlInterval;
+    for (int ratio = 0; ratio < static_cast<int>(tg::kSpiralRatioSemitones.size()); ++ratio) {
+        for (const float offset : {0.0f, 0.25f}) {
+            CAPTURE(ratio, offset);
+            auto p = tg::Params::defaults();
+            p.set(tg::ParamId::mode, static_cast<float>(tg::Mode::spiral));
+            p.set(tg::ParamId::spiralRatio, static_cast<float>(ratio));
+            p.set(tg::ParamId::spiralDir, static_cast<float>(tg::SpiralDir::fall));
+            p.set(tg::ParamId::loopBars, 1.0f);
+            p.set(tg::ParamId::phaseOffset, offset);
+            p.set(tg::ParamId::glideMs, 0.0f);
+            p.set(tg::ParamId::mpeRange, 2.0f); // 48 semitones, so the file strikes each voice once
+            p.set(tg::ParamId::mpeOut, 1.0f);
+            const double loop = tg::manifold::loopBeats(p);
+            const double top = 41.0 + tg::kSpiralRatioSemitones[static_cast<std::size_t>(ratio)];
+            const auto wrap = static_cast<std::uint32_t>((1.0 - static_cast<double>(offset)) * loop * 960.0) %
+                              static_cast<std::uint32_t>(loop * 960.0);
+
+            const auto file =
+                readVoices(tg::exportMpeSmf(p, {}, tg::defaultModCurves(), tg::matrixForPack(0), 41, bpm, sr), 48.0);
+            CHECK(file[0].at(wrap) == Approx(top).margin(0.02));
+
+            tg::Engine engine;
+            engine.prepare(sr, block, 1);
+            engine.setRoutes({});
+            engine.noteOn(41, tg::kShownVelocity);
+            std::vector<float> L(block), R(block);
+            tg::OutMidiBuffer midi;
+            engine.process(p, {bpm, wrap / 960.0, true}, L.data(), R.data(), block, &midi);
+            CHECK(engine.telemetry().voicePitches[0] == Approx(top).margin(0.02));
+            double note = -1.0, bend = 0.0;
+            for (int i = 0; i < midi.count; ++i) {
+                const auto& data = midi.events[static_cast<std::size_t>(i)].data;
+                if (data[0] == 0x91)
+                    note = data[1];
+                else if (data[0] == 0xE1)
+                    bend = ((data[1] | data[2] << 7) - 8192) / 8191.0 * 48.0;
+            }
+            CHECK(note + bend == Approx(top).margin(0.02));
+        }
+    }
+}
+
+TEST_CASE("The dragged MIDI file is in tune from its first point, wherever Phase Offset starts the loop",
+          "[engine][export][mpe]") {
+    for (const auto dir : {tg::SpiralDir::rise, tg::SpiralDir::fall}) {
+        for (const float offset : {0.1f, 0.3f, 0.7f}) {
+            CAPTURE(static_cast<int>(dir), offset);
+            auto p = tg::Params::defaults();
+            p.set(tg::ParamId::mode, static_cast<float>(tg::Mode::spiral));
+            p.set(tg::ParamId::spiralDir, static_cast<float>(dir));
+            p.set(tg::ParamId::phaseOffset, offset);
+            const auto range =
+                static_cast<double>(tg::kMpeRanges[static_cast<std::size_t>(p.choice(tg::ParamId::mpeRange))]);
+            const auto file =
+                readVoices(tg::exportMpeSmf(p, {}, tg::defaultModCurves(), tg::matrixForPack(0), 41, 120.0), range);
+            const double up =
+                dir == tg::SpiralDir::rise ? static_cast<double>(offset) : 1.0 - static_cast<double>(offset);
+            CHECK(file[0].at(0) == Approx(41.0 + tg::manifold::ratioSemitones(p) * up).margin(0.02));
         }
     }
 }

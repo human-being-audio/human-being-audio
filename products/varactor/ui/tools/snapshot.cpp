@@ -7,5 +7,8 @@
 int main(int argc, char** argv) {
     vr::ui::FakeModel model;
     return hba::kit::runSnapshotMain<vr::ui::Editor>(
-        argc, argv, model, {.name = "vr-ui-snapshot", .note = [&model](bool on) { model.play(on); }});
+        argc, argv, model,
+        {.name = "vr-ui-snapshot",
+         .note = [&model](bool on) { model.play(on); },
+         .value = [&model](const std::string& key) { return model.value(key); }});
 }

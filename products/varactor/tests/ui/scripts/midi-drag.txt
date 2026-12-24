@@ -1,0 +1,27 @@
+# The MIDI chip asks for its file on the press, waits for it, and only then hands it to the host.
+tick 4
+expect midiAsked 0 0.01
+down 611 84
+expect midiAsked 1 0.01
+drag 625 84
+expect midiDrags 0 0.01
+tick 6
+drag 630 84
+expect midiDrags 1 0.01
+drag 640 84
+expect midiDrags 1 0.01
+up 640 84
+
+# Let go before it is ready: nothing is dragged.
+down 611 84
+expect midiAsked 2 0.01
+drag 625 84
+up 625 84
+tick 6
+expect midiDrags 1 0.01
+
+# A click is no drag.
+down 611 84
+tick 6
+up 611 84
+expect midiDrags 1 0.01

@@ -170,7 +170,9 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& ro
         auto& voice = carried[static_cast<std::size_t>(v)];
         const auto ch = static_cast<std::uint8_t>(v + 1);
         voice.strike(pitch);
-        addMsg(tick, static_cast<std::uint8_t>(0xE0 | ch), 0, 64);
+        voice.bendTo(pitch, rangeSt);
+        addMsg(tick, static_cast<std::uint8_t>(0xE0 | ch), static_cast<std::uint8_t>(voice.bend14 & 0x7F),
+               static_cast<std::uint8_t>((voice.bend14 >> 7) & 0x7F));
         addMsg(tick, static_cast<std::uint8_t>(0x90 | ch), static_cast<std::uint8_t>(voice.note), 110);
     };
     const auto release = [&](std::uint32_t tick, int v) {

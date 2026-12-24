@@ -4,13 +4,18 @@
 #include "PluginProcessor.h"
 #include "vr/ui/model.h"
 
+#include <hba/host/latest_render.h>
 #include <hba/host/studio_plugin_model.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
+#include <atomic>
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
+#include <vector>
 
 namespace vr {
 
@@ -37,7 +42,15 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     ui::BounceState bounceState() const override;
     void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
+    void prepareMidi() override;
+    bool midiReady() const override { return sequenceFile() != nullptr; }
     void startMidiDrag() override;
+    struct SequenceFile {
+        std::vector<std::uint8_t> bytes;
+        int press = 0;
+    };
+    // The file the last press asked for, or null until it is written.
+    std::shared_ptr<const SequenceFile> sequenceFile() const;
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;
     void savePreset() override { savePresetAs("Custom Varactor"); }
@@ -55,6 +68,15 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     TelemetrySnapshot visuals_{};
     int seqEditDepth_ = 0;
     bool seqDirty_ = false;
+
+    // Modulated Swing or Step Gate has the engine play the whole sequence, too long for the message thread.
+    struct SequencePress {
+        BounceRequest sound{};
+        int press = 0;
+    };
+    std::optional<BounceRequest> pressed_; // what the newest file plays, written or not
+    std::atomic<int> press_{0};            // a newer one cancels the file being written
+    hba::host::LatestRender<SequencePress, SequenceFile> sequenceFiles_;
 };
 
 } // namespace vr

@@ -4,6 +4,9 @@
 #include <hba/host/stereo_bounce.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace vr {
@@ -61,6 +64,57 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
             engine.allNotesOff();
             return engine.tailSeconds(playParams, req.routes);
         });
+}
+
+std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req, const std::function<bool()>& cancelled) {
+    // Nobody hears this pass: at its lowest rate the engine is six times as quick, and still moves every millisecond.
+    constexpr int kBlock = 8;
+    constexpr double kSampleRate = 8000.0;
+    Params p = req.params;
+    const int pitchLen = std::clamp(static_cast<int>(std::lround(p[ParamId::seqPitchLen])), 1, kSeqMaxSteps);
+    const int lockLen = std::clamp(static_cast<int>(std::lround(p[ParamId::seqLockLen])), 1, kSeqMaxSteps);
+    const int transpose = std::clamp(static_cast<int>(std::lround(p[ParamId::seqTranspose])), -24, 24);
+    const int rate = p.choice(ParamId::seqRate);
+    const double bpm = std::clamp(req.bpm, kMinBpm, kMaxBpm);
+    const double blockBeats = kBlock / kSampleRate * bpm / 60.0;
+
+    const auto timingOf = [](const Params& played) {
+        return SeqTiming{static_cast<double>(played[ParamId::seqGate]), static_cast<double>(played[ParamId::seqSwing])};
+    };
+    std::vector<SeqTiming> timing{timingOf(p)};
+    const bool moved = std::ranges::any_of(req.routes, [](const ModRoute& route) {
+        return route.active() &&
+               (route.dest == *Matrix::destFor(ParamId::seqGate) || route.dest == *Matrix::destFor(ParamId::seqSwing));
+    });
+    if (moved) {
+        // A Motion lane, a step's locks or the vactrol can move them, so the engine plays the pattern once.
+        p[ParamId::seqMode] = static_cast<float>(SeqMode::seq);
+        Engine engine;
+        engine.prepare(kSampleRate, kBlock);
+        engine.setRoutes(req.routes);
+        engine.setModCurves(req.curves);
+        engine.setSequence(req.sequence);
+        engine.setOversamplingOverride(1);
+        Expression expression;
+        expression.modWheel = req.wheel;
+        engine.syncParams(p);
+        engine.noteOn(48, 0.92f);
+        const double beats =
+            seqMidiSteps(pitchLen, lockLen) * kSeqRateQuarters[static_cast<std::size_t>(std::clamp(rate, 0, 7))];
+        std::array<float, kBlock> left{}, right{};
+        timing.clear();
+        for (double ppq = 0.0; ppq < beats; ppq = static_cast<double>(timing.size() - 1) * blockBeats) {
+            if (cancelled())
+                return {};
+            engine.process(p, {bpm, ppq, true}, expression, left.data(), right.data(), kBlock);
+            // The sequencer reads each control step's modulation in the next one.
+            const auto next = timingOf(engine.telemetry().modulated);
+            if (timing.empty())
+                timing.push_back(next);
+            timing.push_back(next);
+        }
+    }
+    return buildSeqMidiBytes(req.sequence, pitchLen, transpose, rate, timing, blockBeats, bpm, lockLen);
 }
 
 } // namespace vr
