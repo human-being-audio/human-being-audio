@@ -1019,6 +1019,81 @@ class NodeProcessor {
     hba::dsp::Smoother lvlSmooth_;
 };
 
+// The post filter. A new model fades in from rest over the one that played, one change at a time: a second waits for
+// the first to finish.
+class PostFilter {
+  public:
+    void prepare(double sampleRate) {
+        for (auto& p : path_) {
+            p.l.prepare(sampleRate);
+            p.r.prepare(sampleRate);
+        }
+        step_ = 1.0 / std::max(1.0, 0.010 * sampleRate);
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto& p : path_)
+            p.reset();
+        fade_ = 1.0;
+        chosen_ = false;
+    }
+
+    void set(hba::dsp::FilterSpec spec, const hba::dsp::FilterRate& rate) noexcept HBA_NONBLOCKING {
+        if (!chosen_) {
+            path_[live_].model = spec.model;
+            chosen_ = true;
+        } else if (spec.model != path_[live_].model && fade_ >= 1.0) {
+            live_ = 1u - live_;
+            path_[live_].reset();
+            path_[live_].model = spec.model;
+            fade_ = 0.0;
+        }
+        for (std::size_t i = 0; i < path_.size(); ++i) {
+            if (i != live_ && fade_ >= 1.0)
+                continue;
+            spec.model = path_[i].model;
+            path_[i].coefs.set(spec, rate);
+        }
+    }
+
+    void process(double& left, double& right) noexcept HBA_NONBLOCKING {
+        const double inL = left;
+        const double inR = right;
+        path_[live_].process(left, right);
+        if (fade_ >= 1.0)
+            return;
+        fade_ = std::min(1.0, fade_ + step_);
+        const double in = fade_ * fade_ * (3.0 - 2.0 * fade_);
+        double oldL = inL;
+        double oldR = inR;
+        path_[1u - live_].process(oldL, oldR);
+        left = oldL + in * (left - oldL);
+        right = oldR + in * (right - oldR);
+    }
+
+  private:
+    struct Path {
+        hba::dsp::Filter l, r;
+        hba::dsp::FilterCoefs coefs;
+        hba::dsp::FilterModel model = hba::dsp::FilterModel::thru;
+
+        void reset() noexcept HBA_NONBLOCKING {
+            l.reset();
+            r.reset();
+        }
+        void process(double& left, double& right) noexcept HBA_NONBLOCKING {
+            left = l.process(coefs, left, -1.0);
+            right = r.process(coefs, right, +1.0);
+        }
+    };
+
+    std::array<Path, 2> path_;
+    std::size_t live_ = 0;
+    double fade_ = 1.0;
+    double step_ = 1.0 / 480.0;
+    bool chosen_ = false;
+};
+
 } // namespace
 
 struct Engine::Impl {
@@ -1056,9 +1131,7 @@ struct Engine::Impl {
 
     hba::dsp::Lr4Split subSplitL;
     hba::dsp::Lr4Split subSplitR;
-    hba::dsp::Filter postFilterL;
-    hba::dsp::Filter postFilterR;
-    hba::dsp::FilterCoefs postFilterCoefs;
+    PostFilter postFilter;
     hba::dsp::TiltState tiltL;
     hba::dsp::TiltState tiltR;
     hba::dsp::Limiter limiter;
@@ -1121,8 +1194,7 @@ struct Engine::Impl {
         hiOsL.prepare(osPrep);
         hiOsR.prepare(osPrep);
         energyTank.prepare(sr);
-        postFilterL.prepare(sr);
-        postFilterR.prepare(sr);
+        postFilter.prepare(sr);
         limiter.prepare(sr);
         reset();
     }
@@ -1155,8 +1227,7 @@ struct Engine::Impl {
         energyTank.reset();
         subSplitL.reset();
         subSplitR.reset();
-        postFilterL.reset();
-        postFilterR.reset();
+        postFilter.reset();
         tiltL.reset();
         tiltR.reset();
         limiter.reset();
@@ -1442,7 +1513,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         targetCeilingLin = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::ceiling]));
 
         subCoefs = hba::dsp::butterworth(subSplitHz, d.sr);
-        d.postFilterCoefs.set({filterModel, postCutoffHz, postRes, postShape}, d.filterRate);
+        d.postFilter.set({filterModel, postCutoffHz, postRes, postShape}, d.filterRate);
         tiltCoefs = hba::dsp::TiltCoefs::make(tiltDb, d.sr);
     };
 
@@ -1688,8 +1759,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double monoSub = 0.5 * (subAlignedL + subAlignedR);
 
         // Post Filter (23 studio models + Thru) & 1 kHz bilinear Tilt EQ on wet path.
-        double wL = d.postFilterL.process(d.postFilterCoefs, wet.l, -1.0);
-        double wR = d.postFilterR.process(d.postFilterCoefs, wet.r, +1.0);
+        double wL = wet.l;
+        double wR = wet.r;
+        d.postFilter.process(wL, wR);
         wL = d.tiltL.process(tiltCoefs, wL);
         wR = d.tiltR.process(tiltCoefs, wR);
 
