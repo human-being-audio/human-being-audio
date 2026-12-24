@@ -643,6 +643,7 @@ TEST_CASE("Undo preserves Strata step-back history when print is unchanged, and 
     for (int i = 0; i < 200 && proc.resampler.state() == ln::ui::ResampleState::rendering; ++i)
         juce::Thread::sleep(10);
     REQUIRE(proc.resampler.state() == ln::ui::ResampleState::ready);
+    CHECK(proc.resampler.file().deleteFile());
     proc.setStateInformation(stateBlob.getData(), static_cast<int>(stateBlob.getSize()));
     CHECK(proc.resampler.state() == ln::ui::ResampleState::idle);
 
