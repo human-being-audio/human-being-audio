@@ -188,7 +188,18 @@ std::uint64_t PluginModel::currentBounceKey() const {
             continue;
         h.add(p.values[i]);
     }
-    h.add(static_cast<float>(processor_.modulation.revision()));
+    for (const auto& r : processor_.playedRoutes()) {
+        for (const int v : {static_cast<int>(r.source), static_cast<int>(r.dest), static_cast<int>(r.via), r.map.count})
+            h.add(static_cast<float>(v));
+        h.add(r.amount);
+        for (int i = 0; i < r.map.count; ++i) {
+            const auto& pt = r.map.points[static_cast<std::size_t>(i)];
+            h.add(pt.x);
+            h.add(pt.y);
+            h.add(pt.tension);
+            h.add(static_cast<float>(pt.segment));
+        }
+    }
     for (const auto& c : processor_.curves.all()) {
         h.add(static_cast<float>(c.count));
         for (int i = 0; i < c.count; ++i) {

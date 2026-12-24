@@ -713,6 +713,8 @@ struct Params {
         const int hi = static_cast<int>(s.max + 0.5f);
         return v < 0 ? 0 : (v > hi ? hi : v);
     }
+
+    bool operator==(const Params&) const = default;
 };
 
 // The tempos a host can send.

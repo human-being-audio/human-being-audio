@@ -46,9 +46,11 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
     const auto name = safe + " " + juce::String(hba::core::midiNoteName(soundingNote, true)) + " " +
                       juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
+    if (!worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate)))
+        return;
     macro1_ = safeReq.params[ParamId::macro1];
     wheel_ = safeReq.wheel;
-    worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate));
+    routes_ = safeReq.routes;
 }
 
 } // namespace ln

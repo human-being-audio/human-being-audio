@@ -717,6 +717,27 @@ TEST_CASE("A resampled file is as long as its bars and ends at zero, whatever th
     CHECK(ending == 0);
 }
 
+TEST_CASE("A resampled file of an earlier Route Depth is not dragged out", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    ln::PluginModel model(proc);
+    model.set(ln::ParamId::printBars, 0.0f);
+    const ln::ModRoute route{ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::filt1Hz), 0.25f, {}};
+    model.setModRoute(0, route);
+    proc.midiLearn().depths.assign(0, hba::core::depthTarget(0, route), "Macro 1 to Cutoff", 0.25f);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    model.resample();
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+    const auto file = proc.resampler.file();
+    model.refreshVisuals();
+    CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+    hba::host::setParameter(proc, hba::host::depthId(0), -0.5f);
+    model.refreshVisuals();
+    CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+    file.deleteFile();
+}
+
 TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plugin][export]") {
     using P = ln::ParamId;
     const juce::ScopedJuceInitialiser_GUI gui;

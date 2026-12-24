@@ -40,7 +40,8 @@ void Exporter::start(const ExportRequest& request, const juce::String& presetNam
         safe = "Backplane";
     const auto name = safe + " " + juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
-    worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate));
+    if (worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate)))
+        request_ = request;
 }
 
 } // namespace bn

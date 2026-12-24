@@ -8,6 +8,7 @@
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/message_thread.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -724,6 +725,15 @@ TEST_CASE("A WAV rendered of an earlier live hit or tempo is not dragged out", "
         file = render();
         play(*proc, 0.5, 2400.0);
         CHECK(model.wavExportStatus().ready);
+    }
+    SECTION("the host moves a Route Depth") {
+        const auto route = rc::Matrix::route(rc::ModSource::macro1, rc::ParamId::glideMs, 0.25f);
+        model.setModRoute(0, route);
+        model.depthControls()->assign(0, hba::core::depthTarget(0, route), "Macro 1 to Glide", 0.25f);
+        file.deleteFile();
+        file = render();
+        hba::host::setParameter(*proc, hba::host::depthId(0), -0.5f);
+        CHECK_FALSE(model.wavExportStatus().ready);
     }
     SECTION("the tempo moves by less than a tenth") {
         host.bpm = 140.04;

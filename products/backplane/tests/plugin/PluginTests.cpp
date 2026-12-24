@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
+#include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <embedded/bn_brand.h>
 
@@ -392,6 +393,66 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string is = preset.category + "/" + std::string(renamed.is);
         CHECK(std::ranges::any_of(bn::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
     }
+}
+
+TEST_CASE("A WAV of an earlier sound, tempo or sample rate is not dragged out", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    struct Playing final : juce::AudioPlayHead {
+        double bpm = 140.0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(bpm);
+            info.setIsPlaying(true);
+            return info;
+        }
+    } host;
+    bn::PluginProcessor proc;
+    proc.setPlayHead(&host);
+    proc.prepareToPlay(48000.0, 512);
+    const auto play = [&] {
+        juce::AudioBuffer<float> audio(proc.getTotalNumInputChannels(), 512);
+        audio.clear();
+        juce::MidiBuffer midi;
+        proc.processBlock(audio, midi);
+    };
+    play();
+    bn::PluginModel model(proc);
+    const auto route = bn::ModMatrix::route(bn::ModSource::macro1, bn::ParamId::filterHz, 0.25f);
+    model.setModRoute(0, route);
+    model.depthControls()->assign(0, hba::core::depthTarget(0, route), "Macro 1 to Filter", 0.25f);
+    const auto ready = [&] { return model.exportState() == bn::ui::ExportState::ready; };
+    model.bounceExport();
+    REQUIRE(hba::host::runMessageThreadUntil(ready));
+    const auto file = proc.exporter.readyFile();
+    REQUIRE(file.existsAsFile());
+
+    SECTION("nothing changes") {
+        play();
+        CHECK(ready());
+    }
+    SECTION("the host automates a parameter") {
+        hba::host::setParameter(proc, juce::String(std::string(bn::spec(bn::ParamId::filterHz).key)), 900.0f);
+        CHECK_FALSE(ready());
+    }
+    SECTION("the host moves a Route Depth") {
+        hba::host::setParameter(proc, hba::host::depthId(0), -0.5f);
+        CHECK_FALSE(ready());
+    }
+    SECTION("the tempo moves") {
+        host.bpm = 141.0;
+        play();
+        CHECK_FALSE(ready());
+    }
+    SECTION("the sample rate changes") {
+        proc.prepareToPlay(44100.0, 512);
+        CHECK_FALSE(ready());
+    }
+    SECTION("the editor closes and opens again") {
+        const bn::PluginModel reopened(proc);
+        CHECK(reopened.exportState() == bn::ui::ExportState::ready);
+    }
+    file.deleteFile();
+    proc.setPlayHead(nullptr);
 }
 
 TEST_CASE("Backplane drops a ready export when ON RENDER changes", "[plugin][render-quality]") {

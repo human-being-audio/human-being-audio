@@ -38,12 +38,15 @@ class Resampler {
     void start(const ExportRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
-    // Whether the last render's Macro 1 and Wheel routes stood here.
-    bool playsAt(float macro1, float wheel) const noexcept { return macro1 == macro1_ && wheel == wheel_; }
+    // Whether the last render's Macro 1, Wheel routes and route amounts stood here.
+    bool playsAt(float macro1, float wheel, const ModRoutes& routes) const noexcept {
+        return macro1 == macro1_ && wheel == wheel_ && routes == routes_;
+    }
 
   private:
     hba::host::OfflineWavWorker<ExportRequest, ui::ResampleState> worker_;
     float macro1_ = 0.0f, wheel_ = 0.0f;
+    ModRoutes routes_{};
 };
 
 } // namespace ln

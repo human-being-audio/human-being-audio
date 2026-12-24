@@ -172,7 +172,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     return hba::core::measureLevel(outL, outR, kRate);
 }
 
-void PluginModel::bounceExport() {
+ExportRequest PluginModel::exportRequest() const {
     ExportRequest req;
     req.params = processor_.currentParams();
     req.params[ParamId::quality] =
@@ -183,12 +183,24 @@ void PluginModel::bounceExport() {
     req.sampleRate = processor_.currentSampleRate();
     req.bpm = processor_.currentBpm();
     req.bars = 2;
-    processor_.exporter.start(req, juce::String(processor_.presets.currentName()));
+    return req;
+}
+
+// A file is ready while it is of what plays now, whatever moved since: the host's automation or tempo does not come
+// through the model.
+ui::ExportState PluginModel::exportState() const {
+    const auto state = processor_.exporter.state();
+    return state == ui::ExportState::ready && processor_.exporter.request() != exportRequest() ? ui::ExportState::idle
+                                                                                               : state;
+}
+
+void PluginModel::bounceExport() {
+    processor_.exporter.start(exportRequest(), juce::String(processor_.presets.currentName()));
 }
 
 void PluginModel::dragExportedFile() {
     const auto file = processor_.exporter.readyFile();
-    if (file.existsAsFile())
+    if (exportState() == ui::ExportState::ready && file.existsAsFile())
         hba::host::dragExternalFile(file, dragSource_);
     else
         bounceExport();

@@ -41,7 +41,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     // Measures a candidate setting over the studio test signal so Mutate keeps level within bounds.
     hba::core::Level signalLevel(const Params& params) const;
 
-    ui::ExportState exportState() const override { return processor_.exporter.state(); }
+    ui::ExportState exportState() const override;
     void bounceExport() override;
     void dragExportedFile() override;
 
@@ -52,6 +52,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void applySnapshot(const Snapshot& snapshot) override;
     // A finished export no longer plays what is set.
     void restored() override { processor_.exporter.invalidate(); }
+    ExportRequest exportRequest() const;
 
     ui::Visuals visuals_{};
     EngineTelemetry lastTel_{};
