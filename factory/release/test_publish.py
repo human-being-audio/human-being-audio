@@ -44,9 +44,12 @@ class PublicationTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def stage(self, slug=PAID):
+    def stage(self, slug=PAID, *, aax=False):
         self.public = FakeGitHub(repository=archive.PUBLIC)
         item = release.product(slug)
+        if aax:
+            item["formats"] = (*release.FORMATS, "AAX")
+            item["aaxPayloads"] = {"macos": "d" * 64, "windows": "e" * 64}
         self.tag = item["tag"]
         self.env = {
             "TAG": self.tag,
@@ -132,6 +135,14 @@ class PublicationTests(unittest.TestCase):
         )
         self.assertFalse(self.private.requests)
         self.assert_private()
+
+    def test_aax_manifest_can_be_rehearsed_without_changing_attested_bytes(self):
+        self.stage(aax=True)
+        self.env.update(ACTION="rehearse", POLAR_SERVER="sandbox")
+        self.assertFalse(self.attempt())
+        self.assert_private()
+        asset = self.draft["assets"]["release.json"]
+        self.assertEqual(self.public.blobs[asset["id"]], self.files["release.json"])
 
     def test_product_and_draft_must_still_be_eligible(self):
         for patch in ({"tier": "free"}, {"tier": "unknown"}, {"stage": "experiment"}, {"stage": "development"}):

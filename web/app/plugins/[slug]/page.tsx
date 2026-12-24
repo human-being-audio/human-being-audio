@@ -131,10 +131,11 @@ interface ProductHeroProps {
   sales: Sales;
 }
 
-const FORMATS = formatNames(ALL_FORMATS).replace(
-  "Audio Unit",
-  "Audio Unit (macOS)"
-);
+const productFormats = (aax: boolean): string =>
+  formatNames(aax ? [...ALL_FORMATS, "AAX"] : ALL_FORMATS).replace(
+    "Audio Unit",
+    "Audio Unit (macOS)"
+  );
 
 const ProductHero = ({
   product,
@@ -205,7 +206,7 @@ const ProductHero = ({
           </div>
           <div>
             <dt>Formats</dt>
-            <dd>{FORMATS}</dd>
+            <dd>{productFormats(release?.aax === true)}</dd>
           </div>
           <div>
             <dt>Runs on</dt>
@@ -354,7 +355,11 @@ const ProductInstallSection = ({
     >
       <div>
         <h2 id="get-title">Install and verify</h2>
-        <SystemRequirements knownIssues={knownIssues} product={product} />
+        <SystemRequirements
+          aax={release?.aax === true}
+          knownIssues={knownIssues}
+          product={product}
+        />
         <ProductFiles product={product} release={release} sales={sales} />
         <InstallNotes product={product} />
       </div>

@@ -23,6 +23,10 @@ VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 ; earlier releases left under the product's former slugs, and MANUAL, the product's manual written beside it,
 ; unless the product has none (an experiment).
 !include "$%PRODUCT_NSH%"
+!ifdef HBA_INSTALL_AAX
+  !include "aax-install.nsh"
+  !insertmacro HbaAaxOwnership "un."
+!endif
 
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
@@ -31,7 +35,7 @@ VIAddVersionKey "LegalCopyright" "$%PUBLISHER%"
 BrandingText "$%PUBLISHER%"
 Caption "${NAME} · $%PUBLISHER%"
 !define MUI_WELCOMEPAGE_TITLE "${NAME}"
-!define MUI_WELCOMEPAGE_TEXT "$%PUBLISHER%  /  ${VERSION}$\r$\n$\r$\nInstall ${INSTALLS}. Close your audio host before installing.$\r$\n$\r$\nPlug-ins go into the system VST3 and CLAP folders. The app is available in the $%PUBLISHER% Start menu folder."
+!define MUI_WELCOMEPAGE_TEXT "$%PUBLISHER%  /  ${VERSION}$\r$\n$\r$\nInstall ${INSTALLS}. Close your audio host before installing.$\r$\n$\r$\nPlug-ins go into their system folders. The app is available in the $%PUBLISHER% Start menu folder."
 !define MUI_FINISHPAGE_LINK "$%PUBLISHER%"
 !define MUI_FINISHPAGE_LINK_LOCATION "$%WEBSITE%"
 !insertmacro MUI_PAGE_WELCOME
@@ -51,6 +55,9 @@ FunctionEnd
 Section "Install"
   SetRegView 64
   SetShellVarContext all
+  !ifdef HBA_INSTALL_AAX
+    !insertmacro HbaInstallAax "${NAME}" "$%PAYLOAD%\AAX\${NAME}.aaxplugin"
+  !endif
   SetOutPath "$COMMONFILES64\VST3\${NAME}.vst3"
   File /r "$%PAYLOAD%\VST3\${NAME}.vst3\*"
   SetOutPath "$COMMONFILES64\CLAP"
@@ -82,6 +89,9 @@ SectionEnd
 Section "Uninstall"
   SetRegView 64
   SetShellVarContext all
+  !ifdef HBA_INSTALL_AAX
+    !insertmacro HbaRemoveAax "${NAME}"
+  !endif
   RMDir /r "$COMMONFILES64\VST3\${NAME}.vst3"
   Delete "$COMMONFILES64\CLAP\${NAME}.clap"
   Delete "$INSTDIR\${NAME}.exe"

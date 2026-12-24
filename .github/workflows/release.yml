@@ -9,6 +9,10 @@ on:
         type: choice
         options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, subprint, kick-stencil, prism-vein, hba-2x9, resolvent, backplane, phase-weld, diptych, lumenverb, sendust, peak-mantle, hitglide, hba-g96, nitride, hba-3x12, isotidal, orbit-tension, kymogram, vitrelith, varactor, hatflux, kindred, afterbar]
         required: true
+      aax_payloads:
+        description: Optional JSON with signed macos and windows AAX archive SHA-256s
+        type: string
+        default: ''
       publish:
         description: Publish the verified draft immediately
         type: boolean
@@ -23,6 +27,9 @@ concurrency:
 
 env:
   PRODUCT: ${{ inputs.product }}
+  HBA_RELEASE_AAX: ${{ inputs.aax_payloads != '' }}
+  HBA_AAX_MACOS_SHA: ${{ fromJSON(inputs.aax_payloads || '{}').macos }}
+  HBA_AAX_WINDOWS_SHA: ${{ fromJSON(inputs.aax_payloads || '{}').windows }}
   CMAKE_BUILD_PARALLEL_LEVEL: 4
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   HBA_TOOLS_DIR: ${{ github.workspace }}/.tools
@@ -48,14 +55,36 @@ jobs:
       - run: python3 factory/release/release.py env "$PRODUCT"
       - name: Check source and version
         env:
+          PUBLISH: ${{ inputs.publish }}
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$GITHUB_REF" = refs/heads/main
+          if [[ $HBA_RELEASE_AAX == true && $PUBLISH == true ]]; then
+            echo "::error::Publish an AAX draft separately after testing its installers in retail Pro Tools."
+            exit 1
+          fi
           python3 -m unittest discover -s factory/release
           python3 factory/release/release.py manual "$PRODUCT" "$RUNNER_TEMP"
           refs=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/archive/$PRODUCT/tags/v$VERSION")
           if [[ -n $refs ]]; then echo "::error::This version already has a release tag. Bump the product version first."; exit 1; fi
-          drafts=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          if [[ $HBA_RELEASE_AAX != true ]]; then
+            latest=$(jq -r --arg prefix "$PRODUCT/v" '
+              [.[][] | select((.draft or .prerelease) | not)
+               | .tag_name | select(startswith($prefix)) | ltrimstr($prefix)
+               | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))
+               | split(".") | map(tonumber)]
+              | sort | last | if . == null then empty else map(tostring) | join(".") end
+            ' "$RUNNER_TEMP/releases.json")
+            if [[ -n $latest ]]; then
+              gh release download "$PRODUCT/v$latest" --pattern release.json --output "$RUNNER_TEMP/previous-release.json"
+              if jq -e '(.formats // []) | index("AAX") != null' "$RUNNER_TEMP/previous-release.json" >/dev/null; then
+                echo "::error::$PRODUCT already ships AAX. Supply the signed payload digests for this version."
+                exit 1
+              fi
+            fi
+          fi
+          drafts=$(jq -r '.[][].tag_name' "$RUNNER_TEMP/releases.json")
           if grep -Fxq "$TAG" <<<"$drafts"; then
             gh release view "$TAG" --json isDraft,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
           else
@@ -181,6 +210,19 @@ jobs:
           if [[ $RUNNER_OS == Windows ]]; then
             { echo 'files<<EOF'; "$PY" factory/release/release.py sign-list "$PRODUCT"; echo EOF; } >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Collect the signed AAX payload for this release commit
+        if: inputs.aax_payloads != '' && runner.os != 'Linux'
+        env:
+          GH_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+        run: |
+          PY=$(command -v python3 || command -v python)
+          case $RUNNER_OS in
+            macOS) platform=macos; sha=$HBA_AAX_MACOS_SHA ;;
+            Windows) platform=windows; sha=$HBA_AAX_WINDOWS_SHA ;;
+            *) exit 1 ;;
+          esac
+          "$PY" factory/release/aax_payload.py fetch "$PRODUCT" "$VERSION" "$GITHUB_SHA" "$platform" "$sha" "$PAYLOAD/AAX"
 
       - name: Sign Mac bundles and install the notarized package
         if: runner.os == 'macOS'

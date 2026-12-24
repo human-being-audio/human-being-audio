@@ -115,11 +115,15 @@ def verify(
             check=True,
         )
         digests[path] = digest
+    recorded = json.loads((directory / "release.json").read_bytes())
+    if "AAX" in recorded.get("formats", []):
+        item = {
+            **item,
+            "formats": (*release.FORMATS, "AAX"),
+            "aaxPayloads": release.aax_payload_digests(recorded.get("aaxPayloads")),
+        }
     manifest, sums = release.manifest(item, directory, source)
-    if (
-        json.loads((directory / "release.json").read_bytes()) != manifest
-        or (directory / "SHA256SUMS").read_bytes() != sums.encode()
-    ):
+    if recorded != manifest or (directory / "SHA256SUMS").read_bytes() != sums.encode():
         raise ValueError(f"{item['tag']} does not match its attested record. Check the catalogue, commit and packages")
     return manifest["downloads"], digests
 

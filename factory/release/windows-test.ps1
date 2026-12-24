@@ -11,10 +11,12 @@ $plugins = @($rows | ForEach-Object {
     $name, $formats = ($_ -split "`t")[1, 3]
     $plugin = "$env:CommonProgramFiles\VST3\$name.vst3"
     $clap = if (",$formats," -like '*,CLAP,*') { "$env:CommonProgramFiles\CLAP\$name.clap" } else { $null }
-    [pscustomobject]@{ Plugin = $plugin; PE = "$plugin\Contents\x86_64-win\$name.vst3"; Clap = $clap }
+    $aax = if (",$formats," -like '*,AAX,*') { "$env:CommonProgramFiles\Avid\Audio\Plug-Ins\$name.aaxplugin" } else { $null }
+    [pscustomobject]@{ Plugin = $plugin; PE = "$plugin\Contents\x86_64-win\$name.vst3"; Clap = $clap; Aax = $aax; Name = $name }
 })
 if (!$plugins) { throw "$env:PRODUCT lists no plug-ins" }
 $claps = @($plugins | Where-Object { $_.Clap } | ForEach-Object { $_.Clap })
+$aaxBundles = @($plugins | Where-Object Aax)
 $app = Join-Path $env:ProgramFiles "$env:PUBLISHER\$env:NAME\$env:NAME.exe"
 . "$PSScriptRoot/windows-common.ps1"
 $publisher = Test-Signature $installer
@@ -27,6 +29,12 @@ try {
     # A bundle (PLUGIN_LIST) installs each product's published release, which may predate the static runtime.
     if (!$env:PLUGIN_LIST) {
         foreach ($file in @($plugins.PE) + $claps + @($app)) { Test-StaticRuntime $file }
+    }
+    foreach ($plugin in $aaxBundles) {
+        $binary = "$($plugin.Aax)\Contents\x64\$($plugin.Name).aaxplugin"
+        if ((Test-Signature $binary) -ne $publisher) { throw "Publisher mismatch: $binary" }
+        python factory/release/aax_payload.py compare "$env:PAYLOAD/AAX/$($plugin.Name).aaxplugin" $plugin.Aax
+        if ($LASTEXITCODE) { throw "Installed AAX differs: $($plugin.Aax)" }
     }
     $registration = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$env:PRODUCT"
     if ($registration.Publisher -ne $env:PUBLISHER -or $registration.DisplayVersion -ne $env:VERSION -or $registration.URLInfoAbout -ne $env:WEBSITE) {
@@ -74,6 +82,6 @@ try {
 } finally {
     Invoke-Installer $uninstaller '/S'
 }
-foreach ($file in @($plugins.PE) + $claps + @($app)) {
+foreach ($file in @($plugins.PE) + $claps + @($app) + @($aaxBundles | ForEach-Object { $_.Aax; "$($_.Aax).hba-installed" })) {
     if (Test-Path -LiteralPath $file) { throw "Uninstall left $file behind" }
 }

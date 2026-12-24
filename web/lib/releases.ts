@@ -19,6 +19,7 @@ export interface Release<Slug extends string = ProductSlug> {
   firstDate: string;
   url: string;
   downloads: ReleaseDownload[];
+  aax?: boolean;
 }
 
 export type ProductRelease = Release;

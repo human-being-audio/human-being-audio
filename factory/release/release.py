@@ -19,7 +19,7 @@ from typing import Literal, TypedDict
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import catalog
 
-Format = Literal["VST3", "AU", "CLAP", "Standalone"]
+Format = Literal["VST3", "AU", "CLAP", "Standalone", "AAX"]
 
 
 class PluginSpec(TypedDict):
@@ -37,7 +37,11 @@ class DownloadRecord(TypedDict):
     sha256: str
 
 
-class ReleaseManifest(TypedDict):
+class _ReleaseManifestOptional(TypedDict, total=False):
+    aaxPayloads: dict[str, str]
+
+
+class ReleaseManifest(_ReleaseManifestOptional):
     product: str
     version: str
     source: str
@@ -65,6 +69,7 @@ class _ProductItemOptional(TypedDict, total=False):
     firstEdition: int
     companions: dict[str, catalog.CompanionRecord]
     formats: tuple[str, ...]
+    aaxPayloads: dict[str, str]
 
 
 class ProductItem(_ProductItemOptional):
@@ -120,8 +125,8 @@ FORMATS: tuple[Format, ...] = ("VST3", "AU", "CLAP", "Standalone")
 UNRECORDED_FORMATS: tuple[Format, ...] = ("VST3", "AU", "Standalone")
 # Each platform's installer holds these of a plug-in's formats.
 INSTALLER_FORMATS: dict[str, tuple[Format, ...]] = {
-    "macos": FORMATS,
-    "windows": ("VST3", "CLAP", "Standalone"),
+    "macos": (*FORMATS, "AAX"),
+    "windows": ("VST3", "CLAP", "Standalone", "AAX"),
     "linux": ("VST3", "CLAP", "Standalone"),
 }
 # What the website says each platform's installer holds (web/lib/faq.ts): all of it but the formats studio.json's
@@ -197,12 +202,13 @@ def bundle_files(plugin: PluginSpec, platform: str) -> dict[str, str]:
         "VST3": ".vst3",
         "AU": ".component",
         "CLAP": ".clap",
+        "AAX": ".aaxplugin",
         "Standalone": {"macos": ".app", "windows": ".exe", "linux": ""}[platform],
     }
     return {fmt: plugin["name"] + suffix[fmt] for fmt in plugin["formats"] if fmt in INSTALLER_FORMATS[platform]}
 
 
-FORMAT_NOUNS = {"AU": "Audio Unit", "VST3": "VST3", "CLAP": "CLAP"}
+FORMAT_NOUNS = {"AU": "Audio Unit", "VST3": "VST3", "CLAP": "CLAP", "AAX": "AAX"}
 
 
 def installs(plugin: PluginSpec, platform: str) -> str:
@@ -222,6 +228,8 @@ def stage(item: ProductItem, platform: str, build: Path, payload: Path) -> None:
         shutil.rmtree(payload)
     for plugin in plugins(item):
         for fmt, name in bundle_files(plugin, platform).items():
+            if fmt == "AAX":
+                continue
             source, target = build / plugin["artifacts"] / fmt / name, payload / fmt / name
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
@@ -230,11 +238,12 @@ def stage(item: ProductItem, platform: str, build: Path, payload: Path) -> None:
                 shutil.copy2(source, target)
 
 
-MAC_COMPONENTS = {"VST3": "vst3", "AU": "au", "CLAP": "clap", "Standalone": "app"}
+MAC_COMPONENTS = {"VST3": "vst3", "AU": "au", "CLAP": "clap", "Standalone": "app", "AAX": "aax"}
 MAC_FORMAT_CHOICES = (
     ("AU", "au", "Audio Unit (AU)", "Audio Unit plug-in"),
     ("VST3", "vst3", "VST3 Plug-in", "VST3 plug-in"),
     ("CLAP", "clap", "CLAP Plug-in", "CLAP plug-in"),
+    ("AAX", "aax", "AAX Plug-in for Pro Tools", "AAX plug-in"),
     ("Standalone", "app", "Standalone App", "standalone app"),
 )
 
@@ -357,6 +366,8 @@ def nsis(slug: str, plugin: PluginSpec, manual_path: str | Path | None) -> str:
         *drop_former_entries(slug, "$INSTDIR"),
         "!macroend",
     ]
+    if "AAX" in plugin["formats"]:
+        lines.append("!define HBA_INSTALL_AAX")
     if manual_path:
         lines.append(f"!define MANUAL {nsis_string(str(manual_path))}")
     return "\n".join([*lines, ""])
@@ -452,6 +463,17 @@ def is_store_file(slug: str, name: str) -> bool:
     return store_version(slug, name) is not None
 
 
+AAX_PLATFORMS = ("macos", "windows")
+
+
+def aax_payload_digests(value: object) -> dict[str, str]:
+    if not isinstance(value, dict) or set(value) != set(AAX_PLATFORMS):
+        raise ValueError("AAX requires signed payload digests for Mac and Windows")
+    if any(not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest) for digest in value.values()):
+        raise ValueError("AAX payload digests must be lowercase SHA-256")
+    return dict(value)
+
+
 def from_record(item: ProductItem, metadata: Mapping[str, object]) -> ProductItem:
     """The product as a published release.json describes it (its version may predate main's)."""
     if metadata.get("product") != item["slug"]:
@@ -462,9 +484,13 @@ def from_record(item: ProductItem, metadata: Mapping[str, object]) -> ProductIte
         formats = tuple(str(f) for f in raw_formats)
     else:
         formats = UNRECORDED_FORMATS
-    unknown = sorted(set(formats) - set(FORMATS))
+    unknown = sorted(set(formats) - {*FORMATS, "AAX"})
     if unknown:
         raise ValueError(f"{item['slug']}'s release.json lists formats {', '.join(unknown)}, which no installer holds")
+    if "AAX" in formats:
+        item = {**item, "aaxPayloads": aax_payload_digests(metadata.get("aaxPayloads"))}
+    elif "aaxPayloads" in metadata:
+        raise ValueError("AAX payload digests require AAX in the installer formats")
     version = str(metadata["version"])
     raw_downloads = metadata["downloads"]
     if not isinstance(raw_downloads, Mapping):
@@ -504,6 +530,8 @@ def manifest(item: ProductItem, directory: Path, sha: str) -> tuple[ReleaseManif
         "formats": found[0]["formats"],
         "downloads": downloads,
     }
+    if "AAX" in metadata["formats"]:
+        metadata["aaxPayloads"] = aax_payload_digests(item.get("aaxPayloads"))
     return metadata, "\n".join(sums) + "\n"
 
 
@@ -595,6 +623,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(newline="\n")
     item = product(args.slug)
+    if os.environ.get("HBA_RELEASE_AAX") == "true":
+        item["aaxPayloads"] = aax_payload_digests(
+            {platform: os.environ.get(f"HBA_AAX_{platform.upper()}_SHA") for platform in AAX_PLATFORMS}
+        )
+        item["formats"] = (*FORMATS, "AAX")
     if args.command == "notes":
         print(notes(item, os.environ["GITHUB_SHA"]))
         return

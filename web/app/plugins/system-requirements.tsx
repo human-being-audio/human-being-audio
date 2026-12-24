@@ -2,7 +2,7 @@ import type { Product } from "../../lib/catalog.ts";
 import type { KnownIssue } from "../../lib/known-issues.ts";
 import { KNOWN_ISSUES_URL } from "../../lib/known-issues.ts";
 import {
-  NOT_OFFERED,
+  notOffered,
   PLATFORM_NAMES,
   requirementsFor,
   testedHosts,
@@ -11,6 +11,7 @@ import {
 export interface SystemRequirementsProps {
   readonly product: Pick<Product, "name" | "slug">;
   readonly knownIssues: KnownIssue[] | null;
+  readonly aax?: boolean;
 }
 
 // Placed inside "Install and verify" so the hero reaches the demo film and screenshots without a
@@ -19,8 +20,9 @@ export interface SystemRequirementsProps {
 const SystemRequirements = ({
   product,
   knownIssues,
+  aax = false,
 }: SystemRequirementsProps) => {
-  const requirements = requirementsFor(product);
+  const requirements = requirementsFor(product, aax);
   const hosts = testedHosts(product);
   const groupName = `requirements-platform-${product.slug}`;
   return (
@@ -70,7 +72,7 @@ const SystemRequirements = ({
       <dl className="requirements__meta">
         <div>
           <dt>Not offered</dt>
-          <dd>{NOT_OFFERED}</dd>
+          <dd>{notOffered(aax)}</dd>
         </div>
         <div>
           <dt>Known issues</dt>
