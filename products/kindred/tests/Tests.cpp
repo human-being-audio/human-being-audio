@@ -1035,6 +1035,8 @@ TEST_CASE("Host restarts and resets keep the kit's bank and offline bounces excl
     CHECK(p.sampler.running());
     REQUIRE(p.engine.publish(p.engine.request(), wave, {}, 48000, 1));
     CHECK(render() == 0);
+    // With no host clock the armed beat would play on its own. Isolate the browser here.
+    p.sampler.beat(false);
     // Return without a prepare. Suppressed browser commands must not replay, but a fresh click must work.
     using hba::host::test::Playback;
     hba::host::test::playBlocks(p, Playback::accelerated, 256, 128, 48000., [&](int at, int) {
