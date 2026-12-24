@@ -6,6 +6,7 @@
 ; each signed payload. Silent: /S installs every plug-in, /S /PLUGINS=tract-form,cutline only those.
 !include "MUI2.nsh"
 !include "x64.nsh"
+
 !include "LogicLib.nsh"
 !include "Sections.nsh"
 !include "FileFunc.nsh"
@@ -32,6 +33,15 @@ VIAddVersionKey "FileDescription" "${PUBLISHER} ${BUNDLE} installer"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 !uninstfinalize 'pwsh -NoProfile -NonInteractive -File "$%GITHUB_WORKSPACE%\factory\release\sign-uninstaller.ps1" "%1"' = 0
+
+!include "aax-install.nsh"
+!insertmacro HbaAaxOwnership "un."
+
+!macro InstallAax SLUG NAME
+  SetRegView 64
+  SetShellVarContext all
+  !insertmacro HbaInstallAax "${NAME}" "$%PAYLOADS%\${SLUG}\AAX\${NAME}.aaxplugin"
+!macroend
 
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT

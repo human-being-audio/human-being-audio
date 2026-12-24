@@ -183,6 +183,7 @@ const publishedRelease = Effect.fnUntraced(function* (
     date,
     downloads,
     firstDate: firstDate ?? date,
+    ...(record.formats?.includes("AAX") === true ? { aax: true } : {}),
     url: releasePage(release.tag),
     version,
   };

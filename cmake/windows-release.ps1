@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory, ParameterSetName = 'Build')][string]$Product,
     [Parameter(ParameterSetName = 'Build')][ValidateSet('release', 'ci', 'dev', 'windows-editor')][string]$Preset = 'release',
+    [Parameter(ParameterSetName = 'Build')][switch]$Aax,
     [Parameter(Mandatory, ParameterSetName = 'Modules')][switch]$Modules,
     [Parameter(ParameterSetName = 'Build')][Parameter(ParameterSetName = 'Modules')][switch]$NoTests,
     # Print the pinned versions as step outputs: the workflows name their LLVM and ccache caches by them.
@@ -75,6 +76,13 @@ if ($Modules) {
     cmake --build modules/build
     if ($LASTEXITCODE -or $NoTests) { exit $LASTEXITCODE }
     ctest --test-dir modules/build -j 4 --output-on-failure --no-tests=error --timeout 60 --output-junit junit.xml
+    exit $LASTEXITCODE
+}
+
+if ($Aax) {
+    cmake --preset ci -B build/aax -DHBA_AAX=ON
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    cmake --build build/aax --target hba_aax
     exit $LASTEXITCODE
 }
 

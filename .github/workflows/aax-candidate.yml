@@ -1,0 +1,94 @@
+name: Prepare AAX for signing
+run-name: AAX candidate for ${{ inputs.product }}
+on:
+  workflow_dispatch:
+    inputs:
+      product:
+        description: Product slug
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PRODUCT: ${{ inputs.product }}
+  CMAKE_BUILD_PARALLEL_LEVEL: 4
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
+  AAX_STAGING: aax-candidate/${{ github.run_id }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          test "$GITHUB_REF" = refs/heads/main
+          python3 factory/release/release.py env "$PRODUCT"
+      - name: Open a private candidate draft
+        run: |
+          if gh release view "$AAX_STAGING" --json isDraft,targetCommitish > "$RUNNER_TEMP/aax-draft.json"; then
+            jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha' "$RUNNER_TEMP/aax-draft.json"
+          else
+            gh release create "$AAX_STAGING" --draft --target "$GITHUB_SHA" \
+              --title "$NAME $VERSION unsigned AAX · run $GITHUB_RUN_ID" \
+              --notes "Private AAX signing input for $GITHUB_SHA. Keep this draft private."
+          fi
+
+  build:
+    needs: prepare
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            platform: macos
+          - runner: windows-2025-vs2026
+            platform: windows
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cpm-cache
+          key: cpm-aax-${{ matrix.platform }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/**') }}
+      - if: runner.os == 'macOS'
+        run: bash cmake/macos-build-tools.sh "$RUNNER_TEMP/tools"
+      - if: runner.os == 'macOS'
+        run: bash factory/release/aax.sh "$PRODUCT"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./cmake/windows-release.ps1 -Product $env:PRODUCT -Aax
+      - name: Archive the exact unsigned bundle
+        run: |
+          PY=$(command -v python3 || command -v python)
+          if [[ $RUNNER_OS == Windows ]]; then
+            PATH="$(cygpath -u "${PROGRAMFILES:-${ProgramFiles:-C:/Program Files}}")/LLVM/bin:$PATH"
+          fi
+          "$PY" factory/release/aax_payload.py candidate "$PRODUCT" "$PLATFORM" "unsigned-aax-$PLATFORM.zip"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: unsigned-aax-${{ matrix.platform }}.zip
+      - name: Stage the attested bundle
+        run: |
+          gh release view "$AAX_STAGING" --json isDraft,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+          gh release upload "$AAX_STAGING" "unsigned-aax-$PLATFORM.zip" --clobber
