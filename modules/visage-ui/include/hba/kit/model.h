@@ -156,11 +156,17 @@ class Model {
     virtual hba::core::DepthControls* depthControls() const { return nullptr; }
     virtual hba::core::DepthTarget depthKey(int) const { return 0; }
 
-    float shownDepth(int slot, float base) const {
+    // The depth a route plays at: the host's while one of its Route Depths holds the route (`key`, from depthTarget),
+    // else the patch's own.
+    float playedDepth(hba::core::DepthTarget key, float patch) const {
         if (auto* controls = depthControls())
-            if (const int i = controls->find(depthKey(slot)); i >= 0)
+            if (const int i = controls->find(key); i >= 0)
                 return controls->amount(i);
-        return base;
+        return patch;
+    }
+    bool hostHoldsDepth(int slot) const {
+        const auto* controls = depthControls();
+        return controls != nullptr && controls->find(depthKey(slot)) >= 0;
     }
 
     // While assigned, move the host's depth and leave the patch's amount intact.

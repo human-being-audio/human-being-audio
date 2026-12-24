@@ -2,6 +2,7 @@
 #include "capture_ring.h"
 #include "rc/engine.h"
 
+#include <hba/dsp/ballistic.h>
 #include <hba/dsp/biquad.h>
 
 #include <catch2/catch_approx.hpp>
@@ -429,6 +430,78 @@ TEST_CASE("Engine: live audio capture ring latches incoming breakbeat and respec
     for (float v : sl)
         pk = std::max(pk, std::abs(v));
     CHECK(pk > 0.05f);
+}
+
+TEST_CASE("A new engine and a reset one start on the target note, and glide to the next", "[engine][glide]") {
+    const auto note = [](const Rig& rig) { return 69.0 + 12.0 * std::log2(rig.engine.telemetry().targetHz / 440.0); };
+    Rig rig;
+    rig.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+    rig.params[rc::ParamId::targetNote] = 60.0f;
+    rig.params[rc::ParamId::glideMs] = 200.0f;
+    rig.params[rc::ParamId::fire] = 1.0f;
+    rig.play(Rig::kBlock / kSr);
+    CHECK(note(rig) == Catch::Approx(60.0).margin(1e-3));
+
+    rig.params[rc::ParamId::targetNote] = 48.0f;
+    rig.play(Rig::kBlock / kSr);
+    CHECK(note(rig) > 55.0);
+    rig.play(2.0);
+    CHECK(note(rig) == Catch::Approx(48.0).margin(0.01));
+
+    // A played key's note is let go with the reset, so nothing glides from it.
+    rig.engine.noteOn(72);
+    rig.play(2.0);
+    REQUIRE(note(rig) == Catch::Approx(72.0).margin(0.01));
+    rig.engine.reset();
+    rig.play(Rig::kBlock / kSr);
+    CHECK(note(rig) == Catch::Approx(48.0).margin(1e-3));
+}
+
+TEST_CASE("The engine reports each hit of a phrase where the solver places it", "[engine][telemetry]") {
+    using P = rc::ParamId;
+    rc::Params params = rc::Params::defaults();
+    params[P::source] = static_cast<float>(rc::SourceMode::internal);
+    params[P::trigger] = static_cast<float>(rc::TriggerMode::midi);
+    params[P::releaseMode] = static_cast<float>(rc::ReleaseMode::snap); // Beat 1's own hit is not the phrase's
+    params[P::dynamics] = 0.6f;
+    params[P::fire] = 1.0f;
+    const double bpm = 140.0, spanBeats = rc::resolvedSpanBeats(params.choice(P::span));
+    const auto frames = static_cast<std::int64_t>(std::llround(spanBeats * 60.0 / bpm * kSr));
+    std::vector<std::pair<double, double>> expected;
+    hba::dsp::BallisticSolver solver;
+    solver.prepare(kSr);
+    const auto bp = params.ballisticParams(bpm);
+    solver.launch(frames, bp);
+    for (std::int64_t f = 0; f < frames && solver.active(); ++f)
+        if (const auto st = solver.step(bp); st.triggered)
+            expected.emplace_back(static_cast<double>(f) + st.triggerFrac,
+                                  rc::ballisticDynamicsGain(static_cast<double>(f) / static_cast<double>(frames), 0.6));
+
+    rc::Engine engine;
+    constexpr int kBlock = rc::Engine::kControlInterval;
+    engine.prepare(kSr, kBlock);
+    engine.setRoutes({});
+    std::vector<rc::PhraseHit> hits;
+    std::array<float, kBlock> l{}, r{};
+    for (std::int64_t at = 0; at < frames + 4800; at += kBlock) {
+        const int before = engine.telemetry().phraseHit.count;
+        engine.process(params, {bpm, static_cast<double>(at) * bpm / 60.0 / kSr, true}, l.data(), r.data(), kBlock);
+        auto hit = engine.telemetry().phraseHit;
+        REQUIRE(hit.count - before <= 1);
+        if (hit.count == before)
+            continue;
+        hit.offset += static_cast<double>(at);
+        hits.push_back(hit);
+    }
+    REQUIRE(hits.size() == expected.size());
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+        CAPTURE(i);
+        CHECK(hits[i].offset == Catch::Approx(expected[i].first).margin(1e-3));
+        CHECK(hits[i].gain == Catch::Approx(expected[i].second).epsilon(0.01));
+        CHECK(hits[i].note == Catch::Approx(params[P::targetNote]).margin(1e-3));
+    }
+    engine.reset();
+    CHECK(engine.telemetry().phraseHit.count == 0);
 }
 
 TEST_CASE("Auto Bar launches a phrase in every cycle, one as long as the cycle too", "[engine][trigger]") {

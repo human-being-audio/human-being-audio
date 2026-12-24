@@ -309,7 +309,7 @@ std::optional<hba::core::Level> PluginModel::mutateLevel(std::span<const float> 
     candidate.params = processor_.currentParams();
     for (std::size_t i = 0; i < lc::kParamCount && i < values.size(); ++i)
         candidate.params.set(static_cast<lc::ParamId>(i), values[i]);
-    candidate.routes = processor_.routes();
+    candidate.routes = processor_.playedRoutes();
     candidate.curves = processor_.curves.all();
     candidate.macroNames = processor_.macroNames();
     constexpr double kRate = 48000.0;

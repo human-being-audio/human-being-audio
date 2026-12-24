@@ -6,7 +6,7 @@
 //   stretched), zero latency;
 // - Comb: a waveguide comb per chord note, in tune, with drive inside its loop, zero latency;
 // - Vocoder: the body's band envelopes laid on a carrier (the sidechain, or the chord as saws, pulses or tuned
-//   noise), through a 1024-point 4x STFT;
+//   noise), through a 4x STFT (pv/resonator.h spectralFftSize);
 // - Freeze: a spectral cloud of what came in, held and sung back on the chord's partials.
 // Then the vowel's formants, the Bark auto-tame, a level matcher (the colour sits at the dry body's loudness), the
 // Color mix, oversampled ADAA2 grit, the air shelf, the sub and the hits back in phase, and the ceiling. Modulation
@@ -51,8 +51,6 @@ struct Transport {
 
 class Engine {
   public:
-    static constexpr int kFftSize = 1024;
-    static constexpr int kNumBins = kFftSize / 2 + 1;
     // Sources, routes, the chord and every coefficient are read every kControlStride samples on a persistent
     // counter, so the output never depends on the host's block size.
     static constexpr int kControlStride = 32;
@@ -109,12 +107,13 @@ class Engine {
 
   private:
     struct Buffers;
+    using Stft = hba::dsp::StereoStft<kMaxSpectralFft>;
 
     void updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING;
     void updateChord(const Params& played, double bendSt) noexcept HBA_NONBLOCKING;
     void clearTail() noexcept HBA_NONBLOCKING;
     void updateLatticeTame(const Params& played) noexcept HBA_NONBLOCKING;
-    void processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept HBA_NONBLOCKING;
+    void processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING;
     void analyse(float in, float out) noexcept HBA_NONBLOCKING;
     void synthesizeDemoSample(double& outL, double& outR) noexcept HBA_NONBLOCKING;
     double carrierSample(double& right) noexcept HBA_NONBLOCKING;
@@ -179,7 +178,8 @@ class Engine {
         bool midiWaiting = false;
         double carrierWeight = 0.0;
         std::array<PanGains, kMaxVoices> carrierPan{};
-        hba::dsp::BiquadCoefs air{};
+        hba::dsp::BiquadCoefs air{}, airStep{}; // the shelf as played, and what it moves by each sample until `airEnd`
+        hba::dsp::BiquadCoefs airEnd{};
         hba::dsp::BiquadCoefs combTame{};
         std::array<hba::dsp::SvfCoefs, 3> formant{};
         std::array<double, 3> formantGain{};
@@ -192,6 +192,7 @@ class Engine {
     double smCoef_ = 0.0;
     int switchSamples_ = 240; // 5 ms: Sub Mono's and the shaper's fades
     double weightCoef_ = 0.0;
+    double airCoef_ = 0.0;
     double gateCoef_ = 0.0;
     double matchCoef_ = 0.0;
     double matchFallCoef_ = 0.0;
@@ -230,8 +231,11 @@ class Engine {
     // Engines and their crossfade weights (lattice, comb, vocoder, freeze), and the STFT's state.
     std::array<double, kEngineCount> engineWeight_{1.0, 0.0, 0.0, 0.0};
     std::unique_ptr<Buffers> buf_;
+    // The spectral engines' weight as it is heard: the STFT holds its input back by its latency, and so does this.
+    hba::dsp::DelayLine<double> spectralWeight_{};
     bool stftRunning_ = false;
     int stftFrames_ = 0; // frames since the STFT was emptied, up to the four that fill its window
+    bool stftCutIn_ = false; // it was emptied while the input played, not after a reset
     bool latticeRunning_ = false, combRunning_ = false;
     // An engine below this crossfade weight is not run (and its state is cleared).
     static constexpr double kEngineAudible = 1.0e-4;
@@ -285,7 +289,7 @@ class Engine {
     double grEnv_ = 1.0;
 
     hba::dsp::Smoother smInput_{}, smOutput_{}, smSub_{}, smColor_{}, smShield_{}, smGrit_{}, smSplit_{}, smTalk_{};
-    hba::dsp::Smoother smMidiGate_{}, smMatch_{};
+    hba::dsp::Smoother smMidiGate_{}, smMatch_{}, smAirDb_{};
     hba::dsp::Ramp subMono_{}, shaperMix_{};
 
     // The carrier's oscillators (one per voice, and its octave for Shimmer), its noise, and the frozen partials' walk.

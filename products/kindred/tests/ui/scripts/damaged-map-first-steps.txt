@@ -1,0 +1,8 @@
+# from: project:damaged
+# The first steps' buttons stand clear above the notice: a click on the right of Map a Folder maps a folder.
+tick 30
+down 250 370
+up 250 370
+tick 5
+expect maps 4
+expect scanning 0.5 0.5

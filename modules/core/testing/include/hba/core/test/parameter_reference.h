@@ -6,16 +6,48 @@
 
 #include <hba/core/param_help.h>
 #include <hba/core/param_reference.h>
+#include <hba/core/test/environment.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 
 namespace hba::core::test {
+
+// Set to write the file instead of comparing it.
+inline constexpr const char* kWriteParameterReference = "HBA_WRITE_PARAMETER_REFERENCE";
+
+inline std::string withoutCarriageReturns(std::string text) {
+    std::erase(text, '\r');
+    return text;
+}
+
+// What is wrong with the reference at `path` against `json`, the one the table generates: empty when they match.
+// With HBA_WRITE_PARAMETER_REFERENCE set it writes `json` there instead. Line endings are not compared, so a
+// checkout that writes CR LF still matches.
+inline std::string checkParameterReference(const std::string& path, std::string_view slug, const std::string& json) {
+    if (environment(kWriteParameterReference)) {
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        file << json;
+        return file ? std::string() : "could not write " + path;
+    }
+    std::ifstream file(path, std::ios::binary);
+    const std::string onDisk((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (file.bad() || (!file && !file.eof()) || onDisk.empty() || withoutCarriageReturns(onDisk) != json) {
+        return "products/" + std::string(slug) +
+               "/docs/parameters.json, which the website's manual lists, is not what the parameter table "
+               "generates. Regenerate it: run `python3 factory/manuals/parameters.py " +
+               std::string(slug) + "`, or from products/" + std::string(slug) + " after building, `" +
+               kWriteParameterReference + "=1 ctest --preset engine -R \"parameter reference\"`. Then commit it.";
+    }
+    return {};
+}
 
 template <typename Spec> struct ParameterTable {
     std::string_view slug;

@@ -2,16 +2,19 @@
 #include "bn/engine.h"
 #include "bn/lut_adaa.h"
 
+#include <hba/core/test/sweep.h>
 #include <hba/dsp/limiter.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -66,6 +69,80 @@ double rmsSlice(const std::vector<float>& buf, int start, int count) {
     }
     return std::sqrt(acc / static_cast<double>(std::max(1, count)));
 }
+
+// What one lane of the STN split plays of a mono sound, no module on it.
+std::vector<float> soloStnLane(const std::vector<float>& in, int lane, double sampleRate) {
+    bn::Params p = bypassAllSlots(bn::SplitMode::stn, bn::QualityMode::studio2x);
+    p[bn::ParamId::splitFocus] = 0.65f;
+    p[bn::laneSoloParam(lane)] = 1.0f;
+    bn::Engine eng;
+    eng.setParams(p);
+    eng.setRoutes(bn::ModRoutes{});
+    eng.prepare(sampleRate, 256);
+    std::vector<float> outL, outR;
+    runBlock(eng, in, in, outL, outR, 256);
+    return outL;
+}
+
+// A steady stereo tone through a control that changes at every segment, as a host would change it between blocks,
+// against the same tone with the control left alone.
+struct Switching {
+    float largestStep = 0.0f, steadyStep = 0.0f; // the largest jump from one sample to the next, in either channel
+    float settledError = 0.0f; // from what the control plays when left alone, over the last quarter of each segment
+};
+
+Switching playSwitching(const bn::Params& base, bn::ParamId control, const std::vector<int>& sequence, double hz) {
+    constexpr double sr = 48000.0;
+    constexpr int block = 64, segment = 131 * block; // not a whole number of cycles, so each change meets a new phase
+    const int total = segment * static_cast<int>(sequence.size());
+    std::vector<float> inL, inR;
+    for (int i = 0; i < total; ++i) {
+        const double turn = 2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr;
+        inL.push_back(static_cast<float>(0.25 * std::sin(turn)));
+        inR.push_back(static_cast<float>(-0.15 * std::sin(turn)));
+    }
+    const auto play = [&](const auto& choiceAt) {
+        auto p = base;
+        p[control] = static_cast<float>(choiceAt(0));
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, block);
+        std::array<std::vector<float>, 2> out{std::vector<float>(inL.size()), std::vector<float>(inL.size())};
+        for (int at = 0; at < total; at += block) {
+            p[control] = static_cast<float>(choiceAt(at / segment));
+            eng.setParams(p);
+            eng.process(inL.data() + at, inR.data() + at, out[0].data() + at, out[1].data() + at, block, {}, {});
+        }
+        return out;
+    };
+    // Past the latency, where the tone comes in from silence.
+    const auto largest = [&](const auto& out) {
+        float step = 0.0f;
+        for (const auto& channel : out)
+            for (std::size_t i = segment / 2; i < channel.size(); ++i)
+                step = std::max(step, std::abs(channel[i] - channel[i - 1]));
+        return step;
+    };
+
+    const auto switched = play([&](int at) { return sequence[static_cast<std::size_t>(at)]; });
+    Switching result{.largestStep = largest(switched)};
+    for (const int choice : std::set<int>(sequence.begin(), sequence.end())) {
+        const auto alone = play([choice](int) { return choice; });
+        result.steadyStep = std::max(result.steadyStep, largest(alone));
+        for (std::size_t s = 1; s < sequence.size(); ++s)
+            for (std::size_t c = 0; c < 2 && sequence[s] == choice; ++c)
+                for (std::size_t i = (s + 1) * segment - segment / 4; i < (s + 1) * segment; ++i)
+                    result.settledError = std::max(result.settledError, std::abs(switched[c][i] - alone[c][i]));
+    }
+    return result;
+}
+
+// Every change there is between four choices, each once.
+const std::vector<int> kEveryChangeOfFour{0, 1, 2, 3, 0, 2, 1, 3, 1, 0, 3, 2, 0};
+
+// The two channels are at most 0.25 loud, so a fade between two of them, however out of step, over 8 ms adds no more.
+constexpr float kFadeStep = 2.0f * 0.25f / (0.008f * 48000.0f);
 
 } // namespace
 
@@ -243,17 +320,7 @@ TEST_CASE("3-Way Fuzzy STN separates pure sine -> Lane A, sharp impulse -> Lane 
     constexpr double sr = 48000.0;
     constexpr int total = 32768;
     const auto measureSoloLaneRms = [&](const std::vector<float>& sig, int soloLane) {
-        bn::Params p = bypassAllSlots(bn::SplitMode::stn, bn::QualityMode::studio2x);
-        p[bn::ParamId::splitFocus] = 0.65f;
-        p[bn::laneSoloParam(soloLane)] = 1.0f;
-        bn::ModRoutes noRoutes{};
-        bn::Engine eng;
-        eng.setParams(p);
-        eng.setRoutes(noRoutes);
-        eng.prepare(sr, 256);
-        std::vector<float> oL, oR;
-        runBlock(eng, sig, sig, oL, oR, 256);
-        return rmsSlice(oL, 12000, total - 14000);
+        return rmsSlice(soloStnLane(sig, soloLane, sr), 12000, total - 14000);
     };
 
     // 1. Pure sustained 440 Hz sine -> overwhelmingly Lane A (Sines)
@@ -292,6 +359,49 @@ TEST_CASE("3-Way Fuzzy STN separates pure sine -> Lane A, sharp impulse -> Lane 
     INFO("Noise RMS A=" << nA << " B=" << nB << " C=" << nC);
     REQUIRE(nC > nA * 2.5);
     REQUIRE(nC > nB * 2.5);
+}
+
+TEST_CASE("The STN split puts a sound in the same lanes at every sample rate, as late in milliseconds", "[engine]") {
+    struct Sound {
+        std::string_view name;
+        double (*at)(double seconds);
+    };
+    static constexpr auto tone = [](double hz, double t) { return std::sin(2.0 * hba::dsp::kPi * hz * t); };
+    const std::array<Sound, 3> sounds{{
+        {"55 and 82.5 Hz bass", [](double t) { return 0.2 * (tone(55.0, t) + tone(82.5, t)); }},
+        {"220, 262 and 330 Hz chord",
+         [](double t) { return 0.15 * (tone(220.0, t) + tone(261.63, t) + tone(329.63, t)); }},
+        {"kick", [](double t) { return 0.6 * std::exp(-std::fmod(t, 0.3) / 0.06) * tone(50.0, std::fmod(t, 0.3)); }},
+    }};
+    constexpr double seconds = 1.2;
+    for (const double base : hba::core::test::sweep({48000.0, 44100.0})) {
+        std::array<std::array<double, 3>, 3> levels{};
+        double latencyMs = 0.0;
+        for (const double rate : {base, 2.0 * base, 4.0 * base}) {
+            bn::Engine eng;
+            eng.prepare(rate, 256);
+            const double ms = 1000.0 * eng.latencySamples() / rate;
+            latencyMs = rate == base ? ms : latencyMs;
+            INFO(rate << " Hz: latency " << ms << " ms, at " << base << " Hz " << latencyMs);
+            CHECK(ms == Approx(latencyMs).margin(1.0));
+            for (std::size_t s = 0; s < sounds.size(); ++s) {
+                std::vector<float> in(static_cast<std::size_t>(seconds * rate));
+                for (std::size_t i = 0; i < in.size(); ++i)
+                    in[i] = static_cast<float>(sounds[s].at(static_cast<double>(i) / rate));
+                for (std::size_t lane = 0; lane < 3; ++lane) {
+                    const auto out = soloStnLane(in, static_cast<int>(lane), rate);
+                    // Two of the kick's bars, once the medians have filled.
+                    const double rms = rmsSlice(out, static_cast<int>(0.55 * rate), static_cast<int>(0.6 * rate));
+                    const double db = 20.0 * std::log10(std::max(rms, 1.0e-3));
+                    if (rate == base)
+                        levels[s][lane] = db;
+                    INFO(sounds[s].name << " in " << bn::laneRoleName(bn::SplitMode::stn, static_cast<int>(lane))
+                                        << ": " << db << " dB, at " << base << " Hz " << levels[s][lane] << " dB");
+                    CHECK(db == Approx(levels[s][lane]).margin(0.5));
+                }
+            }
+        }
+    }
 }
 
 TEST_CASE("Mix=0% exact null across sample rates and Mix=50% notch-free across LR4 crossovers", "[engine]") {
@@ -508,6 +618,43 @@ TEST_CASE("A slot changing module crossfades the old one into the new, Bypass in
     const float switched = render([&](int seg) { return sequence[static_cast<std::size_t>(seg)]; });
     INFO("steady " << steady << ", switched " << switched);
     REQUIRE(switched < 1.2f * steady);
+}
+
+TEST_CASE("Split Mode changes without a click, whichever splits it changes between", "[engine][switch]") {
+    auto p = bypassAllSlots(bn::SplitMode::stn);
+    p[bn::ParamId::laneASolo] = 1.0f;
+    for (const double hz : {55.0, 110.0, 440.0}) {
+        const auto heard = playSwitching(p, bn::ParamId::splitMode, kEveryChangeOfFour, hz);
+        INFO(hz << " Hz: largest step " << heard.largestStep << ", steady " << heard.steadyStep << ", settles within "
+                << heard.settledError);
+        CHECK(heard.largestStep < heard.steadyStep + 1.5f * kFadeStep);
+        CHECK(heard.settledError < 1.0e-4f);
+    }
+}
+
+TEST_CASE("Filter Mode changes without a click, whichever filters it changes between", "[engine][switch]") {
+    auto p = bypassAllSlots(bn::SplitMode::parallel);
+    p[bn::ParamId::filterHz] = 300.0f;
+    p[bn::ParamId::filterRes] = 0.3f;
+    for (const double hz : {55.0, 110.0, 440.0}) {
+        const auto heard = playSwitching(p, bn::ParamId::filterMode, kEveryChangeOfFour, hz);
+        INFO(hz << " Hz: largest step " << heard.largestStep << ", steady " << heard.steadyStep << ", settles within "
+                << heard.settledError);
+        CHECK(heard.largestStep < heard.steadyStep + 1.5f * kFadeStep);
+        CHECK(heard.settledError < 1.0e-4f);
+    }
+}
+
+TEST_CASE("Sub Shield turns on and off without a click", "[engine][switch]") {
+    auto p = bypassAllSlots(bn::SplitMode::parallel);
+    p[bn::ParamId::mix] = GENERATE(0.0f, 0.5f, 1.0f);
+    for (const double hz : {55.0, 110.0, 440.0}) {
+        const auto heard = playSwitching(p, bn::ParamId::subShield, {0, 1, 0, 1, 0}, hz);
+        INFO(hz << " Hz: largest step " << heard.largestStep << ", steady " << heard.steadyStep << ", settles within "
+                << heard.settledError);
+        CHECK(heard.largestStep < heard.steadyStep + 1.5f * kFadeStep);
+        CHECK(heard.settledError < 1.0e-4f);
+    }
 }
 
 TEST_CASE("Block-size invariance, extreme NaN/Inf resilience, bus feedback stability, and true-peak ceiling",

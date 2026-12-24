@@ -16,6 +16,8 @@ struct ExportRequest {
     double sampleRate = 48000.0;
     double bpm = 128.0;
     int bars = 2;
+
+    bool operator==(const ExportRequest&) const = default;
 };
 
 class Exporter {
@@ -27,9 +29,11 @@ class Exporter {
     void start(const ExportRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File readyFile() const { return worker_.file(); }
+    const ExportRequest& request() const noexcept { return request_; } // the last started
     static juce::File directory();
 
   private:
+    ExportRequest request_{};
     hba::host::OfflineWavWorker<ExportRequest, ui::ExportState> worker_;
 };
 

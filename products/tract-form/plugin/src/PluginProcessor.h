@@ -44,7 +44,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlockBypassed(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), modulation.routes()); }
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), playedRoutes()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     bool restoreSession(const void* data, int size) override;

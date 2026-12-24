@@ -82,9 +82,10 @@ struct Engine::Impl {
     ClipStage clip{};
     ClipStage clipFrom{}; // the clipper as it was before a switch, which plays until clipFade has left it
     PathFade clipFade{};
+    PathFade deltaFade{};
     LimitStage limit{};
 
-    // Exact dry alignment line for Mix, Delta audition, and sample-aligned host bypass.
+    // Exact dry alignment line for Mix and Delta audition.
     detail::FixedDelay<law::kMaxPrecisionLatency> dryL{};
     detail::FixedDelay<law::kMaxPrecisionLatency> dryR{};
 
@@ -119,6 +120,7 @@ struct Engine::Impl {
         ott.prepare(sampleRate);
         clip.prepare(sampleRate);
         clipFade.prepare(sampleRate);
+        deltaFade.prepare(sampleRate);
         limit.prepare(sampleRate);
         inLoudness.prepare(sampleRate);
         wetLoudness.prepare(sampleRate);
@@ -136,6 +138,7 @@ struct Engine::Impl {
         ott.reset();
         clip.reset();
         clipFade.reset();
+        deltaFade.reset();
         limit.reset();
         dryL.reset();
         dryR.reset();
@@ -242,21 +245,6 @@ struct Engine::Impl {
             clipFade.reset();
             limit.reset();
             controlCountdown = 0;
-        }
-    }
-
-    void advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING {
-        hba::dsp::ScopedFlushDenormals flushDenormals;
-        if (left == nullptr || numSamples <= 0)
-            return;
-        for (int i = 0; i < numSamples; ++i) {
-            const double inL = std::isfinite(left[i]) ? static_cast<double>(left[i]) : 0.0;
-            const double inR = (right != nullptr && std::isfinite(right[i])) ? static_cast<double>(right[i]) : inL;
-            const double outL = dryL.process(inL);
-            const double outR = dryR.process(inR);
-            left[i] = static_cast<float>(outL);
-            if (right != nullptr)
-                right[i] = static_cast<float>(outR);
         }
     }
 
@@ -459,7 +447,8 @@ struct Engine::Impl {
 
             // Stage 2: Phase-Coherent 3-Band OTT.
             ott.process(xL, xR);
-            const bool blended = deltaOn || modMix > 1.0e-6;
+            const double delta = deltaFade.step(deltaOn);
+            const bool blended = delta > 0.0 || modMix > 1.0e-6;
             ott.alignDry(dL, dR, blended);
 
             // Stage 3: 24-Band Bark Perceptual Masking Clipper.
@@ -483,18 +472,12 @@ struct Engine::Impl {
             const double autoComp = autoGainSmooth.step(autoCompTarget, ctrlSmoothCoef);
 
             // Wet/Dry blend (exact phase-aligned dry) + Delta audition mode.
-            double yL = 0.0;
-            double yR = 0.0;
-            if (deltaOn) {
-                yL = (xL * autoComp - dL) * outGain;
-                yR = (xR * autoComp - dR) * outGain;
-            } else {
-                // Exact unity when mix == 1.0 or mix == 0.0; linear phase-aligned blend in between.
-                const double wWet = mix;
-                const double wDry = 1.0 - mix;
-                yL = (wDry * dL + wWet * xL * autoComp) * outGain;
-                yR = (wDry * dR + wWet * xR * autoComp) * outGain;
-            }
+            // Exact unity when mix == 1.0 or mix == 0.0; linear phase-aligned blend in between. Delta is the wet less
+            // the dry.
+            const double wWet = (1.0 - delta) * mix + delta;
+            const double wDry = (1.0 - delta) * (1.0 - mix) - delta;
+            const double yL = (wDry * dL + wWet * xL * autoComp) * outGain;
+            const double yR = (wDry * dR + wWet * xR * autoComp) * outGain;
 
             outLoudness.processSample(yL, yR);
 
@@ -658,10 +641,6 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                      const float* scLeft, const float* scRight) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, left, right, numSamples, scLeft, scRight);
-}
-
-void Engine::advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING {
-    impl_->advanceDryDelay(left, right, numSamples);
 }
 
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return impl_->latencySamples; }

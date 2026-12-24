@@ -847,6 +847,24 @@ TEST_CASE("Changing a node's engine or the topology while audio plays does not c
     }
 }
 
+TEST_CASE("Changing the post filter's model while audio plays does not click", "[engine]") {
+    constexpr int kModels = static_cast<int>(co::choices::filterModel.size());
+    // Every model after its neighbour and after Thru, which passes the sine whole.
+    for (int to = 0; to < kModels; to += hba::core::test::sweepStep(5))
+        for (const int from : {(to + 1) % kModels, static_cast<int>(hba::dsp::FilterModel::thru)}) {
+            if (from == to)
+                continue;
+            NodeRig rig(co::NodeEngine::vortex);
+            rig.params.set(co::ParamId::filterModel, static_cast<float>(from));
+            rig.params.set(co::ParamId::filterCutoff, 400.0f);
+            const double click =
+                rig.click([&](co::Params& p) { p.set(co::ParamId::filterModel, static_cast<float>(to)); });
+            INFO(co::choices::filterModel[static_cast<std::size_t>(from)]
+                 << " to " << co::choices::filterModel[static_cast<std::size_t>(to)] << ": " << click);
+            CHECK(click < 3.0); // a comb repeats, some 60 dB down, the corner its input starts with
+        }
+}
+
 TEST_CASE("MIDI NoteStack uses last-note priority, Glide isolates Key from Morph, and reset clears held state",
           "[engine][midi]") {
     co::Engine engine;

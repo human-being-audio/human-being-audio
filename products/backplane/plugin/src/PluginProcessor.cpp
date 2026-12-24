@@ -31,9 +31,7 @@ PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
 }
 
-double PluginProcessor::getTailLengthSeconds() const {
-    return engine_.tailSeconds(values_.snapshot(), matrix.routes());
-}
+double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(values_.snapshot(), playedRoutes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     learn_.resetWheel();
@@ -67,7 +65,7 @@ void PluginProcessor::prepareEngine() {
     const double sr = sampleRate_.load(std::memory_order_relaxed);
     engine_.setParams(params);
     audioCurves_ = curves.all();
-    audioRoutes_ = matrix.routes();
+    midiLearn().depths.prepared(matrix, audioRoutes_);
     audioLutCurve_ = matrix.lutCurve();
     engine_.setModCurves(audioCurves_);
     engine_.setRoutes(audioRoutes_);
@@ -154,10 +152,8 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
+    hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
+    midiState_.noteOn = false; // it struck nothing
     if (channels < 1)
         return;
     const auto passing =
@@ -188,10 +184,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     learn_.process(midi);
     meteringBypass_ = false;
     const int numSamples = buffer.getNumSamples();
-    if (numSamples <= 0)
+    if (numSamples <= 0) {
+        hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
         return;
+    }
 
-    midiState_.noteOn = false;
     if (curves.pull(audioCurves_))
         engine_.setModCurves(audioCurves_);
     if (midiLearn().depths.pull(matrix, audioRoutes_))

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "Studio.h"
 #include <nlohmann/json.hpp>
+#include <array>
 #include <bit>
 #include <numeric>
 #include <utility>
@@ -439,10 +440,47 @@ Bytes saveSong(const Song& s, const ClickSettings* app, float audition) {
     return out;
 }
 
+// The JSON library's reader calls itself for each array or map inside another, so a file of nothing but opening arrays
+// would run the host out of stack. saveSong nests eight deep and writes every length; this reads only those lengths.
+static void checkNesting(std::span<const std::uint8_t> bytes) {
+    const auto refuse = [] { throw Error("Unsupported Afterbar session."); };
+    std::array<std::uint64_t, 16> left{1};
+    size_t depth = 1, at = 0;
+    while (depth > 0) {
+        if (left[depth - 1] == 0) {
+            --depth;
+            continue;
+        }
+        --left[depth - 1];
+        if (at == bytes.size())
+            refuse();
+        const int kind = bytes[at] >> 5, info = bytes[at] & 31;
+        ++at;
+        const size_t extra = info < 24 ? 0 : size_t{1} << (info - 24);
+        if (info > 27 || kind == 6 || extra > bytes.size() - at)
+            refuse();
+        std::uint64_t value = extra ? 0 : std::uint64_t(info);
+        for (size_t i = 0; i < extra; ++i)
+            value = value << 8 | bytes[at++];
+        if (kind < 2 || kind == 7)
+            continue;
+        if (value > bytes.size() - at)
+            refuse();
+        if (kind < 4) {
+            at += size_t(value);
+            continue;
+        }
+        if (depth == left.size())
+            refuse();
+        left[depth++] = kind == 5 ? 2 * value : value;
+    }
+}
+
 Song readSong(std::span<const std::uint8_t> bytes, ClickSettings* app, float* audition) {
     Song s;
     if (bytes.empty())
         return s;
+    checkNesting(bytes);
     auto j = Json::from_cbor(bytes.begin(), bytes.end());
     if (audition) {
         const float value = j.value("audition", 1.f);

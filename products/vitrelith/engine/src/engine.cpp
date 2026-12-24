@@ -836,6 +836,16 @@ struct Engine::Impl {
         }
     }
 
+    // Sends the Envelope lanes past their sustain point once the last note played is let go.
+    void releaseLanesIfIdle() noexcept HBA_NONBLOCKING {
+        if (!hasLastNote || laneClock.releasePpq >= 0.0)
+            return;
+        for (const auto& v : voices)
+            if (v.active && (v.held || v.sustained))
+                return;
+        laneClock.releasePpq = laneClock.notePpq;
+    }
+
     void setVoiceMode(VoiceMode vMode) noexcept HBA_NONBLOCKING {
         if (vMode == lastVoiceMode)
             return;
@@ -850,6 +860,7 @@ struct Engine::Impl {
                 v.ampEnv.release();
                 v.modEnv.release();
             }
+            releaseLanesIfIdle();
         } else if (!wasPoly && nowPoly) {
             monoStack.clear();
         }
@@ -893,13 +904,7 @@ struct Engine::Impl {
             v.ampEnv.release();
             v.modEnv.release();
         }
-        if (member) {
-            for (const auto& v : voices)
-                if (v.active && (v.held || v.sustained))
-                    return;
-            if (laneClock.releasePpq < 0.0)
-                laneClock.releasePpq = laneClock.notePpq;
-        }
+        releaseLanesIfIdle();
     }
 
     bool returnToHeld(VoiceMode mode) noexcept HBA_NONBLOCKING {

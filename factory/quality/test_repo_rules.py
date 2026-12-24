@@ -413,10 +413,10 @@ class ManualTests(unittest.TestCase):
             root = Path(tmp)
             files = {
                 "products/a/docs/parameters.json": '{"product": "a", "parameters": [{"id": "x"}]}',
-                "products/a/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
+                "products/a/tests/core/Ref.cpp": "hba::core::test::checkParameterReference(path, json);",
                 "products/a/tests/CMakeLists.txt": "add_executable(a_tests core/Ref.cpp)",
                 "products/b/docs/parameters.json": '{"product": "a", "parameters": []}',
-                "products/b/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
+                "products/b/tests/core/Ref.cpp": "hba::core::test::checkParameterReference(path, json);",
                 "products/b/tests/CMakeLists.txt": "add_executable(b_tests core/Other.cpp)",
                 "products/c/tests/CMakeLists.txt": "",
                 "products/d/docs/parameters.json": '{"product": "d", "parameters": [{"id": "x"}]}',
@@ -1562,6 +1562,38 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ["modules/plugin-host/include/hba/host/a.h:1", "products/a/plugin/src/PluginModel.cpp:2"],
             )
 
+    def test_what_a_plugin_renders_has_the_depths_the_host_holds(self):
+        hits = repo_rules.saved_route_render_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Render, export and report from `processor_.playedRoutes()` (hba/host/studio_processor.h): "
+                "`routes()` is the matrix as saved, without a Route Depth the host is automating, so the file "
+                "would not sound as the plug-in does:\n" + "\n".join(hits)
+            )
+
+    def test_saved_route_render_hits_finds_each_way_to_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/plugin/src/PluginModel.cpp": "req.routes = processor_.modulation.routes();\n"
+                    "engine->setRoutes(processor_.routes());\nreq.routes = processor_.playedRoutes();\n",
+                    "products/a/plugin/src/PluginProcessor.cpp": "return engine_.tailSeconds(p, matrix.routes());\n"
+                    "modulation.setRoutes(modulation.routes());\n",
+                    "products/a/plugin/src/Presets.cpp": "preset.routes = stores.modulation.routes();\n",
+                    "products/a/tests/plugin/PluginTests.cpp": "req.routes = s.proc->modulation.routes();\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.saved_route_render_hits(files, root),
+                [
+                    "products/a/plugin/src/PluginModel.cpp:1",
+                    "products/a/plugin/src/PluginModel.cpp:2",
+                    "products/a/plugin/src/PluginProcessor.cpp:1",
+                ],
+            )
+
     def test_a_test_that_opens_a_juce_window_survives_another_one_closing(self):
         hits = repo_rules.uncovered_window_test_hits(repo_rules.tracked_files())
         if hits:
@@ -2172,7 +2204,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "target adds each file to it:\n" + "\n".join(gaps)
             )
 
-    def test_every_product_probes_its_on_render_and_its_mutate(self):
+    def test_every_product_probes_its_on_render_its_mutate_and_its_wav(self):
         gaps = repo_rules.feature_probe_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail(
@@ -2180,8 +2212,9 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "hba::host::compareRenderQuality and checks its session with checkRenderQualitySession "
                 "(hba/host/render_quality_probe.h), on a sound its Quality changes; one that marks parameters "
                 "for Mutate presses it in its own tests with hba::host::probeMutate (hba/host/mutate_probe.h), "
-                "measured by its own render. List the test file in the product's tests/CMakeLists.txt:\n"
-                + "\n".join(gaps)
+                "measured by its own render; one whose model has prepareWavBounce plays the mod wheel into its file "
+                "with hba::host::probeWheelExport (hba/host/wheel_export_probe.h). List the test file in the "
+                "product's tests/CMakeLists.txt:\n" + "\n".join(gaps)
             )
 
     def test_clap_tail_states_must_be_declared_and_each_must_run(self):
@@ -2264,6 +2297,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 root,
                 {
                     "products/a/plugin/src/PluginProcessor.h": offers,
+                    "products/a/plugin/src/PluginModel.h": "void prepareWavBounce(bool force = false) override;",
                     "products/a/core/src/params.cpp": "p.mutates(0.5f);",
                     "products/a/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\ncatch_discover_tests(t)\n"
                     "# plugin/MutateTests.cpp\n",
@@ -2288,6 +2322,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             [
                 "a: offers ON RENDER, but no test its tests/CMakeLists.txt builds calls checkRenderQualitySession",
                 "a: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
+                "a: offers a WAV to drag out, but no test its tests/CMakeLists.txt builds calls probeWheelExport",
             ],
         )
 

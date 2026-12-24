@@ -172,7 +172,7 @@ const manual: ProductManual = {
       "Resting cutoff or tuning frequency of the upper-band studio filter, from 20.0 Hz to 20.0 kHz.",
     filterRes: "Filter resonance, feedback or emphasis amount, from 0% to 95%.",
     filterShape:
-      "Secondary model-dependent parameter (Morph state, Vowel formant, Stagger spread or Comb damping).",
+      "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope; other models ignore it (0% to 100%).",
     filterFusion:
       "Bidirectional cutoff sweep (±4 octaves) coupled directly to the live 30 Hz fusion curve (−100% to +100%).",
     satDrive:

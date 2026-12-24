@@ -4,10 +4,13 @@
 #include "cd/engine.h"
 #include "cd/field_bus.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -444,6 +447,52 @@ TEST_CASE("Truth 2: Stereo-Azimuth Spectral Parting carves colliding Mid into qu
     // Non-colliding 280 Hz stays untouched (< 0.5 dB change, zero Side leakage)!
     REQUIRE(std::abs(toDb(mid280 / in280)) < 0.5);
     REQUIRE(toDb(side280 / in280) < -30.0);
+}
+
+TEST_CASE("The field carves a chord as deep at every sample rate", "[engine][truth]") {
+    const std::array<double, 5> chord{65.0, 130.0, 210.0, 330.0, 700.0};
+    auto p = cleanBase(1);
+    p[cd::ParamId::force] = -0.85f;
+    p[cd::ParamId::focusLowHz] = 20.0f;
+    p[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::sidechain);
+    const auto carved = [&](double sr) {
+        const int block = 256, n = static_cast<int>(2.0 * sr) / block * block;
+        std::vector<float> main, key;
+        for (int i = 0; i < n; ++i) {
+            double a = 0.0, b = 0.0;
+            for (const double hz : chord) {
+                const double turn = cd::law::kTwoPi * hz * static_cast<double>(i) / sr;
+                a += 0.06 * std::sin(turn + hz);
+                b += 0.08 * std::sin(1.01 * turn);
+            }
+            main.push_back(static_cast<float>(a));
+            key.push_back(static_cast<float>(b));
+        }
+        cd::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(cd::ModRoutes{});
+        eng.prepare(sr, block);
+        std::vector<float> outL(main.size()), outR(main.size());
+        for (int at = 0; at < n; at += block)
+            eng.process(main.data() + at, main.data() + at, outL.data() + at, outR.data() + at, block, {}, {},
+                        key.data() + at, key.data() + at);
+        std::array<double, chord.size()> levels{};
+        for (std::size_t t = 0; t < chord.size(); ++t)
+            levels[t] = toDb(toneRms(outL, chord[t], sr, n - static_cast<int>(sr), n) /
+                             toneRms(main, chord[t], sr, n - static_cast<int>(sr), n));
+        return levels;
+    };
+    for (const double base : hba::core::test::sweep({48000.0, 44100.0})) {
+        const auto expected = carved(base);
+        for (const double rate : {2.0 * base, 4.0 * base}) {
+            const auto heard = carved(rate);
+            for (std::size_t t = 0; t < chord.size(); ++t) {
+                INFO(chord[t] << " Hz at " << rate << " Hz: " << heard[t] << " dB, at " << base << " Hz "
+                              << expected[t]);
+                CHECK(std::abs(heard[t] - expected[t]) < 0.5);
+            }
+        }
+    }
 }
 
 TEST_CASE("Truth 3: Bipolar Repel carves colliding band, Attract lifts shared band, and Delta isolates change",

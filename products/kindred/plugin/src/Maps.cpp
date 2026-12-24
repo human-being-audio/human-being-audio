@@ -20,6 +20,7 @@ using Text = juce::String;
 using Size = std::size_t;
 namespace fs = std::filesystem;
 constexpr auto batchSize = 256u;
+constexpr int longestName = 72;
 Text hex(const Digest& digest) { return Text::toHexString(digest.data(), static_cast<int>(digest.size()), 0); }
 Text identity(const File& root) {
     auto path = root.getFullPathName();
@@ -406,7 +407,7 @@ void writeInfo(const File& base, const MapInfo& info) {
     w.commit(entry(base, info.id));
 }
 void validate(const MapInfo& map, const std::vector<MapInfo>& all) {
-    if (map.name.isEmpty() || map.name.length() > 72 || map.name.containsAnyOf("\r\n\t"))
+    if (map.name.isEmpty() || map.name.length() > longestName || map.name.containsAnyOf("\r\n\t"))
         throw std::invalid_argument("Name the map using up to 72 characters.");
     if (map.roots.empty())
         throw std::invalid_argument("Choose at least one folder.");
@@ -646,13 +647,7 @@ bool readView(const File& file, Library& lib, const MapInfo& map, Refs& refs, co
     });
     return loaded && described && (!cancel || !cancel());
 }
-} // namespace
-
-MapInfo Maps::info(const Text& id) const {
-    const File path = entry(base, id);
-    juce::MemoryBlock b;
-    if (!path.loadFileAsData(b))
-        throw std::runtime_error("This map is unavailable. Open Maps to choose another.");
+MapInfo readInfo(const juce::MemoryBlock& b, const Text& id) {
     Reader r(b);
     MapInfo result;
     result.id = r.readString();
@@ -669,6 +664,39 @@ MapInfo Maps::info(const Text& id) const {
     r.finish();
     return result;
 }
+} // namespace
+
+Text mapName(const File& folder, const std::vector<MapInfo>& all) {
+    const auto clean = [](const Text& s) { return s.replaceCharacters("\r\n\t", "   ").trim(); };
+    auto name = clean(folder.getFileName());
+    if (name.isEmpty()) // a drive's root, "E:\"
+        name = clean(folder.getFullPathName().trimCharactersAtEnd("/\\"));
+    if (name.isEmpty() || name.containsAnyOf("/\\"))
+        name = "Sounds";
+    const auto parent = folder.isRoot() // whose parent is itself
+                            ? Text{}
+                            : clean(folder.getParentDirectory().getFileName()).substring(0, 32).trimEnd();
+    const auto above = parent.isEmpty() ? Text{} : " (" + parent + ")";
+    // The end is what tells it apart, so a long folder's name is cut before it.
+    const auto ending = [&](const Text& end) { return name.substring(0, longestName - end.length()).trimEnd() + end; };
+    const auto taken = [&](const Text& s) {
+        return std::ranges::any_of(all, [&](const auto& map) { return s.equalsIgnoreCase(map.name); });
+    };
+    auto result = ending({});
+    for (int n = 1; taken(result); ++n)
+        result = ending(n == 1 ? above : above + " " + Text(n));
+    return result;
+}
+MapInfo Maps::info(const Text& id) const {
+    juce::MemoryBlock b;
+    if (!entry(base, id).loadFileAsData(b))
+        throw std::runtime_error("This map is unavailable. Open Maps to choose another.");
+    try {
+        return readInfo(b, id);
+    } catch (const DamagedIndex&) {
+        throw DamagedEntry("This map's record is damaged. Choose Map a Folder in Maps to map it again.");
+    }
+}
 std::vector<MapInfo> Maps::list() const {
     std::vector<MapInfo> result;
     for (const auto& path : catalog(base).findChildFiles(File::findFiles | File::ignoreHiddenFiles, false, "*.map")) {
@@ -677,7 +705,7 @@ std::vector<MapInfo> Maps::list() const {
             continue;
         try {
             result.push_back(info(id));
-        } catch (const DamagedIndex&) {
+        } catch (const DamagedEntry&) {
             result.push_back({id, "Damaged map " + id.substring(0, 6), {}});
         }
     }
@@ -731,6 +759,9 @@ std::shared_ptr<Library> Maps::build(MapInfo map, const Cancel& cancel, const Pr
         map = info(map.id);
     const WriteLock writer("kindred-map-" + identity(entry(base, map.id)));
     map.name = map.name.trim();
+    const bool unnamed = map.name.isEmpty() && !map.roots.empty();
+    if (unnamed)
+        map.name = mapName(map.roots.front(), list());
     validate(map, list());
     auto lib = std::make_shared<Library>();
     lib->location = map.roots.front();
@@ -739,7 +770,9 @@ std::shared_ptr<Library> Maps::build(MapInfo map, const Cancel& cancel, const Pr
     std::map<Digest, Size> seen;
     Refs refs;
     for (const auto& root : map.roots) {
-        const bool cached = mode == Update::cached && records(base, root).getChildFile("current").existsAsFile();
+        // A folder that is here may have changed since its list was saved.
+        const bool cached =
+            mode == Update::cached && !root.isDirectory() && records(base, root).getChildFile("current").existsAsFile();
         auto src = cached ? std::optional<Source>(source(root)) : ingest(root, cancel, progress, mode);
         if (!src || (cancel && cancel()))
             return {};
@@ -849,7 +882,8 @@ std::shared_ptr<Library> Maps::build(MapInfo map, const Cancel& cancel, const Pr
         if (current.revision != prior)
             throw std::runtime_error("This map has changed. Open the current revision.");
         map.name = lib->mapName = current.name;
-    }
+    } else if (unnamed) // another instance may have taken the name meanwhile
+        map.name = lib->mapName = mapName(map.roots.front(), list());
     validate(map, list());
     writeInfo(base, map);
     return lib;

@@ -8,6 +8,7 @@
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/standalone_probe.h>
+#include <hba/host/wheel_export_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -18,6 +19,7 @@
 #include <memory>
 #include <thread>
 #include <utility>
+#include <string>
 #include <vector>
 
 namespace {
@@ -558,6 +560,69 @@ TEST_CASE("The sequence follows a host at the slowest and fastest tempos and pas
     }
 }
 
+TEST_CASE("A latched sequence shows the song's step through Play, a new Rate, a count-in and a tempo ramp",
+          "[plugin][seq]") {
+    struct Host final : juce::AudioPlayHead {
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setIsPlaying(playing);
+            info.setBpm(bpm);
+            info.setPpqPosition(ppq);
+            return info;
+        }
+        double bpm = 120.0, ppq = 0.0;
+        bool playing = false;
+    } host;
+    GuiSession session;
+    session.proc->setPlayHead(&host);
+    hba::host::setParameter(*session.proc, "seqMode", 1.0f);
+    hba::host::setParameter(*session.proc, "seqLatch", 1.0f);
+    double stepQuarters = 0.25;
+    int wrong = 0;
+    // The ramp's tempo moves inside each block, and the host tells each block's true start.
+    const auto play = [&](int blocks, double bpmPerBlock = 0.0) {
+        for (int block = 0; block < blocks; ++block) {
+            juce::AudioBuffer<float> audio(2, 64);
+            juce::MidiBuffer midi;
+            if (!host.playing && block == 0)
+                midi.addEvent(juce::MidiMessage::noteOn(1, 48, static_cast<juce::uint8>(100)), 0);
+            if (!host.playing && block == 40)
+                midi.addEvent(juce::MidiMessage::noteOff(1, 48), 0);
+            session.proc->processBlock(audio, midi);
+            if (!host.playing)
+                continue;
+            const double shown = host.ppq + 32.0 / 48000.0 * host.bpm / 60.0; // where the block's last chunk starts
+            const auto song = static_cast<int>(std::floor(shown / stepQuarters + 1.0e-6));
+            wrong += session.proc->telemetry.read().seqLockStep == ((song % 16) + 16) % 16 ? 0 : 1;
+            host.ppq += 64.0 / 48000.0 * (host.bpm + 0.5 * bpmPerBlock) / 60.0;
+            host.bpm += bpmPerBlock;
+        }
+    };
+    SECTION("A key latched while the host is stopped, then Play") {
+        play(248);
+        host.playing = true;
+        play(750);
+    }
+    SECTION("Rate from 1/16 to 1/8 at 1.33 beats") {
+        host.playing = true;
+        play(499);
+        hba::host::setParameter(*session.proc, "seqRate", 1.0f);
+        stepQuarters = 0.5;
+        play(750);
+    }
+    SECTION("A count-in from 1.1 beats before the bar") {
+        host.playing = true;
+        host.ppq = -1.1;
+        play(1000);
+    }
+    SECTION("A ramp from 120 to 160 BPM in two seconds") {
+        host.playing = true;
+        play(1500, 40.0 / 1500.0);
+    }
+    CHECK(wrong == 0);
+    session.proc->setPlayHead(nullptr);
+}
+
 TEST_CASE("Varactor comes back from a bypass in time with the host, its wheel where it was moved", "[plugin][bypass]") {
     struct Host final : juce::AudioPlayHead {
         juce::Optional<PositionInfo> getPosition() const override {
@@ -606,4 +671,13 @@ TEST_CASE("Varactor comes back from a bypass in time with the host, its wheel wh
     CHECK(apart == 0.0f);
     for (auto* session : {&bypassed, &played})
         session->proc->setPlayHead(nullptr);
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    vr::PluginModel model(*s.proc);
+    const auto faults = hba::host::probeWheelExport(
+        *s.proc, model, static_cast<int>(vr::ModSource::wheel),
+        {static_cast<int>(vr::ParamId::lpgCutoff), static_cast<int>(vr::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

@@ -115,6 +115,30 @@ std::vector<SlicerNote> notesOf(const SlicerPlan& plan, int step, int note) {
     return out;
 }
 
+// The slicer's own sound and the samples its notes start on, over `frames` at 172 BPM in blocks of `blockSize`.
+struct SlicerTake {
+    std::vector<float> left, right;
+    std::vector<std::int64_t> starts;
+};
+
+SlicerTake playSound(Engine& eng, const Params& p, std::int64_t frames, int blockSize) {
+    SlicerTake take;
+    std::vector<float> l(static_cast<std::size_t>(blockSize)), r(l.size());
+    auto midi = std::make_unique<MidiEventBuffer>();
+    const double bps = 172.0 / 60.0 / kSr;
+    for (std::int64_t at = 0; at < frames; at += blockSize) {
+        eng.process(p, {172.0, static_cast<double>(at) * bps, true}, *midi, l.data(), r.data(), blockSize);
+        for (int i = 0; i < midi->count; ++i) {
+            const auto& ev = midi->events[static_cast<std::size_t>(i)];
+            if (ev.isNoteOn())
+                take.starts.push_back(at + ev.sampleOffset);
+        }
+        take.left.insert(take.left.end(), l.begin(), l.end());
+        take.right.insert(take.right.end(), r.begin(), r.end());
+    }
+    return take;
+}
+
 } // namespace
 
 TEST_CASE("Stab Chop plays every held note on every lit gate step", "[slicer]") {
@@ -776,4 +800,97 @@ TEST_CASE("Pre-roll: MIDI Slicer and Clip Slice are silent before beat 0", "[eng
         }
         CHECK(std::abs(ons.front().beat - 1.0) < 1.0e-3);
     }
+}
+
+TEST_CASE("The slicer's sound starts and ends each note on its own sample, whatever the host's buffer",
+          "[engine][slicer]") {
+    for (const auto style :
+         {SlicerStyle::stabChop, SlicerStyle::strumFlam, SlicerStyle::breakArp, SlicerStyle::bassStab}) {
+        for (const int ratchet : {1, 4}) {
+            for (const float gate : {0.1f, 0.5f, 1.0f}) {
+                GrooveBank bank;
+                for (auto& step : bank.slicerSteps) {
+                    step.ratchet = static_cast<std::uint8_t>(ratchet);
+                    step.velocity = 100;
+                }
+                Params p = slicerParams(style);
+                p[ParamId::audition] = 1.0f;
+                p[ParamId::gateLen] = gate;
+                const auto play = [&](int blockSize) {
+                    Engine eng;
+                    eng.prepare(kSr, blockSize);
+                    eng.setGroove(GrooveState(bank));
+                    for (const int note : {48, 55, 60})
+                        eng.inputNoteOn(note, 100);
+                    return playSound(eng, p, 1 << 17, blockSize);
+                };
+                const auto fine = play(64);
+                const auto coarse = play(2048);
+                INFO("style " << static_cast<int>(style) << ", ratchet " << ratchet << ", gate " << gate);
+                CHECK(coarse.starts == fine.starts);
+                float apart = 0.0f;
+                for (std::size_t i = 0; i < fine.left.size(); ++i)
+                    apart = std::max(
+                        {apart, std::abs(fine.left[i] - coarse.left[i]), std::abs(fine.right[i] - coarse.right[i])});
+                CHECK(apart == 0.0f);
+            }
+        }
+    }
+}
+
+TEST_CASE("No slicer note is silent, however short it is beside the host's buffer", "[engine][slicer]") {
+    for (const auto& [ratchet, gate] : {std::pair{4, 0.5f}, {4, 0.1f}, {1, 0.1f}, {4, 1.0f}}) {
+        GrooveBank bank;
+        for (auto& step : bank.slicerSteps) {
+            step.ratchet = static_cast<std::uint8_t>(ratchet);
+            step.velocity = 100;
+        }
+        Params p = slicerParams(SlicerStyle::stabChop);
+        p[ParamId::audition] = 1.0f;
+        p[ParamId::gateLen] = gate;
+        Engine eng;
+        eng.prepare(kSr, 2048);
+        eng.setGroove(GrooveState(bank));
+        eng.inputNoteOn(60, 100);
+        const auto take = playSound(eng, p, 1 << 17, 2048);
+        REQUIRE(take.starts.size() > 20);
+        int silent = 0;
+        for (const std::int64_t start : take.starts) {
+            float peak = 0.0f;
+            for (std::int64_t i = start; i < std::min<std::int64_t>(start + 480, std::ssize(take.left)); ++i)
+                peak = std::max(peak, std::abs(take.left[static_cast<std::size_t>(i)]));
+            silent += peak < 0.02f ? 1 : 0;
+        }
+        INFO("ratchet " << ratchet << ", gate " << gate << ", notes " << take.starts.size());
+        CHECK(silent == 0);
+    }
+}
+
+TEST_CASE("A block with more slicer notes than MIDI has room for leaves none sounding", "[engine][slicer]") {
+    GrooveBank bank;
+    for (auto& step : bank.slicerSteps) {
+        step.ratchet = 4;
+        step.velocity = 100;
+    }
+    Params p = slicerParams(SlicerStyle::stabChop);
+    p[ParamId::audition] = 1.0f;
+    p[ParamId::gateLen] = 1.0f;
+    constexpr int kLong = 1 << 16;
+    const auto hold = [&](Engine& eng, int blockSize) {
+        eng.prepare(kSr, blockSize);
+        eng.setGroove(GrooveState(bank));
+        for (int note = 48; note < 60; ++note)
+            eng.inputNoteOn(note, 100);
+        return playSound(eng, p, kLong, blockSize);
+    };
+    Engine eng, roomy;
+    REQUIRE(hold(eng, kLong).starts.size() < hold(roomy, kBlock).starts.size());
+    for (int note = 48; note < 60; ++note)
+        eng.inputNoteOff(note);
+    std::vector<float> l(kLong), r(kLong);
+    auto midi = std::make_unique<MidiEventBuffer>();
+    eng.process(p, {172.0, 0.0, false}, *midi, l.data(), r.data(), kLong);
+    CHECK(eng.activeNotesLowMask() == 0);
+    CHECK(l.back() == 0.0f);
+    CHECK(r.back() == 0.0f);
 }

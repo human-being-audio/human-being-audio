@@ -21,9 +21,14 @@ double bounceRate(const PluginProcessor& processor) {
 }
 
 // What a bounce renders from: the parameters (but Bypass and Humanize, which a bounce ignores as the anatomy
-// does), the routes, the curves and the rate.
-std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double rate) {
-    return anatomyKey(params, routes, curves, rate);
+// does), the routes, the curves, the rate and where the mod wheel plays.
+std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double rate,
+                        const hba::core::MidiLearn& learned) {
+    hba::core::Fnv1a h;
+    h.add(anatomyKey(params, routes, curves, rate));
+    h.add(learned.macroWheel());
+    h.add(learned.patchWheel());
+    return h.value();
 }
 
 // Quality and Bypass are session settings, not part of the sound: presets, Undo and A/B leave them alone.
@@ -51,7 +56,7 @@ void PluginModel::requestAnatomy() {
     AnatomyRequest request;
     for (std::size_t i = 0; i < kParamCount; ++i)
         request.params.values[i] = get(static_cast<ParamId>(i));
-    request.routes = routes_;
+    request.routes = processor_.playedRoutes();
     for (int c = 0; c < kModCurveCount; ++c)
         request.curves[static_cast<std::size_t>(c)] = modCurve(c);
     const double rate = processor_.engineSampleRate();
@@ -80,8 +85,8 @@ void PluginModel::keepBounceCurrent() {
     const auto state = bouncer.state();
     if (state != ui::BounceState::ready && state != ui::BounceState::rendering)
         return;
-    const std::uint64_t now =
-        bounceKey(processor_.currentParams(), processor_.routes(), processor_.modCurves(), bounceRate(processor_));
+    const std::uint64_t now = bounceKey(processor_.currentParams(), processor_.playedRoutes(), processor_.modCurves(),
+                                        bounceRate(processor_), processor_.midiLearn().table());
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != bounceSeenKey_) {
         bounceSeenKey_ = now;
@@ -158,7 +163,7 @@ hba::core::Level PluginModel::hitLevel(const Params& params) const {
     constexpr double kSeconds = 1.5;
     OneShotRequest request;
     request.params = params;
-    request.routes = processor_.routes();
+    request.routes = processor_.playedRoutes();
     request.curves = processor_.modCurves();
     request.velocity = kShownVelocity;
     request.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
@@ -247,7 +252,7 @@ void PluginModel::stepPreset(int delta) {
 void PluginModel::startBounce() {
     OneShotRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.modCurves();
     req.articulation = Articulation::main;
     req.velocity = 1.0f;
@@ -255,7 +260,9 @@ void PluginModel::startBounce() {
     req.sampleRate = bounceRate(processor_);
     req.oversampling = 8;
     req.normalizePeak = true;
-    const std::uint64_t key = bounceKey(req.params, req.routes, req.curves, req.sampleRate);
+    const std::uint64_t key =
+        bounceKey(req.params, req.routes, req.curves, req.sampleRate, processor_.midiLearn().table());
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     if (processor_.bouncer.start(req, juce::String(processor_.presets.currentName()), key))
         bounceSeenKey_ = key;
 }

@@ -45,7 +45,8 @@ std::vector<float> Bouncer::renderAudio(const BounceRequest& req, const hba::hos
     interleaved.reserve(static_cast<std::size_t>(releaseFrame) * 2u);
     int totalFrames = releaseFrame;
     std::array<float, 256> bufL{}, bufR{};
-    const Expression expr{};
+    Expression expr;
+    expr.modWheel = req.wheel;
     bool released = false;
     const double beatsPerSample = (bpm / 60.0) / sr;
 

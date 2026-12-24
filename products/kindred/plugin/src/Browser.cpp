@@ -1800,7 +1800,7 @@ Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
     job.audio = b.work->rendered;
     job.bpm = beatTempo(p, b.host.sampler);
     job.params = p;
-    job.routes = b.host.routes();
+    job.routes = b.host.playedRoutes();
     job.curves = b.host.curves.all();
     for (Id i = 0; i < kPads; ++i) {
         const auto* s = b.padSource(i);
@@ -1829,6 +1829,9 @@ std::uint64_t Browser::printRevision() const {
         key(std::bit_cast<std::uint32_t>(v));
     key(std::bit_cast<std::uint64_t>(beatTempo(params, host.sampler)));
     key(host.modulation.revision())(host.curves.revision())(host.kit.revision())(work->renderedRevision);
+    const auto depths = host.midiLearn().depths.held(); // the revision counts edits, not what the host moves
+    for (std::size_t i = 0; i < depths.targets.size(); ++i)
+        key(depths.targets[i])(depths.amounts[i]);
     return key(host.state.state.getProperty(PresetTraits::nameProperty).toString().hashCode64()).value();
 }
 Browser::Print Browser::print(Id what) const {
@@ -1877,7 +1880,7 @@ Path Browser::patternFile() const {
     if (!kit::beatNotes(k.beat))
         return {};
     const auto p = host.currentParams();
-    const auto bytes = kit::beatMidi(k.beat, p, host.routes(), beatTempo(p, host.sampler));
+    const auto bytes = kit::beatMidi(k.beat, p, host.playedRoutes(), beatTempo(p, host.sampler));
     const auto kitName = host.presets.currentName();
     const auto name = juce::File::createLegalFileName(
         (kitName.empty() ? Text("Kindred") : Text::fromUTF8(kitName.c_str())) + " beat.mid");

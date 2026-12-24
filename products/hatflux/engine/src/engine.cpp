@@ -279,6 +279,7 @@ struct Engine::Impl {
     hba::dsp::MemberPedals pedals{};
     hba::dsp::MemberNotes members{};
     int heldKeys = 0;
+    bool lanesHeld = false; // a key started the lanes and has not let them go
 
     // Touch Play surface state
     bool touchActive = false;
@@ -304,8 +305,17 @@ struct Engine::Impl {
         reset();
     }
 
+    // Sends the Envelope lanes past their sustain point once the last key played is let go.
+    void releaseLanesIfIdle() noexcept HBA_NONBLOCKING {
+        if (lanesHeld && heldKeys == 0 && !touchActive && members.top().note < 0) {
+            modClock.releasePpq = modClock.notePpq;
+            lanesHeld = false;
+        }
+    }
+
     void reset() noexcept HBA_NONBLOCKING {
         nextAge = 1;
+        lanesHeld = false;
         heldKeys = 0;
         touchActive = false;
         touchRetrigTimer = 0.0;
@@ -359,10 +369,13 @@ struct Engine::Impl {
         return bestIdx;
     }
 
+    // The fingers of an MPE controller, a channel each, play one kit. Channel 1's loop and auditions stay out of it.
+    static bool sameHands(int a, int b) noexcept HBA_NONBLOCKING { return (a > 1) == (b > 1); }
+
     void chokeOpenHats(int channel) noexcept HBA_NONBLOCKING {
         bool chokedAny = false;
         for (auto& v : voices) {
-            if (v.active && v.channel == channel &&
+            if (v.active && sameHands(v.channel, channel) &&
                 (v.role == VoiceRole::openHat || (v.role == VoiceRole::closedHat && v.openOverride > 0.35f))) {
                 v.choking = true;
                 chokedAny = true;
@@ -376,7 +389,7 @@ struct Engine::Impl {
     // shaker voice over ~18 ms so fast 16th-note grooves breathe cleanly instead of stacking overlapping noise beds!
     void dampPreviousShakers(int channel) noexcept HBA_NONBLOCKING {
         for (auto& v : voices) {
-            if (v.active && v.channel == channel && v.role == VoiceRole::shaker)
+            if (v.active && sameHands(v.channel, channel) && v.role == VoiceRole::shaker)
                 v.shaker.beginHandReversal();
         }
     }
@@ -585,6 +598,10 @@ void Engine::syncParams(const Params& params) noexcept HBA_NONBLOCKING {
     impl_->cachedParams = params;
     impl_->refreshStaticSums();
 }
+void Engine::setModWheel(float position) noexcept HBA_NONBLOCKING {
+    impl_->modSources[static_cast<std::size_t>(ModSource::wheel)] = std::clamp(position, 0.0f, 1.0f);
+    impl_->refreshStaticSums();
+}
 void Engine::setModRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
     impl_->routes = routes;
     impl_->refreshStaticSums();
@@ -599,6 +616,7 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
         impl_->modClock.noteSec = 0.0;
         impl_->modClock.releasePpq = -1.0;
         impl_->modClock.seed += 1u;
+        impl_->lanesHeld = true;
     }
     if (channel > 1 && channel <= 16) {
         impl_->members.push(midiNote, channel, velocity);
@@ -624,8 +642,7 @@ void Engine::noteOff(int midiNote, int channel, float lift) noexcept HBA_NONBLOC
     } else {
         impl_->heldKeys = std::max(0, impl_->heldKeys - 1);
     }
-    if (impl_->heldKeys == 0 && !impl_->touchActive && impl_->members.top().note < 0)
-        impl_->modClock.releasePpq = impl_->modClock.notePpq;
+    impl_->releaseLanesIfIdle();
 }
 
 void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
@@ -645,8 +662,7 @@ void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
             }
         }
     }
-    if (member && impl_->heldKeys == 0 && !impl_->touchActive && impl_->members.top().note < 0)
-        impl_->modClock.releasePpq = impl_->modClock.notePpq;
+    impl_->releaseLanesIfIdle();
 }
 
 void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING {
@@ -726,6 +742,7 @@ void Engine::setTouchPlayState(bool active, float strikePos, float clutchOpen) n
                          role == VoiceRole::closedHat, 1.0f);
         impl_->touchRetrigTimer = 0.14;
     }
+    impl_->releaseLanesIfIdle();
 }
 
 void Engine::process(const Params& params, const Transport& transport, const Expression& expr, float* outL, float* outR,

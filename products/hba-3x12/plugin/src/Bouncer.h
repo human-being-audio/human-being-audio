@@ -15,6 +15,7 @@ struct BounceRequest {
     Params params{};
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    float wheel = 0.0f; // the mod wheel, as the patch's Wheel routes read it
     double sampleRate = 48000.0;
     double barQuarters = 4.0;
     double bpm = 120.0;

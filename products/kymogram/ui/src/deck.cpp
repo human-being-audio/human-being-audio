@@ -4,6 +4,7 @@
 #include "drawn.h"
 #include "engine_pictures.h"
 #include "panels.h"
+#include "seam.h"
 
 #include "vn/space_law.h"
 
@@ -111,10 +112,7 @@ class SeamView final : public visage::Frame, public Live {
         }
 
         const auto dir = static_cast<Direction>(p.choice(ParamId::direction));
-        const loop::Window win = windowSamples(*s, p, shownSlice(ctx_));
-        const double xf =
-            stretch::usesEngine(p) ? 0.0 : loop::crossfade(win, dir, static_cast<double>(p[ParamId::loopXfade]));
-        const Stream st = stream(*s, win, dir, xf);
+        const seam::Stream st = seam::stream(*s, p, shownSlice(ctx_));
         const int total = static_cast<int>(st.played.size());
         if (total < 2)
             return;
@@ -194,10 +192,7 @@ class SeamView final : public visage::Frame, public Live {
             ctx_.model.begin(ParamId::start);
         } else {
             const auto dir = static_cast<Direction>(rest.choice(ParamId::direction));
-            const double xf = stretch::usesEngine(rest)
-                                  ? 0.0
-                                  : loop::crossfade({a0_, b0_}, dir, static_cast<double>(rest[ParamId::loopXfade]));
-            perPx_ = streamSpan({a0_, b0_}, dir, xf) * 2.0 / std::max(1.0f, width());
+            perPx_ = seam::shown(seamOf(*s, rest, shownSlice(ctx_)), dir) * 2.0 / std::max(1.0f, width());
             // In Reverse the seam runs from the window's start back into its end: the sides swap.
             trim_ = dir == Direction::reverse ? (side == kEnd ? kStart : kEnd) : side;
             if (trim_ == kEnd)
@@ -249,97 +244,9 @@ class SeamView final : public visage::Frame, public Live {
 
   private:
     enum Side { kNone = -1, kEnd = 0, kStart = 1, kFrame = 2 };
-    static constexpr double kMostShown = 4096.0;
 
     void store(ParamId id, double unit) {
         ctx_.model.set(id, ctx_.model.throughRoutes(id, std::clamp(unit, 0.0, 1.0)));
-    }
-
-    // The played signal either side of the seam, sample by sample, and the two signals the crossfade mixes.
-    struct Stream {
-        std::vector<float> played, fadingOut, fadingIn; // NaN where nothing is drawn
-        double shown = 0.0;                             // samples each side
-        double fadeSamples = 0.0;
-    };
-
-    static double streamSpan(loop::Window w, Direction dir, double xf) {
-        const double len = w.b - w.a;
-        const double period = dir == Direction::pingPong || dir == Direction::oneShot ? len : std::max(1.0, len - xf);
-        return std::clamp(std::floor(period), 8.0, kMostShown);
-    }
-
-    static float readSource(const std::vector<float>& d, double pos) {
-        const int n = static_cast<int>(d.size());
-        if (n < 2 || pos < 0.0 || pos > static_cast<double>(n - 1))
-            return 0.0f;
-        const int i = std::min(static_cast<int>(pos), n - 2);
-        const double f = pos - static_cast<double>(i);
-        const double a = static_cast<double>(d[static_cast<std::size_t>(i)]);
-        const double b = static_cast<double>(d[static_cast<std::size_t>(i + 1)]);
-        return static_cast<float>(a + (b - a) * f);
-    }
-
-    // The engine's playhead walked one source sample at a time through the seam (engine.cpp tickRead).
-    static Stream stream(const SampleData& s, loop::Window w, Direction dir, double xf) {
-        Stream st;
-        const auto& d = s.mips[0];
-        const double a = w.a, b = w.b, X = xf;
-        const double period = dir == Direction::pingPong ? 2.0 * (b - a) : std::max(1.0, (b - a) - X);
-        const int n = static_cast<int>(streamSpan(w, dir, xf));
-        st.shown = static_cast<double>(n);
-        st.fadeSamples = X > 1.0 ? X : 0.0;
-        const auto count = static_cast<std::size_t>(2 * n);
-        st.played.assign(count, 0.0f);
-        st.fadingOut.assign(count, std::nanf(""));
-        st.fadingIn.assign(count, std::nanf(""));
-        const bool reverse = dir == Direction::reverse;
-        double pos = reverse ? a + static_cast<double>(n) : b - static_cast<double>(n);
-        int travel = reverse ? -1 : 1;
-        bool done = false;
-        for (std::size_t i = 0; i < count; ++i) {
-            if (!done) {
-                if (reverse && X > 1.0 && pos < a + X && pos >= a) {
-                    const double g = loop::smoothstep((a + X - pos) / X);
-                    const float out = readSource(d, pos), in = readSource(d, pos + period);
-                    st.fadingOut[i] = out;
-                    st.fadingIn[i] = in;
-                    st.played[i] = static_cast<float>((1.0 - g) * out + g * in);
-                } else if (!reverse && dir != Direction::oneShot && dir != Direction::pingPong && X > 1.0 &&
-                           pos >= b - X && pos < b) {
-                    const double g = loop::smoothstep((pos - (b - X)) / X);
-                    const float out = readSource(d, pos), in = readSource(d, pos - period);
-                    st.fadingOut[i] = out;
-                    st.fadingIn[i] = in;
-                    st.played[i] = static_cast<float>((1.0 - g) * out + g * in);
-                } else {
-                    st.played[i] = readSource(d, pos);
-                }
-            }
-            pos += static_cast<double>(travel);
-            switch (dir) {
-            case Direction::forward:
-            case Direction::step:
-                if (pos >= b)
-                    pos -= period;
-                break;
-            case Direction::reverse:
-                if (pos < a)
-                    pos += period;
-                break;
-            case Direction::pingPong:
-                if (pos >= b) {
-                    pos = std::max(a, b - (pos - b));
-                    travel = -1;
-                }
-                break;
-            case Direction::oneShot:
-                done = done || pos >= b;
-                break;
-            case Direction::count:
-                break;
-            }
-        }
-        return st;
     }
 
     void drawColumns(visage::Canvas& canvas, const std::vector<float>& v, float top, float mid, float amp,

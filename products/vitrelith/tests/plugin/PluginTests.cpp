@@ -8,6 +8,7 @@
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/test/tuning_probe.h>
+#include <hba/host/wheel_export_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -657,4 +658,13 @@ TEST_CASE("A finished WAV is dropped once the host changes the sound or tempo, a
     s.proc->setPlayHead(nullptr);
     for (const auto& file : {first, second, s.proc->bouncer.file()})
         file.deleteFile();
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    vt::PluginModel model(*s.proc);
+    const auto faults = hba::host::probeWheelExport(
+        *s.proc, model, static_cast<int>(vt::ModSource::wheel),
+        {static_cast<int>(vt::ParamId::filtCutoff), static_cast<int>(vt::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

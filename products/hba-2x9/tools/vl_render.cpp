@@ -46,11 +46,13 @@ std::vector<NoteEvent> makePhrase(std::string_view style) {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2) {
+    const auto usage = [] {
         std::fprintf(stderr,
                      "usage: vl-render <out.wav> [--preset <file.json>] [--phrase chord|lead|bass] [--os 1|2|4]\n");
         return 2;
-    }
+    };
+    if (argc < 2 || std::string_view(argv[1]).starts_with('-'))
+        return usage();
 
     const std::string outPath = argv[1];
     std::string presetPath;
@@ -65,6 +67,8 @@ int main(int argc, char** argv) {
             phraseStyle = argv[++i];
         else if (arg == "--os" && i + 1 < argc)
             osFactor = std::atoi(argv[++i]);
+        else
+            return usage();
     }
 
     vl::Preset preset;

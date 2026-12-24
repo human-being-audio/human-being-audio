@@ -652,8 +652,8 @@ class Stage final : public Panel {
             ctx, Focus::motion, "Motion",
             [this] {
                 int active = 0;
-                for (int s = 0; s < kModSlotCount; ++s)
-                    if (context_.model.modRoute(s).active())
+                for (const auto& route : context_.model.routesNow())
+                    if (route.active())
                         ++active;
                 return std::to_string(active) + " routes \xc2\xb7 " +
                        formatValue(spec(ParamId::motion), context_.model.get(ParamId::motion));

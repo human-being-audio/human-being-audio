@@ -399,3 +399,50 @@ TEST_CASE("Dry Mono Sub Shield sums flat within 0.05 dB at the LR4 crossover wit
     CAPTURE(errDb);
     CHECK(std::abs(errDb) < 0.05);
 }
+
+TEST_CASE("Turning Sub Shield on or off while audio plays does not click", "[engine]") {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    const ap::Transport tr{};
+    for (const float mix : {0.0f, 1.0f}) {
+        for (const bool turnedOn : {false, true}) {
+            // Each is near a crest where the switch lands.
+            for (const double hz : {52.0, 112.0, 440.0}) {
+                ap::Engine eng;
+                eng.prepare(kSr, kBlock);
+                ap::Params p = ap::Params::defaults();
+                p[ap::ParamId::mix] = mix;
+                p[ap::ParamId::limit] = 0.0f;
+
+                // The largest second difference while a sine plays: a step in it stands far above the sine's own.
+                double phase = 0.0, prev = 0.0, prev2 = 0.0;
+                const auto roughness = [&](bool on, int blocks) {
+                    p[ap::ParamId::subLock] = on ? 1.0f : 0.0f;
+                    std::vector<float> l(kBlock), r(kBlock);
+                    double worst = 0.0;
+                    for (int b = 0; b < blocks; ++b) {
+                        for (int i = 0; i < kBlock; ++i) {
+                            l[static_cast<std::size_t>(i)] = r[static_cast<std::size_t>(i)] =
+                                static_cast<float>(0.5 * std::sin(phase));
+                            phase += 2.0 * 3.14159265358979 * hz / kSr;
+                        }
+                        eng.process(p, tr, l.data(), r.data(), kBlock);
+                        for (const float x : l) {
+                            worst = std::max(worst, std::abs(static_cast<double>(x) - 2.0 * prev + prev2));
+                            prev2 = prev;
+                            prev = static_cast<double>(x);
+                        }
+                    }
+                    return worst;
+                };
+                roughness(!turnedOn, 700);
+                const double before = roughness(!turnedOn, 100);
+                const double change = roughness(turnedOn, 100);
+                roughness(turnedOn, 700);
+                const double after = roughness(turnedOn, 100);
+                CAPTURE(mix, turnedOn, hz, before, after);
+                CHECK(change < 4.0 * std::max(before, after));
+            }
+        }
+    }
+}

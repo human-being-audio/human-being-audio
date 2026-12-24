@@ -9,6 +9,7 @@
 #include "dt/hit_render.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 
@@ -17,13 +18,17 @@ namespace dt {
 namespace {
 
 // What an export of `kind` renders from: the state (hitKey: the parameters, the patch's sound, the rate and the
-// click), the tempo (a loop's length, a Sync LFO's rate), the kind, and for a loop the pattern's steps.
-std::uint64_t exportKey(std::uint64_t stateKey, double bpm, ui::ExportKind kind, const ComposePattern& pattern) {
+// click), where the mod wheel plays, the tempo (a loop's length, a Sync LFO's rate), the kind, and for a loop the
+// pattern's steps.
+std::uint64_t exportKey(std::uint64_t stateKey, const hba::core::MidiLearn& learned, double bpm, ui::ExportKind kind,
+                        const ComposePattern& pattern) {
     std::uint64_t bits = 0;
     std::memcpy(&bits, &bpm, sizeof bits);
     std::uint64_t h = stateKey;
     const auto mix = [&h](std::uint64_t v) { h = (h ^ v) * 1099511628211ull; };
     mix(bits);
+    mix(std::bit_cast<std::uint32_t>(learned.macroWheel()));
+    mix(std::bit_cast<std::uint32_t>(learned.patchWheel()));
     mix(static_cast<std::uint64_t>(kind) + 1u);
     if (kind == ui::ExportKind::loop)
         for (const auto& step : pattern.steps)
@@ -113,7 +118,8 @@ void PluginModel::keepExportCurrent(std::uint64_t stateKey, const ComposePattern
     const auto state = resampler.state();
     if (state != ui::ExportState::ready && state != ui::ExportState::rendering)
         return;
-    const std::uint64_t now = exportKey(stateKey, processor_.lastBpm(), resampler.kind(), pattern);
+    const std::uint64_t now =
+        exportKey(stateKey, processor_.midiLearn().table(), processor_.lastBpm(), resampler.kind(), pattern);
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != exportSeenKey_) {
         exportSeenKey_ = now;
@@ -339,7 +345,8 @@ void PluginModel::startExport(ui::ExportKind kind) {
     req.renderPatternLoop = kind == ui::ExportKind::loop;
     req.slotIndex = req.params.choice(ParamId::activeSlot);
     const std::uint64_t key = exportKey(hitKey(req.params, req.patch, req.sampleRate, processor_.clickStore.version()),
-                                        req.bpm, kind, req.patch.pattern);
+                                        processor_.midiLearn().table(), req.bpm, kind, req.patch.pattern);
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     if (processor_.resampler.start(req, juce::String(processor_.presets.currentName()), key))
         exportSeenKey_ = key;
 }

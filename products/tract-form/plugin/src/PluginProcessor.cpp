@@ -84,7 +84,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     clock_.reset();
     cpuLoad.prepare(sampleRate_);
     engine_.prepare(sampleRate_, blockSize_);
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     engine_.setModCurves(curves.all());
     engine_.setFseq(fseq.all());
     engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
@@ -234,11 +234,8 @@ void PluginProcessor::renderBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
     const Transport transportStart = readTransport(numSamples);
     engine_.prepareInput(params, transportStart);
     if (numSamples <= 0 || numChannels < 1) {
-        for (const auto event : midi)
-            if (event.numBytes <= 3)
-                handleMidi(event.getMessage());
+        hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
         buffer.clear();
-        midi.clear();
         return;
     }
     const double beatsPerSample = (transportStart.bpm / 60.0) / sampleRate_;

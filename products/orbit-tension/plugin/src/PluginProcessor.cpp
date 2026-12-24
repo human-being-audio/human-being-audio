@@ -35,11 +35,12 @@ double PluginProcessor::getTailLengthSeconds() const {
     TailKey key;
     key.prepared = prepared_.load(std::memory_order_acquire);
     key.routes = modulation.revision();
+    key.depths = heldDepths();
     key.bpm = std::bit_cast<std::uint64_t>(engine_.lastBpm());
     const Params params = values_.snapshot();
     for (std::size_t i = 0; i < key.params.size(); ++i)
         key.params[i] = std::bit_cast<std::uint32_t>(params[Engine::kTailParams[i]]);
-    return tail_.get(key, [&] { return engine_.tailSeconds(params, modulation.routes()); });
+    return tail_.get(key, [&] { return engine_.tailSeconds(params, playedRoutes(key.depths)); });
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
@@ -57,7 +58,7 @@ void PluginProcessor::prepareEngine() {
         static_cast<std::size_t>(renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime()));
     engine_.prepare(sampleRate_, blockSize_, kQualityFactors[quality]);
     engine_.setModCurves(curves.all());
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     prepared_.fetch_add(1, std::memory_order_release);
@@ -123,10 +124,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
+    hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
     if (channels < 1)
         return;
     TelemetrySnapshot rest{};
@@ -142,8 +140,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || totalChannels < 1)
+    if (numSamples <= 0 || totalChannels < 1) {
+        hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
         return;
+    }
 
     const hba::host::MonoInputWidener input(*this, buffer);
     const int mainCh = input.channels();

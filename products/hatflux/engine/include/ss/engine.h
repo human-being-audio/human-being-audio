@@ -50,6 +50,8 @@ class Engine {
     void reset() noexcept HBA_NONBLOCKING;
 
     void syncParams(const Params& params) noexcept HBA_NONBLOCKING;
+    // Where the mod wheel already is when a hit strikes ahead of the first block, whose Expression has it from then on.
+    void setModWheel(float position) noexcept HBA_NONBLOCKING;
     void setModRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
     void setGroove(const GroovePattern& groove) noexcept HBA_NONBLOCKING;

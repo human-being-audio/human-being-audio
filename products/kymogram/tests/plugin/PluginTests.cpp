@@ -10,6 +10,7 @@
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/test/tuning_probe.h>
+#include <hba/host/wheel_export_probe.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include <catch2/catch_approx.hpp>
@@ -974,4 +975,13 @@ TEST_CASE("Kymogram's meter rests while the host bypasses it", "[plugin][bypass]
     CHECK(passed.peakL == 0.0f);
     CHECK(passed.peakR == 0.0f);
     CHECK(passed.limiterGrDb == 0.0f);
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    vn::PluginModel model(*s.proc);
+    const auto faults =
+        hba::host::probeWheelExport(*s.proc, model, static_cast<int>(vn::ModSource::wheel),
+                                    {static_cast<int>(vn::ParamId::zFreq), static_cast<int>(vn::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

@@ -155,7 +155,7 @@ export const lessons = [
     catch:
       "If the fill feels rushed, leave the kick lane blank in the fill. An untouched lane keeps its regular pattern, so the kick can carry the pulse.",
     screenshot: 0,
-    line: 535,
+    line: 550,
     code: "const bool fill = fillActiveFor(pat, bar, b.fillNow, everyBars, scaledEnd, b.beatsPerMs);",
     translation:
       "Cutline asks “is this a fill bar?” The answer is a yes or no, called a bool. The sequencer uses it to pick the hits for this bar. That’s why you can change how often the fill plays without redrawing a single note.",
@@ -200,7 +200,7 @@ export const lessons = [
     catch:
       "If the tail is the right length but masks the keys from the start, bring Mix down. You can keep the long fade and make it quieter.",
     screenshot: 2,
-    line: 581,
+    line: 585,
     code: "fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);",
     translation:
       "The room sends sound around a loop. A filter takes a little away each time. A longer Decay lets more sound survive each trip. Look for 0.001 in the code. It converts the control’s milliseconds into the seconds the filter needs.",

@@ -69,6 +69,8 @@ struct Engine::Impl {
 
     // Input/sidechain guardrails & follower
     std::array<hba::dsp::Lr4Split, 2> subSplit{};
+    double subLockRamp = 1.0; // how much of the split sound plays: a switch between the two clicks
+    double subLockStep = 1.0 / 480.0;
     hba::dsp::TransientSplit transientSplit{};
     double envFollower = 0.0;
 
@@ -203,6 +205,7 @@ struct Engine::Impl {
         sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         dt = 1.0 / sr;
         smoothFast = hba::dsp::onePoleCoef(0.012, dt);
+        subLockStep = 1.0 / std::max(1.0, 0.01 * sr);
         smoothSlow = hba::dsp::onePoleCoef(0.035, dt);
         rmsCoef = hba::dsp::onePoleCoef(0.025, dt);
         dcCoef = std::exp(-hba::dsp::kTwoPi * 18.0 * dt);
@@ -463,6 +466,7 @@ struct Engine::Impl {
             smTilt = static_cast<double>(played[ParamId::tilt]);
             smWidth = static_cast<double>(played[ParamId::width]);
             smShield = static_cast<double>(played[ParamId::shield]);
+            subLockRamp = played.flag(ParamId::subLock) ? 1.0 : 0.0;
             smDuck = static_cast<double>(played[ParamId::duck]);
             smDryG = targetDryG;
             smWetG = targetWetG;
@@ -827,12 +831,20 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         double subL = 0.0, hiL = inL;
         double subR = 0.0, hiR = inR;
         double dryL = inL, dryR = inR;
-        if (subLock) {
+        if (subLock && d.subLockRamp <= 0.0)
+            for (auto& s : d.subSplit)
+                s.reset();
+        d.subLockRamp =
+            subLock ? std::min(1.0, d.subLockRamp + d.subLockStep) : std::max(0.0, d.subLockRamp - d.subLockStep);
+        if (d.subLockRamp > 0.0) {
             d.subSplit[0].process(d.subCoefs, inL, subL, hiL);
             d.subSplit[1].process(d.subCoefs, inR, subR, hiR);
+            const double lock = d.subLockRamp * d.subLockRamp * (3.0 - 2.0 * d.subLockRamp);
             const double monoSub = 0.5 * (subL + subR);
-            dryL = monoSub + hiL;
-            dryR = monoSub + hiR;
+            dryL = (1.0 - lock) * inL + lock * (monoSub + hiL);
+            dryR = (1.0 - lock) * inR + lock * (monoSub + hiR);
+            hiL = (1.0 - lock) * inL + lock * hiL;
+            hiR = (1.0 - lock) * inR + lock * hiR;
         }
 
         // Transient Shield: keeps sharp drum attacks out of the wet chamber while dry path stays untouched

@@ -6,7 +6,9 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 namespace hba::host {
@@ -32,6 +34,30 @@ class DepthAutomation final : public hba::core::DepthControls {
     juce::AudioParameterFloat* editing_ = nullptr;
 
   public:
+    // What the host holds each slot at, from any thread, as whole numbers a TailMemo can compare: the route it holds,
+    // 0 for a free slot, and the amount by its bits.
+    struct Held {
+        std::array<Target, hba::core::kDepthSlots> targets{};
+        std::array<std::uint64_t, hba::core::kDepthSlots> amounts{};
+    };
+    Held held() const noexcept {
+        Held now;
+        for (std::size_t i = 0; i < slots_.size(); ++i)
+            if ((now.targets[i] = slots_[i].key.load(std::memory_order_acquire)) != 0)
+                now.amounts[i] = std::bit_cast<std::uint32_t>(slots_[i].parameter->get());
+        return now;
+    }
+    // A patch's routes as the engine plays them, each one held at the host's amount.
+    template <class Routes> static Routes played(Routes routes, const Held& held) {
+        for (std::size_t i = 0; i < held.targets.size(); ++i) {
+            const auto key = held.targets[i];
+            const auto row = static_cast<std::size_t>(key & 0xffff);
+            if (key && row < routes.size() && hba::core::depthTarget(static_cast<int>(row), routes[row]) == key)
+                routes[row].amount = std::bit_cast<float>(static_cast<std::uint32_t>(held.amounts[i]));
+        }
+        return routes;
+    }
+
     explicit DepthAutomation(juce::AudioProcessor& processor) : owner_(processor) {
         for (auto* p : processor.getParameters())
             if (auto* f = dynamic_cast<juce::AudioParameterFloat*>(p); f && f->paramID.startsWith("routeDepth"))
@@ -146,6 +172,14 @@ class DepthAutomation final : public hba::core::DepthControls {
             }
         }
         return changed;
+    }
+
+    // For prepareToPlay, which never runs beside processBlock: the routes a prepared engine starts from. The first
+    // pull() after it finds nothing changed, so an engine given the patch's own routes there would play them until
+    // the host next moved a depth.
+    template <class Store, class Routes> const Routes& prepared(Store& store, Routes& routes) noexcept {
+        pull(store, routes);
+        return routes;
     }
 };
 

@@ -7,6 +7,7 @@
 
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/transport_run.h>
 
 #include <algorithm>
 #include <array>
@@ -58,6 +59,7 @@ struct SeqEventQueue {
 
 struct SequencerRuntime {
     static constexpr int kMaxHeld = 16;
+    static constexpr int kMaxRatchet = 4;
 
     using Keys = std::array<SeqKey, kMaxHeld>;
     Keys held{}; // Physically held and sustained keys, in insertion order
@@ -78,6 +80,13 @@ struct SequencerRuntime {
     bool prevHostPlaying = false;
     double prevHostPpq = 0.0;
     bool hasHostPpq = false;
+
+    // Seq with Latch on under a playing host: the song's position is the step phase
+    bool followsHost = false;
+    double songPpq = 0.0;
+    double nextSongPpq = 0.0; // where the last chunk said the host would be now
+    double songStepQuarters = 0.25;
+    hba::dsp::TransportRun songRun{};
 
     // Live per-step lock state exported to modulation matrix & UI telemetry
     int pitchStep = -1;
@@ -105,6 +114,11 @@ struct SequencerRuntime {
         prevHostPlaying = false;
         prevHostPpq = 0.0;
         hasHostPpq = false;
+        followsHost = false;
+        songPpq = 0.0;
+        nextSongPpq = 0.0;
+        songStepQuarters = 0.25;
+        songRun = {};
         pitchStep = -1;
         lockStep = -1;
         stepPhase01 = 0.0f;
@@ -309,46 +323,72 @@ struct SequencerRuntime {
         const double swingAmt = std::clamp(static_cast<double>(params[ParamId::seqSwing]), 0.0, 1.0) * 0.32;
         const double splitPoint = 1.0 + swingAmt; // 1.0 .. 1.32
 
-        auto swungIndexAt = [splitPoint](double ph) noexcept HBA_NONBLOCKING -> std::int64_t {
+        // Swing makes the even steps longer, so the odd ones start later.
+        struct Place {
+            std::int64_t index;
+            double frac;
+        };
+        const auto placeAt = [splitPoint](double ph) noexcept HBA_NONBLOCKING -> Place {
             const double pairPos = std::floor(ph * 0.5) * 2.0;
-            const double withinPair = ph - pairPos;
-            return (withinPair < splitPoint) ? static_cast<std::int64_t>(pairPos)
-                                             : (static_cast<std::int64_t>(pairPos) + 1);
+            const double withinPair = ph - pairPos; // [0, 2)
+            if (withinPair < splitPoint)
+                return {static_cast<std::int64_t>(pairPos), withinPair / splitPoint};
+            return {static_cast<std::int64_t>(pairPos) + 1,
+                    (withinPair - splitPoint) / std::max(0.1, 2.0 - splitPoint)};
         };
 
         bool jumpedTransport = false;
-        if (!running) {
-            running = true;
-            if (hostPlaying && hostPpq >= 0.0 && freeRunSeq) {
-                phaseSteps = hostPpq / stepQuarters;
-            } else {
-                phaseSteps = 0.0;
-            }
-            currentStepIdx = swungIndexAt(phaseSteps) - 1;
+        const auto startAt = [&](double phase) noexcept HBA_NONBLOCKING {
+            phaseSteps = phase;
+            currentStepIdx = placeAt(phaseSteps).index - 1;
             currentRatchetFired = 0;
             currentStepSkipped = false;
             prevStepSlid = false;
+            jumpedTransport = true;
+        };
+        const double chunkBeats = (static_cast<double>(numSamples) / safeFs) * (safeBpm / 60.0);
+
+        if (freeRunSeq) {
+            // A host's sum, or a triplet's division, can leave a line of the grid a hair before itself.
+            constexpr double kOnTheLine = 1.0e-6;
+            const auto songPhase = [&]() noexcept HBA_NONBLOCKING { return songPpq / stepQuarters + kOnTheLine; };
+            const bool joins = !running || !followsHost;
+            if (songRun.moved(joins ? 0.0 : hostPpq - nextSongPpq, safeBpm) || joins) {
+                releaseActiveNotes(out);
+                songPpq = hostPpq;
+                startAt(songPhase());
+            } else {
+                if (stepQuarters != songStepQuarters) {
+                    // The note goes on to its gate, and the new grid strikes from its next line.
+                    currentStepIdx = placeAt(songPhase()).index;
+                    currentRatchetFired = kMaxRatchet;
+                }
+                // Never back, or a note just struck would read the end of the step before and close.
+                songPpq = std::max(songPpq, hostPpq);
+                phaseSteps = songPhase();
+            }
+            nextSongPpq = hostPpq + chunkBeats;
+            songStepQuarters = stepQuarters;
+            prevHostPpq = hostPpq;
+            hasHostPpq = true;
+        } else if (!running) {
+            startAt(0.0);
             prevHostPpq = hostPpq;
             hasHostPpq = hostPlaying;
-            jumpedTransport = true;
         } else if (hostPlaying && hostPpq >= 0.0) {
             // Detect Ableton Live loop wraps or Arrangement seeks while running.
-            const double expectedBeats = (static_cast<double>(numSamples) / safeFs) * (safeBpm / 60.0);
             if (hasHostPpq &&
-                (hostPpq < prevHostPpq - 1.0e-4 || std::abs(hostPpq - (prevHostPpq + expectedBeats)) > 0.12)) {
+                (hostPpq < prevHostPpq - 1.0e-4 || std::abs(hostPpq - (prevHostPpq + chunkBeats)) > 0.12)) {
                 releaseActiveNotes(out);
-                phaseSteps = hostPpq / stepQuarters;
-                currentStepIdx = swungIndexAt(phaseSteps) - 1;
-                currentRatchetFired = 0;
-                currentStepSkipped = false;
-                prevStepSlid = false;
-                jumpedTransport = true;
+                startAt(hostPpq / stepQuarters);
             }
             prevHostPpq = hostPpq;
             hasHostPpq = true;
         } else {
             hasHostPpq = false;
         }
+        running = true;
+        followsHost = freeRunSeq;
 
         const double gateFrac = std::clamp(static_cast<double>(params[ParamId::seqGate]), 0.05, 1.0);
         const int pitchLen = std::clamp(static_cast<int>(std::lround(params[ParamId::seqPitchLen])), 1, kSeqMaxSteps);
@@ -356,18 +396,9 @@ struct SequencerRuntime {
         const int transpose = std::clamp(static_cast<int>(std::lround(params[ParamId::seqTranspose])), -24, 24);
         const float lockDepth = std::clamp(params[ParamId::seqLockDepth], 0.0f, 1.0f);
 
-        // Apply swing distortion to step phase: odd steps start slightly later.
-        const double pairPos = std::floor(phaseSteps * 0.5) * 2.0;
-        const double withinPair = phaseSteps - pairPos; // [0, 2)
-        std::int64_t swungIdx = 0;
-        double fracInStep = 0.0;
-        if (withinPair < splitPoint) {
-            swungIdx = static_cast<std::int64_t>(pairPos);
-            fracInStep = withinPair / splitPoint;
-        } else {
-            swungIdx = static_cast<std::int64_t>(pairPos) + 1;
-            fracInStep = (withinPair - splitPoint) / std::max(0.1, 2.0 - splitPoint);
-        }
+        const auto place = placeAt(phaseSteps);
+        const std::int64_t swungIdx = place.index;
+        const double fracInStep = place.frac;
         stepPhase01 = static_cast<float>(std::clamp(fracInStep, 0.0, 1.0));
 
         const int pStep = static_cast<int>((swungIdx % pitchLen + pitchLen) % pitchLen);
@@ -379,7 +410,8 @@ struct SequencerRuntime {
         const auto& lData = pattern.steps[static_cast<std::size_t>(lStep)];
 
         const bool useLocks = (mode == SeqMode::seq || mode == SeqMode::arpLock);
-        const int ratchet = useLocks ? std::clamp<int>(lData.ratchet, 1, 4) : 1;
+        const int ratchet = useLocks ? std::clamp<int>(lData.ratchet, 1, kMaxRatchet) : 1;
+        const int desiredRatch = 1 + static_cast<int>(std::floor(fracInStep * static_cast<double>(ratchet)));
 
         auto triggerCurrentStep = [&](bool isRatchet) noexcept HBA_NONBLOCKING {
             if (isRatchet && currentStepSkipped)
@@ -595,12 +627,12 @@ struct SequencerRuntime {
         // Did we advance forward into a new step? (Guarded against live Swing moving swungIdx backwards!)
         if (swungIdx > currentStepIdx || (jumpedTransport && swungIdx != currentStepIdx)) {
             currentStepIdx = swungIdx;
-            currentRatchetFired = 1;
+            // The song can be joined part way through a step, whose earlier ratchets have gone by.
+            currentRatchetFired = freeRunSeq ? desiredRatch : 1;
             currentStepSkipped = false;
             triggerCurrentStep(false);
         } else if (swungIdx == currentStepIdx) {
             // Check sub-step ratchets
-            const int desiredRatch = 1 + static_cast<int>(std::floor(fracInStep * static_cast<double>(ratchet)));
             if (desiredRatch > currentRatchetFired && desiredRatch <= ratchet) {
                 currentRatchetFired = desiredRatch;
                 triggerCurrentStep(true);

@@ -43,8 +43,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    // From the mailbox, not modMatrix(): a host may ask on a thread of its own while the message thread edits a route.
-    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), matrixMailbox_.get()); }
+    double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), playedRoutes()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
     bool restoreSession(const void* data, int size) override;
@@ -68,6 +67,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     // A reference: a slot carries its response curve, so a copy per read would be kilobytes every frame.
     const ModMatrix& modMatrix() const noexcept { return matrixState_; }
+    // From the mailbox: a host may ask for the tail on a thread of its own while the message thread edits a route.
+    ModMatrix routes() const { return matrixMailbox_.get(); }
     void setModMatrix(const ModMatrix& matrix);
     void setModSlot(int index, const ModSlot& slot);
 

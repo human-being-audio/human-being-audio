@@ -98,8 +98,12 @@ int main(int argc, char** argv) {
             const auto eq = kv.find('=');
             if (eq != std::string::npos)
                 overrides.emplace_back(kv.substr(0, eq), std::strtof(kv.substr(eq + 1).c_str(), nullptr));
-        } else if (outPath.empty())
+        } else if (outPath.empty() && !arg.starts_with('-'))
             outPath = arg;
+        else { // an option it does not know, never a file of that name
+            outPath.clear();
+            break;
+        }
     }
 
     if (outPath.empty()) {

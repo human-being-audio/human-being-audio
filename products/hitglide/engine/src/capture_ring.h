@@ -297,6 +297,7 @@ class CaptureRing {
         captureWriteIdx_ = 0;
         dst.valid = true;
         newestSlot_ = 0;
+        lockedSlot_ = -1;
         newestSlotStart_ = -1;
         nextRoundRobin_ = 1;
         validSlotCount_ = std::max(validSlotCount_, 1);

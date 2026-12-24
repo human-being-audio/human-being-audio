@@ -77,7 +77,12 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     };
     const Shown& shown() const;
     PrintKind openKind() const;
+    void keepResampleCurrent();
     void edit(const PrintRecipe& recipe);
+    // An open print plays its recipe's own depths: the host's Route Depths hold the live sound's.
+    hba::core::DepthControls* depthControls() const override {
+        return shown().recipe ? nullptr : StudioPluginModel::depthControls();
+    }
     bool movesHost(ParamId id) const override { return !shown().recipe || !printHolds(id); }
 
     // The print is part of the sound Undo and A/B take back.

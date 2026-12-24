@@ -2,6 +2,7 @@
 #include "tg/export.h"
 
 #include "tg/engine.h"
+#include "tg/mpe_pitch.h"
 
 #include <hba/core/smf.h>
 #include <hba/core/wav.h>
@@ -164,44 +165,43 @@ std::vector<std::uint8_t> exportMpeSmf(const Params& params, const ModRoutes& ro
         return p;
     };
 
-    const auto startPitches = samplePitchesAt(0.0);
-    std::array<int, kVoiceCount> baseNotes{};
-    std::array<int, kVoiceCount> lastBends{};
-    for (int v = 0; v < kVoiceCount; ++v) {
-        const auto vi = static_cast<std::size_t>(v);
+    std::array<MpePitch, kVoiceCount> carried{};
+    const auto strike = [&](std::uint32_t tick, int v, double pitch) {
+        auto& voice = carried[static_cast<std::size_t>(v)];
         const auto ch = static_cast<std::uint8_t>(v + 1);
-        baseNotes[vi] = std::clamp(static_cast<int>(std::lround(startPitches[vi])), 12, 116);
-        lastBends[vi] = 8192;
-        addMsg(0, static_cast<std::uint8_t>(0xE0 | ch), 0, 64);
-        addMsg(0, static_cast<std::uint8_t>(0x90 | ch), static_cast<std::uint8_t>(baseNotes[vi]), 110);
-    }
+        voice.strike(pitch);
+        addMsg(tick, static_cast<std::uint8_t>(0xE0 | ch), 0, 64);
+        addMsg(tick, static_cast<std::uint8_t>(0x90 | ch), static_cast<std::uint8_t>(voice.note), 110);
+    };
+    const auto release = [&](std::uint32_t tick, int v) {
+        addMsg(tick, static_cast<std::uint8_t>(0x80 | (v + 1)),
+               static_cast<std::uint8_t>(carried[static_cast<std::size_t>(v)].note), 0);
+    };
+    const auto startPitches = samplePitchesAt(0.0);
+    for (int v = 0; v < kVoiceCount; ++v)
+        strike(0, v, startPitches[static_cast<std::size_t>(v)]);
 
     // Sample smooth 14-bit pitch-bend trajectories every 1/64th note (60 ticks at 960 PPQ)
     constexpr std::uint32_t kStepTicks = 60;
     for (std::uint32_t tick = kStepTicks; tick < totalTicks; tick += kStepTicks) {
         const auto pitches = samplePitchesAt(static_cast<double>(tick) / kPpq);
         for (int v = 0; v < kVoiceCount; ++v) {
-            const auto vi = static_cast<std::size_t>(v);
-            const auto ch = static_cast<std::uint8_t>(v + 1);
-            const double bendSt = std::clamp(pitches[vi] - static_cast<double>(baseNotes[vi]),
-                                             -static_cast<double>(rangeSt), static_cast<double>(rangeSt));
-            const int bend14 =
-                std::clamp(static_cast<int>(std::lround(8192.0 + (bendSt / rangeSt) * 8191.0)), 0, 16383);
-            if (std::abs(bend14 - lastBends[vi]) >= 4) {
-                addMsg(tick, static_cast<std::uint8_t>(0xE0 | ch), static_cast<std::uint8_t>(bend14 & 0x7F),
-                       static_cast<std::uint8_t>((bend14 >> 7) & 0x7F));
-                lastBends[vi] = bend14;
+            const double pitch = pitches[static_cast<std::size_t>(v)];
+            auto& voice = carried[static_cast<std::size_t>(v)];
+            if (!voice.reaches(pitch, rangeSt)) {
+                release(tick, v);
+                strike(tick, v, pitch);
             }
+            if (voice.bendTo(pitch, rangeSt))
+                addMsg(tick, static_cast<std::uint8_t>(0xE0 | (v + 1)), static_cast<std::uint8_t>(voice.bend14 & 0x7F),
+                       static_cast<std::uint8_t>((voice.bend14 >> 7) & 0x7F));
         }
     }
 
     // Note-Offs just before loop end so DAW clips loop cleanly
     const std::uint32_t offTick = totalTicks > 10 ? totalTicks - 4 : totalTicks;
-    for (int v = 0; v < kVoiceCount; ++v) {
-        const auto ch = static_cast<std::uint8_t>(v + 1);
-        addMsg(offTick, static_cast<std::uint8_t>(0x80 | ch),
-               static_cast<std::uint8_t>(baseNotes[static_cast<std::size_t>(v)]), 0);
-    }
+    for (int v = 0; v < kVoiceCount; ++v)
+        release(offTick, v);
 
     return hba::core::encodeSmf(std::move(tracks), kPpq, safeBpm, totalTicks);
 }

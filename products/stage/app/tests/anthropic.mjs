@@ -6,8 +6,8 @@ const sse = (events) => events.map((event) => `event: ${event.type}\ndata: ${JSO
 function stream({ content, stop_reason, model = "claude-opus-5-6" }) {
   const parts = content.flatMap((block, index) => {
     const start = block.type === "tool_use" ? { ...block, input: {} } : block.type === "text" ? { type: "text", text: "" } : block;
-    const text = block.type === "tool_use" ? JSON.stringify(block.input) : block.text ?? "";
-    const pieces = block.type === "thinking" ? [] : text.match(/[\s\S]{1,200}/g) ?? [];
+    const text = block.type === "tool_use" ? JSON.stringify(block.input) : block.type === "text" ? block.text : "";
+    const pieces = text.match(/[\s\S]{1,200}/g) ?? [];
     return [
       { type: "content_block_start", index, content_block: start },
       ...pieces.map((piece) => ({ type: "content_block_delta", index, delta: block.type === "tool_use" ? { type: "input_json_delta", partial_json: piece } : { type: "text_delta", text: piece } })),

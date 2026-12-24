@@ -520,7 +520,7 @@ TEST_CASE("The spectral tail rings each bin for its T60", "[engine][truth]") {
         engine->prepare(fs, 256, 2);
         engine->setRoutes({});
         engine->holdLevelMatch(true);
-        const double hz = fs / Engine::kFftSize * 20.0; // bin 20
+        const double hz = fs / spectralFftSize(fs) * 20.0; // bin 20
         std::vector<float> in(256), l(256), r(256);
         double phase = 0.0;
         std::vector<double> levels;

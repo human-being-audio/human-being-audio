@@ -60,7 +60,7 @@ void PluginModel::endMatrixEdit() {
         dropIfUnchanged();
 }
 
-ModRoutes PluginModel::routes() const { return processor_.matrix.routes(); }
+ModRoutes PluginModel::routes() const { return processor_.playedRoutes(); }
 
 MotionCurves PluginModel::motionCurves() const { return processor_.curves.all(); }
 
@@ -177,7 +177,7 @@ void PluginModel::strikeLane(int lane, float velocity) {
 RenderRequest PluginModel::renderRequest() const {
     RenderRequest request;
     request.params = processor_.currentParams();
-    request.routes = processor_.matrix.routes();
+    request.routes = processor_.playedRoutes();
     request.curves = processor_.curves.all();
     request.bank = processor_.patterns.bank();
     request.held = visuals_.heldNotes;

@@ -178,6 +178,31 @@ TEST_CASE("An open print never moves the live sound, and automation never moves 
     CHECK(s.model->inPlay(static_cast<int>(Id::subLevel)));
 }
 
+TEST_CASE("A Route Depth the host holds stays the live sound's while a print is open", "[plugin][prints][depth]") {
+    Session s;
+    const ln::ModRoute route{ln::ModSource::mod1, *ln::modDestFor(Id::filt2Hz), 0.2f, {}};
+    s.model->setModRoute(29, route);
+    auto& depths = s.processor->midiLearn().depths;
+    depths.assign(0, s.model->depthKey(29), "Depth", route.amount);
+    depths.move(0, 0.7f);
+    depths.finish();
+    REQUIRE(s.model->route(29).amount == Catch::Approx(0.7f).margin(1.0e-4));
+
+    // The same route in the print plays at the print's own depth, which an edit there moves.
+    s.model->setOpenPrint(3);
+    s.model->setModRoute(29, route);
+    CHECK(s.model->route(29).amount == Catch::Approx(0.2f).margin(1.0e-4));
+    auto deeper = s.model->route(29);
+    deeper.amount = 0.4f;
+    s.model->setRoute(29, deeper);
+    CHECK(s.model->modRoute(29).amount == Catch::Approx(0.4f).margin(1.0e-4));
+    CHECK(depths.amount(0) == Catch::Approx(0.7f).margin(1.0e-4));
+
+    s.model->setOpenPrint(0);
+    CHECK(s.model->modRoute(29).amount == Catch::Approx(0.2f).margin(1.0e-4));
+    CHECK(s.model->route(29).amount == Catch::Approx(0.7f).margin(1.0e-4));
+}
+
 TEST_CASE("Undo, Redo and A/B take a print's edits back in the print they were made in", "[plugin][prints][undo]") {
     Session s;
     const auto first = s.playing();

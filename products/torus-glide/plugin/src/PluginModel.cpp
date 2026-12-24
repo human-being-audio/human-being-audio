@@ -122,8 +122,8 @@ void PluginModel::keepResampleCurrent() {
     const auto state = resampler.state();
     if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
         return;
-    const std::uint64_t now =
-        soundKey(processor_.currentParams(), processor_.routes(), processor_.curves.all(), processor_.matrix.get());
+    const std::uint64_t now = soundKey(processor_.currentParams(), processor_.playedRoutes(), processor_.curves.all(),
+                                       processor_.matrix.get());
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != resampleSeenKey_) {
         resampleSeenKey_ = now;
@@ -224,7 +224,7 @@ void PluginModel::startResample() {
     const auto perf = processor_.lastPerformance();
     RenderRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.matrix = processor_.matrix.get();
     req.note = perf.note;
@@ -247,7 +247,7 @@ void PluginModel::dragExportedMidi() {
         return;
     const auto perf = processor_.lastPerformance();
     const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    const auto file = MidiExporter::writeTempFile(processor_.currentParams(), processor_.routes(),
+    const auto file = MidiExporter::writeTempFile(processor_.currentParams(), processor_.playedRoutes(),
                                                   processor_.curves.all(), processor_.matrix.get(), perf.note, perf.bpm,
                                                   sr, juce::String(processor_.presets.currentName()));
     if (!file.existsAsFile()) {
@@ -273,7 +273,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     auto engine = std::make_unique<Engine>();
     engine->prepare(rate, kBlock, 2);
     engine->setModCurves(processor_.curves.all());
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setSceneMatrix(processor_.matrix.get());
     engine->noteOn(41, kShownVelocity);
     const auto frames = static_cast<std::size_t>(std::llround(kBeats * 60.0 / kBpm * rate));

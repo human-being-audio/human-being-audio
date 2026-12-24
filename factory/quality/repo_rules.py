@@ -704,8 +704,8 @@ def aax_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) ->
 
 def parameter_reference_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     """What keeps each product's web manual from listing a parameter reference its tests generate from its
-    parameter table: products/<slug>/docs/parameters.json, and a built test that calls
-    hba::core::checkParameterReference, as HBA_PARAMETER_REFERENCE_TESTS (hba/core/test/parameter_reference.h) does."""
+    parameter table: products/<slug>/docs/parameters.json, and a built test that calls checkParameterReference, as
+    HBA_PARAMETER_REFERENCE_TESTS (hba/core/test/parameter_reference.h) does."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1184,9 +1184,12 @@ _OFFERS_RENDER_QUALITY = re.compile(r"\bhba::host::RenderQuality\s+renderQuality
 # A parameter's Mutate share: mutates(share), or a spec's .mutate set to anything but a literal zero (a helper such as
 # Cutline's hit(spec, share) passes it through a variable).
 _MARKS_MUTATE = re.compile(r"\bmutates\s*\(|\.\s*mutate\s*=(?!=)(?!\s*0(?:\.0*)?[fF]?(?![\w.]))")
+# A model whose WAV pad renders the sound as it is set now.
+_DRAGS_WAV = re.compile(r"\bvoid\s+prepareWavBounce\s*\([^)]*\)\s*override\b")
 FEATURE_PROBES: dict[str, tuple[str, ...]] = {
     "ON RENDER": ("compareRenderQuality", "checkRenderQualitySession"),  # hba/host/render_quality_probe.h
     "Mutate": ("probeMutate",),  # hba/host/mutate_probe.h
+    "a WAV to drag out": ("probeWheelExport",),  # hba/host/wheel_export_probe.h
 }
 
 
@@ -1204,7 +1207,7 @@ def _discovered_sources(cmake: str) -> set[str]:
 def feature_probe_gaps(
     slugs: Iterable[str], files: Collection[str], root: Path = ROOT, *, executed: set[str] | None = None
 ) -> list[str]:
-    """Products missing the shared ON RENDER, Mutate or CLAP probes for features they offer."""
+    """Products missing the shared ON RENDER, Mutate, WAV export or CLAP probes for features they offer."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1241,6 +1244,10 @@ def feature_probe_gaps(
                 (
                     "Mutate",
                     any(_MARKS_MUTATE.search(text) for path, text in code.items() if path.startswith(f"{prefix}core/")),
+                ),
+                (
+                    "a WAV to drag out",
+                    any(_DRAGS_WAV.search(text) for path, text in code.items() if path.startswith(f"{prefix}plugin/")),
                 ),
             )
             if found
@@ -1994,6 +2001,26 @@ def stock_dialog_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
             continue
         code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
         hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _STOCK_DIALOG.finditer(code))
+    return hits
+
+
+_PLAYS_SAVED_ROUTES = re.compile(
+    r"\b(?:req\w*|job|candidate)\s*\.\s*routes\s*=[^;]*\broutes\s*\(\)"
+    r"|(?<!modulation\.)(?<!matrix\.)\b(?:set(?:Mod)?Routes|setModMatrix|tailSeconds|renderOffline)\s*\([^;]*\b(?:processor_|matrix|modulation)"
+    r"\s*\.\s*routes\s*\(\)"
+)
+
+
+def saved_route_render_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """An export, a picture or a tail worked out from the routes as saved, without a depth the host holds."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/",)):
+        if "/tests/" in path or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        hits.extend(
+            f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _PLAYS_SAVED_ROUTES.finditer(code)
+        )
     return hits
 
 

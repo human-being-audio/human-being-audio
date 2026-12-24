@@ -11,6 +11,7 @@
 #include "tg/manifold.h"
 #include "tg/modulation.h"
 #include "tg/modulators.h"
+#include "tg/mpe_pitch.h"
 #include "tg/params.h"
 #include "tg/telemetry.h"
 
@@ -138,13 +139,11 @@ class Engine {
 
     struct MpeVoiceState {
         bool active = false;
-        int baseNote = 41;
-        int lastBend14 = 8192;
+        MpePitch pitch{};
         int lastTimbre7 = 64;
         int lastPressure7 = 0;
         std::uint8_t lift = 0;
         std::uint64_t strike = 0;
-        int fold = 0; // octaves the pitch was folded by to stay inside MIDI's 12..116
     };
 
     struct ModeRenderArgs {

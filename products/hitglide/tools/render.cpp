@@ -48,8 +48,12 @@ int main(int argc, char** argv) {
             sr = std::strtod(argv[++i], nullptr);
         else if (arg == "--bars" && i + 1 < argc)
             bars = std::strtod(argv[++i], nullptr);
-        else if (outPath.empty())
+        else if (outPath.empty() && !arg.starts_with('-'))
             outPath = arg;
+        else { // an option it does not know, never a file of that name
+            outPath.clear();
+            break;
+        }
     }
 
     if (outPath.empty()) {

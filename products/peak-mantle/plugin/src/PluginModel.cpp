@@ -79,7 +79,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     p.set(ParamId::oversample, 0.0f); // 1x for fast offline level measurement
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     std::vector<float> left(static_cast<std::size_t>(kBlock * kBlocks)), right(left.size());
     for (std::size_t i = 0; i < left.size(); ++i) {

@@ -23,7 +23,7 @@ PluginProcessor::PluginProcessor()
 
 PluginProcessor::~PluginProcessor() = default;
 
-double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), routes()); }
+double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(currentParams(), playedRoutes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     learn_.resetWheel();
@@ -51,7 +51,7 @@ void PluginProcessor::prepareEngine() {
     engine_.prepare(sampleRate_, blockSize_);
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     engine_.setModCurves(curves.all());
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
     samples.republish();
     {
         const juce::ScopedLock scoped(frozenLock_);
@@ -115,10 +115,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     learn_.process(midi);
     const int channels = hba::host::MonoInputWidener::widenMain(*this, buffer);
     dryDelay_.playBypassed(buffer.getArrayOfWritePointers(), channels, buffer.getNumSamples());
-    for (const auto event : midi)
-        if (event.numBytes <= 3)
-            handleMidi(event.getMessage());
-    midi.clear();
+    hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
     if (channels < 1)
         return;
     // What the engine reports once emptied, as it is when the bypass ends: the captured hits and the dropped sample
@@ -141,8 +138,10 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numSamples = buffer.getNumSamples();
     const int totalChannels = buffer.getNumChannels();
-    if (numSamples <= 0 || totalChannels < 1)
+    if (numSamples <= 0 || totalChannels < 1) {
+        hba::host::takeMidi(midi, [this](const juce::MidiMessage& message) { handleMidi(message); });
         return;
+    }
 
     const hba::host::MonoInputWidener input(*this, buffer);
     const int mainCh = input.channels();

@@ -170,12 +170,7 @@ bool Model::setCurveQuarters(int index, double quarters) {
                           static_cast<int>(motionParam(m, MotionField::feel)));
 }
 
-ModRoutes Model::routes() const {
-    ModRoutes r{};
-    for (int slot = 0; slot < kModSlotCount; ++slot)
-        r[static_cast<std::size_t>(slot)] = modRoute(slot);
-    return r;
-}
+ModRoutes Model::routes() const { return routesNow(); }
 
 MotionCurves Model::motionCurves() const {
     MotionCurves c;

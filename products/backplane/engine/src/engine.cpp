@@ -26,13 +26,47 @@ namespace {
 
 constexpr double kTwoPi = hba::dsp::kTwoPi;
 
+// The master filter's output as weights on its input, its band and its low, the band's before the filter's own k, so a
+// change of mode fades across one running filter.
+constexpr hba::dsp::SvfMix filterOutputs(FilterMode mode) noexcept HBA_NONBLOCKING {
+    switch (mode) {
+    case FilterMode::lowpass:
+        break;
+    case FilterMode::bandpass:
+        return hba::dsp::SvfMix::bandpass(1.0);
+    case FilterMode::highpass:
+        return hba::dsp::SvfMix::highpass(1.0);
+    case FilterMode::notch:
+        return hba::dsp::SvfMix::notch(1.0);
+    }
+    return hba::dsp::SvfMix::lowpass();
+}
+
+// One step of a fade that arrives, so what it settles on is exactly its target.
+double fadeStep(double value, double target, double coef) noexcept HBA_NONBLOCKING {
+    const double next = value + coef * (target - value);
+    return std::abs(target - next) < 1.0e-5 ? target : next;
+}
+
+hba::dsp::SvfMix fadeStep(const hba::dsp::SvfMix& value, const hba::dsp::SvfMix& target,
+                          double coef) noexcept HBA_NONBLOCKING {
+    return {fadeStep(value.m0, target.m0, coef), fadeStep(value.m1, target.m1, coef),
+            fadeStep(value.m2, target.m2, coef)};
+}
+
+// What a split makes of a sample: three lanes, and the dry sound in phase with their sum.
+struct SplitLanes {
+    std::array<double, kLaneCount> left{}, right{};
+    double dryL = 0.0, dryR = 0.0;
+};
+
 // Exact-Reconstruction 3-Way Fuzzy STN Splitter (JAES 2023)
 // 1 forward stereo FFT + 9x9 horizontal/vertical median + raised-cosine fuzzy soft masks
 // (mS + mT + mN == 1.000000 identically on every bin) + 3 inverse stereo FFTs with 4x Hann^2 COLA.
 // Exact end-to-end latency == fftSize samples. Zero allocation, [[clang::nonblocking]].
 class StnSplitter {
   public:
-    static constexpr int kMaxN = 2048;
+    static constexpr int kMaxN = kMaxStftSize;
     static constexpr int kMaxBins = kMaxN / 2 + 1;
     static constexpr int kHistFrames = 9;
 
@@ -71,21 +105,19 @@ class StnSplitter {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        for (auto& x : inL_)
-            x = 0.0f;
-        for (auto& x : inR_)
-            x = 0.0f;
-        for (int l = 0; l < kLaneCount; ++l) {
-            for (auto& x : outL_[static_cast<std::size_t>(l)])
-                x = 0.0f;
-            for (auto& x : outR_[static_cast<std::size_t>(l)])
-                x = 0.0f;
-        }
-        for (auto& h : magHist_)
-            for (auto& x : h)
-                x = 0.0f;
-        for (auto& x : prevMag_)
-            x = 0.0f;
+        const auto clear = [](auto& line, int count) noexcept HBA_NONBLOCKING {
+            for (int i = 0; i < count; ++i)
+                line[static_cast<std::size_t>(i)] = 0.0f;
+        };
+        clear(inL_, size_);
+        clear(inR_, size_);
+        for (auto& line : outL_)
+            clear(line, size_);
+        for (auto& line : outR_)
+            clear(line, size_);
+        for (auto& frame : magHist_)
+            clear(frame, numBins_);
+        clear(prevMag_, numBins_);
         for (auto& x : specA_)
             x = 0.0f;
         for (auto& x : specB_)
@@ -608,7 +640,14 @@ struct Engine::Impl {
     std::array<std::array<double, kSlotsPerLane>, kLaneCount> smSlotTone{};
     std::array<std::array<double, kSlotsPerLane>, kLaneCount> smSlotChar{};
     std::array<double, kModCount> prevModSend{};
-    bool prevSubShieldOn = true;
+
+    // Split Mode, Filter Mode and Sub Shield fade from what they played to what they play.
+    SplitMode activeSplit = SplitMode::stn;
+    SplitMode outgoingSplit = SplitMode::stn;
+    double splitFade = 1.0;
+    int splitWait = 0;
+    hba::dsp::SvfMix filterMix{};
+    double shieldMix = 1.0;
 
     double freeSec = 0.0;
     double internalBeat = 0.0;
@@ -643,7 +682,7 @@ struct Engine::Impl {
 
     void prepare(double sampleRate) {
         sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
-        stftSize = stftSizeFor(params);
+        stftSize = stftSizeFor(params, sr);
         osFactor = oversampleFactorFor(params);
 
         stn.prepare(stftSize, sr);
@@ -674,6 +713,32 @@ struct Engine::Impl {
         reset();
     }
 
+    void resetSubShield() noexcept HBA_NONBLOCKING {
+        subShieldL.reset();
+        subShieldR.reset();
+        drySubApL.reset();
+        drySubApR.reset();
+    }
+
+    // The outgoing split plays on until the fade is done, so at most two ever run and a further change waits.
+    void startSplit(SplitMode mode) noexcept HBA_NONBLOCKING {
+        outgoingSplit = activeSplit;
+        activeSplit = mode;
+        splitFade = 0.0;
+        // The STN lanes are whole once every frame that overlaps in them has been made since they began.
+        splitWait = mode == SplitMode::stn ? stftSize : 0;
+        if (mode == SplitMode::threeBand) {
+            threeBandL.reset();
+            threeBandR.reset();
+        } else if (mode == SplitMode::msSub) {
+            msSplitL.reset();
+            msSplitR.reset();
+        }
+    }
+    bool playsStn() const noexcept HBA_NONBLOCKING {
+        return activeSplit == SplitMode::stn || (splitFade < 1.0 && outgoingSplit == SplitMode::stn);
+    }
+
     // What the lanes hold of their input: the split, delays, modules, oversamplers, feedback, filters and limiter.
     void clearAudio() noexcept HBA_NONBLOCKING {
         stn.reset();
@@ -681,10 +746,8 @@ struct Engine::Impl {
         threeBandR.reset();
         msSplitL.reset();
         msSplitR.reset();
-        for (auto& x : inDelayL)
-            x = 0.0;
-        for (auto& x : inDelayR)
-            x = 0.0;
+        for (int i = 0; i < stftSize; ++i)
+            inDelayL[static_cast<std::size_t>(i)] = inDelayR[static_cast<std::size_t>(i)] = 0.0;
         inDelayPos = 0;
         const bool anySolo =
             params.on(ParamId::laneASolo) || params.on(ParamId::laneBSolo) || params.on(ParamId::laneCSolo);
@@ -715,10 +778,12 @@ struct Engine::Impl {
         postSvfR.reset();
         tiltL.reset();
         tiltR.reset();
-        subShieldL.reset();
-        subShieldR.reset();
-        drySubApL.reset();
-        drySubApR.reset();
+        resetSubShield();
+        activeSplit = outgoingSplit = static_cast<SplitMode>(params.choice(ParamId::splitMode));
+        splitFade = 1.0;
+        splitWait = 0;
+        filterMix = filterOutputs(static_cast<FilterMode>(params.choice(ParamId::filterMode)));
+        shieldMix = params.on(ParamId::subShield) ? 1.0 : 0.0;
         limiter.reset();
         audition.reset();
         sideEnv = 0.0;
@@ -755,7 +820,6 @@ struct Engine::Impl {
         }
         for (auto& x : prevModSend)
             x = 0.0;
-        prevSubShieldOn = params.on(ParamId::subShield);
         freeSec = 0.0;
         modPlayback = {};
         internalBeat = 0.0;
@@ -917,13 +981,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const auto filterMode = static_cast<FilterMode>(d.params.choice(ParamId::filterMode));
     const auto auditionLoop = static_cast<AuditionLoop>(d.params.choice(ParamId::auditionLoop));
     const bool subShieldOn = d.params.on(ParamId::subShield);
-    if (subShieldOn && !d.prevSubShieldOn) {
-        d.subShieldL.reset();
-        d.subShieldR.reset();
-        d.drySubApL.reset();
-        d.drySubApR.reset();
-    }
-    d.prevSubShieldOn = subShieldOn;
     const bool limitOn = d.params.on(ParamId::limit);
     const double ceilingLin = hba::dsp::dbToGain(static_cast<double>(d.params[ParamId::ceiling]));
 
@@ -937,6 +994,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
     const double smoothFast = hba::dsp::onePoleCoef(0.004, dt);
     const double smoothParam = hba::dsp::onePoleCoef(0.008, dt);
+    const double splitFadeStep = dt / 0.008;
+    const hba::dsp::SvfMix filterTarget = filterOutputs(filterMode);
     const double envAtk = hba::dsp::onePoleCoef(0.003, dt);
     const double envRel = hba::dsp::onePoleCoef(0.065, dt);
     const double lvlRel = hba::dsp::onePoleCoef(0.050, dt);
@@ -1156,76 +1215,97 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         d.inDelayR[dp] = static_cast<double>(xR);
         d.inDelayPos = (d.inDelayPos + 1) & delayMask;
 
+        if (splitMode != d.activeSplit && d.splitFade >= 1.0)
+            d.startSplit(splitMode);
+
         // Run STN splitter (full 3-IFFT synthesis in STN mode, light 1-FFT analyzer in other modes).
         float stnAL = 0.0f, stnAR = 0.0f, stnBL = 0.0f, stnBR = 0.0f, stnCL = 0.0f, stnCR = 0.0f;
-        d.stn.processSample(xL, xR, splitMode == SplitMode::stn, splitMode, static_cast<float>(tgtSplitFocus),
-                            d.smSplitLowHz, d.smSplitHighHz, stnAL, stnAR, stnBL, stnBR, stnCL, stnCR);
+        d.stn.processSample(xL, xR, d.playsStn(), splitMode, static_cast<float>(tgtSplitFocus), d.smSplitLowHz,
+                            d.smSplitHighHz, stnAL, stnAR, stnBL, stnBR, stnCL, stnCR);
 
-        std::array<double, kLaneCount> laneL{};
-        std::array<double, kLaneCount> laneR{};
-        double dryL = delayedL;
-        double dryR = delayedR;
-
-        switch (splitMode) {
-        case SplitMode::stn:
-            laneL[0] = static_cast<double>(stnAL);
-            laneR[0] = static_cast<double>(stnAR);
-            laneL[1] = static_cast<double>(stnBL);
-            laneR[1] = static_cast<double>(stnBR);
-            laneL[2] = static_cast<double>(stnCL);
-            laneR[2] = static_cast<double>(stnCR);
-            dryL = delayedL;
-            dryR = delayedR;
-            break;
-        case SplitMode::threeBand: {
-            if (std::abs(d.smSplitLowHz - d.cachedSplitLowHz) > 1.0e-6) {
-                d.cachedSplitLowC = hba::dsp::butterworth(d.smSplitLowHz, sr);
-                d.cachedSplitLowHz = d.smSplitLowHz;
+        const auto playSplit = [&](SplitMode mode) noexcept HBA_NONBLOCKING {
+            SplitLanes to{.dryL = delayedL, .dryR = delayedR};
+            switch (mode) {
+            case SplitMode::stn:
+                to.left[0] = static_cast<double>(stnAL);
+                to.right[0] = static_cast<double>(stnAR);
+                to.left[1] = static_cast<double>(stnBL);
+                to.right[1] = static_cast<double>(stnBR);
+                to.left[2] = static_cast<double>(stnCL);
+                to.right[2] = static_cast<double>(stnCR);
+                break;
+            case SplitMode::threeBand: {
+                if (std::abs(d.smSplitLowHz - d.cachedSplitLowHz) > 1.0e-6) {
+                    d.cachedSplitLowC = hba::dsp::butterworth(d.smSplitLowHz, sr);
+                    d.cachedSplitLowHz = d.smSplitLowHz;
+                }
+                if (std::abs(d.smSplitHighHz - d.cachedSplitHighHz) > 1.0e-6) {
+                    d.cachedSplitHighC = hba::dsp::butterworth(d.smSplitHighHz, sr);
+                    d.cachedSplitHighHz = d.smSplitHighHz;
+                }
+                d.threeBandL.process(d.cachedSplitLowC, d.cachedSplitHighC, delayedL, to.left[0], to.left[1],
+                                     to.left[2]);
+                d.threeBandR.process(d.cachedSplitLowC, d.cachedSplitHighC, delayedR, to.right[0], to.right[1],
+                                     to.right[2]);
+                // Phase-matched dry carries AP_hi(AP_lo(x)) == low + mid + high (zero crossover notch at 50% mix!).
+                to.dryL = to.left[0] + to.left[1] + to.left[2];
+                to.dryR = to.right[0] + to.right[1] + to.right[2];
+                break;
             }
-            if (std::abs(d.smSplitHighHz - d.cachedSplitHighHz) > 1.0e-6) {
-                d.cachedSplitHighC = hba::dsp::butterworth(d.smSplitHighHz, sr);
-                d.cachedSplitHighHz = d.smSplitHighHz;
+            case SplitMode::msSub: {
+                if (std::abs(d.smSplitLowHz - d.cachedSplitLowHz) > 1.0e-6) {
+                    d.cachedSplitLowC = hba::dsp::butterworth(d.smSplitLowHz, sr);
+                    d.cachedSplitLowHz = d.smSplitLowHz;
+                }
+                double subL = 0.0, hiL = 0.0, subR = 0.0, hiR = 0.0;
+                d.msSplitL.process(d.cachedSplitLowC, delayedL, subL, hiL);
+                d.msSplitR.process(d.cachedSplitLowC, delayedR, subR, hiR);
+                const double mid = 0.5 * (hiL + hiR);
+                const double side = 0.5 * (hiL - hiR);
+                to.left[0] = subL;
+                to.right[0] = subR;
+                to.left[1] = mid;
+                to.right[1] = mid;
+                to.left[2] = side;
+                to.right[2] = -side;
+                // Exact unity sum: Lane A + Lane B + Lane C == AP_lo(delayedL, delayedR).
+                to.dryL = subL + hiL;
+                to.dryR = subR + hiR;
+                break;
             }
-            d.threeBandL.process(d.cachedSplitLowC, d.cachedSplitHighC, delayedL, laneL[0], laneL[1], laneL[2]);
-            d.threeBandR.process(d.cachedSplitLowC, d.cachedSplitHighC, delayedR, laneR[0], laneR[1], laneR[2]);
-            // Phase-matched dry carries AP_hi(AP_lo(x)) == low + mid + high (zero crossover notch at 50% mix!).
-            dryL = laneL[0] + laneL[1] + laneL[2];
-            dryR = laneR[0] + laneR[1] + laneR[2];
-            break;
-        }
-        case SplitMode::msSub: {
-            if (std::abs(d.smSplitLowHz - d.cachedSplitLowHz) > 1.0e-6) {
-                d.cachedSplitLowC = hba::dsp::butterworth(d.smSplitLowHz, sr);
-                d.cachedSplitLowHz = d.smSplitLowHz;
+            case SplitMode::parallel: {
+                // 1/3 normalized bus split guarantees exact 0.0 dB unity reconstruction when all 3 lanes bypass.
+                constexpr double kThird = 1.0 / 3.0;
+                for (int lane = 0; lane < kLaneCount; ++lane) {
+                    to.left[static_cast<std::size_t>(lane)] = delayedL * kThird;
+                    to.right[static_cast<std::size_t>(lane)] = delayedR * kThird;
+                }
+                break;
             }
-            double subL = 0.0, hiL = 0.0, subR = 0.0, hiR = 0.0;
-            d.msSplitL.process(d.cachedSplitLowC, delayedL, subL, hiL);
-            d.msSplitR.process(d.cachedSplitLowC, delayedR, subR, hiR);
-            const double mid = 0.5 * (hiL + hiR);
-            const double side = 0.5 * (hiL - hiR);
-            laneL[0] = subL;
-            laneR[0] = subR;
-            laneL[1] = mid;
-            laneR[1] = mid;
-            laneL[2] = side;
-            laneR[2] = -side;
-            // Exact unity sum: Lane A + Lane B + Lane C == AP_lo(delayedL, delayedR).
-            dryL = subL + hiL;
-            dryR = subR + hiR;
-            break;
-        }
-        case SplitMode::parallel: {
-            // 1/3 normalized bus split guarantees exact 0.0 dB unity reconstruction when all 3 lanes bypass.
-            constexpr double kThird = 1.0 / 3.0;
-            for (int lane = 0; lane < kLaneCount; ++lane) {
-                laneL[static_cast<std::size_t>(lane)] = delayedL * kThird;
-                laneR[static_cast<std::size_t>(lane)] = delayedR * kThird;
             }
-            dryL = delayedL;
-            dryR = delayedR;
-            break;
+            return to;
+        };
+        SplitLanes lanes = playSplit(d.activeSplit);
+        if (d.splitFade < 1.0) {
+            const SplitLanes old = playSplit(d.outgoingSplit);
+            if (d.splitWait > 0)
+                --d.splitWait;
+            else
+                d.splitFade = std::min(1.0, d.splitFade + splitFadeStep);
+            const auto fade = [w = d.splitFade](double from, double& to) noexcept HBA_NONBLOCKING {
+                to = (1.0 - w) * from + w * to;
+            };
+            for (std::size_t lane = 0; lane < static_cast<std::size_t>(kLaneCount); ++lane) {
+                fade(old.left[lane], lanes.left[lane]);
+                fade(old.right[lane], lanes.right[lane]);
+            }
+            fade(old.dryL, lanes.dryL);
+            fade(old.dryR, lanes.dryR);
         }
-        }
+        auto& laneL = lanes.left;
+        auto& laneR = lanes.right;
+        double dryL = lanes.dryL;
+        double dryR = lanes.dryR;
 
         // Track pre-module per-lane envelopes for cross-lane Env A/B/C and external Side Env modulation sources.
         for (int lane = 0; lane < kLaneCount; ++lane) {
@@ -1322,24 +1402,10 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             d.cachedPostRes = d.smFilterRes;
         }
         const auto& postC = d.cachedPostC;
-        switch (filterMode) {
-        case FilterMode::lowpass:
-            wetL = d.postSvfL.lowpass(postC, wetL);
-            wetR = d.postSvfR.lowpass(postC, wetR);
-            break;
-        case FilterMode::bandpass:
-            wetL = d.postSvfL.bandpass(postC, wetL);
-            wetR = d.postSvfR.bandpass(postC, wetR);
-            break;
-        case FilterMode::highpass:
-            wetL = d.postSvfL.highpass(postC, wetL);
-            wetR = d.postSvfR.highpass(postC, wetR);
-            break;
-        case FilterMode::notch:
-            wetL = d.postSvfL.notch(postC, wetL);
-            wetR = d.postSvfR.notch(postC, wetR);
-            break;
-        }
+        d.filterMix = fadeStep(d.filterMix, filterTarget, smoothParam);
+        const hba::dsp::SvfMix filterMix{d.filterMix.m0, d.filterMix.m1 * postC.k, d.filterMix.m2};
+        wetL = d.postSvfL.mixed(postC, wetL, filterMix);
+        wetR = d.postSvfR.mixed(postC, wetR, filterMix);
 
         // Master exact bilinear Tilt EQ pivoted at 1 kHz.
         if (std::abs(d.smTiltDb - d.cachedTiltDb) > 1.0e-6) {
@@ -1357,7 +1423,10 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         }
 
         // Master LR4 Mono Sub Shield (phase-matched AP_sub on dry so parallel Mix stays notch-free!).
-        if (subShieldOn) {
+        if (subShieldOn && d.shieldMix <= 0.0)
+            d.resetSubShield();
+        d.shieldMix = fadeStep(d.shieldMix, subShieldOn ? 1.0 : 0.0, smoothParam);
+        if (d.shieldMix > 0.0) {
             if (std::abs(d.smSubSplit - d.cachedSubHz) > 1.0e-6) {
                 d.cachedSubC = hba::dsp::butterworth(d.smSubSplit, sr);
                 d.cachedSubHz = d.smSubSplit;
@@ -1366,10 +1435,13 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             d.subShieldL.process(d.cachedSubC, wetL, loL, hiL);
             d.subShieldR.process(d.cachedSubC, wetR, loR, hiR);
             const double monoSub = 0.5 * (loL + loR);
-            wetL = monoSub + hiL;
-            wetR = monoSub + hiR;
-            dryL = d.drySubApL.process(d.cachedSubC, dryL);
-            dryR = d.drySubApR.process(d.cachedSubC, dryR);
+            const auto shield = [w = d.shieldMix](double& from, double to) noexcept HBA_NONBLOCKING {
+                from = (1.0 - w) * from + w * to;
+            };
+            shield(wetL, monoSub + hiL);
+            shield(wetR, monoSub + hiR);
+            shield(dryL, d.drySubApL.process(d.cachedSubC, dryL));
+            shield(dryR, d.drySubApR.process(d.cachedSubC, dryR));
         }
 
         double finalL = (dryL + d.smMix * (wetL - dryL)) * d.smOutGain;

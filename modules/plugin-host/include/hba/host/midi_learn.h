@@ -25,6 +25,7 @@
 
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -48,7 +49,8 @@ class MidiLearn : private juce::Timer {
               std::vector<hba::core::MidiLearn::Refused> refused = {})
         : depths(processor), parameters_(processor.getParameters()),
           table_(keysOf(parameters_), std::move(own), refusalsOf(parameters_, std::move(refused))),
-          ranged_(rangedOf(parameters_)), pending_(static_cast<std::size_t>(parameters_.size()), 0.0f),
+          ranged_(rangedOf(parameters_)), steps_(stepsOf(parameters_)),
+          pending_(static_cast<std::size_t>(parameters_.size()), 0.0f),
           moves_(std::make_unique<std::atomic<Move>[]>(static_cast<std::size_t>(parameters_.size()))) {
         startTimerHz(30);
     }
@@ -93,6 +95,7 @@ class MidiLearn : private juce::Timer {
             const float travel = mode_ == WheelMode::macro ? amount : 0.0f;
             macro_ = base_ + (1.0f - base_) * travel;
             table_.showMacroWheel(travel, fallback_);
+            table_.showPatchWheel(patch_);
         }
         hba::core::MidiLearn& table_;
         float& macro_;
@@ -122,6 +125,14 @@ class MidiLearn : private juce::Timer {
     void resetWheel() noexcept {
         resetWheel_.store(true, std::memory_order_relaxed);
         table_.showMacroWheel(0.0f, false);
+        table_.showPatchWheel(0.0f);
+    }
+
+    // Message thread: an export plays the wheel where the player has it, on Macro 1 or, as returned, for the patch's
+    // Wheel routes.
+    float exportWheel(float& macro) const noexcept {
+        macro += (1.0f - macro) * table_.macroWheel();
+        return table_.patchWheel();
     }
 
     // Audio thread, before the block's parameters are read, and before any early return. Track the held
@@ -152,9 +163,8 @@ class MidiLearn : private juce::Timer {
                 seen = seen || touched_[static_cast<std::size_t>(i)] == param;
             const auto* parameter = parameters_[param];
             const float current = seen ? pending_[at] : parameter->getValue();
-            const int steps = parameter->isDiscrete() ? parameter->getNumSteps() : 128;
             float value = 0.0f;
-            if (!move.resolve(current, steps, value))
+            if (!move.resolve(current, steps_[at], value))
                 continue;
             if (!seen && touched < static_cast<int>(touched_.size()))
                 touched_[static_cast<std::size_t>(touched++)] = param;
@@ -269,12 +279,38 @@ class MidiLearn : private juce::Timer {
         return ranged;
     }
 
+    // The values a controller steps each parameter through: a choice's or a toggle's own; for one of whole numbers
+    // (voices, octaves, semitones), which JUCE counts as continuous, each number; 128 for the rest.
+    static std::vector<int> stepsOf(const juce::Array<juce::AudioProcessorParameter*>& parameters) {
+        std::vector<int> steps;
+        steps.reserve(static_cast<std::size_t>(parameters.size()));
+        for (const auto* p : parameters) {
+            const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(p);
+            steps.push_back(p->isDiscrete() ? p->getNumSteps() : ranged != nullptr ? wholeNumbers(*ranged) : 128);
+        }
+        return steps;
+    }
+    static int wholeNumbers(const juce::RangedAudioParameter& parameter) {
+        const auto& range = parameter.getNormalisableRange();
+        const float span = range.end - range.start;
+        if (span < 1.0f || span > 127.0f)
+            return 128;
+        constexpr int kLooks = 97; // at places no step of a continuous range falls on every time
+        for (int i = 0; i < kLooks; ++i) {
+            const float value = parameter.convertFrom0to1((static_cast<float>(i) + 0.37f) / static_cast<float>(kLooks));
+            if (value != std::round(value))
+                return 128;
+        }
+        return static_cast<int>(std::lround(span)) + 1;
+    }
+
     juce::Array<juce::AudioProcessorParameter*> parameters_;
     hba::core::MidiLearn table_;
     std::atomic<bool> resetWheel_{false};
     float heldWheel_ = 0.0f, startWheel_ = 0.0f;
     bool mpe_ = false;
     std::vector<juce::RangedAudioParameter*> ranged_;
+    std::vector<int> steps_;
     std::vector<float> pending_;
     std::array<int, hba::core::MidiLearn::kControllers> touched_{};
     // A host can copy APVTS before delivery, then ask for the session during or after it.

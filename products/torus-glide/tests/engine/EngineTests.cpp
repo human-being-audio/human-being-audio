@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using Catch::Approx;
@@ -22,6 +24,72 @@ double rmsOf(const std::vector<float>& buf) {
     for (float x : buf)
         sum += static_cast<double>(x) * static_cast<double>(x);
     return std::sqrt(sum / static_cast<double>(std::max<std::size_t>(1, buf.size())));
+}
+
+// One voice's track of the dragged MIDI file: the pitch it sounds (its note bent) from each tick on, in time order.
+// Every note it strikes must be let go before the next, by a note-off for that note.
+struct FileVoice {
+    std::vector<std::pair<std::uint32_t, double>> pitches;
+    int strikes = 0;
+
+    double at(std::uint32_t tick) const {
+        double pitch = -1.0;
+        for (const auto& [from, value] : pitches)
+            if (from <= tick)
+                pitch = value;
+        return pitch;
+    }
+};
+
+std::array<FileVoice, tg::kVoiceCount> readVoices(const std::vector<std::uint8_t>& smf, double rangeSt) {
+    std::array<FileVoice, tg::kVoiceCount> voices;
+    const auto be32 = [&](std::size_t i) {
+        return static_cast<std::size_t>(smf[i] << 24 | smf[i + 1] << 16 | smf[i + 2] << 8 | smf[i + 3]);
+    };
+    std::size_t chunk = 14;
+    for (int track = 0; chunk < smf.size(); ++track) {
+        std::size_t i = chunk + 8;
+        chunk = i + be32(chunk + 4);
+        std::uint32_t tick = 0;
+        int note = -1;
+        double bend = 0.0;
+        while (i < chunk) {
+            const auto length = [&] {
+                std::uint32_t v = 0;
+                do
+                    v = v << 7 | (smf[i] & 0x7fu);
+                while (smf[i++] & 0x80u);
+                return v;
+            };
+            tick += length();
+            const std::uint8_t status = smf[i++];
+            if (status == 0xff) {
+                ++i;
+                const auto size = length();
+                i += size;
+                continue;
+            }
+            const int a = smf[i++], b = smf[i++];
+            if (track == 0)
+                continue;
+            REQUIRE((status & 0x0f) == track);
+            auto& voice = voices[static_cast<std::size_t>(track - 1)];
+            if ((status & 0xf0) == 0x90) {
+                REQUIRE(note == -1);
+                note = a;
+                ++voice.strikes;
+            } else if ((status & 0xf0) == 0x80) {
+                REQUIRE(note == a);
+                note = -1;
+            } else if ((status & 0xf0) == 0xe0) {
+                bend = ((a | b << 7) - 8192) / 8191.0 * rangeSt;
+            }
+            if (note >= 0)
+                voice.pitches.emplace_back(tick, note + bend);
+        }
+        REQUIRE(note == -1);
+    }
+    return voices;
 }
 } // namespace
 
@@ -186,6 +254,76 @@ TEST_CASE("Offline loop render and MPE SMF export produce valid exact-bar output
     REQUIRE(smf[1] == 'T');
     REQUIRE(smf[2] == 'h');
     REQUIRE(smf[3] == 'd');
+}
+
+TEST_CASE("The dragged MIDI file sounds the engine's pitches however far a voice climbs past the bend range",
+          "[engine][export][mpe]") {
+    // A tempo at which every 1/64 falls on a control tick, so both are read at the same instant.
+    constexpr double sr = 12000.0, bpm = 234.375;
+    constexpr int block = tg::Engine::kControlInterval;
+    constexpr double beats = block / sr * bpm / 60.0; // in one block
+    std::vector<float> L(block), R(block);
+    int strikes = 0;
+    // The furthest the file is from the engine over the loop, at every 1/64 the file is written on.
+    const auto worst = [&](tg::Mode mode, int ratio, int pack, tg::SpiralDir dir, int note, int range) {
+        auto p = tg::Params::defaults();
+        p.set(tg::ParamId::mode, static_cast<float>(mode));
+        p.set(tg::ParamId::spiralRatio, static_cast<float>(ratio));
+        p.set(tg::ParamId::spiralDir, static_cast<float>(dir));
+        p.set(tg::ParamId::morphAuto, 1.0f);
+        p.set(tg::ParamId::loopBars, 1.0f);
+        p.set(tg::ParamId::glideMs, 0.0f);
+        p.set(tg::ParamId::mpeRange, static_cast<float>(range));
+        const auto matrix = tg::matrixForPack(pack);
+        const auto voices = readVoices(tg::exportMpeSmf(p, {}, tg::defaultModCurves(), matrix, note, bpm, sr),
+                                       static_cast<double>(tg::kMpeRanges[static_cast<std::size_t>(range)]));
+        strikes = 0;
+        for (const auto& voice : voices)
+            strikes = std::max(strikes, voice.strikes);
+        auto engine = std::make_unique<tg::Engine>();
+        engine->prepare(sr, block, 1);
+        engine->setRoutes({});
+        engine->setSceneMatrix(matrix);
+        engine->noteOn(note, tg::kShownVelocity);
+        const double loop = tg::manifold::loopBeats(p);
+        double most = 0.0, ppq = -4.0;
+        for (std::uint32_t tick = 60; tick < static_cast<std::uint32_t>(loop * 960.0); tick += 60) {
+            for (; ppq <= tick / 960.0 + 1.0e-9; ppq += beats)
+                engine->process(p, {bpm, ppq, true}, L.data(), R.data(), block);
+            for (std::size_t v = 0; v < voices.size(); ++v) {
+                double pitch = static_cast<double>(engine->telemetry().voicePitches[v]);
+                while (pitch > 116.0)
+                    pitch -= 12.0;
+                while (pitch < 12.0)
+                    pitch += 12.0;
+                // Where the engine is about to fold and the file has, they are an octave apart and in tune.
+                const double off = std::abs(pitch - voices[v].at(tick));
+                most = std::max(most, std::min(off, std::abs(off - 12.0)));
+            }
+        }
+        return most;
+    };
+    // The file leaves out the chord's 2 ms smoothing, which trails Möbius' fastest turns by this many semitones here.
+    constexpr double kSmoothing = 0.5;
+    for (const auto dir : {tg::SpiralDir::rise, tg::SpiralDir::fall}) {
+        for (int ratio = 0; ratio < static_cast<int>(tg::kSpiralRatioSemitones.size()); ++ratio) {
+            CAPTURE(static_cast<int>(dir), ratio);
+            CHECK(worst(tg::Mode::spiral, ratio, 0, dir, 41, 0) < 0.01);
+            CHECK((strikes > 1) == (tg::kSpiralRatioSemitones[static_cast<std::size_t>(ratio)] > 11.5));
+            CHECK(strikes <= 3); // a fall reads the loop's bottom at its first point, then its top
+            CHECK(worst(tg::Mode::spiral, ratio, 0, dir, 41, 2) < 0.01);
+            CHECK(strikes == 1); // 48 semitones reach the whole loop
+        }
+        for (const int note : {12, 96}) { // against either end of MIDI's notes
+            CAPTURE(static_cast<int>(dir), note);
+            CHECK(worst(tg::Mode::mobius, 0, 6, dir, note, 0) < kSmoothing);
+        }
+        for (int pack = 0; pack < tg::kVoicingPackCount; ++pack) {
+            CAPTURE(static_cast<int>(dir), pack);
+            CHECK(worst(tg::Mode::mobius, 0, pack, dir, 41, 0) < kSmoothing);
+            CHECK(worst(tg::Mode::copedent, 0, pack, dir, 41, 0) < 0.01);
+        }
+    }
 }
 
 TEST_CASE("All 8 filter modes and upper-band Stereo Space keep sub strictly mono and finite", "[engine][pass2]") {

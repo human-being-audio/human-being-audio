@@ -82,7 +82,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     p[ParamId::choke] = 0.0f;
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     // When MIDI Door is Gate, hold a representative note so the door opens and the wet chamber sounds.
     if (static_cast<MidiDoor>(p.choice(ParamId::midiDoor)) == MidiDoor::gate)

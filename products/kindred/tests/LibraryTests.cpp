@@ -277,6 +277,100 @@ TEST_CASE(
     CHECK(maps.open(info.id)->sounds.size() == 3);
 }
 
+TEST_CASE("A new map holds what its folder holds now, and the saved list only while the folder is away", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Kit kit;
+    const kd::Maps maps(kit.cache);
+    const auto held = [](const kd::Library& lib) {
+        juce::StringArray names;
+        for (const auto& s : lib.sounds)
+            names.add(s.relative);
+        return names.joinIntoString(" ");
+    };
+    kit.sound("Clap.wav", 401);
+    kit.sound("Kick.wav", 100);
+    const auto first = maps.build({{}, "Drums", {kit.wav}}, {}, {});
+    REQUIRE(first);
+    CHECK(held(*first) == "Clap.wav Kick.wav");
+    maps.remove(first->mapId);
+    REQUIRE(kit.wav.getChildFile("Clap.wav").deleteFile());
+    kit.sound("Tom.wav", 901);
+    const auto second = maps.build({{}, "Drums", {kit.wav}}, {}, {});
+    REQUIRE(second);
+    CHECK(held(*second) == "Kick.wav Tom.wav");
+    CHECK(second->hits == 1);
+    REQUIRE(kit.wav.moveFileTo(kit.root.getChildFile("away")));
+    const auto away = maps.build({{}, "Away", {kit.wav}}, {}, {});
+    REQUIRE(away);
+    CHECK(held(*away) == "Kick.wav Tom.wav");
+}
+
+TEST_CASE("Maps made from folders of one name are told apart by the folder above, then by a number", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Kit kit;
+    const kd::Maps maps(kit.cache);
+    const auto made = [&](const char* folder, const kd::Progress& progress = {}) {
+        kit.sound(juce::String(folder) + "/Kick.wav", 100);
+        const auto lib = maps.build({{}, {}, {kit.wav.getChildFile(folder)}}, {}, progress);
+        REQUIRE(lib);
+        CHECK(maps.info(lib->mapId).name == lib->mapName);
+        return lib->mapName;
+    };
+    CHECK(made("PackA/Drums") == "Drums");
+    CHECK(made("PackB/Drums") == "Drums (PackB)");
+    CHECK(made("More/PackB/Drums") == "Drums (PackB) 2");
+    CHECK(made("PackC/DRUMS") == "DRUMS (PackC)");
+    // Another instance saves its own map of this name while the first is still mapping.
+    juce::String other;
+    const auto last = made("PackD/Bass", [&](kd::Stage stage, auto, auto) {
+        if (stage == kd::Stage::save && other.isEmpty())
+            other = made("PackE/Bass");
+    });
+    CHECK(other == "Bass");
+    CHECK(last == "Bass (PackD)");
+    // A name the caller chose is still theirs to change.
+    CHECK_THROWS(maps.build({{}, "bass", {kit.wav.getChildFile("PackA/Drums")}}, {}, {}));
+}
+
+TEST_CASE("A folder's map name is within the limit, keeps what tells it apart and never splits a character", "[maps]") {
+    const auto temp = juce::File::getSpecialLocation(juce::File::tempDirectory);
+    std::vector<kd::MapInfo> saved;
+    const auto name = [&](const juce::File& folder) {
+        const auto out = kd::mapName(folder, saved);
+        CHECK(out == out.trim());
+        CHECK(out.isNotEmpty());
+        CHECK(out.length() <= 72);
+        CHECK_FALSE(out.containsAnyOf("\r\n\t"));
+        CHECK(juce::CharPointer_UTF8::isValidString(out.toRawUTF8(), static_cast<int>(out.getNumBytesAsUTF8())));
+        CHECK(std::ranges::none_of(saved, [&](const auto& m) { return m.name.equalsIgnoreCase(out); }));
+        saved.push_back({{}, out, {folder}});
+        return out;
+    };
+    const auto x = juce::String::repeatedString("x", 200);
+    CHECK(name(temp.getChildFile("A").getChildFile(x)) == x.substring(0, 72));
+    CHECK(name(temp.getChildFile("B").getChildFile(x)) == x.substring(0, 68) + " (B)");
+    CHECK(name(temp.getChildFile("C/B").getChildFile(x)) == x.substring(0, 66) + " (B) 2");
+    // Two folders above that part only past what is shown of them.
+    const auto above = juce::String::repeatedString("y", 100);
+    CHECK(name(temp.getChildFile(above + "1").getChildFile(x)).endsWith("y)"));
+    CHECK(name(temp.getChildFile(above + "2").getChildFile(x)).endsWith("y) 2"));
+    const auto drums = juce::String::fromUTF8("Trommeln \xf0\x9f\xa5\x81 \xc3\xa4");
+    CHECK(name(temp.getChildFile("A").getChildFile(drums)) == drums);
+    CHECK(name(temp.getChildFile("B").getChildFile(drums)) == drums + " (B)");
+    const auto drum = juce::String::fromUTF8("\xf0\x9f\xa5\x81");
+    const auto many = juce::String::repeatedString(drum, 80);
+    CHECK(name(temp.getChildFile("A").getChildFile(many)) == juce::String::repeatedString(drum, 72));
+    CHECK(name(temp.getChildFile("B").getChildFile(many)) == juce::String::repeatedString(drum, 68) + " (B)");
+#if JUCE_WINDOWS
+    CHECK(name(juce::File("E:\\")) == "E:");
+    CHECK(name(juce::File("E:\\")) == "E: 2");
+#else
+    CHECK(name(temp.getChildFile("Two\nlines\t")) == "Two lines");
+    CHECK(name(temp.getChildFile(" ")) == "Sounds");
+    CHECK(name(juce::File("/")) == "Sounds 2");
+#endif
+}
+
 TEST_CASE("A competing writer cannot commit while the first source job is active", "[maps]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Kit kit;

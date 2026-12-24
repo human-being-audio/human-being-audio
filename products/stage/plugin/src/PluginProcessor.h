@@ -100,8 +100,8 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     std::unique_ptr<Wire> wire_ = std::make_unique<Wire>();
     BlockSender sender_{*wire_};
     ScreenLink link_;
-    std::atomic<int> role_{1};
-    int claimedLayer_ = 0;
+    const int firstLayer_; // the layer it opened on, for a session that names none
+    std::atomic<int> role_;
 
     // After `state`, whose parameters it moves.
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};

@@ -26,6 +26,9 @@ inline constexpr int kMaxBlockHits = kMaxMidiEventsPerBlock;
 // Bars one block can reach into (the bars resolved per block, and the fillNow latches kept).
 inline constexpr int kMaxBarsPerBlock = 4;
 inline constexpr int kMaxKitHits = 128;  // onboard hits waiting for their sample, this block's and a flam's next
+// A stab event goes out with a MIDI note of its own, or silences them all: at a mode or style change, a pad, a chord
+// let go, a stop or a jump, and Drop.
+inline constexpr int kMaxStabEvents = kMaxMidiEventsPerBlock + 8;
 inline constexpr int kMaxKeyEvents = 64; // notes played in during one block
 inline constexpr int kMaxRollKeys = 4;   // Roll keys held at once
 inline constexpr double kBeatEps = 1.0e-9;
@@ -76,6 +79,15 @@ struct Engine::Impl {
         double velocity = 0.0;
         kit::Voice voice{};
     };
+
+    // The stab synth's next note-on, note-off (velocity 0) or, at kEveryStab, the end of every note, in the block being
+    // rendered.
+    struct StabEvent {
+        int offset = 0;
+        int note = 0;
+        int velocity = 0;
+    };
+    static constexpr int kEveryStab = -1;
 
     // A note played in: velocity 0 is its note-off.
     struct KeyEvent {
@@ -238,6 +250,8 @@ struct Engine::Impl {
     DrumKit kit{};
     std::array<KitHit, kMaxKitHits> kitHits{};
     int kitHitCount = 0;
+    std::array<StabEvent, kMaxStabEvents> stabEvents{};
+    int stabEventCount = 0;
     std::array<KeyEvent, kMaxKeyEvents> keyEvents{};
     int keyEventCount = 0;
     std::array<RollKey, kMaxRollKeys> rollKeys{};
@@ -257,6 +271,8 @@ struct Engine::Impl {
     void strikeKit(int lane, int velocity, int offset = 0, double semitones = 0.0) noexcept HBA_NONBLOCKING;
     // Queues an onboard hit of `voice` `delay` samples into the block.
     void queueKit(int lane, const kit::Voice& voice, double velocity, int delay) noexcept HBA_NONBLOCKING;
+    // Queues a stab event `offset` samples into the block, after those already queued there.
+    void queueStab(int note, int velocity, int offset) noexcept HBA_NONBLOCKING;
     // The block's notes played in, as the Keys mode plays them, and the Roll keys held.
     void playKeys(const Params& params, const Transport& transport, int numSamples) noexcept HBA_NONBLOCKING;
     void clearDedupe() noexcept HBA_NONBLOCKING;

@@ -8,6 +8,7 @@
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/message_thread.h>
+#include <hba/host/render_quality_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -368,13 +369,15 @@ TEST_CASE("A dropped file loads trimmed to its first hit, capped at 2 s, and ref
 }
 
 TEST_CASE("Bouncer writes a valid beat-locked Standard MIDI File for drag-out", "[plugin][bounce]") {
-    rc::Params p = rc::Params::defaults();
+    rc::BounceRequest req;
+    req.presetName = "Test Phrase";
+    auto& p = req.params;
     p[rc::ParamId::shape] = static_cast<float>(rc::Shape::accel);
     p[rc::ParamId::span] = 3.0f; // 2 Beats
     p[rc::ParamId::targetNote] = 45.0f;
     p[rc::ParamId::dynamics] = 0.75f;
 
-    const juce::File mid = rc::Bouncer::writeMidiClip(p, 140.0, "Test Phrase");
+    const juce::File mid = rc::Bouncer::writeMidiClip(req);
     REQUIRE(mid.existsAsFile());
     juce::MemoryBlock bytes;
     REQUIRE(mid.loadFileAsData(bytes));
@@ -383,6 +386,239 @@ TEST_CASE("Bouncer writes a valid beat-locked Standard MIDI File for drag-out", 
     CHECK(std::string(raw, 4) == "MThd");
     CHECK(std::string(raw, bytes.getSize()).find("MTrk") != std::string::npos);
     mid.deleteFile();
+}
+
+TEST_CASE("The dragged MIDI clip's hits are the ones the engine plays, Macro 1 up", "[plugin][bounce]") {
+    using P = rc::ParamId;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    struct Hit {
+        double beat;
+        int note, velocity;
+    };
+    // The phrase as the dragged WAV plays it.
+    const auto played = [](rc::BounceRequest req, double spanBeats) {
+        rc::Engine engine;
+        engine.prepare(48000.0, rc::Engine::kControlInterval);
+        engine.setRoutes(req.routes);
+        engine.setModCurves(req.curves);
+        req.params[P::trigger] = static_cast<float>(rc::TriggerMode::midi);
+        req.params[P::latch] = 0.0f;
+        req.params[P::fire] = 1.0f;
+        std::vector<Hit> hits;
+        const double beatsPerSample = req.bpm / 60.0 / 48000.0;
+        std::array<float, rc::Engine::kControlInterval> l{}, r{};
+        for (int at = 0; at * beatsPerSample < spanBeats; at += rc::Engine::kControlInterval) {
+            const int before = engine.telemetry().phraseHit.count;
+            engine.process(req.params, {req.bpm, at * beatsPerSample, true}, l.data(), r.data(),
+                           rc::Engine::kControlInterval);
+            const auto& hit = engine.telemetry().phraseHit;
+            if (hit.count != before)
+                hits.push_back({(at + hit.offset) * beatsPerSample, static_cast<int>(std::lround(hit.note)),
+                                std::clamp(static_cast<int>(std::lround(104.0 * hit.gain)), 20, 127)});
+        }
+        return hits;
+    };
+    int moved = 0;
+    for (int i = 0; i < static_cast<int>(hba::product::programs.size()); i += 9) {
+        const auto& preset = proc->presets.all()[static_cast<std::size_t>(i)];
+        CAPTURE(preset.name);
+        rc::BounceRequest req;
+        req.params = preset.params;
+        req.routes = preset.routes;
+        req.curves = preset.curves;
+        const double spanBeats = rc::resolvedSpanBeats(req.params.choice(P::span));
+        std::vector<Hit> atRest;
+        for (const float macro : {preset.params[rc::macroParam(0)], 1.0f}) {
+            CAPTURE(macro);
+            req.params[rc::macroParam(0)] = macro;
+            const auto expected = played(req, spanBeats);
+            REQUIRE_FALSE(expected.empty());
+
+            const auto file = rc::Bouncer::writeMidiClip(req);
+            juce::FileInputStream stream(file);
+            juce::MidiFile clip;
+            REQUIRE(clip.readFrom(stream));
+            file.deleteFile();
+            std::vector<Hit> written;
+            for (const auto* event : *clip.getTrack(0))
+                if (event->message.isNoteOn())
+                    written.push_back({event->message.getTimeStamp() / clip.getTimeFormat(),
+                                       event->message.getNoteNumber(), event->message.getVelocity()});
+            // Hits closer than a tick share one note.
+            CHECK(written.size() <= expected.size());
+            CHECK(written.size() + 2 >= expected.size());
+            double late = 0.0;
+            int notes = 0, velocity = 0;
+            std::size_t next = 0;
+            for (const auto& note : written) {
+                while (next + 1 < expected.size() &&
+                       std::abs(expected[next + 1].beat - note.beat) < std::abs(expected[next].beat - note.beat))
+                    ++next;
+                late = std::max(late, std::abs(expected[next].beat - note.beat));
+                notes += note.note != expected[next].note;
+                velocity = std::max(velocity, std::abs(note.velocity - expected[next].velocity));
+            }
+            CHECK(late < 1.5 / 480.0);
+            CHECK(notes == 0);
+            CHECK(velocity <= 1);
+            if (atRest.empty())
+                atRest = expected;
+            else if (atRest.size() != expected.size())
+                ++moved;
+        }
+    }
+    CHECK(moved > 0);
+}
+
+TEST_CASE("The dragged files play the mod wheel where the player has it", "[plugin][bounce]") {
+    using P = rc::ParamId;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    rc::PluginModel model(*proc);
+    model.set(P::source, static_cast<float>(rc::SourceMode::internal));
+    for (int slot = 0; slot < rc::kModSlotCount; ++slot)
+        model.setModRoute(slot, {});
+    model.setModRoute(0, {rc::ModSource::wheel, *rc::modDestFor(P::targetNote), 0.5f, {}});
+    const auto midiClip = [&] {
+        const auto file = rc::Bouncer::writeMidiClip(model.bounceRequest());
+        juce::MemoryBlock bytes;
+        file.loadFileAsData(bytes);
+        file.deleteFile();
+        REQUIRE(bytes.getSize() > 0);
+        return bytes;
+    };
+    juce::Array<juce::File> files;
+    const auto wavClip = [&] {
+        proc->bouncer.invalidate();
+        model.renderPhraseWav();
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return model.wavExportStatus().ready; }));
+        const auto file = proc->bouncer.wavFile();
+        files.add(file);
+        const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
+        REQUIRE(wav);
+        return wav->interleaved;
+    };
+    const auto wheel = [&](int value) {
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, value), 0);
+        play(*proc, 0.01, 0.0, midi);
+    };
+    play(*proc, 0.01);
+    const auto midiAtRest = midiClip();
+    const auto wavAtRest = wavClip();
+    wheel(127);
+    CHECK_FALSE(model.wavExportStatus().ready);
+    CHECK(bool(midiClip() != midiAtRest));
+    const auto routed = wavClip();
+    CHECK(bool(routed != wavAtRest));
+    // The same phrase from an engine whose wheel is up.
+    auto req = model.bounceRequest();
+    req.wheel = 1.0f;
+    CHECK(bool(routed == rc::renderBounce(req, [] { return false; })));
+    wheel(0);
+    CHECK(bool(midiClip() == midiAtRest));
+    CHECK(bool(wavClip() == wavAtRest));
+
+    // With no route from the wheel, it plays Macro 1.
+    model.setModRoute(0, {rc::macroSource(0), *rc::modDestFor(P::targetNote), 0.5f, {}});
+    model.set(rc::macroParam(0), 0.0f);
+    wheel(127);
+    const auto midiUp = midiClip();
+    const auto wavUp = wavClip();
+    CHECK(bool(midiUp != midiAtRest));
+    CHECK(bool(wavUp != wavAtRest));
+    wheel(0);
+    model.set(rc::macroParam(0), 1.0f);
+    CHECK(bool(midiClip() == midiUp));
+    CHECK(bool(wavClip() == wavUp));
+    for (const auto& file : files)
+        file.deleteFile();
+}
+
+TEST_CASE("A session's frozen hit plays even where the player had locked an earlier one", "[plugin][sample]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto saved = makeProcessor();
+    rc::PluginModel savedModel(*saved);
+    play(*saved, 0.5, 3000.0);
+    savedModel.set(rc::ParamId::freeze, 1.0f);
+    play(*saved, 0.1);
+    rc::UserSample frozen;
+    REQUIRE(saved->copyActiveLiveSample(frozen));
+    juce::MemoryBlock session;
+    saved->getStateInformation(session);
+
+    auto proc = makeProcessor();
+    rc::PluginModel model(*proc);
+    for (const double hz : {200.0, 400.0, 600.0, 800.0})
+        play(*proc, 0.6, hz);
+    model.selectHitSlot(2);
+    play(*proc, 0.1);
+    model.refreshVisuals();
+    REQUIRE(model.visuals().engine.lockedHitSlot == 2);
+
+    proc->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    play(*proc, 0.1);
+    model.refreshVisuals();
+    CHECK(model.visuals().engine.lockedHitSlot == -1);
+    rc::UserSample restored;
+    REQUIRE(proc->copyActiveLiveSample(restored));
+    REQUIRE(restored.frames() == frozen.frames());
+    float error = 0.0f;
+    for (std::size_t i = 0; i < frozen.left.size(); ++i)
+        error = std::max(error, std::abs(restored.left[i] - frozen.left[i]));
+    CHECK(error < 1.0e-4f);
+}
+
+TEST_CASE("A captured hit above full scale is saved whole", "[plugin][sample]") {
+    rc::UserSample hot;
+    hot.sampleRate = 48000.0;
+    hot.left.resize(4800);
+    hot.right.resize(4800);
+    for (std::size_t i = 0; i < hot.left.size(); ++i) {
+        hot.left[i] = static_cast<float>(2.0 * std::sin(0.03 * static_cast<double>(i)));
+        hot.right[i] = 0.5f * hot.left[i];
+    }
+    hot.analyse();
+    const juce::Identifier tag("HitglideFrozenLive");
+    const auto reload = [&](const juce::ValueTree& node, rc::UserSample& out) {
+        juce::ValueTree session("Session");
+        session.appendChild(node.createCopy(), nullptr);
+        return rc::SampleStore::decodeSampleNode(session, tag, out);
+    };
+    juce::ValueTree session("Session");
+    rc::SampleStore::appendSampleNode(session, tag, hot);
+    const auto node = session.getChildWithName(tag);
+    rc::UserSample loaded;
+    REQUIRE(reload(node, loaded));
+    float error = 0.0f, peak = 0.0f;
+    for (std::size_t i = 0; i < hot.left.size(); ++i) {
+        error = std::max({error, std::abs(loaded.left[i] - hot.left[i]), std::abs(loaded.right[i] - hot.right[i])});
+        peak = std::max(peak, std::abs(loaded.left[i]));
+    }
+    CAPTURE(peak);
+    CHECK(error < 1.0e-4f);
+
+    // A build from before the scale reads the same hit at full scale.
+    auto unscaled = node.createCopy();
+    unscaled.removeProperty("scale", nullptr);
+    REQUIRE(reload(unscaled, loaded));
+    CHECK(loaded.left[52] == Catch::Approx(0.5f * hot.left[52]).margin(1.0e-4));
+
+    for (const double scale :
+         {0.0, -2.0, 1.0e9, std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        CAPTURE(scale);
+        auto broken = node.createCopy();
+        broken.setProperty("scale", scale, nullptr);
+        CHECK_FALSE(reload(broken, loaded));
+    }
+
+    // One within full scale keeps the session it has always had.
+    for (auto& x : hot.left)
+        x *= 0.5f;
+    juce::ValueTree quiet("Session");
+    rc::SampleStore::appendSampleNode(quiet, tag, hot);
+    CHECK_FALSE(quiet.getChildWithName(tag).hasProperty("scale"));
 }
 
 TEST_CASE("The live hit Freeze holds outlives a host's reset and a new sample rate, and is saved", "[plugin][sample]") {
@@ -490,6 +726,15 @@ TEST_CASE("A WAV rendered of an earlier live hit or tempo is not dragged out", "
         play(*proc, 0.5, 2400.0);
         CHECK(model.wavExportStatus().ready);
     }
+    SECTION("the host moves a Route Depth") {
+        const auto route = rc::Matrix::route(rc::ModSource::macro1, rc::ParamId::glideMs, 0.25f);
+        model.setModRoute(0, route);
+        model.depthControls()->assign(0, hba::core::depthTarget(0, route), "Macro 1 to Glide", 0.25f);
+        file.deleteFile();
+        file = render();
+        hba::host::setParameter(*proc, hba::host::depthId(0), -0.5f);
+        CHECK_FALSE(model.wavExportStatus().ready);
+    }
     SECTION("the tempo moves by less than a tenth") {
         host.bpm = 140.04;
         play(*proc, 0.1);
@@ -549,9 +794,23 @@ TEST_CASE("A dragged-out WAV names the rate it actually played at and keeps both
 
 TEST_CASE("The dragged phrase plays both bars exactly as Auto Bar, including gated Stutter", "[plugin][bounce]") {
     using P = rc::ParamId;
-    for (const auto shape : {rc::Shape::accel, rc::Shape::stutter}) {
-        CAPTURE(static_cast<int>(shape));
+    struct Case {
+        rc::Shape shape;
+        float target;
+        bool settled;
+        float wheel;
+    };
+    for (const auto& [shape, target, settled, wheel] :
+         {Case{rc::Shape::accel, 41.f, false, 0.f}, Case{rc::Shape::stutter, 41.f, false, 0.f},
+          Case{rc::Shape::accel, 60.f, false, 0.f}, Case{rc::Shape::accel, 60.f, true, 0.f},
+          Case{rc::Shape::accel, 60.f, true, 1.f}}) {
+        CAPTURE(static_cast<int>(shape), target, settled, wheel);
         rc::BounceRequest req;
+        req.params[P::targetNote] = target;
+        req.params[P::glideMs] = 120.f;
+        req.routes = {};
+        req.routes[0] = {rc::ModSource::wheel, *rc::modDestFor(P::grainPitch), 0.5f, {}};
+        req.wheel = wheel;
         req.sampleRate = 48000.;
         req.bpm = 240.;
         req.params[P::source] = static_cast<float>(rc::SourceMode::internal);
@@ -567,6 +826,14 @@ TEST_CASE("The dragged phrase plays both bars exactly as Auto Bar, including gat
         live.prepare(req.sampleRate, 256);
         live.setRoutes(req.routes);
         live.setModCurves(req.curves);
+        live.setModWheel(wheel);
+        if (settled) {
+            auto waiting = req.params;
+            waiting[P::trigger] = static_cast<float>(rc::TriggerMode::midi);
+            std::array<float, 256> l{}, r{};
+            for (int block = 0; block < 400; ++block)
+                live.process(waiting, {req.bpm, 0., false}, l.data(), r.data(), 256);
+        }
         double error = 0., peak = 0.;
         // Up to the final eighth, clear of the file's fade.
         for (int pos = 0; pos + 256 <= 90000; pos += 256) {

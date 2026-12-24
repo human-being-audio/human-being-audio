@@ -396,6 +396,7 @@ void PluginModel::dragSoundOut(ui::SoundId sound) {
 ui::ScanStatus PluginModel::scan() const {
     ui::ScanStatus out;
     out.notice = utf8(browser_.notice());
+    out.rebuild = browser_.canRebuild();
     if (const auto progress = browser_.progress()) {
         out.scanning = true;
         out.done = progress->count > 0 ? static_cast<float>(progress->done) / static_cast<float>(progress->count) : 0.f;
@@ -412,7 +413,7 @@ void PluginModel::chooseFolder() {
                           [this](const juce::FileChooser& chosen) {
                               const auto folder = chosen.getResult();
                               if (folder.isDirectory())
-                                  browser_.createMap(folder.getFileName(), {folder});
+                                  browser_.createMap({}, {folder});
                           });
 }
 

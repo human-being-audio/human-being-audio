@@ -1,0 +1,28 @@
+# from: map:damaged
+# The open map's data is damaged: the notice says so and offers Rebuild beside Dismiss. Rebuild maps it again, and the
+# notice that mapping leaves is one a rebuild would not help, so it offers Dismiss alone.
+tick 5
+expect notice 1
+expect rebuild 1
+shot damaged-map.png
+down 702 429
+up 702 429
+tick 5
+expect notice 0
+expect rebuild 0
+expect scanning 0.5 0.5
+tick 200
+expect scanning -1
+expect notice 1
+expect rebuild 0
+shot rebuilt-map.png
+down 702 429
+up 702 429
+tick 5
+expect scanning -1
+down 786 429
+up 786 429
+tick 5
+expect notice 0
+tick 300
+still 20

@@ -2,6 +2,7 @@
 #include <hba/core/param_help.h>
 #include <hba/core/param_math.h>
 #include <hba/core/param_reference.h>
+#include <hba/core/test/parameter_reference.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -170,14 +171,14 @@ TEST_CASE("A stale parameter reference says how to regenerate it, and CR LF stil
     {
         std::ofstream(path, std::ios::binary) << "{\r\n  \"product\": \"example\"\r\n}\r\n";
     }
-    CHECK(hba::core::checkParameterReference(path, "example", json).empty());
+    CHECK(hba::core::test::checkParameterReference(path, "example", json).empty());
     {
         std::ofstream(path, std::ios::binary) << "{}\n";
     }
-    const std::string stale = hba::core::checkParameterReference(path, "example", json);
+    const std::string stale = hba::core::test::checkParameterReference(path, "example", json);
     CHECK_THAT(stale, Catch::Matchers::ContainsSubstring("products/example/docs/parameters.json") &&
                           Catch::Matchers::ContainsSubstring("factory/manuals/parameters.py example") &&
                           Catch::Matchers::ContainsSubstring("HBA_WRITE_PARAMETER_REFERENCE=1"));
     std::filesystem::remove(path);
-    CHECK_FALSE(hba::core::checkParameterReference(path, "example", json).empty());
+    CHECK_FALSE(hba::core::test::checkParameterReference(path, "example", json).empty());
 }

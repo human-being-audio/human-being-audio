@@ -22,9 +22,7 @@ inline std::array<float, kParamCount> restValues(const Context& ctx) {
     Params set = Params::defaults();
     for (std::size_t i = 0; i < set.values.size(); ++i)
         set.values[i] = ctx.model.get(static_cast<ParamId>(i));
-    ModRoutes routes{};
-    for (std::size_t slot = 0; slot < routes.size(); ++slot)
-        routes[slot] = ctx.model.modRoute(static_cast<int>(slot));
+    const ModRoutes routes = ctx.model.routesNow();
     ModSourceValues sources = restingSources(set);
     sources[static_cast<std::size_t>(ModSource::velocity)] = 1.0;
     auto v = modulated(set, routes, sources).values;

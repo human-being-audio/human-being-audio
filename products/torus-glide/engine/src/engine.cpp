@@ -186,7 +186,7 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     mpeThrottleCounter_ = 0;
     // A note sent is still owed its note-off, which the next block that sends any sends.
     for (auto& mv : mpeVoices_)
-        mv = {.active = mv.active, .baseNote = mv.baseNote};
+        mv = {.active = mv.active, .pitch = {.note = mv.pitch.note}};
     mpeOffsOwed_ = true;
     telemetry_ = {};
 }

@@ -38,7 +38,6 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
     static constexpr float kFloorDb = Spectrum::kFloorDb;
     static constexpr float kCeilingDb = Spectrum::kCeilingDb;
     static constexpr float kMeterFallDbPerSecond = 30.0f;
-    static constexpr float kSpectrumFallDbPerSecond = Spectrum::kFallDbPerSecond;
 
     StereoAnalyzerBase() : queue_(kQueueSize) {
         for (auto& ch : queued_)

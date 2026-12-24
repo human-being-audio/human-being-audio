@@ -329,6 +329,8 @@ class MatrixEditor final : public Panel {
         if (dragSlot_ < 0)
             return;
         Route s = context_.model.route(dragSlot_);
+        if (context_.model.hostHoldsDepth(dragSlot_))
+            dragRoute_.amount = s.amount; // the host may move it meanwhile: the bar goes on from there
         if (!(s == dragRoute_)) {
             dragSlot_ = -1; // the matrix was replaced underneath (a preset, an undo): let go
             button_ = visage::kMouseButtonNone;

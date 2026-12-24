@@ -162,7 +162,7 @@ const manual: ProductManual = {
     {
       title: "Latency and demo",
       body: [
-        "Latency and Demo loop are on the Chords page, under Quality; your host can’t automate them. Latency is Spectral or Zero. Spectral delays everything by 1024 samples (21.3 ms at 48 kHz) plus the grit’s oversampling, so the Vocoder and Freeze can work and switching engines never moves the sound in time. Zero drops those 1024 samples, leaving only the grit’s delay (one sample at 1×); the Vocoder and Freeze then play as the Lattice. The stage’s Latency readout shows the delay your host compensates for.",
+        "Latency and Demo loop are on the Chords page, under Quality; your host can’t automate them. Latency is Spectral or Zero. Spectral delays everything by about 21 ms (1024 samples at 44.1 and 48 kHz, 2048 at 88.2 and 96, 4096 at 176.4 and 192) plus the grit’s oversampling, so the Vocoder and Freeze can work and switching engines never moves the sound in time. Zero drops that, leaving only the grit’s delay (one sample at 1×); the Vocoder and Freeze then play as the Lattice. The stage’s Latency readout shows the delay your host compensates for.",
         "Demo Loop adds a built-in neuro reese and break to the input, at your host’s tempo (held between 60 and 220 BPM), so you can hear a preset with nothing playing through it. The library’s fingerprints are measured from it.",
         "Changing Latency or Quality restarts the engine and tells your host the new latency. Presets, undo and A/B leave all three alone.",
       ],

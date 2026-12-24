@@ -777,6 +777,7 @@ struct Params {
         return std::clamp(static_cast<int>(std::lround((*this)[id])), 0,
                           std::max(0, static_cast<int>(s.choices.size()) - 1));
     }
+    bool operator==(const Params&) const = default;
 };
 
 std::string formatValue(const ParamSpec& s, float real);

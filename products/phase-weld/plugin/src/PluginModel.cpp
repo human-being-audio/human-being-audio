@@ -152,7 +152,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     auto engine = std::make_unique<Engine>();
     engine->setParams(p);
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.matrix.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     std::vector<float> inL(static_cast<std::size_t>(kBlock * kBlocks)), inR(inL.size());
     std::vector<float> scL(inL.size()), scR(inL.size());
@@ -179,7 +179,7 @@ ExportRequest PluginModel::exportRequest() const {
     req.params = processor_.currentParams();
     req.params[ParamId::quality] =
         static_cast<float>(processor_.renderQuality.played(req.params.choice(ParamId::quality), true));
-    req.routes = processor_.matrix.routes();
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sampleRate = processor_.currentSampleRate();
     req.bpm = processor_.currentBpm();

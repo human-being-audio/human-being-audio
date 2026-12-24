@@ -32,6 +32,8 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     engine.setModCurves(req.curves);
     engine.setSequence(req.sequence);
     engine.setOversamplingOverride(req.oversampling);
+    Expression expression;
+    expression.modWheel = req.wheel;
 
     engine.syncParams(req.params);
 
@@ -52,7 +54,7 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         releaseFrame, {kBounceMaxTailSeconds, kBounceEndFadeSeconds, kBounceEndFadeSeconds}, cancelled,
         [&](const hba::host::BounceBlock& block) {
             const Transport tr{wav.bpm, block.ppq, block.start < releaseFrame};
-            engine.process(playParams, tr, Expression{}, block.left, block.right, block.frames);
+            engine.process(playParams, tr, expression, block.left, block.right, block.frames);
         },
         [&] {
             playParams[ParamId::seqLatch] = 0.0f;

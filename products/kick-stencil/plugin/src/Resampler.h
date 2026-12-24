@@ -17,6 +17,7 @@ struct ExportRequest {
     ClickSample click{};
     double sampleRate = 48000.0;
     double bpm = 172.0;
+    float wheel = 0.0f; // what the patch's Wheel routes read
     bool renderPatternLoop = false;
     int slotIndex = 0;
 };

@@ -173,6 +173,7 @@ struct ScanStatus {
     std::string stage;  // "Reading", "Listening", "Placing"
     std::string notice; // a warning to show until it is dismissed, empty for none
     std::string map;    // the id of the map being made or made again
+    bool rebuild = false; // the notice is of damaged map data that rebuildMap() makes again
 };
 
 // A map: the sounds of one or more folders, each heard and placed by how it sounds. One is open on the stage.
@@ -247,6 +248,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     virtual ScanStatus scan() const { return {}; }
     virtual void dismissNotice() {}
+    // Reads and analyses every sound of the damaged map's folders again; nothing unless scan() says it would help.
+    virtual void rebuildMap() {}
     // Asks for a folder and maps it (the plug-in: an asynchronous chooser), and maps the same folder again.
     virtual void chooseFolder() {}
     virtual void rescan() {}

@@ -94,9 +94,10 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void handleMidi(const juce::MidiMessage& message) noexcept;
 
     // What the tail is worked out from: how many times the engine has been prepared, the routes' and the imprint's
-    // revisions, and Engine::kTailParams by their bits.
+    // revisions, the depths the host holds, and Engine::kTailParams by their bits.
     struct TailKey {
         std::uint64_t prepared = 0, routes = 0, imprint = 0;
+        hba::host::DepthAutomation::Held depths;
         std::array<std::uint64_t, Engine::kTailParams.size()> params{};
     };
 

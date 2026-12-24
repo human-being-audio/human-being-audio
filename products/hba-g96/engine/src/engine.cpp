@@ -202,6 +202,7 @@ struct Engine::Impl {
 
     // Smooth orbit & modulator timeline state.
     double orbitPhase = 0.0;
+    ModSums lastSums{};
     double modFreeSeconds = 0.0;
     double modPpq = 0.0;
     double noteRetrigSec = 0.0;
@@ -340,6 +341,7 @@ struct Engine::Impl {
         lastSubRefPitch = 440.0;
         cachedTargetSubHz = 65.406;
         orbitPhase = 0.0;
+        lastSums = {};
         modFreeSeconds = 0.0;
         modPlayback = {};
         modPpq = 0.0;
@@ -1118,7 +1120,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     // Advance geometric Orbit phase (Free Hz or host-tempo synced bars).
     const auto orbitShape = static_cast<OrbitShape>(params.choice(ParamId::orbitShape));
     const bool orbitSynced = params.choice(ParamId::orbitSync) == 1;
-    double orbitHz = static_cast<double>(params[ParamId::orbitRate]);
+    // Orbit X and Y are sources, so the orbit turns before this block's routes are summed, by the last block's sum.
+    double orbitHz = Matrix::moved(params, impl_->lastSums, ParamId::orbitRate);
     if (orbitSynced) {
         const double q = kOrbitBarQuarters[static_cast<std::size_t>(params.choice(ParamId::orbitBars))];
         orbitHz = beatsPerSec / std::max(0.25, q);
@@ -1164,7 +1167,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const auto liveMods = hba::core::runModulators<MotionTraits>(params, impl_->routes, impl_->curves, laneClock,
                                                                  impl_->modSources, motionScale, &impl_->modPlayback);
 
-    const auto sums = Matrix::sums(impl_->routes, impl_->modSources, impl_->lastSends);
+    impl_->lastSums = Matrix::sums(impl_->routes, impl_->modSources, impl_->lastSends);
+    const auto& sums = impl_->lastSums;
     const Params played = Matrix::apply(params, sums);
 
     // A direct assignment replaces the stock gesture so its depth can also be reversed.

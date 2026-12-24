@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "engine_pictures.h"
 #include "fake_model.h"
+#include "seam.h"
+#include "vn/engine.h"
 #include "vn/sample_engine.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
+#include <memory>
+#include <numbers>
 #include <thread>
+#include <vector>
 
 namespace {
 using namespace vn;
@@ -157,4 +164,70 @@ TEST_CASE("Spectral draws the measured file, its actual root and the lead voice'
     s.model.set(P::source, kUserSource);
     setup.key();
     CHECK_FALSE(setup.spectrum());
+}
+
+TEST_CASE("The seam's picture is the sound the engine plays across it", "[ui][engine][truth]") {
+    constexpr double kFs = 48000.0;
+    std::vector<float> wave(48000);
+    for (std::size_t i = 0; i < wave.size(); ++i) {
+        const double t = static_cast<double>(i) / kFs;
+        wave[i] = static_cast<float>((0.3 + 0.5 * t) * std::sin(2.0 * std::numbers::pi * 110.3 * t));
+    }
+    auto source = buildUserSample(wave, kFs, "Rising sine");
+    source->rootHz = 440.0;
+    for (const auto direction : {Direction::forward, Direction::reverse, Direction::step})
+        for (const float crossfade : {0.5f, 1.0f})
+            for (const bool zeroLock : {false, true}) {
+                Params p;
+                for (const auto id : {P::chorusMix, P::delayMix, P::roomMix, P::busDrive, P::limit, P::preamp, P::drift,
+                                      P::spread, P::subLevel, P::zEnvAmt, P::velToFilt, P::startRnd, P::velToStart})
+                    p[id] = 0.0f;
+                p[P::zFreq] = 1.0f;
+                p[P::ampAttack] = 1.0f;
+                p[P::ampSustain] = 1.0f;
+                p[P::bits] = 24.0f;
+                p[P::dacClock] = 48000.0f;
+                p[P::source] = static_cast<float>(kUserSource);
+                p[P::start] = 0.2f;
+                p[P::loopLength] = 0.08f;
+                p[P::loopXfade] = crossfade;
+                p[P::direction] = static_cast<float>(direction);
+                p[P::zeroLock] = zeroLock ? 1.0f : 0.0f;
+                const auto picture = ui::seam::stream(*source, p, 0);
+                const auto count = picture.played.size();
+
+                Engine engine;
+                engine.prepare(kFs, 256);
+                engine.setUserSample(source, 1);
+                std::array<float, 256> l{}, r{};
+                engine.process(p, {}, {}, l.data(), r.data(), 256);
+                engine.noteOn(69, 0.9f);
+                std::vector<float> sound;
+                while (sound.size() < 2 * count + 8192) {
+                    engine.process(p, {}, {}, l.data(), r.data(), 256);
+                    sound.insert(sound.end(), l.begin(), l.end());
+                }
+                // One source sample an output sample: the seam comes a window after the note's start, and the picture
+                // begins `shown` samples before it. The converter and filters move the sound a few samples either way.
+                const auto seam = ui::seamOf(*source, p, 0);
+                const auto from = static_cast<std::size_t>(seam.window.b - seam.window.a - picture.shown) + 460;
+                double least = 1.0;
+                for (std::size_t late = 0; late < 32; ++late) {
+                    double cross = 0.0, power = 0.0;
+                    for (std::size_t i = 480; i < count; ++i) {
+                        const double x = static_cast<double>(picture.played[i]);
+                        cross += x * static_cast<double>(sound[from + i - 480 + late]);
+                        power += x * x;
+                    }
+                    const double gain = cross / power;
+                    double apart = 0.0;
+                    for (std::size_t i = 480; i < count; ++i)
+                        apart = std::max(apart, std::abs(static_cast<double>(picture.played[i]) -
+                                                         static_cast<double>(sound[from + i - 480 + late]) / gain));
+                    least = std::min(least, apart);
+                }
+                INFO("direction " << static_cast<int>(direction) << ", crossfade " << crossfade << ", zero lock "
+                                  << zeroLock << ": " << least << " apart at most");
+                CHECK(least < 0.04);
+            }
 }

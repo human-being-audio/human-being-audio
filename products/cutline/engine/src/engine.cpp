@@ -90,6 +90,21 @@ void Engine::Impl::queueKit(int lane, const kit::Voice& voice, double velocity, 
     kitHits[static_cast<std::size_t>(at)] = {std::max(0, delay), lane, velocity, voice};
 }
 
+void Engine::Impl::queueStab(int note, int velocity, int offset) noexcept HBA_NONBLOCKING {
+    if (stabEventCount >= kMaxStabEvents) {
+        // A note-on is lost, never a note-off: the last event ends every note instead.
+        if (velocity == 0)
+            stabEvents.back() = {std::max(stabEvents.back().offset, offset), kEveryStab, 0};
+        return;
+    }
+    int at = stabEventCount++;
+    while (at > 0 && stabEvents[static_cast<std::size_t>(at - 1)].offset > offset) {
+        stabEvents[static_cast<std::size_t>(at)] = stabEvents[static_cast<std::size_t>(at - 1)];
+        --at;
+    }
+    stabEvents[static_cast<std::size_t>(at)] = {offset, note, velocity};
+}
+
 void Engine::Impl::clearDedupe() noexcept HBA_NONBLOCKING {
     lastCc74 = lastCc1 = lastCc11 = lastCc71 = lastPressure = -1;
     if (lastBend != kBendCentre)
@@ -106,6 +121,7 @@ void Engine::Impl::reset() noexcept HBA_NONBLOCKING {
     for (auto& slot : active)
         slot.active = false;
     kitHitCount = 0;
+    stabEventCount = 0;
     keyEventCount = 0;
     for (auto& r : rollKeys)
         r.note = -1;
@@ -179,10 +195,9 @@ void Engine::Impl::flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) no
         if (!slot.active)
             continue;
         outMidi.pushCritical(MidiEvent::noteOff(sampleOffset, slot.channel, slot.note));
-        stabs.noteOff(slot.note);
         slot.active = false;
     }
-    stabs.allNotesOff();
+    queueStab(kEveryStab, 0, sampleOffset);
 }
 
 // Returns whether the note-on was sent.
@@ -192,7 +207,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, double absEndB
     for (auto& slot : active) {
         if (slot.active && slot.channel == ch && slot.note == noteNum) {
             outMidi.pushCritical(MidiEvent::noteOff(offset, ch, slot.note));
-            stabs.noteOff(slot.note);
+            queueStab(slot.note, 0, offset);
             slot.active = false;
         }
     }
@@ -212,7 +227,7 @@ bool Engine::Impl::triggerNote(std::int8_t noteNum, int velocity, double absEndB
         }
         auto& victim = active[static_cast<std::size_t>(chosen)];
         outMidi.pushCritical(MidiEvent::noteOff(offset, victim.channel, victim.note));
-        stabs.noteOff(victim.note);
+        queueStab(victim.note, 0, offset);
         victim.active = false;
     }
 
@@ -240,7 +255,7 @@ void Engine::Impl::soundHit(const BlockHit& hit, int velocity, int offset) noexc
     if (hit.drum)
         strikeKit(hit.lane, clampedVel, offset, static_cast<double>(hit.semitones));
     else
-        stabs.noteOn(hit.note, clampedVel);
+        queueStab(hit.note, clampedVel, offset);
 }
 
 // Lists a note-on that was sent, where it sounds on the pattern's clock, for the PLAY surface.
@@ -709,7 +724,7 @@ void Engine::Impl::releaseEndingBy(const Block& b, double beat, bool strict,
             continue;
         const int offset = sampleOffsetOf(slot.absEndBeat, b.rawStart, b.beatsPerSample, b.numSamples);
         outMidi.pushCritical(MidiEvent::noteOff(offset, slot.channel, slot.note));
-        stabs.noteOff(slot.note);
+        queueStab(slot.note, 0, offset);
         slot.active = false;
     }
 }
@@ -1124,7 +1139,7 @@ void Engine::Impl::playStrikes(const Params& params, MidiEventBuffer& outMidi) n
         for (auto& slot : active) {
             if (slot.active && slot.channel == 1 && slot.note == note) {
                 outMidi.pushCritical(MidiEvent::noteOff(0, 1, slot.note));
-                stabs.noteOff(slot.note);
+                queueStab(slot.note, 0, 0);
                 slot.active = false;
             }
         }
@@ -1183,6 +1198,7 @@ void Engine::Impl::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING
 
 void Engine::Impl::clearAudio() noexcept HBA_NONBLOCKING {
     kitHitCount = 0;
+    stabEventCount = 0;
     djPosition = 0.0;
     djLeft.reset();
     djRight.reset();
@@ -1206,8 +1222,25 @@ void Engine::Impl::silence() noexcept HBA_NONBLOCKING {
 
 void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float* right,
                                        int numSamples) noexcept HBA_NONBLOCKING {
-    if (left == nullptr || numSamples <= 0)
+    int nextStab = 0;
+    const auto playStabs = [&](int until) noexcept HBA_NONBLOCKING {
+        for (; nextStab < stabEventCount; ++nextStab) {
+            const StabEvent& e = stabEvents[static_cast<std::size_t>(nextStab)];
+            if (e.offset > until)
+                return;
+            if (e.note == kEveryStab)
+                stabs.allNotesOff();
+            else if (e.velocity > 0)
+                stabs.noteOn(e.note, e.velocity);
+            else
+                stabs.noteOff(e.note);
+        }
+    };
+    if (left == nullptr || numSamples <= 0) {
+        playStabs(numSamples);
+        stabEventCount = 0;
         return;
+    }
     for (int i = 0; i < numSamples; ++i)
         left[i] = 0.0f;
     if (right != nullptr)
@@ -1217,6 +1250,7 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
     const double targetGain = enabled ? hba::dsp::dbToGain(static_cast<double>(params[ParamId::auditionGain])) : 0.0;
     if (enabled || !stabs.isSilent()) {
         for (int i = 0; i < numSamples; ++i) {
+            playStabs(i);
             float l = 0.0f, r = 0.0f;
             stabs.renderSampleLinear(targetGain, l, r);
             left[i] = right != nullptr ? l : l + r;
@@ -1224,6 +1258,8 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
                 right[i] = r;
         }
     }
+    playStabs(numSamples);
+    stabEventCount = 0;
     // The kit, each hit started on its own sample. A mono output takes the kit's left and right summed, then halves
     // both.
     const BusSettings bus = busOf(params);

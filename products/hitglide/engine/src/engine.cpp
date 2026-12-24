@@ -210,6 +210,7 @@ struct Engine::Impl {
     bool useMidiTarget = false;
     double midiTargetNote = 41.0;
     double smoothTargetNote = 41.0;
+    bool startOnTargetNote = true;
     float lastParamTargetNote = 41.0f;
     float pitchBendSemitones = 0.0f;
     float modWheel = 0.0f;
@@ -428,6 +429,7 @@ struct Engine::Impl {
         noteHeld = false;
         midiTriggerPending = false;
         useMidiTarget = false;
+        startOnTargetNote = true;
         tickClock = {};
         freeSec = 0.0;
         modPlayback = {};
@@ -612,7 +614,8 @@ struct Engine::Impl {
         snapHoldFrames = 0;
         auditionHoldFrames = 0;
         sustainLastInt = -1;
-        smoothDynGain = ballisticDynamicsGain(0.0, static_cast<double>(p[ParamId::dynamics]));
+        // The first hit comes before the next control step, which would set this.
+        smoothDynGain = cachedDynGain = ballisticDynamicsGain(0.0, static_cast<double>(p[ParamId::dynamics]));
         const double startRef = currentRefRms(p) * smoothDynGain;
         rmsTrack = startRef * startRef;
     }
@@ -813,10 +816,11 @@ struct Engine::Impl {
                 static_cast<double>(played[ParamId::targetNote] - baseParams[ParamId::targetNote]);
             const double wantNote = useMidiTarget ? std::clamp(midiTargetNote + targetNoteMod, 24.0, 84.0)
                                                   : static_cast<double>(played[ParamId::targetNote]);
-            if (cachedGlideMs <= 0.1)
+            if (startOnTargetNote || cachedGlideMs <= 0.1)
                 smoothTargetNote = wantNote;
             else
                 smoothTargetNote += cachedGlideAlpha * (wantNote - smoothTargetNote);
+            startOnTargetNote = false;
 
             // Trigger & phrase scheduling.
             const auto trigMode = static_cast<TriggerMode>(played.choice(ParamId::trigger));
@@ -892,8 +896,11 @@ struct Engine::Impl {
                 currentInstHz = st.instHz;
                 currentFusion = st.fusion;
                 activePhase = st.phase;
-                if (st.triggered)
+                if (st.triggered) {
                     fireGrain(played, st.instHz, st.fusion, st.triggerFrac, targetDynGain);
+                    tel.phraseHit = {tel.phraseHit.count + 1, static_cast<double>(i) + st.triggerFrac,
+                                     static_cast<float>(targetDynGain), static_cast<float>(effectiveNote)};
+                }
                 if (st.finished) {
                     const double res = std::abs(static_cast<double>(solver.targetHits()) - solver.phase());
                     const double errSmp = res / std::max(st.instHz / sampleRate, 1.0e-9);

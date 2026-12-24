@@ -54,7 +54,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     Params currentParams() const noexcept { return values_.snapshot(); }
     Patch currentPatch() const {
         const auto k = kick.get();
-        return {k.pitchCurve, k.ampCurve, k.pattern, modulation.routes(), curves.all()};
+        return {k.pitchCurve, k.ampCurve, k.pattern, playedRoutes(), curves.all()};
     }
     ModRoutes routes() const { return modulation.routes(); }
     void setRoutes(const ModRoutes& routes) {

@@ -32,8 +32,8 @@ std::unique_ptr<visage::Frame> makeFamilyLegend(Context& context);
 // step through them, Return opens, Escape closes. `close` hides it.
 std::unique_ptr<visage::Frame> makeMapsSheet(Context& context, std::function<void()> close);
 // What the model has to say until it is dismissed (files a mapping could not read, a kit's sounds that are not in
-// this map), on a bar it shows itself while there is something: noticeBarHeight() high, noticeBarGap() above the
-// bottom of the map's box.
+// this map), with Rebuild while that would mend it, on a bar it shows itself while there is something:
+// noticeBarHeight() high, noticeBarGap() above the bottom of the map's box.
 std::unique_ptr<visage::Frame> makeNoticeBar(Context& context);
 float noticeBarHeight();
 float noticeBarGap();

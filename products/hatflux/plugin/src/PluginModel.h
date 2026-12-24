@@ -41,7 +41,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void setTouchPlay(bool active, float strikePos = 0.58f, float clutchOpen = 0.18f) override {
         processor_.enqueueTouchPlay(active, strikePos, clutchOpen);
     }
-    ui::BounceState bounceState() const override { return processor_.bouncer.state(); }
+    ui::BounceState bounceState() const override;
     void prepareWavBounce(bool force = false) override;
     void startWavDrag() override;
     void startMidiDrag() override;
@@ -56,7 +56,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;
     void restored() override;
+    BounceRequest bounceRequest() const;
 
+    std::optional<BounceRequest> prepared_; // what the finished bounce plays
     Telemetry visuals_{};
     int grooveEditDepth_ = 0;
     bool grooveDirty_ = false;

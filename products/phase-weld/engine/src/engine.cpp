@@ -124,6 +124,34 @@ struct TurnMeter {
     double radians() const noexcept HBA_NONBLOCKING { return turned / power; }
 };
 
+// The master filter's output as weights on its input, its band and its low, the band's before the filter's own k, so a
+// change of mode fades across one running filter.
+constexpr hba::dsp::SvfMix filterOutputs(FilterMode mode) noexcept HBA_NONBLOCKING {
+    switch (mode) {
+    case FilterMode::lowpass:
+        break;
+    case FilterMode::bandpass:
+        return hba::dsp::SvfMix::bandpass(1.0);
+    case FilterMode::highpass:
+        return hba::dsp::SvfMix::highpass(1.0);
+    case FilterMode::notch:
+        return hba::dsp::SvfMix::notch(1.0);
+    }
+    return hba::dsp::SvfMix::lowpass();
+}
+
+// One step of a fade that arrives, so what it settles on is exactly its target.
+double fadeStep(double value, double target, double coef) noexcept HBA_NONBLOCKING {
+    const double next = value + coef * (target - value);
+    return std::abs(target - next) < 1.0e-5 ? target : next;
+}
+
+hba::dsp::SvfMix fadeStep(const hba::dsp::SvfMix& value, const hba::dsp::SvfMix& target,
+                          double coef) noexcept HBA_NONBLOCKING {
+    return {fadeStep(value.m0, target.m0, coef), fadeStep(value.m1, target.m1, coef),
+            fadeStep(value.m2, target.m2, coef)};
+}
+
 // 0-Degree Adaptive Kick-Sub Phase-Lock Servo
 // Uses zero-ripple 4+4 Bilinear Elliptic Hilbert quadrature correlation:
 //   - Correlates band-limited Main Sub against RAW PDC-aligned Key (delKeyMono), so LR4's own
@@ -458,7 +486,7 @@ struct ForceFieldFrameParams {
 
 class ForceFieldStft {
   public:
-    static constexpr int kMaxN = 2048;
+    static constexpr int kMaxN = kMaxStftSize;
     static constexpr int kMaxBins = kMaxN / 2 + 1;
     static constexpr int kHistFrames = 9;
 
@@ -526,23 +554,15 @@ class ForceFieldStft {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        for (auto& x : inML_)
-            x = 0.0f;
-        for (auto& x : inMR_)
-            x = 0.0f;
-        for (auto& x : inKL_)
-            x = 0.0f;
-        for (auto& x : inKR_)
-            x = 0.0f;
-        for (auto& x : outL_)
-            x = 0.0f;
-        for (auto& x : outR_)
-            x = 0.0f;
-        for (auto& h : magHist_)
-            for (auto& x : h)
-                x = 0.0f;
-        for (auto& x : prevMag_)
-            x = 0.0f;
+        const auto clear = [](auto& line, int count) noexcept HBA_NONBLOCKING {
+            for (int i = 0; i < count; ++i)
+                line[static_cast<std::size_t>(i)] = 0.0f;
+        };
+        for (auto* line : {&inML_, &inMR_, &inKL_, &inKR_, &outL_, &outR_})
+            clear(*line, size_);
+        for (auto& frame : magHist_)
+            clear(frame, numBins_);
+        clear(prevMag_, numBins_);
         for (auto& x : kEnvL_)
             x = 0.0;
         for (auto& x : kEnvR_)
@@ -1311,6 +1331,7 @@ struct Engine::Impl {
     double smAutoMakeup = 1.0;
 
     // Master Post-Chain (exact cd::law, always active -> zero 19.5 kHz bypass click!)
+    hba::dsp::SvfMix filterMix{};
     hba::dsp::SvfState postSvfL{}, postSvfR{};
     law::TiltState tiltL{}, tiltR{};
     hba::dsp::Limiter limiter{};
@@ -1407,7 +1428,7 @@ struct Engine::Impl {
         glueAtk = hba::dsp::onePoleCoef(0.012, dt);
         glueRel = hba::dsp::onePoleCoef(0.085, dt);
         autoAlpha = hba::dsp::onePoleCoef(0.220, dt);
-        stftSize = stftSizeFor(params);
+        stftSize = stftSizeFor(params, sr);
         osFactor = oversampleFactorFor(params);
 
         stft.prepare(stftSize, sr);
@@ -1458,14 +1479,9 @@ struct Engine::Impl {
     void clearAudio() noexcept HBA_NONBLOCKING {
         stft.reset();
         subServo.reset(params.on(ParamId::subShield), params.choice(ParamId::subPolarity) == 1);
-        for (auto& x : dryDelayL)
-            x = 0.0;
-        for (auto& x : dryDelayR)
-            x = 0.0;
-        for (auto& x : keyDelayL)
-            x = 0.0;
-        for (auto& x : keyDelayR)
-            x = 0.0;
+        for (auto* line : {&dryDelayL, &dryDelayR, &keyDelayL, &keyDelayR})
+            for (int i = 0; i < stftSize; ++i)
+                (*line)[static_cast<std::size_t>(i)] = 0.0;
         delayPos = 0;
         readingPeer = -1;
         mainLr4L.reset();
@@ -1501,6 +1517,7 @@ struct Engine::Impl {
         smAutoMakeup = 1.0;
         postSvfL.reset();
         postSvfR.reset();
+        filterMix = filterOutputs(static_cast<FilterMode>(params.choice(ParamId::filterMode)));
         tiltL.reset();
         tiltR.reset();
         limiter.reset();
@@ -1789,7 +1806,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const auto scene = static_cast<AuditionScene>(impl_->params.choice(ParamId::auditionScene));
     const auto trigSrc = static_cast<TriggerSource>(impl_->params.choice(ParamId::triggerSource));
     const auto partMode = static_cast<PartMode>(impl_->params.choice(ParamId::partMode));
-    const auto filterMode = static_cast<FilterMode>(impl_->params.choice(ParamId::filterMode));
+    const hba::dsp::SvfMix filterTarget =
+        filterOutputs(static_cast<FilterMode>(impl_->params.choice(ParamId::filterMode)));
     const int sendBusChoice = impl_->params.choice(ParamId::peerSendBus);
     const int peerRoleChoice = impl_->params.choice(ParamId::peerRole);
     const bool subShieldOn = impl_->params.on(ParamId::subShield);
@@ -2277,24 +2295,10 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                 impl_->cachedFilterCoefs = hba::dsp::SvfCoefs::make(impl_->smFilterHz, q, sr);
             }
             const auto& cF = impl_->cachedFilterCoefs;
-            switch (filterMode) {
-            case FilterMode::lowpass:
-                sigL = impl_->postSvfL.lowpass(cF, sigL);
-                sigR = impl_->postSvfR.lowpass(cF, sigR);
-                break;
-            case FilterMode::bandpass:
-                sigL = impl_->postSvfL.bandpass(cF, sigL);
-                sigR = impl_->postSvfR.bandpass(cF, sigR);
-                break;
-            case FilterMode::highpass:
-                sigL = impl_->postSvfL.highpass(cF, sigL);
-                sigR = impl_->postSvfR.highpass(cF, sigR);
-                break;
-            case FilterMode::notch:
-                sigL = impl_->postSvfL.notch(cF, sigL);
-                sigR = impl_->postSvfR.notch(cF, sigR);
-                break;
-            }
+            impl_->filterMix = fadeStep(impl_->filterMix, filterTarget, smoothAlpha);
+            const hba::dsp::SvfMix filterMix{impl_->filterMix.m0, impl_->filterMix.m1 * cF.k, impl_->filterMix.m2};
+            sigL = impl_->postSvfL.mixed(cF, sigL, filterMix);
+            sigR = impl_->postSvfR.mixed(cF, sigR, filterMix);
 
             if (std::abs(impl_->smTiltDb) > 1.0e-4) {
                 if (std::abs(impl_->smTiltDb - impl_->cachedTiltDb) > 1.0e-5) {

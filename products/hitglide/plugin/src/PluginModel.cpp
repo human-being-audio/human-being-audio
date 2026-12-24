@@ -91,7 +91,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
 
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     if (processor_.samples.hasSample())
         engine->setUserSample(processor_.samples.copySample());
@@ -179,15 +179,27 @@ void PluginModel::pinLiveCapture() {
 }
 
 std::uint64_t PluginModel::currentBounceKey() const {
-    const Params p = processor_.currentParams();
+    Params p = processor_.currentParams();
     hba::core::Fnv1a h;
+    h.add(processor_.midiLearn().exportWheel(p[ParamId::macro1]));
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::fire || id == ParamId::touchPlay || id == ParamId::mixLock)
             continue;
         h.add(p.values[i]);
     }
-    h.add(static_cast<float>(processor_.modulation.revision()));
+    for (const auto& r : processor_.playedRoutes()) {
+        for (const int v : {static_cast<int>(r.source), static_cast<int>(r.dest), static_cast<int>(r.via), r.map.count})
+            h.add(static_cast<float>(v));
+        h.add(r.amount);
+        for (int i = 0; i < r.map.count; ++i) {
+            const auto& pt = r.map.points[static_cast<std::size_t>(i)];
+            h.add(pt.x);
+            h.add(pt.y);
+            h.add(pt.tension);
+            h.add(static_cast<float>(pt.segment));
+        }
+    }
     for (const auto& c : processor_.curves.all()) {
         h.add(static_cast<float>(c.count));
         for (int i = 0; i < c.count; ++i) {
@@ -234,6 +246,20 @@ hba::kit::DragOut::Status PluginModel::wavExportStatus() const {
     return {fresh, st == Bouncer::State::rendering, st == Bouncer::State::failed, std::move(detail)};
 }
 
+BounceRequest PluginModel::bounceRequest() const {
+    BounceRequest req;
+    req.params = processor_.currentParams();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
+    req.routes = processor_.playedRoutes();
+    req.curves = processor_.curves.all();
+    req.userSample = processor_.samples.copySample();
+    (void)processor_.copyActiveLiveSample(req.frozenLive);
+    req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    req.bpm = processor_.currentBpm();
+    req.presetName = processor_.presets.currentName();
+    return req;
+}
+
 void PluginModel::renderPhraseWav() {
     const std::uint64_t key = currentBounceKey();
     if (processor_.bouncer.state() == Bouncer::State::ready && processor_.bouncer.key() == key &&
@@ -241,16 +267,7 @@ void PluginModel::renderPhraseWav() {
         return;
     if (processor_.bouncer.state() == Bouncer::State::rendering)
         return;
-    BounceRequest req;
-    req.params = processor_.currentParams();
-    req.routes = processor_.routes();
-    req.curves = processor_.curves.all();
-    req.userSample = processor_.samples.copySample();
-    (void)processor_.copyActiveLiveSample(req.frozenLive);
-    req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    req.bpm = processor_.currentBpm();
-    req.presetName = processor_.presets.currentName();
-    if (processor_.bouncer.startWav(req, key))
+    if (processor_.bouncer.startWav(bounceRequest(), key))
         bounceSeenKey_ = key;
 }
 
@@ -266,8 +283,7 @@ void PluginModel::dragPhraseWav() {
 void PluginModel::dragPhraseMidi() {
     if (dragSource_ == nullptr)
         return;
-    const auto file =
-        Bouncer::writeMidiClip(processor_.currentParams(), processor_.currentBpm(), processor_.presets.currentName());
+    const auto file = Bouncer::writeMidiClip(bounceRequest());
     if (file.existsAsFile())
         hba::host::dragExternalFile(file, dragSource_);
 }

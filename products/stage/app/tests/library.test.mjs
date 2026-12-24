@@ -53,3 +53,43 @@ test("a new set is empty, never reuses a file name, and is remembered once opene
   await fs.rm(library.file("sets", second));
   assert.equal(await library.lastSet(), "night-drive.json");   // a remembered set that is gone falls back
 });
+test("a scene that cannot be read is listed under its file name with what is wrong, and hides no other", async () => {
+  const library = await fresh();
+  const before = (await library.list()).scenes.length;
+  await fs.writeFile(library.file("library/scenes/broken-one.html"), '<script type="application/json" id="scene">{"name":"X",}</script>');
+  await fs.writeFile(library.file("library/scenes/null-one.html"), '<script type="application/json" id="scene">null</script>');
+  const { scenes, cuts } = await library.list();
+  assert.deepEqual([scenes.length, cuts.length], [before + 2, 3]);
+  const broken = scenes.find((scene) => scene.url.endsWith("/broken-one.html"));
+  assert.equal(broken.name, "Broken One");
+  assert.match(broken.error, /JSON/);
+  assert.ok(scenes.find((scene) => scene.url.endsWith("/null-one.html")).error);
+  assert.equal(scenes.filter((scene) => scene.error).length, 2);
+});
+test("a take that cannot be read is listed with what is wrong, and hides no other", async () => {
+  const library = await fresh();
+  await fs.writeFile(library.file("takes/good.take"), '{"take":1,"set":{"name":"Night Drive"},"sound":null}\n');
+  await fs.writeFile(library.file("takes/empty.take"), "");
+  await fs.writeFile(library.file("takes/half.take"), '{"take":1,"set":');
+  const takes = await library.takes();
+  assert.deepEqual(takes.filter((take) => !take.error).map((take) => [take.name, take.set]), [["good", "Night Drive"]]);
+  assert.deepEqual(takes.filter((take) => take.error).map((take) => take.name).sort(), ["empty", "half"]);
+});
+test("a malformed set never stops the app opening, and its file is left as it was", async () => {
+  const library = await fresh();
+  const text = '{"name":"Mine","layers":[';
+  await fs.writeFile(library.file("sets/mine.json"), text);
+  await fs.writeFile(library.file("sets/list.json"), "[]");
+  for (const name of ["mine.json", "list.json"]) {
+    await library.rememberSet(name);
+    assert.equal(await library.lastSet(), "night-drive.json");
+  }
+  assert.deepEqual((await library.listSets()).map(({ file, name, error }) => [file, name, Boolean(error)]), [["list.json", "List", true], ["mine.json", "Mine", true], ["night-drive.json", "Night Drive", false]]);
+  await fs.writeFile(library.file(".stage.json"), "{");
+  assert.equal(await library.lastSet(), "night-drive.json");
+  // With no set left that reads, a new one is made beside them.
+  await fs.rm(library.file("sets/night-drive.json"));
+  const made = await library.lastSet();
+  assert.equal((await library.readSet(made)).name, "Untitled");
+  assert.equal(await fs.readFile(library.file("sets/mine.json"), "utf8"), text);
+});

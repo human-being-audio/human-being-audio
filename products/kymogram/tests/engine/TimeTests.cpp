@@ -353,6 +353,31 @@ TEST_CASE("A One Shot slice plays whole after its key is let go, and Choke cuts 
         (void)render(engine, p, 12);
         CHECK(engine.telemetry().activeVoices == 0);
     }
+    SECTION("A One Shot slice turned into a scan table's oscillator ends when its key is up") {
+        // Wavescan reads a scan table's frames round and round, so the hit has no end to reach.
+        vn::Engine engine;
+        engine.prepare(kFs, kBlock);
+        auto p = sliceParams(false);
+        p[vn::ParamId::source] = 0.0f;
+        (void)render(engine, p, 1);
+        engine.noteOn(vn::kSliceBaseNote, 0.9f, 1);
+        (void)render(engine, p, 2);
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+        (void)render(engine, p, 12);
+        CHECK(engine.telemetry().activeVoices == 1); // its key is still down
+        engine.noteOff(vn::kSliceBaseNote, 1);
+        (void)render(engine, p, 12);
+        CHECK(engine.telemetry().activeVoices == 0);
+
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+        (void)render(engine, p, 1);
+        engine.noteOn(vn::kSliceBaseNote, 0.9f, 1);
+        (void)render(engine, p, 2);
+        engine.noteOff(vn::kSliceBaseNote, 1);
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+        (void)render(engine, p, 12);
+        CHECK(engine.telemetry().activeVoices == 0);
+    }
     SECTION("A One Shot slice with nothing loaded ends when its key is up") {
         vn::Engine engine;
         engine.prepare(kFs, kBlock);
@@ -393,4 +418,131 @@ TEST_CASE("Freeze under Stretch holds the head at Start while the grains keep so
     CHECK(head == Catch::Approx(0.4).margin(0.002));
     CHECK(pitchOf(r.left, 4800, kFs) == Catch::Approx(rootPitch(*rig.sample)).epsilon(0.004));
     CHECK(peakOf(r.left, r.left.size() - 4800, r.left.size()) > 0.05);
+}
+
+TEST_CASE("Step's seams and its return to the start are as smooth as Forward's", "[engine]") {
+    std::vector<float> wave(24000);
+    for (std::size_t i = 0; i < wave.size(); ++i)
+        wave[i] = static_cast<float>(0.8 * std::sin(2.0 * std::numbers::pi * 110.3 * static_cast<double>(i) / kFs));
+    const std::shared_ptr<const vn::SampleData> source = vn::buildUserSample(wave, kFs, "sine");
+    struct Setting {
+        vn::SampleEngine engine;
+        vn::TimeMode time;
+        float crossfade;
+        bool zeroLock;
+    };
+    // The largest step from one sample to the next, over a render in which Step walks round the source.
+    const auto largestStep = [&](vn::Direction direction, const Setting& with, float length) {
+        auto p = toneParams(with.time, 1.0f);
+        p[vn::ParamId::engine] = static_cast<float>(with.engine);
+        p[vn::ParamId::loopLength] = length;
+        p[vn::ParamId::loopXfade] = with.crossfade;
+        p[vn::ParamId::zeroLock] = with.zeroLock ? 1.0f : 0.0f;
+        p[vn::ParamId::direction] = static_cast<float>(direction);
+        p[vn::ParamId::bits] = 24.0f;
+        vn::Engine engine;
+        engine.prepare(kFs, kBlock);
+        engine.setUserSample(source, 1);
+        (void)render(engine, p, 1);
+        engine.noteOn(rootKey(*source), 0.9f, 1);
+        int returns = 0;
+        float start = 0.0f;
+        std::vector<float> out;
+        for (int b = 0; b < blocksFor(3.0); ++b) {
+            const auto r = render(engine, p, 1);
+            out.insert(out.end(), r.left.begin(), r.left.end());
+            const float now = engine.telemetry().voices[0].windowStart;
+            returns += now < start ? 1 : 0;
+            start = now;
+        }
+        CHECK((returns > 0) == (direction == vn::Direction::step));
+        double largest = 0.0;
+        for (std::size_t i = 4800; i < out.size(); ++i)
+            largest = std::max(largest, std::abs(static_cast<double>(out[i]) - static_cast<double>(out[i - 1])));
+        return largest;
+    };
+    std::vector<Setting> settings;
+    for (const auto time : {vn::TimeMode::varispeed, vn::TimeMode::stretch})
+        for (const float crossfade : {0.5f, 1.0f})
+            for (const bool zeroLock : {false, true})
+                settings.push_back({vn::SampleEngine::classic, time, crossfade, zeroLock});
+    for (const auto engine : {vn::SampleEngine::granular, vn::SampleEngine::additive})
+        settings.push_back({engine, vn::TimeMode::varispeed, 0.0f, false});
+    for (const auto& with : settings) {
+        // A loop's length sets which parts of the wave its seam brings together.
+        double forward = 0.0;
+        for (const float length : {0.2f, 0.206f, 0.209f, 0.214f})
+            forward = std::max(forward, largestStep(vn::Direction::forward, with, length));
+        const double step = largestStep(vn::Direction::step, with, 0.2f);
+        INFO("engine " << static_cast<int>(with.engine) << ", time " << static_cast<int>(with.time) << ", crossfade "
+                       << with.crossfade << ", zero lock " << with.zeroLock << ": Forward " << forward << ", Step "
+                       << step);
+        CHECK(step < 1.2 * forward);
+    }
+}
+
+TEST_CASE("The reported tail lasts until a One Shot slice let go has played to its end", "[engine][tail]") {
+    const std::shared_ptr<const vn::SampleData> import = toneSample(3.0);
+    for (const int source : {kStab, kJungleBreak, kDustyPad, vn::kUserSource}) {
+        const auto& s = source == vn::kUserSource ? *import : *vn::vault()[static_cast<std::size_t>(source)];
+        int longest = 0;
+        for (int i = 1; i < s.sliceCount; ++i)
+            if (s.sliceEnd(i) - s.sliceStart(i) > s.sliceEnd(longest) - s.sliceStart(longest))
+                longest = i;
+        for (const float speed : {1.0f, 0.25f})
+            for (const auto time : {vn::TimeMode::varispeed, vn::TimeMode::stretch}) {
+                auto p = dryParams();
+                p[vn::ParamId::source] = static_cast<float>(source);
+                p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+                p[vn::ParamId::loopLength] = 1.0f;
+                p[vn::ParamId::ampRelease] = 50.0f;
+                p[vn::ParamId::timeMode] = static_cast<float>(time);
+                p[vn::ParamId::timeSpeed] = speed;
+                p[vn::ParamId::tune] = -5.0f;
+                vn::Engine engine;
+                engine.prepare(kFs, kBlock);
+                engine.setUserSample(import, 1);
+                const double gate = engine.tailSeconds(p, {});
+                p[vn::ParamId::sliceTrigger] = static_cast<float>(vn::SliceTrigger::oneShot);
+                (void)render(engine, p, 1);
+                engine.noteOn(vn::kSliceBaseNote + longest, 0.9f, 1);
+                (void)render(engine, p, 1);
+                engine.noteOff(vn::kSliceBaseNote + longest, 1);
+                const double tail = engine.tailSeconds(p, {});
+                const auto sound = render(engine, p, blocksFor(20.0));
+                const auto due = static_cast<std::size_t>(tail * kFs);
+                std::size_t last = 0;
+                for (std::size_t i = 0; i < sound.left.size(); ++i)
+                    if (std::abs(sound.left[i]) > 1.0e-3f)
+                        last = i;
+                INFO("source " << source << ", speed " << speed << ", time " << static_cast<int>(time) << ": " << tail
+                               << " s reported, " << static_cast<double>(last) / kFs << " s heard");
+                CHECK(last > static_cast<std::size_t>(gate * kFs));
+                CHECK(last <= due);
+            }
+    }
+
+    SECTION("only while a slice plays on, and not where its time stands still") {
+        vn::Engine engine;
+        engine.prepare(kFs, kBlock);
+        auto p = dryParams();
+        p[vn::ParamId::source] = static_cast<float>(kDustyPad);
+        const double plain = engine.tailSeconds(p, {});
+        p[vn::ParamId::sliceTrigger] = static_cast<float>(vn::SliceTrigger::oneShot);
+        for (const auto mode : {vn::PlayMode::chromatic, vn::PlayMode::wavescan, vn::PlayMode::loopSynth}) {
+            p[vn::ParamId::playMode] = static_cast<float>(mode);
+            CHECK(engine.tailSeconds(p, {}) == plain);
+        }
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+        CHECK(engine.tailSeconds(p, {}) > plain);
+        // A route that can hold the slice still leaves the report bounded.
+        vn::ModRoutes routes{};
+        routes[0].source = vn::ModSource::mod1;
+        routes[0].dest = *vn::Matrix::destFor(vn::ParamId::timeSpeed);
+        routes[0].amount = -1.0f;
+        CHECK(engine.tailSeconds(p, routes) > plain + 1.0);
+        CHECK(engine.tailSeconds(p, routes) <= plain + 600.0);
+        p[vn::ParamId::timeSpeed] = 0.0f;
+        CHECK(engine.tailSeconds(p, {}) == plain);
+    }
 }

@@ -239,7 +239,7 @@ void FakeModel::redo() {
 void FakeModel::compute() {
     visuals_.sounding = sounding_;
     visuals_.sampleRate = 48000.0;
-    const int fft = stftSizeFor(params_);
+    const int fft = stftSizeFor(params_, visuals_.sampleRate);
     const int os = oversampleFactorFor(params_);
     visuals_.osFactor = os;
     const int osLat = os == 4 ? 5 : (os == 2 ? 4 : 0);

@@ -50,6 +50,7 @@ constexpr double kDeclickSeconds = 0.003;
 constexpr double kOneShotFadeSeconds = 0.002;
 constexpr double kChokeSeconds = 0.005;
 constexpr double kClockDrift = 0.015;
+constexpr double kPitchDrift = 0.12; // semitones
 // A window played once always fades into its end over at least this, so it never stops mid-wave.
 constexpr double kMinEndFadeSeconds = 0.0005;
 using loop::kMinLoop;
@@ -340,6 +341,16 @@ struct VoiceSmooth {
     double speed = 1.0;
 };
 
+// The window a head plays, in source samples.
+struct Pass {
+    double winA = 0.0;
+    double winB = 1.0;
+    double xfade = 0.0;
+    double period = 1.0;
+    double back = 1.0; // how far the seam sends the head back: a period, or in Step into the next window
+    loop::Window next; // Step's next window
+};
+
 // A grain of Stretch or Beats: where it reads, which way, and its window in converter ticks.
 struct Grain {
     bool active = false;
@@ -349,6 +360,7 @@ struct Grain {
     bool tail = false; // Beats: fills the gap after a hit, at stretch::tailLevel
     double age = 0.0, len = 0.0, in = 0.0, out = 0.0;
     double cut = 1.0, cutStep = 0.0; // a cut fades the grain out over stretch::kCutSeconds
+    Pass pass;                       // Step: the window it started in, which it plays while the voice's walks on
 };
 
 // Both sides share tick times, never their sample holds, nonlinear history or filter state.
@@ -387,7 +399,13 @@ struct VoiceSide {
     }
 };
 
-struct Voice {
+// The ends Zero Lock last moved, and where to.
+struct Snap {
+    double rawA = -1.0, rawB = -1.0;
+    loop::Window to;
+};
+
+struct Voice : Pass {
     bool active = false;
     bool held = false;
     bool sustained = false;
@@ -419,7 +437,7 @@ struct Voice {
     bool sourcePending = true; // takes the block's source when it first renders
     double pos = 0.0;          // the playhead, in the source's own samples
     int dir = 1;
-    double stepOffset = 0.0;
+    double stepOffset = 0.0, nextOffset = 0.0; // Step: how far the window has walked, and will have after its seam
     double scanPhase = 0.0;
     bool fresh = true;
     bool oneShotDone = false;
@@ -434,11 +452,7 @@ struct Voice {
     double segA = 0.0, segB = 0.0; // Beats: the hit the head is in, from its transient to the next
     double tailGain = 1.0;         // Beats: the level its tail grains play at now
 
-    double winA = 0.0;
-    double winB = 1.0;
-    double xfade = 0.0;
-    double period = 1.0;
-    double rawA = -1.0, rawB = -1.0, snapA = 0.0, snapB = 0.0;
+    Snap snap, nextSnap;
 
     double dacPhase = 1.0;
     VoiceSide left, right;
@@ -492,6 +506,9 @@ struct VoiceRun {
     double panL = 1.0, panR = 1.0;
     double subRatio = 0.5;
     double startEff = 0.0;
+    double loopLength = 1.0, crossfade = 0.0;
+    bool grainWindow = false; // Freeze holds the window to a grain's length
+    bool zeroLock = false;
     TimeMode time = TimeMode::varispeed; // Varispeed wherever Time does not act
     double speed = 1.0;                  // Speed with Fit, where Time acts
     double grainMs = 60.0;
@@ -499,9 +516,30 @@ struct VoiceRun {
     bool once = false;           // the window plays once: One Shot, or a Slice One Shot hit
     bool frozen = false;         // Stretch and Beats under Freeze: the head holds at the window's start
     double endFadeSamples = 0.0; // a window played once fades into its end over this much source
+
+    bool walks() const noexcept HBA_NONBLOCKING { return direction == Direction::step && !once; }
 };
 
 } // namespace
+
+// Slower than this a playhead stands still.
+inline constexpr double kStalledSpeed = 1.0e-3;
+// The longest a One Shot slice is reported to play on for, however slow a route can make it.
+inline constexpr double kLongestHitSeconds = 600.0;
+
+// How long a source and its longest slice last as recorded.
+struct SourceSeconds {
+    float whole = 0.0f;
+    float slice = 0.0f;
+};
+static_assert(std::atomic<SourceSeconds>::is_always_lock_free);
+
+inline SourceSeconds secondsOf(const SampleData& s) noexcept HBA_NONBLOCKING {
+    int longest = 0;
+    for (int i = 0; i < std::max(1, s.sliceCount); ++i)
+        longest = std::max(longest, s.sliceEnd(i) - s.sliceStart(i));
+    return {static_cast<float>(s.length / s.rate), static_cast<float>(longest / s.rate)};
+}
 
 struct Engine::Impl {
     std::array<const SampleData*, kVaultCount> vaultPtrs{};
@@ -516,6 +554,7 @@ struct Engine::Impl {
         std::uint32_t generation = 0;
     };
     hba::dsp::SampleExchange<Import> imports;
+    std::atomic<SourceSeconds> importSeconds{};
     const SampleData* user = nullptr;
     std::uint32_t userGen = 0;
     int currentSource = 12;
@@ -676,6 +715,33 @@ struct Engine::Impl {
         return index == kUserSource ? user : nullptr;
     }
 
+    // How long a One Shot slice can play on once its key is up: the longest slice at the slowest `low` lets it move.
+    // One that stands still ends with its key.
+    double hitSeconds(const Params& params, const Params& low, const Params& high) const noexcept HBA_NONBLOCKING {
+        const auto mode = static_cast<PlayMode>(params.choice(ParamId::playMode));
+        if (mode != PlayMode::slice ||
+            static_cast<SliceTrigger>(params.choice(ParamId::sliceTrigger)) != SliceTrigger::oneShot)
+            return 0.0;
+        const int index = params.choice(ParamId::source);
+        const SourceSeconds source = index >= 0 && index < kVaultCount
+                                         ? secondsOf(*vaultPtrs[static_cast<std::size_t>(index)])
+                                         : importSeconds.load(std::memory_order_relaxed);
+        const double fit = stretch::fitSpeed(static_cast<double>(source.whole), params.choice(ParamId::timeFit),
+                                             lastBpm.load(std::memory_order_relaxed));
+        if (stretch::playSpeed(static_cast<double>(high[ParamId::timeSpeed]), fit) < kStalledSpeed)
+            return 0.0;
+        double speed = std::max(kStalledSpeed, stretch::playSpeed(static_cast<double>(low[ParamId::timeSpeed]), fit));
+        if (static_cast<SampleEngine>(params.choice(ParamId::engine)) == SampleEngine::classic &&
+            stretch::timeOf(mode, static_cast<TimeMode>(params.choice(ParamId::timeMode))) == TimeMode::varispeed) {
+            const double semitones = static_cast<double>(low[ParamId::tune]) +
+                                     0.01 * static_cast<double>(low[ParamId::fine]) +
+                                     12.0 * std::round(static_cast<double>(params[ParamId::octave])) -
+                                     kPitchDrift * static_cast<double>(high[ParamId::drift]);
+            speed *= std::exp2(semitones / 12.0);
+        }
+        return std::min(static_cast<double>(source.slice) / speed, kLongestHitSeconds);
+    }
+
     int allocateVoice(int midiNote, int memberChannel) noexcept HBA_NONBLOCKING {
         return static_cast<int>(hba::dsp::chooseVoice(
             voices,
@@ -704,7 +770,7 @@ struct Engine::Impl {
         v.dacPhase = 1.0;
         v.left = v.right = {};
         v.stereo = false;
-        v.rawA = v.rawB = -1.0;
+        v.snap = v.nextSnap = {};
         v.zInit = false;
         v.sm.init = false;
         v.subPhase = 0.0;
@@ -980,7 +1046,7 @@ struct Engine::Impl {
         const int slices = user != nullptr ? std::max(1, user->sliceCount) : 1;
         for (auto& v : voices)
             if (v.active && v.srcIndex == kUserSource) {
-                v.rawA = v.rawB = -1.0;
+                v.snap = v.nextSnap = {};
                 v.fresh = true;
                 v.slice = ((v.midiNote - kSliceBaseNote) % slices + slices) % slices;
                 for (auto& g : v.grains)
@@ -990,31 +1056,17 @@ struct Engine::Impl {
             }
     }
 
-    // The window the playhead loops in this tick (source samples), with its crossfade and period.
-    void computeWindow(Voice& v, const SampleData& s, const VoiceRun& run, bool freeze, bool zeroLock,
-                       double loopLength, double xfadeAmt) noexcept HBA_NONBLOCKING {
-        const loop::Window r = loop::region(s, run.mode, v.slice);
+    // The window as it plays, `walked` samples into Step's walk.
+    static loop::Window placeWindow(const Voice& v, const VoiceRun& run, loop::Window r, double walked,
+                                    Snap& snap) noexcept HBA_NONBLOCKING {
+        const SampleData& s = *run.src;
         const double lo = r.a, hi = r.b;
-        double a = loop::startOf(r, run.startEff);
-        const double wLen = loop::width(s, r, loopLength, freeze);
-        if (run.direction == Direction::step) {
-            if (a + v.stepOffset + kMinLoop > hi)
-                v.stepOffset = 0.0;
-            a += v.stepOffset;
-        }
-        double b = std::min(hi, a + wLen);
-        if (b - a < kMinLoop)
-            a = std::max(lo, b - kMinLoop);
-        if (zeroLock && b - a > loop::kZeroLockMinWindow && !s.mips[0].empty()) {
-            if (std::abs(a - v.rawA) >= 0.5 || std::abs(b - v.rawB) >= 0.5) {
-                v.rawA = a;
-                v.rawB = b;
-                const loop::Window snapped = loop::zeroLocked(s, {a, b}, r);
-                v.snapA = snapped.a;
-                v.snapB = snapped.b;
-            }
-            a = v.snapA;
-            b = v.snapB;
+        auto [a, b] = loop::window(s, r, run.startEff, run.loopLength, run.grainWindow, walked);
+        if (run.zeroLock && b - a > loop::kZeroLockMinWindow && !s.mips[0].empty()) {
+            if (std::abs(a - snap.rawA) >= 0.5 || std::abs(b - snap.rawB) >= 0.5)
+                snap = {a, b, loop::zeroLocked(s, {a, b}, r)};
+            a = snap.to.a;
+            b = snap.to.b;
         }
         if (v.stereo) {
             // Only whole file frames in [a,b) belong to a read, even when a filter reaches either edge.
@@ -1029,10 +1081,31 @@ struct Engine::Impl {
             a = std::clamp(cut(a), lo, std::max(lo, last - 1.0));
             b = std::min(cut(b), last);
         }
+        return {a, b};
+    }
+
+    // The window the playhead loops in this tick (source samples), with its crossfade, period and seam.
+    static void computeWindow(Voice& v, const VoiceRun& run) noexcept HBA_NONBLOCKING {
+        const loop::Window r = loop::region(*run.src, run.mode, v.slice);
+        const bool step = run.direction == Direction::step;
+        if (step && loop::startOf(r, run.startEff) + v.stepOffset + kMinLoop > r.b)
+            v.stepOffset = 0.0;
+        const loop::Window w = placeWindow(v, run, r, step ? v.stepOffset : 0.0, v.snap);
+        const auto [a, b] = w;
         v.winA = a;
         v.winB = b;
-        v.xfade = run.once ? 0.0 : loop::crossfade({a, b}, run.direction, xfadeAmt);
+        v.xfade = run.once ? 0.0 : loop::crossfade(w, run.direction, run.crossfade);
+        if (run.walks()) {
+            const double width = loop::width(*run.src, r, run.loopLength, run.grainWindow);
+            v.nextOffset = loop::walkOn(r, run.startEff, width, v.stepOffset, w);
+            const loop::Window next = placeWindow(v, run, r, v.nextOffset, v.nextSnap);
+            v.xfade = loop::stepCrossfade(w, next, run.crossfade);
+            v.back = std::max(1.0, b - v.xfade - next.a);
+            v.next = next;
+        }
         v.period = run.direction == Direction::pingPong ? 2.0 * (b - a) : std::max(1.0, (b - a) - v.xfade);
+        if (!run.walks())
+            v.back = v.period;
         if (v.fresh) {
             v.fresh = false;
             const bool reverse = run.direction == Direction::reverse;
@@ -1041,11 +1114,18 @@ struct Engine::Impl {
         }
     }
 
-    // Moves a playhead `step` source samples through the window the way Direction plays it. Step's walk moves the
-    // window only for the voice's own head (`walks`). A window played once stops at its end and returns true there.
-    bool moveHead(Voice& v, double& pos, int& dir, const VoiceRun& run, double step, bool loopSynth,
-                  bool walks) noexcept HBA_NONBLOCKING {
-        const double a = v.winA, b = v.winB, X = v.xfade, period = v.period;
+    // Step's head has passed its seam: the window it landed in is the one that plays.
+    static void walkWindow(Voice& v, const VoiceRun& run) noexcept HBA_NONBLOCKING {
+        v.stepOffset = v.nextOffset;
+        v.snap = v.nextSnap;
+        computeWindow(v, run);
+    }
+
+    // Moves a playhead `step` source samples through the window `w` the way Direction plays it. A window played once
+    // stops at its end and returns true there.
+    static bool moveHead(const Pass& w, double& pos, int& dir, const VoiceRun& run, double step,
+                         bool loopSynth) noexcept HBA_NONBLOCKING {
+        const double a = w.winA, b = w.winB, X = w.xfade, period = w.period;
         if (run.once) {
             if (run.direction == Direction::reverse) {
                 pos -= step;
@@ -1063,17 +1143,21 @@ struct Engine::Impl {
             return false;
         }
         switch (run.direction) {
-        case Direction::forward:
         case Direction::step:
+            pos += step;
+            if (pos >= b) {
+                pos -= w.back;
+                if (pos >= b)
+                    pos = b - w.back;
+            } else if (loopSynth && pos < a - period) {
+                pos = a;
+            }
+            break;
+        case Direction::forward:
         case Direction::oneShot:
             pos += step;
             if (pos >= b) {
                 pos -= period;
-                if (run.direction == Direction::step && walks) {
-                    const double walk = 0.25 * (b - a);
-                    v.stepOffset += walk;
-                    pos += walk;
-                }
                 if (pos >= b || pos < a - period)
                     pos = a + X;
             } else if (loopSynth && pos < a - period) {
@@ -1106,22 +1190,49 @@ struct Engine::Impl {
         return false;
     }
 
-    // The source at `pos` as the window plays it: across the seam, its end fades into its start.
-    double readWindow(const Voice& v, const VoiceRun& run, double pos) const noexcept HBA_NONBLOCKING {
+    // Moves the voice's own playhead, and in Step the window with it.
+    static bool moveVoiceHead(Voice& v, const VoiceRun& run, double step, bool loopSynth) noexcept HBA_NONBLOCKING {
+        const double before = v.pos;
+        const bool ended = moveHead(v, v.pos, v.dir, run, step, loopSynth);
+        if (run.walks() && v.pos < before) {
+            walkWindow(v, run);
+            if (v.pos < v.winA || v.pos >= v.winB)
+                v.pos = v.winA + v.xfade;
+        }
+        return ended;
+    }
+
+    // Moves a grain through `w`: in Step it crosses into the next window as the head does, and stays in that one.
+    static bool moveGrain(Grain& g, const Pass& w, const VoiceRun& run, double step,
+                          bool loopSynth) noexcept HBA_NONBLOCKING {
+        const double before = g.pos;
+        const bool ended = moveHead(w, g.pos, g.dir, run, step, loopSynth);
+        if (run.walks() && g.pos < before) {
+            auto& p = g.pass;
+            p.winA = p.next.a;
+            p.winB = p.next.b;
+            p.period = p.back = std::max(1.0, p.winB - p.winA - p.xfade);
+            p.next = {p.winA, p.winB};
+        }
+        return ended;
+    }
+
+    // The source at `pos` as the window `w` plays it: across the seam, its end fades into where the head goes next.
+    double readWindow(const Pass& w, const VoiceRun& run, double pos) const noexcept HBA_NONBLOCKING {
         const auto read = [&](double p) noexcept HBA_NONBLOCKING -> double {
             return readAt<false>(run.mipData, run.mipLen, p * run.mipScale, run.interp, *sinc);
         };
-        const double a = v.winA, b = v.winB, X = v.xfade, period = v.period;
+        const double a = w.winA, b = w.winB, X = w.xfade;
         double y = read(pos);
         if (X > 1.0) {
             if (run.direction == Direction::reverse) {
                 if (pos < a + X && pos >= a) {
                     const double g = smoothstep((a + X - pos) / X);
-                    y = (1.0 - g) * y + g * read(pos + period);
+                    y = (1.0 - g) * y + g * read(pos + w.back);
                 }
             } else if (pos >= b - X && pos < b) {
                 const double g = smoothstep((pos - (b - X)) / X);
-                y = (1.0 - g) * y + g * read(pos - period);
+                y = (1.0 - g) * y + g * read(pos - w.back);
             }
         }
         return y;
@@ -1153,7 +1264,7 @@ struct Engine::Impl {
             const float* d1 = run.mipData + static_cast<std::size_t>(f1) * static_cast<std::size_t>(run.frameLen);
             return y0 + (readAt<true>(d1, run.frameLen, p, run.interp, *sinc) - y0) * xf;
         }
-        if (moveHead(v, v.pos, v.dir, run, step, loopSynth, true))
+        if (moveVoiceHead(v, run, step, loopSynth))
             v.oneShotDone = true;
         return readWindow(v, run, v.pos) * endGain(v, run, v.pos);
     }
@@ -1195,8 +1306,12 @@ struct Engine::Impl {
                 v.pos = a - turn + phase;
             } else {
                 v.pos = hba::dsp::foldIntoLoop({a, b, hba::dsp::LoopWrap::loop}, v.pos);
-                if (run.direction == Direction::step)
-                    v.stepOffset += 0.25 * (b - a);
+                if (run.walks()) {
+                    const double past = v.pos - a;
+                    walkWindow(v, run);
+                    v.pos = v.winA + std::min(past, v.winB - v.winA - 1.0);
+                    cell.setWindow(v.winA, v.winB, false, false);
+                }
             }
         }
         return {out[0] * gain, out[1] * gain};
@@ -1248,6 +1363,7 @@ struct Engine::Impl {
         g.tail = tail;
         g.pos = at;
         g.dir = dir;
+        g.pass = v;
         g.len = std::max(1.0, len);
         g.in = std::clamp(in, 0.0, g.len);
         g.out = std::clamp(out, 0.0, g.len - g.in);
@@ -1281,7 +1397,7 @@ struct Engine::Impl {
         if (!v.timeDone) {
             if (run.frozen)
                 v.pos = run.direction == Direction::reverse ? v.winB - 1.0 : v.winA;
-            else if (moveHead(v, v.pos, v.dir, run, headStep, loopSynth, true))
+            else if (moveVoiceHead(v, run, headStep, loopSynth))
                 v.timeDone = true;
         }
         const double grainTicks = std::max(stretch::kMinGrainTicks, run.grainMs * 0.001 * clockHz);
@@ -1339,13 +1455,14 @@ struct Engine::Impl {
         for (auto& g : v.grains) {
             if (!g.active)
                 continue;
+            const Pass& pass = run.walks() ? g.pass : v;
             const double w = stretch::window(g.age, g.len, g.in, g.out) * g.cut * (g.tail ? tail : 1.0);
             if (w > 0.0)
-                y += w * readWindow(v, run, g.pos);
+                y += w * readWindow(pass, run, g.pos);
             g.age += 1.0;
             if (g.cutStep > 0.0)
                 g.cut -= g.cutStep;
-            if (g.age >= g.len || g.cut <= 0.0 || moveHead(v, g.pos, g.dir, run, pitchStep, loopSynth, false))
+            if (g.age >= g.len || g.cut <= 0.0 || moveGrain(g, pass, run, pitchStep, loopSynth))
                 g.active = false;
             any = any || g.active;
         }
@@ -1674,11 +1791,11 @@ struct Engine::Impl {
                 run.frozen = freeze && (stereo || run.time != TimeMode::varispeed);
                 run.endFadeSamples = endFadeSec * s->rate;
                 if (!scanTable) {
-                    const PlayMode windowMode = loopSynth ? PlayMode::loopSynth : playMode;
-                    VoiceRun tmp = run;
-                    tmp.mode = windowMode;
-                    computeWindow(v, *s, tmp, freeze && !stereo && run.time == TimeMode::varispeed, zeroLock,
-                                  vp.loopLength, stereo ? 0.0 : vp.xfade);
+                    run.loopLength = vp.loopLength;
+                    run.crossfade = stereo ? 0.0 : vp.xfade;
+                    run.grainWindow = freeze && !stereo && run.time == TimeMode::varispeed;
+                    run.zeroLock = zeroLock;
+                    computeWindow(v, run);
                     if (stereo) {
                         cell.configure(v.engine, *s, v.winA, v.winB, run.once, direction == Direction::pingPong,
                                        !offline);
@@ -1826,7 +1943,7 @@ struct Engine::Impl {
                     const double memberBendSt =
                         (v.memberChannel > 1) ? static_cast<double>(chBendSt[static_cast<std::size_t>(v.memberChannel)])
                                               : 0.0;
-                    const double driftSt = 0.12 * vp.drift * v.driftA;
+                    const double driftSt = kPitchDrift * vp.drift * v.driftA;
                     const double offsetSt = (v.currentPitch - v.targetPitch) + octShiftSt + vp.tune + vp.fine * 0.01 +
                                             masterBendSt + memberBendSt + driftSt;
                     const double hz = tuning.noteToHz(v.midiNote, offsetSt);
@@ -1850,8 +1967,10 @@ struct Engine::Impl {
                     if (stepped)
                         v.sm.scanFrame = std::round(run.startEff * static_cast<double>(kScanFrames - 1));
                     // A hit plays to its end whatever its key does, so one that cannot get there (time held by
-                    // Freeze or Speed at 0, or nothing to read) ends when its key is up.
-                    const bool stalled = run.mipData == nullptr || run.frozen || v.sm.speed < 1.0e-3;
+                    // Freeze or Speed at 0, a scan table's frame read round and round, or nothing to read) ends when
+                    // its key is up.
+                    const bool stalled =
+                        run.mipData == nullptr || run.scanMode || run.frozen || v.sm.speed < kStalledSpeed;
                     if (v.hit && stalled && !v.held && !v.sustained && !v.ampEnv.releasing())
                         releaseVoice(v);
                     const double clockHz = std::exp2(v.sm.clockLog) * (1.0 + kClockDrift * vp.drift * v.driftB);
@@ -2174,6 +2293,7 @@ const hba::dsp::TuningTable& Engine::tuning() const noexcept HBA_NONBLOCKING { r
 void Engine::setNoteParams(const Params& params) noexcept HBA_NONBLOCKING { impl_->syncNoteParams(params); }
 
 void Engine::setUserSample(std::shared_ptr<const SampleData> data, std::uint32_t generation) noexcept {
+    impl_->importSeconds.store(data != nullptr ? secondsOf(*data) : SourceSeconds{}, std::memory_order_relaxed);
     auto& writer = impl_->imports;
     writer.writable() = {std::move(data), generation};
     writer.publish();
@@ -2265,7 +2385,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     }
     if (most(ParamId::roomMix) > 0.01)
         tail = std::max(tail, ShimmerRoom::decaySeconds(most(ParamId::roomSize)) * (1.0 + most(ParamId::roomShimmer)));
-    return relSec + tail + 0.05;
+    return relSec + impl_->hitSeconds(params, low, high) + tail + 0.05;
 }
 
 const TelemetrySnapshot& Engine::telemetry() const noexcept HBA_NONBLOCKING { return impl_->telemetry; }

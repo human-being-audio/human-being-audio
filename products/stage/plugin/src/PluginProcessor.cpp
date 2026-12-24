@@ -4,25 +4,25 @@
 #include "PluginEditor.h"
 
 #include <algorithm>
+#include <mutex>
 
 namespace st {
 
 namespace {
 const juce::Identifier kRole{"trackRole"};
 
-// The layers taken by the instances in this process, one bit each. A new instance takes the lowest free one, so the
-// second track Stage goes on is layer 2 without a click.
-std::atomic<unsigned> layersTaken{0};
+// How many instances in this process play each role. A new one takes the lowest layer that none plays, so the second
+// track Stage goes on is layer 2 without a click.
+std::mutex rolesLock;
+std::array<int, kLastLayerRole + 1> rolesPlayed{};
 
 int claimLayer() {
-    auto taken = layersTaken.load();
-    for (;;) {
-        int layer = 1;
-        while (layer < kLastLayerRole && (taken & (1U << layer)) != 0)
-            ++layer;
-        if (layersTaken.compare_exchange_weak(taken, taken | (1U << layer)))
-            return layer;
-    }
+    const std::scoped_lock lock(rolesLock);
+    int layer = 1;
+    while (layer < kLastLayerRole && rolesPlayed[static_cast<std::size_t>(layer)] > 0)
+        ++layer;
+    ++rolesPlayed[static_cast<std::size_t>(layer)];
+    return layer;
 }
 } // namespace
 
@@ -32,15 +32,23 @@ PluginProcessor::PluginProcessor(const juce::File& hub)
                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       state(*this, nullptr, "Stage", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("StageModCurves"), true), modulation(state),
-      presets(state, curves, modulation), values_(state, kParams), link_(*wire_, hub), claimedLayer_(claimLayer()) {
-    setRole(claimedLayer_);
+      presets(state, curves, modulation), values_(state, kParams), link_(*wire_, hub), firstLayer_(claimLayer()),
+      role_(firstLayer_) {
+    setRole(firstLayer_);
 }
 
-PluginProcessor::~PluginProcessor() { layersTaken.fetch_and(~(1U << claimedLayer_)); }
+PluginProcessor::~PluginProcessor() {
+    const std::scoped_lock lock(rolesLock);
+    --rolesPlayed[static_cast<std::size_t>(role_.load())];
+}
 
 void PluginProcessor::setRole(int role) {
     const int played = std::clamp(role, kDrumsRole, kLastLayerRole);
-    role_.store(played);
+    {
+        const std::scoped_lock lock(rolesLock);
+        --rolesPlayed[static_cast<std::size_t>(role_.exchange(played))];
+        ++rolesPlayed[static_cast<std::size_t>(played)];
+    }
     link_.setRole(played);
     state.state.setProperty(kRole, played, nullptr);
 }
@@ -54,7 +62,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int) {
     sender_.allNotesOff();
     engine_.prepare(sampleRate_);
     engine_.setModCurves(curves.all());
-    engine_.setRoutes(modulation.routes());
+    engine_.setRoutes(midiLearn().depths.prepared(modulation, audioRoutes_));
 }
 
 void PluginProcessor::reset() {
@@ -165,7 +173,7 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
         return false;
-    const int role = session.getProperty(kRole, claimedLayer_);
+    const int role = session.getProperty(kRole, firstLayer_);
     state.replaceState(session);
     setRole(role);
     learn_.restore(session);

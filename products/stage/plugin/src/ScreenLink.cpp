@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "ScreenLink.h"
 
+#include <hba/core/value_text.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -80,16 +82,15 @@ bool writeAll(juce::StreamingSocket& socket, const void* data, std::size_t size)
 #endif
 }
 
-void append(std::string& out, const char* format, double value) {
-    char text[40];
-    std::snprintf(text, sizeof text, format, value);
-    out += text;
+// Never through the C locale, which a host may set to one with a decimal comma. What is not a number reads 0.
+void append(std::string& out, const char* before, double value, int decimals, const char* after = "") {
+    out += before + hba::core::value_text_detail::number(value, decimals, false) + after;
 }
 
 template <typename Values> void appendList(std::string& out, const char* name, const Values& values) {
     out += std::string(",\"") + name + "\":[";
     for (std::size_t i = 0; i < values.size(); ++i)
-        append(out, i == 0 ? "%.3f" : ",%.3f", static_cast<double>(values[i]));
+        append(out, i == 0 ? "" : ",", static_cast<double>(values[i]), 3);
     out += "]";
 }
 
@@ -182,7 +183,7 @@ struct ScreenLink::State {
             }
             prepare(sound);
             std::string header = prefix + "\"sound\":{\"channels\":2,\"frame\":" + std::to_string(framesSent);
-            append(header, ",\"rate\":%.1f}}\n", rate);
+            append(header, ",\"rate\":", rate, 1, "}}\n");
             if (!writeAll(sound, header.data(), header.size())) {
                 sound.close();
                 return;
@@ -213,8 +214,8 @@ struct ScreenLink::State {
         notes += notes.empty() ? "[" : ",[";
         notes += on ? "1," : "0,";
         notes += std::to_string(event.note) + "," + std::to_string(event.channel) + ",";
-        append(notes, "%.3f,", static_cast<double>(event.velocity));
-        append(notes, "%.5f,", event.ppq);
+        append(notes, "", static_cast<double>(event.velocity), 3, ",");
+        append(notes, "", event.ppq, 5, ",");
         notes += std::to_string(event.micros) + "]";
     }
 
@@ -240,29 +241,29 @@ struct ScreenLink::State {
     std::string line(const Event& block, const Heard* heard) const {
         std::string text = prefix + "\"role\":" + std::to_string(role.load());
         text += ",\"us\":" + std::to_string(block.micros);
-        append(text, ",\"ppq\":%.5f", block.ppq);
+        append(text, ",\"ppq\":", block.ppq, 5);
         if (block.frame >= 0)
             text += ",\"frame\":" + std::to_string(block.frame);
-        append(text, ",\"bpm\":%.3f", block.bpm);
+        append(text, ",\"bpm\":", block.bpm, 3);
         text += std::string(",\"playing\":") + (block.playing ? "true" : "false");
         text += ",\"sig\":[" + std::to_string(block.sigNumerator) + "," + std::to_string(block.sigDenominator) + "]";
-        append(text, ",\"level\":%.4f", static_cast<double>(block.level));
+        append(text, ",\"level\":", static_cast<double>(block.level), 4);
         appendList(text, "knobs", block.knobs);
         text += ",\"notes\":[" + notes + "],\"held\":[";
         for (std::size_t i = 0; i < held.size(); ++i) {
             text += (i == 0 ? "[" : ",[") + std::to_string(held[i].note) + "," + std::to_string(held[i].channel);
-            append(text, ",%.5f]", held[i].ppq);
+            append(text, ",", held[i].ppq, 5, "]");
         }
         text += "]";
         if (heard != nullptr) {
-            append(text, ",\"hear\":{\"low\":%.3f", static_cast<double>(heard->low));
-            append(text, ",\"mid\":%.3f", static_cast<double>(heard->mid));
-            append(text, ",\"high\":%.3f", static_cast<double>(heard->high));
-            append(text, ",\"onset\":%.3f", static_cast<double>(heard->onset));
-            append(text, ",\"bright\":%.3f", static_cast<double>(heard->bright));
-            append(text, ",\"noise\":%.3f", static_cast<double>(heard->noise));
+            append(text, ",\"hear\":{\"low\":", static_cast<double>(heard->low), 3);
+            append(text, ",\"mid\":", static_cast<double>(heard->mid), 3);
+            append(text, ",\"high\":", static_cast<double>(heard->high), 3);
+            append(text, ",\"onset\":", static_cast<double>(heard->onset), 3);
+            append(text, ",\"bright\":", static_cast<double>(heard->bright), 3);
+            append(text, ",\"noise\":", static_cast<double>(heard->noise), 3);
             if (heard->pitch >= 0.0f)
-                append(text, ",\"pitch\":%.2f", static_cast<double>(heard->pitch));
+                append(text, ",\"pitch\":", static_cast<double>(heard->pitch), 2);
             else
                 text += ",\"pitch\":null";
             appendList(text, "bands", heard->bands);

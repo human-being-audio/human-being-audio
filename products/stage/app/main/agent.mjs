@@ -3,7 +3,8 @@
 // a few frames, so the model sees what it made.
 //
 // The conversation only grows: each reply goes back exactly as it came, thinking and all, because
-// the API refuses a thinking block whose history was edited.
+// the API refuses a thinking block whose history was edited. A reply that a second model took over
+// part way is the exception: see `standing`.
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import fs from "node:fs/promises";
@@ -49,6 +50,15 @@ const STOPPED = {
   turns: `Stopped after ${TURNS} tries without passing every check.`,
 };
 
+// What to send back of a reply: https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/responses#send-the-turn-back
+// The model that declined leaves its thinking and its calls before the last `fallback` block. The model that took
+// over never read them, so they are neither sent nor run.
+const LEFT_BEHIND = ["tool_use", "thinking", "redacted_thinking", "connector_text"];
+function standing(content) {
+  const handover = content.findLastIndex((block) => block.type === "fallback");
+  return content.filter((block, i) => i >= handover || !LEFT_BEHIND.includes(block.type));
+}
+
 const tool = (name, description, properties) => ({
   name, description, eager_input_streaming: true,
   input_schema: { type: "object", properties: Object.fromEntries(properties.map((key) => [key, { type: "string" }])), required: properties, additionalProperties: false },
@@ -68,6 +78,7 @@ export async function writeFile({ client, model, instructions, field, request, f
   ];
   const messages = [{ role: "user", content: existing ? `This is the file to change:\n\n${existing}\n\nThe change asked for: ${request}` : request }];
   let saved = existing ?? "", played = null, pictures = [], stopped = "turns", said = "";
+  let kept = null, failure = null;   // the last save that passed every check, or the last save while none has
 
   // One reply, streamed so a long file shows progress. A tool input the SDK cannot parse at all, or a
   // connection dropped part way, is asked for again; what the API itself refuses is not.
@@ -97,32 +108,44 @@ export async function writeFile({ client, model, instructions, field, request, f
     return null;
   }
 
+  // A job cut short keeps what it had saved, unless the person stopped it.
+  const orCutShort = (work) => work.catch((error) => {
+    if (signal?.aborted || !kept) throw error;
+    failure = error;
+    return null;
+  });
+
   for (let turn = 0; turn < TURNS; turn += 1) {
     say(turn ? "Looking at the frames" : "Thinking");
-    const message = await reply();
+    const message = await orCutShort(reply());
+    if (!message) break;
     usage.input += message.usage.input_tokens + (message.usage.cache_creation_input_tokens ?? 0);
     usage.cached += message.usage.cache_read_input_tokens ?? 0;
     usage.output += message.usage.output_tokens;
     said = message.content.filter((block) => block.type === "text").map((block) => block.text).join("").trim();
     // Only a reply that ended on its tool calls may run them: any other ending can have cut one short.
     if (message.stop_reason !== "tool_use") { stopped = message.stop_reason; break; }
-    messages.push({ role: "assistant", content: message.content });
+    const content = standing(message.content);
+    messages.push({ role: "assistant", content });
 
     // Several edits in one reply cost one play, of the file they all leave behind.
-    const results = message.content.filter((block) => block.type === "tool_use").map((call) => ({ call, wrong: apply(call) }));
+    const results = content.filter((block) => block.type === "tool_use").map((call) => ({ call, wrong: apply(call) }));
     const last = results.findLast((result) => !result.wrong);
     if (last && saved !== played?.text) {
       await fs.writeFile(file, saved);
       say("Saved, checking it");
-      played = { ...(await check(`${url}?v=${attempts.length}`, saved)), text: saved };
-      limit.throwIfAborted();
+      const result = await orCutShort(check(`${url}?v=${attempts.length}`, saved));
+      if (!result) break;
+      signal?.throwIfAborted();
+      played = { ...result, text: saved };
       attempts.push(played.report);
+      if (played.report.passed || !kept?.report.passed) kept = played;
       if (played.pictures.length) pictures = played.pictures;
       say(played.report.passed ? "Passed every check" : "Fixing what a check found");
     }
     messages.push({
       role: "user",
-      content: results.map(({ call, wrong }) => ({
+      content: !results.length ? [{ type: "text", text: "Stage received no call. Call `write` or `edit`, or reply with one short sentence if the file is done." }] : results.map(({ call, wrong }) => ({
         type: "tool_result", tool_use_id: call.id, ...(wrong && { is_error: true }),
         content: wrong ?? (call !== last.call ? "Applied. The result of the last change in this turn has the checks." : [
           { type: "text", text: JSON.stringify(played.report) },
@@ -131,10 +154,15 @@ export async function writeFile({ client, model, instructions, field, request, f
       })),
     });
   }
-  const passed = attempts.at(-1)?.passed ?? false;
+  if (failure) {
+    if (saved !== kept.text) await fs.writeFile(file, kept.text);
+    saved = kept.text;
+    pictures = kept.pictures;
+  }
+  const checks = (failure ? kept : played)?.report ?? null, passed = checks?.passed ?? false;
   return {
-    passed, attempts, pictures, usage, said, seconds: Math.round((Date.now() - started) / 1000), bytes: saved.length,
-    note: stopped === "end_turn" || (stopped === "turns" && passed) ? (attempts.length ? null : "Claude replied without making anything.") : (STOPPED[stopped] ?? `Claude stopped early (${stopped}).`),
+    passed, checks, attempts, pictures, usage, said, seconds: Math.round((Date.now() - started) / 1000), bytes: saved.length,
+    note: failure ? explain(failure) : stopped === "end_turn" || (stopped === "turns" && passed) ? (attempts.length ? null : "Claude replied without making anything.") : (STOPPED[stopped] ?? `Claude stopped early (${stopped}).`),
   };
 }
 

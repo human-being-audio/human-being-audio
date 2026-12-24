@@ -692,6 +692,7 @@ struct Params {
     }
     bool on(ParamId id) const noexcept HBA_NONBLOCKING { return values[static_cast<std::size_t>(id)] >= 0.5f; }
     bool flag(ParamId id) const noexcept HBA_NONBLOCKING { return on(id); }
+    bool operator==(const Params&) const = default;
 };
 
 std::optional<ParamId> findParam(std::string_view key);

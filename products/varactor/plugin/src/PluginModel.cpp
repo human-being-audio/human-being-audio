@@ -86,30 +86,48 @@ void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
     processor_.enqueueTouchPlay(active, midiNote, chordMode);
 }
 
-void PluginModel::prepareWavBounce(bool force) {
-    const auto st = processor_.bouncer.state();
-    if (st == ui::BounceState::rendering)
-        return;
-    if (!force && st == ui::BounceState::ready && processor_.bouncer.file().existsAsFile())
-        return;
+BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
-    req.routes = processor_.modulation.routes();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
+    req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sequence = processor_.sequence.get();
     req.sampleRate = processor_.sampleRate();
     req.bpm = processor_.lastBpm();
     const int qStep = processor_.renderQuality.played(req.params.choice(ParamId::quality), true);
     req.oversampling = kQualityFactors[static_cast<std::size_t>(qStep)];
-    processor_.bouncer.start(req, processor_.presets.currentName());
+    return req;
+}
+
+ui::BounceState PluginModel::bounceState() const {
+    const auto state = processor_.bouncer.state();
+    if (state != ui::BounceState::ready)
+        return state;
+    // The host can edit parameters and tempo without passing through the editor.
+    return prepared_ && *prepared_ == bounceRequest() ? state : ui::BounceState::idle;
+}
+
+void PluginModel::prepareWavBounce(bool force) {
+    const auto state = bounceState();
+    if (state == ui::BounceState::rendering)
+        return;
+    if (!force && state == ui::BounceState::ready && processor_.bouncer.file().existsAsFile())
+        return;
+    const auto req = bounceRequest();
+    if (processor_.bouncer.start(req, processor_.presets.currentName()))
+        prepared_ = req;
 }
 
 void PluginModel::startWavDrag() {
-    if (processor_.bouncer.state() != ui::BounceState::ready)
-        return;
-    const auto wav = processor_.bouncer.file();
-    if (wav.existsAsFile())
-        hba::host::dragExternalFile(wav, dragSource_);
+    if (bounceState() == ui::BounceState::ready) {
+        const auto wav = processor_.bouncer.file();
+        if (wav.existsAsFile()) {
+            hba::host::dragExternalFile(wav, dragSource_);
+            return;
+        }
+    }
+    prepareWavBounce(false);
 }
 
 void PluginModel::startMidiDrag() {
@@ -252,7 +270,7 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     eval[ParamId::seqMode] = 0.0f;
     auto engine = std::make_unique<Engine>();
     engine->prepare(rate, kBlock);
-    engine->setRoutes(processor_.modulation.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     engine->setSequence(processor_.sequence.get());
     engine->setOversamplingOverride(1);

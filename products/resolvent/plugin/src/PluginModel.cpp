@@ -67,7 +67,7 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     p[ParamId::audition] = 0.0f;
     auto engine = std::make_unique<Engine>();
     engine->prepare(kRate, kBlock);
-    engine->setRoutes(processor_.routes());
+    engine->setRoutes(processor_.playedRoutes());
     engine->setModCurves(processor_.curves.all());
     std::vector<float> left(static_cast<std::size_t>(kBlock * kTotalBlocks)), right(left.size());
     std::vector<float> scL(left.size()), scR(left.size());

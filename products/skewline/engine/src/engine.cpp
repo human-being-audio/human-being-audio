@@ -10,6 +10,7 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/note_stack.h>
 #include <hba/dsp/tilt.h>
+#include <hba/dsp/transport_run.h>
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
 
 namespace sk {
 
@@ -98,11 +100,13 @@ struct Engine::Impl {
     int playLen = 0, playPos = 0;
     int xfadeRem = 0, previousPos = 0, previousLen = 0;
     int remaining = 0;
+    int wetFade = 0; // what a seek leaves of the wet, in samples
     bool hasTransform = false, wasFrozen = false;
     bool forceRecapture = false;
     std::atomic<bool> recapture{false};
     double lastTransportPpq = 0.;
     bool hadTransportPlaying = false;
+    hba::dsp::TransportRun run;
     int budget = 0;
     std::array<hba::dsp::DelayLine<double>, 2> monitor;
     std::uint64_t generation = 0;
@@ -199,13 +203,14 @@ struct Engine::Impl {
     void clearAudio() noexcept HBA_NONBLOCKING {
         invalidate();
         hadTransportPlaying = wasFrozen = false;
+        run = {};
         for (auto& line : monitor)
             line.clear();
         tone.reset();
         limiter.reset();
         capWritePos = capLen = 0;
         exactLen = rounding = 0.;
-        playLen = playPos = xfadeRem = remaining = 0;
+        playLen = playPos = xfadeRem = remaining = wetFade = 0;
         hasTransform = forceRecapture = false;
         activeReport = {};
         envState = 0.0;
@@ -214,6 +219,17 @@ struct Engine::Impl {
         controlCountdown = 0;
         sources = {};
         routeSend = {};
+    }
+
+    // The recorded audio is not in order with what comes next. The incoming audio is, so the monitor plays on.
+    void dropCapture() noexcept HBA_NONBLOCKING {
+        invalidate();
+        if (hasTransform)
+            wetFade = kCrossfadeSamples;
+        if (remaining > 0)
+            remaining = std::max(remaining, wetFade);
+        hasTransform = forceRecapture = false;
+        activeReport = {};
     }
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -343,6 +359,7 @@ struct Engine::Impl {
             activeReport = pendingReport;
             activeSettings = pendingSettings;
             hasTransform = true;
+            wetFade = 0;
             pendingLen = 0;
         }
         if (hasTransform && !pendingLen && !xfadeRem && freeSamples >= nextRetune &&
@@ -388,6 +405,21 @@ struct Engine::Impl {
             std::memset(dest.left.data(), 0, bytes);
             std::memset(dest.right.data(), 0, bytes);
         }
+    }
+
+    // The window is recorded in order across a jump that keeps its place in the bar, or in a window shorter than one,
+    // as a loop of whole bars does. Gives the samples such a jump puts the host past that place.
+    std::optional<double> keptPlace(double length, double ppq, double barStart, double bar,
+                                    double qps) const noexcept HBA_NONBLOCKING {
+        if (!(bar > 0.))
+            return std::nullopt;
+        const double cycle = std::min(length, bar / qps);
+        const double phase = (ppq - barStart) / (cycle * qps);
+        const double hostLeft = (1. - phase + std::floor(phase)) * cycle;
+        const double left = (capLen + rounding - capWritePos) * length / exactLen;
+        const double turns = (left - hostLeft) / cycle;
+        const double past = (turns - std::round(turns)) * cycle;
+        return std::fabs(past) * qps <= hba::dsp::TransportRun::kBackBeats ? std::optional{past} : std::nullopt;
     }
 
     void record(double l, double r) noexcept HBA_NONBLOCKING {
@@ -469,32 +501,41 @@ struct Engine::Impl {
         const double length =
             windowSamples(choice, bpm, sampleRate, params.choice(ParamId::padMode), maxFft, transport.barQuarters);
         const bool frozen = params.on(ParamId::freeze);
-        const bool seek = anchored && (!hadTransportPlaying || std::fabs(transportPpq - lastTransportPpq) >
-                                                                   std::max(0.0001, quartersPerSample * 2.));
+        const double ahead = anchored ? transportPpq - lastTransportPpq : 0.;
+        const int mode = params.choice(ParamId::padMode);
+        const double barStart = std::isfinite(transport.barStart) ? transport.barStart : 0.;
+        const bool sameWindow =
+            capLen > 0 && choice == windowChoice && mode == padding && meter == transport.barQuarters;
+        const bool moved = anchored && run.moved(ahead, bpm);
+        const auto kept = moved && hadTransportPlaying && sameWindow && choice < 5 && !frozen
+                              ? keptPlace(length, transportPpq, barStart, meter, quartersPerSample)
+                              : std::nullopt;
+        const bool seek = anchored && (!hadTransportPlaying || (moved && !kept));
         if (seek && !(frozen && hasTransform))
-            clearAudio();
+            dropCapture();
         const bool recaptureNow = recapture.exchange(false, std::memory_order_acquire);
         if (recaptureNow || (frozen && !wasFrozen && hasTransform && pendingLen && pendingNew)) {
             forceRecapture = recaptureNow;
             invalidate();
         }
-        const int mode = params.choice(ParamId::padMode);
-        if (capLen == 0 || choice != windowChoice || mode != padding || meter != transport.barQuarters || seek ||
-            recaptureNow || (wasFrozen && !frozen)) {
-            const double barStart = std::isfinite(transport.barStart) ? transport.barStart : 0.;
+        // A tempo that moved inside the last block, or a loop between samples, left the host this many samples past the
+        // prediction.
+        const double past = kept.value_or(ahead / quartersPerSample);
+        const double late = choice < 5 && !seek && std::fabs(past) > 1. ? past : 0.;
+        if (!sameWindow || seek || recaptureNow || (wasFrozen && !frozen)) {
             beginCapture(length, transportPpq, barStart, quartersPerSample, anchored && choice < 5 && !recaptureNow);
             windowChoice = choice;
             padding = mode;
             meter = transport.barQuarters;
-        } else if (length != exactLen) {
+        } else if (length != exactLen || late != 0.) {
             // A tempo ramp changes the time still to record, never the prefix already captured.
             const int limit = mode == static_cast<int>(PadMode::linear2x) ? maxFft / 2 : maxFft;
-            const double leftToRecord = (capLen + rounding - capWritePos) * length / exactLen;
+            const double close = capWritePos + (capLen + rounding - capWritePos) * length / exactLen - late;
             const double end =
-                std::clamp(capWritePos + leftToRecord, static_cast<double>(std::max(512, capWritePos + 1)),
-                           static_cast<double>(limit));
+                std::clamp(close, static_cast<double>(std::max(512, capWritePos + 1)), static_cast<double>(limit));
             capLen = static_cast<int>(std::lround(end));
-            rounding = end - capLen;
+            // A window that should have closed already shortens the next, which still outlasts the transform.
+            rounding = std::max(std::min(close, end), end + budget + 1. - length) - capLen;
             exactLen = length;
         }
         wasFrozen = frozen;
@@ -594,7 +635,7 @@ struct Engine::Impl {
             const double delayedL = monitor[0].process(capInL);
             const double delayedR = monitor[1].process(capInR);
             double wetL = 0., wetR = 0.;
-            if (hasTransform && (frozen || remaining > 0)) {
+            if ((hasTransform || wetFade) && (frozen || remaining > 0)) {
                 const auto now = readHead(output[static_cast<std::size_t>(audible)], playPos, playLen, scrubNow);
                 wetL = now[0];
                 wetR = now[1];
@@ -615,7 +656,10 @@ struct Engine::Impl {
             if (!frozen && !remaining)
                 xfadeRem = 0;
             const auto wet = tone.process(wetL, wetR, cachedSubCoefs, cachedTiltCoefs, params.on(ParamId::subMono));
-            const double mix = hasTransform ? std::clamp(mixNow, 0.0, 1.0) : 0.;
+            const double heard = hasTransform ? 1. : static_cast<double>(wetFade) / kCrossfadeSamples;
+            const double mix = heard * std::clamp(mixNow, 0.0, 1.0);
+            if (wetFade && --wetFade == 0)
+                playLen = playPos = xfadeRem = remaining = 0;
             double outL = (delayedL + mix * (wet[0] - delayedL)) * outGainLin;
             double outR = (delayedR + mix * (wet[1] - delayedR)) * outGainLin;
 

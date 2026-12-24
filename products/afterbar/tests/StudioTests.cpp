@@ -150,6 +150,24 @@ TEST_CASE("A project with an overlong recording or unreadable take details does 
     CHECK_THROWS(song.lane().add(phrase(42), "Bass", std::string(1025, 'i')));
 }
 
+TEST_CASE("A session file nested without end is refused, not read until the stack runs out") {
+    const auto refused = "Unsupported Afterbar session.";
+    // An array of one, an array of any length, one with more elements than the file has bytes, and a map's value.
+    const std::vector<Bytes> openings{
+        {0x81}, {0x9f}, {0x9b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}, {0xa1, 0x00}};
+    for (const auto& opening : openings) {
+        Bytes bytes;
+        for (int i = 0; i < 400'000; ++i)
+            bytes.insert(bytes.end(), opening.begin(), opening.end());
+        CHECK_THROWS_WITH(readSong(bytes), refused);
+        // The same inside a session that is otherwise whole.
+        auto whole = Json::to_cbor(Json{{"afterbar", 2}, {"tracks", nullptr}});
+        whole.pop_back();
+        whole.insert(whole.end(), bytes.begin(), bytes.end());
+        CHECK_THROWS_WITH(readSong(whole), refused);
+    }
+}
+
 TEST_CASE("A reply that is not the expected JSON reads as one plain sentence") {
     Song s;
     s.lane().a = std::make_shared<Clip>(phrase());
