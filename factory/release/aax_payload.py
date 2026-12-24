@@ -44,24 +44,26 @@ def archive_name(platform: str) -> str:
     return f"aax-{platform}.zip"
 
 
-def seal(candidate: Path, record: dict[str, str], output: Path, signer: Path, verifier: Path) -> None:
+def seal(
+    candidate: Path, record: dict[str, str], output: Path, signer: Path, verifier: Path, attestation: Path | None = None
+) -> None:
     repository = release.STUDIO["repository"].removeprefix("https://github.com/")
     candidate_sha = digest(candidate)
-    subprocess.run(
-        [
-            "gh",
-            "attestation",
-            "verify",
-            candidate,
-            "--repo",
-            repository,
-            "--signer-workflow",
-            f"{repository}/.github/workflows/aax-candidate.yml",
-            "--source-digest",
-            record["source"],
-        ],
-        check=True,
-    )
+    command = [
+        "gh",
+        "attestation",
+        "verify",
+        candidate,
+        "--repo",
+        repository,
+        "--signer-workflow",
+        f"{repository}/.github/workflows/aax-candidate.yml",
+        "--source-digest",
+        record["source"],
+    ]
+    if attestation is not None:
+        command.extend(("--bundle", attestation))
+    subprocess.run(command, check=True)
     windows = record["platform"] == "windows"
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
@@ -169,6 +171,7 @@ def main() -> None:
     seal_args.add_argument("signer", type=Path)
     seal_args.add_argument("verifier", type=Path)
     seal_args.add_argument("output", type=Path)
+    seal_args.add_argument("--attestation", type=Path, help="a GitHub attestation bundle downloaded for this ZIP")
     candidate_args = commands.add_parser("candidate")
     candidate_args.add_argument("slug")
     candidate_args.add_argument("platform", choices=release.AAX_PLATFORMS)
@@ -196,7 +199,7 @@ def main() -> None:
             signer, verifier = (path.resolve(strict=True) for path in (args.signer, args.verifier))
             if signer.samefile(verifier):
                 raise ValueError("Use separate signing and verification executables")
-            seal(args.candidate, record, args.output, signer, verifier)
+            seal(args.candidate, record, args.output, signer, verifier, args.attestation)
         else:
             bundle = aax.build_bundle(args.slug)
             aax.check(bundle, args.slug, args.platform == "windows")

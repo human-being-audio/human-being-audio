@@ -434,6 +434,10 @@ and retail Pro Tools validation still precede public distribution.
 2. Run `python3 factory/release/aax_payload.py seal PRODUCT PLATFORM UNSIGNED_ZIP SIGNER VERIFIER OUTPUT_ZIP`.
    The signer and verifier are the private executables described above. The command verifies the candidate's
    GitHub attestation, signs a fresh bundle copy, verifies it and prints the archive tag and SHA-256.
+   A signing station with an unauthenticated GitHub CLI can use a downloaded attestation. On an authenticated
+   machine run `gh attestation download UNSIGNED_ZIP --repo human-being-audio/human-being-audio`. Transfer the
+   ZIP and its JSONL file together and pass `--attestation FILE.jsonl` to `seal`. Both paths check the
+   workflow and source commit before signing.
    On Mac the signer applies both the PACE and timestamped hardened Developer ID signatures.
    On Windows the signing tool uses the Artifact Signing profile for the timestamped Authenticode signature
    during the PACE step. The local signer needs its own approved authentication for this profile.
