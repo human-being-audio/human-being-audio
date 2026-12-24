@@ -28,12 +28,6 @@ using Four = float __attribute__((vector_size(16)));
     __builtin_memcpy(p, &v, sizeof(v));
 }
 
-// p[3], p[2], p[1], p[0].
-[[gnu::always_inline]] inline Four loadReversed(const float* p) noexcept HBA_NONBLOCKING {
-    const Four v = load(p);
-    return __builtin_shufflevector(v, v, 3, 2, 1, 0);
-}
-
 // Element `lane` of a, b, c and d at p + stride * lane.
 template <typename At>
 [[gnu::always_inline]] inline void storeTransposed(Four a, Four b, Four c, Four d, At&& at) noexcept HBA_NONBLOCKING {
@@ -194,7 +188,6 @@ template <int MaxN = 2048> class RealFft {
     }
 
   public:
-
     // 2-for-1 stereo complex-to-real inverse FFT: packs modified half-spectra L[0..N/2]
     // and R[0..N/2] into Z = L + jR with exact Hermitian reconstruction and runs one IFFT.
     void inverseStereo(const float* reL, const float* imL, const float* reR, const float* imR, float* timeL,
@@ -222,38 +215,72 @@ template <int MaxN = 2048> class RealFft {
             transformComplex(timeL, timeR, true);
             return;
         }
-        // Z[k] = L + jR for the bins below Nyquist, and the conjugate mirror's for those above.
-        const auto below = [&](int k) noexcept { return fft_detail::load(reL + k) - fft_detail::load(imR + k); };
-        const auto belowIm = [&](int k) noexcept { return fft_detail::load(imL + k) + fft_detail::load(reR + k); };
-        const auto above = [&](int k) noexcept {
-            return fft_detail::loadReversed(reL + k) + fft_detail::loadReversed(imR + k);
-        };
-        const auto aboveIm = [&](int k) noexcept {
-            return fft_detail::loadReversed(reR + k) - fft_detail::loadReversed(imL + k);
-        };
-        // The first four groups hold DC and Nyquist, whose imaginary parts are left out.
-        std::array<float, 32> headRe, headIm;
-        const int eighth = n / 8;
-        for (int j = 0; j < 8; ++j)
-            for (int g = 0; g < 4; ++g) {
-                const int bin = j * eighth + g;
-                const int k = bin <= half ? bin : n - bin;
-                const auto at = static_cast<std::size_t>(4 * j + g);
-                const bool edge = bin == 0 || bin == half;
-                headRe[at] = edge ? reL[k] : bin < half ? reL[k] - imR[k] : reL[k] + imR[k];
-                headIm[at] = edge ? reR[k] : bin < half ? imL[k] + reR[k] : reR[k] - imL[k];
-            }
-        gatherGroups<true>(
-            0, timeL, timeR, [&](int at) noexcept { return fft_detail::load(&headRe[static_cast<std::size_t>(at / eighth * 4)]); },
-            [&](int at) noexcept { return fft_detail::load(&headIm[static_cast<std::size_t>(at / eighth * 4)]); });
-        for (int first = 4; first < eighth; first += 4)
-            gatherGroups<true>(
-                first, timeL, timeR, [&](int at) noexcept { return at < half ? below(at) : above(n - at - 3); },
-                [&](int at) noexcept { return at < half ? belowIm(at) : aboveIm(n - at - 3); });
+        gatherInverse(reL, imL, reR, imR, [](fft_detail::Four v, int) noexcept { return v; }, timeL, timeR);
         transformFromStage16<true>(timeL, timeR, n);
     }
 
+    // The inverse of the spectrum with bin k multiplied by gain[k]: one pass over the bins for the gain and the
+    // transform's first stages. The outputs are apart from every input.
+    void inverseStereo(const float* reL, const float* imL, const float* reR, const float* imR, const float* gain,
+                       float* timeL, float* timeR) const noexcept HBA_NONBLOCKING {
+        gatherInverse(
+            reL, imL, reR, imR, [gain](fft_detail::Four v, int k) noexcept { return v * fft_detail::load(gain + k); },
+            timeL, timeR);
+        transformFromStage16<true>(timeL, timeR, size_);
+    }
+
   private:
+    // Stages 2, 4 and 8 of the inverse of a stereo half-spectrum, whose four bins from k on `scaled(v, k)` scales.
+    template <typename Scaled>
+    void gatherInverse(const float* __restrict reL, const float* __restrict imL, const float* __restrict reR,
+                       const float* __restrict imR, Scaled&& scaled, float* __restrict timeL,
+                       float* __restrict timeR) const noexcept HBA_NONBLOCKING {
+        using namespace fft_detail;
+        const int n = size_;
+        const int half = n / 2;
+        const int eighth = n / 8;
+        const auto bins = [&](const float* from, int k) noexcept { return scaled(load(from + k), k); };
+        const auto reversed = [](Four v) noexcept { return __builtin_shufflevector(v, v, 3, 2, 1, 0); };
+        // Z = L + jR at bins at .. at + 3: the spectrum itself below Nyquist, its conjugate's mirror above.
+        const auto packedRe = [&](int at) noexcept {
+            const int k = at < half ? at : n - at - 3;
+            const Four l = bins(reL, k);
+            const Four r = bins(imR, k);
+            return at < half ? l - r : reversed(l + r);
+        };
+        const auto packedIm = [&](int at) noexcept {
+            const int k = at < half ? at : n - at - 3;
+            const Four l = bins(imL, k);
+            const Four r = bins(reR, k);
+            return at < half ? l + r : reversed(r - l);
+        };
+        // The first four groups hold DC and Nyquist, which are real: their imaginary parts are left out.
+        std::array<float, 32> firstRe, firstIm;
+        for (int j = 0; j < 8; ++j) {
+            for (int g = 0; g < 4; ++g) {
+                const int at = j * eighth + g;
+                const int k = at <= half ? at : n - at;
+                const auto bin = [&](const float* from) noexcept { return scaled(Four{from[k]}, k)[0]; };
+                const auto to = static_cast<std::size_t>(4 * j + g);
+                if (at == 0 || at == half) {
+                    firstRe[to] = bin(reL);
+                    firstIm[to] = bin(reR);
+                } else {
+                    firstRe[to] = at < half ? bin(reL) - bin(imR) : bin(reL) + bin(imR);
+                    firstIm[to] = at < half ? bin(imL) + bin(reR) : bin(reR) - bin(imL);
+                }
+            }
+        }
+        const auto firstAt = [&](const std::array<float, 32>& from, int at) noexcept {
+            return load(&from[static_cast<std::size_t>(at / eighth * 4)]);
+        };
+        gatherGroups<true>(
+            0, timeL, timeR, [&](int at) noexcept { return firstAt(firstRe, at); },
+            [&](int at) noexcept { return firstAt(firstIm, at); });
+        for (int first = 4; first < eighth; first += 4)
+            gatherGroups<true>(first, timeL, timeR, packedRe, packedIm);
+    }
+
     // Stages 2, 4 and 8 of one group (V = float) or of four side by side (V = Four), in place.
     template <bool Inverse, typename V>
     [[gnu::always_inline]] void stages248Block(V* __restrict r, V* __restrict i) const noexcept HBA_NONBLOCKING {

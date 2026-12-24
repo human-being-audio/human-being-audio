@@ -6,6 +6,7 @@
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/loop_math.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/stn.h>
@@ -549,6 +550,8 @@ class ForceFieldStft {
                 binBarkHi_[ku] = static_cast<std::uint8_t>(hi);
                 binBarkFrac_[ku] = static_cast<float>(std::clamp(t, 0.0, 1.0));
             }
+            binBarkNorm_[ku] = (static_cast<double>(binBarkLo_[ku]) + static_cast<double>(binBarkFrac_[ku])) /
+                               static_cast<double>(kBarkCount - 1);
         }
 
         reset();
@@ -565,7 +568,6 @@ class ForceFieldStft {
         clear(outR_, size_);
         for (auto& frame : magHist_)
             clear(frame, numBins_);
-        clear(prevMag_, numBins_);
         for (auto& x : kEnvL_)
             x = 0.0;
         for (auto& x : kEnvR_)
@@ -619,27 +621,43 @@ class ForceFieldStft {
 
         // Store Main magnitude frame into 9-frame STN ring + compute centroid/flux + single-pass keySumSq.
         auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
-        double magSum = 0.0;
-        double weightedHz = 0.0;
-        double fluxSum = 0.0;
-        double keyPowTotal = 0.0;
+        const auto& prevMag = magHist_[static_cast<std::size_t>((histIdx_ + kHistFrames - 1) % kHistFrames)];
         for (int k = 0; k < numBins_; ++k) {
             const auto ku = static_cast<std::size_t>(k);
             const float m2L = reML_[ku] * reML_[ku] + imML_[ku] * imML_[ku];
             const float m2R = reMR_[ku] * reMR_[ku] + imMR_[ku] * imMR_[ku];
-            const float m = std::sqrt(0.5f * (m2L + m2R));
-            curMag[ku] = m;
-            if (k > 0 && k < numBins_ - 1) {
-                magSum += static_cast<double>(m);
-                weightedHz += static_cast<double>(m) * binHz_[ku];
-                const float diff = m - prevMag_[ku];
-                if (diff > 0.0f)
-                    fluxSum += static_cast<double>(diff);
-                keyPowTotal +=
-                    0.5 * (static_cast<double>(reKL_[ku]) * reKL_[ku] + static_cast<double>(imKL_[ku]) * imKL_[ku] +
-                           static_cast<double>(reKR_[ku]) * reKR_[ku] + static_cast<double>(imKR_[ku]) * imKR_[ku]);
+            curMag[ku] = std::sqrt(0.5f * (m2L + m2R));
+        }
+        // Each sum is a chain in which every bin waits for the last. Worked out before it, a strip's terms are
+        // vectorised, and the four chains run side by side.
+        double magSum = 0.0;
+        double weightedHz = 0.0;
+        double fluxSum = 0.0;
+        double keyPowTotal = 0.0;
+        for (int first = 1; first < numBins_ - 1; first += kStrip) {
+            const auto count = static_cast<std::size_t>(std::min(kStrip, numBins_ - 1 - first));
+            const float* mag = curMag.data() + first;
+            const float* prev = prevMag.data() + first;
+            const double* hz = binHz_.data() + first;
+            const float* kLRe = reKL_.data() + first;
+            const float* kLIm = imKL_.data() + first;
+            const float* kRRe = reKR_.data() + first;
+            const float* kRIm = imKR_.data() + first;
+            Strip hzTerm, fluxTerm, keyTerm;
+            for (std::size_t j = 0; j < count; ++j) {
+                hzTerm[j] = static_cast<double>(mag[j]) * hz[j];
+                const float diff = mag[j] - prev[j];
+                fluxTerm[j] = static_cast<double>(diff > 0.0f ? diff : 0.0f);
             }
-            prevMag_[ku] = m;
+            for (std::size_t j = 0; j < count; ++j)
+                keyTerm[j] = 0.5 * (static_cast<double>(kLRe[j]) * kLRe[j] + static_cast<double>(kLIm[j]) * kLIm[j] +
+                                    static_cast<double>(kRRe[j]) * kRRe[j] + static_cast<double>(kRIm[j]) * kRIm[j]);
+            for (std::size_t j = 0; j < count; ++j) {
+                magSum += static_cast<double>(mag[j]);
+                weightedHz += hzTerm[j];
+                fluxSum += fluxTerm[j];
+                keyPowTotal += keyTerm[j];
+            }
         }
         if (magSum > 1.0e-5) {
             const double cHz = weightedHz / magSum;
@@ -662,8 +680,11 @@ class ForceFieldStft {
         const bool fieldActive = (std::abs(fp.force) > 1.0e-4 || fp.parting > 1.0e-4);
         const bool needStn = stnTrimsActive || (fieldActive && !stnWeightsUniform);
 
-        if (needStn)
-            hba::dsp::stnMedians(magHist_, curMag, numBins_, timeL_, timeMedian_, freqMedian_);
+        if (needStn) {
+            hba::dsp::stnMedians(magHist_, curMag, numBins_, timeL_, maskS_, maskT_);
+            hba::dsp::stnMasks(maskS_.data(), maskT_.data(), static_cast<std::size_t>(numBins_),
+                               static_cast<float>(fp.stnFocus), maskS_.data(), maskT_.data(), maskN_.data());
+        }
         histIdx_ = (histIdx_ + 1) % kHistFrames;
 
         // 24-Band Bark Spectral Analysis (Parseval-calibrated RMS, disjoint bins, FFT-size invariant!).
@@ -757,191 +778,30 @@ class ForceFieldStft {
 
         // Per-Bin Acoustic Force-Field Modification (exact bit-identity when force==0 && parting==0 && trims==0).
         if (fieldActive || stnTrimsActive) {
-            const double mFloorRef = 0.02 * fftRefScale_;
-            for (int k = 1; k < numBins_ - 1; ++k) {
-                const auto ku = static_cast<std::size_t>(k);
-                const std::size_t b0 = binBarkLo_[ku];
-                const std::size_t b1 = binBarkHi_[ku];
-                const double t = static_cast<double>(binBarkFrac_[ku]);
-
-                const double pL = pressL[b0] + t * (pressL[b1] - pressL[b0]);
-                const double pR = pressR[b0] + t * (pressR[b1] - pressR[b0]);
-                const double pMean = 0.5 * (pL + pR);
-                const double pan = barkPan[b0] + t * (barkPan[b1] - barkPan[b0]);
-                const double fMask = barkFocus[b0] + t * (barkFocus[b1] - barkFocus[b0]);
-                const double barkNorm = (static_cast<double>(b0) + t) / static_cast<double>(kBarkCount - 1);
-
-                double wStn = 1.0;
-                double gStn = 1.0;
-                if (needStn) {
-                    const auto masks =
-                        law::stnFuzzyMasks(timeMedian_[ku], freqMedian_[ku], static_cast<float>(fp.stnFocus));
-                    const double sM = static_cast<double>(masks[0]);
-                    const double tM = static_cast<double>(masks[1]);
-                    const double nM = static_cast<double>(masks[2]);
-                    wStn = std::clamp(sM * fp.sineWeight + tM * fp.transWeight + nM * fp.noiseWeight, 0.0, 1.0);
-                    gStn = sM * fp.sineGainLin + tM * fp.transGainLin + nM * fp.noiseGainLin;
-                }
-
-                double rl = static_cast<double>(reML_[ku]);
-                double il = static_cast<double>(imML_[ku]);
-                double rr = static_cast<double>(reMR_[ku]);
-                double ir = static_cast<double>(imMR_[ku]);
-
-                // Mid / Side complex decomposition (exact invertible L=M+S, R=M-S).
-                double mRe = 0.5 * (rl + rr);
-                double mIm = 0.5 * (il + ir);
-                double sRe = 0.5 * (rl - rr);
-                double sIm = 0.5 * (il - ir);
-
-                // A) Stereo-Azimuth Spectral Parting (energy-conserving quadrature Mid->Side rotation).
-                double appliedPart = 0.0;
-                if (fp.parting > 1.0e-4 && pMean > 1.0e-5) {
-                    const double pMask = law::partingFreqMask(binHz_[ku], fp.partFreqHz);
-                    const double slopeW = law::partingSlopeWeight(barkNorm, fp.partSlope);
-                    const double pAmt = std::clamp(fp.parting * pMean * pMask * slopeW * wStn, 0.0, 1.0);
-                    appliedPart = pAmt;
-
-                    if (pAmt > 1.0e-5) {
-                        if (fp.partMode == PartMode::centerOut) {
-                            const double theta = pAmt * (0.47 * kPi);
-                            const double cT = std::cos(theta);
-                            const double sT = std::sin(theta) * std::clamp(fp.partWidth, 0.0, 2.0);
-                            const double addSRe = sT * (-mIm);
-                            const double addSIm = sT * (mRe);
-                            mRe *= cT;
-                            mIm *= cT;
-                            sRe += addSRe;
-                            sIm += addSIm;
-                        } else if (fp.partMode == PartMode::keyPan) {
-                            // C^1-smooth crossfade between quadrature Center Out (|pan|<=0.05) and opposite-side
-                            // azimuth push (|pan|>=0.35) — zero discontinuity near center!
-                            const double centerBlend = smoothstep01(0.35, 0.05, std::abs(pan));
-                            const double panBlend = 1.0 - centerBlend;
-
-                            // 1. Center Out branch
-                            double coMRe = mRe, coMIm = mIm, coSRe = sRe, coSIm = sIm;
-                            if (centerBlend > 1.0e-4) {
-                                const double theta = pAmt * centerBlend * (0.47 * kPi);
-                                const double cT = std::cos(theta);
-                                const double sT = std::sin(theta) * std::clamp(fp.partWidth, 0.0, 2.0);
-                                coSRe += sT * (-coMIm);
-                                coSIm += sT * (coMRe);
-                                coMRe *= cT;
-                                coMIm *= cT;
-                            }
-                            // 2. Opposite-pan L/R push branch
-                            double pLRe = coMRe + coSRe;
-                            double pLIm = coMIm + coSIm;
-                            double pRRe = coMRe - coSRe;
-                            double pRIm = coMIm - coSIm;
-                            if (panBlend > 1.0e-4) {
-                                const double opp = -std::clamp(pan, -1.0, 1.0);
-                                const double shift = pAmt * panBlend * std::clamp(fp.partWidth, 0.0, 2.0) * 0.65;
-                                const double gL = std::clamp(1.0 - shift * opp, 0.18, 1.65);
-                                const double gR = std::clamp(1.0 + shift * opp, 0.18, 1.65);
-                                pLRe *= gL;
-                                pLIm *= gL;
-                                pRRe *= gR;
-                                pRIm *= gR;
-                            }
-                            mRe = 0.5 * (pLRe + pRRe);
-                            mIm = 0.5 * (pLIm + pRIm);
-                            sRe = 0.5 * (pLRe - pRRe);
-                            sIm = 0.5 * (pLIm - pRIm);
-                        } else if (fp.partMode == PartMode::midOnly) {
-                            const double midCarve = std::clamp(1.0 - 0.80 * pAmt, 0.15, 1.0);
-                            mRe *= midCarve;
-                            mIm *= midCarve;
-                        } else if (fp.partMode == PartMode::sideOnly) {
-                            // Open stereo Side cleanly (under Repel, force acts on Side separately below only when
-                            // force!=0).
-                            const double sideBoost = 1.0 + 0.65 * pAmt * std::clamp(fp.partWidth, 0.0, 2.0);
-                            sRe *= sideBoost;
-                            sIm *= sideBoost;
-                        }
-                    }
-                }
-                barkPartAccum[b0] += appliedPart;
-                ++barkPartCount[b0];
-
-                // B) Bipolar Repel (-) vs Sympathetic Attract (+) Magnitude & Harmonic Coupling.
-                // Mid Only & Side Only consistently target their respective component under BOTH Repel AND Attract!
-                double gainL = gStn;
-                double gainR = gStn;
-                if (fp.force < -1.0e-4) {
-                    const double rL = (-fp.force) * pL * wStn;
-                    const double rR = (-fp.force) * pR * wStn;
-                    const double gL = hba::dsp::dbToGain(fp.duckFloorDb * rL);
-                    const double gR = hba::dsp::dbToGain(fp.duckFloorDb * rR);
-                    if (fp.partMode == PartMode::midOnly) {
-                        const double gM = 0.5 * (gL + gR);
-                        mRe *= gM;
-                        mIm *= gM;
-                    } else if (fp.partMode == PartMode::sideOnly) {
-                        const double gS = 0.5 * (gL + gR);
-                        sRe *= gS;
-                        sIm *= gS;
-                    } else {
-                        gainL *= gL;
-                        gainR *= gR;
-                    }
-                } else if (fp.force > 1.0e-4) {
-                    const double aL = fp.force * pL * wStn;
-                    const double aR = fp.force * pR * wStn;
-                    const double gL = hba::dsp::dbToGain(fp.attractCeilDb * aL);
-                    const double gR = hba::dsp::dbToGain(fp.attractCeilDb * aR);
-                    if (fp.partMode == PartMode::midOnly) {
-                        const double gM = 0.5 * (gL + gR);
-                        mRe *= gM;
-                        mIm *= gM;
-                    } else if (fp.partMode == PartMode::sideOnly) {
-                        const double gS = 0.5 * (gL + gR);
-                        sRe *= gS;
-                        sIm *= gS;
-                    } else {
-                        gainL *= gL;
-                        gainR *= gR;
-                    }
-
-                    // Sympathetic Magnet Glue: draw stereo width toward Key azimuth when attracting.
-                    if (fp.magnetGlue > 1.0e-4 && fp.partMode != PartMode::sideOnly) {
-                        const double glueShrink = std::clamp(1.0 - 0.55 * fp.force * fp.magnetGlue * pMean, 0.25, 1.0);
-                        sRe *= glueShrink;
-                        sIm *= glueShrink;
-                    }
-                }
-
-                rl = (mRe + sRe) * gainL;
-                il = (mIm + sIm) * gainL;
-                rr = (mRe - sRe) * gainR;
-                ir = (mIm - sIm) * gainR;
-
-                // Sympathetic Magnet Harmonics: soft-gated & bounded (+<=7 dB) so quiet Main noise floor NEVER hisses!
-                if (fp.force > 1.0e-4 && fp.magnetHarm > 1.0e-4 && pMean > 1.0e-4) {
-                    const double kMagL = std::hypot(static_cast<double>(reKL_[ku]), static_cast<double>(imKL_[ku]));
-                    const double kMagR = std::hypot(static_cast<double>(reKR_[ku]), static_cast<double>(imKR_[ku]));
-                    const double mMagL = std::hypot(rl, il);
-                    const double mMagR = std::hypot(rr, ir);
-                    const double blend = 0.30 * fp.force * fp.magnetHarm * pMean * fMask * wStn;
-                    if (mMagL > 1.0e-7) {
-                        const double gateL = mMagL / (mMagL + mFloorRef);
-                        const double symL = std::min(blend * std::sqrt(kMagL * mMagL), 1.25 * mMagL) * gateL;
-                        rl += symL * (rl / mMagL);
-                        il += symL * (il / mMagL);
-                    }
-                    if (mMagR > 1.0e-7) {
-                        const double gateR = mMagR / (mMagR + mFloorRef);
-                        const double symR = std::min(blend * std::sqrt(kMagR * mMagR), 1.25 * mMagR) * gateR;
-                        rr += symR * (rr / mMagR);
-                        ir += symR * (ir / mMagR);
-                    }
-                }
-
-                reML_[ku] = static_cast<float>(rl);
-                imML_[ku] = static_cast<float>(il);
-                reMR_[ku] = static_cast<float>(rr);
-                imMR_[ku] = static_cast<float>(ir);
+            // Bins between the same two Bark centres read the same pair of bands.
+            for (int first = 1; first < numBins_ - 1;) {
+                const auto fu = static_cast<std::size_t>(first);
+                const std::size_t b0 = binBarkLo_[fu];
+                const std::size_t b1 = binBarkHi_[fu];
+                int count = 1;
+                while (count < kStrip && first + count < numBins_ - 1 &&
+                       binBarkLo_[fu + static_cast<std::size_t>(count)] == b0 &&
+                       binBarkHi_[fu + static_cast<std::size_t>(count)] == b1)
+                    ++count;
+                const BarkSpan span{pressL[b0],
+                                    pressL[b1] - pressL[b0],
+                                    pressR[b0],
+                                    pressR[b1] - pressR[b0],
+                                    barkPan[b0],
+                                    barkPan[b1] - barkPan[b0],
+                                    barkFocus[b0],
+                                    barkFocus[b1] - barkFocus[b0]};
+                Strip part;
+                applyField(fp, needStn, span, first, static_cast<std::size_t>(count), part);
+                for (std::size_t j = 0; j < static_cast<std::size_t>(count); ++j)
+                    barkPartAccum[b0] += part[j];
+                barkPartCount[b0] += count;
+                first += count;
             }
         }
 
@@ -976,6 +836,238 @@ class ForceFieldStft {
         }
     }
 
+    // The field is worked out strip by strip, each step a pass over the strip with no branch or library call in its
+    // way, so that every pass vectorises: bin by bin it was two thirds of the frame.
+    static constexpr int kStrip = 64;
+    using Strip = std::array<double, static_cast<std::size_t>(kStrip)>;
+
+    // A pair of Bark bands: the lower one's values, and how far off the upper one's are.
+    struct BarkSpan {
+        double pressL, pressLRise;
+        double pressR, pressRRise;
+        double pan, panRise;
+        double focus, focusRise;
+    };
+
+    // Moves bins [first, first + count), all in `span`, and gives the parting applied to each in `part`.
+    void applyField(const ForceFieldFrameParams& fp, bool needStn, const BarkSpan& span, int first, std::size_t count,
+                    Strip& part) noexcept HBA_NONBLOCKING {
+        const auto at = static_cast<std::size_t>(first);
+        const float* frac = binBarkFrac_.data() + at;
+        float* outLRe = reML_.data() + at;
+        float* outLIm = imML_.data() + at;
+        float* outRRe = reMR_.data() + at;
+        float* outRIm = imMR_.data() + at;
+
+        Strip pL, pR, pMean;
+        for (std::size_t j = 0; j < count; ++j) {
+            const double t = static_cast<double>(frac[j]);
+            pL[j] = span.pressL + t * span.pressLRise;
+            pR[j] = span.pressR + t * span.pressRRise;
+            pMean[j] = 0.5 * (pL[j] + pR[j]);
+        }
+
+        Strip wStn, gStn;
+        if (needStn) {
+            const float* sines = maskS_.data() + at;
+            const float* transients = maskT_.data() + at;
+            const float* noise = maskN_.data() + at;
+            for (std::size_t j = 0; j < count; ++j) {
+                const double sM = static_cast<double>(sines[j]);
+                const double tM = static_cast<double>(transients[j]);
+                const double nM = static_cast<double>(noise[j]);
+                wStn[j] = std::clamp(sM * fp.sineWeight + tM * fp.transWeight + nM * fp.noiseWeight, 0.0, 1.0);
+                gStn[j] = sM * fp.sineGainLin + tM * fp.transGainLin + nM * fp.noiseGainLin;
+            }
+        } else {
+            for (std::size_t j = 0; j < count; ++j)
+                wStn[j] = gStn[j] = 1.0;
+        }
+
+        // Mid / Side complex decomposition (exact invertible L=M+S, R=M-S).
+        Strip mRe, mIm, sRe, sIm;
+        for (std::size_t j = 0; j < count; ++j) {
+            const double rl = static_cast<double>(outLRe[j]);
+            const double il = static_cast<double>(outLIm[j]);
+            const double rr = static_cast<double>(outRRe[j]);
+            const double ir = static_cast<double>(outRIm[j]);
+            mRe[j] = 0.5 * (rl + rr);
+            mIm[j] = 0.5 * (il + ir);
+            sRe[j] = 0.5 * (rl - rr);
+            sIm[j] = 0.5 * (il - ir);
+        }
+
+        // A) Stereo-Azimuth Spectral Parting (energy-conserving quadrature Mid->Side rotation).
+        if (fp.parting > 1.0e-4) {
+            const double* hz = binHz_.data() + at;
+            const double* bark = binBarkNorm_.data() + at;
+            for (std::size_t j = 0; j < count; ++j) {
+                const double pMask = law::partingFreqMask(hz[j], fp.partFreqHz);
+                const double slopeW = law::partingSlopeWeight(bark[j], fp.partSlope);
+                const double pAmt = std::clamp(fp.parting * pMean[j] * pMask * slopeW * wStn[j], 0.0, 1.0);
+                part[j] = pMean[j] > 1.0e-5 ? pAmt : 0.0;
+            }
+            applyParting(fp, span, frac, count, part, mRe, mIm, sRe, sIm);
+        } else {
+            for (std::size_t j = 0; j < count; ++j)
+                part[j] = 0.0;
+        }
+
+        // B) Bipolar Repel (-) vs Sympathetic Attract (+) Magnitude & Harmonic Coupling.
+        // Mid Only & Side Only consistently target their respective component under BOTH Repel AND Attract!
+        Strip gainL = gStn;
+        Strip gainR = gStn;
+        const bool attracts = fp.force > 1.0e-4;
+        if (attracts || fp.force < -1.0e-4) {
+            const double strength = attracts ? fp.force : -fp.force;
+            const double limitDb = attracts ? fp.attractCeilDb : fp.duckFloorDb;
+            const auto gains = [&](const Strip& pressure, Strip& gain) noexcept HBA_NONBLOCKING {
+                for (std::size_t j = 0; j < count; ++j)
+                    gain[j] = hba::dsp::loop::dbToGain(limitDb * (strength * pressure[j] * wStn[j]));
+            };
+            Strip gL, gR;
+            gains(pL, gL);
+            gains(pR, gR);
+            const bool midOnly = fp.partMode == PartMode::midOnly;
+            if (midOnly || fp.partMode == PartMode::sideOnly) {
+                Strip& re = midOnly ? mRe : sRe;
+                Strip& im = midOnly ? mIm : sIm;
+                for (std::size_t j = 0; j < count; ++j) {
+                    const double g = 0.5 * (gL[j] + gR[j]);
+                    re[j] *= g;
+                    im[j] *= g;
+                }
+            } else {
+                for (std::size_t j = 0; j < count; ++j) {
+                    gainL[j] *= gL[j];
+                    gainR[j] *= gR[j];
+                }
+            }
+
+            // Sympathetic Magnet Glue: draw stereo width toward Key azimuth when attracting.
+            if (attracts && fp.magnetGlue > 1.0e-4 && fp.partMode != PartMode::sideOnly) {
+                for (std::size_t j = 0; j < count; ++j) {
+                    const double glueShrink = std::clamp(1.0 - 0.55 * fp.force * fp.magnetGlue * pMean[j], 0.25, 1.0);
+                    sRe[j] *= glueShrink;
+                    sIm[j] *= glueShrink;
+                }
+            }
+        }
+
+        Strip rl, il, rr, ir;
+        for (std::size_t j = 0; j < count; ++j) {
+            rl[j] = (mRe[j] + sRe[j]) * gainL[j];
+            il[j] = (mIm[j] + sIm[j]) * gainL[j];
+            rr[j] = (mRe[j] - sRe[j]) * gainR[j];
+            ir[j] = (mIm[j] - sIm[j]) * gainR[j];
+        }
+
+        // Sympathetic Magnet Harmonics: soft-gated & bounded (+<=7 dB) so quiet Main noise floor NEVER hisses!
+        if (attracts && fp.magnetHarm > 1.0e-4) {
+            Strip blend;
+            for (std::size_t j = 0; j < count; ++j) {
+                const double fMask = span.focus + static_cast<double>(frac[j]) * span.focusRise;
+                blend[j] = 0.30 * fp.force * fp.magnetHarm * pMean[j] * fMask * wStn[j];
+            }
+            addHarmonics(reKL_.data() + at, imKL_.data() + at, pMean, blend, count, rl, il);
+            addHarmonics(reKR_.data() + at, imKR_.data() + at, pMean, blend, count, rr, ir);
+        }
+
+        for (std::size_t j = 0; j < count; ++j) {
+            outLRe[j] = static_cast<float>(rl[j]);
+            outLIm[j] = static_cast<float>(il[j]);
+            outRRe[j] = static_cast<float>(rr[j]);
+            outRIm[j] = static_cast<float>(ir[j]);
+        }
+    }
+
+    // Turns each bin's Mid into its Side, or pushes it away from the Key, by `part`. A bin with next to none is left.
+    static void applyParting(const ForceFieldFrameParams& fp, const BarkSpan& span, const float* frac, std::size_t count,
+                             const Strip& part, Strip& mRe, Strip& mIm, Strip& sRe, Strip& sIm) noexcept HBA_NONBLOCKING {
+        const double width = std::clamp(fp.partWidth, 0.0, 2.0);
+        // Turns Mid by theta where `turned`, and adds what leaves it to Side in quadrature.
+        const auto turn = [&](std::size_t j, bool turned, double theta) noexcept HBA_NONBLOCKING {
+            const double cT = hba::dsp::loop::cosQuarter(theta);
+            const double sT = hba::dsp::loop::sinQuarter(theta) * width;
+            const double re = mRe[j];
+            const double im = mIm[j];
+            sRe[j] = turned ? sRe[j] + sT * (-im) : sRe[j];
+            sIm[j] = turned ? sIm[j] + sT * re : sIm[j];
+            mRe[j] = turned ? re * cT : re;
+            mIm[j] = turned ? im * cT : im;
+        };
+        switch (fp.partMode) {
+        case PartMode::centerOut:
+#pragma clang loop vectorize(enable)
+            for (std::size_t j = 0; j < count; ++j)
+                turn(j, part[j] > 1.0e-5, part[j] * (0.47 * kPi));
+            break;
+        case PartMode::keyPan: {
+            // C^1-smooth crossfade between quadrature Center Out (|pan|<=0.05) and opposite-side azimuth push
+            // (|pan|>=0.35) — zero discontinuity near center!
+            Strip pan, centerBlend;
+            for (std::size_t j = 0; j < count; ++j) {
+                pan[j] = span.pan + static_cast<double>(frac[j]) * span.panRise;
+                centerBlend[j] = smoothstep01(0.35, 0.05, std::abs(pan[j]));
+            }
+#pragma clang loop vectorize(enable)
+            for (std::size_t j = 0; j < count; ++j)
+                turn(j, part[j] > 1.0e-5 && centerBlend[j] > 1.0e-4, part[j] * centerBlend[j] * (0.47 * kPi));
+#pragma clang loop vectorize(enable)
+            for (std::size_t j = 0; j < count; ++j) {
+                const double panBlend = 1.0 - centerBlend[j];
+                const double opp = -std::clamp(pan[j], -1.0, 1.0);
+                const double shift = part[j] * panBlend * width * 0.65;
+                const bool pushed = panBlend > 1.0e-4;
+                const double gL = pushed ? std::clamp(1.0 - shift * opp, 0.18, 1.65) : 1.0;
+                const double gR = pushed ? std::clamp(1.0 + shift * opp, 0.18, 1.65) : 1.0;
+                const double lRe = (mRe[j] + sRe[j]) * gL;
+                const double lIm = (mIm[j] + sIm[j]) * gL;
+                const double rRe = (mRe[j] - sRe[j]) * gR;
+                const double rIm = (mIm[j] - sIm[j]) * gR;
+                const bool parts = part[j] > 1.0e-5;
+                mRe[j] = parts ? 0.5 * (lRe + rRe) : mRe[j];
+                mIm[j] = parts ? 0.5 * (lIm + rIm) : mIm[j];
+                sRe[j] = parts ? 0.5 * (lRe - rRe) : sRe[j];
+                sIm[j] = parts ? 0.5 * (lIm - rIm) : sIm[j];
+            }
+            break;
+        }
+        case PartMode::midOnly:
+            for (std::size_t j = 0; j < count; ++j) {
+                const double midCarve = part[j] > 1.0e-5 ? std::clamp(1.0 - 0.80 * part[j], 0.15, 1.0) : 1.0;
+                mRe[j] *= midCarve;
+                mIm[j] *= midCarve;
+            }
+            break;
+        case PartMode::sideOnly:
+            // Open stereo Side cleanly (under Repel, force acts on Side separately in applyField, only when force!=0).
+            for (std::size_t j = 0; j < count; ++j) {
+                const double sideBoost = part[j] > 1.0e-5 ? 1.0 + 0.65 * part[j] * width : 1.0;
+                sRe[j] *= sideBoost;
+                sIm[j] *= sideBoost;
+            }
+            break;
+        }
+    }
+
+    // One side's Magnet Harmonics: the Key's magnitude drawn into the bins that hold some Main.
+    void addHarmonics(const float* keyRe, const float* keyIm, const Strip& pMean, const Strip& blend, std::size_t count,
+                      Strip& re, Strip& im) const noexcept HBA_NONBLOCKING {
+        const double mFloorRef = 0.02 * fftRefScale_;
+#pragma clang loop vectorize(enable)
+        for (std::size_t j = 0; j < count; ++j) {
+            const double keyMag =
+                hba::dsp::loop::magnitude(static_cast<double>(keyRe[j]), static_cast<double>(keyIm[j]));
+            const double mag = hba::dsp::loop::magnitude(re[j], im[j]);
+            // What is drawn in, gated by mag / (mag + mFloorRef), over the magnitude it is added to.
+            const double grown = std::min(blend[j] * std::sqrt(keyMag * mag), 1.25 * mag) / (mag + mFloorRef);
+            const bool drawn = pMean[j] > 1.0e-4 && mag > 1.0e-7;
+            re[j] = drawn ? re[j] + grown * re[j] : re[j];
+            im[j] = drawn ? im[j] + grown * im[j] : im[j];
+        }
+    }
+
     hba::dsp::RealFft<kMaxN> fft_{};
     hba::dsp::FrameAnalysis<kMaxN> main_{};
     hba::dsp::FrameAnalysis<kMaxN> key_{};
@@ -1006,14 +1098,15 @@ class ForceFieldStft {
     std::array<float, kMaxBins> imKR_{};
 
     std::array<std::array<float, kMaxBins>, kHistFrames> magHist_{};
-    std::array<float, kMaxBins> prevMag_{};
-    std::array<float, kMaxBins> timeMedian_{};
-    std::array<float, kMaxBins> freqMedian_{};
+    std::array<float, kMaxBins> maskS_{};
+    std::array<float, kMaxBins> maskT_{};
+    std::array<float, kMaxBins> maskN_{};
 
     std::array<double, kMaxBins> binHz_{};
     std::array<std::uint8_t, kMaxBins> binBarkLo_{};
     std::array<std::uint8_t, kMaxBins> binBarkHi_{};
     std::array<float, kMaxBins> binBarkFrac_{};
+    std::array<double, kMaxBins> binBarkNorm_{}; // the bin's place among the Bark centres, 0 to 1
 
     std::array<int, kBarkCount> barkStart_{};
     std::array<int, kBarkCount> barkEnd_{};

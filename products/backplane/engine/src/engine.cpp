@@ -115,7 +115,6 @@ class StnSplitter {
             clear(line, size_);
         for (auto& frame : magHist_)
             clear(frame, numBins_);
-        clear(prevMag_, numBins_);
         for (auto& x : specA_)
             x = 0.0f;
         for (auto& x : specB_)
@@ -167,23 +166,25 @@ class StnSplitter {
         input_.spectrum(fft_, anaWin_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data());
 
         auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
-        double magSum = 0.0;
-        double weightedBin = 0.0;
-        double fluxSum = 0.0;
+        const auto& prevMag = magHist_[static_cast<std::size_t>((histIdx_ + kHistFrames - 1) % kHistFrames)];
         for (int k = 0; k < numBins_; ++k) {
             const auto idx = static_cast<std::size_t>(k);
             const float pL = reL_[idx] * reL_[idx] + imL_[idx] * imL_[idx];
             const float pR = reR_[idx] * reR_[idx] + imR_[idx] * imR_[idx];
-            const float m = std::sqrt(0.5f * (pL + pR));
-            curMag[idx] = m;
-            if (k >= 1) {
-                magSum += static_cast<double>(m);
-                weightedBin += static_cast<double>(k) * static_cast<double>(m);
-                const float diff = m - prevMag_[idx];
-                if (diff > 0.0f)
-                    fluxSum += static_cast<double>(diff);
-            }
-            prevMag_[idx] = m;
+            curMag[idx] = std::sqrt(0.5f * (pL + pR));
+        }
+        // Each sum is a chain in which every bin waits for the last. The three run side by side when nothing in the
+        // loop branches.
+        double magSum = 0.0;
+        double weightedBin = 0.0;
+        double fluxSum = 0.0;
+        for (int k = 1; k < numBins_; ++k) {
+            const auto idx = static_cast<std::size_t>(k);
+            const float m = curMag[idx];
+            const float diff = m - prevMag[idx];
+            magSum += static_cast<double>(m);
+            weightedBin += static_cast<double>(k) * static_cast<double>(m);
+            fluxSum += static_cast<double>(diff > 0.0f ? diff : 0.0f);
         }
         if (magSum > 1.0e-7) {
             const double centBin = weightedBin / magSum;
@@ -200,30 +201,12 @@ class StnSplitter {
 
         if (runStnSynthesis) {
             hba::dsp::stnMedians(magHist_, curMag, numBins_, timeL_, maskA_, maskB_);
-            // Clang can vectorize this loop by evaluating cosines even outside the transition bands.
-            // Preserve the early exits in the mask law. The median passes still vectorize.
-#if defined(__clang__)
-#pragma clang loop vectorize(disable)
-#endif
-            for (int k = 0; k < numBins_; ++k) {
-                const auto idx = static_cast<std::size_t>(k);
-                const auto masks = law::stnFuzzyMasks(maskA_[idx], maskB_[idx], focus01);
-                maskA_[idx] = masks[0];
-                maskB_[idx] = masks[1];
-                maskC_[idx] = masks[2];
-            }
+            hba::dsp::stnMasks(maskA_.data(), maskB_.data(), static_cast<std::size_t>(numBins_), focus01,
+                               maskA_.data(), maskB_.data(), maskC_.data());
 
             const std::array laneMasks{maskA_.data(), maskB_.data(), maskC_.data()};
             for (std::size_t lu = 0; lu < laneMasks.size(); ++lu) {
-                for (int k = 0; k < numBins_; ++k) {
-                    const auto idx = static_cast<std::size_t>(k);
-                    const float gain = laneMasks[lu][idx];
-                    laneReL_[idx] = reL_[idx] * gain;
-                    laneImL_[idx] = imL_[idx] * gain;
-                    laneReR_[idx] = reR_[idx] * gain;
-                    laneImR_[idx] = imR_[idx] * gain;
-                }
-                fft_.inverseStereo(laneReL_.data(), laneImL_.data(), laneReR_.data(), laneImR_.data(), timeL_.data(),
+                fft_.inverseStereo(reL_.data(), imL_.data(), reR_.data(), imR_.data(), laneMasks[lu], timeL_.data(),
                                    timeR_.data());
                 const auto overlap = [&](int first, int last, int offset) noexcept HBA_NONBLOCKING {
                     for (int i = first; i < last; ++i) {
@@ -343,13 +326,7 @@ class StnSplitter {
     std::array<float, kMaxBins> reR_{};
     std::array<float, kMaxBins> imR_{};
 
-    std::array<float, kMaxBins> laneReL_{};
-    std::array<float, kMaxBins> laneImL_{};
-    std::array<float, kMaxBins> laneReR_{};
-    std::array<float, kMaxBins> laneImR_{};
-
     std::array<std::array<float, kMaxBins>, kHistFrames> magHist_{};
-    std::array<float, kMaxBins> prevMag_{};
     std::array<float, kMaxBins> maskA_{};
     std::array<float, kMaxBins> maskB_{};
     std::array<float, kMaxBins> maskC_{};
