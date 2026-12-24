@@ -1,0 +1,16 @@
+# from: project:damaged
+# A project whose map is damaged opens with no sounds, so the first steps show, with the notice under their buttons.
+# Rebuild there maps the project's own map again and opens it.
+tick 30
+expect results 0
+expect rebuild 1
+shot damaged-project.png
+down 702 429
+up 702 429
+tick 5
+expect notice 0
+expect maps 3
+expect scanning 0.5 0.5
+tick 200
+expect map.open.studio 1
+expect results 600

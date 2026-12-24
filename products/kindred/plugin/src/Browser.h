@@ -29,6 +29,7 @@ class Browser final : private juce::Timer {
     void prepare();
     void open(const juce::File& location);
     Maps maps() const;
+    // An empty name takes the first folder's (mapName).
     void createMap(juce::String name, std::vector<juce::File> roots);
     void openMap(const juce::String& id);
     void refreshMap(const juce::String& id);

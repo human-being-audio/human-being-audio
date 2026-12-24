@@ -695,6 +695,17 @@ bool FakeModel::loadFile(const std::string& path) {
         startEmpty();
         return true;
     }
+    // The open map's data damaged on disk: found by Map Again, or as a project opens, which then shows no sounds.
+    if (path == "map:damaged" || path == "project:damaged") {
+        if (path == "project:damaged") {
+            const auto maps = maps_;
+            startEmpty();
+            maps_ = maps;
+        }
+        scan_.notice = "Damaged local map data. Rebuild from the original folders.";
+        scan_.rebuild = true;
+        return true;
+    }
     // A host whose transport the pattern follows; "host:waiting" is a session recalled armed while the host is stopped.
     if (path == "host:stopped" || path == "host:running" || path == "host:waiting") {
         hostPresent_ = true;
@@ -759,6 +770,8 @@ std::optional<float> FakeModel::value(const std::string& key) const {
         return scan_.scanning ? scan_.done : -1.0f;
     if (key == "notice")
         return scan_.notice.empty() ? 0.0f : 1.0f;
+    if (key == "rebuild") // 1 when the notice offers it
+        return scan_.rebuild ? 1.0f : 0.0f;
     if (key == "dragOut") // the pad last dragged out of the window, -1 for none
         return static_cast<float>(draggedOut_);
     if (key == "exportDragged") // the export last dragged out: 0 MIDI, 1 WAV, 2 the kit's folder; -1 for none
@@ -1057,6 +1070,7 @@ MapEntry* FakeModel::mapNamed(const std::string& id) {
 }
 
 void FakeModel::startScan(const std::string& id) {
+    dismissNotice();
     scan_.scanning = true;
     scan_.done = 0.0f;
     scan_.stage = "Reading";
@@ -1101,6 +1115,11 @@ void FakeModel::rescan() {
 void FakeModel::refreshMap(const std::string& id) {
     if (!scan_.scanning && mapNamed(id) != nullptr)
         startScan(id);
+}
+
+void FakeModel::rebuildMap() {
+    if (scan_.rebuild)
+        rescan();
 }
 
 void FakeModel::openMap(const std::string& id) {

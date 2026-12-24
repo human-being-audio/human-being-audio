@@ -54,6 +54,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
 
     ui::ScanStatus scan() const override;
     void dismissNotice() override { browser_.clearNotice(); }
+    void rebuildMap() override { browser_.rebuild(); }
     void chooseFolder() override;
     void rescan() override { browser_.rescan(); }
     std::vector<ui::MapEntry> maps() const override;
