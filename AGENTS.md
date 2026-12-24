@@ -4,11 +4,18 @@
 
 **Invent first. Engineer meticulously. Make it worth hearing.**
 
-Before recommending a new product, apply [Rule Zero](docs/HBA-Product-Standard.md#rule-zero). Name the original contribution, compare it with the strongest alternatives and explain what it gives anyone who works by ear: producers, musicians, composers, sound designers and engineers, in music, film, television, games or any other audio work. If the difference cannot justify a separate product, recommend a preset, an existing product change, further research or stopping.
+Before recommending a new product, apply [Rule Zero](docs/PRODUCT.md#rule-zero). Name the original contribution, compare it with the strongest alternatives and explain what it gives anyone who works by ear. If the difference cannot justify a separate product, recommend a preset, an existing product change, a shared capability, further research or stopping.
 
-## Product design
-- Apply the [HBA Product Rules](docs/HBA-Product-Rules.md) to instruments and effects. For interaction changes, run the relevant playability checks and state which devices and hosts remain untested.
-- For new products and major features, read the [HBA Product Standard](docs/HBA-Product-Standard.md) and use the [product brief](docs/HBA-Product-Brief.md) in the ticket or design discussion. Keep existing-product changes focused on the requested work.
+## Which principles to read
+
+Read each guide that matches the decision before proposing, implementing or reviewing a change. Keep existing-product work focused on the request.
+
+| When the work involves | Read | What to do |
+| --- | --- | --- |
+| A product idea, major feature, comparison, product claim or change of stage | [Product](docs/PRODUCT.md) | For new products and major features, put the [one-page brief](docs/HBA-Product-Brief.md) in the ticket or design discussion. |
+| Voicing, presets, macros, controls, modulation, editor layout, accessibility or input devices | [Design](docs/DESIGN.md) | For interaction changes, run the relevant [playability checks](docs/DESIGN.md#the-playability-test) and report untested devices and hosts. |
+| Import, export, saved state, network access, credentials, customer data, dependencies, CI permissions or distribution | [Security](docs/SECURITY.md) | Identify what can be read, written or sent. Check what happens on refusal or interruption. |
+| DSP, real-time work, host integration, recall, shared code, performance, tests or build changes | [Engineering](docs/ENGINEERING.md) | Identify the behaviour to preserve and verify it on the affected paths. Separate measurements, listening judgments and untested claims. |
 
 ## Cross-platform testing
 
@@ -320,7 +327,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
 - `film/`: the studio's videos in Remotion, and the takes, footage, narration and mixes they are made from (`film/README.md`).
 - `design/`: the studio mark and installer artwork (`design/studio/render-installers.sh`).
 - `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `project-audit-2026-12-03.md`, `native-pr-timing.md`), and `docs/architecture.html`, the measured map of the modules, what each product shares and what it still writes for itself (open it in a browser; its numbers live in one `ARCHITECTURE` object). It was measured on 2026-12-12 over 26 products: Afterbar, Varactor, Hatflux and Kindred came later, and its counts are of that day.
-  - `HBA-Product-Standard.md`, `HBA-Product-Rules.md`, `HBA-Product-Brief.md` and the listening test `HBA-Listening-Test.wav`: what a product must be, and how it is judged.
+  - [Studio principles](#which-principles-to-read) and the [listening test](docs/PRODUCT.md#hear-the-difference-at-the-source) with its settings and comparison passages.
 - `.claude/skills/`: the studio's agent skills (`hba-plugin-editor`, `hba-preset-macros`, `hba-product-media`, `hba-shared-platform` for building on or consolidating into `modules/`, `hba-landing-prs` for taking a PR through the merge queue, `hba-side-machines` for building and testing on the founder's Windows and Ubuntu machines before CI, `hba-touch-editor` for how an editor answers fingers on an iPad).
 - `web/`: Next.js + React website (`https://humanbeingaudio.com`): plain TypeScript in `lib/`, the server's Effect programs, config and vendor services in `server/`, pages and routes in `app/` (`web/AGENTS.md`). `npm test` there reads `studio.json`, `products/*/presets`, `products/*/docs/parameters.json` (each plug-in's manual at `/plugins/<slug>/manual`), C++ lines quoted by the Pole Field guide, and `factory/release`, so product changes can break it.
 

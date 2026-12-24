@@ -1,5 +1,6 @@
 import functools
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -348,6 +349,15 @@ class TreeTests(unittest.TestCase):
                 + "\n".join(hits)
             )
 
+    def test_agents_guide_links_to_the_studio_principles(self):
+        guide = (repo_rules.ROOT / repo_rules.AGENTS_GUIDE).read_text(encoding="utf-8")
+        links = {target.partition("#")[0] for target in re.findall(r"\]\(([^)\n]+)\)", guide)}
+        for subject in ("PRODUCT", "DESIGN", "SECURITY", "ENGINEERING"):
+            path = f"docs/{subject}.md"
+            with self.subTest(path=path):
+                self.assertIn(path, links, f"Link {path} from AGENTS.md and say when to read it.")
+                self.assertTrue((repo_rules.ROOT / path).is_file(), f"Restore the studio principles in {path}.")
+
     def test_dangling_citations_read_invalid_utf8(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "AGENTS.md").write_bytes(b"\xff `factory/nope.py`\n")
@@ -577,7 +587,7 @@ class CatalogueNameTests(unittest.TestCase):
                 repo_rules.long_guide_lines(root), [f"AGENTS.md:3: {cap + 10} characters: - `x.h` " + "b" * 52]
             )
 
-    def test_every_copy_of_the_credo_says_what_the_standard_says(self):
+    def test_every_copy_of_the_credo_matches_the_product_principles(self):
         drift = repo_rules.credo_drift()
         if drift:
             self.fail(
@@ -595,14 +605,14 @@ class CatalogueNameTests(unittest.TestCase):
                     repo_rules.CREDO_SOURCE: motto,
                     repo_rules.AGENTS_GUIDE: motto,
                     "docs/HBA-Product-Brief.md": motto.replace("worth hearing", "musical"),
-                    "docs/HBA-Product-Rules.md": "Rule Zero, reworded.\n",
+                    "docs/DESIGN.md": "Rule Zero, reworded.\n",
                 },
             )
             self.assertEqual(
                 repo_rules.credo_drift(root),
                 [
                     "docs/HBA-Product-Brief.md: Invent first. Engineer meticulously. Make it musical.",
-                    "docs/HBA-Product-Rules.md: no motto",
+                    "docs/DESIGN.md: no motto",
                 ],
             )
             (root / repo_rules.CREDO_SOURCE).write_text("No motto here.\n", encoding="utf-8")
