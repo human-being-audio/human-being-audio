@@ -298,14 +298,15 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `notices.py --cache DIR` | Rewrites `THIRD-PARTY-NOTICES.txt`, which every installer puts beside `LICENSE`: each third-party component a build contains, with its licence text read from the sources `cmake/StudioDependencies.cmake` pins, in `DIR` (the `CPM_SOURCE_CACHE` a build filled). Run it and commit the file whenever a pin changes; `test_notices.py` fails until the file names the new versions. A new dependency gets an entry in the script's `components()`. |
 | `pluginval.sh PLUGIN` / `pluginval.sh --fetch DIR` | The one pinned, checksum-verified pluginval; the release check runs it at strictness 10, as CI does (`factory/quality/test_repo_rules.py` holds every pluginval run there). Needs `RUNNER_OS`. |
 | `clap-validator.sh PLUGIN...` | The one pinned, checksum-verified clap-validator: fails if any test fails, and skips `param-default-values`, since a plug-in may open on a factory preset. `CLAP_VALIDATOR_CACHE=DIR` keeps the archive in a CI cache. Needs `RUNNER_OS`. |
-| `aax.sh [--install] [PRODUCT...]` | macOS: builds the products' unsigned AAX for Pro Tools Developer, which no workflow does. See [Build AAX for Pro Tools Developer](#build-aax-for-pro-tools-developer). |
+| `aax.sh [--install] [PRODUCT...]` | macOS: builds unsigned AAX for Pro Tools Developer and the signing workflow. See [Build AAX for Pro Tools Developer](#build-aax-for-pro-tools-developer). |
 | `test_*.py` (`test_release.py`, `test_store.py`, `test_store_watch.py`, `test_archive.py`, `test_bundle.py`, `test_recall.py`, `test_manual.py`, `test_linux_install.py`, `test_linux_runtime.py`, `test_linux_window.py`, `test_queue_status.py`, `test_released_names.py`) | Unit tests: `python3 -m unittest discover -s factory/release`. `fixtures/bundle-choices.plist` is Installer's real `-showChoicesXML` answer for a bundle PKG. It is a partial capture: 9 plug-ins, without Backplane. Its test checks the listing against the fixture's own choices, not the catalogue, so it still passes as products are added. |
 
 A product's installers hold its one plug-in. A second plug-in is a product of its own. [A product's stage](#a-products-stage) lists what each stage needs.
 
 ## Build AAX for Pro Tools Developer
 
-AAX stays off in normal builds, CI, public installers and the website. Every AAX uses the studio's registered code
+The AAX build is opt-in. A product's Mac and Windows installers include AAX when a release supplies both signed
+payloads. Every AAX uses the studio's registered code
 `Hbmu`, including Livecut Redux, whose VST3 and Audio Unit keep `Sdrn` for session recall. The checked-in
 `docs/parameters.json` for each product supplies the control surface order. The first eight controls are macros
 on products with that bank. The default automation list also covers JUCE's master bypass when automatable.

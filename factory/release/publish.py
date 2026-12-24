@@ -123,10 +123,7 @@ def verify(
             "aaxPayloads": release.aax_payload_digests(recorded.get("aaxPayloads")),
         }
     manifest, sums = release.manifest(item, directory, source)
-    if (
-        recorded != manifest
-        or (directory / "SHA256SUMS").read_bytes() != sums.encode()
-    ):
+    if recorded != manifest or (directory / "SHA256SUMS").read_bytes() != sums.encode():
         raise ValueError(f"{item['tag']} does not match its attested record. Check the catalogue, commit and packages")
     return manifest["downloads"], digests
 

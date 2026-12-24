@@ -6,6 +6,7 @@ import zipfile
 from pathlib import Path
 
 import aax_payload
+
 import release
 
 
@@ -65,7 +66,7 @@ class AaxPayloadTests(unittest.TestCase):
             self.assertNotIn("aaxPayloads", legacy)
             new = release.from_record(item, record)
             self.assertEqual(new["aaxPayloads"], shas)
-            plugin, = release.plugins(new)
+            (plugin,) = release.plugins(new)
             for platform in ("macos", "windows"):
                 self.assertEqual(release.bundle_files(plugin, platform)["AAX"], "Nitride.aaxplugin")
             self.assertNotIn("AAX", release.bundle_files(plugin, "linux"))

@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 import aax
+
 import release
 
 ARCHIVE_REPO = "human-being-audio/installer-archive"
@@ -47,9 +48,18 @@ def seal(candidate: Path, record: dict[str, str], output: Path, signer: Path, ve
     repository = release.STUDIO["repository"].removeprefix("https://github.com/")
     candidate_sha = digest(candidate)
     subprocess.run(
-        ["gh", "attestation", "verify", candidate, "--repo", repository,
-         "--signer-workflow", f"{repository}/.github/workflows/aax-candidate.yml",
-         "--source-digest", record["source"]],
+        [
+            "gh",
+            "attestation",
+            "verify",
+            candidate,
+            "--repo",
+            repository,
+            "--signer-workflow",
+            f"{repository}/.github/workflows/aax-candidate.yml",
+            "--source-digest",
+            record["source"],
+        ],
         check=True,
     )
     windows = record["platform"] == "windows"
@@ -91,12 +101,15 @@ def unpack(archive_path: Path, record: dict[str, str], sha: str, folder: Path) -
             mode = member.external_attr >> 16
             contents = len(path.parts) >= 3 and path.parts[:2] == (name, "Contents")
             windows_icon = record["platform"] == "windows" and path.parts in (
-                (name, "Plugin.ico"), (name, "desktop.ini")
+                (name, "Plugin.ico"),
+                (name, "desktop.ini"),
             )
             if (
                 not (contents or windows_icon)
                 or path.as_posix() != member.filename
-                or ".." in path.parts or "\\" in member.filename or ":" in member.filename
+                or ".." in path.parts
+                or "\\" in member.filename
+                or ":" in member.filename
                 or stat.S_IFMT(mode) not in (0, stat.S_IFREG)
             ):
                 raise ValueError(f"Unexpected AAX archive entry: {member.filename}")
@@ -115,8 +128,18 @@ def fetch(record: dict[str, str], sha: str, folder: Path) -> Path:
     with tempfile.TemporaryDirectory() as temporary:
         archive = Path(temporary) / archive_name(record["platform"])
         subprocess.run(
-            ["gh", "release", "download", archive_tag(record), "--repo", ARCHIVE_REPO,
-             "--pattern", archive.name, "--output", archive],
+            [
+                "gh",
+                "release",
+                "download",
+                archive_tag(record),
+                "--repo",
+                ARCHIVE_REPO,
+                "--pattern",
+                archive.name,
+                "--output",
+                archive,
+            ],
             check=True,
         )
         return unpack(archive, record, sha, folder)
