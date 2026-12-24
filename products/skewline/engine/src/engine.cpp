@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
 
 namespace sk {
 
@@ -406,6 +407,21 @@ struct Engine::Impl {
         }
     }
 
+    // The window is recorded in order across a jump that keeps its place in the bar, or in a window shorter than one,
+    // as a loop of whole bars does. Gives the samples such a jump puts the host past that place.
+    std::optional<double> keptPlace(double length, double ppq, double barStart, double bar,
+                                    double qps) const noexcept HBA_NONBLOCKING {
+        if (!(bar > 0.))
+            return std::nullopt;
+        const double cycle = std::min(length, bar / qps);
+        const double phase = (ppq - barStart) / (cycle * qps);
+        const double hostLeft = (1. - phase + std::floor(phase)) * cycle;
+        const double left = (capLen + rounding - capWritePos) * length / exactLen;
+        const double turns = (left - hostLeft) / cycle;
+        const double past = (turns - std::round(turns)) * cycle;
+        return std::fabs(past) * qps <= hba::dsp::TransportRun::kBackBeats ? std::optional{past} : std::nullopt;
+    }
+
     void record(double l, double r) noexcept HBA_NONBLOCKING {
         auto& dest = input[static_cast<std::size_t>(writing)];
         dest.left[static_cast<std::size_t>(capWritePos)] = static_cast<float>(l);
@@ -486,8 +502,15 @@ struct Engine::Impl {
             windowSamples(choice, bpm, sampleRate, params.choice(ParamId::padMode), maxFft, transport.barQuarters);
         const bool frozen = params.on(ParamId::freeze);
         const double ahead = anchored ? transportPpq - lastTransportPpq : 0.;
+        const int mode = params.choice(ParamId::padMode);
+        const double barStart = std::isfinite(transport.barStart) ? transport.barStart : 0.;
+        const bool sameWindow =
+            capLen > 0 && choice == windowChoice && mode == padding && meter == transport.barQuarters;
         const bool moved = anchored && run.moved(ahead, bpm);
-        const bool seek = anchored && (moved || !hadTransportPlaying);
+        const auto kept = moved && hadTransportPlaying && sameWindow && choice < 5 && !frozen
+                              ? keptPlace(length, transportPpq, barStart, meter, quartersPerSample)
+                              : std::nullopt;
+        const bool seek = anchored && (!hadTransportPlaying || (moved && !kept));
         if (seek && !(frozen && hasTransform))
             dropCapture();
         const bool recaptureNow = recapture.exchange(false, std::memory_order_acquire);
@@ -495,13 +518,11 @@ struct Engine::Impl {
             forceRecapture = recaptureNow;
             invalidate();
         }
-        // A tempo that moved inside the last block left the host this many samples past the prediction.
-        const double late =
-            choice < 5 && !seek && std::fabs(ahead) > quartersPerSample ? ahead / quartersPerSample : 0.;
-        const int mode = params.choice(ParamId::padMode);
-        if (capLen == 0 || choice != windowChoice || mode != padding || meter != transport.barQuarters || seek ||
-            recaptureNow || (wasFrozen && !frozen)) {
-            const double barStart = std::isfinite(transport.barStart) ? transport.barStart : 0.;
+        // A tempo that moved inside the last block, or a loop between samples, left the host this many samples past the
+        // prediction.
+        const double past = kept.value_or(ahead / quartersPerSample);
+        const double late = choice < 5 && !seek && std::fabs(past) > 1. ? past : 0.;
+        if (!sameWindow || seek || recaptureNow || (wasFrozen && !frozen)) {
             beginCapture(length, transportPpq, barStart, quartersPerSample, anchored && choice < 5 && !recaptureNow);
             windowChoice = choice;
             padding = mode;

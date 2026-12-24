@@ -257,6 +257,63 @@ TEST_CASE("A seek fades the wet into the monitored input", "[engine]") {
     CHECK(settled == 0.f);
 }
 
+TEST_CASE("A loop that comes back to its place in the bar plays as if there were no loop", "[engine]") {
+    struct Loop {
+        float window;  // Capture Length: a quarter bar, a half, one bar, two
+        double meter;  // quarter notes in a bar
+        double length; // quarter notes in the loop
+        int block;
+    };
+    for (const auto& [window, meter, length, block] :
+         {Loop{0.f, 4., 1., 64}, Loop{0.f, 4., 2., 480}, Loop{2.f, 1., 1., 64}, Loop{3.f, 1., 1., 64},
+          Loop{0.f, 4., 1., 500}}) {
+        CAPTURE(window, meter, length, block);
+        const auto take = [&](bool loops) {
+            Session s;
+            s.params[P::captureLen] = window;
+            for (std::size_t i = 0; i < s.left.size(); ++i)
+                s.left[i] = s.right[i] = .3f * static_cast<float>(std::sin(static_cast<double>(i) * .05));
+            for (int pos = 0; pos < static_cast<int>(s.left.size()); pos += block) {
+                const double beat = pos / 24000.;
+                const double ppq = 8. + (loops ? std::fmod(beat, length) : beat);
+                s.engine.process(s.params, {120., ppq, true, meter, 8. + std::floor((ppq - 8.) / meter) * meter},
+                                 s.left.data() + pos, s.right.data() + pos,
+                                 std::min(block, static_cast<int>(s.left.size()) - pos));
+            }
+            CHECK(s.engine.telemetry().transformReady);
+            return std::move(s.left);
+        };
+        CHECK((take(true) == take(false)));
+    }
+}
+
+TEST_CASE("A loop between samples keeps the effect playing, and one that lands elsewhere drops it", "[engine]") {
+    constexpr double bpm = 172.;
+    constexpr int block = 64;
+    for (const double length : {1., 1.5}) {
+        CAPTURE(length);
+        Session s;
+        s.params[P::captureLen] = 0.f;
+        std::vector<float> left(block), right(block);
+        double ppq = 0.;
+        int dry = 0, wet = 0;
+        for (int pos = 0; pos < 40 * 16744; pos += block) {
+            for (int i = 0; i < block; ++i)
+                left[static_cast<std::size_t>(i)] = right[static_cast<std::size_t>(i)] =
+                    .3f * static_cast<float>(std::sin((pos + i) * .05));
+            s.engine.process(s.params, {bpm, ppq, true}, left.data(), right.data(), block);
+            if (pos > 16745 + s.engine.latencySamples() + block)
+                ++(s.engine.telemetry().transformReady ? wet : dry);
+            // The host returns to the loop's start on a block, whatever fraction of a sample was left.
+            ppq += block * bpm / (60. * 48000.);
+            if (ppq >= length)
+                ppq = std::floor((ppq - length) * 60. * 48000. / bpm) * bpm / (60. * 48000.);
+        }
+        CHECK((dry == 0) == (length == 1.));
+        CHECK(wet > 0);
+    }
+}
+
 TEST_CASE("A tempo step inside a block keeps the recorded prefix and the windows on the beat", "[engine]") {
     constexpr int beat = 24000;
     // The last block ends 100 samples before the predicted beat, with the host already past it.
