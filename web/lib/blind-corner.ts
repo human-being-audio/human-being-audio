@@ -68,7 +68,7 @@ export const course: Chapter[] = [
       "The blind pair compares straight timing with delayed weak strokes. The third take slides the whole straight kit by 30 ms. In isolation you can hear the jump when switching, but the internal rhythm stays the same.",
     source: [
       "products/kick-stencil/engine/src/engine.cpp",
-      374,
+      376,
       "lengthSec = kick::hitLengthSec",
     ],
     meaning:
