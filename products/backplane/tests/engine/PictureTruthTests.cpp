@@ -403,7 +403,9 @@ TEST_CASE("Picture truth: a lane's live spectrum draws a sine at its own frequen
         for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x}) {
             const double highHz = bn::law::spectrumHighHz(sr);
             // One bin of the analysis, and one step of the drawn points.
-            const double binHz = sr / (quality == bn::QualityMode::fast1x ? 1024.0 : 2048.0);
+            auto p = bn::Params::defaults();
+            p[bn::ParamId::quality] = static_cast<float>(quality);
+            const double binHz = sr / bn::stftSizeFor(p, sr);
             const double step = std::pow(highHz / bn::law::kSpectrumLowHz, 1.0 / (kPoints - 1));
             for (const double hz : {45.0, 1000.0, 0.7 * highHz, 0.97 * highHz}) {
                 const auto peak = draw(sr, quality, hz, 1.0);

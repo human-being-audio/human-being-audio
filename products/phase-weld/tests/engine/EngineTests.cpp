@@ -7,9 +7,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <set>
 #include <vector>
 
 namespace {
@@ -43,6 +45,66 @@ double rmsDb(const std::vector<float>& a, int start, int end) {
     }
     return 20.0 * std::log10(std::max(std::sqrt(acc / static_cast<double>(n)), 1.0e-12));
 }
+
+// A steady stereo tone through a control that changes at every segment, as a host would change it between blocks,
+// against the same tone with the control left alone.
+struct Switching {
+    float largestStep = 0.0f, steadyStep = 0.0f; // the largest jump from one sample to the next, in either channel
+    float settledError = 0.0f; // from what the control plays when left alone, over the last quarter of each segment
+};
+
+Switching playSwitching(const cd::Params& base, cd::ParamId control, const std::vector<int>& sequence, double hz) {
+    constexpr double sr = 48000.0;
+    constexpr int block = 64, segment = 131 * block; // not a whole number of cycles, so each change meets a new phase
+    const int total = segment * static_cast<int>(sequence.size());
+    std::vector<float> inL, inR;
+    for (int i = 0; i < total; ++i) {
+        const double turn = 2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr;
+        inL.push_back(static_cast<float>(0.25 * std::sin(turn)));
+        inR.push_back(static_cast<float>(-0.15 * std::sin(turn)));
+    }
+    const auto play = [&](const auto& choiceAt) {
+        auto p = base;
+        p[control] = static_cast<float>(choiceAt(0));
+        cd::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(cd::ModRoutes{});
+        eng.prepare(sr, block);
+        std::array<std::vector<float>, 2> out{std::vector<float>(inL.size()), std::vector<float>(inL.size())};
+        for (int at = 0; at < total; at += block) {
+            p[control] = static_cast<float>(choiceAt(at / segment));
+            eng.setParams(p);
+            eng.process(inL.data() + at, inR.data() + at, out[0].data() + at, out[1].data() + at, block, {}, {});
+        }
+        return out;
+    };
+    // Past the latency, where the tone comes in from silence.
+    const auto largest = [&](const auto& out) {
+        float step = 0.0f;
+        for (const auto& channel : out)
+            for (std::size_t i = segment / 2; i < channel.size(); ++i)
+                step = std::max(step, std::abs(channel[i] - channel[i - 1]));
+        return step;
+    };
+
+    const auto switched = play([&](int at) { return sequence[static_cast<std::size_t>(at)]; });
+    Switching result{.largestStep = largest(switched)};
+    for (const int choice : std::set<int>(sequence.begin(), sequence.end())) {
+        const auto alone = play([choice](int) { return choice; });
+        result.steadyStep = std::max(result.steadyStep, largest(alone));
+        for (std::size_t s = 1; s < sequence.size(); ++s)
+            for (std::size_t c = 0; c < 2 && sequence[s] == choice; ++c)
+                for (std::size_t i = (s + 1) * segment - segment / 4; i < (s + 1) * segment; ++i)
+                    result.settledError = std::max(result.settledError, std::abs(switched[c][i] - alone[c][i]));
+    }
+    return result;
+}
+
+// Every change there is between four choices, each once.
+const std::vector<int> kEveryChangeOfFour{0, 1, 2, 3, 0, 2, 1, 3, 1, 0, 3, 2, 0};
+
+// The two channels are at most 0.25 loud, so a fade between two of them, however out of step, over 8 ms adds no more.
+constexpr float kFadeStep = 2.0f * 0.25f / (0.008f * 48000.0f);
 
 } // namespace
 
@@ -132,7 +194,7 @@ TEST_CASE("Phase Weld applies each STN trim on the first active hop, including h
     for (int quality : {0, 1}) {
         CAPTURE(quality);
         const auto neutral = unityParams(quality);
-        const int hop = cd::stftSizeFor(neutral) / 4;
+        const int hop = cd::stftSizeFor(neutral, 48000.0) / 4;
         const auto n = static_cast<std::size_t>(hop);
         std::vector<float> tone(n), pulse(n), silence(n), left(n), right(n);
         pulse[n / 2] = 0.5f;
@@ -395,6 +457,19 @@ TEST_CASE("Sync modulators advance on internalBeat when host PPQ is valid but tr
     const float phase1 = eng.telemetry().modPhases[0];
     CHECK(clock1 > clock0 + 0.3);
     CHECK(phase1 != Catch::Approx(phase0).margin(0.01f));
+}
+
+TEST_CASE("Filter Mode changes without a click, whichever filters it changes between", "[engine][switch]") {
+    auto p = unityParams(0);
+    p[cd::ParamId::filterHz] = 300.0f;
+    p[cd::ParamId::filterRes] = 0.3f;
+    for (const double hz : {55.0, 110.0, 440.0}) {
+        const auto heard = playSwitching(p, cd::ParamId::filterMode, kEveryChangeOfFour, hz);
+        INFO(hz << " Hz: largest step " << heard.largestStep << ", steady " << heard.steadyStep << ", settles within "
+                << heard.settledError);
+        CHECK(heard.largestStep < heard.steadyStep + 1.5f * kFadeStep);
+        CHECK(heard.settledError < 1.0e-4f);
+    }
 }
 
 TEST_CASE("Toggling Monitor Key off -> on -> off gates HIIR key path cleanly without clicks", "[engine]") {

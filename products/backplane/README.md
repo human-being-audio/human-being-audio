@@ -8,9 +8,9 @@ Backplane is a real-time stereo Audio FX plugin (VST3, AU, Standalone — JUCE 9
 
 ## 4 Phase-Coherent Splitters (Exact Unity Reconstruction)
 
-All four routing modes run at the exact same constant latency (`stftSize + osLatency + limiterLatency`), with matched HIIR polyphase oversampling (`1x Fast`, `2x Studio`, `4x Ultra`) on every lane and on the dry path so parallel `Mix = 50%` never comb-filters:
+All four routing modes run at the exact same constant latency (`stftSize + osLatency + limiterLatency`), with matched HIIR polyphase oversampling (`1x Fast`, `2x Studio`, `4x Ultra`) on every lane and on the dry path so parallel `Mix = 50%` never comb-filters. The latency is as long in milliseconds at 96 and 192 kHz as at 48 kHz (about 45 ms, 23 ms in 1× Fast), and a change of Split Mode fades over 8 ms, into STN once its first window has filled:
 
-1. **STN (3-Way Fuzzy Sines / Transients / Noise)**: 4× Hann² COLA stereo STFT (`2048`-pt in 2×/4× quality, `1024`-pt in 1× Fast) with horizontal/vertical median tonality and transientness ratios feeding raised-cosine soft masks ($m_S + m_T + m_N \equiv 1.000000$, verified to `< -105 dB` broadband unity reconstruction).
+1. **STN (3-Way Fuzzy Sines / Transients / Noise)**: 4× Hann² COLA stereo STFT (`2048`-pt at 44.1 and 48 kHz in 2×/4× quality, `1024`-pt in 1× Fast, twice as many points with each doubling of the sample rate, so a sound falls into the same lanes at every rate) with horizontal/vertical median tonality and transientness ratios feeding raised-cosine soft masks ($m_S + m_T + m_N \equiv 1.000000$, verified to `< -105 dB` broadband unity reconstruction).
 2. **3-Band LR4 (Low / Mid / High)**: exact bilinear Linkwitz–Riley 4th-order crossovers with high-band allpass alignment (`< 0.05 dB` visual-to-DSP probe accuracy) and matching allpass dry path.
 3. **M/S + Sub (Sub / Upper Mid / Upper Side)**: exact bilinear LR4 sub split with independent Mid and Side upper lanes summing back to unity.
 4. **Parallel (Bus A / Bus B / Bus C)**: exact $1/3$-normalized 3-bus parallel rack for clean layering and cross-bus modulation.
