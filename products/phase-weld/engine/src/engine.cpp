@@ -161,8 +161,7 @@ hba::dsp::SvfMix fadeStep(const hba::dsp::SvfMix& value, const hba::dsp::SvfMix&
 //     anti-phase stereo collapse
 //   - Smooths both held phase error and applied rotation on S^1 with antipodal symmetry breaking
 //     (zero 180 deg deadlock, zero +-180 deg branch-cut click for partial subLock, zero engagement dip)
-//   - Turns ahead by what its own smoothing trails a Key at another pitch, then by the average it still misses,
-//     once it has heard enough hits to know it
+//   - Turns ahead by what its own smoothing trails a Key at another pitch, then by the average it still misses
 //   - Smooth 4 ms Mono Sub Shield crossfade
 class SubPhaseServo {
   public:
@@ -221,7 +220,6 @@ class SubPhaseServo {
         leadRad_ = 0.0;
         missRe_ = 0.0;
         missIm_ = 0.0;
-        heardSeconds_ = 0.0;
         rRe_ = 0.0;
         rIm_ = 0.0;
         eM_ = 0.0;
@@ -334,10 +332,7 @@ class SubPhaseServo {
         }
         const double trialLagRad = heldErrRad + leadRad_;
         stepUnitPhasor(trialRotRe_, trialRotIm_, std::cos(trialLagRad), std::sin(trialLagRad), slewAlpha_);
-        // The average has an angle from its first moment, but until it has heard a few hits that is mostly the angle of
-        // the servo's own start.
-        const double learnedRad =
-            smoothstep01(0.5 * kLearnedSeconds, kLearnedSeconds, heardSeconds_) * std::atan2(missIm_, missRe_);
+        const double learnedRad = std::atan2(missIm_, missRe_);
 
         // Compute target lag phasor and slew the applied rotation phasor smoothly on S^1!
         // Eliminates both +-180 deg branch-cut clicks for 0 < subLock < 1 and engagement nulls!
@@ -369,7 +364,6 @@ class SubPhaseServo {
         const double trial = cTrial * mI - sTrial * mQ;
         const double trialI = trialApI_.process(trial);
         const double trialQ = trialApQ_.process(trial);
-        heardSeconds_ = std::min(heardSeconds_ + gate / sr_, kLearnedSeconds);
         missRe_ += missAlpha_ * gate * ((trialI * kRawI + trialQ * kRawQ) - missRe_);
         missIm_ += missAlpha_ * gate * ((trialI * kRawQ - trialQ * kRawI) - missIm_);
 
@@ -420,7 +414,6 @@ class SubPhaseServo {
     static constexpr double kHoldSpeed = 1.5; // the hold's rate over the correlation's
     // One speed for both pitches, so a Key that plays the bass's own line shows no difference between them.
     static constexpr double kTurnSeconds = 0.030;
-    static constexpr double kLearnedSeconds = 1.0;        // of trusted signal before the learned part counts whole
     static constexpr double kLead = 0.8;                  // the share of the trail that builds up in a hit
     static constexpr double kFilterTrailSeconds = 0.0097; // the split's and the Hilbert pair's, measured
 
@@ -441,7 +434,6 @@ class SubPhaseServo {
     double trialRotRe_ = 1.0, trialRotIm_ = 0.0;
     double leadRad_ = 0.0;
     double missRe_ = 0.0, missIm_ = 0.0;
-    double heardSeconds_ = 0.0;
 
     double rRe_ = 0.0, rIm_ = 0.0;
     double eM_ = 0.0, eK_ = 0.0;

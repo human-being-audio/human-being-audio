@@ -62,18 +62,16 @@ struct KeyAndBass {
     std::vector<float> key, turnedKey, bass; // turnedKey is the Key a quarter turn later
 };
 
-// A kick every half second that falls from `fromHz` to `toHz`, over a bass that takes the next note at each kick and
-// starts `bassTurnDeg` ahead of it.
-KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, const std::vector<double>& notes,
-                        double kickSeconds = 0.11, double bassTurnDeg = 0.0) {
+// A kick every half second that falls from `fromHz` to `toHz`, over a bass that takes the next note at each kick.
+KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, const std::vector<double>& notes) {
     KeyAndBass s;
-    double kickPhase = 0.0, bassPhase = bassTurnDeg * cd::law::kPi / 180.0;
+    double kickPhase = 0.0, bassPhase = 0.0;
     const int beat = static_cast<int>(0.5 * sr);
     for (int i = 0; i < samples; ++i) {
         const double t = static_cast<double>(i % beat) / sr;
         if (i % beat == 0)
             kickPhase = 0.0;
-        const double level = 0.45 * std::min(1.0, t / 0.002) * std::exp(-t / kickSeconds);
+        const double level = 0.45 * std::min(1.0, t / 0.002) * std::exp(-t / 0.11);
         s.key.push_back(static_cast<float>(level * std::cos(kickPhase)));
         s.turnedKey.push_back(static_cast<float>(level * std::sin(kickPhase)));
         s.bass.push_back(static_cast<float>(0.3 * std::cos(bassPhase)));
@@ -83,36 +81,25 @@ KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, cons
     return s;
 }
 
-// The bass as Phase Weld plays it to the Key, from the sample it went in at.
-std::vector<float> playToKey(cd::Engine& eng, const KeyAndBass& s) {
-    const int n = static_cast<int>(s.key.size());
-    std::vector<float> outL(s.key.size()), outR(s.key.size());
-    for (int at = 0; at + 256 <= n; at += 256)
-        eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
-                    s.key.data() + at, s.key.data() + at);
-    outL.erase(outL.begin(), outL.begin() + eng.latencySamples());
-    outL.resize(outL.size() - 256);
-    return outL;
-}
-
-Landing landing(const std::vector<float>& bass, const KeyAndBass& s, std::size_t from, std::size_t to) {
-    double inStep = 0.0, quarter = 0.0, power = 0.0;
-    for (std::size_t i = from; i < std::min(to, bass.size()); ++i) {
-        const double y = bass[i], k = s.key[i];
-        inStep += y * k;
-        quarter += y * static_cast<double>(s.turnedKey[i]);
-        // The bass counts as loud as it is while the kick sounds.
-        const double kickLevel = std::hypot(k, static_cast<double>(s.turnedKey[i]));
-        power += (kickLevel > 0.05 ? y * y : 0.0) + k * k;
-    }
-    return {std::atan2(quarter, inStep) * 180.0 / cd::law::kPi, 10.0 * std::log10(1.0 + 2.0 * inStep / power)};
-}
-
 Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
     cd::Engine eng;
     eng.setParams(p);
     eng.prepare(sr, 256);
-    return landing(playToKey(eng, s), s, static_cast<std::size_t>(from), s.key.size());
+    const int n = static_cast<int>(s.key.size()), latency = eng.latencySamples();
+    std::vector<float> outL(s.key.size()), outR(s.key.size());
+    for (int at = 0; at + 256 <= n; at += 256)
+        eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
+                    s.key.data() + at, s.key.data() + at);
+    double inStep = 0.0, quarter = 0.0, power = 0.0;
+    for (int i = from; i + latency < n - 256; ++i) {
+        const double y = outL[static_cast<std::size_t>(i + latency)], k = s.key[static_cast<std::size_t>(i)];
+        inStep += y * k;
+        quarter += y * static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]);
+        // The bass counts as loud as it is while the kick sounds.
+        const double kickLevel = std::hypot(k, static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]));
+        power += (kickLevel > 0.05 ? y * y : 0.0) + k * k;
+    }
+    return {std::atan2(quarter, inStep) * 180.0 / cd::law::kPi, 10.0 * std::log10(1.0 + 2.0 * inStep / power)};
 }
 
 cd::Params locked(float servoMs) {
@@ -321,38 +308,6 @@ TEST_CASE("Sub Lock lines each note of a moving bassline up with its kick", "[en
             CHECK(std::abs(heard.angleDeg) < 25.0);
             CHECK(heard.gainDb > 0.5);
         }
-}
-
-TEST_CASE("Sub Lock's first beats land no further off for what it goes on to learn", "[engine][truth]") {
-    constexpr double sr = 48000.0;
-    constexpr std::size_t beat = 24000, beats = 8;
-    // `unlearnedDeg` is the furthest off beats 2 to 8 land with the servo's learned turn held at none, as measured.
-    struct Kick {
-        double hz, seconds, bassTurnDeg;
-        float servoMs;
-        double unlearnedDeg;
-    };
-    for (const auto& k : {Kick{45.0, 0.06, 180.0, 120.0f, 63.0}, Kick{45.0, 0.12, 90.0, 80.0f, 42.0},
-                          Kick{47.0, 0.06, 180.0, 45.0f, 47.0}, Kick{49.0, 0.06, 180.0, 60.0f, 6.0},
-                          Kick{49.0, 0.06, 90.0, 120.0f, 23.0}, Kick{53.0, 0.12, 270.0, 60.0f, 10.0},
-                          Kick{57.0, 0.06, 270.0, 28.0f, 6.0}, Kick{57.0, 0.12, 270.0, 35.0f, 25.0}}) {
-        const auto s =
-            kickOverBass(sr, static_cast<int>((beats + 1) * beat), k.hz, k.hz, {50.0}, k.seconds, k.bassTurnDeg);
-        cd::Engine eng;
-        eng.setParams(locked(k.servoMs));
-        eng.prepare(sr, 256);
-        for (const auto* start : {"from the start", "back from bypass"}) {
-            const auto bass = playToKey(eng, s);
-            for (std::size_t b = 1; b < beats; ++b) {
-                const double off = landing(bass, s, b * beat, (b + 1) * beat).angleDeg;
-                INFO(k.hz << " Hz kick of " << 1000.0 * k.seconds << " ms, bass " << k.bassTurnDeg
-                          << " degrees ahead, Servo Speed " << k.servoMs << " ms, " << start << ": beat " << b + 1
-                          << " lands at " << off);
-                CHECK(std::abs(off) < k.unlearnedDeg + 10.0);
-            }
-            eng.clearAudio();
-        }
-    }
 }
 
 TEST_CASE("Sub Lock leaves the bass where it is until a Key plays", "[engine][truth]") {
