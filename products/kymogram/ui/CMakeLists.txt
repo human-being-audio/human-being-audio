@@ -12,6 +12,7 @@ add_library(vn_ui STATIC
     src/mark.h
     src/pages.cpp
     src/panels.h
+    src/seam.h
     src/stage.cpp
     src/theme.h)
 

@@ -50,10 +50,8 @@ struct SampleCell {
         }
     }
 
-    void configure(SampleEngine which, const SampleData& source, double a, double b, bool once, bool pingPong,
-                   bool budget) noexcept HBA_NONBLOCKING {
-        at = count = 0;
-        view = sampleView(source);
+    // The frames the engines may read, and the loop unless the window plays once.
+    void setWindow(double a, double b, bool once, bool pingPong) noexcept HBA_NONBLOCKING {
         view.first = static_cast<std::size_t>(a);
         view.frames = static_cast<std::size_t>(b);
         if (!once) {
@@ -61,6 +59,13 @@ struct SampleCell {
             view.loopB = b;
             view.wrap = pingPong ? hba::dsp::LoopWrap::pingPong : hba::dsp::LoopWrap::loop;
         }
+    }
+
+    void configure(SampleEngine which, const SampleData& source, double a, double b, bool once, bool pingPong,
+                   bool budget) noexcept HBA_NONBLOCKING {
+        at = count = 0;
+        view = sampleView(source);
+        setWindow(a, b, once, pingPong);
         switch (which) {
         case SampleEngine::granular:
             grain = grainParams(played);

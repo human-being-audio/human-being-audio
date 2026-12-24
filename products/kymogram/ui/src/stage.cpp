@@ -439,11 +439,7 @@ class Caliper final : public visage::Frame, public Live {
         }
 
         // The crossfade: where the window's end fades into its start, as the engine plays it.
-        const auto dir = static_cast<Direction>(p.choice(ParamId::direction));
-        const float xf =
-            stretch::usesEngine(p)
-                ? 0.0f
-                : static_cast<float>(loop::crossfade({xa, xb}, dir, static_cast<double>(p[ParamId::loopXfade])));
+        const float xf = pl.w * static_cast<float>(seamOf(s, p, slice()).fade / sourceLength(s));
         if (xf > ctx_.px(2.0f)) {
             canvas.setColor(withAlpha(sapphireLight(), 0.16f));
             canvas.triangle(xb - xf, pl.y, xb, pl.y, xb, pl.y + pl.h);

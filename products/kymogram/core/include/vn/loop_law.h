@@ -17,6 +17,7 @@ namespace vn::loop {
 inline constexpr double kFreezeGrainSeconds = 0.04; // Freeze holds a window this long, or shorter
 inline constexpr double kMinLoop = static_cast<double>(kMinLoopSamples);
 inline constexpr double kZeroLockMinWindow = 64.0; // shorter windows keep their ends as set
+inline constexpr double kStepWalk = 0.25;          // Step walks the window on by this much of itself a pass
 
 // A stretch of the source in samples.
 struct Window {
@@ -45,10 +46,10 @@ inline double startOf(Window r, double start) noexcept HBA_NONBLOCKING {
     return r.a + std::clamp(start, 0.0, 1.0) * std::max(0.0, std::max(r.b - r.a, kMinLoop) - kMinLoop);
 }
 
-// The window Start and Loop Length set in `r`, before Step walks it and Zero Lock moves its ends.
-inline Window window(const SampleData& s, Window r, double start, double loopLength,
-                     bool freeze) noexcept HBA_NONBLOCKING {
-    const double a = startOf(r, start);
+// The window Start and Loop Length set in `r`, `walked` samples into Step's walk, before Zero Lock moves its ends.
+inline Window window(const SampleData& s, Window r, double start, double loopLength, bool freeze,
+                     double walked = 0.0) noexcept HBA_NONBLOCKING {
+    const double a = startOf(r, start) + walked;
     const double b = std::min(r.b, a + width(s, r, loopLength, freeze));
     return {b - a < kMinLoop ? std::max(r.a, b - kMinLoop) : a, b};
 }
@@ -90,6 +91,18 @@ inline Window zeroLocked(const SampleData& s, Window w, Window region) noexcept 
 inline double crossfade(Window w, Direction dir, double amount) noexcept HBA_NONBLOCKING {
     const bool jumps = dir == Direction::forward || dir == Direction::reverse || dir == Direction::step;
     return jumps ? std::clamp(amount, 0.0, 1.0) * 0.5 * (w.b - w.a) : 0.0;
+}
+
+// How far Step has walked once it has played `now`, `walked` samples in: back to none where `r` has less than half the
+// loop's `width` left, as a window cut much shorter there would buzz.
+inline double walkOn(Window r, double start, double width, double walked, Window now) noexcept HBA_NONBLOCKING {
+    const double on = walked + kStepWalk * (now.b - now.a);
+    return startOf(r, start) + on + std::max(kMinLoop, 0.5 * width) > r.b ? 0.0 : on;
+}
+
+// Step's crossfade out of `now` into `next`: the shorter's, so a pass is over its fade in before it fades out.
+inline double stepCrossfade(Window now, Window next, double amount) noexcept HBA_NONBLOCKING {
+    return std::min(crossfade(now, Direction::step, amount), crossfade(next, Direction::step, amount));
 }
 
 inline double smoothstep(double t) noexcept HBA_NONBLOCKING {
