@@ -35,13 +35,33 @@ inline Span regionOf(const SampleData* s, PlayMode mode, int slice) {
     return {static_cast<float>(r.a / len), static_cast<float>(r.b / len)};
 }
 
-// The window a key plays as set, Zero Lock included, in samples (before modulation and Step's walk).
-inline loop::Window windowSamples(const SampleData& s, const Params& p, int slice) {
+// The window a key plays as set, Zero Lock included, in samples (before modulation), `walked` samples into Step's walk.
+inline loop::Window windowSamples(const SampleData& s, const Params& p, int slice, double walked = 0.0) {
     const auto mode = static_cast<PlayMode>(p.choice(ParamId::playMode));
     const loop::Window r = loop::region(s, mode, slice);
     const loop::Window w = loop::window(s, r, static_cast<double>(p[ParamId::start]),
-                                        static_cast<double>(p[ParamId::loopLength]), stretch::freezeShrinks(p));
+                                        static_cast<double>(p[ParamId::loopLength]), stretch::freezeShrinks(p), walked);
     return p.on(ParamId::zeroLock) ? loop::zeroLocked(s, w, r) : w;
+}
+
+// A window's seam as the engine plays it: the window that follows (Step's walks on), and the crossfade into it.
+struct Seam {
+    loop::Window window, next;
+    double walked = 0.0; // how far Step has walked in `next`
+    double fade = 0.0;
+};
+
+inline Seam seamOf(const SampleData& s, const Params& p, int slice, double walked = 0.0) {
+    const auto dir = static_cast<Direction>(p.choice(ParamId::direction));
+    const double amount = stretch::usesEngine(p) ? 0.0 : static_cast<double>(p[ParamId::loopXfade]);
+    const loop::Window w = windowSamples(s, p, slice, walked);
+    if (dir != Direction::step)
+        return {w, w, walked, loop::crossfade(w, dir, amount)};
+    const loop::Window r = loop::region(s, static_cast<PlayMode>(p.choice(ParamId::playMode)), slice);
+    const double width = loop::width(s, r, static_cast<double>(p[ParamId::loopLength]), stretch::freezeShrinks(p));
+    const double on = loop::walkOn(r, static_cast<double>(p[ParamId::start]), width, walked, w);
+    const loop::Window next = windowSamples(s, p, slice, on);
+    return {w, next, on, loop::stepCrossfade(w, next, amount)};
 }
 
 // The same window as fractions of the source.
