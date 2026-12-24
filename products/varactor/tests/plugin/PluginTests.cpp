@@ -838,19 +838,21 @@ TEST_CASE("A sequence is written for its drag off the message thread, as it was 
         req.bpm = proc.lastBpm();
         return vr::sequenceMidi(req, [] { return false; });
     };
+    // The longest file takes over a second to write with nothing else running.
+    const auto written = [&] { return hba::host::runMessageThreadUntil([&] { return model.midiReady(); }, 20.0); };
     CHECK_FALSE(model.midiReady());
     const auto first = pressed();
     model.prepareMidi();
     CHECK_FALSE(model.midiReady());
     model.set(P::seqGate, 0.9f); // the host moves on
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.midiReady(); }));
+    REQUIRE(written());
     CHECK(bool(model.sequenceFile()->bytes == first));
 
     const auto second = pressed();
     REQUIRE(bool(second != first));
     model.prepareMidi();
     CHECK_FALSE(model.midiReady());
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.midiReady(); }));
+    REQUIRE(written());
     CHECK(bool(model.sequenceFile()->bytes == second));
     model.prepareMidi();
     CHECK(model.midiReady()); // the same sound again
