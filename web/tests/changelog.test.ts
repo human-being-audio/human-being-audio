@@ -15,6 +15,7 @@ import {
   changelogPath,
   headingSlug,
   parseReleaseNote,
+  releasedNotes,
   rewriteReleaseHref,
   scopedHeadingId,
 } from "../lib/changelog.ts";
@@ -102,6 +103,34 @@ void test("a What's new link's fragment is compared with the newest published re
   ]) {
     assert.equal(installedVersion(fragment, versions, "2.1.0"), null, fragment);
   }
+});
+
+void test("a note merged ahead of its release stays off the version history until that version is published", () => {
+  const notes = ["1.2.0", "1.1.1", "1.1.0", "1.0.0"].map((version) => ({
+    version,
+  }));
+  const shown = (published: string | undefined, history: readonly string[]) =>
+    releasedNotes(notes, published, new Set(history)).map(
+      ({ version }) => version
+    );
+  assert.deepEqual(shown("1.1.0", ["1.1.0", "1.0.0"]), ["1.1.0", "1.0.0"]);
+  assert.deepEqual(shown("1.2.0", ["1.2.0", "1.1.0"]), [
+    "1.2.0",
+    "1.1.1",
+    "1.1.0",
+    "1.0.0",
+  ]);
+  // A published pre-release is newer than the newest stable version, and is out all the same.
+  assert.deepEqual(shown("1.1.0", ["1.2.0", "1.1.0"]), [
+    "1.2.0",
+    "1.1.0",
+    "1.0.0",
+  ]);
+  // No published release, or GitHub unreadable: nothing says which notes are early.
+  assert.deepEqual(
+    shown(undefined, []),
+    notes.map(({ version }) => version)
+  );
 });
 
 void test("analytics events never carry a URL fragment or sensitive query parameters", () => {
