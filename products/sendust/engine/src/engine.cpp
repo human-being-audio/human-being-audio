@@ -131,6 +131,7 @@ struct Engine::Impl {
     hba::dsp::Lr4Split drySubSplitL{}, drySubSplitR{};
     hba::dsp::Lr4Split wetSubSplitL{}, wetSubSplitR{};
     hba::dsp::Lr4Split wetOutSubSplitL{}, wetOutSubSplitR{};
+    double subLockRamp = 1.0, subLockMix = 1.0; // how much of the anchored sound plays: a switch between the two clicks
     hba::dsp::TransientSplit transientSplit{};
     double envFollower = 0.0;
     hba::dsp::Limiter limiter{};
@@ -178,6 +179,7 @@ struct Engine::Impl {
     double brakeAtkCoef = 0.0001;
     double brakeRelCoef = 0.0002;
     double wearNoiseCoef = 0.25;
+    double wearNoiseLevel = 0.00045;
     double dropoutAtkCoef = 0.08;
     double dropoutRelCoef = 0.004;
     double dropoutStepScale = 1.0;
@@ -219,6 +221,7 @@ struct Engine::Impl {
         brakeAtkCoef = hba::dsp::onePoleCoef(0.38, dt);
         brakeRelCoef = hba::dsp::onePoleCoef(0.26, dt);
         wearNoiseCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 3800.0), dt);
+        wearNoiseLevel = 0.00045 * detail::noiseRateGain(sr);
         dropoutAtkCoef = hba::dsp::onePoleCoef(0.00026, dt);
         dropoutRelCoef = hba::dsp::onePoleCoef(0.0052, dt);
         dropoutStepScale = 48000.0 / sr;
@@ -270,6 +273,24 @@ struct Engine::Impl {
         drySubSplitR.reset();
     }
 
+    void clearSubLock() noexcept HBA_NONBLOCKING {
+        busSubDelay.clear();
+        for (auto* split : {&drySubSplitL, &drySubSplitR, &wetSubSplitL, &wetSubSplitR, &loopSubSplitL, &loopSubSplitR,
+                            &wetOutSubSplitL, &wetOutSubSplitR})
+            split->reset();
+    }
+
+    // What stays above the Sub Anchor, crossed over with the whole sound while the lock turns.
+    void anchor(hba::dsp::Lr4Split& splitL, hba::dsp::Lr4Split& splitR, double& l, double& r) noexcept HBA_NONBLOCKING {
+        if (subLockMix <= 0.0)
+            return;
+        double lowL = 0.0, highL = 0.0, lowR = 0.0, highR = 0.0;
+        splitL.process(subCoefs, l, lowL, highL);
+        splitR.process(subCoefs, r, lowR, highR);
+        l = (1.0 - subLockMix) * l + subLockMix * highL;
+        r = (1.0 - subLockMix) * r + subLockMix * highR;
+    }
+
     // What the tape holds of its input: the heads, loop, spring, filters, limiter and followers.
     void clearAudio() noexcept HBA_NONBLOCKING {
         clearBus();
@@ -300,12 +321,7 @@ struct Engine::Impl {
         dubLpR.reset();
         dubHpL.reset();
         dubHpR.reset();
-        loopSubSplitL.reset();
-        loopSubSplitR.reset();
-        wetSubSplitL.reset();
-        wetSubSplitR.reset();
-        wetOutSubSplitL.reset();
-        wetOutSubSplitR.reset();
+        clearSubLock();
         primed = false;
         energyTank.reset();
         transientSplit.reset();
@@ -329,7 +345,6 @@ struct Engine::Impl {
         smShiftBlend = smSmear = smSpring = smThrow = 0.0;
         reverseRamp = 0.0;
         kickReturn = 0.0;
-        kickWasOn = false;
         for (auto& x : tapeHistory)
             x = 0.0f;
         tapeHistoryHead = 0;
@@ -339,6 +354,7 @@ struct Engine::Impl {
 
     void reset() noexcept HBA_NONBLOCKING {
         clearAudio();
+        kickWasOn = false;
         notes.clear();
         lastNote = 60;
         noteGate = false;
@@ -688,6 +704,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         if (!d.primed) {
             d.primed = true;
             d.busRamp = tapeInDry ? 1.0 : 0.0;
+            d.subLockRamp = subLock ? 1.0 : 0.0;
             d.smDrive = static_cast<double>(p[ParamId::drive]);
             d.smBias = static_cast<double>(p[ParamId::bias]);
             d.smWow = static_cast<double>(p[ParamId::wow]);
@@ -751,6 +768,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.reverseRamp =
             reverseNow ? std::min(1.0, d.reverseRamp + d.reverseStep) : std::max(0.0, d.reverseRamp - d.reverseStep);
         d.kickReturn *= d.kickReturnCoef;
+        if (subLock && d.subLockRamp <= 0.0)
+            d.clearSubLock();
+        d.subLockRamp = subLock ? std::min(1.0, d.subLockRamp + d.busStep) : std::max(0.0, d.subLockRamp - d.busStep);
+        d.subLockMix = d.subLockRamp * d.subLockRamp * (3.0 - 2.0 * d.subLockRamp);
 
         // Raised-cosine Send Throw & Choke doors
         if (sendGateOn && !freezeNow)
@@ -794,26 +815,24 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.clearBus();
         d.busRamp = tapeInDry ? std::min(1.0, d.busRamp + d.busStep) : std::max(0.0, d.busRamp - d.busStep);
         if (d.busRamp > 0.0) {
-            double busL = 0.0, busR = 0.0;
-            if (subLock) {
+            // With the lock on, the tape gets what is above the anchor and the lows pass it in mono.
+            double tapeInL = inL, tapeInR = inR;
+            double subMono = 0.0;
+            if (d.subLockMix > 0.0) {
                 double lowL = 0.0, highL = 0.0, lowR = 0.0, highR = 0.0;
                 d.drySubSplitL.process(d.subCoefs, inL, lowL, highL);
                 d.drySubSplitR.process(d.subCoefs, inR, lowR, highR);
-                const double subMono = d.busSubDelay.process(0.5 * (lowL + lowR));
-                const double xHiL = highL * (1.0 - xtalk) + highR * xtalk;
-                const double xHiR = highR * (1.0 - xtalk) + highL * xtalk;
-                double hiL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xHiL, excDrive, dcBias);
-                double hiR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xHiR, excDrive, dcBias * 0.96);
-                d.busTone.process(hiL, hiR);
-                busL = subMono + hiL;
-                busR = subMono + hiR;
-            } else {
-                const double xInL = inL * (1.0 - xtalk) + inR * xtalk;
-                const double xInR = inR * (1.0 - xtalk) + inL * xtalk;
-                busL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xInL, excDrive, dcBias);
-                busR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xInR, excDrive, dcBias * 0.96);
-                d.busTone.process(busL, busR);
+                tapeInL = (1.0 - d.subLockMix) * inL + d.subLockMix * highL;
+                tapeInR = (1.0 - d.subLockMix) * inR + d.subLockMix * highR;
+                subMono = d.busSubDelay.process(d.subLockMix * 0.5 * (lowL + lowR));
             }
+            const double xInL = tapeInL * (1.0 - xtalk) + tapeInR * xtalk;
+            const double xInR = tapeInR * (1.0 - xtalk) + tapeInL * xtalk;
+            double busL = Engine::Impl::processTape(d.busOsL, d.osFactor, d.busTapeL, xInL, excDrive, dcBias);
+            double busR = Engine::Impl::processTape(d.busOsR, d.osFactor, d.busTapeR, xInR, excDrive, dcBias * 0.96);
+            d.busTone.process(busL, busR);
+            busL += subMono;
+            busR += subMono;
             const double busMix = d.busRamp * d.busRamp * (3.0 - 2.0 * d.busRamp);
             dryL = (1.0 - busMix) * alignedDryL + busMix * busL;
             dryR = (1.0 - busMix) * alignedDryR + busMix * busR;
@@ -831,13 +850,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             sendL = bodyL + transL * keep;
             sendR = bodyR + transR * keep;
         }
-        if (subLock) {
-            double lowL = 0.0, highL = 0.0, lowR = 0.0, highR = 0.0;
-            d.wetSubSplitL.process(d.subCoefs, sendL, lowL, highL);
-            d.wetSubSplitR.process(d.subCoefs, sendR, lowR, highR);
-            sendL = highL;
-            sendR = highR;
-        }
+        d.anchor(d.wetSubSplitL, d.wetSubSplitR, sendL, sendR);
         sendL *= sendDoor * (1.0 + d.smThrow);
         sendR *= sendDoor * (1.0 + d.smThrow);
 
@@ -942,13 +955,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         fbInR = d.dubLpR.lowpass(d.dubLpCoefs, fbInR);
         fbInL = d.dubHpL.highpass(d.dubHpCoefs, fbInL);
         fbInR = d.dubHpR.highpass(d.dubHpCoefs, fbInR);
-        if (subLock) {
-            double lowL = 0.0, highL = 0.0, lowR = 0.0, highR = 0.0;
-            d.loopSubSplitL.process(d.subCoefs, fbInL, lowL, highL);
-            d.loopSubSplitR.process(d.subCoefs, fbInR, lowR, highR);
-            fbInL = highL;
-            fbInR = highR;
-        }
+        d.anchor(d.loopSubSplitL, d.loopSubSplitR, fbInL, fbInR);
 
         // Smear blurs each repeat toward a wash; Loop Shift pitches it. Both always run so turning them up never
         // releases a stale tail.
@@ -979,7 +986,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // Subtle sample-rate-invariant filtered oxide hiss when Wear > 0
         if (d.smWear > 0.02 && !freezeNow) {
-            const double nScale = 0.00045 * d.smWear * d.smWear;
+            const double nScale = d.wearNoiseLevel * d.smWear * d.smWear;
             d.wearNoiseLpL += d.wearNoiseCoef * (d.rng.nextBipolar() * nScale - d.wearNoiseLpL);
             d.wearNoiseLpR += d.wearNoiseCoef * (d.rng.nextBipolar() * nScale - d.wearNoiseLpR);
             writeL += d.wearNoiseLpL;
@@ -1013,13 +1020,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // Wet Tone stage (Head Bump + Gap Loss + 1 kHz Tilt) + Sub Anchor output guard + Stereo Width + Ducking
         d.wetTone.process(wetL, wetR);
-        if (subLock) {
-            double lowL = 0.0, highL = 0.0, lowR = 0.0, highR = 0.0;
-            d.wetOutSubSplitL.process(d.subCoefs, wetL, lowL, highL);
-            d.wetOutSubSplitR.process(d.subCoefs, wetR, lowR, highR);
-            wetL = highL;
-            wetR = highR;
-        }
+        d.anchor(d.wetOutSubSplitL, d.wetOutSubSplitR, wetL, wetR);
         const double mid = 0.5 * (wetL + wetR);
         const double side = 0.5 * (wetL - wetR) * d.smWidth;
         wetL = (mid + side) * chokeDoor;

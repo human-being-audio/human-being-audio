@@ -10,6 +10,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -416,16 +417,20 @@ TEST_CASE("The spring rings for Spring Decay and drips: its highs arrive before 
 }
 
 TEST_CASE("Kick knocks the spring once as it turns on and the crash rings out", "[engine][space]") {
+    const bool cleared = GENERATE(false, true); // as the plug-in clears the engine when a bypass ends
     rm::Engine eng;
     eng.prepare(kSr, 256);
     rm::Params p = cleanEcho(250.0);
     p[rm::ParamId::feedback] = 0.2f;
     p[rm::ParamId::springDecay] = 1500.0f;
-    const auto out =
-        render(
-            eng, p, ms(6000.0), [](int) { return 0.0f; },
-            [](int pos, rm::Params& q) { q[rm::ParamId::kick] = pos >= ms(100.0) && pos < ms(2000.0) ? 1.0f : 0.0f; })
-            .mono();
+    const auto out = render(
+                         eng, p, ms(6000.0), [](int) { return 0.0f; },
+                         [&](int pos, rm::Params& q) {
+                             q[rm::ParamId::kick] = pos >= ms(100.0) && pos < ms(2000.0) ? 1.0f : 0.0f;
+                             if (cleared && pos >= ms(1600.0) && pos < ms(1600.0) + 256)
+                                 eng.clearAudio();
+                         })
+                         .mono();
     const double before = peak(out, 0, ms(100.0));
     const double crash = peak(out, ms(100.0), ms(400.0));
     const double held = rms(out, ms(1700.0), ms(1990.0));
@@ -435,8 +440,39 @@ TEST_CASE("Kick knocks the spring once as it turns on and the crash rings out", 
                   << 20.0 * std::log10(after / crash) << " dB");
     CHECK(before < 1.0e-6);
     CHECK(crash > 0.03);
-    CHECK(held < struck * 0.1); // holding Kick does not knock again
+    CHECK(held < struck * (cleared ? 1.0e-3 : 0.1)); // holding Kick does not knock again
     CHECK(after < crash * 1.0e-3);
+}
+
+TEST_CASE("Hiss and a kicked spring are as loud at every sample rate", "[engine][space]") {
+    struct Levels {
+        double hiss, crash;
+    };
+    const auto levels = [](double sr) {
+        const auto play = [&](const rm::Params& p, const std::function<void(int, rm::Params&)>& atBlock) {
+            rm::Engine eng;
+            eng.prepare(sr, 256);
+            const auto out = render(eng, p, static_cast<int>(4.0 * sr), [](int) { return 0.0f; }, atBlock).mono();
+            return 20.0 * std::log10(rms(out, static_cast<int>(sr), static_cast<int>(4.0 * sr)));
+        };
+        rm::Params worn = cleanEcho(250.0);
+        worn[rm::ParamId::wear] = 1.0f;
+        rm::Params sprung = cleanEcho(250.0);
+        sprung[rm::ParamId::springDecay] = 500.0f;
+        // One knock after another, as each is a burst of its own noise.
+        const auto knock = [&](int pos, rm::Params& q) {
+            q[rm::ParamId::kick] = std::fmod(pos / sr, 0.2) < 0.1 ? 1.0f : 0.0f;
+        };
+        return Levels{play(worn, {}), play(sprung, knock)};
+    };
+    const Levels at48 = levels(48000.0);
+    for (const double sr : {44100.0, 96000.0, 192000.0}) {
+        const Levels at = levels(sr);
+        INFO(sr << " Hz: hiss " << at.hiss << " dBFS and crash " << at.crash << ", at 48 kHz " << at48.hiss << " and "
+                << at48.crash);
+        CHECK(std::abs(at.hiss - at48.hiss) < 0.5);
+        CHECK(std::abs(at.crash - at48.crash) < 1.0);
+    }
 }
 
 TEST_CASE("Throw opens a gated echo input and accents an open one by 6 dB", "[engine][space]") {

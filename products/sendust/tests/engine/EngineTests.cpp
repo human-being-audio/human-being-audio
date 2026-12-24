@@ -247,24 +247,32 @@ TEST_CASE("Sidechain Ducking, MIDI Door and Tape Bus mode all work cleanly", "[e
     }
 }
 
-TEST_CASE("Turning Tape Bus on or off while audio plays does not click", "[engine]") {
+TEST_CASE("Turning Tape Bus or Sub Anchor Lock on or off while audio plays does not click", "[engine]") {
     constexpr double kSr = 48000.0;
     constexpr int kBlock = 64;
     const rm::Transport tr{};
-    for (const bool subLock : {false, true}) {
+    struct Switch {
+        rm::ParamId id;
+        float mix, tapeBus, subLock;
+    };
+    using enum rm::ParamId;
+    for (const Switch& sw :
+         {Switch{tapeInDry, 0.0f, 0.0f, 0.0f}, Switch{tapeInDry, 0.0f, 0.0f, 1.0f},
+          Switch{rm::ParamId::subLock, 0.0f, 1.0f, 0.0f}, Switch{rm::ParamId::subLock, 1.0f, 0.0f, 0.0f}}) {
         for (const bool turnedOn : {false, true}) {
-            for (const double hz : {60.0, 200.0}) {
+            for (const double hz : {52.0, 112.0, 440.0}) {
                 rm::Engine eng;
                 eng.prepare(kSr, kBlock);
                 rm::Params p = rm::Params::defaults();
-                p[rm::ParamId::mix] = 0.0f;
+                p[rm::ParamId::mix] = sw.mix;
                 p[rm::ParamId::limit] = 0.0f;
-                p[rm::ParamId::subLock] = subLock ? 1.0f : 0.0f;
+                p[rm::ParamId::tapeInDry] = sw.tapeBus;
+                p[rm::ParamId::subLock] = sw.subLock;
 
                 // The largest second difference while a sine plays: a step in it stands far above the sine's own.
                 double phase = 0.0, prev = 0.0, prev2 = 0.0;
-                const auto roughness = [&](bool tapeBus, int blocks) {
-                    p[rm::ParamId::tapeInDry] = tapeBus ? 1.0f : 0.0f;
+                const auto roughness = [&](bool on, int blocks) {
+                    p[sw.id] = on ? 1.0f : 0.0f;
                     std::vector<float> l(kBlock), r(kBlock);
                     double worst = 0.0;
                     for (int b = 0; b < blocks; ++b) {
@@ -287,7 +295,7 @@ TEST_CASE("Turning Tape Bus on or off while audio plays does not click", "[engin
                 const double change = roughness(turnedOn, 100);
                 roughness(turnedOn, 700);
                 const double after = roughness(turnedOn, 100);
-                CAPTURE(subLock, turnedOn, hz, before, after);
+                CAPTURE(rm::spec(sw.id).key, sw.mix, sw.subLock, turnedOn, hz, before, after);
                 CHECK(change < 4.0 * std::max(before, after));
             }
         }
