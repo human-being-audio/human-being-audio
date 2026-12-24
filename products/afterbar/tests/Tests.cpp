@@ -5,6 +5,7 @@
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include "Account.h"
+#include <bit>
 
 using namespace afterbar;
 using namespace afterbar::test;
@@ -112,6 +113,24 @@ TEST_CASE("Audition level changes preview gain without attenuating the stereo in
             CHECK(silentPreview.getSample(ch, i) == dry);
             CHECK(std::abs(2 * half.getSample(ch, i) - full.getSample(ch, i) - dry) < 1.e-6f);
         }
+}
+
+TEST_CASE("Playing back a recording's near-silence does no denormal arithmetic", "[host]") {
+    Processor p;
+    p.prepareToPlay(48000, 512);
+    Clip clip{{120, 4, 4}, 1, {}};
+    clip.sampleRate = 48000;
+    clip.audio.assign(96000, 1.e-40f);
+    p.preview.start(clip, 48000);
+    juce::AudioBuffer<float> audio(2, 512);
+    audio.clear();
+    juce::MidiBuffer midi;
+    p.processBlock(audio, midi);
+    REQUIRE(p.preview.position.load() > 0);
+    // Denormal arithmetic would leave denormals here, at about twenty times the cost on x86.
+    for (int ch : {0, 1})
+        for (int i = 0; i < audio.getNumSamples(); ++i)
+            REQUIRE(std::bit_cast<std::uint32_t>(audio.getSample(ch, i)) == 0u);
 }
 
 TEST_CASE("A mono track reaches both sides of a stereo output", "[host]") {

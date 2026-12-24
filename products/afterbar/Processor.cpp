@@ -154,6 +154,7 @@ void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::Midi
 }
 
 void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+    juce::ScopedNoDenormals noDenormals;
     monitorInput(audio, midi);
     BeatWindow recording, playback, sending;
     const auto state = capture.state();
