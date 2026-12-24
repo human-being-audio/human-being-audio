@@ -57,9 +57,6 @@ class Engine {
     void process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                  const float* scLeft = nullptr, const float* scRight = nullptr) noexcept HBA_NONBLOCKING;
 
-    // Sample-aligned host bypass helper: delays stereo audio by exact latencySamples().
-    void advanceDryDelay(float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
-
     static int latencySamplesFor(const Params& params, double sampleRate) noexcept HBA_NONBLOCKING {
         return params.choice(ParamId::latencyMode) == static_cast<int>(LatencyMode::precision)
                    ? law::precisionLatencySamples(sampleRate)
