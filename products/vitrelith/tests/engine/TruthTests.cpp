@@ -473,6 +473,60 @@ TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases whe
     CHECK(eng.telemetry().modPhases[0] > 0.85f);
 }
 
+TEST_CASE("Every way of letting a note go sends an Envelope Motion lane past its sustain point as a note-off does",
+          "[engine][motion]") {
+    constexpr int kBlock = 256;
+    // The lane's phase every eighth of a second from `letGo` on, after `heldBlocks` blocks of a held note.
+    const auto phases = [&](int heldBlocks, const auto& letGo) {
+        vt::Engine eng;
+        eng.prepare(48000.0, kBlock);
+        vt::Params p;
+        p[vt::ParamId::mod1On] = 1.0f;
+        p[vt::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::oneShot);
+        p[vt::ParamId::mod1Rate] = 6.0f; // half a bar: a second
+        p[vt::ParamId::mod1Sustain] = 0.5f;
+        p[vt::ParamId::ampRelease] = 4000.0f;
+        std::array<float, kBlock> l{}, r{};
+        vt::Transport tr{120.0, 0.0, true};
+        const auto run = [&](int blocks) {
+            for (int b = 0; b < blocks; ++b) {
+                eng.process(p, tr, {}, l.data(), r.data(), kBlock);
+                tr.ppq += 2.0 * kBlock / 48000.0;
+            }
+            return eng.telemetry().modPhases[0];
+        };
+        if (heldBlocks > 0) {
+            eng.noteOn(48, 0.9f, 1);
+            run(heldBlocks);
+        }
+        letGo(eng, p);
+        std::array<float, 5> out{};
+        for (auto& phase : out)
+            phase = run(24);
+        return out;
+    };
+    const auto modeChange = [](vt::VoiceMode mode) {
+        return [mode](vt::Engine&, vt::Params& p) { p[vt::ParamId::voiceMode] = static_cast<float>(mode); };
+    };
+    const auto allNotesOff = [](vt::Engine& e, vt::Params&) { e.allNotesOff(); };
+    const auto memberNotesOff = [](vt::Engine& e, vt::Params&) { e.allNotesOff(1); };
+    for (const int heldBlocks : {20, 120}) { // on the way to the sustain point, and waiting at it
+        CAPTURE(heldBlocks);
+        const auto lifted = phases(heldBlocks, [](vt::Engine& e, vt::Params&) { e.noteOff(48, 1); });
+        REQUIRE(lifted[0] > 0.6f);
+        REQUIRE(lifted.back() > 0.95f);
+        CHECK(phases(heldBlocks, allNotesOff) == lifted);
+        CHECK(phases(heldBlocks, memberNotesOff) == lifted);
+        CHECK(phases(heldBlocks, modeChange(vt::VoiceMode::mono)) == lifted);
+        CHECK(phases(heldBlocks, modeChange(vt::VoiceMode::legato)) == lifted);
+    }
+    // With nothing played there is nothing to release.
+    const auto unplayed = phases(0, [](vt::Engine&, vt::Params&) {});
+    CHECK(phases(0, allNotesOff) == unplayed);
+    CHECK(phases(0, memberNotesOff) == unplayed);
+    CHECK(phases(0, modeChange(vt::VoiceMode::mono)) == unplayed);
+}
+
 TEST_CASE("Adversarial deterministic DSP fuzz across all models, routings, sample rates, prime blocks, and stealing",
           "[engine]") {
     std::uint32_t rng = 0xCA7E9A12u;
