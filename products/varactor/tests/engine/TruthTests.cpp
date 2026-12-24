@@ -928,6 +928,311 @@ TEST_CASE("The sequence keeps the song's tempo from 20 to 400 BPM, with the tran
     }
 }
 
+namespace {
+
+// A latched sequence under a host, advanced as the engine advances it, 32 samples at a time.
+struct LatchedSeq {
+    struct Strike {
+        double ppq = 0.0;
+        int step = 0;
+        bool slid = false;
+        double heldBeats = 0.0;
+    };
+    static constexpr double kSr = 48000.0;
+    static constexpr int kChunk = 32;
+
+    vr::Params params;
+    vr::SeqPattern pattern{};
+    vr::dsp::SequencerRuntime seq;
+    std::vector<Strike> strikes;
+    int sounding = 0;
+    int mostSounding = 0;
+
+    LatchedSeq() {
+        params[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        params[vr::ParamId::seqLatch] = 1.0f;
+        params[vr::ParamId::seqRate] = 4.0f; // 1/16
+        for (auto& step : pattern.steps)
+            step.active = true;
+    }
+
+    void chunk(double bpm, double ppq, bool playing, int samples = kChunk) {
+        using Kind = vr::dsp::SeqEvent::Kind;
+        vr::dsp::SeqEventQueue events;
+        seq.advance(samples, kSr, bpm, playing, playing ? ppq : 0.0, params, pattern, events);
+        for (int e = 0; e < events.count; ++e) {
+            const auto kind = events.items[static_cast<std::size_t>(e)].kind;
+            if (kind == Kind::noteOff) {
+                --sounding;
+                if (!strikes.empty())
+                    strikes.back().heldBeats = ppq - strikes.back().ppq;
+                continue;
+            }
+            sounding += kind == Kind::noteOn ? 1 : 0;
+            mostSounding = std::max(mostSounding, sounding);
+            strikes.push_back({ppq, seq.lockStep, kind == Kind::slideTo});
+        }
+    }
+
+    // A steady tempo from `ppq` for `beats`; the position it ends at.
+    double play(double bpm, double ppq, double beats, bool playing = true) {
+        const int chunks = static_cast<int>(std::lround(beats * 60.0 / bpm * kSr / kChunk));
+        const double chunkBeats = kChunk / kSr * bpm / 60.0;
+        for (int c = 0; c < chunks; ++c)
+            chunk(bpm, ppq + c * chunkBeats, playing);
+        return ppq + chunks * chunkBeats;
+    }
+
+    // Every line of the grid in [from, to) struck once, within `late` beats of it, by the step the song has there.
+    void checkGrid(double from, double to, double stepQuarters, double late) const {
+        std::vector<Strike> there;
+        for (const auto& strike : strikes)
+            if (strike.ppq >= from - 1.0e-9 && strike.ppq < to - 1.0e-9)
+                there.push_back(strike);
+        const int first = static_cast<int>(std::ceil(from / stepQuarters - 1.0e-6));
+        const int last = static_cast<int>(std::ceil(to / stepQuarters - 1.0e-6));
+        REQUIRE(static_cast<int>(there.size()) == last - first);
+        for (int i = first; i < last; ++i) {
+            const auto& strike = there[static_cast<std::size_t>(i - first)];
+            CAPTURE(i, strike.ppq, strike.step);
+            CHECK(strike.step == ((i % 16) + 16) % 16);
+            CHECK(strike.ppq >= i * stepQuarters - 1.0e-4);
+            CHECK(strike.ppq < i * stepQuarters + late);
+        }
+    }
+};
+
+constexpr double kChunkBeats120 = LatchedSeq::kChunk / LatchedSeq::kSr * 2.0;
+
+} // namespace
+
+TEST_CASE("A latched sequence plays the song's own steps, wherever and whenever the host starts", "[engine][seq]") {
+    LatchedSeq s;
+    SECTION("A key latched while the host is stopped goes on the grid when Play is pressed") {
+        s.seq.keyDown(50, 0.9f, true, 1);
+        s.play(120.0, 0.0, 0.2, false);
+        s.seq.keyUp(50, true, 1, {});
+        s.play(120.0, 0.0, 0.46, false);
+        REQUIRE(s.strikes.size() == 3);
+        for (const double at : {0.0, 4.25}) {
+            s.strikes.clear();
+            const double end = s.play(120.0, at, 2.0);
+            s.checkGrid(at, end, 0.25, kChunkBeats120);
+            CHECK(s.mostSounding == 1);
+            s.chunk(120.0, 0.0, false);
+            CHECK(s.sounding == 0);
+            s.seq.keyDown(50, 0.9f, true, 1);
+            s.play(120.0, 0.0, 0.3, false);
+            s.seq.keyUp(50, true, 1, {});
+        }
+    }
+    SECTION("A new Rate takes the song's grid from its next line") {
+        double at = s.play(120.0, 0.0, 1.33);
+        s.checkGrid(0.0, at, 0.25, kChunkBeats120);
+        const auto before = s.strikes.size();
+        for (const auto& [rate, quarters, line] :
+             {std::tuple{1.0f, 0.5, 1.5}, std::tuple{6.0f, 1.0 / 6.0, 3.0}, std::tuple{0.0f, 1.0, 5.0}}) {
+            CAPTURE(rate, at);
+            s.params[vr::ParamId::seqRate] = rate;
+            const double from = at;
+            at = s.play(120.0, from, line - from + 1.4 * std::max(quarters, 0.5));
+            s.checkGrid(from, at, quarters, kChunkBeats120);
+        }
+        CHECK(s.strikes.size() > before);
+    }
+    SECTION("A count-in plays up to the bar line and through it") {
+        const double end = s.play(120.0, -1.1, 3.0);
+        // The first strike is the step the host came in on, part way through.
+        REQUIRE(!s.strikes.empty());
+        CHECK(s.strikes.front().step == 11);
+        s.checkGrid(-1.0, end, 0.25, kChunkBeats120);
+    }
+    SECTION("Latch pressed on a held key joins the song") {
+        s.params[vr::ParamId::seqLatch] = 0.0f;
+        s.seq.keyDown(50, 0.9f, false, 1);
+        double at = s.play(120.0, 0.1, 0.5);
+        s.params[vr::ParamId::seqLatch] = 1.0f;
+        at = s.play(120.0, at, 1.0);
+        s.checkGrid(0.75, at, 0.25, kChunkBeats120);
+        CHECK(s.mostSounding == 1);
+    }
+}
+
+TEST_CASE("A latched sequence stays on the grid while the tempo moves inside the host's blocks", "[engine][seq]") {
+    constexpr double kSeconds = 4.0;
+    for (const auto& [from, to] : {std::pair{120.0, 160.0}, std::pair{160.0, 90.0}})
+        for (const int block : {64, 512, 2048, 4096}) {
+            CAPTURE(from, to, block);
+            LatchedSeq s;
+            const auto bpmAt = [&](double t) { return from + (to - from) * t / kSeconds; };
+            const auto ppqAt = [&](double t) { return (from * t + (to - from) * t * t / (2.0 * kSeconds)) / 60.0; };
+            const int frames = static_cast<int>(kSeconds * LatchedSeq::kSr) / block * block;
+            // The song's position when each chunk sounds, which the host tells only at the start of a block.
+            std::vector<double> heardAt;
+            for (int start = 0; start < frames; start += block) {
+                const double bpm = bpmAt(start / LatchedSeq::kSr), at = ppqAt(start / LatchedSeq::kSr);
+                for (int n = 0; n < block; n += LatchedSeq::kChunk) {
+                    s.chunk(bpm, at + n / LatchedSeq::kSr * bpm / 60.0, true);
+                    while (heardAt.size() < s.strikes.size())
+                        heardAt.push_back(ppqAt((start + n) / LatchedSeq::kSr));
+                }
+            }
+            REQUIRE(static_cast<int>(s.strikes.size()) ==
+                    static_cast<int>(std::ceil(4.0 * ppqAt(frames / LatchedSeq::kSr))));
+            for (std::size_t i = 0; i < s.strikes.size(); ++i) {
+                CAPTURE(i, heardAt[i]);
+                CHECK(s.strikes[i].step == static_cast<int>(i % 16));
+                CHECK(std::abs(heardAt[i] - 0.25 * static_cast<double>(i)) < 0.004);
+            }
+            CHECK(s.mostSounding == 1);
+        }
+}
+
+TEST_CASE("A host's position that shakes a little strikes, holds and slides each latched step once", "[engine][seq]") {
+    for (const double shake : {0.0, 1.0e-9, 1.0e-3})
+        for (const auto& [rate, quarters] : {std::pair{4.0f, 0.25}, std::pair{6.0f, 1.0 / 6.0}}) {
+            CAPTURE(shake, rate);
+            LatchedSeq s;
+            s.params[vr::ParamId::seqRate] = rate;
+            s.params[vr::ParamId::seqSwing] = 0.6f;
+            s.params[vr::ParamId::seqGate] = 0.5f;
+            for (std::size_t i = 0; i < s.pattern.steps.size(); ++i) {
+                s.pattern.steps[i].ratchet = i % 4 == 0 ? 4 : 1;
+                s.pattern.steps[i].slide = i % 4 == 2;
+            }
+            for (int c = 0; c < 6000; ++c)
+                s.chunk(120.0, c * kChunkBeats120 + (c % 2 == 0 ? shake : -shake) * (c > 0 ? 1.0 : 0.0), true);
+            const double late = kChunkBeats120 + 2.0 * shake;
+            const double split = 1.0 + 0.6 * 0.32;
+            std::size_t at = 0;
+            for (int step = 0; step < static_cast<int>(6000 * kChunkBeats120 / quarters) - 1; ++step) {
+                const bool odd = step % 2 != 0;
+                const double start = (step - (odd ? 1 : 0) + (odd ? split : 0.0)) * quarters;
+                const double length = (odd ? 2.0 - split : split) * quarters;
+                const int ratchet = step % 4 == 0 ? 4 : 1;
+                for (int hit = 0; hit < ratchet; ++hit, ++at) {
+                    CAPTURE(step, hit, at);
+                    REQUIRE(at < s.strikes.size());
+                    const auto& strike = s.strikes[at];
+                    const double due = start + hit * length / ratchet;
+                    REQUIRE(strike.step == step % 16);
+                    REQUIRE(std::abs(strike.ppq - due) <= late);
+                    REQUIRE(strike.slid == (step % 4 == 3));
+                    if (step % 4 != 2) { // a step that slides is held into the next
+                        REQUIRE(std::abs(strike.heldBeats - 0.5 * length / ratchet) <= 2.0 * late);
+                    }
+                }
+            }
+            CHECK(s.mostSounding == 1);
+        }
+}
+
+TEST_CASE("A loop or a seek lets a latched note go and strikes the step it lands on", "[engine][seq]") {
+    for (const double to : {0.0, 0.75, 9.5}) {
+        CAPTURE(to);
+        LatchedSeq s;
+        s.params[vr::ParamId::seqGate] = 1.0f;
+        s.play(120.0, 0.0, 2.1);
+        REQUIRE(s.sounding == 1);
+        s.strikes.clear();
+        const double end = s.play(120.0, to, 1.0);
+        s.checkGrid(to, end, 0.25, kChunkBeats120);
+        CHECK(s.mostSounding == 1);
+    }
+}
+
+TEST_CASE("Every destination the matrix offers changes the sound", "[engine][matrix]") {
+    const auto voice = GENERATE(vr::VoiceMode::poly, vr::VoiceMode::para);
+    using P = vr::ParamId;
+    using Lane = hba::dsp::LaneMode;
+    constexpr double kSr = 24000.0, kBpm = 200.0;
+    constexpr int kBlock = 96, kBlocks = 100;
+
+    struct Scene {
+        vr::Params params;
+        vr::ModRoutes routes{};
+    };
+    // One scene for each way a Motion lane runs, as each reads its own controls.
+    std::vector<Scene> scenes;
+    for (const auto mode : {Lane::sync, Lane::oneShot, Lane::freeRun}) {
+        Scene scene;
+        auto& p = scene.params;
+        p[P::macro1] = 1.0f;
+        p[P::voiceMode] = static_cast<float>(voice);
+        p[P::glideMode] = static_cast<float>(vr::GlideMode::always);
+        p[P::unisonVoices] = 1.0f;
+        p[P::modRatioLock] = 0.0f;
+        p[P::quality] = 0.0f;
+        p[P::noiseLevel] = 0.2f;
+        p[P::ampDecay] = p[P::modDecay] = 60.0f;
+        p[P::acidMix] = 0.6f;
+        p[P::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        p[P::seqSwing] = 0.2f;
+        p[P::seqLockDepth] = 0.4f;
+        p[P::motion] = 0.5f;
+        p[P::delayTime] = mode == Lane::freeRun ? vr::spec(P::delayTime).max : 0.0f; // Free, or a sixteenth
+        p[P::delayFreeMs] = 60.0f;
+        for (int m = 0; m < vr::kModCount; ++m) {
+            using F = vr::ModField;
+            p[vr::modParam(m, F::on)] = 1.0f;
+            p[vr::modParam(m, F::mode)] = static_cast<float>(mode);
+            p[vr::modParam(m, F::rate)] = 5.0f;
+            p[vr::modParam(m, F::depth)] = 0.5f;
+            p[vr::modParam(m, F::sustain)] = 0.4f;
+            p[vr::modParam(m, F::swing)] = 0.1f;
+            p[vr::modParam(m, F::hz)] = 3.0f;
+            constexpr std::array targets{P::oscSym, P::foldSym, P::fmIndex, P::foldTone};
+            scene.routes[static_cast<std::size_t>(m)] =
+                vr::Matrix::route(vr::modulatorSource(m), targets[static_cast<std::size_t>(m)], 0.5f);
+        }
+        scenes.push_back(scene);
+    }
+
+    // Whether the scene sounds other than `than`, which it fills when empty. Stops at the first block that differs.
+    using Take = std::vector<std::array<float, 2 * kBlock>>;
+    const auto differs = [&](const Scene& scene, Take& than) {
+        const bool record = than.empty();
+        auto engine = std::make_unique<vr::Engine>();
+        engine->prepare(kSr, kBlock);
+        engine->setRoutes(scene.routes);
+        engine->syncParams(scene.params);
+        engine->noteOn(41, 0.5f);
+        for (int b = 0; b < kBlocks; ++b) {
+            if (b == 20)
+                engine->noteOn(53, 0.6f);
+            if (b == 70)
+                engine->allNotesOff();
+            std::array<float, 2 * kBlock> out{};
+            engine->process(scene.params, {kBpm, b * kBlock / kSr * kBpm / 60.0, true}, {}, out.data(),
+                            out.data() + kBlock, kBlock);
+            if (record)
+                than.push_back(out);
+            else if (than[static_cast<std::size_t>(b)] != out)
+                return true;
+        }
+        return false;
+    };
+
+    std::vector<Take> plain(scenes.size());
+    for (std::size_t i = 0; i < scenes.size(); ++i) {
+        differs(scenes[i], plain[i]);
+        REQUIRE_FALSE(differs(scenes[i], plain[i]));
+    }
+    for (const auto& dest : vr::Matrix::kDests) {
+        INFO("Destination \"" << vr::spec(dest.param).name << "\" (" << vr::spec(dest.param).key
+                              << ") plays the same with a macro routed to it at full: the engine reads the parameter "
+                                 "unmodulated, or no scene here uses it. Voice mode "
+                              << vr::choices::voiceMode[static_cast<std::size_t>(voice)]);
+        bool heard = false;
+        for (std::size_t i = 0; i < scenes.size() && !heard; ++i) {
+            auto scene = scenes[i];
+            scene.routes.back() = vr::Matrix::route(vr::ModSource::macro1, dest.param, 1.0f);
+            heard = differs(scene, plain[i]);
+        }
+        CHECK(heard);
+    }
+}
+
 TEST_CASE("The delay's half note comes back two beats later from 20 to 400 BPM", "[engine][fx]") {
     constexpr double kSr = 48000.0;
     constexpr int kBlock = 64;
