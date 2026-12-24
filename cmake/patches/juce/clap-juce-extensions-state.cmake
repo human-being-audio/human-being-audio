@@ -74,4 +74,5 @@ set(methods [=[
   public:
 #if JUCE_MAC
 ]=])
-file(WRITE "${wrapper}" "${prefix}${methods}${suffix}")
+string(REGEX REPLACE "\n$" "" text "${prefix}${methods}${suffix}")
+file(CONFIGURE OUTPUT "${wrapper}" CONTENT "@text@" @ONLY NEWLINE_STYLE LF)
