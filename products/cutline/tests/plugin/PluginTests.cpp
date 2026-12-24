@@ -258,46 +258,34 @@ TEST_CASE("A 3.1.3 session naming Amen opens Jungle Break, the pattern the libra
         CHECK(std::ranges::none_of(library, [old](const auto& p) { return p.name.find(old) != std::string::npos; }));
 }
 
-TEST_CASE("State that does not parse loads the default state", "[plugin]") {
+TEST_CASE("Rejected sessions preserve Cutline edits and the playing bank", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-
-    PluginProcessor garbage;
+    PluginProcessor proc;
     {
-        PluginModel model(garbage);
+        PluginModel model(proc);
         disturb(model);
     }
-    const char junk[] = "this is not plugin state";
-    garbage.setStateInformation(junk, static_cast<int>(sizeof(junk)));
-    requireDefaultState(garbage);
-
-    // The right format number, but a bank that is not a bank.
-    PluginProcessor broken;
-    {
-        PluginModel model(broken);
-        disturb(model);
-    }
-    juce::XmlElement xml("Cutline");
-    xml.setAttribute("format", 3);
-    xml.setAttribute("grooveBank", R"({"scenes":[{"bars":3}]})");
-    juce::MemoryBlock blob;
-    juce::AudioProcessor::copyXmlToBinary(xml, blob);
-    broken.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-    requireDefaultState(broken);
-}
-
-TEST_CASE("State with another root tag, or with no bank, loads the default state", "[plugin]") {
-    const juce::ScopedJuceInitialiser_GUI gui;
-    const auto load = [](const juce::XmlElement& xml) {
-        PluginProcessor proc;
-        {
-            PluginModel model(proc);
-            disturb(model);
-        }
+    juce::MemoryBlock before;
+    proc.getStateInformation(before);
+    const auto revision = proc.patterns.revision();
+    const auto reject = [&](const juce::MemoryBlock& blob) {
+        CHECK_FALSE(proc.restoreSession(blob.getData(), static_cast<int>(blob.getSize())));
+        juce::MemoryBlock after;
+        proc.getStateInformation(after);
+        CHECK(after == before);
+        CHECK(proc.patterns.revision() == revision);
+    };
+    reject(juce::MemoryBlock("junk", 4));
+    const auto load = [&](const juce::XmlElement& xml) {
         juce::MemoryBlock blob;
         juce::AudioProcessor::copyXmlToBinary(xml, blob);
-        proc.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-        requireDefaultState(proc);
+        reject(blob);
     };
+    juce::XmlElement broken("Cutline");
+    load(broken);
+    broken.setAttribute("format", 3);
+    broken.setAttribute("grooveBank", R"({"scenes":[{"bars":3}]})");
+    load(broken);
 
     // The right format and a valid bank, under a root tag that is not Cutline's.
     juce::XmlElement other("NotCutline");

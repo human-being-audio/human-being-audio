@@ -13,7 +13,7 @@
 
 namespace cl {
 
-// The plugin-state property that holds the bank as JSON. PatternStore writes and reads it; getStateInformation stamps
+// The plugin-state property that holds the bank as JSON. PatternStore writes it; getStateInformation stamps
 // it on the saved copy.
 extern const juce::Identifier kGrooveBankProp;
 
@@ -31,11 +31,7 @@ class PatternStore {
     void setLive(const GrooveBank& bank);
     void writeState();
 
-    // Reads the bank from plugin state. Returns false when it is missing or does not parse;
-    // the store then holds the default bank.
-    bool reloadFromState();
-
-    // Bumps on every set, setLive, clear and reload, so the UI knows when to fetch the state again.
+    // Bumps on every set, setLive and clear, so the UI knows when to fetch the state again.
     std::uint32_t revision() const noexcept { return revision_.load(std::memory_order_relaxed); }
 
     bool pull(GrooveState& destination) noexcept { return mailbox_.pull(destination); }
