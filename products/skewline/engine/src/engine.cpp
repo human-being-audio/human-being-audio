@@ -307,7 +307,7 @@ struct Engine::Impl {
     // worker a head start, then advance the same transform in bounded ranges by sample
     // time. A finished worker replaces the whole inactive buffer, never just a suffix.
     void advanceBackup() noexcept HBA_NONBLOCKING {
-        const auto span = static_cast<std::uint64_t>(budget - budget / 3);
+        const auto span = static_cast<std::uint64_t>(budget - budget / 4);
         const auto left = due > freeSamples ? due - freeSamples : 0;
         if (left >= span || xfadeRem > 0)
             return;

@@ -9,6 +9,7 @@
 #include <thread>
 #include <cmath>
 #include <limits>
+#include <utility>
 #include <vector>
 
 TEST_CASE("Engine stays finite across extreme settings and is deterministic", "[engine]") {
@@ -284,6 +285,41 @@ TEST_CASE("A worker deadline miss preserves the downbeat and a recalled Freeze p
     CHECK(s.peak(late, late + 512) < 0.01f);
     s.run(late + 512, late + n + 512);
     CHECK(s.peak(downbeat + n, downbeat + n + 1) > 0.2f);
+}
+
+TEST_CASE("Full FFT playback with no worker matches both offline channels at the advertised sample", "[engine]") {
+    constexpr int window = 96000;
+    const auto take = [](bool worker) {
+        Session s;
+        s.engine.prepare(48000., 64, sk::kMaxGiantFftSize);
+        s.engine.setWorkerMode(worker);
+        s.params[P::captureLen] = 7.f;
+        s.params[P::phaseScale] = 0.42f;
+        s.params[P::bounce] = 0.65f;
+        s.params[P::shear] = 0.42f;
+        s.params[P::freeze] = 1.f;
+        const int start = window + s.engine.latencySamples();
+        const int frames = start + window;
+        s.left.resize(static_cast<std::size_t>(frames));
+        s.right.resize(static_cast<std::size_t>(frames));
+        for (std::size_t i = 0; i < window; ++i) {
+            s.left[i] = 0.25f * std::sin(0.057f * static_cast<float>(i));
+            s.right[i] = 0.25f * std::sin(0.132f * static_cast<float>(i));
+        }
+        std::size_t allocations = 0;
+        {
+            hba::core::test::Allocations probe;
+            s.run(0, frames, worker ? 64 : 193);
+            allocations = probe.allocated() + probe.freed();
+        }
+        CHECK(allocations == 0);
+        CHECK(s.engine.telemetry().field.fftSize == sk::kMaxGiantFftSize);
+        CHECK(s.peak(start, frames) > 0.05f);
+        return std::pair{std::move(s.left), std::move(s.right)};
+    };
+    const auto offline = take(false);
+    const auto unattended = take(true);
+    CHECK((unattended == offline));
 }
 
 TEST_CASE("Worker publication and editor recapture stay safe across concurrent resets", "[engine]") {

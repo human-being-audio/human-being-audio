@@ -276,18 +276,22 @@ void GroupDelayTransformer::measureGroupDelay(const float* input, int inputLen, 
 // Count fixed ranges instead of timing the CPU. A host may issue the next block immediately.
 // Trigonometric passes use smaller ranges than copies and butterflies.
 namespace {
+constexpr int kReverseSamples = 256;
+constexpr int kMeasureBins = 128;
+constexpr int kPhaseBins = 64;
+constexpr int kButterflies = 4096;
 struct Ranges {
     int copy, reverse, stage, fft, measure, smooth, peaks, means, phase, channel, finish;
     explicit Ranges(int n, int passes) noexcept HBA_NONBLOCKING
         : copy((n + 2047) / 2048),
-          reverse(n / 1024),
-          stage((n / 2 + 2047) / 2048),
+          reverse(n / kReverseSamples),
+          stage((n / 2 + kButterflies - 1) / kButterflies),
           fft(reverse + (passes - 1) * stage),
-          measure(n / 512),
+          measure(n / 2 / kMeasureBins),
           smooth(copy),
           peaks(n / 1024),
           means(n / 512),
-          phase(n / 256),
+          phase(n / 2 / kPhaseBins),
           channel(copy + fft + measure + smooth + peaks + means + 1 + phase + fft + copy),
           finish(n / 1024) {}
 };
@@ -603,12 +607,13 @@ void GroupDelayTransformer::channelSlice(int index, bool right) noexcept HBA_NON
     index -= ranges.copy;
     const auto transform = [&](bool inverse) noexcept HBA_NONBLOCKING {
         if (index < ranges.reverse) {
-            fft_.range(re_.data(), im_.data(), inverse, 0, index * 1024, (index + 1) * 1024);
+            fft_.range(re_.data(), im_.data(), inverse, 0, index * kReverseSamples, (index + 1) * kReverseSamples);
             return;
         }
         const int chunk = index - ranges.reverse;
-        const int first = chunk % ranges.stage * 2048;
-        fft_.range(re_.data(), im_.data(), inverse, 1 + chunk / ranges.stage, first, std::min(first + 2048, half));
+        const int first = chunk % ranges.stage * kButterflies;
+        fft_.range(re_.data(), im_.data(), inverse, 1 + chunk / ranges.stage, first,
+                   std::min(first + kButterflies, half));
     };
     if (index < ranges.fft) {
         transform(false);
@@ -623,7 +628,7 @@ void GroupDelayTransformer::channelSlice(int index, bool right) noexcept HBA_NON
             tau_[0] = 0.0f;
         }
         const double nOverTwoPi = n / kTwoPi;
-        for (int k = index * 256 + 1; k <= (index + 1) * 256; ++k) {
+        for (int k = index * kMeasureBins + 1; k <= (index + 1) * kMeasureBins; ++k) {
             const auto uk = static_cast<std::size_t>(k);
             const double r = static_cast<double>(re_[uk]);
             const double im = static_cast<double>(im_[uk]);
@@ -756,7 +761,7 @@ void GroupDelayTransformer::channelSlice(int index, bool right) noexcept HBA_NON
             re_[0] = mag_[0] * static_cast<float>(std::cos(scaledRelPhase));
             im_[0] = 0.0f;
         }
-        for (int k = index * 128 + 1; k <= (index + 1) * 128; ++k) {
+        for (int k = index * kPhaseBins + 1; k <= (index + 1) * kPhaseBins; ++k) {
             const auto uk = static_cast<std::size_t>(k);
             const double hz = static_cast<double>(k) * srOverN;
             const double m = subMask(static_cast<float>(hz), settings.subPivotHz);
