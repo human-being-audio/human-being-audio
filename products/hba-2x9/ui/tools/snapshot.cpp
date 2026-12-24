@@ -55,6 +55,7 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
     // Holds a chord long enough for the editor's stage taps and telemetry to fill.
     void render() {
         engine_ = std::make_unique<vl::Engine>();
+        importTicks_ = 0;
         engine_->prepare(48000.0, 256, 2);
         engine_->setCustomLfoCurves(curves_);
         float wake = 0.0f;
@@ -85,6 +86,10 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
     void refreshVisuals() override {
         if (!engine_)
             return;
+        // Osc 1's User WAV bank gets a table half a second after it is chosen: an import that lands while the editor
+        // shows, with no parameter moving.
+        if (params_.choice(vl::ParamId::osc1Wave) == 16 && !engine_->hasUserWavetable() && ++importTicks_ == 30)
+            importTable();
         std::array<float, 256> l{}, r{};
         vl::Transport tr{};
         for (int i = 0; i < 3; ++i)
@@ -209,7 +214,19 @@ class SnapshotModel final : public hba::kit::SnapshotGestures<vl::ui::Model, vl:
     }
 
   private:
+    // Every cycle is one turn of a sine in its first eighth and silence for the rest, as no factory bank has.
+    void importTable() {
+        constexpr std::size_t kFrames = 32, kSize = 512;
+        std::vector<float> table(kFrames * kSize, 0.0f);
+        for (std::size_t i = 0; i < table.size(); ++i)
+            if (const auto at = i % kSize; at < kSize / 8)
+                table[i] = static_cast<float>(
+                    std::sin(hba::dsp::kTwoPi * 8.0 * static_cast<double>(at) / static_cast<double>(kSize)));
+        engine_->loadUserWavetable(table.data(), table.size(), true);
+    }
+
     vl::Params params_{};
+    int importTicks_ = 0;
     vl::ModMatrix matrix_ = vl::defaultModMatrix();
     std::vector<hba::kit::Shape> shapes_;
     vl::MacroNames macroNames_{};

@@ -448,6 +448,25 @@ class ResponseView {
     std::array<float, kColumns> db_{};
 };
 
+bool isSwarm(OscMode mode) { return mode == OscMode::hyperSaw || mode == OscMode::hyperPulse; }
+
+// Whether an oscillator plays the imported table: its bank is User WAV, in a mode that reads one.
+bool playsUserTable(OscMode mode, int wave) { return !isSwarm(mode) && mode != OscMode::classicVa && wave == 16; }
+
+// Osc 1's cycle as the engine reports it, which alone knows the imported table. True when `cycle` changed.
+template <std::size_t N> bool readReportedCycle(const TelemetrySnapshot& tel, std::array<float, N>& cycle) {
+    const auto& w = tel.oscWave;
+    bool changed = false;
+    for (std::size_t i = 0; i < N; ++i) {
+        const float at = static_cast<float>(i) * static_cast<float>(w.size()) / static_cast<float>(N);
+        const auto i0 = static_cast<std::size_t>(at) % w.size();
+        const float v = lerp(w[i0], w[(i0 + 1) % w.size()], at - std::floor(at));
+        changed = changed || v != cycle[i];
+        cycle[i] = v;
+    }
+    return changed;
+}
+
 // Oscillator display. A table's frames recede in depth with the live morph position lit among
 // them; the Hyper modes show every voice of the swarm, drifting at its real detune while it sounds.
 
@@ -455,9 +474,8 @@ class OscView {
   public:
     OscView(Context& ctx, int osc) : ctx_(ctx), osc_(osc) {}
 
-    bool hyper() const { return mode_ == OscMode::hyperSaw || mode_ == OscMode::hyperPulse; }
-    // Classic VA is the one table-free mode besides the swarms.
-    bool userTable() const { return !hyper() && mode_ != OscMode::classicVa && wave_ == 16; }
+    bool hyper() const { return isSwarm(mode_); }
+    bool userTable() const { return playsUserTable(mode_, wave_); }
     int voices() const { return voiceCount_; }
 
     // Returns true when the picture changed.
@@ -510,21 +528,8 @@ class OscView {
                 Engine::oscillatorCycle(mode_, wave_, morph_, shape_, detune_, 0.0f, live_.data(), kPoints);
                 dirty = true;
             }
-            if (userTable() && osc_ == 0) { // the engine's own preview knows the imported table
-                const auto& w = tel.oscWave;
-                float sum = 0.0f;
-                for (std::size_t i = 0; i < kPoints; ++i) {
-                    const float at = static_cast<float>(i) * static_cast<float>(w.size()) / static_cast<float>(kPoints);
-                    const auto i0 = static_cast<std::size_t>(at) % w.size();
-                    const float f = at - std::floor(at);
-                    live_[i] = lerp(w[i0], w[(i0 + 1) % w.size()], f);
-                    sum += live_[i] * static_cast<float>(i + 1);
-                }
-                if (sum != userSum_) {
-                    userSum_ = sum;
-                    dirty = true;
-                }
-            }
+            if (userTable() && osc_ == 0 && readReportedCycle(tel, live_))
+                dirty = true;
         }
         primed_ = true;
         return dirty;
@@ -725,7 +730,7 @@ class OscView {
     int osc_;
     OscMode mode_ = OscMode::hyperSaw;
     int wave_ = 0, voiceCount_ = 0;
-    float shape_ = 0.0f, detune_ = 0.0f, density_ = 0.0f, morph_ = 0.0f, base_ = -1.0f, userSum_ = 0.0f;
+    float shape_ = 0.0f, detune_ = 0.0f, density_ = 0.0f, morph_ = 0.0f, base_ = -1.0f;
     bool primed_ = false;
     std::array<Cycle, kFrames> frames_{};
     Cycle live_{};
@@ -886,13 +891,15 @@ std::unique_ptr<Page> sourcePage(Context& ctx, int which) {
             const float key = mode * 97.0f + wave * 13.0f + shape * 5.3f + morph * 31.0f +
                               m.get(ParamId::subShape) * 7.0f + m.get(ParamId::subLevel) * 3.7f +
                               m.get(ParamId::noiseLevel) * 1.9f;
-            if (key == st->key)
-                return false;
+            const bool changed = key != st->key;
             st->key = key;
-            Engine::oscillatorCycle(static_cast<OscMode>(static_cast<int>(std::lround(mode))),
-                                    static_cast<int>(std::lround(wave)), morph, shape, m.visuals().effDetune, 0.0f,
-                                    st->osc.data(), kN);
-            return true;
+            const auto oscMode = static_cast<OscMode>(static_cast<int>(std::lround(mode)));
+            const int bank = static_cast<int>(std::lround(wave));
+            if (playsUserTable(oscMode, bank))
+                return readReportedCycle(m.visuals(), st->osc) || changed;
+            if (changed)
+                Engine::oscillatorCycle(oscMode, bank, morph, shape, m.visuals().effDetune, 0.0f, st->osc.data(), kN);
+            return changed;
         };
         p.onDraw = [&p, &ctx, st](visage::Canvas& canvas) {
             const float x = p.px(kCentreX), w = p.px(kCentreW);
