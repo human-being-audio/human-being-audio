@@ -137,7 +137,7 @@ void PluginModel::keepResampleCurrent() {
     if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
         return;
     float macro1 = processor_.currentParams()[ParamId::macro1];
-    const float wheel = processor_.midiLearn().exportWheel(macro1);
+    const float wheel = processor_.exportWheel(macro1);
     if (!resampler.playsAt(macro1, wheel, processor_.playedRoutes()))
         resampler.invalidate();
 }
@@ -285,7 +285,7 @@ void PluginModel::resample() {
     const auto perf = processor_.lastPerformance();
     ExportRequest req;
     req.params = processor_.currentParams();
-    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
+    req.wheel = processor_.exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.printBuf = processor_.printStore.playing();

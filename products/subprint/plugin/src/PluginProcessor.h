@@ -49,6 +49,9 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     // An offline render plays the finished sound: it waits for the prints and ends a print's Solo.
     void setNonRealtime(bool offline) noexcept override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
+    // MidiLearn::exportWheel for a resample. On Solo the wheel plays the open print's routes, but a resample plays the
+    // patch, so its own routes say where the wheel goes.
+    float exportWheel(float& macro1) const;
 
     struct Performance {
         int note = 29;
