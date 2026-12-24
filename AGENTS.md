@@ -211,14 +211,16 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - Every product but Afterbar, whose editor is JUCE components, is built on it; their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
   - `modules/plugin-host` (`hba_plugin_host`):
     - what in it needs no JUCE is `hba_host_core`, under `modules/plugin-host/core/include`, which the modules suite tests on its own
+    - shared timing, cancellation, stereo output, release tails and fades for offline WAV exports (`stereo_bounce.h`, in `hba_host_core`)
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
       - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
       - the message thread run until what a test waits for holds (`message_thread.h`)
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
+      - a host driving blocks at device speed, back to back with the real-time flag, or offline (`playback_modes.h`)
       - an instrument run as JUCE's player runs its app, and what it plays with nobody touching it (`standalone_probe.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
-    - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, a Quality swapped by state loads while it plays, and the parameters its plug-in target names in `HBA_CLAP_INFINITE_TAIL` as making the tail infinite
+    - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, Quality or Oversample read back during state loads while it plays, and the tail states its plug-in target declares through `HBA_CLAP_INFINITE_TAIL` and `HBA_CLAP_FINITE_TAIL`, with `HBA_CLAP_TAIL_STATE_TEST` for a state fixture
     - JUCE host bridge helpers:
       - `StateMailbox<T>` (with `read(fn)`, and `revision()`, which counts its changes) and `TelemetryChannel<T>`
       - `VisageSurface` (on iOS, `cornerInset`: the window controls' reach, from UIKit's corner-adapted safe area), and on iOS `ScreenRegions`, what of the editor the camera, the home indicator and the system's bars cover and where a folding screen is bent
@@ -239,7 +241,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `RouteStore<Codec>` (the matrix's routes and the macros' names in the session, with optional `Codec::routesProperty` / `Codec::namesProperty` overrides, `route_store.h`)
       - `OfflineWavWorker` (optionally cancellable renders via `RenderCancel`) / `writeTempMidiFile`
       - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)
-      - the on-render Quality kept in the session (`render_quality.h`: `RenderQuality`; `render_quality_probe.h`: the bounce test every product with one runs)
+      - the on-render Quality kept in the session (`render_quality.h`: `RenderQuality` holds the prepared step where latency depends on it; `render_quality_probe.h` checks stereo bounces and mode switches with and without another prepare)
       - the top bar's CPU figure (`cpu_load.h`: `CpuLoad`)
       - MIDI an instrument's own editor plays, handed to the audio thread without a lock (`played_midi.h`: `PlayedMidi`, in `hba_host_core`; the processor drains it at the start of its block into its MIDI handler and silences its notes when a message was lost; Nitride)
       - what an iOS app docks under a product's editor, its playing surface (`editor_dock.h`: `EditorDock`, and `makeEditorDock`, which an app that defines `HBA_EDITOR_DOCK` supplies; the dock's `shareOf` gives itself and the editor each a part of the area the system leaves clear, under or beside each other, and says whether the editor's deck is put away, and `StudioPluginEditor` shows the design whole or the narrow layout in its part)
@@ -288,6 +290,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `phase-weld` — Cross-track acoustic force-field stereo FX with 24-band Bark carving, stereo-azimuth spectral parting, 0° kick-sub phase lock & lock-free Peer Field Bus
   - `diptych` — Dual filter: any two of the shared filter models in series, parallel, left/right or mid/side, with the modulation matrix (JUCE 9 + Visage 1.0)
   - `drive-braid` — Three-band distortion with independent pair and three-way interactions, in development (JUCE 9 + Visage 1.0)
+  - `skewline` — Giant-FFT group delay and phase scaling with a protected bass range, in development (JUCE 9 + Visage 1.0)
   - `lumenverb` — Reverb: a Dark Velvet Noise chamber (decay through gate to reverse swell) crossfaded with an eight-line Kronecker FDN with shimmer and freeze (JUCE 9 + Visage 1.0)
   - `sendust` — Tape echo: a Jiles–Atherton hysteresis WDF tape head over a four-head delay with wow, flutter and Kronecker dub feedback, or as a tape bus (JUCE 9 + Visage 1.0)
   - `peak-mantle` — Loudness chain: dispersive allpass chirp, 3-band OTT, 24-band Bark masking clipper and 4x oversampled limiter, in Precision or zero-latency Direct mode (JUCE 9 + Visage 1.0)

@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "sk/engine.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <hba/core/test/allocations.h>
+
+#include <algorithm>
+#include <thread>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+TEST_CASE("Engine stays finite across extreme settings and is deterministic", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int frames = 4 * 16384;
+    auto runOnce = [&]() {
+        sk::Engine eng;
+        eng.prepare(sr, 256, 32768);
+        eng.setWorkerMode(false);
+        sk::Params p = sk::Params::defaults();
+        p.set(sk::ParamId::captureLen, 5.0f);
+        p.set(sk::ParamId::phaseScale, 0.0f);
+        p.set(sk::ParamId::shear, 0.95f);
+        p.set(sk::ParamId::reorderMode, static_cast<float>(sk::ReorderMode::shuffle));
+        p.set(sk::ParamId::reorder, 1.0f);
+        p.set(sk::ParamId::bounce, 0.8f);
+        p.set(sk::ParamId::bounceRate, 9.0f);
+        p.set(sk::ParamId::stereoSpread, 0.7f);
+        std::vector<float> L(frames), R(frames);
+        for (int i = 0; i < frames; ++i) {
+            const float env = std::fmod(i, 4000) < 300 ? 0.6f : 0.1f;
+            const float fi = static_cast<float>(i);
+            L[static_cast<std::size_t>(i)] = env * std::sin(2.0f * 3.14159265f * 330.0f * fi / 48000.0f);
+            R[static_cast<std::size_t>(i)] = env * std::cos(2.0f * 3.14159265f * 440.0f * fi / 48000.0f);
+        }
+        for (int off = 0; off < frames; off += 256)
+            eng.process(p, {172.0, off * 172. / (60. * sr), true}, L.data() + off, R.data() + off, 256);
+        REQUIRE(eng.telemetry().transformReady);
+        REQUIRE(eng.telemetry().field.outputPeak > 0.f);
+        for (int i = 0; i < frames; ++i) {
+            REQUIRE(std::isfinite(L[static_cast<std::size_t>(i)]));
+            REQUIRE(std::isfinite(R[static_cast<std::size_t>(i)]));
+            REQUIRE(std::fabs(L[static_cast<std::size_t>(i)]) <= 1.25f);
+            REQUIRE(std::fabs(R[static_cast<std::size_t>(i)]) <= 1.25f);
+        }
+        return L;
+    };
+
+    const auto a = runOnce();
+    const auto b = runOnce();
+    CHECK(a == b);
+}
+
+TEST_CASE("Worker SPSC handoff completes cleanly and publishes result", "[engine]") {
+    sk::Engine eng;
+    eng.prepare(48000.0, 512, 16384);
+    eng.setWorkerMode(true);
+    sk::Params p = sk::Params::defaults();
+    p.set(sk::ParamId::captureLen, 0.0f); // 1/4 bar
+    p.set(sk::ParamId::phaseScale, 0.0f);
+    std::vector<float> L(16384, 0.0f), R(16384, 0.0f);
+    for (int i = 0; i < 16384; ++i)
+        L[static_cast<std::size_t>(i)] = R[static_cast<std::size_t>(i)] =
+            0.3f * std::sin(2.0f * 3.14159265f * 500.0f * static_cast<float>(i) / 48000.0f);
+
+    eng.process(p, {172.0, 0.0, true}, L.data(), R.data(), 4186);
+    sk::TransformJob job;
+    job.inL.assign(16384, 0.0f);
+    job.inR.assign(16384, 0.0f);
+    job.outL.assign(16384, 0.0f);
+    job.outR.assign(16384, 0.0f);
+    REQUIRE(eng.fetchTransformJob(job));
+    sk::GroupDelayTransformer tr;
+    tr.prepare(16384);
+    sk::executeTransformJob(tr, job);
+    eng.publishTransformResult(job);
+
+    std::vector<float> pL(512, 0.0f), pR(512, 0.0f);
+    for (int off = 0; off <= eng.latencySamples(); off += 512)
+        eng.process(p, {172.0, (4186 + off) * 172. / (60. * 48000.), true}, pL.data(), pR.data(), 512);
+    CHECK(eng.telemetry().transformReady);
+}
+
+TEST_CASE("Live gate fades stale captured audio when input stops unless frozen", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 512;
+    sk::Engine eng;
+    eng.prepare(sr, block, 16384);
+    eng.setWorkerMode(false);
+    sk::Params p = sk::Params::defaults();
+    p.set(sk::ParamId::captureLen, 0.0f);
+    p.set(sk::ParamId::phaseScale, 0.0f);
+
+    std::vector<float> L(block), R(block);
+    for (int off = 0; off < 16384; off += block) {
+        for (int i = 0; i < block; ++i)
+            L[static_cast<std::size_t>(i)] = R[static_cast<std::size_t>(i)] =
+                0.35f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(off + i) / static_cast<float>(sr));
+        eng.process(p, {172.0, off * 172. / (60. * sr), true}, L.data(), R.data(), block);
+    }
+    REQUIRE(eng.telemetry().transformReady);
+
+    // Stop feeding audio for ~0.6 s with Freeze OFF: output must fade to near-silence.
+    for (int b = 0; b < 60; ++b) {
+        std::fill(L.begin(), L.end(), 0.0f);
+        std::fill(R.begin(), R.end(), 0.0f);
+        eng.process(p, {172.0, 0.0, false}, L.data(), R.data(), block);
+    }
+    CHECK(eng.telemetry().outPeakL < 1.0e-4f);
+
+    // With Freeze ON, feeding audio then silence keeps outputting the frozen buffer.
+    p.set(sk::ParamId::freeze, 1.0f);
+    for (int i = 0; i < block; ++i)
+        L[static_cast<std::size_t>(i)] = R[static_cast<std::size_t>(i)] =
+            0.35f * std::sin(2.0f * 3.14159265f * 440.0f * static_cast<float>(i) / static_cast<float>(sr));
+    eng.process(p, {172.0, 0.0, false}, L.data(), R.data(), block);
+    for (int b = 0; b < 60; ++b) {
+        std::fill(L.begin(), L.end(), 0.0f);
+        std::fill(R.begin(), R.end(), 0.0f);
+        eng.process(p, {172.0, 0.0, false}, L.data(), R.data(), block);
+    }
+    CHECK(eng.telemetry().outPeakL > 0.01f);
+}
+
+TEST_CASE("Dense multi-harmonic signal (>256 segments) stays safe and finite", "[engine]") {
+    constexpr int L = 16384;
+    constexpr double sr = 48000.0;
+    std::vector<float> in(L, 0.0f), outL(L), outR(L);
+    for (int h = 1; h <= 360; ++h) {
+        const double hz = 55.0 * static_cast<double>(h);
+        if (hz >= 20000.0)
+            break;
+        const double amp = 0.012 / std::sqrt(static_cast<double>(h));
+        for (int i = 0; i < L; ++i)
+            in[static_cast<std::size_t>(i)] +=
+                static_cast<float>(amp * std::sin(2.0 * 3.14159265 * hz * static_cast<double>(i) / sr));
+    }
+    sk::GroupDelayTransformer tr;
+    tr.prepare(32768);
+    sk::TransformSettings s{};
+    s.focus = 0.0f; // maximum peak sensitivity to trigger >256 segments
+    s.cohesion = 0.05f;
+    s.reorderMode = static_cast<int>(sk::ReorderMode::pitchUp);
+    s.reorder = 1.0f;
+    sk::FieldReport rep{};
+    tr.process(in.data(), in.data(), outL.data(), outR.data(), L, s, rep, true);
+    CHECK(rep.clusterCount > 0);
+    for (int i = 0; i < L; ++i)
+        REQUIRE(std::isfinite(outL[static_cast<std::size_t>(i)]));
+}
+
+namespace {
+using P = sk::ParamId;
+
+sk::TransformJob preparedJob(std::size_t frames) {
+    sk::TransformJob job;
+    job.inL.resize(frames);
+    job.inR.resize(frames);
+    job.outL.resize(frames);
+    job.outR.resize(frames);
+    return job;
+}
+
+struct Session {
+    sk::Engine engine;
+    sk::Params params = sk::Params::defaults();
+    std::vector<float> left, right;
+    static constexpr int block = 64;
+    static constexpr int length = 24000;
+
+    Session() : left(length * 4), right(length * 4) {
+        engine.prepare(48000., block, 65536);
+        params[P::captureLen] = 5.f;
+        params[P::taper] = 0.f;
+        params[P::subPivot] = 20.f;
+        engine.setRoutes({});
+    }
+    void run(int first, int end, int step = block) {
+        for (int pos = first; pos < end; pos += step) {
+            auto n = std::min(step, end - pos);
+            engine.process(params, {120., pos / 24000., true}, left.data() + pos, right.data() + pos, n);
+        }
+    }
+
+    float peak(int first, int end) const {
+        float max = 0.f;
+        for (int i = first; i < end; ++i)
+            max = std::max(max, std::abs(left[static_cast<std::size_t>(i)]));
+        return max;
+    }
+};
+} // namespace
+
+TEST_CASE("Zero Mix keeps every dry sample at the advertised latency with either limiter setting", "[engine]") {
+    Session s;
+    s.params[P::mix] = 0.f;
+    for (int i : {0, 1500, 23999, 24000, 28000, 53000, 71999})
+        s.left[static_cast<std::size_t>(i)] = 0.25f;
+    const auto input = s.left;
+    s.run(0, 26000);
+    const int latency = s.engine.latencySamples();
+    s.params[P::limit] = 0.f;
+    s.run(26000, 52000);
+    s.params[P::limit] = 1.f;
+    s.run(52000, 90000);
+    REQUIRE(s.engine.telemetry().transformReady);
+    CHECK(s.engine.latencySamples() == latency);
+    CHECK(s.peak(0, latency) == 0.f);
+    CHECK(std::equal(input.begin(), input.begin() + 90000 - latency, s.left.begin() + latency));
+}
+
+TEST_CASE("An isolated event survives the whole capture and plays once after the monitored pass", "[engine]") {
+    Session s;
+    constexpr int n = Session::length;
+    s.params[P::phaseScale] = 0.f;
+    s.left[1000] = s.right[1000] = .4f;
+    const int first = n + s.engine.latencySamples();
+    std::size_t allocs = 0;
+    {
+        hba::core::test::Allocations probe;
+        s.run(0, 4 * n);
+        allocs = probe.allocated() + probe.freed();
+    }
+    CHECK(allocs == 0);
+    REQUIRE(s.engine.telemetry().field.outputPeak > 0.1f);
+    CHECK(s.peak(first, first + n) > 0.1f);
+    CHECK(s.peak(first + n + 6000, 4 * n) < 0.0001f);
+    CHECK(s.engine.tailSeconds() > static_cast<double>(first + n) / 48000.);
+    CHECK(std::isinf(s.engine.tailSeconds(true)));
+}
+
+TEST_CASE("Delayed workers cannot revive a reset or a transport seek", "[engine]") {
+    for (const bool reset : {true, false}) {
+        Session s;
+        constexpr int n = Session::length;
+        s.engine.setWorkerMode(true);
+        s.left[0] = s.right[0] = .4f;
+        s.run(0, n);
+        auto job = preparedJob(n);
+        REQUIRE(s.engine.fetchTransformJob(job));
+        if (reset)
+            s.engine.reset();
+        else
+            s.run(2 * n, 2 * n + 64);
+        sk::GroupDelayTransformer tr;
+        tr.prepare(65536);
+        sk::executeTransformJob(tr, job);
+        s.engine.publishTransformResult(job);
+        s.params[P::freeze] = 1.f;
+        const int off = reset ? n : 2 * n + 64;
+        s.run(off, off + n);
+        CHECK_FALSE(s.engine.telemetry().transformReady);
+        CHECK(s.peak(off, off + n) == 0.f);
+    }
+}
+
+TEST_CASE("A worker deadline miss preserves the downbeat and a recalled Freeze primes itself", "[engine]") {
+    Session s;
+    constexpr int n = Session::length;
+    s.engine.setWorkerMode(true);
+    s.params[P::freeze] = 1.f;
+    s.left[0] = s.right[0] = .5f;
+    s.run(0, n);
+    auto job = preparedJob(n);
+    REQUIRE(s.engine.fetchTransformJob(job));
+    sk::GroupDelayTransformer tr;
+    tr.prepare(65536);
+    sk::executeTransformJob(tr, job);
+    const int late = n + s.engine.latencySamples() + 512;
+    const int downbeat = late - 512;
+    std::size_t allocations = 0;
+    {
+        hba::core::test::Allocations probe;
+        s.run(n, late);
+        allocations = probe.allocated() + probe.freed();
+    }
+    CHECK(allocations == 0);
+    CHECK(s.engine.telemetry().transformReady);
+    CHECK(s.peak(downbeat, downbeat + 1) > 0.2f);
+    s.engine.publishTransformResult(job);
+    s.run(late, late + 512);
+    CHECK(s.engine.telemetry().transformReady);
+    CHECK(s.peak(late, late + 512) < 0.01f);
+    s.run(late + 512, late + n + 512);
+    CHECK(s.peak(downbeat + n, downbeat + n + 1) > 0.2f);
+}
+
+TEST_CASE("Worker publication and editor recapture stay safe across concurrent resets", "[engine]") {
+    Session s;
+    constexpr int n = Session::length;
+    auto job = preparedJob(n);
+    s.engine.setWorkerMode(true);
+    for (int round = 0; round < 4; ++round) {
+        s.left[0] = s.right[0] = .25f;
+        s.run(0, n);
+        REQUIRE(s.engine.fetchTransformJob(job));
+        std::thread worker([&] {
+            sk::GroupDelayTransformer t;
+            t.prepare(65536);
+            sk::executeTransformJob(t, job);
+            s.engine.publishTransformResult(job);
+        });
+        std::thread editor([&] {
+            for (int i = 0; i < 100; ++i)
+                s.engine.triggerRecapture();
+        });
+        s.engine.reset();
+        s.run(n, n + 2048);
+        editor.join();
+        worker.join();
+        s.run(n + 2048, n + 8192);
+        CHECK_FALSE(s.engine.telemetry().transformReady);
+        s.engine.reset();
+    }
+}
+
+TEST_CASE("Host meter and PPQ set capture phase and oversized requests use musical subdivisions", "[engine]") {
+    CHECK(sk::Engine::captureSamplesFor(2, 120, 48000, 0, 262144, 3.) == 72000);
+    CHECK(sk::Engine::captureSamplesFor(4, 174, 48000, 0, 262144) == 66207);
+    CHECK(sk::Engine::captureSamplesFor(2, 174, 96000, 0, 262144) == 66207);
+    Session s;
+    s.params[P::captureLen] = 0.f;
+    s.engine.setWorkerMode(true);
+    std::fill_n(s.left.begin(), 6000, .4f);
+    s.engine.process(s.params, {120., 5.50, true, 3., 5.}, s.left.data(), s.right.data(), 5999);
+    auto job = preparedJob(18000);
+    CHECK_FALSE(s.engine.fetchTransformJob(job));
+    s.engine.process(s.params, {120., 5.50 + 5999. / 24000., true, 3., 5.}, s.left.data() + 5999, s.right.data() + 5999,
+                     1);
+    REQUIRE(s.engine.fetchTransformJob(job));
+    CHECK(job.captureSamples == 18000);
+    CHECK(job.inL[11999] == 0.f);
+    CHECK(job.inL[12000] == .4f);
+}
+
+TEST_CASE("Spectral modulation follows the sample clock over repeated preparation and async playback", "[engine]") {
+    Session s;
+    auto render = [&](int block, bool worker, bool modulate) {
+        s.engine.prepare(48000., block, 65536);
+        s.engine.setWorkerMode(worker);
+        auto job = preparedJob(65536);
+        sk::GroupDelayTransformer tr;
+        tr.prepare(65536);
+        s.params[P::captureLen] = 0.f;
+        s.params[P::phaseScale] = .42f;
+        s.params[P::freeze] = 1.f;
+        s.params[P::padMode] = 1.f;
+        sk::ModRoutes routes{};
+        if (modulate)
+            routes[0] = sk::makeRoute(sk::ModSource::mod1, P::shear, .75f);
+        s.engine.setRoutes(routes);
+        for (std::size_t i = 0; i < s.left.size(); ++i)
+            s.left[i] = s.right[i] = static_cast<float>(.2 * std::sin(.05 * static_cast<double>(i)));
+        for (int off = 0; off < 65536; off += block) {
+            auto n = std::min(block, 65536 - off);
+            s.engine.process(s.params, {192., off / 15000., true}, s.left.data() + off, s.right.data() + off, n);
+            if (worker && s.engine.fetchTransformJob(job)) {
+                sk::executeTransformJob(tr, job);
+                s.engine.publishTransformResult(job);
+            }
+        }
+        REQUIRE(s.engine.telemetry().transformReady);
+        REQUIRE(s.peak(32768, 65536) > .01f);
+        return s.left;
+    };
+    auto reference = render(64, false, true);
+    CHECK(reference == render(512, false, true));
+    CHECK(reference == render(127, true, true));
+    CHECK(reference != render(64, false, false));
+}
+
+TEST_CASE("Motion sends use previous lane values, release runs on, via and sidechain remain truthful", "[engine]") {
+    Session s;
+    s.params[P::motion] = 1.f;
+    s.params[P::mod1Phase] = s.params[P::mod2Phase] = 90.f;
+    s.params[P::mod2On] = 1.f;
+    s.params[P::mod2Depth] = 0.f;
+    sk::ModRoutes routes{};
+    routes[0] = sk::makeRoute(sk::ModSource::mod1, P::mod2Depth, 1.f);
+    routes[1] = sk::makeRoute(sk::ModSource::wheel, P::shear, 1.f, {}, sk::ModSource::slide);
+    s.engine.setModWheel(1.f);
+    s.engine.setTimbre(.5f);
+    s.engine.setRoutes(routes);
+    s.run(0, 64);
+    const auto& t = s.engine.telemetry();
+    CHECK(t.modValue[1] > .9f);
+    CHECK(std::fabs(t.route[1] - .5f) < .001f);
+    s.params[P::mod1Mode] = 2.f;
+    s.params[P::mod1Phase] = 0.f;
+    s.params[P::mod1Sustain] = .4f;
+    s.engine.noteOn(60);
+    s.run(64, 4800);
+    s.engine.noteOff(60);
+    s.run(4800, 4864);
+    const auto phase = t.modPhase[0];
+    CHECK(phase >= .4f);
+    s.run(4864, 9600);
+    CHECK(t.modPhase[0] > phase);
+    s.params[P::envSource] = 1.f;
+    std::array<float, 4096> sc{};
+    sc.fill(.25f);
+    sc[0] = std::numeric_limits<float>::quiet_NaN();
+    s.engine.process(s.params, {120., .4, true}, s.left.data(), s.right.data(), 4096, sc.data(), sc.data());
+    CHECK(std::isfinite(t.envLevel));
+    CHECK(t.envLevel > .1f);
+}
+
+TEST_CASE("The protected mid nulls at identity and recapture fades from the current readhead", "[engine]") {
+    Session s;
+    constexpr int n = Session::length;
+    s.params[P::freeze] = 1.f;
+    s.params[P::crestSafe] = 0.f;
+    for (int i = 0; i < n; ++i)
+        s.left[static_cast<std::size_t>(i)] = s.right[static_cast<std::size_t>(i)] =
+            static_cast<float>(.20 + .05 * std::sin(i * 60. * 6.283185307179586 / 48000.));
+    const auto input = s.left;
+    const int first = n + s.engine.latencySamples();
+    s.run(0, first + n);
+    double err = 0.;
+    for (int i = 0; i < n; ++i)
+        err = std::max(err, std::fabs(static_cast<double>(s.left[static_cast<std::size_t>(first + i)] -
+                                                          input[static_cast<std::size_t>(i)])));
+    CHECK(err < .00001);
+    s.engine.triggerRecapture();
+    std::fill_n(s.left.begin() + first + n, n, -.2f);
+    std::fill_n(s.right.begin() + first + n, n, -.2f);
+    const int start = first + n;
+    const int change = start + n + s.engine.latencySamples();
+    s.run(start, change + 512);
+    CHECK(s.left[static_cast<std::size_t>(change)] > .1f);
+    CHECK(s.left[static_cast<std::size_t>(change + 256)] < -.1f);
+    float jump = 0.f;
+    for (int i = change - 1; i < change + 256; ++i)
+        jump = std::max(jump, std::fabs(s.left[static_cast<std::size_t>(i + 1)] - s.left[static_cast<std::size_t>(i)]));
+    CHECK(jump < .01f);
+}
+
+TEST_CASE("Tempo ramps preserve the recorded prefix and close on the next beat", "[engine]") {
+    Session s;
+    s.engine.setWorkerMode(true);
+    s.params[P::captureLen] = 0.f;
+    s.left[0] = .4f;
+    double ppq = 0.;
+    auto job = preparedJob(32768);
+    for (int pos = 0; pos < 26000; pos += 64) {
+        const double bpm = 120. + pos * .001;
+        s.engine.process(s.params, {bpm, ppq, true}, s.left.data() + pos, s.right.data() + pos, 64);
+        if (s.engine.fetchTransformJob(job)) {
+            const double last = ppq + (job.captureSamples - pos) * bpm / (60. * 48000.);
+            CHECK(std::abs(last - 1.) < .00005);
+            CHECK(job.inL[0] == .4f);
+            return;
+        }
+        ppq += 64. * bpm / (60. * 48000.);
+    }
+    FAIL("No capture on the first beat under tempo automation");
+}

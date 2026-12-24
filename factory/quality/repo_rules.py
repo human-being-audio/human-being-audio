@@ -720,6 +720,7 @@ DESCRIBED_PRODUCTS = (
     "orbit-tension",
     "peak-mantle",
     "drive-braid",
+    "skewline",
     "cutline",
     "kick-stencil",
     "diptych",
