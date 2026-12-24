@@ -168,19 +168,38 @@ std::optional<ModDest> findModDest(std::string_view key) {
     return Matrix::destFor(*id);
 }
 
+int seqMidiSteps(int pitchLen, int lockLen) noexcept {
+    const int pLen = std::clamp(pitchLen, 1, kSeqMaxSteps);
+    const int lLen = lockLen > 0 ? std::clamp(lockLen, 1, kSeqMaxSteps) : pLen;
+    return std::min(64, std::lcm(pLen, lLen));
+}
+
 std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitchLen, int transposeSt, int rateIdx,
                                             float gateFrac, float swingFrac, double bpm, int lockLen) {
+    const SeqTiming timing{static_cast<double>(gateFrac), static_cast<double>(swingFrac)};
+    return buildSeqMidiBytes(pattern, pitchLen, transposeSt, rateIdx, {&timing, 1}, 0.0, bpm, lockLen);
+}
+
+std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitchLen, int transposeSt, int rateIdx,
+                                            std::span<const SeqTiming> timing, double timingBeats, double bpm,
+                                            int lockLen) {
     constexpr std::uint16_t kPpq = 480u;
     const int pLen = std::clamp(pitchLen, 1, kSeqMaxSteps);
     const int lLen = (lockLen > 0) ? std::clamp(lockLen, 1, kSeqMaxSteps) : pLen;
-    // Unroll polymetric pitch x lock loop up to 64 steps (capped so MIDI clips stay crisp and musical).
-    const int g = std::gcd(pLen, lLen);
-    const int totalSteps = std::min(64, (pLen / std::max(1, g)) * lLen);
+    const int totalSteps = seqMidiSteps(pitchLen, lockLen);
     const double stepQ = kSeqRateQuarters[static_cast<std::size_t>(std::clamp(rateIdx, 0, 7))];
-    const double gate = std::clamp(static_cast<double>(gateFrac), 0.05, 1.0);
-    const double swing = std::clamp(static_cast<double>(swingFrac), 0.0, 1.0) * 0.32;
     const int baseNote = std::clamp(48 + transposeSt, 12, 96);
     const auto endTick = static_cast<std::uint32_t>(std::max<long long>(1, std::llround(totalSteps * stepQ * kPpq)));
+
+    // The first beat from `from` on by which `place` has come, read with the timing that plays there.
+    const auto firstBeat = [&](double from, const auto& place) {
+        auto k = timingBeats > 0.0 ? static_cast<std::size_t>(std::max(0.0, from / timingBeats)) : 0u;
+        for (k = std::min(k, timing.size() - 1);; ++k) {
+            const double at = std::max({from, static_cast<double>(k) * timingBeats, place(timing[k])});
+            if (k + 1 >= timing.size() || at < static_cast<double>(k + 1) * timingBeats)
+                return at;
+        }
+    };
 
     std::vector<hba::core::SmfEvent> events;
     events.reserve(static_cast<std::size_t>(totalSteps) * 4u);
@@ -198,27 +217,42 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
                 continue;
         }
         const bool odd = (i & 1) != 0;
-        const double startQ = static_cast<double>(i) * stepQ + (odd ? swing * stepQ : 0.0);
-        const double stepSpanQ = stepQ * (odd ? (1.0 - swing) : (1.0 + swing));
         const int ratch = std::clamp<int>(lSt.ratchet, 1, 4);
-        const double subStepQ = stepSpanQ / static_cast<double>(ratch);
         const auto midiNote = static_cast<std::uint8_t>(std::clamp(baseNote + static_cast<int>(pSt.semi), 0, 127));
         const std::uint8_t vel = lSt.accent ? 122u : 94u;
+        struct Ratchet {
+            double start, length;
+        };
+        const auto ratchetAt = [&](int r, const SeqTiming& t) {
+            const double swing = std::clamp(t.swing, 0.0, 1.0) * 0.32;
+            const double startQ = static_cast<double>(i) * stepQ + (odd ? swing * stepQ : 0.0);
+            const double stepSpanQ = stepQ * (odd ? (1.0 - swing) : (1.0 + swing));
+            const double subStepQ = stepSpanQ / static_cast<double>(ratch);
+            return Ratchet{startQ + static_cast<double>(r) * subStepQ, subStepQ};
+        };
+        const auto strike = [&](int r) { return [&, r](const SeqTiming& t) { return ratchetAt(r, t).start; }; };
+        double onQ = firstBeat(static_cast<double>(i) * stepQ, strike(0));
         for (int r = 0; r < ratch; ++r) {
             const bool slideTail = lSt.slide && (r == ratch - 1);
-            const double durQ =
-                slideTail ? (subStepQ * 1.08) : std::max(0.03, subStepQ * (ratch > 1 ? std::min(gate, 0.90) : gate));
-            const auto tOn = static_cast<std::uint32_t>(std::clamp<long long>(
-                std::llround((startQ + static_cast<double>(r) * subStepQ) * kPpq), 0, endTick - 1));
+            const double offQ = firstBeat(onQ, [&](const SeqTiming& t) {
+                const auto at = ratchetAt(r, t);
+                const double gate = std::clamp(t.gate, 0.05, 1.0);
+                const double durQ = slideTail ? (at.length * 1.08)
+                                              : std::max(0.03, at.length * (ratch > 1 ? std::min(gate, 0.90) : gate));
+                return at.start + durQ;
+            });
+            const double nextQ = r + 1 < ratch ? firstBeat(onQ, strike(r + 1)) : 0.0;
+            const auto tOn =
+                static_cast<std::uint32_t>(std::clamp<long long>(std::llround(onQ * kPpq), 0, endTick - 1));
             const auto nextSubTick =
                 (r + 1 < ratch)
-                    ? static_cast<std::uint32_t>(std::clamp<long long>(
-                          std::llround((startQ + static_cast<double>(r + 1) * subStepQ) * kPpq), tOn + 1, endTick))
+                    ? static_cast<std::uint32_t>(std::clamp<long long>(std::llround(nextQ * kPpq), tOn + 1, endTick))
                     : endTick;
-            const auto tOff = static_cast<std::uint32_t>(std::clamp<long long>(
-                std::llround((startQ + static_cast<double>(r) * subStepQ + durQ) * kPpq), tOn + 1, nextSubTick));
+            const auto tOff =
+                static_cast<std::uint32_t>(std::clamp<long long>(std::llround(offQ * kPpq), tOn + 1, nextSubTick));
             events.push_back(hba::core::SmfEvent::msg(tOn, 1, 0x90u, midiNote, vel));
             events.push_back(hba::core::SmfEvent::msg(tOff, 0, 0x80u, midiNote, 0u));
+            onQ = nextQ;
         }
     }
     return hba::core::encodeSmf(std::array{hba::core::SmfTrack{"Varactor Pattern", std::move(events)}}, kPpq,

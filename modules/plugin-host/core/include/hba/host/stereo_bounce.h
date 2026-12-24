@@ -55,13 +55,26 @@ class StereoBounce {
     template <class Cancel, class Play, class Release>
     std::vector<float> renderHeld(int hold, BounceTail tail, const Cancel& cancelled, const Play& play,
                                   const Release& release) const {
+        return renderHeld(hold, 0., tail, cancelled, play, release, [] { return false; });
+    }
+
+    // For notes that outlast their keys: the tail starts once `sounding` says none plays, or after `playOn` seconds.
+    template <class Cancel, class Play, class Release, class Sounding>
+    std::vector<float> renderHeld(int hold, double playOn, BounceTail tail, const Cancel& cancelled, const Play& play,
+                                  const Release& release, const Sounding& sounding) const {
         auto audio = render(hold, cancelled, play);
         if (audio.empty())
             return {};
         const double seconds = release();
-        if (std::isnan(seconds) || !append(audio, frames(std::clamp(seconds, 0., tail.limit)), cancelled, play))
+        if (std::isnan(seconds))
             return {};
-        fadeOut(audio, seconds > tail.limit ? tail.cutFade : tail.fade);
+        for (int left = frames(playOn); left > 0 && sounding(); left -= blockSize)
+            if (!append(audio, std::min(left, blockSize), cancelled, play))
+                return {};
+        const bool cut = seconds > tail.limit || sounding();
+        if (!append(audio, frames(std::clamp(seconds, 0., tail.limit)), cancelled, play))
+            return {};
+        fadeOut(audio, cut ? tail.cutFade : tail.fade);
         return audio;
     }
 

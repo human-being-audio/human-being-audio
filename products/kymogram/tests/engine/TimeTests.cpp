@@ -546,3 +546,60 @@ TEST_CASE("The reported tail lasts until a One Shot slice let go has played to i
         CHECK(engine.tailSeconds(p, {}) == plain);
     }
 }
+
+TEST_CASE("The reported tail covers a One Shot slice bent down, which plays slower", "[engine][tail]") {
+    const std::shared_ptr<const vn::SampleData> import = toneSample(3.0);
+    auto p = dryParams();
+    p[vn::ParamId::source] = static_cast<float>(vn::kUserSource);
+    p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+    p[vn::ParamId::sliceTrigger] = static_cast<float>(vn::SliceTrigger::oneShot);
+    p[vn::ParamId::loopLength] = 1.0f;
+    p[vn::ParamId::ampRelease] = 50.0f;
+    p[vn::ParamId::timeMode] = static_cast<float>(vn::TimeMode::varispeed);
+    p[vn::ParamId::timeSpeed] = 0.5f;
+
+    struct Bend {
+        const char* how;
+        float range; // the Bend control's choice
+        vn::Expression expression;
+        int channel;
+        float member; // semitones, on an MPE member channel
+    };
+    const Bend bends[] = {
+        {"the wheel at the bottom of 2 st", 0.0f, {.pitchBend = -1.0f}, 1, 0.0f},
+        {"the wheel at the bottom of 12 st", 2.0f, {.pitchBend = -1.0f}, 1, 0.0f},
+        {"a range the host set", 0.0f, {.pitchBend = -1.0f, .masterBendSt = -24.0f, .hasMasterBendSt = true}, 1, 0.0f},
+        {"an MPE finger", 0.0f, {}, 2, -24.0f},
+    };
+    for (const auto& bend : bends) {
+        p[vn::ParamId::bendRange] = bend.range;
+        vn::Engine engine;
+        engine.prepare(kFs, kBlock);
+        engine.setUserSample(import, 1);
+        const vn::Transport still{120.0, 0.0, false};
+        (void)render(engine, p, 1, still, bend.expression);
+        engine.setChannelPitchBend(2, bend.member);
+        engine.noteOn(vn::kSliceBaseNote, 0.9f, bend.channel);
+        (void)render(engine, p, 1, still, bend.expression);
+        engine.noteOff(vn::kSliceBaseNote, bend.channel);
+        const double tail = engine.tailSeconds(p, {});
+        const auto sound = render(engine, p, blocksFor(60.0), still, bend.expression);
+        std::size_t last = 0;
+        for (std::size_t i = 0; i < sound.left.size(); ++i)
+            if (std::abs(sound.left[i]) > 1.0e-3f)
+                last = i;
+        INFO(bend.how << ": " << tail << " s reported, " << static_cast<double>(last) / kFs << " s heard");
+        REQUIRE(last > 0);
+        CHECK(static_cast<double>(last) / kFs <= tail);
+    }
+
+    // Stretch keeps the time whatever the pitch does, so Bend's range adds nothing.
+    p[vn::ParamId::timeMode] = static_cast<float>(vn::TimeMode::stretch);
+    vn::Engine engine;
+    engine.prepare(kFs, kBlock);
+    engine.setUserSample(import, 1);
+    p[vn::ParamId::bendRange] = 0.0f;
+    const double narrow = engine.tailSeconds(p, {});
+    p[vn::ParamId::bendRange] = 4.0f;
+    CHECK(engine.tailSeconds(p, {}) == narrow);
+}

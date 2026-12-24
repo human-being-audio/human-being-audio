@@ -14,6 +14,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -98,7 +99,23 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         }
     }
 
+    // A MIDI file is ready three frames after it is asked for.
+    void prepareMidi() override {
+        ++midiAsked_;
+        midiWait_ = 3;
+    }
+    bool midiReady() const override { return midiAsked_ > 0 && midiWait_ == 0; }
+    void startMidiDrag() override { ++midiDrags_; }
+    std::optional<float> value(const std::string& key) const {
+        if (key == "midiAsked")
+            return static_cast<float>(midiAsked_);
+        if (key == "midiDrags")
+            return static_cast<float>(midiDrags_);
+        return std::nullopt;
+    }
+
     void refreshVisuals() override {
+        midiWait_ = std::max(0, midiWait_ - 1);
         if (!playing_)
             return;
         std::array<float, 256> bL{}, bR{};
@@ -191,6 +208,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     bool playing_ = false;
     bool mpeOn_ = false;
     int renderQ_ = 0;
+    int midiAsked_ = 0, midiDrags_ = 0, midiWait_ = 0;
     double ppq_ = 0.0;
 };
 

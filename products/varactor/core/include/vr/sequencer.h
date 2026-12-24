@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace vr {
@@ -147,7 +148,19 @@ inline SeqPattern turnedLane(const SeqPattern& pattern, SeqLane lane, int len, i
     return out;
 }
 
+// How many steps the MIDI file writes: both loops until they meet again, up to 64.
+int seqMidiSteps(int pitchLen, int lockLen) noexcept;
+
+struct SeqTiming {
+    double gate = 0.55;
+    double swing = 0.0;
+};
+
 // Convert active sequencer pattern to Standard MIDI File bytes (via hba::core::smf) for drag-to-DAW export.
+// `timing` holds Step Gate and Swing as they play, a new entry every `timingBeats`; the last one holds to the end.
+std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitchLen, int transposeSt, int rateIdx,
+                                            std::span<const SeqTiming> timing, double timingBeats, double bpm,
+                                            int lockLen = -1);
 std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitchLen, int transposeSt, int rateIdx,
                                             float gateFrac, float swingFrac, double bpm, int lockLen = -1);
 

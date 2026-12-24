@@ -315,6 +315,20 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     analysis.setTelemetry(report);
 }
 
+float PluginProcessor::exportWheel(float& macro1) const {
+    const auto& table = learn_.table();
+    if (table.wheelMode() != hba::host::MidiLearn::WheelMode::automatic)
+        return learn_.exportWheel(macro1);
+    const float held = std::max(table.macroWheel(), table.patchWheel()); // one of them has it, the other is at rest
+    const bool routed = std::ranges::any_of(playedRoutes(), [](const ModRoute& route) {
+        return route.source == ModSource::wheel || (route.source != ModSource::off && route.via == ModSource::wheel);
+    });
+    if (routed)
+        return held;
+    macro1 += (1.0f - macro1) * held;
+    return 0.0f;
+}
+
 void PluginProcessor::setRoutes(const ModRoutes& routes) {
     matrix.setRoutes(routes);
     resampler.invalidate();
