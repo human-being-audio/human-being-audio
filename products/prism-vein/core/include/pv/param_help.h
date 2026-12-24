@@ -82,7 +82,7 @@ inline constexpr std::array<hba::core::ParamHelp, 63> kParamHelp{{
     {"chordSource",
      "Takes the chord from the progression, from held MIDI notes only, or from held notes, else the progression."},
     {"latencyMode",
-     "Spectral delays everything 1024 samples for the Vocoder and Freeze; Zero drops that and plays them as Lattice."},
+     "Spectral delays everything about 21 ms for the Vocoder and Freeze; Zero drops that and plays them as Lattice."},
     {"quality", "Oversamples the grit 1, 2 or 4 times: higher aliases less, costs more CPU and adds latency."},
     {"demo",
      "Adds a built-in detuned-saw bass and drum loop to the input at the host's tempo, to hear a preset alone."},

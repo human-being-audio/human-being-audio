@@ -82,7 +82,8 @@ struct Engine::Buffers {
     std::array<double, kMaxModes> modeTame{};
     std::array<float, kBarkBands> latticeTameDb{};
 
-    hba::dsp::StereoStft<kFftSize> stft;
+    static constexpr std::size_t kNumBins = Stft::kMaxBins;
+    Stft stft;
     std::array<float, kNumBins> tailReL{}, tailImL{}, tailReR{}, tailImR{};
     std::array<float, kNumBins> cloudL{}, cloudR{};
     std::array<float, kNumBins> mask{}, inMag{}, preTame{}, tameSmooth{}, retention{};
@@ -119,7 +120,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 
     buf_->lattice.prepare(sampleRate_);
     buf_->combs.prepare(sampleRate_);
-    buf_->stft.prepare(kFftSize);
+    buf_->stft.prepare(spectralFftSize(sampleRate_));
     buf_->fft.prepare(kAnalysisSize);
     for (int i = 0; i < kAnalysisSize; ++i)
         buf_->window[static_cast<std::size_t>(i)] = static_cast<float>(
@@ -128,7 +129,8 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     shield_.prepare(sampleRate_);
     for (auto* d :
          {&subDelayL_, &subDelayR_, &transDelayL_, &transDelayR_, &bodyDelayL_, &bodyDelayR_, &wetDelayL_, &wetDelayR_})
-        d->prepare(kFftSize);
+        d->prepare(buf_->stft.latencySamples());
+    spectralWeight_.prepare(buf_->stft.latencySamples());
 
     preparedOsFactor_ = sanitizeOversamplingFactor(oversamplingFactor);
     // The latency mode is read here only, as the oversampling is: a host hears of a new latency when it re-prepares.
@@ -148,6 +150,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
 
     smCoef_ = hba::dsp::onePoleCoef(0.008, invSr_);
     switchSamples_ = static_cast<int>(std::lround(0.005 * sampleRate_));
+    airCoef_ = hba::dsp::onePoleCoef(0.008, invSr_ * kControlStride);
     weightCoef_ = hba::dsp::onePoleCoef(0.012, invSr_);
     gateCoef_ = hba::dsp::onePoleCoef(0.020, invSr_);
     matchCoef_ = hba::dsp::onePoleCoef(0.05, invSr_);
@@ -220,6 +223,8 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     vocoderBands_ = -1;
     engineWeight_ = {0.0, 0.0, 0.0, 0.0};
     engineWeight_[static_cast<std::size_t>(activeEngine())] = 1.0;
+    for (int i = 0; i <= spectralWeight_.delay(); ++i)
+        spectralWeight_.process(engineWeight_[2] + engineWeight_[3]);
 
     inputRms_ = sidechainRms_ = 0.0;
     dryPow_ = matchPow_ = wetPow_ = dryFast_ = 0.0;
@@ -241,9 +246,10 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
 // The Vocoder's spectral tail: emptied when the Vocoder stops sounding, so a later Freeze takes in only what sounds.
 void Engine::clearTail() noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
+    const auto bins = static_cast<std::size_t>(b.stft.fftSize() / 2 + 1);
     for (auto* a : {&b.tailReL, &b.tailImL, &b.tailReR, &b.tailImR})
-        for (auto& x : *a)
-            x = 0.0f;
+        for (std::size_t k = 0; k < bins; ++k)
+            (*a)[k] = 0.0f;
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
@@ -276,6 +282,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
 
     control_ = {};
     control_.played = params_;
+    smAirDb_.snap(static_cast<double>(params_[ParamId::airDb]));
+    control_.airEnd = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, smAirDb_.value(), sampleRate_);
     members_.clear();
     strings_ = {};
     playingStrings_ = false;
@@ -335,7 +343,9 @@ void Engine::setChords(const Chords& chords) noexcept HBA_NONBLOCKING {
         chords_[static_cast<std::size_t>(s)] = sanitised(chords[static_cast<std::size_t>(s)]);
 }
 
-int Engine::latencySamples() const noexcept HBA_NONBLOCKING { return (zeroLatency_ ? 0 : kFftSize) + gritLatency_; }
+int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
+    return (zeroLatency_ ? 0 : buf_->stft.latencySamples()) + gritLatency_;
+}
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes, bool mpe) const noexcept {
     const auto mode = static_cast<EngineMode>(params.choice(ParamId::engine));
@@ -370,7 +380,8 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes, bool m
     const double ringSeconds = t60 * (90.0 + totalLiftDb) / 60.0 + (mpe ? kSlowLiftSeconds : 0.0);
     // A spectral engine's frame holds a sample for one window past the latency.
     const bool spectral = !zeroLatency_ && (mode == EngineMode::vocoder || mode == EngineMode::freeze);
-    const double frameSeconds = static_cast<double>(latencySamples() + (spectral ? kFftSize : 0)) / sampleRate_;
+    const double frameSeconds =
+        static_cast<double>(latencySamples() + (spectral ? buf_->stft.fftSize() : 0)) / sampleRate_;
     // After the resonance, the wet's LR4 high-pass at Sub Lock (time constant sqrt(2)/w), the vowel's lowest formant
     // (Q 6, down to 150 Hz) and the 12 Hz DC blocker ring on; the 3 covers their peaks and the LR4's doubled poles.
     const double nepers = (90.0 + totalLiftDb) / 20.0 * std::log(10.0);
@@ -816,8 +827,7 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
     // its modes or loops afresh, from silence, when it is chosen again.
     const EngineMode active = activeEngine();
     const bool needLattice = active == EngineMode::lattice || engineWeight_[0] > kEngineAudible;
-    const bool needModes = needLattice || active != EngineMode::comb || engineWeight_[2] > kEngineAudible ||
-                           engineWeight_[3] > kEngineAudible;
+    const bool needModes = needLattice || active != EngineMode::comb || stftRunning_;
     if (needModes)
         buildModes(voices_, shape, sampleRate_, b.modes);
     if (needLattice) {
@@ -844,7 +854,17 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
     c.combTame = hba::dsp::BiquadCoefs::peak(static_cast<double>(p[ParamId::tameFocusHz]),
                                              combTameQ(static_cast<double>(p[ParamId::tameSelect])), -c.combTameCutDb,
                                              sampleRate_);
-    c.air = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, static_cast<double>(p[ParamId::airDb]), sampleRate_);
+    // Air's shelf glides over ~8 ms, its coefficients in a straight line from tick to tick: a stable biquad moved so
+    // stays stable, and a step in them would click.
+    const double airDb = static_cast<double>(p[ParamId::airDb]);
+    c.air = c.airEnd;
+    if (std::abs(smAirDb_.step(airDb, airCoef_) - airDb) < 1.0e-4)
+        smAirDb_.snap(airDb);
+    c.airEnd = hba::dsp::BiquadCoefs::highShelf(7600.0, 0.72, smAirDb_.value(), sampleRate_);
+    constexpr double kPerSample = 1.0 / kControlStride;
+    c.airStep = {(c.airEnd.b0 - c.air.b0) * kPerSample, (c.airEnd.b1 - c.air.b1) * kPerSample,
+                 (c.airEnd.b2 - c.air.b2) * kPerSample, (c.airEnd.a1 - c.air.a1) * kPerSample,
+                 (c.airEnd.a2 - c.air.a2) * kPerSample};
     c.targetInGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::inputDb]));
     c.targetOutGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::outputDb]));
     c.targetSubGain = hba::dsp::dbToGain(static_cast<double>(p[ParamId::subLevelDb]));
@@ -883,7 +903,7 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
         spinCycles_ -= std::floor(spinCycles_);
 }
 
-void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
+void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
     auto& b = *buf_;
     const Params& p = control_.played;
     const int bins = fb.numBins;
@@ -898,6 +918,14 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     const bool wantFrozen = freezeToggle || cloudEngine;
     stftFrames_ = std::min(stftFrames_ + 1, fb.fftSize / fb.hopSize);
     const bool windowFull = stftFrames_ == fb.fftSize / fb.hopSize;
+    if (stftCutIn_ && !windowFull) {
+        // The input's cut-off start in the window is a click to the ear, and one the tail and the cloud would ring on
+        // with. The full windows after it overlap into a fade of their own.
+        for (float* a : {fb.reL, fb.imL, fb.reR, fb.imR})
+            for (int k = 0; k < bins; ++k)
+                a[k] = 0.0f;
+        return;
+    }
     const float shimmer = static_cast<float>(p[ParamId::shimmer]);
     const double decayMs = static_cast<double>(p[ParamId::decay]);
     const double damp = static_cast<double>(p[ParamId::damp]);
@@ -915,8 +943,8 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
     }
 
     // The chord's partials as a mask: a narrow bell at every Lattice mode, as loud as the mode.
-    for (auto& x : b.mask)
-        x = 0.002f;
+    for (int k = 0; k < bins; ++k)
+        b.mask[static_cast<std::size_t>(k)] = 0.002f;
     double loudest = 1.0e-9;
     for (int i = 0; i < b.modes.count; ++i) {
         const Mode& m = b.modes.mode[static_cast<std::size_t>(i)];
@@ -1133,7 +1161,7 @@ void Engine::processFrame(hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noex
             loudestSide = std::max(loudestSide, std::max(m.gainL, m.gainR));
         }
         const double hopSecondsF = static_cast<double>(fb.hopSize) * invSr_;
-        const auto cloudAt = [&](const std::array<float, kNumBins>& cloud, double c) {
+        const auto cloudAt = [&](const std::array<float, Buffers::kNumBins>& cloud, double c) {
             const int k0 = std::clamp(static_cast<int>(std::floor(c)), 0, bins - 2);
             const double frac = std::clamp(c - static_cast<double>(k0), 0.0, 1.0);
             return (1.0 - frac) * static_cast<double>(cloud[static_cast<std::size_t>(k0)]) +
@@ -1410,7 +1438,7 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             controlCountdown_ = kControlStride;
         }
         --controlCountdown_;
-        const Control& ctl = control_;
+        Control& ctl = control_;
         const Params& p = ctl.played;
 
         hostPpq_ += ppqPerSample;
@@ -1532,11 +1560,13 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
             wetL = wetDelayL_.process(tdL);
             wetR = wetDelayR_.process(tdR);
 
-            const bool runStft = wSpectral > kEngineAudible;
+            const double wHeard = spectralWeight_.process(wSpectral);
+            const bool runStft = wSpectral > kEngineAudible || wHeard > kEngineAudible;
             if (runStft && !stftRunning_) {
                 // Back from the time-domain engines: the STFT's buffers and tails are stale.
                 b.stft.reset();
                 stftFrames_ = 0;
+                stftCutIn_ = wHeard <= kEngineAudible;
                 clearTail();
                 if (!ctl.frozen)
                     freezeCaptured_ = false;
@@ -1553,12 +1583,11 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
                     cL = carrierSample(cR);
                 }
                 float sL = 0.0f, sR = 0.0f;
-                b.stft.processSample(
-                    static_cast<float>(highL), static_cast<float>(highR), static_cast<float>(cL),
-                    static_cast<float>(cR), true, sL, sR,
-                    [this](hba::dsp::StereoStft<kFftSize>::FrameBuffers& fb) noexcept { processFrame(fb); });
-                wetL += wSpectral * static_cast<double>(sL);
-                wetR += wSpectral * static_cast<double>(sR);
+                b.stft.processSample(static_cast<float>(highL), static_cast<float>(highR), static_cast<float>(cL),
+                                     static_cast<float>(cR), true, sL, sR,
+                                     [this](Stft::FrameBuffers& fb) noexcept { processFrame(fb); });
+                wetL += wHeard * static_cast<double>(sL);
+                wetR += wHeard * static_cast<double>(sR);
             } else if (!ctl.frozen) {
                 freezeCaptured_ = prevFreeze_ = false; // let go on another engine: the next latch takes a new cloud
             }
@@ -1630,6 +1659,11 @@ void Engine::process(const float* inL, const float* inR, const float* sidechainL
         }
 
         // 6. Air on the coloured body, then everything back together, the output level and the ceiling.
+        ctl.air.b0 += ctl.airStep.b0;
+        ctl.air.b1 += ctl.airStep.b1;
+        ctl.air.b2 += ctl.airStep.b2;
+        ctl.air.a1 += ctl.airStep.a1;
+        ctl.air.a2 += ctl.airStep.a2;
         midL = airL_.process(ctl.air, midL);
         midR = airR_.process(ctl.air, midR);
         double yL = dcL_.process((bypassL + midL) * outGain);

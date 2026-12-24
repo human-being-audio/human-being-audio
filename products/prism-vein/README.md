@@ -17,8 +17,9 @@ never leaves mono and phase, with the hits kept dry and the top kept smooth.
 - **Freeze:** a cloud of what came in, held at Decay's pace and sung back as sines at the chord's exact partials
   (Shimmer adds the octave).
 
-Every engine is aligned to the spectral latency (1024 samples plus the grit's oversampler), so switching never moves
-the sound; **Zero** latency mode drops the spectral engines' latency (Vocoder and Freeze then fall back to the Lattice).
+Every engine is aligned to the spectral latency (about 21 ms: 1024 samples at 44.1 and 48 kHz, 2048 at 88.2 and 96,
+4096 at 176.4 and 192, plus the grit's oversampler), so switching never moves the sound; **Zero** latency mode drops
+the spectral engines' latency (Vocoder and Freeze then fall back to the Lattice).
 
 ## Play the 100 factory presets
 
