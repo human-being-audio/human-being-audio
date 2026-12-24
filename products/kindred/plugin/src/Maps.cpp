@@ -673,7 +673,9 @@ Text mapName(const File& folder, const std::vector<MapInfo>& all) {
         name = clean(folder.getFullPathName().trimCharactersAtEnd("/\\"));
     if (name.isEmpty() || name.containsAnyOf("/\\"))
         name = "Sounds";
-    const auto parent = clean(folder.getParentDirectory().getFileName()).substring(0, 32).trimEnd();
+    const auto parent = folder.isRoot() // whose parent is itself
+                            ? Text{}
+                            : clean(folder.getParentDirectory().getFileName()).substring(0, 32).trimEnd();
     const auto above = parent.isEmpty() ? Text{} : " (" + parent + ")";
     // The end is what tells it apart, so a long folder's name is cut before it.
     const auto ending = [&](const Text& end) { return name.substring(0, longestName - end.length()).trimEnd() + end; };
