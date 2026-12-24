@@ -213,6 +213,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.get(ParamId::seqMode));
         k.add(ctx_.model.get(ParamId::touchPlay));
         k.add(static_cast<float>(ctx_.model.bounceState()));
+        k.add(waitsForMidi() ? 1.0f : 0.0f);
         k.add(touch_.held() ? 1.0f : 0.0f);
         k.add(static_cast<float>(touch_.chord()));
         k.add(pingFlash_);
@@ -294,7 +295,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             seqMode == SeqMode::off ? "SEQ"
                                     : (seqMode == SeqMode::seq ? "SEQ" : (seqMode == SeqMode::arp ? "ARP" : "LOCK")),
             bState == BounceState::rendering ? "..." : "WAV",
-            "MIDI",
+            waitsForMidi() ? "..." : "MIDI",
         };
         const std::array<bool, 6> chipOn{
             touch_.enabled(),
@@ -615,6 +616,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                 midiPressed_ = true;
                 midiDragged_ = false;
                 filePressAt_ = e.position;
+                ctx_.model.prepareMidi();
                 redraw();
                 return;
             }
@@ -667,7 +669,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             return;
         }
         if (midiPressed_) {
-            if (!midiDragged_ &&
+            if (!midiDragged_ && ctx_.model.midiReady() &&
                 std::hypot(e.position.x - filePressAt_.x, e.position.y - filePressAt_.y) >= ctx_.px(4.5f)) {
                 midiDragged_ = true;
                 midiPressed_ = false;
@@ -740,6 +742,8 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     };
+
+    bool waitsForMidi() const { return midiPressed_ && !ctx_.model.midiReady(); }
 
     void layoutChips() {
         const float ch = ctx_.px(20.0f);

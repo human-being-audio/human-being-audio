@@ -66,7 +66,7 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         });
 }
 
-std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req) {
+std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req, const std::function<bool()>& cancelled) {
     // Nobody hears this pass: at its lowest rate the engine is six times as quick, and still moves every millisecond.
     constexpr int kBlock = 8;
     constexpr double kSampleRate = 8000.0;
@@ -104,6 +104,8 @@ std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req) {
         std::array<float, kBlock> left{}, right{};
         timing.clear();
         for (double ppq = 0.0; ppq < beats; ppq = static_cast<double>(timing.size() - 1) * blockBeats) {
+            if (cancelled())
+                return {};
             engine.process(p, {bpm, ppq, true}, expression, left.data(), right.data(), kBlock);
             // The sequencer reads each control step's modulation in the next one.
             const auto next = timingOf(engine.telemetry().modulated);

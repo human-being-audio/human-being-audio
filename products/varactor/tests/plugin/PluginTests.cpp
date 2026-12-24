@@ -749,7 +749,8 @@ TEST_CASE("A dragged-out sequence plays Swing and Step Gate where a macro or the
         set.params[held.id] = vr::Matrix::apply(req.params, vr::Matrix::sums(req.routes, sources))[held.id];
         CAPTURE(vr::spec(held.id).name, set.params[held.id], req.params[held.id]);
         REQUIRE(std::abs(set.params[held.id] - req.params[held.id]) > 0.1f);
-        const auto got = readNotes(vr::sequenceMidi(req)), want = readNotes(vr::sequenceMidi(set));
+        const auto got = readNotes(vr::sequenceMidi(req, [] { return false; })),
+                   want = readNotes(vr::sequenceMidi(set, [] { return false; }));
         REQUIRE(got.size() == want.size());
         double apart = 0.0;
         for (std::size_t i = 0; i < got.size(); ++i)
@@ -775,7 +776,7 @@ TEST_CASE("A dragged-out sequence follows Swing and Step Gate as they move", "[p
         for (std::size_t i = 0; i < 16; i += 4)
             req.sequence.steps[i].foldLock = 0.9f;
         CAPTURE(vr::modSourceInfo(source).name);
-        const auto notes = readNotes(vr::sequenceMidi(req));
+        const auto notes = readNotes(vr::sequenceMidi(req, [] { return false; }));
         REQUIRE(notes.size() == 16);
 
         // The same bar played: where the engine's own step moves on.
@@ -807,10 +808,56 @@ TEST_CASE("A dragged-out sequence follows Swing and Step Gate as they move", "[p
     }
     auto req = sequenceRequest();
     lane(req, vr::ParamId::seqGate, 0.5f);
-    const auto notes = readNotes(vr::sequenceMidi(req));
+    const auto notes = readNotes(vr::sequenceMidi(req, [] { return false; }));
     REQUIRE(notes.size() == 16);
     for (std::size_t i = 1; i < 8; ++i) {
         CAPTURE(i);
         CHECK(notes[i].off - notes[i].on > notes[i + 8].off - notes[i + 8].on + 0.05);
     }
+}
+
+TEST_CASE("A sequence is written for its drag off the message thread, as it was at the press", "[plugin][bounce]") {
+    using P = vr::ParamId;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    vr::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    vr::PluginModel model(proc);
+    model.set(P::seqMode, static_cast<float>(vr::SeqMode::seq));
+    model.set(P::seqRate,
+              static_cast<float>(std::ranges::find(vr::kSeqRateQuarters, 1.0) - vr::kSeqRateQuarters.begin()));
+    model.set(P::seqPitchLen, 32.0f); // with 31 locks, the longest file: 64 beats
+    model.set(P::seqLockLen, 31.0f);
+    model.setModRoute(0, vr::Matrix::route(vr::ModSource::vactrol, P::seqGate, 0.5f));
+    const auto pressed = [&] {
+        vr::BounceRequest req;
+        req.params = proc.currentParams();
+        req.wheel = proc.midiLearn().exportWheel(req.params[P::macro1]);
+        req.routes = proc.playedRoutes();
+        req.curves = proc.curves.all();
+        req.sequence = proc.sequence.get();
+        req.bpm = proc.lastBpm();
+        return vr::sequenceMidi(req, [] { return false; });
+    };
+    CHECK_FALSE(model.midiReady());
+    const auto first = pressed();
+    model.prepareMidi();
+    CHECK_FALSE(model.midiReady());
+    model.set(P::seqGate, 0.9f); // the host moves on
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.midiReady(); }));
+    CHECK(bool(model.sequenceFile()->bytes == first));
+
+    const auto second = pressed();
+    REQUIRE(bool(second != first));
+    model.prepareMidi();
+    CHECK_FALSE(model.midiReady());
+    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.midiReady(); }));
+    CHECK(bool(model.sequenceFile()->bytes == second));
+    model.prepareMidi();
+    CHECK(model.midiReady()); // the same sound again
+
+    auto req = sequenceRequest();
+    req.routes[0] = vr::Matrix::route(vr::ModSource::vactrol, P::seqGate, 0.5f);
+    int asked = 0;
+    CHECK(vr::sequenceMidi(req, [&asked] { return ++asked == 3; }).empty());
+    CHECK(asked == 3);
 }

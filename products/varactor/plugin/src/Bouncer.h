@@ -35,8 +35,8 @@ inline constexpr double kBounceEndFadeSeconds = 0.02;
 // off, and the tail. Empty when `cancelled` says so.
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled);
 
-// The sequence as a Standard MIDI File.
-std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req);
+// The sequence as a Standard MIDI File. Empty when `cancelled` says so.
+std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req, const std::function<bool()>& cancelled);
 
 class Bouncer {
   public:

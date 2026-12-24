@@ -8,13 +8,20 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace vr {
 
-PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, presetCarries) {}
+PluginModel::PluginModel(PluginProcessor& processor)
+    : StudioPluginModel(processor, presetCarries),
+      sequenceFiles_([this](const SequencePress& asked) -> std::shared_ptr<const SequenceFile> {
+          auto bytes = sequenceMidi(asked.sound, [&] { return press_.load() != asked.press; });
+          return bytes.empty() ? nullptr : std::make_shared<const SequenceFile>(std::move(bytes), asked.press);
+      }) {}
 
 PluginModel::~PluginModel() {
+    ++press_;
     if (seqEditDepth_ > 0) {
         if (seqDirty_) {
             processor_.sequence.commit();
@@ -130,13 +137,28 @@ void PluginModel::startWavDrag() {
     prepareWavBounce(false);
 }
 
+void PluginModel::prepareMidi() {
+    const auto sound = bounceRequest();
+    if (pressed_ == sound)
+        return;
+    pressed_ = sound;
+    sequenceFiles_.request({sound, ++press_});
+}
+
+std::shared_ptr<const PluginModel::SequenceFile> PluginModel::sequenceFile() const {
+    auto written = sequenceFiles_.latest();
+    return written && written->press == press_.load() ? written : nullptr;
+}
+
 void PluginModel::startMidiDrag() {
-    const auto bytes = sequenceMidi(bounceRequest());
+    const auto written = sequenceFile();
+    if (!written)
+        return;
     juce::String safeName(processor_.presets.currentName().empty() ? "Varactor" : processor_.presets.currentName());
     safeName = juce::File::createLegalFileName(safeName).trim();
     if (safeName.isEmpty())
         safeName = "Varactor";
-    const auto midFile = hba::host::writeTempMidiFile("Varactor", safeName + ".mid", bytes);
+    const auto midFile = hba::host::writeTempMidiFile("Varactor", safeName + ".mid", written->bytes);
     if (midFile.existsAsFile())
         hba::host::dragExternalFile(midFile, dragSource_);
 }
