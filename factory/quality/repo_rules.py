@@ -1148,9 +1148,12 @@ _OFFERS_RENDER_QUALITY = re.compile(r"\bhba::host::RenderQuality\s+renderQuality
 # A parameter's Mutate share: mutates(share), or a spec's .mutate set to anything but a literal zero (a helper such as
 # Cutline's hit(spec, share) passes it through a variable).
 _MARKS_MUTATE = re.compile(r"\bmutates\s*\(|\.\s*mutate\s*=(?!=)(?!\s*0(?:\.0*)?[fF]?(?![\w.]))")
+# A model whose WAV pad renders the sound as it is set now.
+_DRAGS_WAV = re.compile(r"\bvoid\s+prepareWavBounce\s*\([^)]*\)\s*override\b")
 FEATURE_PROBES: dict[str, tuple[str, ...]] = {
     "ON RENDER": ("compareRenderQuality", "checkRenderQualitySession"),  # hba/host/render_quality_probe.h
     "Mutate": ("probeMutate",),  # hba/host/mutate_probe.h
+    "a WAV to drag out": ("probeWheelExport",),  # hba/host/wheel_export_probe.h
 }
 
 
@@ -1168,7 +1171,7 @@ def _discovered_sources(cmake: str) -> set[str]:
 def feature_probe_gaps(
     slugs: Iterable[str], files: Collection[str], root: Path = ROOT, *, executed: set[str] | None = None
 ) -> list[str]:
-    """Products missing the shared ON RENDER, Mutate or CLAP probes for features they offer."""
+    """Products missing the shared ON RENDER, Mutate, WAV export or CLAP probes for features they offer."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1205,6 +1208,10 @@ def feature_probe_gaps(
                 (
                     "Mutate",
                     any(_MARKS_MUTATE.search(text) for path, text in code.items() if path.startswith(f"{prefix}core/")),
+                ),
+                (
+                    "a WAV to drag out",
+                    any(_DRAGS_WAV.search(text) for path, text in code.items() if path.startswith(f"{prefix}plugin/")),
                 ),
             )
             if found

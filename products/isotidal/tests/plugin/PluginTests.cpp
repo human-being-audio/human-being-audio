@@ -3,6 +3,7 @@
 #include "so/ui/rays.h"
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/wheel_export_probe.h>
 #include <catch2/catch_test_macros.hpp>
 #include <set>
 
@@ -258,4 +259,15 @@ TEST_CASE("The field reads the visible partial under the pointer after bending a
 
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<so::PluginProcessor>();
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    proc->prepareToPlay(48000.0, 256);
+    so::PluginModel model(*proc);
+    const auto faults =
+        hba::host::probeWheelExport(*proc, model, static_cast<int>(so::ModSource::wheel),
+                                    {static_cast<int>(so::ParamId::cutoff), static_cast<int>(so::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

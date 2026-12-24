@@ -17,6 +17,7 @@ struct BounceRequest {
     Params params{};
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    float wheel = 0.0f; // the mod wheel, as the patch's Wheel routes read it
     FreeCurves freeCurves = defaultFreeCurves();
     hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     double sampleRate = 48000.0;

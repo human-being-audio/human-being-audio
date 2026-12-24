@@ -31,6 +31,8 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     engine.setModCurves(req.curves);
     engine.setTuning(req.tuning);
     engine.setOversamplingOverride(req.oversampling);
+    Expression expression;
+    expression.modWheel = req.wheel;
     if (req.userTerrain != nullptr && req.userTerrain->valid()) {
         engine.writableUserTerrain() = *req.userTerrain;
         engine.publishUserTerrain();
@@ -52,7 +54,7 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         releaseFrame, {kBounceMaxTailSeconds, kBounceEndFadeSeconds, kBounceCutFadeSeconds}, cancelled,
         [&](const hba::host::BounceBlock& block) {
             const Transport tr{wav.bpm, block.ppq, true};
-            engine.process(req.params, tr, Expression{}, block.left, block.right, block.frames);
+            engine.process(req.params, tr, expression, block.left, block.right, block.frames);
         },
         [&] {
             engine.allNotesOff();

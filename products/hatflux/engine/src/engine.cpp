@@ -595,6 +595,10 @@ void Engine::syncParams(const Params& params) noexcept HBA_NONBLOCKING {
     impl_->cachedParams = params;
     impl_->refreshStaticSums();
 }
+void Engine::setModWheel(float position) noexcept HBA_NONBLOCKING {
+    impl_->modSources[static_cast<std::size_t>(ModSource::wheel)] = std::clamp(position, 0.0f, 1.0f);
+    impl_->refreshStaticSums();
+}
 void Engine::setModRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING {
     impl_->routes = routes;
     impl_->refreshStaticSums();

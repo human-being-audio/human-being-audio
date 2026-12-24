@@ -18,6 +18,7 @@ struct BounceRequest {
     Params params{};
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    float wheel = 0.0f; // the mod wheel, as the patch's Wheel routes read it
     hba::dsp::TuningTable tuning = hba::dsp::TuningTable::equal12();
     std::shared_ptr<const Terrain> userTerrain; // null without a user sample
     double sampleRate = 48000.0;

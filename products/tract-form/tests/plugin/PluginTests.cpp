@@ -7,6 +7,7 @@
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/message_thread.h>
+#include <hba/host/wheel_export_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -15,6 +16,7 @@
 #include <cmath>
 #include <limits>
 #include <thread>
+#include <string>
 #include <vector>
 
 namespace {
@@ -634,4 +636,13 @@ TEST_CASE("A step edit undoes as a phrase and survives a Live session", "[plugin
 
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<tf::PluginProcessor>();
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    tf::PluginModel model(*s.proc);
+    const auto faults = hba::host::probeWheelExport(
+        *s.proc, model, static_cast<int>(tf::ModSource::wheel),
+        {static_cast<int>(tf::ParamId::filt1Cutoff), static_cast<int>(tf::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

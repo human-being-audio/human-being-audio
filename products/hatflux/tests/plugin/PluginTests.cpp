@@ -6,6 +6,7 @@
 
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/standalone_probe.h>
+#include <hba/host/wheel_export_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -14,6 +15,7 @@
 #include <cmath>
 #include <memory>
 #include <utility>
+#include <string>
 #include <vector>
 
 namespace {
@@ -503,4 +505,14 @@ TEST_CASE("A dragged-out WAV keeps the project's tempo, plays the hit's own tail
     SECTION("a cancelled bounce is empty") {
         CHECK(ss::renderBounce(req, [] { return true; }).empty());
     }
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    ss::PluginModel model(*s.proc);
+    const auto faults =
+        hba::host::probeWheelExport(*s.proc, model, static_cast<int>(ss::ModSource::wheel),
+                                    {static_cast<int>(ss::ParamId::hpCutoff), static_cast<int>(ss::ParamId::clutchOpen),
+                                     static_cast<int>(ss::ParamId::stickHardness)});
+    CHECK(faults == std::vector<std::string>{});
 }

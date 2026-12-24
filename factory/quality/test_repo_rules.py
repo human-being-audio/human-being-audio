@@ -2176,7 +2176,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "target adds each file to it:\n" + "\n".join(gaps)
             )
 
-    def test_every_product_probes_its_on_render_and_its_mutate(self):
+    def test_every_product_probes_its_on_render_its_mutate_and_its_wav(self):
         gaps = repo_rules.feature_probe_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail(
@@ -2184,8 +2184,9 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "hba::host::compareRenderQuality and checks its session with checkRenderQualitySession "
                 "(hba/host/render_quality_probe.h), on a sound its Quality changes; one that marks parameters "
                 "for Mutate presses it in its own tests with hba::host::probeMutate (hba/host/mutate_probe.h), "
-                "measured by its own render. List the test file in the product's tests/CMakeLists.txt:\n"
-                + "\n".join(gaps)
+                "measured by its own render; one whose model has prepareWavBounce plays the mod wheel into its file "
+                "with hba::host::probeWheelExport (hba/host/wheel_export_probe.h). List the test file in the "
+                "product's tests/CMakeLists.txt:\n" + "\n".join(gaps)
             )
 
     def test_clap_tail_states_must_be_declared_and_each_must_run(self):
@@ -2268,6 +2269,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 root,
                 {
                     "products/a/plugin/src/PluginProcessor.h": offers,
+                    "products/a/plugin/src/PluginModel.h": "void prepareWavBounce(bool force = false) override;",
                     "products/a/core/src/params.cpp": "p.mutates(0.5f);",
                     "products/a/tests/CMakeLists.txt": "add_executable(t plugin/PluginTests.cpp)\ncatch_discover_tests(t)\n"
                     "# plugin/MutateTests.cpp\n",
@@ -2292,6 +2294,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             [
                 "a: offers ON RENDER, but no test its tests/CMakeLists.txt builds calls checkRenderQualitySession",
                 "a: offers Mutate, but no test its tests/CMakeLists.txt builds calls probeMutate",
+                "a: offers a WAV to drag out, but no test its tests/CMakeLists.txt builds calls probeWheelExport",
             ],
         )
 

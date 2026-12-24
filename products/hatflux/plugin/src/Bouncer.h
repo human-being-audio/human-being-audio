@@ -17,10 +17,12 @@ struct BounceRequest {
     Params params{};
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    float wheel = 0.0f; // the mod wheel, as the patch's Wheel routes read it
     GroovePattern groove = makeUkgGroovePattern();
     double sampleRate = 48000.0;
     double bpm = 132.0;
     int oversampling = 2;
+    bool operator==(const BounceRequest&) const = default;
 };
 
 // A single hit plays on for the engine's own tail, up to this long. Every file ends on a short fade.

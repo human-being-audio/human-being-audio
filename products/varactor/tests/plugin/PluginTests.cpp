@@ -8,6 +8,7 @@
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/standalone_probe.h>
+#include <hba/host/wheel_export_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -18,6 +19,7 @@
 #include <memory>
 #include <thread>
 #include <utility>
+#include <string>
 #include <vector>
 
 namespace {
@@ -669,4 +671,13 @@ TEST_CASE("Varactor comes back from a bypass in time with the host, its wheel wh
     CHECK(apart == 0.0f);
     for (auto* session : {&bypassed, &played})
         session->proc->setPlayHead(nullptr);
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    vr::PluginModel model(*s.proc);
+    const auto faults = hba::host::probeWheelExport(
+        *s.proc, model, static_cast<int>(vr::ModSource::wheel),
+        {static_cast<int>(vr::ParamId::lpgCutoff), static_cast<int>(vr::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

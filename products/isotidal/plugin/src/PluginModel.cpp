@@ -107,6 +107,7 @@ BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.image = image();
     req.params = processor_.currentParams();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sampleRate = processor_.sampleRate();

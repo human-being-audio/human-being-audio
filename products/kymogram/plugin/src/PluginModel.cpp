@@ -66,6 +66,7 @@ void PluginModel::setTouchPlay(bool active, int midiNote, int chordMode) {
 BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.tuning = processor_.tuning.currentTable(static_cast<double>(req.params[ParamId::refPitch]));

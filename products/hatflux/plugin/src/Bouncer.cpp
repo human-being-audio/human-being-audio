@@ -32,7 +32,10 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     engine.setModCurves(req.curves);
     engine.setGroove(req.groove);
     engine.setOversamplingOverride(req.oversampling);
+    Expression expression;
+    expression.modWheel = req.wheel;
     engine.syncParams(req.params);
+    engine.setModWheel(req.wheel);
 
     const bool isLoop = (gm != GrooveMode::off);
     constexpr double kLoopBeats = 8.0;
@@ -53,7 +56,7 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         Transport tr{wav.bpm, block.ppq, true};
         if (isLoop)
             tr.loopStart = tr.loopEnd = kLoopBeats; // the file ends there, so nothing after it plays early
-        engine.process(req.params, tr, Expression{}, block.left, block.right, block.frames);
+        engine.process(req.params, tr, expression, block.left, block.right, block.frames);
     });
     wav.fadeOut(audio, kBounceEndFadeSeconds);
     return audio;

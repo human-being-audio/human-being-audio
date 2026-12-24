@@ -17,11 +17,13 @@ struct BounceRequest {
     Params params{};
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    float wheel = 0.0f; // the mod wheel, as the patch's Wheel routes read it
     SeqPattern sequence = defaultSeqPattern();
     double sampleRate = 48000.0;
     double bpm = 132.0;
     int oversampling = 2;
     int rootMidi = 48;
+    bool operator==(const BounceRequest&) const = default;
 };
 
 // The file plays on after the notes for the engine's own tail, up to this long, and ends on a short fade.

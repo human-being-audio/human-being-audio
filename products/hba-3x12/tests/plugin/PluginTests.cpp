@@ -8,6 +8,7 @@
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
+#include <hba/host/wheel_export_probe.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <limits>
 #include <thread>
+#include <string>
 #include <vector>
 
 namespace {
@@ -613,4 +615,13 @@ TEST_CASE("Painting the arp velocity lane edits many parameters in one undo and 
 
 TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]") {
     hba::host::test::probeMemberIsolation<hx::PluginProcessor>();
+}
+
+TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
+    GuiSession s;
+    hx::PluginModel model(*s.proc);
+    const auto faults = hba::host::probeWheelExport(
+        *s.proc, model, static_cast<int>(hx::ModSource::wheel),
+        {static_cast<int>(hx::ParamId::filt1Cutoff), static_cast<int>(hx::ParamId::ampAttack)});
+    CHECK(faults == std::vector<std::string>{});
 }

@@ -235,6 +235,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - where that size is kept (`editor_scale.h`: the session's `editorScale` property and the product's size for new instances)
       - where the Mutate amount is kept (`mutate_amount.h`: the session's `mutateAmount` property)
       - the test every instrument with a Mutate runs (`mutate_probe.h`: `probeMutate`, and `HBA_MUTATE_TESTS`, which makes it one test case a sound)
+      - the test every instrument whose WAV pad renders the sound as it is set now runs (`wheel_export_probe.h`: `probeWheelExport`, the file played with the mod wheel where the player has it)
       - `MidiExpressionParser`
       - `mpe.h` (the session’s MPE switch, which `StudioProcessor` detects when reporting host capability)
       - `test/mpe_probe.h` (`probeMemberIsolation`, the instrument processor test for channel-local pedals and panic)

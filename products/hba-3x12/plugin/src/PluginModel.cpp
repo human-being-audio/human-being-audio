@@ -50,6 +50,7 @@ void PluginModel::selectAudition(ui::Audition next) {
 BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();
     req.sampleRate = processor_.sampleRate();
