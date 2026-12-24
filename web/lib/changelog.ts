@@ -1,7 +1,7 @@
 import type { ProductSlug } from "./catalog.ts";
 import { STUDIO } from "./catalog.ts";
 import { pluginPath } from "./structured-data.ts";
-import { versionAnchor } from "./versions.ts";
+import { compareVersionsDesc, versionAnchor } from "./versions.ts";
 
 export interface ReleaseNoteEntry {
   readonly version: string;
@@ -15,6 +15,21 @@ export interface ReleaseNoteEntry {
 // auxiliary documents (such as 0.5.0-memory.json) are skipped automatically.
 export const RELEASE_NOTE_FILE =
   /^(?<version>\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?)\.md$/u;
+
+// The notes of versions people can download. Notes are merged before their release is published, so
+// one newer than `published` waits, unless `history` has it: a published pre-release. Without a
+// published release nothing says which notes are early, and all of them stay.
+export const releasedNotes = <Note extends { readonly version: string }>(
+  notes: readonly Note[],
+  published: string | undefined,
+  history: Pick<ReadonlySet<string>, "has">
+): Note[] =>
+  notes.filter(
+    ({ version }) =>
+      published === undefined ||
+      history.has(version) ||
+      compareVersionsDesc(version, published) >= 0
+  );
 
 const LEADING_HEADING = /^#{1,2}\s+(?<heading>[^\r\n]+)(?:\r?\n|$)/u;
 const SUBTITLE_SPLIT = /\s+[—–-]\s+/u;
