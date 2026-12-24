@@ -21,6 +21,8 @@ juce_add_plugin(OrbitTension
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${CO_INSTALL_PLUGIN})
 
+set_property(TARGET OrbitTension PROPERTY HBA_CLAP_INFINITE_TAIL Freeze=1)
+
 file(GLOB CO_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(OrbitTensionPresets HEADER_NAME OrbitTensionPresetsData.h NAMESPACE OrbitTensionPresetsData SOURCES ${CO_PRESET_FILES})
 

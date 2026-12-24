@@ -2146,6 +2146,27 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 + "\n".join(gaps)
             )
 
+    def test_clap_tail_states_must_be_declared_and_each_must_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            build = "products/a/plugin/CMakeLists.txt"
+            declaration = 'set_property(TARGET A PROPERTY HBA_CLAP_INFINITE_TAIL Hold=1 "Mode=Live FX,Freeze=1")'
+            files = _write_tree(
+                root,
+                {
+                    "products/a/engine/engine.cpp": "double Engine::tailSeconds() { return limits::infinity(); }",
+                    build: "# " + declaration,
+                },
+            )
+            self.assertEqual(len(repo_rules.feature_probe_gaps(["a"], set(files), root)), 1)
+            (root / build).write_text(declaration)
+            reached = {"clapInfinite Hold=1"}
+            gaps = repo_rules.feature_probe_gaps(["a"], set(files), root, executed=reached)
+            self.assertEqual(len(gaps), 1)
+            self.assertIn("Mode=Live FX,Freeze=1", gaps[0])
+            reached.add("clapInfinite Mode=Live FX,Freeze=1")
+            self.assertEqual(repo_rules.feature_probe_gaps(["a"], set(files), root, executed=reached), [])
+
     def test_feature_probe_must_belong_to_a_discovered_executable(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -2219,6 +2240,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "checkRenderQualitySession(make, 1);",
                 },
             )
+            reached = {"compareRenderQuality", "checkRenderQualitySession"}
+            self.assertEqual(len(repo_rules.feature_probe_gaps(["c"], set(files), root, executed=reached)), 1)
+            reached.add("clapQuality")
+            self.assertEqual(repo_rules.feature_probe_gaps(["c"], set(files), root, executed=reached), [])
             gaps = repo_rules.feature_probe_gaps(["a", "b", "c"], set(files), root)
         self.assertEqual(
             gaps,

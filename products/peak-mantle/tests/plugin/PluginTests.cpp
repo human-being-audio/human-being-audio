@@ -768,6 +768,7 @@ TEST_CASE("Peak Mantle bounces at its on-render Oversample and plays live as bef
     // folding.
     hba::host::BounceSetup setup;
     setup.qualityId = "oversample";
+    setup.qualityFollowsBlockMode = true;
     setup.patch = [](juce::AudioProcessor& p) {
         using hba::host::setParameter;
         for (const auto* id :

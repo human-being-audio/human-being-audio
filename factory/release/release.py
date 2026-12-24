@@ -38,7 +38,9 @@ class DownloadRecord(TypedDict):
 
 
 class _ReleaseManifestOptional(TypedDict, total=False):
+    workflowSource: str
     aaxPayloads: dict[str, str]
+    aaxSource: str
 
 
 class ReleaseManifest(_ReleaseManifestOptional):
@@ -70,6 +72,7 @@ class _ProductItemOptional(TypedDict, total=False):
     companions: dict[str, catalog.CompanionRecord]
     formats: tuple[str, ...]
     aaxPayloads: dict[str, str]
+    aaxSource: str
 
 
 class ProductItem(_ProductItemOptional):
@@ -474,6 +477,12 @@ def aax_payload_digests(value: object) -> dict[str, str]:
     return dict(value)
 
 
+def aax_source_commit(value: object) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{40}", value):
+        raise ValueError("AAX payload source must be a full source commit SHA")
+    return value
+
+
 def from_record(item: ProductItem, metadata: Mapping[str, object]) -> ProductItem:
     """The product as a published release.json describes it (its version may predate main's)."""
     if metadata.get("product") != item["slug"]:
@@ -489,8 +498,10 @@ def from_record(item: ProductItem, metadata: Mapping[str, object]) -> ProductIte
         raise ValueError(f"{item['slug']}'s release.json lists formats {', '.join(unknown)}, which no installer holds")
     if "AAX" in formats:
         item = {**item, "aaxPayloads": aax_payload_digests(metadata.get("aaxPayloads"))}
-    elif "aaxPayloads" in metadata:
-        raise ValueError("AAX payload digests require AAX in the installer formats")
+        if "aaxSource" in metadata:
+            item["aaxSource"] = aax_source_commit(metadata["aaxSource"])
+    elif "aaxPayloads" in metadata or "aaxSource" in metadata:
+        raise ValueError("AAX payload metadata requires AAX in the installer formats")
     version = str(metadata["version"])
     raw_downloads = metadata["downloads"]
     if not isinstance(raw_downloads, Mapping):
@@ -532,11 +543,17 @@ def manifest(item: ProductItem, directory: Path, sha: str) -> tuple[ReleaseManif
     }
     if "AAX" in metadata["formats"]:
         metadata["aaxPayloads"] = aax_payload_digests(item.get("aaxPayloads"))
+        if "aaxSource" in item and item["aaxSource"] != sha:
+            metadata["aaxSource"] = aax_source_commit(item["aaxSource"])
     return metadata, "\n".join(sums) + "\n"
 
 
-def record(item: ProductItem, directory: Path, sha: str) -> None:
+def record(item: ProductItem, directory: Path, sha: str, workflow_source: str | None = None) -> None:
     metadata, sums = manifest(item, directory, sha)
+    if workflow_source is not None and workflow_source != sha:
+        if not re.fullmatch("[a-f0-9]{40}", workflow_source):
+            raise ValueError("Expected a full workflow commit SHA")
+        metadata["workflowSource"] = workflow_source
     (directory / "release.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (directory / "SHA256SUMS").write_text(sums)
 
@@ -627,9 +644,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         item["aaxPayloads"] = aax_payload_digests(
             {platform: os.environ.get(f"HBA_AAX_{platform.upper()}_SHA") for platform in AAX_PLATFORMS}
         )
+        if source := os.environ.get("HBA_AAX_SOURCE"):
+            item["aaxSource"] = aax_source_commit(source)
         item["formats"] = (*FORMATS, "AAX")
     if args.command == "notes":
-        print(notes(item, os.environ["GITHUB_SHA"]))
+        print(notes(item, os.environ.get("HBA_RELEASE_SOURCE") or os.environ["GITHUB_SHA"]))
         return
     if args.command == "store-files":
         if args.record:
@@ -637,7 +656,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         print("\n".join(store_files(item)))
         return
     if args.command == "record":
-        record(item, Path("dist"), os.environ["GITHUB_SHA"])
+        workflow = os.environ["GITHUB_SHA"]
+        record(item, Path("dist"), os.environ.get("HBA_RELEASE_SOURCE") or workflow, workflow)
         return
     if args.command == "plugins":
         for plugin in plugins(item):

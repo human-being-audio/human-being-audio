@@ -44,7 +44,7 @@ class PublicationTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def stage(self, slug=PAID, *, aax=False):
+    def stage(self, slug=PAID, *, aax=False, workflow=None):
         self.public = FakeGitHub(repository=archive.PUBLIC)
         item = release.product(slug)
         if aax:
@@ -65,7 +65,7 @@ class PublicationTests(unittest.TestCase):
             root = Path(folder)
             for name in self.installers:
                 (root / name).write_bytes(name.encode())
-            release.record(item, root, SOURCE)
+            release.record(item, root, SOURCE, workflow)
             self.files = {path.name: path.read_bytes() for path in root.iterdir()}
         self.draft = self.public.add(self.tag, self.files, draft=True, target=SOURCE)
 
@@ -143,6 +143,28 @@ class PublicationTests(unittest.TestCase):
         self.assert_private()
         asset = self.draft["assets"]["release.json"]
         self.assertEqual(self.public.blobs[asset["id"]], self.files["release.json"])
+
+    def test_pinned_release_attests_all_files_on_main_and_keeps_the_original_tag(self):
+        workflow = "d" * 40
+        self.stage(aax=True, workflow=workflow)
+        metadata = json.loads(self.files["release.json"])
+        self.assertEqual(metadata["source"], SOURCE)
+        self.assertEqual(metadata["workflowSource"], workflow)
+        self.assertTrue(self.attempt())
+        self.assertEqual(len(self.attest.call_args_list), 5)
+        for args, _ in self.attest.call_args_list:
+            self.assertEqual(args[0][-4:], ["--source-digest", workflow, "--source-ref", "refs/heads/main"])
+
+    def test_pinned_release_rejects_retargeting_and_invalid_workflow_sha(self):
+        self.stage(aax=True, workflow="d" * 40)
+        with mock.patch.dict(self.draft, target="b" * 40), self.assertRaises(ValueError):
+            self.attempt()
+        metadata = json.loads(self.files["release.json"])
+        for sha in ("main", SOURCE, None):
+            self.public.add(self.tag, {"release.json": json.dumps(dict(metadata, workflowSource=sha)).encode()})
+            with self.subTest(sha=sha), self.assertRaises(ValueError):
+                self.attempt()
+        self.assertFalse(self.writes)
 
     def test_product_and_draft_must_still_be_eligible(self):
         for patch in ({"tier": "free"}, {"tier": "unknown"}, {"stage": "experiment"}, {"stage": "development"}):

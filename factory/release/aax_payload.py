@@ -73,6 +73,37 @@ def seal(
         write_bundle(signed, record, output)
 
 
+def verify_source(signed: str, packaging: str) -> None:
+    """Allow an existing signed payload to follow changes to packaging tools alone."""
+    for source in (signed, packaging):
+        release.aax_source_commit(source)
+    packaging_files = (
+        ".github/workflows/release.yml",
+        "factory/release/README.md",
+        "factory/release/aax_payload.py",
+        "factory/release/bundle.py",
+        "factory/release/publish.py",
+        "factory/release/release.py",
+        "factory/release/test_aax_payload.py",
+    )
+    subprocess.run(["git", "merge-base", "--is-ancestor", signed, packaging], cwd=release.ROOT, check=True)
+    subprocess.run(
+        [
+            "git",
+            "diff",
+            "--exit-code",
+            "--stat",
+            signed,
+            packaging,
+            "--",
+            ".",
+            *[f":(exclude,literal){path}" for path in packaging_files],
+        ],
+        cwd=release.ROOT,
+        check=True,
+    )
+
+
 def write_bundle(bundle: Path, record: dict[str, str], output: Path) -> None:
     files = sorted(path for path in bundle.rglob("*") if path.is_file())
     with output.open("xb") as destination, zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -187,6 +218,9 @@ def main() -> None:
     bundle_args.add_argument("manifest", type=Path)
     bundle_args.add_argument("platform", choices=release.AAX_PLATFORMS)
     bundle_args.add_argument("payloads", type=Path)
+    source_args = commands.add_parser("verify-source")
+    source_args.add_argument("signed")
+    source_args.add_argument("packaging")
     compare_args = commands.add_parser("compare")
     compare_args.add_argument("staged", type=Path)
     compare_args.add_argument("installed", type=Path)
@@ -211,8 +245,12 @@ def main() -> None:
         for product in json.loads(args.manifest.read_text(encoding="utf-8"))["products"]:
             if any("AAX" in plugin["formats"] for plugin in product["plugins"]):
                 shas = release.aax_payload_digests(product.get("aaxPayloads"))
-                record = identity(product["slug"], product["version"], product["source"], args.platform)
+                record = identity(
+                    product["slug"], product["version"], product.get("aaxSource", product["source"]), args.platform
+                )
                 fetch(record, shas[args.platform], args.payloads / product["slug"] / "AAX")
+    elif args.action == "verify-source":
+        verify_source(args.signed, args.packaging)
     else:
         compare(args.staged, args.installed)
 

@@ -59,6 +59,7 @@ class ReleaseEntry(TypedDict, total=False):
 
 class _BundleProductOptional(TypedDict, total=False):
     aaxPayloads: dict[str, str]
+    aaxSource: str
 
 
 class BundleProduct(_BundleProductOptional):
@@ -229,6 +230,7 @@ def plan(
                 "license": item["license"],
                 "plugins": release.plugins(item),
                 **({"aaxPayloads": item["aaxPayloads"]} if "aaxPayloads" in item else {}),
+                **({"aaxSource": item["aaxSource"]} if "aaxSource" in item else {}),
             }
         )
     publisher, name = release.STUDIO["publisher"], title(edition)

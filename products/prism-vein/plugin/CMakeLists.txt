@@ -21,6 +21,8 @@ juce_add_plugin(PrismVein
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${PV_INSTALL_PLUGIN})
 
+set_property(TARGET PrismVein PROPERTY HBA_CLAP_INFINITE_TAIL Freeze=1 "Demo Loop=1")
+
 file(GLOB PV_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(PrismVeinPresets HEADER_NAME PrismVeinPresetsData.h NAMESPACE PrismVeinPresetsData SOURCES ${PV_PRESET_FILES})
 

@@ -51,7 +51,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::syncQualityLatency() {
-    const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality), isNonRealtime());
+    const int qStep = renderQuality.prepared(values_.snapshot().choice(ParamId::quality));
     const int factor = kQualityFactors[static_cast<std::size_t>(qStep)];
     engine_.setOversamplingOverride(factor);
     setLatencySamples(Engine::latencyForOversampling(factor));
@@ -68,6 +68,7 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
 void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    renderQuality.prepare(isNonRealtime());
     learn_.resetWheel();
     sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
@@ -198,7 +199,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     expression_.modWheel = wheel.patch();
 
-    const int qStep = renderQuality.played(params.choice(ParamId::quality), isNonRealtime());
+    const int qStep = renderQuality.prepared(params.choice(ParamId::quality));
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
 
     const int bendChoice =

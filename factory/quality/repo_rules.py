@@ -11,6 +11,7 @@ import json
 import os
 import posixpath
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -720,6 +721,7 @@ DESCRIBED_PRODUCTS = (
     "orbit-tension",
     "peak-mantle",
     "drive-braid",
+    "skewline",
     "cutline",
     "kick-stencil",
     "diptych",
@@ -1168,8 +1170,7 @@ def _discovered_sources(cmake: str) -> set[str]:
 def feature_probe_gaps(
     slugs: Iterable[str], files: Collection[str], root: Path = ROOT, *, executed: set[str] | None = None
 ) -> list[str]:
-    """Products that offer ON RENDER (an hba::host::RenderQuality renderQuality in their plug-in) or Mutate (parameters
-    their core marks with mutates(...)) and build no test that calls each of the feature's probes."""
+    """Products missing the shared ON RENDER, Mutate or CLAP probes for features they offer."""
     gaps: list[str] = []
     for slug in slugs:
         prefix = f"products/{slug}/"
@@ -1218,6 +1219,34 @@ def feature_probe_gaps(
                     gaps.append(
                         f"{slug}: {feature} did not run {probe}. Restore its case in Catch discovery and run it"
                     )
+        if "ON RENDER" in offers and executed is not None and "clapQuality" not in executed:
+            gaps.append(f"{slug}: the CLAP host did not check quality recall during playback")
+
+        if any(
+            "::infinity" in body
+            for path, text in code.items()
+            if "::infinity" in text and not path.startswith(f"{prefix}tests/")
+            for _, body in _function_bodies(text, r"getTailLengthSeconds|Engine\s*::\s*tailSeconds")
+        ):
+            settings = [
+                setting
+                for path in (f"{prefix}CMakeLists.txt", f"{prefix}plugin/CMakeLists.txt")
+                if path in files and (root / path).is_file()
+                for group in re.findall(
+                    r"\bset_property\s*\(\s*TARGET\s+\S+\s+PROPERTY\s+HBA_CLAP_INFINITE_TAIL\s+([^)]+)\)",
+                    _strip_cmake_comments((root / path).read_text(encoding="utf-8")),
+                )
+                for setting in shlex.split(group)
+                if "=" in setting
+            ]
+            if not settings:
+                gaps.append(f"{slug}: declare the infinite tail settings in HBA_CLAP_INFINITE_TAIL")
+            elif executed is not None:
+                gaps.extend(
+                    f"{slug}: the CLAP host did not check the infinite tail at {setting}"
+                    for setting in settings
+                    if f"clapInfinite {setting}" not in executed
+                )
     return gaps
 
 

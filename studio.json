@@ -278,6 +278,16 @@
       "tier": "paid",
       "stage": "development"
     },
+    "skewline": {
+      "name": "Skewline",
+      "artifacts": "plugin/Skewline_artefacts/Release",
+      "bundle": "com.humanbeingmusic.skewline",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Skln",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "tier": "paid",
+      "stage": "development"
+    },
     "lumenverb": {
       "name": "Lumenverb",
       "artifacts": "plugin/Lumenverb_artefacts/Release",
