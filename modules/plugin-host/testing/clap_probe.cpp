@@ -48,7 +48,11 @@ const clap_host_thread_check threadCheck{
 const clap_host_latency latencyHost{[](const clap_host_t*) {}};
 const clap_host_tail tailHost{[](const clap_host_t*) {}};
 const clap_host_state stateHost{[](const clap_host_t*) {}};
-const clap_host_params paramsHost{[](const clap_host_t*, clap_param_rescan_flags) {},
+std::atomic<unsigned> valueRescans{0};
+const clap_host_params paramsHost{[](const clap_host_t*, clap_param_rescan_flags flags) {
+                                      if (flags & CLAP_PARAM_RESCAN_VALUES)
+                                          ++valueRescans;
+                                  },
                                   [](const clap_host_t*, clap_id, clap_param_clear_flags) {},
                                   [](const clap_host_t*) {}};
 
@@ -102,6 +106,7 @@ struct Saved {
     std::vector<std::uint8_t> bytes;
     clap_ostream stream{this, [](const clap_ostream* s, const void* data, std::uint64_t size) -> std::int64_t {
                             auto& bytes = static_cast<Saved*>(s->ctx)->bytes;
+                            size = std::min<std::uint64_t>(size, 509);
                             const auto* at = static_cast<const std::uint8_t*>(data);
                             bytes.insert(bytes.end(), at, at + size);
                             return static_cast<std::int64_t>(size);
@@ -113,8 +118,10 @@ struct Reading {
     std::size_t at = 0;
     clap_istream stream{this, [](const clap_istream* s, void* data, std::uint64_t size) -> std::int64_t {
                             auto& r = *static_cast<Reading*>(s->ctx);
+                            if (r.at == r.bytes.size())
+                                return 0;
                             const auto n =
-                                static_cast<std::size_t>(std::min<std::uint64_t>(size, r.bytes.size() - r.at));
+                                static_cast<std::size_t>(std::min<std::uint64_t>({size, 251, r.bytes.size() - r.at}));
                             std::memcpy(data, r.bytes.data() + r.at, n);
                             r.at += n;
                             return static_cast<std::int64_t>(n);
@@ -439,6 +446,47 @@ void checkQuality(Player& player, const std::string& name) {
         std::puts("[hba-probe] clapQuality");
 }
 
+void checkSessions(const clap_plugin* plugin) {
+    Player player(plugin);
+    const auto saved = player.save();
+    if (!saved || saved->empty()) {
+        fail("cannot save a session in short writes");
+        return;
+    }
+
+    valueRescans = 0;
+    const auto reject = [&](const std::vector<std::uint8_t>& bytes) {
+        if (player.load(bytes) || valueRescans != 0 || player.save() != saved)
+            fail("invalid session accepted, rescanned or changed state");
+    };
+    reject({});
+    reject({0xff, 0x01, 0x02, 0x03, 0x04});
+    reject(std::vector<std::uint8_t>(saved->begin(), saved->begin() + static_cast<std::ptrdiff_t>(saved->size() / 2)));
+    for (std::int64_t result : {-1, 0, 1}) {
+        struct Response {
+            std::int64_t result;
+            int calls = 0;
+        } response{result};
+        const clap_ostream out{&response,
+                               [](const clap_ostream* stream, const void*, std::uint64_t size) -> std::int64_t {
+                                   auto& r = *static_cast<Response*>(stream->ctx);
+                                   if (++r.calls > 1)
+                                       return -1;
+                                   return r.result > 0 ? static_cast<std::int64_t>(size) + 1 : r.result;
+                               }};
+        if (player.state->save(plugin, &out) || response.calls != 1)
+            fail("invalid write count did not stop the save immediately");
+        const clap_istream in{&response, [](const clap_istream* stream, void*, std::uint64_t size) -> std::int64_t {
+                                  const auto r = static_cast<Response*>(stream->ctx)->result;
+                                  return r > 0 ? static_cast<std::int64_t>(size) + 1 : r;
+                              }};
+        if (player.state->load(plugin, &in) || valueRescans != 0)
+            fail("invalid read count accepted or rescanned");
+    }
+    if (!player.load(*saved) || valueRescans == 0)
+        fail("valid session read in short blocks did not restore and rescan");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -483,6 +531,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("%s %s\n", desc->name, desc->version);
+    checkSessions(plugin);
     if (!plugin->activate(plugin, kRate, 1, kBlock)) {
         fail("the plug-in did not activate at 48 kHz");
     } else {

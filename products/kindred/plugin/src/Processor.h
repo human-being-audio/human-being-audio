@@ -45,7 +45,7 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     double getTailLengthSeconds() const override;
     juce::AudioProcessorEditor* createEditor() override;
     void getStateInformation(juce::MemoryBlock& data) override;
-    void setStateInformation(const void* data, int bytes) override;
+    bool restoreSession(const void* data, int bytes) override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     // The kit's values as the next block plays them.

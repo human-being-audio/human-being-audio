@@ -275,12 +275,12 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     if (!data || size <= 0)
-        return;
-    const auto xml = getXmlFromBinary(data, size);
+        return false;
+    const auto xml = sessionXml(data, size);
     if (!xml)
-        return;
+        return false;
     juce::ValueTree tree;
     if (xml->hasTagName(state.state.getType())) {
         tree = juce::ValueTree::fromXml(*xml);
@@ -295,15 +295,15 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
             const auto& spec = tf::spec(*findParam(id));
             const auto value = static_cast<float>(param->getDoubleAttribute("value"));
             if (!std::isfinite(value))
-                return;
+                return false;
             tree.appendChild(juce::ValueTree("PARAM", {{"id", id}, {"value", clampValue(spec, value)}}), nullptr);
         }
         if (!tree.getNumChildren())
-            return;
+            return false;
         tree.setProperty(PresetTraits::nameProperty, "Legacy settings", nullptr);
     }
     if (!tree.isValid())
-        return;
+        return false;
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();
@@ -316,6 +316,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         triggerAsyncUpdate();
     bouncer.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace tf

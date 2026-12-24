@@ -159,12 +159,12 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve) reads as its default, not as this instance last held it.
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     const int role = session.getProperty(kRole, claimedLayer_);
     state.replaceState(session);
     setRole(role);
@@ -172,6 +172,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     curves.reloadFromState();
     modulation.reloadFromState();
     history = {}; // undo and A/B belong to the session that was replaced
+    return true;
 }
 
 } // namespace st

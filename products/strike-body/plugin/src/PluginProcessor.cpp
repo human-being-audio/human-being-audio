@@ -213,12 +213,12 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve) reads as a new instance has it, not as this instance last held it. A 1.x session is converted first.
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     migrateLegacySession(session);
     state.replaceState(session);
     learn_.restore(session);
@@ -226,6 +226,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     matrix.reloadFromState();
     bouncer.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace sb

@@ -278,10 +278,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto tree = readSession(data, size);
     if (!tree.isValid())
-        return;
+        return false;
     state.replaceState(tree);
     curves.reloadFromState();
     sequence.reloadFromState();
@@ -297,6 +297,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         pendingStateReload_.store(true, std::memory_order_release);
         triggerAsyncUpdate();
     }
+    return true;
 }
 
 } // namespace vr

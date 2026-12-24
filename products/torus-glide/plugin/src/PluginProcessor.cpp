@@ -379,12 +379,12 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve, the scenes) reads as a new instance has it, not as this instance last held it.
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     const auto legacy = migrateLegacySession(session);
     restoringState_.store(true, std::memory_order_relaxed);
     pendingPack_.store(-1, std::memory_order_release);
@@ -404,6 +404,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     restoringState_.store(false, std::memory_order_relaxed);
     pendingPrepare_.store(true, std::memory_order_release);
     scheduleAsync();
+    return true;
 }
 
 } // namespace tg

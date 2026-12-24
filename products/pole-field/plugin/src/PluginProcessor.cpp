@@ -222,19 +222,20 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names,
     // a curve, an imprint) reads as its default, not as this instance last held it (nor as the preset a new instance
     // opens on).
     const auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     imprint.reloadFromState();
     modulation.reloadFromState();
     history = {}; // undo and A/B belong to the session that was replaced
+    return true;
 }
 
 } // namespace pf

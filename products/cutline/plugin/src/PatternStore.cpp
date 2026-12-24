@@ -33,16 +33,4 @@ void PatternStore::writeState() {
     state_.state.setProperty(kGrooveBankProp, hba::host::toJuce(serialiseGrooveBank(bank())), nullptr);
 }
 
-bool PatternStore::reloadFromState() {
-    const auto text = state_.state.getProperty(kGrooveBankProp).toString();
-    if (text.isNotEmpty()) {
-        if (const auto parsed = parseGrooveBank(text.toStdString())) {
-            publish(GrooveState(*parsed));
-            return true;
-        }
-    }
-    publish(GrooveState());
-    return false;
-}
-
 } // namespace cl

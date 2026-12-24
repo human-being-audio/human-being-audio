@@ -177,15 +177,16 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
     history = {};
+    return true;
 }
 
 } // namespace ap

@@ -47,7 +47,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return this; }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
-    void setStateInformation(const void* data, int size) override;
+    bool restoreSession(const void* data, int size) override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     Params currentParams() const noexcept { return values_.snapshot(); }

@@ -5,9 +5,9 @@
 
 namespace afterbar {
 Processor::Processor(juce::File settings)
-    : AudioProcessor(BusesProperties{}
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : SessionProcessor(BusesProperties{}
+                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       lastKit(std::move(settings)) {
     book.restore(newSong(lastKit.get()));
     auditionLevel = new juce::AudioParameterFloat(juce::ParameterID{"audition", 1}, "Audition level", 0.f, 1.f, 1.f);
@@ -189,7 +189,7 @@ void Processor::getStateInformation(juce::MemoryBlock& state) {
     auto bytes = saveSong(book.get(), standaloneApp() ? &settings : nullptr, auditionLevel->get());
     state.replaceAll(bytes.data(), bytes.size());
 }
-void Processor::setStateInformation(const void* data, int size) {
+bool Processor::restoreSession(const void* data, int size) {
     try {
         ClickSettings settings;
         float level = 1.f;
@@ -217,7 +217,9 @@ void Processor::setStateInformation(const void* data, int size) {
         stateError.store(false);
     } catch (const std::exception&) {
         stateError.store(true);
+        return false;
     }
+    return true;
 }
 } // namespace afterbar
 

@@ -433,16 +433,17 @@ void PluginProcessor::reloadUserWavFromState() {
     engine_.loadUserWavetable(userWav_.samples.data(), userWav_.samples.size(), userWav_.cycles);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     state.replaceState(session);
     learn_.restore(session);
     curves.reloadFromState();
     reloadMatrixFromState();
     reloadUserWavFromState();
     history = {};
+    return true;
 }
 
 MacroNames PluginProcessor::macroNames() const { return readMacroNames(state.state); }

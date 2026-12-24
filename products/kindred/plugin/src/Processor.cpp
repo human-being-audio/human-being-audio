@@ -273,12 +273,12 @@ void Processor::getStateInformation(juce::MemoryBlock& data) {
     writeSession(session, data);
 }
 
-void Processor::setStateInformation(const void* data, int bytes) {
+bool Processor::restoreSession(const void* data, int bytes) {
     // A session starts from the defaults: whatever it does not carry reads as its default.
     auto session = readSession(data, bytes);
     if (!session.isValid() || !KitStore::read(session)) {
         failure = "Could not read this Kindred session. The current kit is unchanged.";
-        return;
+        return false;
     }
     const bool armed = session.getProperty(kArmed, false);
     session.removeProperty(kArmed, nullptr);
@@ -295,6 +295,7 @@ void Processor::setStateInformation(const void* data, int bytes) {
     sampler.arm(armed);
     restore.store(true);
     triggerAsyncUpdate();
+    return true;
 }
 
 Browser& Processor::browser() {

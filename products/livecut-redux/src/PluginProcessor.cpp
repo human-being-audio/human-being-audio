@@ -1321,11 +1321,11 @@ void LivecutAudioProcessor::getStateInformation(juce::MemoryBlock& destData) {
     writeSession(std::move(state), destData);
 }
 
-void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInBytes) {
+bool LivecutAudioProcessor::restoreSession(const void* data, int sizeInBytes) {
     // State that isn't ours, or isn't readable, leaves the current settings as they are.
-    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    const auto xml = sessionXml(data, sizeInBytes);
     if (xml == nullptr || !xml->hasTagName(parameters.state.getType()))
-        return;
+        return false;
     auto session = juce::ValueTree::fromXml(*xml);
     if (!session.hasProperty(kStateVersion))
         session = convertedSession(session);
@@ -1385,6 +1385,7 @@ void LivecutAudioProcessor::setStateInformation(const void* data, int sizeInByte
     history = {}; // undo and A/B belong to the session that was replaced
     resetHoldRequested.store(true, std::memory_order_release);
     applyPending.store(true, std::memory_order_release);
+    return true;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LivecutAudioProcessor(); }

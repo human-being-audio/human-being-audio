@@ -7,13 +7,13 @@
 #include "Preview.h"
 #include "MidiOut.h"
 #include "Kit.h"
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/session_processor.h>
 #include <mutex>
 #include <hba/host/peak_meter.h>
 
 namespace afterbar {
 class Account;
-class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater {
+class Processor final : public hba::host::SessionProcessor, private juce::AsyncUpdater {
     void monitorInput(juce::AudioBuffer<float>& audio, const juce::MidiBuffer& midi);
     void addSent(juce::MidiBuffer& midi, int count);
     void handleAsyncUpdate() override;
@@ -55,7 +55,7 @@ class Processor final : public juce::AudioProcessor, private juce::AsyncUpdater 
     bool hasEditor() const override { return true; }
     juce::AudioProcessorEditor* createEditor() override;
     void getStateInformation(juce::MemoryBlock&) override;
-    void setStateInformation(const void*, int) override;
+    bool restoreSession(const void*, int) override;
 
     KitMemory lastKit;
     Book book;

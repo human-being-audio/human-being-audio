@@ -409,13 +409,13 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     // A session starts from the defaults: whatever it does not carry (a parameter, the routes, the macros' names, a
     // curve, the chords) reads as a new instance has it, not as this instance last held it. A session from Prism Vein
     // 1.0 (no version) carries what fromVersion1 finds an equivalent for.
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     std::optional<Version1Session> version1;
     if (static_cast<int>(session.getProperty(kStateVersionId, 0)) < kStateVersion) {
         version1 = fromVersion1(session, state.state.getType());
@@ -435,6 +435,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     presets.reloadFromState();
     history = {}; // undo and A/B belong to the session that was replaced
     schedulePrepare();
+    return true;
 }
 
 } // namespace pv

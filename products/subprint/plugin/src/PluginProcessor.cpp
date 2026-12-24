@@ -342,13 +342,13 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(std::move(session), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     PrintStore::Snapshot print;
     if (!PrintStore::decodeState(session, print))
-        return;
+        return false;
     restoringState_.store(true, std::memory_order_release);
     const auto lanes =
         hba::host::migrateLegacyLanes<ModMatrix>(session, defaultRoutes(), legacyLaneTargets(), kModCount, false);
@@ -368,6 +368,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     restoringState_.store(false, std::memory_order_release);
     if (pendingPrepare_.load(std::memory_order_acquire))
         schedulePrepare();
+    return true;
 }
 
 } // namespace ln

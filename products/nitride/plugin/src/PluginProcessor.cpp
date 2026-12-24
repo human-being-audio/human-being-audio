@@ -250,10 +250,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto tree = readSession(data, size);
     if (!tree.isValid())
-        return;
+        return false;
     state.replaceState(tree);
     learn_.restore(state.state);
     curves.reloadFromState();
@@ -265,6 +265,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         triggerAsyncUpdate();
     bouncer.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace hl

@@ -244,34 +244,39 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(std::move(copy), destination);
 }
 
-// Cutline 3 state carries format="3" (a higher number is accepted too). Anything else (a Cutline 2 session, bytes
-// that do not parse, or a missing or unreadable bank) loads the default state.
-void PluginProcessor::setStateInformation(const void* data, int size) {
-    // A loaded session starts a fresh Undo/Redo and A/B history: neither the old steps nor the old B slot apply to it.
-    history = {};
-    const auto xml = getXmlFromBinary(data, size);
-    const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
-                         xml->getIntAttribute(kFormatProp.toString(), 0) >= kGrooveFormat;
-    auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
-    learn_.restore(session);
-    if (current) {
-        // Before 4.0 notes played in never sounded the kit: a session saved then keeps Keys off. A later session
-        // that leaves Keys out opens it at its default, as it does every parameter.
-        const auto keys = hba::host::toJuce(spec(ParamId::keysMode).key);
-        if (!session.hasProperty(kKitProp) && !session.getChildWithProperty("id", keys).isValid()) {
-            juce::ValueTree param("PARAM");
-            param.setProperty("id", keys, nullptr);
-            param.setProperty("value", static_cast<int>(KeysMode::off), nullptr);
-            session.appendChild(param, nullptr);
-        }
-        state.replaceState(session);
-        presets.reloadFromState();
-        curves.reloadFromState();
-        matrix.reloadFromState();
-        if (patterns.reloadFromState())
-            return;
+bool PluginProcessor::restoreSession(const void* data, int size) {
+    auto session = readSession(data, size);
+    if (!session.isValid())
+        return false;
+    if (!session.hasProperty(kFormatProp) && session.hasProperty("patternBank")) {
+        history = {};
+        learn_.restore(juce::ValueTree{});
+        loadDefaultState();
+        return true;
     }
-    loadDefaultState();
+    if (static_cast<int>(session[kFormatProp]) < kGrooveFormat)
+        return false;
+    const auto bank = parseGrooveBank(session[kGrooveBankProp].toString().toStdString());
+    if (!bank)
+        return false;
+
+    history = {};
+    learn_.restore(session);
+    // Before 4.0 notes played in never sounded the kit: a session saved then keeps Keys off. A later session
+    // that leaves Keys out opens it at its default, as it does every parameter.
+    const auto keys = hba::host::toJuce(spec(ParamId::keysMode).key);
+    if (!session.hasProperty(kKitProp) && !session.getChildWithProperty("id", keys).isValid()) {
+        juce::ValueTree param("PARAM");
+        param.setProperty("id", keys, nullptr);
+        param.setProperty("value", static_cast<int>(KeysMode::off), nullptr);
+        session.appendChild(param, nullptr);
+    }
+    state.replaceState(session);
+    presets.reloadFromState();
+    curves.reloadFromState();
+    matrix.reloadFromState();
+    patterns.setLive(*bank);
+    return true;
 }
 
 void PluginProcessor::loadDefaultState() {

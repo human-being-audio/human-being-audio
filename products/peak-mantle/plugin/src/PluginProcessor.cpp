@@ -214,10 +214,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     for (const auto key : kRetiredParams)
         session.removeChild(session.getChildWithProperty("id", toJuce(key)), nullptr);
     state.replaceState(session);
@@ -228,6 +228,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     desiredLatency_.store(lat, std::memory_order_release);
     syncReportedLatency();
     history = {};
+    return true;
 }
 
 } // namespace cr
