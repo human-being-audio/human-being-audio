@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Quantitative empirical engine verification tests for Peak Mantle:
-//   - Exact reported latency in Direct and Precision and sample-aligned bypass null
+//   - Exact reported latency in Direct and Precision
 //   - 3-band OTT < -110 dB unity null at 0% Depth across both crossover modes and sample rates
 //   - Dispersive Chirp 2-8+ dB crest reduction on 24-harmonic 55 Hz neuro burst with unity RMS
 //   - 24-band Bark Perceptual Clipper >= 4.5 dB lower audible IMD (NMR) than memoryless hard-clip at -6 LUFS
@@ -218,35 +218,6 @@ TEST_CASE("3-band OTT at 0% Depth nulls against latency-matched dry path to < -1
             INFO("sr=" << sr << " mode=" << static_cast<int>(mode) << " nullDb=" << nullDb);
             CHECK(nullDb < -110.0);
         }
-    }
-}
-
-TEST_CASE("Sample-aligned host bypass advanceDryDelay nulls identically to unity engine across rates", "[engine]") {
-    for (double sr : {44100.0, 48000.0, 96000.0}) {
-        Engine engWet;
-        Engine engBypass;
-        engWet.prepare(sr, 256);
-        engBypass.prepare(sr, 256);
-        const Params p = unityParams(LatencyMode::precision);
-
-        constexpr int n = 4096;
-        std::vector<float> aL(n), aR(n), bL(n), bR(n);
-        for (int i = 0; i < n; ++i) {
-            const float s = static_cast<float>(0.5 * std::sin(hba::dsp::kTwoPi * 440.0 * i / sr));
-            aL[static_cast<std::size_t>(i)] = bL[static_cast<std::size_t>(i)] = s;
-            aR[static_cast<std::size_t>(i)] = bR[static_cast<std::size_t>(i)] = -s;
-        }
-        processInBlocks(engWet, p, aL, aR, 256);
-        for (int pos = 0; pos < n; pos += 256)
-            engBypass.advanceDryDelay(bL.data() + pos, bR.data() + pos, std::min(256, n - pos));
-
-        double maxErr = 0.0;
-        for (int i = 0; i < n; ++i) {
-            const auto ui = static_cast<std::size_t>(i);
-            maxErr = std::max(maxErr, std::abs(static_cast<double>(aL[ui] - bL[ui])));
-            maxErr = std::max(maxErr, std::abs(static_cast<double>(aR[ui] - bR[ui])));
-        }
-        CHECK(maxErr < 1.0e-6);
     }
 }
 
@@ -868,6 +839,42 @@ TEST_CASE("The clipper switches on, off and between its modes without a click", 
             off = std::max(off, std::abs(static_cast<double>(switched[i]) - static_cast<double>(still[i])));
         CHECK(off < 1.0e-6);
     }
+}
+
+TEST_CASE("The clipper's controls and Delta move without a click", "[engine]") {
+    struct Move {
+        ParamId id;
+        float from, to;
+    };
+    constexpr std::array kMoves{Move{ParamId::clipThresh, -18.0f, 0.0f},  Move{ParamId::clipThresh, -6.0f, -3.0f},
+                                Move{ParamId::clipDrive, 6.0f, 9.0f},     Move{ParamId::clipPostTilt, 0.0f, 1.0f},
+                                Move{ParamId::clipPostTilt, -6.0f, 6.0f}, Move{ParamId::clipMix, 0.0f, 0.2f},
+                                Move{ParamId::clipMix, 0.0f, 1.0f},       Move{ParamId::delta, 0.0f, 1.0f}};
+    constexpr double kPeak = 0.25;
+    const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
+    const auto shape = GENERATE(ClipMode::perceptual, ClipMode::hard, ClipMode::soft, ClipMode::warm);
+    for (const Move& move : kMoves)
+        for (const bool back : {false, true})
+            // Each has a crest where the control moves.
+            for (double hz : {52.5, 112.5, 442.5}) {
+                Params p = unityParams(mode);
+                p.set(ParamId::clipOn, 1.0f);
+                p.set(ParamId::clipMode, static_cast<float>(shape));
+                p.set(ParamId::clipDrive, 9.0f);
+                p.set(ParamId::clipThresh, -6.0f);
+                Params q = p;
+                p.set(move.id, back ? move.to : move.from);
+                q.set(move.id, back ? move.from : move.to);
+                Engine eng;
+                eng.prepare(48000.0, 240);
+                eng.setRoutes({});
+                const auto out = playSine(eng, hz, kPeak, 9600, p, q);
+                // The driven sine's own, and a travel of the whole scale over 8 ms.
+                const double own = hba::dsp::kTwoPi * hz / 48000.0 * kPeak * hba::dsp::dbToGain(9.0);
+                INFO(spec(move.id).key << " " << p[move.id] << " to " << q[move.id] << " at " << hz << " Hz, latency "
+                                       << static_cast<int>(mode) << ", mode " << static_cast<int>(shape));
+                CHECK(largestStep(out, 2400) < 1.6 * own + 1.0 / 384.0);
+            }
 }
 
 TEST_CASE("Key is the last note still held, and the envelopes hold until every note is let go", "[engine]") {

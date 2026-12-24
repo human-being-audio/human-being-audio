@@ -227,6 +227,7 @@ class ClipStage {
         shaveEnvRelCoef_ = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate_);
         splitFade_.prepare(sampleRate_);
         dryFade_.prepare(sampleRate_);
+        glideCoef_ = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate_);
         reset();
     }
 
@@ -266,6 +267,8 @@ class ClipStage {
         os1PadL_.reset();
         os1PadR_.reset();
         wasBypassed_ = false;
+        configured_ = false;
+        settle();
         lastMode_ = cfg_.mode;
         lastOversample_ = cfg_.oversample;
 
@@ -302,11 +305,19 @@ class ClipStage {
     const ClipConfig& config() const noexcept HBA_NONBLOCKING { return cfg_; }
 
     void updateConfig(const ClipConfig& cfg) noexcept HBA_NONBLOCKING {
+        const bool first = !configured_;
+        if (first || cfg.driveDb != cfg_.driveDb)
+            to_.drive = hba::dsp::dbToGain(std::clamp(cfg.driveDb, 0.0, 24.0));
+        if (first || cfg.threshDb != cfg_.threshDb)
+            to_.thresh = std::max(hba::dsp::dbToGain(std::clamp(cfg.threshDb, -18.0, 0.0)), 0.05);
+        if (first || cfg.postTiltDb != cfg_.postTiltDb)
+            to_.tilt = law::TiltCoefs::make(std::abs(cfg.postTiltDb) > 1.0e-4 ? cfg.postTiltDb : 0.0, sampleRate_);
+        to_.mix = cfg.mix01 > 1.0e-6 ? std::min(cfg.mix01, 1.0) : 0.0;
         cfg_ = cfg;
-        driveLin_ = hba::dsp::dbToGain(std::clamp(cfg.driveDb, 0.0, 24.0));
-        threshLin_ = std::max(hba::dsp::dbToGain(std::clamp(cfg.threshDb, -18.0, 0.0)), 0.05);
-        invThresh_ = 1.0 / threshLin_;
-        tiltCoefs_ = law::TiltCoefs::make(cfg.postTiltDb, sampleRate_);
+        configured_ = true;
+        gliding_ = !(now_ == to_);
+        if (first)
+            settle();
         const double expo = 0.75 * std::clamp(cfg.masking01, 0.0, 1.0);
         if (std::abs(expo - cachedMaskExpo_) > 1.0e-6) {
             cachedMaskExpo_ = expo;
@@ -322,7 +333,7 @@ class ClipStage {
         if (barkIn_.processSample(static_cast<float>(rawL), static_cast<float>(rawR)))
             refreshBarkRegions();
 
-        const bool bypassed = !cfg_.enabled || cfg_.mix01 <= 1.0e-6;
+        const bool bypassed = !cfg_.enabled || !mixed();
         double dryL = rawL;
         double dryR = rawR;
         std::array<double, 4> regL{};
@@ -347,6 +358,8 @@ class ClipStage {
                     x = 36.0f;
                 wasBypassed_ = true;
             }
+            if (gliding_)
+                settle();
             // Keep alignment lines synchronized when toggled off.
             if (cfg_.precisionMode) {
                 (void)nonPercAlignL_.process(rawL);
@@ -365,11 +378,17 @@ class ClipStage {
             return;
         }
         if (wasBypassed_ || cfg_.mode != lastMode_ || cfg_.oversample != lastOversample_) {
+            // As Mix leaves 0, it waits until the emptied shaper plays.
+            if (now_.mix == 0.0)
+                mixWait_ = cfg_.precisionMode ? law::kClipLookaheadDelay : 0;
             resetShaperState();
             wasBypassed_ = false;
             lastMode_ = cfg_.mode;
             lastOversample_ = cfg_.oversample;
         }
+
+        if (gliding_)
+            glide();
 
         double wetL = rawL;
         double wetR = rawR;
@@ -385,15 +404,15 @@ class ClipStage {
                 (void)splitR_.push(rawR);
                 const double alignedL = nonPercAlignL_.process(rawL);
                 const double alignedR = nonPercAlignR_.process(rawR);
-                processShaperOversampled(alignedL * driveLin_, alignedR * driveLin_, cfg_.mode, wetL, wetR);
+                processShaperOversampled(alignedL * now_.drive, alignedR * now_.drive, cfg_.mode, wetL, wetR);
             }
         } else {
             // Direct (0-sample) path.
             if (cfg_.mode == ClipMode::perceptual) {
                 processPerceptualDirect(regL, regR, wetL, wetR);
             } else {
-                wetL = law::evalClipTransferLinear(rawL, cfg_.mode, driveLin_, threshLin_, invThresh_, cfg_.knee01);
-                wetR = law::evalClipTransferLinear(rawR, cfg_.mode, driveLin_, threshLin_, invThresh_, cfg_.knee01);
+                wetL = law::evalClipTransferLinear(rawL, cfg_.mode, now_.drive, now_.thresh, invThresh_, cfg_.knee01);
+                wetR = law::evalClipTransferLinear(rawR, cfg_.mode, now_.drive, now_.thresh, invThresh_, cfg_.knee01);
                 if (cfg_.mode == ClipMode::warm) {
                     wetL = dcL_.process(wetL);
                     wetR = dcR_.process(wetR);
@@ -402,14 +421,14 @@ class ClipStage {
         }
 
         // Optional tonal shaping of clipped output.
-        if (std::abs(cfg_.postTiltDb) > 1.0e-4) {
-            wetL = tiltL_.process(tiltCoefs_, wetL);
-            wetR = tiltR_.process(tiltCoefs_, wetR);
+        if (now_.tilt.highGain != 1.0) {
+            wetL = tiltL_.process(now_.tilt, wetL);
+            wetR = tiltR_.process(now_.tilt, wetR);
         }
 
         // Measure clipping residual relative to driven linear dry for live 24-band Bark headroom meter.
-        const double linL = dryL * driveLin_;
-        const double linR = dryR * driveLin_;
+        const double linL = dryL * now_.drive;
+        const double linR = dryR * now_.drive;
         const double errL = wetL - linL;
         const double errR = wetR - linR;
         if (barkErr_.processSample(static_cast<float>(errL), static_cast<float>(errR)))
@@ -421,14 +440,13 @@ class ClipStage {
         // delay at zero crossings cannot inflate the shave readout.
         shaveInEnv_ = inPk > shaveInEnv_ ? inPk : shaveInEnv_ + shaveEnvRelCoef_ * (inPk - shaveInEnv_);
         shaveOutEnv_ = outPk > shaveOutEnv_ ? outPk : shaveOutEnv_ + shaveEnvRelCoef_ * (outPk - shaveOutEnv_);
-        const double instShave = (shaveInEnv_ > threshLin_ * 0.7 && shaveInEnv_ > shaveOutEnv_ + 1.0e-5)
+        const double instShave = (shaveInEnv_ > now_.thresh * 0.7 && shaveInEnv_ > shaveOutEnv_ + 1.0e-5)
                                      ? std::min(24.0, hba::dsp::gainToDb(shaveInEnv_ / std::max(shaveOutEnv_, 1.0e-4)))
                                      : 0.0;
         shaveDb_ = instShave > shaveDb_ ? instShave : shaveDb_ + shaveRelCoef_ * (instShave - shaveDb_);
 
-        const double mix = std::clamp(cfg_.mix01, 0.0, 1.0);
-        left = dryL + mix * (wetL - dryL);
-        right = dryR + mix * (wetR - dryR);
+        left = dryL + now_.mix * (wetL - dryL);
+        right = dryR + now_.mix * (wetR - dryR);
     }
 
     // Turns the plug-in's own dry as Direct's Perceptual split turns the wet, so that the two add without combing.
@@ -459,8 +477,49 @@ class ClipStage {
     }
 
   private:
+    // What a step in these would click with, so each glides over 8 ms.
+    struct Gains {
+        double drive = 1.0;
+        double thresh = 0.89125;
+        double mix = 1.0;
+        law::TiltCoefs tilt{};
+
+        bool operator==(const Gains& o) const noexcept HBA_NONBLOCKING {
+            return drive == o.drive && thresh == o.thresh && mix == o.mix && tilt.g == o.tilt.g &&
+                   tilt.lowGain == o.tilt.lowGain && tilt.highGain == o.tilt.highGain;
+        }
+    };
+
+    // Whether the clipped sound is in the mix, or on its way in or out of it.
+    bool mixed() const noexcept HBA_NONBLOCKING { return to_.mix > 0.0 || now_.mix > 0.0; }
+
     bool turnsPhase() const noexcept HBA_NONBLOCKING {
-        return !cfg_.precisionMode && cfg_.enabled && cfg_.mix01 > 1.0e-6 && cfg_.mode == ClipMode::perceptual;
+        return !cfg_.precisionMode && cfg_.enabled && mixed() && cfg_.mode == ClipMode::perceptual;
+    }
+
+    void settle() noexcept HBA_NONBLOCKING {
+        now_ = to_;
+        invThresh_ = 1.0 / now_.thresh;
+        gliding_ = false;
+    }
+
+    void glide() noexcept HBA_NONBLOCKING {
+        const auto step = [this](double& x, double end) noexcept HBA_NONBLOCKING {
+            x += glideCoef_ * (end - x);
+            if (std::abs(end - x) < 1.0e-6)
+                x = end;
+        };
+        step(now_.drive, to_.drive);
+        step(now_.thresh, to_.thresh);
+        step(now_.tilt.g, to_.tilt.g);
+        step(now_.tilt.lowGain, to_.tilt.lowGain);
+        step(now_.tilt.highGain, to_.tilt.highGain);
+        if (mixWait_ > 0)
+            --mixWait_;
+        else
+            step(now_.mix, to_.mix);
+        invThresh_ = 1.0 / now_.thresh;
+        gliding_ = !(now_ == to_);
     }
 
     void resetSplits() noexcept HBA_NONBLOCKING {
@@ -514,7 +573,7 @@ class ClipStage {
         const auto& mIn = barkIn_.maskPower();
         const auto& ath = barkIn_.athPower();
         const auto& dist = barkErr_.bandPower();
-        const double gainSq = driveLin_ * driveLin_;
+        const double gainSq = now_.drive * now_.drive;
         for (int b = 0; b < hba::dsp::kBarkCount; ++b) {
             const auto ub = static_cast<std::size_t>(b);
             const double thresh = std::max(mIn[ub] * gainSq, ath[ub]);
@@ -533,17 +592,17 @@ class ClipStage {
         const std::array<double, 3> lpR{splitR_.low(lowKernel_), splitR_.sinc(sincKernel_[0]),
                                         splitR_.sinc(sincKernel_[1])};
 
-        std::array<double, 4> regL{lpL[0] * driveLin_, (lpL[1] - lpL[0]) * driveLin_, (lpL[2] - lpL[1]) * driveLin_,
-                                   (cL - lpL[2]) * driveLin_};
-        std::array<double, 4> regR{lpR[0] * driveLin_, (lpR[1] - lpR[0]) * driveLin_, (lpR[2] - lpR[1]) * driveLin_,
-                                   (cR - lpR[2]) * driveLin_};
+        std::array<double, 4> regL{lpL[0] * now_.drive, (lpL[1] - lpL[0]) * now_.drive, (lpL[2] - lpL[1]) * now_.drive,
+                                   (cL - lpL[2]) * now_.drive};
+        std::array<double, 4> regR{lpR[0] * now_.drive, (lpR[1] - lpR[0]) * now_.drive, (lpR[2] - lpR[1]) * now_.drive,
+                                   (cR - lpR[2]) * now_.drive};
 
         // 2) Allocate any broadband peak overshoot across the 4 Bark regions strictly in proportion
         //    to each region's simultaneous masking capacity (leaving exposed quiet bands untouched).
         const double sumL = regL[0] + regL[1] + regL[2] + regL[3];
         const double sumR = regR[0] + regR[1] + regR[2] + regR[3];
         const double maskAmt = std::clamp(cfg_.masking01, 0.0, 1.0);
-        const double targetCeil = threshLin_;
+        const double targetCeil = now_.thresh;
 
         std::array<double, 4> req{1.0, 1.0, 1.0, 1.0};
         const auto allocateChannel = [&](double sum, const std::array<double, 4>& reg) noexcept HBA_NONBLOCKING {
@@ -621,8 +680,8 @@ class ClipStage {
     void processPerceptualDirect(std::array<double, 4> regL, std::array<double, 4> regR, double& outL,
                                  double& outR) noexcept HBA_NONBLOCKING {
         for (std::size_t r = 0; r < 4; ++r) {
-            regL[r] *= driveLin_;
-            regR[r] *= driveLin_;
+            regL[r] *= now_.drive;
+            regR[r] *= now_.drive;
         }
 
         const double sumL = regL[0] + regL[1] + regL[2] + regL[3];
@@ -632,9 +691,9 @@ class ClipStage {
 
         const auto alloc = [&](double sum, const std::array<double, 4>& reg) noexcept HBA_NONBLOCKING {
             const double aSum = std::abs(sum);
-            if (aSum <= threshLin_ || maskAmt <= 1.0e-5)
+            if (aSum <= now_.thresh || maskAmt <= 1.0e-5)
                 return;
-            const double ov = (aSum - threshLin_) * maskAmt;
+            const double ov = (aSum - now_.thresh) * maskAmt;
             const double sgn = sum >= 0.0 ? 1.0 : -1.0;
             std::array<double, 4> w{};
             double wSum = 0.0;
@@ -663,8 +722,8 @@ class ClipStage {
             combR += regR[r] * directEnv_[r];
         }
         const double kPos = 0.96 - 0.30 * cfg_.knee01;
-        outL = hba::dsp::softClip(combL * invThresh_, kPos, 1.0) * threshLin_;
-        outR = hba::dsp::softClip(combR * invThresh_, kPos, 1.0) * threshLin_;
+        outL = hba::dsp::softClip(combL * invThresh_, kPos, 1.0) * now_.thresh;
+        outR = hba::dsp::softClip(combR * invThresh_, kPos, 1.0) * now_.thresh;
     }
 
     double shapeSample(double u, ClipMode mode, bool isLeft) noexcept HBA_NONBLOCKING {
@@ -699,8 +758,8 @@ class ClipStage {
         if (cfg_.oversample == OversampleChoice::x1) {
             const double pL = os1PadL_.process(uL);
             const double pR = os1PadR_.process(uR);
-            outL = shapeSample(pL, mode, true) * threshLin_;
-            outR = shapeSample(pR, mode, false) * threshLin_;
+            outL = shapeSample(pL, mode, true) * now_.thresh;
+            outR = shapeSample(pR, mode, false) * now_.thresh;
         } else if (cfg_.oversample == OversampleChoice::x4) {
             std::array<float, 8> bufL{};
             std::array<float, 8> bufR{};
@@ -711,8 +770,8 @@ class ClipStage {
                 bufL[ui] = static_cast<float>(shapeSample(static_cast<double>(bufL[ui]), mode, true));
                 bufR[ui] = static_cast<float>(shapeSample(static_cast<double>(bufR[ui]), mode, false));
             }
-            outL = static_cast<double>(os4L_.down(bufL.data())) * threshLin_;
-            outR = static_cast<double>(os4R_.down(bufR.data())) * threshLin_;
+            outL = static_cast<double>(os4L_.down(bufL.data())) * now_.thresh;
+            outR = static_cast<double>(os4R_.down(bufR.data())) * now_.thresh;
         } else {
             std::array<float, 8> bufL{};
             std::array<float, 8> bufR{};
@@ -723,8 +782,8 @@ class ClipStage {
                 bufL[ui] = static_cast<float>(shapeSample(static_cast<double>(bufL[ui]), mode, true));
                 bufR[ui] = static_cast<float>(shapeSample(static_cast<double>(bufR[ui]), mode, false));
             }
-            outL = static_cast<double>(os8L_.down(bufL.data())) * threshLin_;
-            outR = static_cast<double>(os8R_.down(bufR.data())) * threshLin_;
+            outL = static_cast<double>(os8L_.down(bufL.data())) * now_.thresh;
+            outR = static_cast<double>(os8R_.down(bufR.data())) * now_.thresh;
         }
 
         if (mode == ClipMode::warm) {
@@ -735,9 +794,13 @@ class ClipStage {
 
     double sampleRate_ = 48000.0;
     ClipConfig cfg_{};
-    double driveLin_ = 1.0;
-    double threshLin_ = 0.89125;
+    Gains now_{}; // what plays
+    Gains to_{};  // where the controls stand
     double invThresh_ = 1.12202;
+    double glideCoef_ = 0.0026;
+    int mixWait_ = 0;
+    bool gliding_ = false;
+    bool configured_ = false; // since a reset
 
     hba::dsp::BarkMaskingAnalyzer barkIn_{};
     hba::dsp::BarkMaskingAnalyzer barkErr_{};
@@ -790,7 +853,6 @@ class ClipStage {
 
     hba::dsp::DcBlocker dcL_{};
     hba::dsp::DcBlocker dcR_{};
-    law::TiltCoefs tiltCoefs_{};
     law::TiltState tiltL_{};
     law::TiltState tiltR_{};
 

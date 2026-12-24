@@ -13,6 +13,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
@@ -225,6 +226,16 @@ double vocoderBandHz(int band, int count, double sampleRate) noexcept HBA_NONBLO
 double vocoderBandWeight(int band, int count, double hz, double sampleRate) noexcept HBA_NONBLOCKING;
 // The most a band lifts the carrier toward the input's envelope (and the least it lets through).
 inline constexpr double kVocoderMaxGainDb = 30.0;
+
+// The spectral engines' window lasts about 21 ms at any rate, so a bin is as wide in Hz and a hop as long in time
+// everywhere: 1024 points up to 48 kHz, 2048 at 88.2 and 96 kHz, 4096 at 176.4 and 192 kHz.
+inline constexpr int kMinSpectralFft = 1024;
+inline constexpr int kMaxSpectralFft = 8192;
+inline int spectralFftSize(double sampleRate) noexcept HBA_NONBLOCKING {
+    const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 768000.0) : 48000.0;
+    const int steps = static_cast<int>(std::lround(std::log2(sr / 48000.0)));
+    return std::clamp(kMinSpectralFft << std::max(steps, 0), kMinSpectralFft, kMaxSpectralFft);
+}
 
 // What a steady sine at `fractionalBin` puts into bin `bin` of an N-point periodic-Hann-windowed FFT, relative to its
 // peak (the window's transform W(bin - fractionalBin) / W(0), the frame starting at the window's first sample). The

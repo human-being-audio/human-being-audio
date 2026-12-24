@@ -117,7 +117,7 @@ TEST_CASE("Prism Vein reports the spectral latency, or the grit's alone at zero 
     const juce::ScopedJuceInitialiser_GUI gui;
     auto proc = std::make_unique<PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);
-    CHECK(proc->getLatencySamples() == Engine::kFftSize + Engine::gritLatencySamples(2));
+    CHECK(proc->getLatencySamples() == spectralFftSize(48000.0) + Engine::gritLatencySamples(2));
     parameter(*proc, ParamId::latencyMode).setValueNotifyingHost(1.0f);
     proc->prepareToPlay(48000.0, 256);
     CHECK(proc->getLatencySamples() == Engine::gritLatencySamples(2));
@@ -135,7 +135,7 @@ TEST_CASE("Prism Vein host bypass nulls against dry audio delayed by the reporte
             latencyMode.setValueNotifyingHost(mode);
             proc->prepareToPlay(rate, 64);
             const int latency = proc->getLatencySamples();
-            CHECK(latency == (mode < 0.5f ? Engine::kFftSize : 0) + Engine::gritLatencySamples(2));
+            CHECK(latency == (mode < 0.5f ? spectralFftSize(rate) : 0) + Engine::gritLatencySamples(2));
             juce::MidiBuffer midi;
             juce::AudioBuffer<float> active(2, 64);
             active.clear();

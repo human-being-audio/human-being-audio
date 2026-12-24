@@ -49,10 +49,10 @@ struct TestSignal {
     }
 };
 
-std::unique_ptr<Engine> makeEngine(const Params& p, int os = 2) {
+std::unique_ptr<Engine> makeEngine(const Params& p, int os = 2, double fs = kFs) {
     auto e = std::make_unique<Engine>();
     e->setParams(p);
-    e->prepare(kFs, 512, os);
+    e->prepare(fs, 512, os);
     return e;
 }
 
@@ -135,7 +135,7 @@ TEST_CASE("Every engine plays finite, bounded audio in both latency modes, with 
             CHECK(t.midiChord);
             CHECK(t.voiceCount == 3);
             CHECK(t.sidechainConnected);
-            CHECK(t.latencySamples == (latency == 1 ? 0 : Engine::kFftSize) + Engine::gritLatencySamples(2));
+            CHECK(t.latencySamples == (latency == 1 ? 0 : spectralFftSize(kFs)) + Engine::gritLatencySamples(2));
         }
 }
 
@@ -445,23 +445,23 @@ TEST_CASE("The level matcher holds the colour at the dry body's loudness across 
 
 namespace {
 
-// A sine at `hz` (white noise at 0 Hz), its right side `balance` of the left.
+// A sine at `hz` (white noise at 0 Hz) sampled at `fs`, its right side `balance` of the left.
 struct Sine {
     double hz = 220.0, amplitude = 0.2, balance = 1.0;
-    double phase = 0.0;
+    double phase = 0.0, fs = kFs;
     hba::dsp::XorShift32 rng{7u};
 };
 
 // Plays `seconds` of it and returns every output sample, the two sides interleaved.
 std::vector<float> play(Engine& e, double seconds, Sine& in) {
     std::vector<float> out;
-    const int total = static_cast<int>(std::lround(seconds * kFs));
+    const int total = static_cast<int>(std::lround(seconds * in.fs));
     std::array<float, 64> inL{}, inR{}, l{}, r{};
     for (int done = 0; done < total;) {
         const int n = std::min(static_cast<int>(inL.size()), total - done);
         for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i) {
             const double x = in.hz > 0.0 ? std::sin(2.0 * std::numbers::pi * in.phase) : in.rng.nextBipolar();
-            in.phase += in.hz / kFs;
+            in.phase += in.hz / in.fs;
             in.phase -= std::floor(in.phase);
             inL[i] = static_cast<float>(in.amplitude * x);
             inR[i] = static_cast<float>(in.amplitude * in.balance * x);
@@ -508,6 +508,27 @@ void setEngine(Engine& e, Params& p, EngineMode mode) {
 void setFreeze(Engine& e, Params& p, bool on) {
     p.set(ParamId::freeze, on ? 1.0f : 0.0f);
     e.setParams(p);
+}
+
+// How far the output steps at a change of `id` to `to`: the second difference in the 100 ms after it against the most
+// either setting has settled, the change landing at `places` of a cycle.
+double clickOf(const Params& p, ParamId id, float to, double hz, double balance, int places = 8) {
+    double most = 0.0;
+    for (int place = 0; place < places; ++place) {
+        const double cycle = 1.0 / hz;
+        auto e = makeEngine(p);
+        Sine sine{hz, 0.4, balance};
+        (void)play(*e, 1.0 + place * cycle / places, sine);
+        const double before = steepest(play(*e, 0.1, sine));
+        Params q = p;
+        q.set(id, to);
+        e->setParams(q);
+        const double during = steepest(play(*e, 0.1, sine));
+        (void)play(*e, 0.5, sine);
+        const double after = steepest(play(*e, 0.1, sine));
+        most = std::max(most, during - std::max(before, after));
+    }
+    return most;
 }
 
 Params colourAlone() {
@@ -677,25 +698,6 @@ TEST_CASE("A control stepped on sixteenths keeps the colour at its level", "[eng
 }
 
 TEST_CASE("Sub Mono and Grit's shaper change without a click", "[engine]") {
-    // How far the output steps at the change: the second difference there against the most either setting has settled,
-    // the change landing at eight places of a cycle.
-    const auto clickOf = [](Params p, ParamId id, float to, double hz, double balance) {
-        double most = 0.0;
-        for (int place = 0; place < 8; ++place) {
-            const double cycle = 1.0 / hz;
-            auto e = makeEngine(p);
-            Sine sine{hz, 0.4, balance};
-            (void)play(*e, 1.0 + 0.125 * place * cycle, sine);
-            const double before = steepest(play(*e, 0.1, sine));
-            Params q = p;
-            q.set(id, to);
-            e->setParams(q);
-            const double during = steepest(play(*e, 0.05, sine));
-            const double after = steepest(play(*e, 0.1, sine));
-            most = std::max(most, during - std::max(before, after));
-        }
-        return most;
-    };
     Params p = Params::defaults();
     for (float to : {0.0f, 1.0f}) {
         p.set(ParamId::subMono, 1.0f - to);
@@ -706,6 +708,95 @@ TEST_CASE("Sub Mono and Grit's shaper change without a click", "[engine]") {
     for (std::size_t type = 1; type < spec(ParamId::gritType).choices.size(); ++type) {
         INFO("Tube to " << spec(ParamId::gritType).choices[type]);
         CHECK(clickOf(p, ParamId::gritType, static_cast<float>(type), 220.0, 1.0) < 0.01);
+    }
+}
+
+TEST_CASE("Every change of engine crosses over without a click", "[engine]") {
+    for (int from = 0; from < kEngineCount; ++from)
+        for (int to = 0; to < kEngineCount; ++to) {
+            if (from == to)
+                continue;
+            Params p = Params::defaults();
+            p.set(ParamId::engine, static_cast<float>(from));
+            p.set(ParamId::limitOn, 0.0f); // the ceiling rounds off a loud arrival
+            for (double hz : hba::core::test::sweep({110.0, 440.0})) {
+                const double click = clickOf(p, ParamId::engine, static_cast<float>(to), hz, 1.0, 4);
+                INFO("engine " << from << " to " << to << " at " << hz << " Hz: " << click);
+                CHECK(click < (to == static_cast<int>(EngineMode::comb) ? 0.02 : 0.005)); // a string starts plucked
+            }
+        }
+}
+
+TEST_CASE("Air moves without a click", "[engine]") {
+    for (const auto& [from, to] : {std::pair{-6.0f, 9.0f}, std::pair{9.0f, -6.0f}, std::pair{0.0f, 3.0f}}) {
+        Params p = Params::defaults();
+        p.set(ParamId::airDb, from);
+        for (double hz : hba::core::test::sweep({440.0, 110.0, 55.0})) {
+            const double click = clickOf(p, ParamId::airDb, to, hz, 1.0);
+            INFO("Air " << from << " to " << to << " dB at " << hz << " Hz: " << click);
+            CHECK(click < 0.003);
+        }
+    }
+}
+
+TEST_CASE("The spectral window lasts as long at every sample rate, and so does the latency", "[engine]") {
+    for (const auto& [fs, points] :
+         {std::pair{22050.0, 1024}, std::pair{44100.0, 1024}, std::pair{48000.0, 1024}, std::pair{88200.0, 2048},
+          std::pair{96000.0, 2048}, std::pair{176400.0, 4096}, std::pair{192000.0, 4096}, std::pair{384000.0, 8192}}) {
+        CAPTURE(fs);
+        CHECK(spectralFftSize(fs) == points);
+        CHECK(makeEngine(Params::defaults(), 2, fs)->latencySamples() == points + Engine::gritLatencySamples(2));
+    }
+}
+
+TEST_CASE("The spectral engines play the chord's low notes as loud at every sample rate", "[engine]") {
+    // Thirty sines from 80 to 800 Hz, the same at every rate, and what comes out of two bands of them.
+    const auto bandsDb = [](EngineMode mode, double fs) {
+        Params p = colourAlone();
+        p.set(ParamId::engine, static_cast<float>(mode));
+        p.set(ParamId::grit, 0.0f);
+        auto e = makeEngine(p, 2, fs);
+        e->holdLevelMatch(true);
+        constexpr int kSines = 30;
+        const int block = 512, blocks = static_cast<int>(3.0 * fs) / block;
+        std::vector<float> in(block), l(block), r(block);
+        struct Band {
+            double lowHz, highHz, sum = 0.0;
+            hba::dsp::Lr4Highpass high{};
+            hba::dsp::Lr4Split low{};
+        };
+        std::array<Band, 2> bands{{{100.0, 190.0}, {190.0, 370.0}}};
+        for (int b = 0; b < blocks; ++b) {
+            for (int i = 0; i < block; ++i) {
+                const double t = static_cast<double>(b * block + i) / fs;
+                double x = 0.0;
+                for (int k = 0; k < kSines; ++k)
+                    x += std::sin(2.0 * std::numbers::pi * 80.0 * std::pow(10.0, k / 30.0) * t + 2.4 * k * k);
+                in[static_cast<std::size_t>(i)] = static_cast<float>(0.03 * x);
+            }
+            e->process(in.data(), in.data(), nullptr, nullptr, l.data(), r.data(), block);
+            for (auto& band : bands)
+                for (float x : l) {
+                    double below = 0.0, above = 0.0;
+                    band.low.process(hba::dsp::butterworth(band.highHz, fs), static_cast<double>(x), below, above);
+                    const double y = band.high.process(hba::dsp::butterworth(band.lowHz, fs), below);
+                    band.sum += b >= blocks / 4 ? y * y : 0.0;
+                }
+        }
+        std::array<double, 2> db{};
+        for (std::size_t i = 0; i < bands.size(); ++i)
+            db[i] = 10.0 * std::log10(bands[i].sum / (0.75 * blocks * block) + 1.0e-30);
+        return db;
+    };
+    for (EngineMode mode : {EngineMode::vocoder, EngineMode::freeze}) {
+        const auto at48 = bandsDb(mode, 48000.0);
+        for (double fs : {44100.0, 96000.0, 192000.0}) {
+            const auto db = bandsDb(mode, fs);
+            INFO("engine " << static_cast<int>(mode) << " at " << fs << " Hz: 100-190 Hz " << db[0]
+                           << " dB, 190-370 Hz " << db[1] << " dB; at 48 kHz " << at48[0] << " and " << at48[1]);
+            CHECK(std::abs(db[0] - at48[0]) < 1.5);
+            CHECK(std::abs(db[1] - at48[1]) < 1.5);
+        }
     }
 }
 

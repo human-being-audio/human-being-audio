@@ -184,6 +184,10 @@ class Diffuser {
     double length_ = 0.0, lengthCoef_ = 0.001;
 };
 
+// White noise of one peak spreads its power up to half the sample rate, so what a filter keeps of it falls as the rate
+// rises: this holds it where it is at 48 kHz.
+inline double noiseRateGain(double sampleRate) noexcept HBA_NONBLOCKING { return std::sqrt(sampleRate / 48000.0); }
+
 // A spring tank after Valimaki, Parker and Abel (2010): a delay for the wave's transit and a cascade of stretched
 // allpasses whose group delay falls with frequency (the descending "drip" of a struck spring), in a loop whose
 // gain sets the decay, between steep low-passes at the spring's cutoff. Inside the loop only a gentle damping
@@ -211,6 +215,7 @@ class SpringTank {
         dampCoef_ = std::exp(-hba::dsp::kTwoPi * kDampHz / sampleRate);
         hpCoef_ = std::exp(-hba::dsp::kTwoPi * 140.0 / sampleRate);
         burstCoef_ = std::exp(-1.0 / (0.014 * sampleRate));
+        noiseGain_ = noiseRateGain(sampleRate);
         reset();
     }
 
@@ -258,8 +263,8 @@ class SpringTank {
     void kick(double level) noexcept HBA_NONBLOCKING { burst_ = std::max(burst_, level); }
 
     void process(double inL, double inR, double& outL, double& outR) noexcept HBA_NONBLOCKING {
-        const double noiseL = burst_ > 1.0e-5 ? rng_.nextBipolar() * burst_ : 0.0;
-        const double noiseR = burst_ > 1.0e-5 ? rng_.nextBipolar() * burst_ : 0.0;
+        const double noiseL = burst_ > 1.0e-5 ? rng_.nextBipolar() * burst_ * noiseGain_ : 0.0;
+        const double noiseR = burst_ > 1.0e-5 ? rng_.nextBipolar() * burst_ * noiseGain_ : 0.0;
         burst_ *= burstCoef_;
         // Rotate the two springs' returns into each other's inputs (orthogonal: decay unchanged).
         constexpr double c = 0.94, s = 0.3411744421; // c^2 + s^2 = 1
@@ -322,7 +327,7 @@ class SpringTank {
     std::array<Channel, 2> ch_{};
     std::array<double, 2> gain_{0.85, 0.85};
     double norm_ = 0.5;
-    double lpCoef_ = 0.5, dampCoef_ = 0.3, hpCoef_ = 0.98, burstCoef_ = 0.998;
+    double lpCoef_ = 0.5, dampCoef_ = 0.3, hpCoef_ = 0.98, burstCoef_ = 0.998, noiseGain_ = 1.0;
     double burst_ = 0.0;
     static constexpr std::uint32_t kSeed = 0x5350524eu;
     hba::dsp::XorShift32 rng_{kSeed};
