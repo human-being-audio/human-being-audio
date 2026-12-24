@@ -1,4 +1,5 @@
-// node phase-weld/sheet.mjs <out dir> <second ...>: one bundle and one browser, many frames
+// node phase-weld/sheet.mjs <out dir> <second ...>: one bundle and one browser, many frames.
+// ENTRY and FILM name another film: ENTRY=src/rack.tsx FILM=Backplane.
 import { bundle } from "@remotion/bundler";
 import {
   openBrowser,
@@ -10,7 +11,9 @@ import { resolve } from "node:path";
 
 const [out, ...times] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const serveUrl = await bundle({ entryPoint: resolve("src/weld.tsx") });
+const serveUrl = await bundle({
+  entryPoint: resolve(process.env.ENTRY ?? "src/weld.tsx"),
+});
 const chrome = {
   browserExecutable:
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -19,7 +22,7 @@ const chrome = {
 const browser = await openBrowser("chrome", chrome);
 const composition = await selectComposition({
   serveUrl,
-  id: "PhaseWeld",
+  id: process.env.FILM ?? "PhaseWeld",
   puppeteerInstance: browser,
   ...chrome,
 });

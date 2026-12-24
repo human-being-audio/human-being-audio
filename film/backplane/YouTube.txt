@@ -1,0 +1,20 @@
+Backplane walkthrough | Change one part of a sound | Human Being Audio
+
+Turn up the dirt without flattening the drums. Pull the cymbals out of a loop you can't unmix. Give a sub enough overtones to follow on a phone. This walkthrough sets Backplane up in Ableton Live 12 and solves four problems you've probably met, then makes a drum loop play a tune. Best on headphones.
+
+0:00 Dirt that keeps the hits
+0:23 What Backplane does
+1:13 Set it up in Live
+2:01 Problem one: a loop you can't unmix
+2:51 Problem two: dirt without losing the hits
+3:45 Problem three: a bass that keeps its floor
+4:44 Problem four: a bass a phone can play
+5:46 And one more: the drums play a tune
+6:42 Four things to remember
+
+Backplane splits a sound into three lanes, by character, by pitch, as sub, middle and sides, or as three copies. Each lane has two slots, and each slot takes one of eleven effects.
+
+Recorded in Ableton Live 12 with Backplane 1.2.2. The narration is an ElevenLabs voice. The levels on screen are measured from Live's output.
+
+Human Being Audio
+https://humanbeingaudio.com

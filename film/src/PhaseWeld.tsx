@@ -1,22 +1,32 @@
 import { Audio, Video } from "@remotion/media";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties } from "react";
 import {
   AbsoluteFill,
-  Easing,
-  Freeze,
   Img,
   Sequence,
-  interpolate,
   staticFile,
   useCurrentFrame,
 } from "remotion";
 import { Brand, face, mono, paper } from "./Design";
 import data from "./phase-weld.json";
+import {
+  Card,
+  FULL,
+  Shots,
+  Words,
+  between,
+  bg,
+  dim,
+  fr,
+  show,
+  type Label,
+  type Look,
+  type Shot,
+  type Title,
+} from "./liveFilm";
 
-const bg = "#09090b";
 const green = "#48c063";
 const amber = "#f0a04b";
-const dim = "#9a9ca3";
 const { at, dur, events } = data;
 const {
   kick: K,
@@ -26,186 +36,9 @@ const {
   magnet: M,
   end: E,
 } = data.chapters;
-const fr = (s: number) => Math.round(s * 30);
 export const weldFrames = fr(data.length);
 const file = (f: string) => staticFile("pw/" + f);
-const ease = Easing.bezier(0.4, 0, 0.15, 1);
-const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
-const between = (t: number, a: number, b: number, from = 0, to = 1) =>
-  interpolate(t, [a, b], [from, to], { ...clamp, easing: ease });
-const show = (t: number, a: number, b: number, soft = 0.3) =>
-  Math.min(between(t, a, a + soft), between(t, b - soft, b, 1, 0));
-
-// The film's own clock, in seconds. Inside a <Sequence> the frame is local, so shots pass their start along.
-type Cam = [number, number, number, number]; // at, left, top, width in the source's points
-type Ring = {
-  from: number;
-  to: number;
-  box: [number, number, number, number];
-  color?: string;
-};
-type Point = { t: number; x: number; y: number; click?: boolean };
-type Shot = {
-  t: number;
-  src: string;
-  from?: number;
-  hold?: boolean;
-  cam?: Cam[];
-  rings?: Ring[];
-  pointer?: Point[];
-  shade?: number;
-};
-
-const SIZE = {
-  live: [1920, 989],
-  editor: [1280, 800],
-  plate: [1920, 1080],
-} as const;
-const kindOf = (src: string) =>
-  src.startsWith("plate") ? "plate" : src.endsWith("live") ? "live" : "editor";
-const FULL = {
-  live: [0, -45, 1920],
-  editor: [-71, 0, 1422],
-  plate: [0, 0, 1920],
-} as const;
-
-const follow = <K extends string>(
-  t: number,
-  keys: ({ t: number } & Record<K, number>)[],
-  k: K,
-) =>
-  keys.length === 1
-    ? keys[0][k]
-    : interpolate(
-        t,
-        keys.map((p) => p.t),
-        keys.map((p) => p[k]),
-        { ...clamp, easing: ease },
-      );
-
-const Pointer = ({
-  t,
-  points,
-  scale,
-}: {
-  t: number;
-  points: Point[];
-  scale: number;
-}) => {
-  const x = follow(t, points, "x");
-  const y = follow(t, points, "y");
-  const size = 46 / scale;
-  return (
-    <>
-      {points
-        .filter((p) => p.click && t >= p.t && t < p.t + 0.6)
-        .map((p) => {
-          const g = between(t, p.t, p.t + 0.6);
-          const r = ((14 + 46 * g) / scale) * 1;
-          return (
-            <div
-              key={p.t}
-              style={{
-                position: "absolute",
-                left: p.x - r,
-                top: p.y - r,
-                width: 2 * r,
-                height: 2 * r,
-                borderRadius: r,
-                border: `${3.5 / scale}px solid ${paper}`,
-                opacity: 1 - g,
-              }}
-            />
-          );
-        })}
-      <svg
-        viewBox="0 0 24 24"
-        style={{
-          position: "absolute",
-          left: x,
-          top: y,
-          width: size,
-          height: size,
-          opacity: show(
-            t,
-            points[0].t - 0.4,
-            points[points.length - 1].t + 1.1,
-          ),
-          filter: "drop-shadow(0 1px 2px #000a)",
-        }}
-      >
-        <path
-          d="M1 1 L1 18 L5.6 13.8 L8.6 20.6 L11.8 19.2 L8.9 12.6 L15 12.2 Z"
-          fill="#fff"
-          stroke="#111"
-          strokeWidth="1.2"
-        />
-      </svg>
-    </>
-  );
-};
-
-const View = ({ shot, start }: { shot: Shot; start: number }) => {
-  const f = useCurrentFrame();
-  const t = start + f / 30;
-  const kind = kindOf(shot.src);
-  const [w, h] = SIZE[kind];
-  const cam: Cam[] = shot.cam ?? [[start, ...FULL[kind]]];
-  const keys = cam.map(([k, x, y, width]) => ({ t: k, x, y, w: width }));
-  const scale = 1920 / follow(t, keys, "w");
-  const movie = (
-    <Video
-      muted
-      src={file(`${shot.src}.mp4`)}
-      trimBefore={fr(shot.from ?? 0)}
-      style={{ width: w, height: h }}
-    />
-  );
-  return (
-    <AbsoluteFill
-      style={{
-        background: kind === "live" ? "#0c0c0d" : bg,
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          position: "absolute",
-          width: w,
-          height: h,
-          transformOrigin: "0 0",
-          transform: `scale(${scale}) translate(${-follow(t, keys, "x")}px, ${-follow(t, keys, "y")}px)`,
-        }}
-      >
-        {shot.hold ? <Freeze frame={0}>{movie}</Freeze> : movie}
-        {shot.rings?.map((r) => {
-          const pop = between(t, r.from, r.from + 0.35);
-          const pad = 6 + 18 * (1 - pop);
-          return (
-            <div
-              key={r.from + r.box.join()}
-              style={{
-                position: "absolute",
-                left: r.box[0] - pad,
-                top: r.box[1] - pad,
-                width: r.box[2] + 2 * pad,
-                height: r.box[3] + 2 * pad,
-                borderRadius: 9,
-                border: `${3.2 / scale}px solid ${r.color ?? green}`,
-                boxShadow: `0 0 ${22 / scale}px ${r.color ?? green}77`,
-                opacity: show(t, r.from, r.to),
-              }}
-            />
-          );
-        })}
-        {shot.pointer && <Pointer t={t} points={shot.pointer} scale={scale} />}
-      </div>
-      {shot.shade ? (
-        <AbsoluteFill style={{ background: `rgba(6,6,8,${shot.shade})` }} />
-      ) : null}
-    </AbsoluteFill>
-  );
-};
+const look: Look = { file, accent: green };
 
 // ---- picture ---------------------------------------------------------------------------------------------------
 const field: [number, number, number] = [10, 72, 900];
@@ -667,13 +500,6 @@ const shots: Shot[] = [
 ];
 
 // ---- words -----------------------------------------------------------------------------------------------------
-type Label = {
-  a: number;
-  b: number;
-  tag?: string;
-  text: ReactNode;
-  color?: string;
-};
 const labels: Label[] = [
   {
     a: 34.8,
@@ -829,47 +655,7 @@ const labels: Label[] = [
   },
 ];
 
-const Words = ({ t }: { t: number }) => {
-  const l = labels.find((x) => t >= x.a && t < x.b);
-  if (!l) return null;
-  const up = between(t, l.a, l.a + 0.5, 26, 0);
-  return (
-    <>
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(0deg,#050506fc 0%,#050506f0 17%,#05050699 25%,transparent 38%)",
-          opacity: show(t, l.a, l.b, 0.35),
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 84,
-          bottom: 66,
-          opacity: show(t, l.a, l.b),
-          transform: `translateY(${up}px)`,
-        }}
-      >
-        <div
-          style={{
-            ...mono(23),
-            color: l.color ?? green,
-            marginBottom: 18,
-            textTransform: "none",
-          }}
-        >
-          {l.tag}
-        </div>
-        <div style={{ ...face(70, 640, 92), color: paper, lineHeight: 1 }}>
-          {l.text}
-        </div>
-      </div>
-    </>
-  );
-};
-
-const cards: [number, string, string][] = [
+const cards: Title[] = [
   [75.0, "Getting started", "Set it up in Live"],
   [127.4, "Problem one", "The kick that disappears"],
   [V - 2.4, "Problem two", "Music under a voice"],
@@ -877,46 +663,6 @@ const cards: [number, string, string][] = [
   [P - 2.3, "Problem four", "Many tracks, one voice"],
   [M - 2.3, "And one more", "Make a chord follow a tune"],
 ];
-const Card = ({ t }: { t: number }) => {
-  const c = cards.find(([a]) => t >= a && t < a + 2.8);
-  if (!c) return null;
-  const [a, tag, text] = c;
-  const o = show(t, a + 0.15, a + 2.8, 0.35);
-  return (
-    <AbsoluteFill style={{ opacity: o }}>
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(90deg,#040506ee 0%,#040506aa 45%,transparent 85%)",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          left: 120,
-          top: 400,
-          transform: `translateX(${between(t, a, a + 0.8, -30, 0)}px)`,
-        }}
-      >
-        <div style={{ ...mono(28), color: green, textTransform: "none" }}>
-          {tag}
-        </div>
-        <div
-          style={{
-            ...face(122, 690, 88),
-            color: paper,
-            marginTop: 34,
-            width: 1200,
-            lineHeight: 0.98,
-          }}
-        >
-          {text}
-        </div>
-      </div>
-    </AbsoluteFill>
-  );
-};
-
 // ---- measured pictures -----------------------------------------------------------------------------------------
 const tall = (level: number, h: number) => Math.max(5, ((level + 21) / 9) * h);
 
@@ -1587,55 +1333,17 @@ const Overlay = () => {
       <BeforeAfter t={t} />
       <Compare t={t} />
       <Tags t={t} />
-      <Words t={t} />
-      <Card t={t} />
+      <Words t={t} labels={labels} look={look} />
+      <Card t={t} cards={cards} look={look} />
       <Recap t={t} />
       <Close t={t} />
     </>
   );
 };
 
-const SOFT = 7; // frames each shot dissolves over the last
-const Cut = ({
-  shot,
-  start,
-  hard,
-}: {
-  shot: Shot;
-  start: number;
-  hard: boolean;
-}) => {
-  const f = useCurrentFrame();
-  return (
-    <AbsoluteFill
-      style={{ opacity: hard ? 1 : interpolate(f, [0, SOFT], [0, 1], clamp) }}
-    >
-      <View shot={shot} start={start} />
-    </AbsoluteFill>
-  );
-};
-
 export const PhaseWeld = () => (
   <AbsoluteFill style={{ background: bg }}>
-    {shots.map((shot, i) => {
-      const next = shots[i + 1];
-      const from = fr(shot.t);
-      const end = next ? fr(next.t) + SOFT : weldFrames;
-      const last = shots[i - 1];
-      // the same take carrying on needs no dissolve
-      const hard =
-        i === 0 || (last.src === shot.src && !!last.hold !== !!shot.hold);
-      return (
-        <Sequence
-          key={shot.t}
-          from={from}
-          durationInFrames={end - from}
-          premountFor={20}
-        >
-          <Cut shot={shot} start={shot.t} hard={hard} />
-        </Sequence>
-      );
-    })}
+    <Shots shots={shots} frames={weldFrames} look={look} />
     <Overlay />
     <Audio src={file("mix.wav")} />
   </AbsoluteFill>

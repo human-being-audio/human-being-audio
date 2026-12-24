@@ -208,7 +208,7 @@ def main():
     print("spread off", round(float(np.ptp(second[2:44])), 1), "on", round(float(np.ptp(second[48:94])), 1))
 
 
-def captions(cues, at):
+def captions(cues, at, folder=WORK):
     rows = []
     for name, c in cues.items():
         text, words = c["text"], c["words"]
@@ -252,9 +252,9 @@ def captions(cues, at):
         return p[:cut] + "\n" + p[cut + 1 :]
 
     srt = "\n".join(f"{i}\n{stamp(a, ',')} --> {stamp(b, ',')}\n{wrap(p)}\n" for i, (a, b, p) in enumerate(rows, 1))
-    (WORK / "captions.srt").write_text(srt)
+    (folder / "captions.srt").write_text(srt)
     vtt = "WEBVTT\n\n" + "\n".join(f"{stamp(a, '.')} --> {stamp(b, '.')}\n{wrap(p)}\n" for a, b, p in rows)
-    (WORK / "captions.vtt").write_text(vtt)
+    (folder / "captions.vtt").write_text(vtt)
     late = [r for r, s in itertools.pairwise(rows) if r[1] > s[0] + 0.01]
     print(len(rows), "captions;", len(late), "overlap")
 

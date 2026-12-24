@@ -1,0 +1,134 @@
+[
+  ["hook1", "Here's a drum loop."],
+  [
+    "hook2",
+    "Now put some heavy distortion on it. Exciting, but the punch has gone."
+  ],
+  ["hook3", "Same distortion, same volume. Only now, the hits are left alone."],
+  [
+    "title",
+    "This is Backplane. It lets you change one part of a sound, and leave the rest the way it was."
+  ],
+
+  [
+    "what1",
+    "Most effects treat a sound as one solid block. Turn one up and everything gets it: the hits, the notes, the air around them."
+  ],
+  [
+    "what2",
+    "Backplane pulls the sound into three parts and gives each one a lane. You put effects on the lanes you choose, and then it puts the three back together."
+  ],
+  [
+    "what3",
+    "You can split by character: the steady tones, the hits, and the noise. You can split by pitch, into low, middle and high. You can take the sub out, and keep the middle and the sides apart. Or you can run three copies next to each other."
+  ],
+  [
+    "what4",
+    "With no effects loaded, the parts add back up to the sound you put in. So whatever you hear is something you chose."
+  ],
+
+  [
+    "start1",
+    "Here's how to start in Live. Find Backplane in your plug-ins, and drop it on a track."
+  ],
+  [
+    "start2",
+    "Choose a split along the top. For drums, stay on the first one, S T N. That's sines, transients and noise."
+  ],
+  [
+    "start3",
+    "Those three rows are your lanes. Press S on a row to hear it alone. These are the steady tones."
+  ],
+  ["start4", "The hits."],
+  ["start5", "And everything airy. Cymbals, hiss, the room."],
+  [
+    "start6",
+    "Click a row to open it. Every lane has two slots, and each slot takes one of eleven effects."
+  ],
+
+  [
+    "loop1",
+    "First problem. You've found the perfect loop, but the cymbals are too loud, and you can't unmix a recording."
+  ],
+  ["loop2", "Well, you can pull the noise lane down."],
+  [
+    "loop3",
+    "The cymbals drop by seventeen decibels. The hits move by half of one."
+  ],
+  ["loop4", "Or push the hits up."],
+  ["loop5", "Or take them away, and keep the shuffle in between."],
+  [
+    "loop6",
+    "If a quiet hit ends up in the wrong lane, move Split Focus until it lands in the right one."
+  ],
+
+  [
+    "drums1",
+    "Second problem. You want dirt on the drums, but distortion flattens the very thing that makes them drums."
+  ],
+  ["drums2", "Here are two drives in a row, on all three lanes."],
+  ["drums3", "Now set the hits lane to Bypass."],
+  ["drums4", "The dirt is still there. The snap is back."],
+  [
+    "drums5",
+    "This is how far each hit stands above what follows it. Distort everything, and it shrinks. Leave the hits out, and they stand taller than before."
+  ],
+  [
+    "drums6",
+    "One tip. After you add an effect, match the lane's level. Louder always sounds better, and that can fool you."
+  ],
+
+  [
+    "bass1",
+    "Third. A moving filter on a bass sounds great, until it closes and the bottom falls out."
+  ],
+  ["bass2", "Listen to the low end come and go."],
+  [
+    "bass3",
+    "This split is M S plus Sub, so everything under a hundred and ten hertz has a lane of its own. Bypass that one, and let the filter talk above it."
+  ],
+  ["bass4", "The filter moves just as much. The floor doesn't."],
+  ["bass5", "And that's a bass you can build on."],
+
+  ["deep1", "Fourth. This bass is huge in the studio."],
+  ["deep2", "And this is the same bass, on a phone."],
+  [
+    "deep3",
+    "Nothing. A phone can't play notes that low. But it can play their overtones, so let's make some."
+  ],
+  [
+    "deep4",
+    "Choose Parallel, for three copies of the bass. Put the waveshaper on the middle one, and open the LUT Lab. This line is the distortion. Straight means no change."
+  ],
+  ["deep5", "So bend it."],
+  ["deep6", "Every bend adds overtones. You're drawing the sound."],
+  ["deep7", "Here's the phone again."],
+  [
+    "deep8",
+    "Now you can follow the tune, and the real low end is still there underneath."
+  ],
+
+  [
+    "song1",
+    "One more, because this is the fun one. Some of these effects listen to notes."
+  ],
+  [
+    "song2",
+    "Make a MIDI track, send it to the drum track, and pick Backplane just below."
+  ],
+  [
+    "song3",
+    "On the hits lane, load Schumann P L L. It's an oscillator that sings the note you're holding, but only when something hits it."
+  ],
+  ["song4", "So now the drums play the tune."],
+  [
+    "song5",
+    "Add a pad and a bass, and remember, there's no lead synth here. The melody is the drum loop."
+  ],
+
+  [
+    "end1",
+    "So, four things to remember. Split the sound the way you'd describe it. Solo each lane before you change it. Leave the part that matters on Bypass. And match your levels, so you're hearing the effect, and not the volume."
+  ],
+  ["end2", "Backplane, from Human Being Audio. Thanks for listening."]
+]

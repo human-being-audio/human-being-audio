@@ -1,8 +1,12 @@
-"""Cut the continuous read into cues: word times from Whisper, matched to the script, snapped to the nearest pause."""
+"""Cut a film's continuous read into cues: word times from Whisper, matched to the script, snapped to a pause.
+
+It aligns this film's read, or the one named: `align.py backplane`.
+"""
 
 import difflib
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +14,8 @@ import soundfile as sf
 import whisper
 
 HERE = Path(__file__).resolve().parent
-VOICE = Path.home() / ".cache/hba-media/work/phase-weld/voice"
+FILM = sys.argv[1] if len(sys.argv) > 1 else HERE.name
+VOICE = Path.home() / f".cache/hba-media/work/{FILM}/voice"
 
 
 def words(text):
@@ -26,7 +31,7 @@ heard = [
     for w in s["words"]
 ]
 flat = [(t, a, b) for w, a, b in heard for t in words(w)]
-cues = json.loads((HERE / "lines.json").read_text())
+cues = json.loads((HERE.parent / FILM / "lines.json").read_text())
 script = [(t, n) for n, (_, line) in enumerate(cues) for t in words(line)]
 match = difflib.SequenceMatcher(None, [t for t, _ in script], [t for t, _, _ in flat], autojunk=False)
 time = {}
