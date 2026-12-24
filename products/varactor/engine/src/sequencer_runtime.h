@@ -260,9 +260,10 @@ struct SequencerRuntime {
         return n;
     }
 
-    // Advance sequencer by `numSamples` control-chunk samples; emits sample-accurate block events.
-    void advance(int numSamples, double sampleRate, double bpm, bool hostPlaying, double hostPpq, const Params& params,
-                 const SeqPattern& pattern, SeqEventQueue& out) noexcept HBA_NONBLOCKING {
+    // Advance sequencer by `numSamples` control-chunk samples of a host's block that lasts `blockSeconds`; emits
+    // sample-accurate block events.
+    void advance(int numSamples, double sampleRate, double bpm, bool hostPlaying, double hostPpq, double blockSeconds,
+                 const Params& params, const SeqPattern& pattern, SeqEventQueue& out) noexcept HBA_NONBLOCKING {
         out.clear();
         const auto mode = static_cast<SeqMode>(params.choice(ParamId::seqMode));
         const bool latch = params.on(ParamId::seqLatch);
@@ -353,7 +354,7 @@ struct SequencerRuntime {
             constexpr double kOnTheLine = 1.0e-6;
             const auto songPhase = [&]() noexcept HBA_NONBLOCKING { return songPpq / stepQuarters + kOnTheLine; };
             const bool joins = !running || !followsHost;
-            if (songRun.moved(joins ? 0.0 : hostPpq - nextSongPpq, safeBpm) || joins) {
+            if (songRun.moved(joins ? 0.0 : hostPpq - nextSongPpq, safeBpm, blockSeconds) || joins) {
                 releaseActiveNotes(out);
                 songPpq = hostPpq;
                 startAt(songPhase());

@@ -597,7 +597,7 @@ struct Engine::Impl {
         }
         if (transport.playing) {
             const double ahead = transport.ppq - arpPpq;
-            if (const bool moved = run.moved(ahead, transport.bpm); moved || !hostWasPlaying) {
+            if (const bool moved = run.moved(ahead, transport.bpm, transport.blockSeconds); moved || !hostWasPlaying) {
                 arp.restart();
                 arpPpq = transport.ppq;
             } else if (std::abs(ahead) > transport.bpm / (60. * sampleRate)) {

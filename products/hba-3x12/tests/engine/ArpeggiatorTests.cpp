@@ -197,7 +197,7 @@ TEST_CASE("Every arp step sounds once and on the host's beat while the tempo mov
             for (int start = 0; start < frames; start += block) {
                 const double at = host.ppq(start / 48000.), bpm = host.bpm(start / 48000.);
                 for (int n = 0; n < block; n += slice) {
-                    p.host = {bpm, at + bpm * n / (60. * 48000.), true};
+                    p.host = {bpm, at + bpm * n / (60. * 48000.), true, 4., 0., block / 48000.};
                     const int note = p.play(slice);
                     CHECK(arp.phase >= 0.f);
                     if (sounded && arp.step == (sounded - 1) % 8)
@@ -226,6 +226,18 @@ TEST_CASE("A loop back and a jump ahead of a sixteenth restart the arp", "[engin
         CHECK(p.play(1) == 60);
         CHECK(p.play(6000) == 64);
     }
+}
+
+TEST_CASE("A loop of a sixteenth restarts the arp when the tempo falls with it", "[engine][arpeggiator]") {
+    Player p;
+    p.host = {174., 0., true, 4., 0., 512 / 48000.};
+    for (const int note : {60, 64, 67, 71})
+        p.synth.noteOn(note, .8f);
+    CHECK(p.play(2 * 4138 + 1) == 67);
+    p.host.ppq -= .25;
+    p.host.bpm = 87.;
+    CHECK(p.play(1) == 60);
+    CHECK(p.play(8276) == 64);
 }
 
 TEST_CASE("Arp off restores the player's held keys and cancels latch", "[engine][arpeggiator]") {

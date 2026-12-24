@@ -729,7 +729,7 @@ std::vector<PlayedStep> playSteps(const vr::SeqPattern& pattern, int pitchLen, i
     seq.keyDown(48, 0.8f, false, 1);
     std::vector<PlayedStep> played(static_cast<std::size_t>(steps));
     for (int pos = 0; pos < steps * kStepSamples; pos += kChunk) {
-        seq.advance(kChunk, kSr, kBpm, false, 0.0, p, pattern, events);
+        seq.advance(kChunk, kSr, kBpm, false, 0.0, kChunk / kSr, p, pattern, events);
         auto& step = played[static_cast<std::size_t>(seq.currentStepIdx)];
         step.pitchStep = seq.pitchStep;
         step.lockStep = seq.lockStep;
@@ -947,6 +947,7 @@ struct LatchedSeq {
     std::vector<Strike> strikes;
     int sounding = 0;
     int mostSounding = 0;
+    double blockSeconds = kChunk / kSr; // the host's whole block, of one chunk or more
 
     LatchedSeq() {
         params[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
@@ -959,7 +960,7 @@ struct LatchedSeq {
     void chunk(double bpm, double ppq, bool playing, int samples = kChunk) {
         using Kind = vr::dsp::SeqEvent::Kind;
         vr::dsp::SeqEventQueue events;
-        seq.advance(samples, kSr, bpm, playing, playing ? ppq : 0.0, params, pattern, events);
+        seq.advance(samples, kSr, bpm, playing, playing ? ppq : 0.0, blockSeconds, params, pattern, events);
         for (int e = 0; e < events.count; ++e) {
             const auto kind = events.items[static_cast<std::size_t>(e)].kind;
             if (kind == Kind::noteOff) {
@@ -1064,6 +1065,7 @@ TEST_CASE("A latched sequence stays on the grid while the tempo moves inside the
         for (const int block : {64, 512, 2048, 4096}) {
             CAPTURE(from, to, block);
             LatchedSeq s;
+            s.blockSeconds = block / LatchedSeq::kSr;
             const auto bpmAt = [&](double t) { return from + (to - from) * t / kSeconds; };
             const auto ppqAt = [&](double t) { return (from * t + (to - from) * t * t / (2.0 * kSeconds)) / 60.0; };
             const int frames = static_cast<int>(kSeconds * LatchedSeq::kSr) / block * block;
@@ -1139,6 +1141,18 @@ TEST_CASE("A loop or a seek lets a latched note go and strikes the step it lands
         s.checkGrid(to, end, 0.25, kChunkBeats120);
         CHECK(s.mostSounding == 1);
     }
+}
+
+TEST_CASE("A loop of a sixteenth strikes its latched step again when the tempo falls with it", "[engine][seq]") {
+    LatchedSeq s;
+    const int chunks = 1034; // 2 beats, to within one
+    const double chunkBeats = LatchedSeq::kChunk / LatchedSeq::kSr * 174.0 / 60.0;
+    for (int c = chunks; c > 0; --c)
+        s.chunk(174.0, 2.0 - c * chunkBeats, true);
+    s.strikes.clear();
+    const double end = s.play(87.0, 1.75, 1.0);
+    s.checkGrid(1.75, end, 0.25, kChunkBeats120);
+    CHECK(s.mostSounding == 1);
 }
 
 TEST_CASE("Every destination the matrix offers changes the sound", "[engine][matrix]") {

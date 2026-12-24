@@ -1008,15 +1008,16 @@ TEST_CASE("Note Retrig's loop goes on from the note when the host loops back, ju
     }
 }
 
-TEST_CASE("Note Retrig's loop keeps the beats since the note when the tempo halves or doubles inside a block",
+TEST_CASE("Note Retrig's loop keeps the beats since the note when the tempo changes inside a block or at a loop",
           "[engine][motion][tempo]") {
     constexpr double sr = 48000.0;
     auto p = tg::Params::defaults();
     p.set(tg::ParamId::retrig, 1.0f);
     for (const auto& [from, to] : {std::pair{174.0, 87.0}, {87.0, 174.0}, {240.0, 60.0}}) {
-        for (const int block : {512, 4096}) {
-            CAPTURE(from, to, block);
-            const double change = (std::floor(sr / block) + 0.5) * block / sr; // seconds: half way into a block
+        for (const auto& [block, back] : {std::pair{512, 0.0}, {4096, 0.0}, {512, 0.25}}) {
+            CAPTURE(from, to, block, back);
+            // Seconds: half way into a block, or where the host also loops back by `back` beats, between two.
+            const double change = (std::floor(sr / block) + (back > 0.0 ? 0.0 : 0.5)) * block / sr;
             const auto beat = [&](double t) {
                 return (std::min(t, change) * from + std::max(t - change, 0.0) * to) / 60.0;
             };
@@ -1030,7 +1031,8 @@ TEST_CASE("Note Retrig's loop keeps the beats since the note when the tempo halv
                     engine->noteOn(41, 0.9f);
                     noteAt = heard;
                 }
-                engine->process(p, {bpm, beat(t), true}, L.data(), R.data(), block);
+                engine->process(p, {bpm, beat(t) - (t < change ? 0.0 : back), true, block / sr}, L.data(), R.data(),
+                                block);
                 heard = beat(t) + (block - 1) / sr * bpm / 60.0;
             }
             CHECK(static_cast<double>(engine->telemetry().barPhase) ==

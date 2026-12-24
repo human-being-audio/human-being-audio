@@ -71,6 +71,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         ModRoutes routes = defaultRoutes();
         MacroNames macroNames = defaultMacroNames();
         ModCurves curves = defaultModCurves();
+        hba::host::DepthAutomation::Held depths;
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;

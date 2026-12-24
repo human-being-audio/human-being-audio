@@ -314,6 +314,27 @@ TEST_CASE("A loop between samples keeps the effect playing, and one that lands e
     }
 }
 
+TEST_CASE("A loop of a sixteenth drops the effect when the tempo falls with it", "[engine]") {
+    Session s;
+    s.params[P::captureLen] = 0.f;
+    constexpr int block = 64;
+    std::vector<float> left(block), right(block);
+    double ppq = 0.;
+    int pos = 0;
+    const auto play = [&](double bpm) {
+        for (std::size_t i = 0; i < left.size(); ++i)
+            left[i] = right[i] = .3f * static_cast<float>(std::sin(pos++ * .05));
+        s.engine.process(s.params, {bpm, ppq, true, 4., 0., block / 48000.}, left.data(), right.data(), block);
+        ppq += block * bpm / (60. * 48000.);
+    };
+    while (ppq < 3.4)
+        play(174.);
+    REQUIRE(s.engine.telemetry().transformReady);
+    ppq -= .25;
+    play(87.);
+    CHECK_FALSE(s.engine.telemetry().transformReady);
+}
+
 TEST_CASE("A tempo step inside a block keeps the recorded prefix and the windows on the beat", "[engine]") {
     constexpr int beat = 24000;
     // The last block ends 100 samples before the predicted beat, with the host already past it.
@@ -329,8 +350,8 @@ TEST_CASE("A tempo step inside a block keeps the recorded prefix and the windows
         bool fetched = false;
         int end = 0;
         for (; end < 3 * beat; end += block) {
-            s.engine.process(s.params, {end < step ? 120. : 150., host(end), true}, s.left.data() + end,
-                             s.right.data() + end, block);
+            s.engine.process(s.params, {end < step ? 120. : 150., host(end), true, 4., 0., block / 48000.},
+                             s.left.data() + end, s.right.data() + end, block);
             if (!fetched && s.engine.fetchTransformJob(job)) {
                 fetched = true;
                 CHECK(job.inL[0] == .4f);

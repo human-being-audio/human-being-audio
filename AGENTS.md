@@ -113,7 +113,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `tilt.h` (the first-order tilt pivoted at 1 kHz: `TiltCoefs`, `TiltState`)
     - `transient_split.h`
     - `triangular_shaper.h` (centred integration of a drawn transfer curve)
-    - `transport_run.h` (`TransportRun`: whether the host's position moved on as its tempo says or jumped, a tempo change inside a block allowed for)
+    - `transport_run.h` (`TransportRun`: whether the host's position moved on as its tempo says or jumped, allowing for a tempo change inside the block that ended, whose real length each engine's `Transport::blockSeconds` gives it)
     - `tuning.h` (`TuningTable`: per-key Hz, MIDI pitch, unmapped flags, and A4 reference scaling for microtuning)
     - `unison.h`
     - `va_filter.h`
@@ -244,7 +244,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `render_midi_block.h`
       - `accessible_controls.h`
       - `CurveStore<N>` (per-lane properties, child-node properties, or a single packed JSON property, `curve_store.h`)
-      - `DepthAutomation` (`depth_automation.h`, eight bipolar parameter slots per instance, guarded by the route identity)
+      - `DepthAutomation` (`depth_automation.h`, eight bipolar parameter slots per instance, guarded by the route identity; every `HistorySnapshot` keeps their `Held`, which Undo, Redo and A/B `recall`)
       - `RouteStore<Codec>` (the matrix's routes and the macros' names in the session, with optional `Codec::routesProperty` / `Codec::namesProperty` overrides, `route_store.h`)
       - `OfflineWavWorker` (optionally cancellable renders via `RenderCancel`) / `writeTempMidiFile`
       - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)
@@ -270,7 +270,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - what a bypassed effect's editor shows, played and then bypassed with quieter audio passing (`bypass_meter_probe.h`: `meterBypassed`, the test every effect with a host bypass runs, and `BypassedTake::faults`, what its meters, gain reduction, report and spectrum show wrongly; `meterBypassedBurst`, for a meter that holds every block's peak until the editor reads it, a bypassed burst then silence before one read), and a block's sample peaks on each side, what a meter shows of audio no engine reported on (`peak_meter.h`: `samplePeaks`)
       - a bypassed effect's input held at its latency and the return from a bypass, that input until the effect's own sound fades in, the effect emptied of what it held from before (`dry_delay.h`: `StereoDryDelay`, in `hba_host_core`; each effect's engine `clearAudio()`)
       - the tail an effect last worked out, kept with every input it came from and found or stored without waiting from any thread (`tail_memo.h`: `TailMemo<Key>`, in `hba_host_core`; Pole Field and Diptych)
-      - the host's tempo, position and play state read into an engine's transport, plus the standalone synthetic clock (`host_transport.h`: `readHostTransport`, `readClockTransport`, `StandaloneClock`)
+      - the host's tempo, position and play state read into an engine's transport, plus the standalone synthetic clock and, for an engine with a `TransportRun`, how long the host's block is (`host_transport.h`: `readHostTransport`, `readClockTransport`, `StandaloneClock`)
       - sidechain bus helpers (`sidechain.h`, `getSidechainPointers(..., inputBus)`)
       - the bus layouts every effect plays and a mono track's input widened onto a stereo output with its sidechain kept (`effect_buses.h`: `isEffectLayoutSupported`, `MonoInputWidener`; `effect_bus_probe.h`: `playMonoToStereo`, the test every effect runs)
       - an audio file the player drops or imports decoded the one way every product does (`audio_file_loader.h`: `loadAudioFile`, its first two channels or their mono fold at the file's own rate, cut at the product's maximum length, a sample that is not a number read as silence, or the reason it did not load; its tests are `modules/plugin-host/tests/AudioFileLoaderTests.cpp`, which Hitglide's plug-in tests build)
