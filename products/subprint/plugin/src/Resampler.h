@@ -19,6 +19,7 @@ struct ExportRequest {
     double bpm = 172.0;
     int note = 29;
     int bars = 2;
+    float wheel = 0.0f; // what the patch's Wheel routes read
 };
 
 // The note is let go too near the end to have fallen silent there.
@@ -37,9 +38,12 @@ class Resampler {
     void start(const ExportRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
+    // Whether the last render's Macro 1 and Wheel routes stood here.
+    bool playsAt(float macro1, float wheel) const noexcept { return macro1 == macro1_ && wheel == wheel_; }
 
   private:
     hba::host::OfflineWavWorker<ExportRequest, ui::ResampleState> worker_;
+    float macro1_ = 0.0f, wheel_ = 0.0f;
 };
 
 } // namespace ln

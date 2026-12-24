@@ -17,7 +17,7 @@ std::vector<float> renderResample(const ExportRequest& req, const RenderCancelFn
     std::vector<float> left, right;
     const PrintBuffer* printPtr = req.printBuf && req.printBuf->valid() ? req.printBuf.get() : nullptr;
     if (!Engine::renderOffline(req.params, req.routes, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
-                               printPtr, left, right, 8, 0.95f, cancelled))
+                               printPtr, left, right, 8, 0.95f, cancelled, req.wheel))
         return {};
     std::vector<float> interleaved(left.size() * 2u);
     for (std::size_t i = 0; i < left.size(); ++i) {
@@ -46,6 +46,8 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
     const auto name = safe + " " + juce::String(hba::core::midiNoteName(soundingNote, true)) + " " +
                       juce::String(juce::roundToInt(safeReq.bpm)) + "bpm " +
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
+    macro1_ = safeReq.params[ParamId::macro1];
+    wheel_ = safeReq.wheel;
     worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate));
 }
 

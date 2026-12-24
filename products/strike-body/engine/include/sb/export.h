@@ -17,6 +17,7 @@ struct OneShotRequest {
     Articulation articulation = Articulation::main;
     float velocity = 1.0f;
     float pitchRatio = 1.0f;
+    float wheel = 0.0f; // what the Wheel routes read
     double sampleRate = 48000.0;
     int oversampling = 8;
     bool normalizePeak = true;

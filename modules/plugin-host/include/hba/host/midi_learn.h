@@ -93,6 +93,7 @@ class MidiLearn : private juce::Timer {
             const float travel = mode_ == WheelMode::macro ? amount : 0.0f;
             macro_ = base_ + (1.0f - base_) * travel;
             table_.showMacroWheel(travel, fallback_);
+            table_.showPatchWheel(patch_);
         }
         hba::core::MidiLearn& table_;
         float& macro_;
@@ -122,6 +123,14 @@ class MidiLearn : private juce::Timer {
     void resetWheel() noexcept {
         resetWheel_.store(true, std::memory_order_relaxed);
         table_.showMacroWheel(0.0f, false);
+        table_.showPatchWheel(0.0f);
+    }
+
+    // Message thread: an export plays the wheel where the player has it, on Macro 1 or, as returned, for the patch's
+    // Wheel routes.
+    float exportWheel(float& macro) const noexcept {
+        macro += (1.0f - macro) * table_.macroWheel();
+        return table_.patchWheel();
     }
 
     // Audio thread, before the block's parameters are read, and before any early return. Track the held

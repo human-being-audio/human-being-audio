@@ -1873,11 +1873,12 @@ void Engine::autoAlignClick(const Params& params, const Patch& patch, ClickSampl
 void Engine::renderOffline(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate,
                            double bpm, bool renderPatternLoop, int slotIndex, std::vector<float>& outLeft,
                            std::vector<float>& outRight, const std::function<bool()>& cancelled, double fixedSeconds,
-                           float velocity) {
+                           float velocity, float wheel) {
     const double fs = std::max(22050.0, sampleRate);
     Engine eng;
     eng.prepare(fs, 256, kBounceOversampling);
     eng.setPatch(patch);
+    eng.setModWheel(wheel);
     if (click != nullptr && click->valid())
         eng.publishClickSample(*click);
 

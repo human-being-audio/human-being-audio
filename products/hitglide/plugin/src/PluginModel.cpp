@@ -179,8 +179,9 @@ void PluginModel::pinLiveCapture() {
 }
 
 std::uint64_t PluginModel::currentBounceKey() const {
-    const Params p = processor_.currentParams();
+    Params p = processor_.currentParams();
     hba::core::Fnv1a h;
+    h.add(processor_.midiLearn().exportWheel(p[ParamId::macro1]));
     for (std::size_t i = 0; i < kParams.size(); ++i) {
         const auto id = static_cast<ParamId>(i);
         if (id == ParamId::fire || id == ParamId::touchPlay || id == ParamId::mixLock)
@@ -234,15 +235,10 @@ hba::kit::DragOut::Status PluginModel::wavExportStatus() const {
     return {fresh, st == Bouncer::State::rendering, st == Bouncer::State::failed, std::move(detail)};
 }
 
-void PluginModel::renderPhraseWav() {
-    const std::uint64_t key = currentBounceKey();
-    if (processor_.bouncer.state() == Bouncer::State::ready && processor_.bouncer.key() == key &&
-        processor_.bouncer.wavFile().existsAsFile())
-        return;
-    if (processor_.bouncer.state() == Bouncer::State::rendering)
-        return;
+BounceRequest PluginModel::bounceRequest() const {
     BounceRequest req;
     req.params = processor_.currentParams();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.routes();
     req.curves = processor_.curves.all();
     req.userSample = processor_.samples.copySample();
@@ -250,7 +246,17 @@ void PluginModel::renderPhraseWav() {
     req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
     req.bpm = processor_.currentBpm();
     req.presetName = processor_.presets.currentName();
-    if (processor_.bouncer.startWav(req, key))
+    return req;
+}
+
+void PluginModel::renderPhraseWav() {
+    const std::uint64_t key = currentBounceKey();
+    if (processor_.bouncer.state() == Bouncer::State::ready && processor_.bouncer.key() == key &&
+        processor_.bouncer.wavFile().existsAsFile())
+        return;
+    if (processor_.bouncer.state() == Bouncer::State::rendering)
+        return;
+    if (processor_.bouncer.startWav(bounceRequest(), key))
         bounceSeenKey_ = key;
 }
 
@@ -266,8 +272,7 @@ void PluginModel::dragPhraseWav() {
 void PluginModel::dragPhraseMidi() {
     if (dragSource_ == nullptr)
         return;
-    const auto file =
-        Bouncer::writeMidiClip(processor_.currentParams(), processor_.currentBpm(), processor_.presets.currentName());
+    const auto file = Bouncer::writeMidiClip(bounceRequest());
     if (file.existsAsFile())
         hba::host::dragExternalFile(file, dragSource_);
 }

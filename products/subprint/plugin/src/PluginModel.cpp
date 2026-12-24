@@ -129,7 +129,20 @@ std::string PluginModel::printLabel() const {
     return openPrint() == 0 ? processor_.printStore.label() : read != nullptr ? read->label : prints().front().label;
 }
 
+// The mod wheel moves no parameter, so nothing else tells the resample it is out of date.
+void PluginModel::keepResampleCurrent() {
+    auto& resampler = processor_.resampler;
+    const auto state = resampler.state();
+    if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
+        return;
+    float macro1 = processor_.currentParams()[ParamId::macro1];
+    const float wheel = processor_.midiLearn().exportWheel(macro1);
+    if (!resampler.playsAt(macro1, wheel))
+        resampler.invalidate();
+}
+
 void PluginModel::refreshVisuals() {
+    keepResampleCurrent();
     const auto now = juce::Time::getHighResolutionTicks();
     const double seconds =
         lastUpdateTicks_ == 0 ? 0.0 : juce::Time::highResolutionTicksToSeconds(now - lastUpdateTicks_);
@@ -271,6 +284,7 @@ void PluginModel::resample() {
     const auto perf = processor_.lastPerformance();
     ExportRequest req;
     req.params = processor_.currentParams();
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.routes();
     req.curves = processor_.curves.all();
     req.printBuf = processor_.printStore.playing();

@@ -12,6 +12,7 @@
 #include <hba/host/test/mpe_probe.h>
 #include <hba/core/note_name.h>
 #include <hba/core/wav.h>
+#include <hba/host/message_thread.h>
 #include <hba/dsp/pitch.h>
 #include <hba/host/desktop_test.h>
 #include <hba/host/offline_export.h>
@@ -713,6 +714,83 @@ TEST_CASE("A resampled file is as long as its bars and ends at zero, whatever th
     }
     CAPTURE(ending, loudest);
     CHECK(ending == 0);
+}
+
+TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plugin][export]") {
+    using P = ln::ParamId;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    ln::PluginModel model(proc);
+    model.set(P::printBars, 0.0f);
+    for (int slot = 0; slot < ln::kModSlotCount; ++slot)
+        model.setModRoute(slot, {});
+    const auto cutoff = *ln::modDestFor(P::filt1Hz);
+    model.setModRoute(0, {ln::ModSource::wheel, cutoff, 0.5f, {}});
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    const auto wheel = [&](int value) {
+        juce::AudioBuffer<float> audio(2, 512);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, value), 0);
+        proc.processBlock(audio, midi);
+        model.refreshVisuals();
+    };
+    juce::Array<juce::File> files;
+    const auto resample = [&] {
+        proc.resampler.invalidate();
+        model.resample();
+        REQUIRE(
+            hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+        const auto file = proc.resampler.file();
+        files.add(file);
+        const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
+        REQUIRE(wav);
+        return wav->interleaved;
+    };
+    wheel(0);
+    const auto atRest = resample();
+    model.refreshVisuals();
+    REQUIRE(model.resampleState() == ln::ui::ResampleState::ready);
+    wheel(127);
+    CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+    const auto routed = resample();
+    CHECK(bool(routed != atRest));
+    {
+        // The same note and print from an engine whose wheel is up, lined up by its latency.
+        const auto performance = proc.lastPerformance();
+        ln::Engine live;
+        live.prepare(48000.0, 512, 8);
+        live.setModCurves(proc.curves.all());
+        live.setRoutes(proc.routes());
+        if (const auto print = proc.printStore.playing())
+            live.publishPrint(*print);
+        live.setModWheel(1.0f);
+        live.noteOn(performance.note, 0.95f);
+        std::vector<float> l(32 * 512), r(32 * 512);
+        for (std::size_t at = 0; at < l.size(); at += 512)
+            live.process(proc.currentParams(),
+                         {performance.bpm, static_cast<double>(at) * performance.bpm / (60.0 * 48000.0), true},
+                         l.data() + at, r.data() + at, 512);
+        const auto latency = static_cast<std::size_t>(live.latencySamples());
+        float off = 0.0f;
+        for (std::size_t i = 0; i + latency < l.size(); ++i)
+            off = std::max(off, std::abs(routed[2 * i] - l[i + latency]));
+        CHECK(off < 1.0e-6f);
+    }
+    wheel(0);
+    CHECK(bool(resample() == atRest));
+
+    // With no route from the wheel, it plays Macro 1.
+    model.setModRoute(0, {ln::macroSource(0), cutoff, 0.5f, {}});
+    model.set(ln::macroParam(0), 0.0f);
+    wheel(127);
+    const auto wheelUp = resample();
+    CHECK(bool(wheelUp != atRest));
+    wheel(0);
+    model.set(ln::macroParam(0), 1.0f);
+    CHECK(bool(resample() == wheelUp));
+    for (const auto& file : files)
+        file.deleteFile();
 }
 
 // The kit's note for a frequency (Subprint's editor links the kit) is note_name.h's: every MIDI note reads

@@ -9,6 +9,15 @@
 
 namespace rc {
 
+// The last hit a phrase fired: how many since a reset, its sample in the block, its level in Ballistic Dynamics'
+// contour and the note it was fired towards.
+struct PhraseHit {
+    int count = 0;
+    double offset = 0.0;
+    float gain = 1.0f;
+    float note = 41.0f;
+};
+
 struct TelemetrySnapshot {
     static constexpr int kWaveBins = 64;
 
@@ -33,6 +42,8 @@ struct TelemetrySnapshot {
     int hitSlotCount = 0;         // 0..4 number of captured hits available in rolling history
     float subCorr = 1.0f;         // live mono correlation below subSplitHz
     float detectorEnvDb = -60.0f; // band-filtered onset detector peak level in dBFS
+
+    PhraseHit phraseHit{};
 
     std::array<float, 4> hitSlotPeaks{};    // relative peak energy of last 4 captured hits
     std::array<float, 8> imprint{};         // 8-band spectral imprint of active transient

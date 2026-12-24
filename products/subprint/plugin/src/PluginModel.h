@@ -77,6 +77,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     };
     const Shown& shown() const;
     PrintKind openKind() const;
+    void keepResampleCurrent();
     void edit(const PrintRecipe& recipe);
     bool movesHost(ParamId id) const override { return !shown().recipe || !printHolds(id); }
 

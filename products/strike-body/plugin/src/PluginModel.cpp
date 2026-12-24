@@ -21,9 +21,14 @@ double bounceRate(const PluginProcessor& processor) {
 }
 
 // What a bounce renders from: the parameters (but Bypass and Humanize, which a bounce ignores as the anatomy
-// does), the routes, the curves and the rate.
-std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double rate) {
-    return anatomyKey(params, routes, curves, rate);
+// does), the routes, the curves, the rate and where the mod wheel plays.
+std::uint64_t bounceKey(const Params& params, const ModRoutes& routes, const ModCurves& curves, double rate,
+                        const hba::core::MidiLearn& learned) {
+    hba::core::Fnv1a h;
+    h.add(anatomyKey(params, routes, curves, rate));
+    h.add(learned.macroWheel());
+    h.add(learned.patchWheel());
+    return h.value();
 }
 
 // Quality and Bypass are session settings, not part of the sound: presets, Undo and A/B leave them alone.
@@ -80,8 +85,8 @@ void PluginModel::keepBounceCurrent() {
     const auto state = bouncer.state();
     if (state != ui::BounceState::ready && state != ui::BounceState::rendering)
         return;
-    const std::uint64_t now =
-        bounceKey(processor_.currentParams(), processor_.routes(), processor_.modCurves(), bounceRate(processor_));
+    const std::uint64_t now = bounceKey(processor_.currentParams(), processor_.routes(), processor_.modCurves(),
+                                        bounceRate(processor_), processor_.midiLearn().table());
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != bounceSeenKey_) {
         bounceSeenKey_ = now;
@@ -255,7 +260,9 @@ void PluginModel::startBounce() {
     req.sampleRate = bounceRate(processor_);
     req.oversampling = 8;
     req.normalizePeak = true;
-    const std::uint64_t key = bounceKey(req.params, req.routes, req.curves, req.sampleRate);
+    const std::uint64_t key =
+        bounceKey(req.params, req.routes, req.curves, req.sampleRate, processor_.midiLearn().table());
+    req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
     if (processor_.bouncer.start(req, juce::String(processor_.presets.currentName()), key))
         bounceSeenKey_ = key;
 }

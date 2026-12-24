@@ -12,9 +12,10 @@ juce::File Resampler::directory() { return hba::host::studioUserDirectory("Kick 
 Resampler::Resampler()
     : worker_("Kick Stencil WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
           std::vector<float> left, right;
-          Engine::renderOffline(req.params, req.patch, req.click.valid() ? &req.click : nullptr, req.sampleRate,
-                                req.bpm, req.renderPatternLoop, req.slotIndex, left, right,
-                                [&cancel] { return cancel.requested(); });
+          Engine::renderOffline(
+              req.params, req.patch, req.click.valid() ? &req.click : nullptr, req.sampleRate, req.bpm,
+              req.renderPatternLoop, req.slotIndex, left, right, [&cancel] { return cancel.requested(); }, 0.0,
+              kFullVelocity, req.wheel);
           std::vector<float> interleaved(left.size() * 2u);
           for (std::size_t i = 0; i < left.size(); ++i) {
               interleaved[i * 2u] = left[i];

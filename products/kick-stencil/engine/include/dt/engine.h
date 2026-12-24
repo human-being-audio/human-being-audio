@@ -140,11 +140,11 @@ class Engine {
     // latency is removed, so a one-shot starts at sample 0. A loop is one pass of the pattern with the tails of the
     // pass before it, so the file's end runs into its start. `cancelled` is polled every block; once it returns
     // true the render stops and both outputs come back empty. A one-shot runs `fixedSeconds` when that is
-    // positive, else its hit's length plus 45 ms.
+    // positive, else its hit's length plus 45 ms. Wheel routes read `wheel` throughout.
     static void renderOffline(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate,
                               double bpm, bool renderPatternLoop, int slotIndex, std::vector<float>& outLeft,
                               std::vector<float>& outRight, const std::function<bool()>& cancelled = {},
-                              double fixedSeconds = 0.0, float velocity = kFullVelocity);
+                              double fixedSeconds = 0.0, float velocity = kFullVelocity, float wheel = 0.0f);
 
     // Export current ComposePattern as 960-PPQ Type-0 Standard MIDI File bytes.
     static std::vector<std::uint8_t> encodePatternMidi(const Params& params, const ComposePattern& pattern, double bpm);
