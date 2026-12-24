@@ -917,6 +917,120 @@ TEST_CASE("A Motion lane that starts with the note runs on when the song starts 
     }
 }
 
+TEST_CASE("A macro moves the sound through every destination the matrix offers", "[engine][modulation]") {
+    constexpr double kSr = 24000.0;
+    constexpr int kBlock = 240, kBlocks = 60;
+    ts::Params base;
+    for (const auto& [id, value] : std::initializer_list<std::pair<ts::ParamId, float>>{
+             {ts::ParamId::macro1, 1.0f},
+             {ts::ParamId::orbitDepth, 0.5f},
+             {ts::ParamId::orbitRate, 1.0f},
+             {ts::ParamId::grainMode, static_cast<float>(ts::GrainMode::prism)}, // whose first grain Attack Snap shapes
+             {ts::ParamId::reverseProb, 0.4f},
+             {ts::ParamId::filterModel, static_cast<float>(hba::dsp::FilterModel::variLp)}, // Filter Shape is its slope
+             {ts::ParamId::filterCutoff, 1200.0f},
+             {ts::ParamId::filterRes, 0.5f},
+             {ts::ParamId::filterShape, 0.5f},
+             {ts::ParamId::glideMode, static_cast<float>(ts::GlideMode::always)},
+             {ts::ParamId::glideMs, 60.0f},
+             {ts::ParamId::ampDecay, 100.0f},
+             {ts::ParamId::ampSustain, 0.5f},
+             {ts::ParamId::envDecay, 100.0f},
+             {ts::ParamId::motion, 0.5f},
+         })
+        base[id] = value;
+    ts::ModRoutes lanes{};
+    constexpr std::array kMoved{ts::ParamId::filterCutoff, ts::ParamId::warmth, ts::ParamId::outputGain,
+                                ts::ParamId::cursorX};
+    for (int m = 0; m < ts::kModCount; ++m) {
+        base[ts::modParam(m, ts::ModField::on)] = 1.0f;
+        base[ts::modParam(m, ts::ModField::rate)] = 8.0f;
+        base[ts::modParam(m, ts::ModField::shape)] = 0.0f;
+        base[ts::modParam(m, ts::ModField::depth)] = 0.5f;
+        base[ts::modParam(m, ts::ModField::sustain)] = 0.5f;
+        lanes[static_cast<std::size_t>(m)] =
+            ts::Matrix::route(ts::modulatorSource(m), kMoved[static_cast<std::size_t>(m)], 0.3f);
+    }
+
+    // Kept so that the engines below share its built-in sources instead of building them again.
+    ts::Engine sources;
+    sources.prepare(kSr, kBlock);
+    const auto play = [&](hba::dsp::LaneMode mode, const ts::ModRoute& macro) {
+        auto p = base;
+        for (int m = 0; m < ts::kModCount; ++m)
+            p[ts::modParam(m, ts::ModField::mode)] = static_cast<float>(mode);
+        auto routes = lanes;
+        routes.back() = macro;
+        ts::Engine engine;
+        engine.prepare(kSr, kBlock);
+        engine.setRoutes(routes);
+        std::vector<float> out(static_cast<std::size_t>(2 * kBlock * kBlocks));
+        for (int b = 0; b < kBlocks; ++b) {
+            if (b == 0)
+                engine.noteOn(48, 0.5f);
+            if (b == 10)
+                engine.noteOn(67, 0.9f);
+            if (b == 30) {
+                engine.noteOff(48);
+                engine.noteOff(67);
+            }
+            float* const left = out.data() + 2 * b * kBlock;
+            engine.process(p, {120.0, b * 2.0 * kBlock / kSr, true}, {}, left, left + kBlock, kBlock);
+        }
+        return out;
+    };
+    // Swing needs the song's clock, Sustain the Envelope mode and Free Rate the free one.
+    constexpr std::array kModes{hba::dsp::LaneMode::sync, hba::dsp::LaneMode::oneShot, hba::dsp::LaneMode::freeRun};
+    std::array<std::vector<float>, kModes.size()> still;
+    for (std::size_t i = 0; i < kModes.size(); ++i) {
+        still[i] = play(kModes[i], {});
+        const bool repeats = play(kModes[i], {}) == still[i];
+        REQUIRE(repeats);
+    }
+    for (std::size_t d = 0; d < ts::Matrix::kDests.size(); ++d) {
+        const ts::ModRoute macro{ts::ModSource::macro1, static_cast<ts::ModDest>(d), 0.5f};
+        bool moved = false;
+        for (std::size_t i = 0; i < kModes.size() && !moved; ++i)
+            moved = play(kModes[i], macro) != still[i];
+        INFO("Macro 1 at full moves " << ts::spec(ts::Matrix::kDests[d].param).name
+                                      << ", and nothing changes in the sound");
+        CHECK(moved);
+    }
+}
+
+TEST_CASE("Orbit turns at the rate a route gives it, and at the knob's own rate with none", "[engine][modulation]") {
+    constexpr int kBlock = 256, kBlocks = 40;
+    constexpr double kBlockSeconds = kBlock / 48000.0;
+    ts::Engine engine;
+    engine.prepare(48000.0, kBlock);
+    std::array<float, kBlock> l{}, r{};
+    ts::TelemetrySnapshot shown;
+    ts::Params p;
+    p[ts::ParamId::orbitRate] = 0.5f;
+    p[ts::ParamId::macro1] = 1.0f;
+    const auto advance = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b)
+            engine.process(p, {}, {}, l.data(), r.data(), kBlock, &shown);
+        return static_cast<double>(shown.orbitPhase);
+    };
+    CHECK(advance(1) == Approx(0.5 * kBlockSeconds).epsilon(1.0e-5));
+    double from = advance(1);
+    p[ts::ParamId::orbitRate] = 2.0f;
+    CHECK(advance(1) - from == Approx(2.0 * kBlockSeconds).epsilon(1.0e-4));
+
+    p[ts::ParamId::orbitRate] = 0.5f;
+    ts::ModRoutes routes{};
+    routes[0] = ts::Matrix::route(ts::ModSource::macro1, ts::ParamId::orbitRate, 0.4f); // an octave up
+    engine.setRoutes(routes);
+    engine.reset();
+    from = advance(1);
+    CHECK(advance(kBlocks) - from == Approx(kBlocks * 1.0 * kBlockSeconds).epsilon(1.0e-4));
+    p[ts::ParamId::orbitSync] = 1.0f;
+    from = advance(1);
+    const double bar = ts::kOrbitBarQuarters[static_cast<std::size_t>(p.choice(ts::ParamId::orbitBars))];
+    CHECK(advance(kBlocks) - from == Approx(kBlocks * 2.0 / bar * kBlockSeconds).epsilon(1.0e-4));
+}
+
 TEST_CASE("Orbit and the Motion lanes keep the song's tempo from 20 to 400 BPM, with the transport running or not",
           "[engine][truth][motion]") {
     constexpr int kBlock = 256, kBlocks = 40;

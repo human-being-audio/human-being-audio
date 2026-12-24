@@ -1,6 +1,7 @@
 add_library(tg_engine STATIC
     include/tg/engine.h
     include/tg/export.h
+    include/tg/mpe_pitch.h
     src/engine.cpp
     src/export.cpp
     src/modes.cpp

@@ -1,0 +1,14 @@
+# The Sub / Noise page draws Osc 1's own wave over the sub. With the User WAV bank chosen, the harness imports a table
+# half a second later: a turn of a sine in each cycle's first eighth, then silence. The first box holds that sine's
+# trough, the second the silence after it, where the factory bank's wave dips.
+param osc1Mode 2
+param osc1Wave 16
+focus 0 2
+tick 20
+expect contrast.386.542.16.6 0 12
+expect contrast.530.537.70.10 80 60
+shot user-table-before.png
+tick 30
+expect contrast.386.542.16.6 80 60
+expect contrast.530.537.70.10 0 12
+shot user-table.png
