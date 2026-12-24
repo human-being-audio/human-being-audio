@@ -3,10 +3,11 @@
 // the host reads back. clap-juce-extensions wraps every studio plug-in, so what it gets wrong every CLAP gets wrong;
 // the studio's patches to it (cmake/patches/juce) are held to account here.
 //
-//   hba_clap_probe <binary> <plug-in path> [--infinite <Parameter>=<value>]...
+//   hba_clap_probe <binary> <plug-in path> [--quality name] [--tail-state file] [--finite A=value] [--infinite
+//   A=value,B=value]...
 //
-// Every plug-in plays two seconds of noise with finite output and reports a tail in range. --infinite sets a parameter
-// that makes the tail infinite, which a host must read as INT32_MAX, and its default back, which must not. A plug-in
+// Each --infinite changes one or more parameters from a known finite state, then returns to it. The finite state
+// is the parameter defaults unless --finite changes them (a phrase generator can start in Auto Bar). A plug-in
 // with a Quality saves the session at its lowest and highest, then loads the two in turn while the audio thread
 // plays: a product that rebuilds its engine for a new Quality does so on the loading thread, which must wait for the
 // block, as JUCE's callback lock makes it wait under VST3 and AU.
@@ -17,15 +18,17 @@
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <optional>
 #include <random>
-#include <set>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -233,6 +236,17 @@ class Player {
         return state != nullptr && state->load(plugin_, &reading.stream);
     }
 
+    bool fromLabel(clap_id id, const std::string& label, double& number) const {
+        char back[CLAP_NAME_SIZE]{};
+        return params->text_to_value(plugin_, id, label.c_str(), &number) &&
+               params->value_to_text(plugin_, id, number, back, sizeof(back)) && back == label;
+    }
+
+    bool matches(clap_id id, double expected) const {
+        double value = 0;
+        return params->get_value(plugin_, id, &value) && std::abs(value - expected) < 1.0e-5;
+    }
+
     std::uint32_t tailSamples() const { return tail != nullptr ? tail->get(plugin_) : 0; }
     std::uint32_t latencySamples() const { return latency != nullptr ? latency->get(plugin_) : 0; }
 
@@ -273,77 +287,108 @@ template <typename Work> bool onAudioThread(Work&& work) {
     return ok;
 }
 
-struct Setting {
-    std::string name;
-    double value = 0.0;
-};
+// Values are CLAP numbers or choice labels. Check the label coming back, since JUCE can silently
+// substitute a default for a misspelled choice.
+using Settings = std::map<clap_id, clap_event_param_value>;
 
-std::optional<Setting> parseSetting(std::string_view text) {
-    const auto eq = text.find('=');
-    if (eq == std::string_view::npos || eq == 0)
-        return std::nullopt;
-    const std::string value(text.substr(eq + 1));
-    char* end = nullptr;
-    const double v = std::strtod(value.c_str(), &end);
-    if (value.empty() || end != value.c_str() + value.size() || !std::isfinite(v))
-        return std::nullopt;
-    return Setting{std::string(text.substr(0, eq)), v};
+bool applySettings(const Player& player, std::string_view text, Settings& values, Settings& defaults) {
+    while (!text.empty()) {
+        const auto comma = text.find(',');
+        const auto pair = text.substr(0, comma);
+        const auto eq = pair.find('=');
+        if (eq == std::string_view::npos || eq == 0 || eq + 1 == pair.size())
+            return false;
+        const auto info = player.find(pair.substr(0, eq));
+        if (!info)
+            return false;
+        const std::string value(pair.substr(eq + 1));
+        char* end = nullptr;
+        double number = std::strtod(value.c_str(), &end);
+        if (*end && !player.fromLabel(info->id, value, number))
+            return false;
+        if (!std::isfinite(number) || number < info->min_value || number > info->max_value)
+            return false;
+        defaults.emplace(info->id, valueEvent(*info, info->default_value));
+        values[info->id] = valueEvent(*info, number);
+        if (comma == std::string_view::npos)
+            return true;
+        text.remove_prefix(comma + 1);
+    }
+    return false;
 }
 
-void requireTailSetting(std::string_view id, const std::vector<Setting>& settings) {
-    const auto require = [&](std::string_view name) {
-        if (std::none_of(settings.begin(), settings.end(),
-                         [&](const Setting& setting) { return setting.name == name && setting.value == 1.0; }))
-            fail(std::string(id) + ": set HBA_CLAP_INFINITE_TAIL " + std::string(name) + "=1 on the plug-in target");
-    };
-    if (id == "com.humanbeingmusic.lumenverb")
-        require("Freeze");
-    if (id == "com.humanbeingmusic.livecutredux")
-        require("Hold");
-}
-
-void checkInfinite(Player& player, const Setting& setting) {
-    const auto info = player.find(setting.name);
-    if (!info) {
-        fail("no parameter is named \"" + setting.name + "\" for --infinite: name one the plug-in lists");
+void checkTail(Player& player, const Settings& settings, const std::string& name, bool infinite) {
+    std::vector<clap_event_param_value> events;
+    for (const auto& [id, event] : settings)
+        events.push_back(event);
+    if (!onAudioThread([&] { return player.block(events); })) {
+        fail("the block that set " + name + " did not play");
         return;
     }
-    if (!onAudioThread([&] { return player.block({valueEvent(*info, setting.value)}); }))
-        fail("the block that set " + setting.name + " did not play");
-    const auto infinite = player.tailSamples();
-    std::printf("%s at %g: tail %u samples\n", setting.name.c_str(), setting.value, infinite);
-    if (infinite != static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
-        fail(
-            "with " + setting.name + " set the tail is " + std::to_string(infinite) +
-            " samples, not CLAP's infinite INT32_MAX: clap-juce-extensions must report an infinite (or too long) "
-            "getTailLengthSeconds as INT32_MAX (cmake/patches/juce/clap-juce-extensions-callback-lock-and-tail.cmake)");
-    if (!onAudioThread([&] { return player.block({valueEvent(*info, info->default_value)}); }))
-        fail("the block that set " + setting.name + " back did not play");
-    const auto finite = player.tailSamples();
-    std::printf("%s at its default %g: tail %u samples\n", setting.name.c_str(), info->default_value, finite);
-    if (finite >= static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
-        fail("with " + setting.name + " at its default the tail is still infinite");
+    for (const auto& event : events)
+        if (!player.matches(event.param_id, event.value))
+            fail("parameters did not read back after setting " + name);
+    const auto samples = player.tailSamples();
+    std::printf("%s: tail %u samples\n", name.c_str(), samples);
+    constexpr auto endless = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
+    if (!player.tail || (infinite ? samples != endless : samples >= endless))
+        fail(name + (infinite ? " must report an infinite CLAP tail (INT32_MAX)" : " must report a finite CLAP tail"));
 }
 
-void checkQuality(Player& player) {
-    const auto info = player.find("Quality");
-    if (!info)
+void checkTails(Player& player, const std::string& finite, const std::vector<std::string>& infinite) {
+    Settings base, defaults;
+    if (!finite.empty() && !applySettings(player, finite, base, defaults)) {
+        fail("invalid finite settings: " + finite);
         return;
+    }
+    for (const auto& setting : infinite) {
+        auto held = base;
+        if (!applySettings(player, setting, held, defaults)) {
+            fail("invalid infinite settings: " + setting);
+            continue;
+        }
+        base.insert(defaults.begin(), defaults.end());
+        const auto label = finite.empty() ? "defaults" : finite;
+        checkTail(player, base, label, false);
+        checkTail(player, held, setting, true);
+        std::printf("[hba-probe] clapInfinite %s\n", setting.c_str());
+        checkTail(player, base, label, false);
+    }
+    if (!finite.empty())
+        checkTail(player, defaults, "defaults", true);
+}
+
+void checkQuality(Player& player, const std::string& name) {
+    const auto info = player.find(name);
+    if (!info || !(info->min_value < info->max_value)) {
+        fail("expected a variable CLAP parameter named " + name);
+        return;
+    }
     // With the host stopped, as a plug-in may wait for that to replace what it plays.
     std::vector<std::vector<std::uint8_t>> states;
     std::vector<std::uint32_t> latencies;
     for (const double value : {info->min_value, info->max_value}) {
         if (!onAudioThread([&] { return player.block({valueEvent(*info, value)}, false); }))
-            fail("the block that set Quality did not play");
+            fail("the block that set " + name + " did not play");
+        if (!player.matches(info->id, value)) {
+            fail(name + " did not reach its endpoint");
+            return;
+        }
         auto saved = player.save();
         if (!saved) {
             fail("the plug-in did not save its state");
             return;
         }
-        if (!player.load(*saved))
-            fail("the plug-in did not load the state it saved");
-        latencies.push_back(player.latencySamples());
         states.push_back(std::move(*saved));
+    }
+    // A change on the audio thread can defer the latency update. Load the opposite endpoint on
+    // the main thread to establish each reference latency before testing concurrent recall.
+    for (const double value : {info->min_value, info->max_value}) {
+        if (!player.load(states[latencies.size()]) || !player.matches(info->id, value)) {
+            fail("the plug-in did not load the state it saved");
+            return;
+        }
+        latencies.push_back(player.latencySamples());
     }
 
     std::atomic<bool> playing{true};
@@ -361,24 +406,37 @@ void checkQuality(Player& player) {
         }
     });
     constexpr int kLoads = 200;
-    int applied = 0;
+    // Make progress in the player a precondition for the first load and between successive loads.
+    // A fast (or no-op) loader finishing all its calls before the player starts is not a stress test.
+    const auto awaitBlock = [&] {
+        const auto before = blocks.load();
+        while (played.load() && blocks.load() == before)
+            std::this_thread::yield();
+    };
+    int restored = 0;
+    awaitBlock();
     for (int i = 0; i < kLoads && played.load(); ++i) {
         const auto which = static_cast<std::size_t>(i % 2);
-        if (!player.load(states[which]))
-            fail("a state load while playing failed");
-        if (latencies[0] != latencies[1] && player.latencySamples() == latencies[which])
-            ++applied;
+        const double expected = which == 0 ? info->min_value : info->max_value;
+        if (!player.load(states[which]) || !player.matches(info->id, expected)) {
+            fail(name + " did not restore " + std::to_string(expected) + " on load " + std::to_string(i + 1));
+            break;
+        }
+        if (player.latencySamples() != latencies[which]) {
+            fail(name + " did not restore the reported latency on load " + std::to_string(i + 1));
+            break;
+        }
+        ++restored;
+        awaitBlock();
     }
     playing = false;
     audio.join();
-    std::printf("Quality: latency %u and %u samples; %d state loads while %llu blocks played, %d taking effect at "
-                "once\n",
-                latencies[0], latencies[1], kLoads, static_cast<unsigned long long>(blocks.load()), applied);
+    std::printf("%s: latency %u and %u samples; %d state loads while %llu blocks played\n", name.c_str(), latencies[0],
+                latencies[1], restored, static_cast<unsigned long long>(blocks.load()));
     if (!played.load())
         fail("a block played while states were loading failed or played a value that is not a number");
-    if (latencies[0] != latencies[1] && applied == 0)
-        fail("no state load changed the latency while the plug-in played, so the loads rebuilt nothing: a load that "
-             "changes Quality must rebuild the engine before it returns, as the VST3 and AU builds do");
+    if (restored == kLoads)
+        std::puts("[hba-probe] clapQuality");
 }
 
 } // namespace
@@ -386,18 +444,26 @@ void checkQuality(Player& player) {
 int main(int argc, char** argv) {
     mainThread = std::this_thread::get_id();
     if (argc < 3 || (argc - 3) % 2 != 0) {
-        std::fprintf(stderr, "usage: %s <binary> <plug-in path> [--infinite Name=value]...\n", argv[0]);
+        std::fprintf(stderr,
+                     "usage: %s <binary> <plug-in path> [--quality name] [--tail-state file] [--finite A=value] "
+                     "[--infinite A=value,B=value]...\n",
+                     argv[0]);
         return 2;
     }
-    std::vector<Setting> infinite;
+    std::string quality, finite, tailState;
+    std::vector<std::string> infinite;
     for (int i = 3; i < argc; i += 2) {
         const std::string_view flag = argv[i];
-        const auto setting = parseSetting(argv[i + 1]);
-        if (!setting || flag != "--infinite") {
-            std::fprintf(stderr, "expected --infinite Name=value, got %s %s\n", argv[i], argv[i + 1]);
+        if (flag == "--quality")
+            quality = argv[i + 1];
+        else if (flag == "--tail-state")
+            tailState = argv[i + 1];
+        else if (flag == "--finite")
+            finite = argv[i + 1];
+        else if (flag == "--infinite")
+            infinite.emplace_back(argv[i + 1]);
+        else
             return 2;
-        }
-        infinite.push_back(*setting);
     }
 
     hba::test::Library library(argv[1]);
@@ -417,7 +483,6 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("%s %s\n", desc->name, desc->version);
-    requireTailSetting(desc->id, infinite);
     if (!plugin->activate(plugin, kRate, 1, kBlock)) {
         fail("the plug-in did not activate at 48 kHz");
     } else {
@@ -431,11 +496,28 @@ int main(int argc, char** argv) {
             fail("two seconds of noise did not play, or played a value that is not a number");
         const auto tail = player.tailSamples();
         std::printf("tail %u samples, latency %u samples\n", tail, player.latencySamples());
-        if (tail > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max()))
+        constexpr auto endless = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
+        if (tail > endless)
             fail("the tail is " + std::to_string(tail) + " samples, past CLAP's INT32_MAX");
-        for (const auto& setting : infinite)
-            checkInfinite(player, setting);
-        checkQuality(player);
+        if ((!finite.empty() || !tailState.empty()) && tail != endless)
+            fail("expected an infinite tail before loading the finite settings");
+        // A macro route may hold the tail open even at zero. Only a saved session can remove that route.
+        if (!tailState.empty()) {
+            std::ifstream input(tailState, std::ios::binary);
+            const std::vector<std::uint8_t> bytes(std::istreambuf_iterator<char>(input), {});
+            if (bytes.empty() || !player.load(bytes))
+                fail("cannot load finite CLAP session " + tailState);
+        }
+        checkTails(player, finite, infinite);
+        // With no parameter reference (a manual probe), also exercise both existing labels.
+        if (quality.empty()) {
+            if (player.find("Quality"))
+                quality = "Quality";
+            else if (player.find("Oversample"))
+                quality = "Oversample";
+        }
+        if (!quality.empty())
+            checkQuality(player, quality);
         onAudioThread([&] {
             player.stop();
             return true;

@@ -21,6 +21,9 @@ juce_add_plugin(Backplane
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${BN_INSTALL_PLUGIN})
 
+set_property(TARGET Backplane PROPERTY HBA_CLAP_TAIL_STATE_TEST bn_plugin_tests)
+set_property(TARGET Backplane PROPERTY HBA_CLAP_INFINITE_TAIL Audition=1 "Bus Feedback=1")
+
 file(GLOB BN_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(BackplanePresets HEADER_NAME BackplanePresetsData.h NAMESPACE BackplanePresetsData SOURCES ${BN_PRESET_FILES})
 
