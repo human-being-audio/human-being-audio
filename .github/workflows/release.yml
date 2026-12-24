@@ -72,15 +72,7 @@ jobs:
           fi
           if [[ -n $HBA_AAX_SOURCE ]]; then
             [[ $HBA_RELEASE_AAX == true && $HBA_AAX_SOURCE =~ ^[a-f0-9]{40}$ ]]
-            git merge-base --is-ancestor "$HBA_AAX_SOURCE" "$GITHUB_SHA"
-            git diff --exit-code --stat "$HBA_AAX_SOURCE" "$GITHUB_SHA" -- . \
-              ':(exclude).github/workflows/release.yml' \
-              ':(exclude)factory/release/README.md' \
-              ':(exclude)factory/release/aax_payload.py' \
-              ':(exclude)factory/release/bundle.py' \
-              ':(exclude)factory/release/publish.py' \
-              ':(exclude)factory/release/release.py' \
-              ':(exclude)factory/release/test_aax_payload.py'
+            python3 factory/release/aax_payload.py verify-source "$HBA_AAX_SOURCE" "$GITHUB_SHA"
           fi
           env -u HBA_RELEASE_AAX -u HBA_AAX_SOURCE -u HBA_AAX_MACOS_SHA -u HBA_AAX_WINDOWS_SHA \
             python3 -m unittest discover -s factory/release
