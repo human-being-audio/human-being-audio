@@ -6,7 +6,7 @@ import { MICROTUNING, MPE_PLAY, ON_RENDER } from "./kit.ts";
 const manual: ProductManual = {
   intro: [
     "Vitrelith is a 12-voice polyphonic physical-modeling, variable phase-modulation (VPM), and formant-exciter synthesizer. Each voice combines six physical exciters and keytracked unvoiced formant noise with four pitch-stable VPM carriers and a clean pitch-locked sub anchor.",
-    "Excitation drives a phase-delay-compensated dispersive waveguide and a 16-mode 2D modal body in Series, Parallel, Coupled, or Split routing, followed by an exact-response 3-band formant skirt cavity, eight small-signal-verified nonlinear sculpt filters with antiderivative-antialiased stage warmth, and a two-stage Early Room plus 4-line Hadamard Glide Diffusion Chamber.",
+    "Excitation drives a phase-delay-compensated dispersive waveguide and a 16-mode 2D modal body in Series, Parallel, Coupled, or Split routing, followed by an exact-response 3-band formant skirt cavity, seven small-signal-verified nonlinear sculpt filters with antiderivative-antialiased stage warmth, and a two-stage Early Room plus 4-line Hadamard Glide Diffusion Chamber.",
   ],
   quickStart: [
     "Load Vitrelith on a MIDI instrument track. A new instance opens on Init (Mallet exciter and VPM Fold feeding a Pluck String waveguide and Glass Plate body).",
@@ -88,7 +88,7 @@ const manual: ProductManual = {
       title: "Body & Formant (16-Mode Plate & Sculpt Filter)",
       body: [
         "The 16-mode complex-phasor modal body models eight physical materials (Glass Plate, Steel Sheet, Hollow Wood, Marimba Bar, Stretched Latex, Quartz Rod, Bowed Bell, and Chladni Plate) with continuous Morph, Inharmonicity, Decay, Tilt, and ±24 st Tuning.",
-        "Signals pass through an exact-response 3-band parallel Formant Skirt cavity (morphing smoothly through A, E, I, O, U, Chrome, and Hollow stops with ±24 st formant shift and bandwidth Skirt) and eight small-signal-verified post-filters (Clean LP 24, Warm LP 24, Scream LP 18, Morph 12, BP 24, HP 24, Notch, and Bypass) with ADAA2 stage saturation (or LP–BP–HP morphing in Morph 12), Filter Keytrack, and Filter Env sweep.",
+        "Signals pass through an exact-response 3-band parallel Formant Skirt cavity (morphing smoothly through A, E, I, O, U, Chrome, and Hollow stops with ±24 st formant shift and bandwidth Skirt) and seven small-signal-verified post-filters (Clean LP 24, Warm LP 24, Scream LP 18, Morph 12, BP 24, HP 24 and Notch, or Bypass) with ADAA2 stage saturation (or LP–BP–HP morphing in Morph 12), Filter Keytrack, and Filter Env sweep.",
       ],
       sections: ["Modal Body", "Formant & Filter"],
     },

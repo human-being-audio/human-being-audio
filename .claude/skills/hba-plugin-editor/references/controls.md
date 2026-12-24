@@ -138,7 +138,7 @@ draggable picture on a time axis that gives short glides room (`glideGraph`), an
   name or category, Escape clears); star on hover or when starred; favourites keyed by category + name, kept in
   the product's user folder outside `Presets/` (a preset named "Favourites" must not collide); starring outside
   the Favourites tab keeps the scroll position; arrow keys load the next/previous shown preset.
-- **Shapes** (kit `shapes.cpp`, `shape_banks.cpp`; `motion.md`): about ninety factory shapes in ten banks and the
+- **Shapes** (kit `shapes.cpp`, `shape_banks.cpp`; `motion.md`): factory shapes in banks and the
   player's own, browsed over the modulator's page (click plays and stays open, double-click plays and closes),
   stepped ‹ › from the strip under the values, saved with a name (Save shape), renamed, replaced, deleted and
   starred (factory ones too); a shape made for a length sets it. Re-read the user file before every write (two

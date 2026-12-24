@@ -8,6 +8,7 @@ import {
   REFUND_DAYS,
   SUPPORT_REPLY_DAYS,
 } from "../../lib/legal.ts";
+import { PAID_PRODUCTS_LISTED } from "../../lib/listing.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import {
   CLAP_FOLDERS,
@@ -142,9 +143,11 @@ const SupportPage = () => (
             install one at a time. Plugins released during {EDITION} are added
             to your order as they come out.
           </p>
-          <p>
-            {INTRO_PRICE} {INTRO_PRICE_KEEPS}
-          </p>
+          {PAID_PRODUCTS_LISTED && (
+            <p>
+              {INTRO_PRICE} {INTRO_PRICE_KEEPS}
+            </p>
+          )}
         </section>
 
         <section aria-labelledby="updates-title" id="updates">
@@ -447,19 +450,21 @@ const SupportPage = () => (
                 </p>
               </div>
             </details>
-            <details>
-              <summary>Single plugins towards {nameOf(BUNDLE)}</summary>
-              <div className="faq__body">
-                <p>
-                  Bought single plugins and want {nameOf(BUNDLE)}? Email{" "}
-                  <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from
-                  the address you bought with, and we send you a code worth what
-                  you paid for your single plugins, up to {nameOf(BUNDLE)}’s
-                  price. It works once, on {nameOf(BUNDLE)} only, for{" "}
-                  {CREDIT_DAYS} days.
-                </p>
-              </div>
-            </details>
+            {PAID_PRODUCTS_LISTED && (
+              <details>
+                <summary>Single plugins towards {nameOf(BUNDLE)}</summary>
+                <div className="faq__body">
+                  <p>
+                    Bought single plugins and want {nameOf(BUNDLE)}? Email{" "}
+                    <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> from
+                    the address you bought with, and we send you a code worth
+                    what you paid for your single plugins, up to{" "}
+                    {nameOf(BUNDLE)}’s price. It works once, on {nameOf(BUNDLE)}{" "}
+                    only, for {CREDIT_DAYS} days.
+                  </p>
+                </div>
+              </details>
+            )}
             <details>
               <summary>Installing</summary>
               <div className="faq__body">

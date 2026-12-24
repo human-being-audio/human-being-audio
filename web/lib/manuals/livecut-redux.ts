@@ -124,7 +124,7 @@ const manual: ProductManual = {
     {
       title: "Modulators and the matrix",
       body: [
-        "Mod 1 and Mod 2 are Motion modulators synced to the host’s bars, with ninety factory shapes and custom drawable curves. Retrig restarts at every phrase, Envelope plays once per phrase, and Free R runs in Hz from each phrase’s start.",
+        "Mod 1 and Mod 2 are Motion modulators synced to the host’s bars, with a library of factory shapes and custom drawable curves. Retrig restarts at every phrase, Envelope plays once per phrase, and Free R runs in Hz from each phrase’s start.",
         "The sixteen-route matrix connects Mod 1, Mod 2, Phrase (progress through the current phrase), Random (drawn deterministically per phrase from Seed and bar), mod wheel, pressure, slide (CC74) and the eight macros. Every route has a drawable response curve. A block reads its routes once at its start, keeping the stage forecast exact.",
       ],
       sections: ["Mod 1", "Mod 2"],
