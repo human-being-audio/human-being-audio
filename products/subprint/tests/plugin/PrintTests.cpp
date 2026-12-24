@@ -68,6 +68,25 @@ struct Session {
     }
 };
 
+// A session with three prints, saved with the second one open.
+struct SavedSession {
+    Session s;
+    juce::MemoryBlock blob;
+
+    SavedSession() {
+        s.model->setOpenPrint(3);
+        blob = s.saved();
+    }
+};
+
+// An instance to open a session in, its own opening print made.
+std::unique_ptr<ln::PluginProcessor> newInstance() {
+    auto processor = std::make_unique<ln::PluginProcessor>();
+    processor->prepareToPlay(44100.0, 256);
+    REQUIRE(processor->printStore.waitForIdle(10000));
+    return processor;
+}
+
 juce::ValueTree treeOf(const juce::MemoryBlock& blob) {
     return juce::ValueTree::fromXml(
         *juce::AudioProcessor::getXmlFromBinary(blob.getData(), static_cast<int>(blob.getSize())));
@@ -242,50 +261,58 @@ TEST_CASE("Undo, Redo and A/B take a print's edits back in the print they were m
     CHECK_FALSE(s.model->canUndo());
 }
 
-TEST_CASE("A session keeps every print's recipe beside the audio earlier releases read", "[plugin][prints][recall]") {
-    Session s;
-    s.model->setOpenPrint(3);
-    const auto blob = s.saved();
-    ln::PluginProcessor restored;
-    restored.prepareToPlay(44100.0, 256);
-    REQUIRE(restored.printStore.waitForIdle(10000));
+TEST_CASE("A session opens with its last print as saved, and any of its prints opens", "[plugin][prints][recall]") {
+    SavedSession saved;
+    auto& s = saved.s;
+    const auto instance = newInstance();
+    auto& restored = *instance;
+    restored.setStateInformation(saved.blob.getData(), static_cast<int>(saved.blob.getSize()));
+    CHECK(same(restored.printStore.playing(), *s.playing()));
+    CHECK(restored.printStore.openGeneration() == 0);
+    CHECK(restored.printStore.recipes() == s.made);
+    const auto tiles = restored.printStore.tiles(), were = s.processor->printStore.tiles();
+    REQUIRE(tiles.size() == 3);
+    for (std::size_t i = 0; i < tiles.size(); ++i) {
+        CHECK(tiles[i].opens);
+        CHECK_FALSE(tiles[i].rendering);
+        CHECK(tiles[i].label == were[i].label);
+        CHECK(tiles[i].peaks == were[i].peaks);
+    }
+    ln::PluginModel model(restored);
+    model.setOpenPrint(3);
+    model.begin(Id::drive);
+    model.set(Id::drive, 0.77f);
+    model.end(Id::drive);
+    REQUIRE(restored.printStore.waitForIdle(20000));
+    auto expected = s.made;
+    expected[1].params[Id::drive] = model.get(Id::drive);
+    CHECK(same(restored.printStore.playing(), ln::Engine::renderPrints(expected)));
+}
 
-    SECTION("the last print plays as saved and any of them opens") {
-        restored.setStateInformation(blob.getData(), static_cast<int>(blob.getSize()));
-        CHECK(same(restored.printStore.playing(), *s.playing()));
-        CHECK(restored.printStore.openGeneration() == 0);
-        CHECK(restored.printStore.recipes() == s.made);
-        const auto tiles = restored.printStore.tiles(), were = s.processor->printStore.tiles();
-        REQUIRE(tiles.size() == 3);
-        for (std::size_t i = 0; i < tiles.size(); ++i) {
-            CHECK(tiles[i].opens);
-            CHECK_FALSE(tiles[i].rendering);
-            CHECK(tiles[i].label == were[i].label);
-            CHECK(tiles[i].peaks == were[i].peaks);
-        }
-        ln::PluginModel model(restored);
-        model.setOpenPrint(3);
-        model.begin(Id::drive);
-        model.set(Id::drive, 0.77f);
-        model.end(Id::drive);
-        REQUIRE(restored.printStore.waitForIdle(20000));
-        auto expected = s.made;
-        expected[1].params[Id::drive] = model.get(Id::drive);
-        CHECK(same(restored.printStore.playing(), ln::Engine::renderPrints(expected)));
-    }
-    SECTION("2.2 finds the print where it reads it, and saving there drops the recipes with it") {
-        auto tree = treeOf(blob);
-        const auto asset = tree.getChildWithName("Print");
-        REQUIRE(asset.isValid());
-        CHECK(static_cast<int>(asset["version"]) == 1);
-        CHECK(static_cast<int>(asset["generation"]) == 4);
-        CHECK(asset["pcm"].getBinaryData()->getSize() == s.playing()->left.size() * 2 * sizeof(float));
-        CHECK_FALSE(tree.getChildWithName("Prints").isValid());
-    }
-    SECTION("recipes that cannot be read leave the print it holds, which stacks but does not open") {
-        auto tree = treeOf(blob);
+TEST_CASE("Subprint 2.2 finds a session's print where it reads it, and saving there drops the recipes with it",
+          "[plugin][prints][recall]") {
+    SavedSession saved;
+    auto& s = saved.s;
+    auto tree = treeOf(saved.blob);
+    const auto asset = tree.getChildWithName("Print");
+    REQUIRE(asset.isValid());
+    CHECK(static_cast<int>(asset["version"]) == 1);
+    CHECK(static_cast<int>(asset["generation"]) == 4);
+    CHECK(asset["pcm"].getBinaryData()->getSize() == s.playing()->left.size() * 2 * sizeof(float));
+    CHECK_FALSE(tree.getChildWithName("Prints").isValid());
+}
+
+TEST_CASE("A session whose recipes cannot be read keeps the print it holds, which stacks but does not open",
+          "[plugin][prints][recall]") {
+    SavedSession saved;
+    auto& s = saved.s;
+    for (const int unreadable : {0, 1, 2, 3}) {
+        CAPTURE(unreadable);
+        const auto instance = newInstance();
+        auto& restored = *instance;
+        auto tree = treeOf(saved.blob);
         auto made = tree.getChildWithName("Print").getChildWithName("Prints").getChild(1);
-        switch (GENERATE(0, 1, 2, 3)) {
+        switch (unreadable) {
         case 0:
             made.setProperty("patch", "{\"filt1Hz\": ", nullptr);
             break;
@@ -308,68 +335,82 @@ TEST_CASE("A session keeps every print's recipe beside the audio earlier release
         CHECK(restored.printStore.generation() == 5);
         CHECK(restored.printStore.open(5));
     }
-    SECTION("saved while its prints were still being made, it opens with them made") {
-        s.processor->printStore.setPrints(s.made);
-        s.model->setOpenPrint(2);
-        s.set(Id::drive, 0.61f);
-        const auto early = treeOf(s.saved());
-        s.settle();
-        const auto expected = *s.playing();
-        openSession(restored, early);
-        const auto made = restored.printStore.playing();
-        CHECK(same(made, expected));
+}
 
-        juce::MemoryBlock again;
-        restored.getStateInformation(again);
-        CHECK(treeOf(again).isEquivalentTo(early));
-        openSession(restored, early);
-        CHECK(restored.printStore.playing() == made); // the same audio, not made a second time
+TEST_CASE("A session saved while its prints were still being made opens with them made", "[plugin][prints][recall]") {
+    SavedSession saved;
+    auto& s = saved.s;
+    const auto instance = newInstance();
+    auto& restored = *instance;
+    s.processor->printStore.setPrints(s.made);
+    s.model->setOpenPrint(2);
+    s.set(Id::drive, 0.61f);
+    const auto early = treeOf(s.saved());
+    s.settle();
+    const auto expected = *s.playing();
+    openSession(restored, early);
+    const auto made = restored.printStore.playing();
+    CHECK(same(made, expected));
 
-        ln::PluginModel model(restored);
-        model.setOpenPrint(4);
-        model.begin(Id::drive);
-        model.set(Id::drive, 0.33f);
-        model.end(Id::drive);
-        REQUIRE(restored.printStore.waitForIdle(20000));
-        restored.getStateInformation(again);
-        CHECK(treeOf(again).getChildWithName("Print").isValid());
-    }
-    SECTION("a stack over an import keeps the import") {
-        juce::TemporaryFile wav(".wav");
-        std::vector<float> samples(2 * 9600);
-        for (std::size_t i = 0; i < samples.size(); ++i)
-            samples[i] = 0.4f * std::sin(0.004f * static_cast<float>(i));
-        REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 48000));
-        s.model->setOpenPrint(0);
-        REQUIRE(s.model->loadAudioFile(wav.getFile()));
-        const auto imported = *s.playing();
-        s.model->triggerPrint(true);
-        s.settle();
-        const auto over = treeOf(s.saved());
-        REQUIRE(wav.getFile().deleteFile());
-        openSession(restored, over);
-        CHECK(same(restored.printStore.playing(), *s.playing()));
-        REQUIRE(restored.printStore.tiles().size() == 2);
-        CHECK_FALSE(restored.printStore.tiles()[0].opens);
-        CHECK(restored.printStore.tiles()[1].opens);
-        REQUIRE(restored.printStore.stepBack());
-        CHECK(same(restored.printStore.playing(), imported));
-    }
-    SECTION("a chain numbered past what a session can hold is not one") {
-        auto tree = treeOf(blob);
-        const auto asset = tree.getChildWithName("Print");
-        auto prints = asset.getChildWithName("Prints").createCopy();
-        juce::ValueTree base("Generation");
-        base.copyPropertiesFrom(asset, nullptr);
-        base.setProperty("generation", std::numeric_limits<int>::max() - 1, nullptr);
-        prints.removeChild(0, nullptr);
-        prints.addChild(base, 0, nullptr);
-        tree.removeChild(asset, nullptr);
-        tree.appendChild(prints, nullptr);
-        openSession(restored, tree);
-        CHECK(restored.printStore.tiles().empty());
-        CHECK_FALSE(restored.printStore.hasPrint());
-    }
+    juce::MemoryBlock again;
+    restored.getStateInformation(again);
+    CHECK(treeOf(again).isEquivalentTo(early));
+    openSession(restored, early);
+    CHECK(restored.printStore.playing() == made); // the same audio, not made a second time
+
+    ln::PluginModel model(restored);
+    model.setOpenPrint(4);
+    model.begin(Id::drive);
+    model.set(Id::drive, 0.33f);
+    model.end(Id::drive);
+    REQUIRE(restored.printStore.waitForIdle(20000));
+    restored.getStateInformation(again);
+    CHECK(treeOf(again).getChildWithName("Print").isValid());
+}
+
+TEST_CASE("A session keeps an import under the print stacked over it", "[plugin][prints][recall]") {
+    SavedSession saved;
+    auto& s = saved.s;
+    const auto instance = newInstance();
+    auto& restored = *instance;
+    juce::TemporaryFile wav(".wav");
+    std::vector<float> samples(2 * 9600);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = 0.4f * std::sin(0.004f * static_cast<float>(i));
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 2, 48000));
+    s.model->setOpenPrint(0);
+    REQUIRE(s.model->loadAudioFile(wav.getFile()));
+    const auto imported = *s.playing();
+    s.model->triggerPrint(true);
+    s.settle();
+    const auto over = treeOf(s.saved());
+    REQUIRE(wav.getFile().deleteFile());
+    openSession(restored, over);
+    CHECK(same(restored.printStore.playing(), *s.playing()));
+    REQUIRE(restored.printStore.tiles().size() == 2);
+    CHECK_FALSE(restored.printStore.tiles()[0].opens);
+    CHECK(restored.printStore.tiles()[1].opens);
+    REQUIRE(restored.printStore.stepBack());
+    CHECK(same(restored.printStore.playing(), imported));
+}
+
+TEST_CASE("A session whose prints are numbered past what it can hold opens with none", "[plugin][prints][recall]") {
+    const SavedSession saved;
+    const auto instance = newInstance();
+    auto& restored = *instance;
+    auto tree = treeOf(saved.blob);
+    const auto asset = tree.getChildWithName("Print");
+    auto prints = asset.getChildWithName("Prints").createCopy();
+    juce::ValueTree base("Generation");
+    base.copyPropertiesFrom(asset, nullptr);
+    base.setProperty("generation", std::numeric_limits<int>::max() - 1, nullptr);
+    prints.removeChild(0, nullptr);
+    prints.addChild(base, 0, nullptr);
+    tree.removeChild(asset, nullptr);
+    tree.appendChild(prints, nullptr);
+    openSession(restored, tree);
+    CHECK(restored.printStore.tiles().empty());
+    CHECK_FALSE(restored.printStore.hasPrint());
 }
 
 TEST_CASE("An offline render plays the finished sound whatever was left open", "[plugin][prints]") {
