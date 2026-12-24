@@ -53,6 +53,7 @@ jobs:
             !/web/lib/*
             /web/lib/native-sources.json
             /web/lib/practice.ts
+            /web/lib/blind-corner.ts
             /web/lib/listing.ts
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/queue-guard
@@ -128,6 +129,7 @@ jobs:
             !/web/lib/*
             /web/lib/native-sources.json
             /web/lib/practice.ts
+            /web/lib/blind-corner.ts
             /web/lib/listing.ts
             /web/lib/practice-charts.json
             /web/tests/

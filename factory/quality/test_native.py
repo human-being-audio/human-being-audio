@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import ClassVar
 
 import native
+import repo_rules
 
 CATALOGUE = list(native.catalog.products())
 
@@ -664,7 +665,22 @@ class NativeQualityTests(unittest.TestCase):
                 with self.subTest(path=path, event=event):
                     self.assertIn("website", native.plan_checks(CATALOGUE, [path], event=event)["jobs"])
 
+    def test_the_sparse_checkouts_that_plan_hold_every_website_file_the_planner_reads(self):
+        text = (native.ROOT / ".github/workflows/native.yml").read_text(encoding="utf-8")
+        lists = [
+            [line.strip() for line in block.splitlines()]
+            for block in re.findall(r"sparse-checkout: \|\n((?: {12}\S.*\n)+)", text)
+        ]
+        planning = [paths for paths in lists if "/web/lib/" in paths]
+        self.assertEqual(len(planning), 2, "The plan and python jobs run these tests from a sparse checkout")
+        for paths in planning:
+            for path in ("web/lib/native-sources.json", *native.QUOTING_LESSONS):
+                with self.subTest(path=path):
+                    self.assertIn(f"/{path}", paths, f"Add /{path} to native.yml's sparse checkouts")
+
     def test_a_change_to_what_the_film_tests_read_runs_them(self):
+        # From git's list: the planning job's sparse checkout holds none of the website's lessons.
+        tracked = set(repo_rules.tracked_files(vendored=True))
         for path in (
             "film/YouTube.txt",
             "film/edit.json",
@@ -682,9 +698,7 @@ class NativeQualityTests(unittest.TestCase):
         ):
             for event in native.EVENTS:
                 with self.subTest(path=path, event=event):
-                    self.assertTrue(
-                        (native.ROOT / path).is_file(), f"{path} has moved: name a file the film tests read"
-                    )
+                    self.assertIn(path, tracked, f"{path} has moved: name a file the film tests read")
                     self.assertIn("python", native.plan_checks(CATALOGUE, [path], event=event)["jobs"])
         self.assertNotIn("python", native.plan_checks(CATALOGUE, ["film/series/README.md"])["jobs"])
 

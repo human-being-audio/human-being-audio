@@ -426,6 +426,8 @@ WEBSITE_INPUTS = re.compile(
     r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|pluginval\.sh|"
     r"clap-validator\.sh|former-names\.json|installer-history\.json|fixtures/store/)"
 )
+# The lessons and the course, which quote product code by line: _selected_checks reads them for the files they quote.
+QUOTING_LESSONS = ("web/lib/practice.ts", "web/lib/blind-corner.ts")
 # What the film's tests read besides Python (film/tests/run_ci.py, in the python job).
 FILM_TEST_INPUTS = re.compile(
     r"film/.*\.(?:json|txt|html|js|css)$|\.claude/skills/hba-product-media/scripts/profiles\.json$|"
@@ -1187,8 +1189,7 @@ def _selected_checks(
     # The website job installs Playwright's Ubuntu packages through apt-install.sh (web/scripts/playwright-deps.sh).
     sources = json.loads((ROOT / "web/lib/native-sources.json").read_text())
     website_sources = {*sources["lessonEngines"].values(), *sources["testMacros"]}
-    # The lessons and the course quote product code by line.
-    quoted = "".join((ROOT / "web/lib" / name).read_text() for name in ("practice.ts", "blind-corner.ts"))
+    quoted = "".join((ROOT / path).read_text() for path in QUOTING_LESSONS)
     if (
         full
         or linux_apt
