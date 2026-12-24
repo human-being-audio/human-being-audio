@@ -80,8 +80,8 @@ void PluginModel::keepBounceCurrent() {
     const auto state = bouncer.state();
     if (state != ui::BounceState::ready && state != ui::BounceState::rendering)
         return;
-    const std::uint64_t now =
-        bounceKey(processor_.currentParams(), processor_.playedRoutes(), processor_.modCurves(), bounceRate(processor_));
+    const std::uint64_t now = bounceKey(processor_.currentParams(), processor_.playedRoutes(), processor_.modCurves(),
+                                        bounceRate(processor_));
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != bounceSeenKey_) {
         bounceSeenKey_ = now;

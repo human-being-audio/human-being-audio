@@ -6,8 +6,8 @@
 // processBlock or processBlockBypassed that allocates, locks or calls the system ends the test with its stack.
 //
 // Then what a player lets go of while the plug-in is bypassed, and what a host's reset leaves: neither may leave a note
-// sounding, a pedal down or a wheel moved. Last, notes and controllers a host sends in a block of no samples, as some do
-// to pass changes on while nothing plays.
+// sounding, a pedal down or a wheel moved. Last, notes and controllers a host sends in a block of no samples, as some
+// do to pass changes on while nothing plays.
 #include <hba/dsp/nonblocking.h>
 
 #include <catch2/catch_test_macros.hpp>

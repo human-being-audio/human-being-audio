@@ -2,8 +2,8 @@
 // What a session keeps beside the parameters (hba/host/route_store.h, curve_store.h), built by hba_product_tests
 // against each product's plug-in: a matrix route, a Motion curve and a macro's name, set through the editor's model,
 // come back in a new instance. Then a route whose depth the host automates (depth_automation.h) sounds, rings, is
-// drawn and is measured as one whose patch holds that depth, before and after the host prepares the plug-in again. Last,
-// controllers a host sends in a block of no samples.
+// drawn and is measured as one whose patch holds that depth, before and after the host prepares the plug-in again.
+// Last, controllers a host sends in a block of no samples.
 #include <hba/host/model_edits.h>
 #include <hba/host/plugin_editor.h>
 
@@ -190,8 +190,8 @@ TEST_CASE("A Route Depth the host holds plays, rings, is drawn and is measured a
         REQUIRE(model.route(model.routeSlots() - 1).amount == Catch::Approx(kLive).margin(1.0e-4));
         const double tails[]{patched.processor->getTailLengthSeconds(), live.processor->getTailLengthSeconds()};
         if (std::abs(tails[0] - tails[1]) > 1.0e-3 * (1.0 + std::abs(tails[0])))
-            wrong += "\n  the tail with " + model.destName(dest) + " routed is " + std::to_string(tails[1]) + " s, not " +
-                     std::to_string(tails[0]);
+            wrong += "\n  the tail with " + model.destName(dest) + " routed is " + std::to_string(tails[1]) +
+                     " s, not " + std::to_string(tails[0]);
         patched.model->refreshVisuals();
         model.refreshVisuals();
         const float shown[]{patched.model->played(dest), model.played(dest)};
@@ -209,7 +209,8 @@ TEST_CASE("A Route Depth the host holds plays, rings, is drawn and is measured a
         const auto asked = patched.heard();
         if (const float between = furthestApart(asked, untouched.heard()); between > 0.05f) {
             live.route(dest, kPatch, kLive);
-            INFO("Macro 1 to " << model.destName(dest) << ", in processBlock after a second prepareToPlay: give the "
+            INFO("Macro 1 to " << model.destName(dest)
+                               << ", in processBlock after a second prepareToPlay: give the "
                                   "engine DepthAutomation::prepared(store, audioRoutes_) in prepareToPlay");
             CHECK(furthestApart(asked, live.heard()) < 0.25f * between);
 

@@ -122,8 +122,8 @@ void PluginModel::keepResampleCurrent() {
     const auto state = resampler.state();
     if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
         return;
-    const std::uint64_t now =
-        soundKey(processor_.currentParams(), processor_.playedRoutes(), processor_.curves.all(), processor_.matrix.get());
+    const std::uint64_t now = soundKey(processor_.currentParams(), processor_.playedRoutes(), processor_.curves.all(),
+                                       processor_.matrix.get());
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != resampleSeenKey_) {
         resampleSeenKey_ = now;

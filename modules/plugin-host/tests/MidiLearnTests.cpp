@@ -705,7 +705,8 @@ TEST_CASE("A learned whole-number control steps by one with an encoder and follo
     for (int step = 0; step <= 160; ++step) {
         const int value = step <= 100 ? 127 - step : step - 73;
         play(*processor, {{cc, value}});
-        if (const float nearest = range.start + std::round(static_cast<float>(value) / 127.0f * (range.end - range.start));
+        if (const float nearest =
+                range.start + std::round(static_cast<float>(value) / 127.0f * (range.end - range.start));
             now() != nearest)
             lost += " " + std::to_string(value);
     }

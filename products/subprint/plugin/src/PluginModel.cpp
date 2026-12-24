@@ -314,8 +314,8 @@ hba::core::Level PluginModel::noteLevel(const Params& params) const {
     const double rate = processor_.currentSampleRate() > 8000.0 ? processor_.currentSampleRate() : 48000.0;
     const auto print = processor_.printStore.playing();
     std::vector<float> left, right;
-    Engine::renderOffline(params, processor_.playedRoutes(), processor_.curves.all(), rate, 172.0, 29, 1, print.get(), left,
-                          right, 2);
+    Engine::renderOffline(params, processor_.playedRoutes(), processor_.curves.all(), rate, 172.0, 29, 1, print.get(),
+                          left, right, 2);
     return hba::core::measureLevel(left, right, rate);
 }
 

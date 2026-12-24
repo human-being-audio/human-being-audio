@@ -33,9 +33,7 @@ PluginProcessor::~PluginProcessor() {
     state.removeParameterListener(kQualityId, this);
 }
 
-double PluginProcessor::getTailLengthSeconds() const {
-    return engine_.tailSeconds(values_.snapshot(), playedRoutes());
-}
+double PluginProcessor::getTailLengthSeconds() const { return engine_.tailSeconds(values_.snapshot(), playedRoutes()); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     learn_.resetWheel();
