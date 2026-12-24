@@ -25,8 +25,8 @@ int sanitizeOversamplingFactor(int factor) noexcept HBA_NONBLOCKING {
 
 constexpr double kSlowLiftSeconds = 0.36;
 
-// The frame's work is done strip by strip, each step a pass over the strip with no branch or library call in its way,
-// so that every pass vectorises: bin by bin, a frame at 192 kHz outlasted a block of 128 samples.
+// A frame is worked out in the one block where it falls due. Its work goes strip by strip, each step a pass with no
+// branch or library call in its way, so that every pass vectorises.
 constexpr std::size_t kStrip = 64;
 using Strip = std::array<double, kStrip>;
 using StripF = std::array<float, kStrip>;

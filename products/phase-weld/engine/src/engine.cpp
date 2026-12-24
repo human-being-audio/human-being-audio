@@ -830,8 +830,8 @@ class ForceFieldStft {
         }
     }
 
-    // The field is worked out strip by strip, each step a pass over the strip with no branch or library call in its
-    // way, so that every pass vectorises: bin by bin it was two thirds of the frame.
+    // The field is most of a frame's work, and a frame is worked out in the one block where it falls due. It goes strip
+    // by strip, each step a pass with no branch or library call in its way, so that every pass vectorises.
     static constexpr int kStrip = 64;
     using Strip = std::array<double, static_cast<std::size_t>(kStrip)>;
 
