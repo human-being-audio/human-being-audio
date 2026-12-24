@@ -28,7 +28,7 @@ const manual: ProductManual = {
         "Repeat on a bass stem with MPE Reese Choir. Its 132 Hz Low Guard keeps the sub steady. If it feels too separate from the upper notes, lower the guard a little.",
       ],
       listen:
-        "Listen for the third changing the mood while the fifth stays put. If the bend is hard to hear, raise Morph to 100% and widen Reach until the third catches more of the pad.",
+        "Listen for the third changing the mood while the fifth stays put. If the bend is hard to hear, widen Reach until the third catches more of the pad.",
       controls: ["target", "follow", "morph", "reach", "guardHz"],
     },
     {

@@ -15,7 +15,7 @@ All four routing modes run at the exact same constant latency (`stftSize + osLat
 3. **M/S + Sub (Sub / Upper Mid / Upper Side)**: exact bilinear LR4 sub split with independent Mid and Side upper lanes summing back to unity.
 4. **Parallel (Bus A / Bus B / Bus C)**: exact $1/3$-normalized 3-bus parallel rack for clean layering and cross-bus modulation.
 
-## 12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab
+## 11 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab
 
 Every lane hosts **2 serial slots** (6 active processors simultaneously, all zero-allocation and `[[clang::nonblocking]]`):
 

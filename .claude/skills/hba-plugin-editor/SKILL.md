@@ -67,7 +67,7 @@ Treat each as required, not polish. Details, edge cases and the HBA-2X9 code for
 11. **Motion the way ShaperBox and Bitwig set the bar** (`references/motion.md`): every modulator's cycle in note
     values with feel, a Speed that steps and stays in sync, swing, phase; its shape on its own bars and beats with
     the playhead, the value now, what it sends after depth and a timeline of the next bars as played; points,
-    pencil, line and whole-shape edits; ninety factory shapes in banks and the player's own, saved, starred and
+    pencil, line and whole-shape edits; factory shapes in banks and the player's own, saved, starred and
     browsed — all from the kit (`addMotionValues`, `addMotion`) and the shared timing the engine plays.
 12. **Brand is current everywhere**: About page, app icon and wordmark match the editor.
 13. **Responses**: every matrix route has its own curve over its source's travel, edited on the Responses page

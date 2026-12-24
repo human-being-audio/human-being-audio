@@ -425,12 +425,12 @@ const PRODUCT_DETAILS = {
         "Split incoming stereo audio via 3-Way Fuzzy STN raised-cosine masks (mS + mT + mN = 1.000, < -105 dB broadband unity null), exact bilinear 3-Band LR4 crossovers, Mid/Side + Sub, or normalized 3-bus Parallel—all sharing constant latency, matched HIIR 1×/2×/4× lane and dry oversampling, and phase-matched allpass dry alignment so Mix=50% never comb-filters.",
       ],
       [
-        "12 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab",
+        "11 Real-Time Modular FX & Drawable Poly-ADAA2 LUT Lab",
         "Load two serial slots per lane from eleven zero-allocation processors: Drawable LUT-ADAA2 waveshaper (256-bin piecewise-linear closed-form F1/F2 antiderivatives compiled from any user-drawn curve), Audio-Rate Loopback Self-PM, Schumann PLL Chaos Harmonizer, SAV Nonlinear Modal Collision Rattle, 14-Pole Z-Plane Morphing Filterbank, Post-Pole-1 Ladder / Staggered 5-Band Talking Filter, Pedal Drive + West Coast Folder, 16-Stage Exact-Unity Allpass Transient Chirp, Bode Elliptic Hilbert Shifter, key-tracked Key Crush, and 12-Pole Phaser.",
       ],
       [
         "Cross-Lane Ring Feedback, Master Bus & 32-Slot MapCurve Matrix",
-        "Feed lanes around a soft-limited DC-blocked ring (C → A → B → C), lock low-end energy with a bilinear LR4 Mono Sub Shield, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ, and 4× lookahead true-peak limiter, and modulate any parameter from six Motion shapes, three live per-lane envelopes (Env A/B/C), Centroid, Flux, MIDI expression, and eight bespoke macros.",
+        "Feed lanes around a soft-limited DC-blocked ring (C → A → B → C), lock low-end energy with a bilinear LR4 Mono Sub Shield, finish through a TPT SVF, 1 kHz-pivoted bilinear Tilt EQ, and 4× lookahead true-peak limiter, and modulate any parameter from six Motion modulators, three live per-lane envelopes (Env A/B/C), Centroid, Flux, MIDI expression, and eight bespoke macros.",
       ],
     ],
     credits:
@@ -701,7 +701,7 @@ const PRODUCT_DETAILS = {
     form: "chladni",
     tagline:
       "Dispersive waveguides, 16-mode Chladni bodies, VPM carriers and 3-band formant cavities.",
-    body: "Twelve polyphonic and MPE voices pair six physical exciters and four pitch-stable VPM carriers with six phase-delay-compensated dispersive waveguides and eight 16-mode 2D modal bodies in Series, Parallel, Coupled or Split routing. Shape through an exact-response 3-band formant skirt cavity, eight nonlinear sculpt filters with ADAA2 stage warmth, a clean pitch-locked sub anchor, a 4-lane tempo-synced Free EG Gesture Looper and a 4-line Hadamard Glide Diffusion Chamber.",
+    body: "Twelve polyphonic and MPE voices pair six physical exciters and four pitch-stable VPM carriers with six phase-delay-compensated dispersive waveguides and eight 16-mode 2D modal bodies in Series, Parallel, Coupled or Split routing. Shape through an exact-response 3-band formant skirt cavity, seven nonlinear sculpt filters with ADAA2 stage warmth, a clean pitch-locked sub anchor, a 4-lane tempo-synced Free EG Gesture Looper and a 4-line Hadamard Glide Diffusion Chamber.",
     features: [
       [
         "Six dispersive waveguides & eight 16-mode modal bodies",
@@ -709,7 +709,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Hybrid physical exciter, VPM carrier & 3-band formant skirt",
-        "Combine Mallet, Pick, Bow, Breath, Scrape and Click exciters with keytracked formant noise, four pitch-stable VPM modes with equal-power unison, a 3-band parallel formant skirt cavity, eight exact-response post-filters with ADAA2 saturation and a clean sub anchor.",
+        "Combine Mallet, Pick, Bow, Breath, Scrape and Click exciters with keytracked formant noise, four pitch-stable VPM modes with equal-power unison, a 3-band parallel formant skirt cavity, seven exact-response post-filters with ADAA2 saturation and a clean sub anchor.",
       ],
       [
         "Playable Chladni stage, 4-lane Free EG & Glide Chamber",
