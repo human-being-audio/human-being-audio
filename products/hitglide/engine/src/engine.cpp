@@ -614,7 +614,8 @@ struct Engine::Impl {
         snapHoldFrames = 0;
         auditionHoldFrames = 0;
         sustainLastInt = -1;
-        smoothDynGain = ballisticDynamicsGain(0.0, static_cast<double>(p[ParamId::dynamics]));
+        // The first hit comes before the next control step, which would set this.
+        smoothDynGain = cachedDynGain = ballisticDynamicsGain(0.0, static_cast<double>(p[ParamId::dynamics]));
         const double startRef = currentRefRms(p) * smoothDynGain;
         rmsTrack = startRef * startRef;
     }
@@ -898,8 +899,7 @@ struct Engine::Impl {
                 if (st.triggered) {
                     fireGrain(played, st.instHz, st.fusion, st.triggerFrac, targetDynGain);
                     tel.phraseHit = {tel.phraseHit.count + 1, static_cast<double>(i) + st.triggerFrac,
-                                     static_cast<float>(ballisticDynamicsGain(st.progress, played[ParamId::dynamics])),
-                                     static_cast<float>(effectiveNote)};
+                                     static_cast<float>(targetDynGain), static_cast<float>(effectiveNote)};
                 }
                 if (st.finished) {
                     const double res = std::abs(static_cast<double>(solver.targetHits()) - solver.phase());
