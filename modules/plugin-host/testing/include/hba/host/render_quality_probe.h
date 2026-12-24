@@ -29,6 +29,8 @@ struct BounceSetup {
     float velocity = 1.0f;
     double inputHz = 2637.02; // an effect's input
     float inputLevel = 0.9f;
+    bool expectQualityDifference = true;  // a dry monitor checks its processing budget separately
+    bool qualityFollowsBlockMode = false; // for processors that can change quality at one latency
     // Sets the sound under test before the processor is prepared (its parameters, a preset).
     std::function<void(juce::AudioProcessor&)> patch;
 };
@@ -36,6 +38,7 @@ struct BounceSetup {
 struct BounceTake {
     std::vector<float> left, right;
     int latency = 0;
+    bool finite = true;
 };
 
 // Throws for an id the processor does not have, so a test's patch cannot silently miss.
@@ -51,7 +54,8 @@ inline void setParameter(juce::AudioProcessor& processor, const juce::String& id
 
 // Plays `processor` as the setup says, in the order a host does: the sound, the live Quality, the on-render step,
 // the process mode, then prepareToPlay. ProcessorT keeps an hba::host::RenderQuality as `renderQuality`.
-template <class ProcessorT> BounceTake bounce(ProcessorT& processor, const BounceSetup& setup) {
+template <class ProcessorT>
+BounceTake bounce(ProcessorT& processor, const BounceSetup& setup, bool switchAfterPrepare = false) {
     if (setup.patch)
         setup.patch(processor);
     setParameter(processor, setup.qualityId, static_cast<float>(setup.liveStep));
@@ -61,6 +65,8 @@ template <class ProcessorT> BounceTake bounce(ProcessorT& processor, const Bounc
 
     BounceTake take;
     take.latency = std::max(0, processor.getLatencySamples());
+    // Some hosts first announce an export in the process callback. This must never leave
+    // the latency reported at activation out of step with the samples the host gets.
     const int total = take.latency + setup.frames;
     const int channels =
         std::max(2, std::max(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()));
@@ -71,6 +77,12 @@ template <class ProcessorT> BounceTake bounce(ProcessorT& processor, const Bounc
     take.right.reserve(static_cast<std::size_t>(total));
     constexpr double twoPi = 6.283185307179586;
     for (int start = 0; start < total; start += setup.blockSize) {
+        if (switchAfterPrepare) {
+            const bool flip = setup.qualityFollowsBlockMode || (start >= total / 3 && start < total * 2 / 3);
+            const bool offline = flip != setup.offline;
+            if (processor.isNonRealtime() != offline)
+                processor.setNonRealtime(offline);
+        }
         const int n = std::min(setup.blockSize, total - start);
         juce::AudioBuffer<float> block(buffer.getArrayOfWritePointers(), channels, n);
         block.clear();
@@ -87,6 +99,8 @@ template <class ProcessorT> BounceTake bounce(ProcessorT& processor, const Bounc
             midi.addEvent(juce::MidiMessage::noteOn(1, setup.note, setup.velocity), 0);
         }
         processor.processBlock(block, midi);
+        if (take.latency != processor.getLatencySamples())
+            throw std::runtime_error("Latency changed during a render");
         for (int i = 0; i < n; ++i) {
             take.left.push_back(block.getSample(0, i));
             take.right.push_back(block.getSample(processor.getTotalNumOutputChannels() > 1 ? 1 : 0, i));
@@ -100,6 +114,9 @@ template <class ProcessorT> BounceTake bounce(ProcessorT& processor, const Bounc
         processor.processBlock(block, midi);
     }
     processor.releaseResources();
+    for (const auto* channel : {&take.left, &take.right})
+        if (!std::all_of(channel->begin(), channel->end(), [](float s) { return std::isfinite(s); }))
+            take.finite = false;
     take.left.erase(take.left.begin(), take.left.begin() + take.latency);
     take.right.erase(take.right.begin(), take.right.begin() + take.latency);
     return take;
@@ -112,8 +129,8 @@ struct RenderQualityFindings {
     bool asLiveBouncesLive = false;
     // Rendered offline with the on-render step, the bounce is that step played live, latency included.
     bool bounceIsThatStep = false;
-    // One processor played live, rendered, then played live again reports and plays each step in turn: the live
-    // latency, the bounce's, the live one again, each take folding within 1 dB of the fresh processor's.
+    // The same instance returns to live playback. A mode change without preparing again
+    // must also preserve the latency and match the reference for the step the host expects.
     bool switchesBack = false;
     int liveLatency = 0;
     int bounceLatency = 0;
@@ -125,67 +142,89 @@ struct RenderQualityFindings {
     bool finite = true;
 };
 
-// Plays `setup` five ways, each on a fresh processor from `make` (a std::unique_ptr to a processor with a
-// `renderQuality`): live at setup.liveStep, live with `onRender` chosen, offline As live, offline with `onRender`,
-// and live at `onRender`; then three times on one processor, live, offline and live, with `onRender` chosen. `f0` is
-// what the take's harmonics are measured against; the first `settle` samples are left out of the fold.
+// Fresh instances are exact references. A reused instance can keep voice phases across preparations,
+// so compare its level and folded energy to those references after settling, on both channels.
 template <class Make>
 RenderQualityFindings compareRenderQuality(Make make, BounceSetup setup, int onRender, double f0, int settle = 8192) {
     std::puts("[hba-probe] compareRenderQuality");
-    const auto play = [&](int live, int chosen, bool offline) {
-        auto processor = make();
+    RenderQualityFindings found;
+    const auto run = [&](auto& processor, int live, int chosen, bool offline, bool flip = false) {
         auto s = setup;
         s.liveStep = live;
         s.renderStep = chosen;
         s.offline = offline;
-        return bounce(*processor, s);
+        auto take = bounce(processor, s, flip);
+        found.finite = found.finite && take.finite;
+        for (const auto* channel : {&take.left, &take.right})
+            if (std::none_of(channel->begin(), channel->end(), [](float x) { return x != 0.f; }))
+                throw std::runtime_error("Silent channel in a render quality comparison");
+        return take;
     };
-    const auto live = play(setup.liveStep, hba::core::kRenderAsLive, false);
-    const auto liveChosen = play(setup.liveStep, onRender, false);
-    const auto asLive = play(setup.liveStep, hba::core::kRenderAsLive, true);
-    const auto bounced = play(setup.liveStep, onRender, true);
-    const auto stepLive = play(onRender, hba::core::kRenderAsLive, false);
-
+    const auto play = [&](int live, int chosen, bool offline, bool flip = false) {
+        auto processor = make();
+        return run(*processor, live, chosen, offline, flip);
+    };
     const auto same = [](const BounceTake& a, const BounceTake& b) {
         return a.latency == b.latency && a.left == b.left && a.right == b.right;
     };
-    const auto fold = [&](const BounceTake& take) {
-        const auto skip = std::min(static_cast<std::size_t>(std::max(0, settle)), take.left.size());
-        return hba::dsp::probe::inharmonicDb(take.left.data() + skip, take.left.size() - skip, f0, setup.sampleRate);
+    const auto fold = [&](const std::vector<float>& side) {
+        const auto skip = std::min(static_cast<std::size_t>(std::max(0, settle)), side.size());
+        return hba::dsp::probe::inharmonicDb(side.data() + skip, side.size() - skip, f0, setup.sampleRate);
     };
-    RenderQualityFindings found;
-    found.liveUntouched = same(live, liveChosen);
-    found.asLiveBouncesLive = same(live, asLive);
+    const auto energy = [](const std::vector<float>& side) {
+        double sum = 0.;
+        for (const auto x : side)
+            sum += static_cast<double>(x) * x;
+        return sum;
+    };
+    const auto close = [&](const std::vector<float>& a, const std::vector<float>& b) {
+        return std::abs(fold(a) - fold(b)) <= 1.0 && std::abs(10.0 * std::log10(energy(a) / energy(b))) <= 1.0;
+    };
+    constexpr int asLive = hba::core::kRenderAsLive;
+    const auto live = play(setup.liveStep, asLive, false);
+    const auto bounced = play(setup.liveStep, onRender, true);
+    const auto stepLive = play(onRender, asLive, false);
+    found.liveUntouched = same(live, play(setup.liveStep, onRender, false));
+    found.asLiveBouncesLive = same(live, play(setup.liveStep, asLive, true));
     found.bounceIsThatStep = same(bounced, stepLive);
+    // The player may have raised the live step after picking an export step. The saved
+    // choice then acts as a floor, never a downgrade.
+    for (int step = setup.liveStep + 1; step < onRender; ++step) {
+        const auto intermediate = play(step, asLive, false);
+        const auto upgrade = play(setup.liveStep, step, true);
+        const auto higher = play(onRender, step, true);
+        found.bounceIsThatStep = found.bounceIsThatStep && same(intermediate, upgrade) && same(higher, stepLive);
+    }
     found.liveLatency = live.latency;
     found.bounceLatency = bounced.latency;
-    found.liveFoldDb = fold(live);
-    found.bounceFoldDb = fold(bounced);
+    found.liveFoldDb = fold(live.left);
+    found.bounceFoldDb = fold(bounced.left);
+    found.switchesBack = true;
     {
         auto processor = make();
-        auto s = setup;
-        s.renderStep = onRender;
-        const auto within1dB = [](double a, double b) { return std::abs(a - b) <= 1.0; };
-        bool holds = true;
         for (const bool offline : {false, true, false}) {
-            s.offline = offline;
-            const auto take = bounce(*processor, s);
+            const auto take = run(*processor, setup.liveStep, onRender, offline);
             const auto& fresh = offline ? bounced : live;
-            holds = holds && take.latency == fresh.latency && within1dB(fold(take), fold(fresh));
+            if (take.latency != fresh.latency || !close(take.left, fresh.left) || !close(take.right, fresh.right))
+                found.switchesBack = false;
         }
-        found.switchesBack = holds;
     }
-    double heard = 0.0, apart = 0.0;
-    for (std::size_t i = 0; i < std::min(live.left.size(), bounced.left.size()); ++i) {
-        heard += static_cast<double>(live.left[i]) * live.left[i];
-        const double d = static_cast<double>(bounced.left[i]) - live.left[i];
-        apart += d * d;
+    for (const bool offline : {false, true}) {
+        const auto flipped = play(setup.liveStep, onRender, offline, true);
+        const auto& reference = offline != setup.qualityFollowsBlockMode ? bounced : live;
+        if (!same(flipped, reference))
+            found.switchesBack = false;
     }
+    double apart = 0.0;
+    for (std::size_t i = 0; i < live.left.size(); ++i) {
+        const double dl = static_cast<double>(bounced.left[i]) - live.left[i];
+        const double dr = static_cast<double>(bounced.right[i]) - live.right[i];
+        apart += dl * dl + dr * dr;
+    }
+    const double heard = energy(live.left) + energy(live.right);
     found.differenceDb = 10.0 * std::log10(std::max(apart, 1.0e-30) / std::max(heard, 1.0e-30));
-    for (const auto* take : {&live, &bounced})
-        for (const auto& side : {take->left, take->right})
-            for (const float s : side)
-                found.finite = found.finite && std::isfinite(s);
+    if (setup.expectQualityDifference && apart == 0.)
+        throw std::runtime_error("Quality did not change any sample in the render quality comparison");
     return found;
 }
 
