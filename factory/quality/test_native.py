@@ -1283,9 +1283,12 @@ class NativeQualityTests(unittest.TestCase):
         self.assertFalse(mixed["windows_editor_only"], "A full Torus Glide build carries the shared editor tests")
         self.assertFalse(mixed["windows_skip_tests"] or mixed["livecut_build_only"])
 
-        # Where only Pole Field is available, fill the sample from the longest builds first.
+        # Where only Pole Field is available, fill the sample from the longest builds first. The ranking is this case's
+        # own, so a re-rank from new timings cannot change what it expects.
         products = ["torus-glide", "kick-stencil", "pole-field", "future-instrument", "backplane"]
-        small = self.pull_request([workflow], products)
+        ranking = ("torus-glide", "pole-field", "kick-stencil", "backplane")
+        with unittest.mock.patch.object(native, "MACOS_LONGEST_FIRST", ranking):
+            small = self.pull_request([workflow], products)
         self.assertCountEqual(small["windows"], ["pole-field", "future-instrument", "torus-glide"])
         self.assertFalse(small["windows_editor_only"])
 
