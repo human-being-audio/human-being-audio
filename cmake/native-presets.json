@@ -65,7 +65,7 @@
   ],
   "testPresets": [
     { "name": "tests", "hidden": true, "output": { "outputOnFailure": true, "outputJUnitFile": "junit.xml" },
-      "execution": { "timeout": 60 } },
+      "execution": { "noTestsAction": "error", "timeout": 60 } },
     { "name": "tests-rtsan", "hidden": true, "inherits": "tests", "configurePreset": "rtsan",
       "filter": { "include": { "label": "^realtime$" } }, "execution": { "noTestsAction": "error", "jobs": 4 } },
     { "name": "tests-assertions", "hidden": true, "inherits": "tests", "configurePreset": "assertions",

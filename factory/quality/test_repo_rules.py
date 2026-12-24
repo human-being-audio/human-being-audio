@@ -349,6 +349,32 @@ class TreeTests(unittest.TestCase):
                 + "\n".join(hits)
             )
 
+    def test_links_in_the_repos_markdown_lead_somewhere(self):
+        hits = repo_rules.dangling_links(repo_rules.tracked_files(vendored=True))
+        if hits:
+            self.fail(
+                "These links lead to nothing in the repo. Point each at the file's new path; for one that is gone, link "
+                "to it on GitHub at a commit that has it (https://github.com/human-being-audio/human-being-audio/blob/"
+                "<sha>/<path>), as a dated study or audit should for any file it measured:\n" + "\n".join(hits)
+            )
+
+    def test_dangling_links(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs" / "a b").mkdir(parents=True)
+            (root / "docs" / "guide.md").write_text(
+                "[here](../factory/x.py#L3) [folder](a%20b/) [gone](old.md#part) and [spaced](<a b/c.md>)\n"
+                "[web](https://example.com/old.md) [mail](mailto:a@b.c) [top](#part) [route](/plugins) `[code](no.md)`\n"
+                "```\n[fenced](no.md)\n```\n"
+                '![shot](shot.png "A title") [ref][r]\n\n[r]: ./nope/\n',
+                encoding="utf-8",
+            )
+            files = ["docs/guide.md", "docs/a b/c.md", "factory/x.py"]
+            self.assertEqual(
+                repo_rules.dangling_links(files, root),
+                ["docs/guide.md:1: old.md#part", "docs/guide.md:6: shot.png", "docs/guide.md:8: ./nope/"],
+            )
+
     def test_agents_guide_links_to_the_studio_principles(self):
         guide = (repo_rules.ROOT / repo_rules.AGENTS_GUIDE).read_text(encoding="utf-8")
         links = {target.partition("#")[0] for target in re.findall(r"\]\(([^)\n]+)\)", guide)}
@@ -1709,10 +1735,12 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
                     "products/b/plugin/src/PluginProcessor.cpp": "P::~P() { stopUpdates(); }\n",
                     "products/c/plugin/src/PluginProcessor.h": "class P {};\n",
+                    "products/d/plugin/src/Processor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
                 },
             )
             self.assertEqual(
-                repo_rules.updater_without_stop_hits(files, root), ["products/a/plugin/src/PluginProcessor.h"]
+                repo_rules.updater_without_stop_hits(files, root),
+                ["products/a/plugin/src/PluginProcessor.h", "products/d/plugin/src/Processor.h"],
             )
 
     def test_no_processor_is_a_juce_async_updater(self):
@@ -3217,10 +3245,13 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     ),
                     "products/a/plugin/src/PluginEditor.h": "class E : private juce::AsyncUpdater {};\n",
                     "products/b/plugin/src/PluginProcessor.h": "class P : private hba::host::RealtimeAsyncUpdater {};\n",
+                    "products/c/plugin/src/Processor.h": "class P : private juce::AsyncUpdater {};\n",
+                    "products/d/Processor.h": "class Analysis : private juce::AsyncUpdater {};\n",
                 },
             )
             self.assertEqual(
-                repo_rules.processor_async_updater_hits(files, root), ["products/a/plugin/src/PluginProcessor.h:2"]
+                repo_rules.processor_async_updater_hits(files, root),
+                ["products/a/plugin/src/PluginProcessor.h:2", "products/c/plugin/src/Processor.h:1"],
             )
 
     def test_editor_history_ignores_visual_ring_buffer_and_catches_studio_history(self):
@@ -3279,9 +3310,13 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "products/b/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
                     "products/c/presets/one.json": '{"name": "One"}',
                     "products/d/plugin/src/PluginProcessor.h": "int getNumPrograms() override { return 1; }\n",
+                    "products/e/presets/one.json": '{"name": "One"}',
+                    "products/e/presets/programs.txt": "one.json\n",
+                    "products/e/plugin/src/Processor.h": "int getNumPrograms() override { return 1; }\n",
                 },
             )
             self.assertEqual(repo_rules.program_list_gaps(["a", "d"], files, root), [])
+            self.assertEqual(len(repo_rules.program_list_gaps(["e"], files, root)), 1)
             gaps = repo_rules.program_list_gaps(["b", "c"], files, root)
             self.assertEqual(len(gaps), 6, gaps)
             self.assertTrue(any("one.json is listed twice" in g for g in gaps))

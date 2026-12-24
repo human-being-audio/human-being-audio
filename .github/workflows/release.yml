@@ -84,7 +84,10 @@ jobs:
             exit 1
           fi
           if [[ -n $HBA_AAX_SOURCE ]]; then
-            [[ $HBA_RELEASE_AAX == true && $HBA_AAX_SOURCE =~ ^[a-f0-9]{40}$ ]]
+            if [[ $HBA_RELEASE_AAX != true || ! $HBA_AAX_SOURCE =~ ^[a-f0-9]{40}$ ]]; then
+              echo "::error::Give aax_source as a full commit SHA, with the aax_payloads built from it."
+              exit 1
+            fi
             python3 factory/release/aax_payload.py verify-source "$HBA_AAX_SOURCE" "$HBA_RELEASE_SOURCE"
           fi
           env -u HBA_RELEASE_SOURCE -u HBA_RELEASE_AAX -u HBA_AAX_SOURCE -u HBA_AAX_MACOS_SHA -u HBA_AAX_WINDOWS_SHA \
