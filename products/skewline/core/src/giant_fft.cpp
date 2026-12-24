@@ -280,13 +280,17 @@ constexpr int kReverseSamples = 256;
 constexpr int kMeasureBins = 128;
 constexpr int kPhaseBins = 64;
 constexpr int kButterflies = 4096;
+// The first stages cross more groups per range and spend more time on indexing.
+constexpr int kShortStages = 2;
+constexpr int kShortButterflies = 1024;
 struct Ranges {
-    int copy, reverse, stage, fft, measure, smooth, peaks, means, phase, channel, finish;
+    int copy, reverse, stage, shortStage, fft, measure, smooth, peaks, means, phase, channel, finish;
     explicit Ranges(int n, int passes) noexcept HBA_NONBLOCKING
         : copy((n + 2047) / 2048),
           reverse(n / kReverseSamples),
           stage((n / 2 + kButterflies - 1) / kButterflies),
-          fft(reverse + (passes - 1) * stage),
+          shortStage((n / 2 + kShortButterflies - 1) / kShortButterflies),
+          fft(reverse + kShortStages * shortStage + (passes - 1 - kShortStages) * stage),
           measure(n / 2 / kMeasureBins),
           smooth(copy),
           peaks(n / 1024),
@@ -611,9 +615,14 @@ void GroupDelayTransformer::channelSlice(int index, bool right) noexcept HBA_NON
             return;
         }
         const int chunk = index - ranges.reverse;
-        const int first = chunk % ranges.stage * kButterflies;
-        fft_.range(re_.data(), im_.data(), inverse, 1 + chunk / ranges.stage, first,
-                   std::min(first + kButterflies, half));
+        const int early = kShortStages * ranges.shortStage;
+        const bool small = chunk < early;
+        const int part = small ? chunk : chunk - early;
+        const int width = small ? kShortButterflies : kButterflies;
+        const int stride = small ? ranges.shortStage : ranges.stage;
+        const int pass = (small ? 1 : 1 + kShortStages) + part / stride;
+        const int first = part % stride * width;
+        fft_.range(re_.data(), im_.data(), inverse, pass, first, std::min(first + width, half));
     };
     if (index < ranges.fft) {
         transform(false);

@@ -289,9 +289,9 @@ TEST_CASE("A worker deadline miss preserves the downbeat and a recalled Freeze p
 
 TEST_CASE("Full FFT playback with no worker matches both offline channels at the advertised sample", "[engine]") {
     constexpr int window = 96000;
-    const auto take = [](bool worker) {
+    const auto take = [](bool worker, int blockSize) {
         Session s;
-        s.engine.prepare(48000., 64, sk::kMaxGiantFftSize);
+        s.engine.prepare(48000., blockSize, sk::kMaxGiantFftSize);
         s.engine.setWorkerMode(worker);
         s.params[P::captureLen] = 7.f;
         s.params[P::phaseScale] = 0.42f;
@@ -309,7 +309,7 @@ TEST_CASE("Full FFT playback with no worker matches both offline channels at the
         std::size_t allocations = 0;
         {
             hba::core::test::Allocations probe;
-            s.run(0, frames, worker ? 64 : 193);
+            s.run(0, frames, blockSize);
             allocations = probe.allocated() + probe.freed();
         }
         CHECK(allocations == 0);
@@ -317,9 +317,11 @@ TEST_CASE("Full FFT playback with no worker matches both offline channels at the
         CHECK(s.peak(start, frames) > 0.05f);
         return std::pair{std::move(s.left), std::move(s.right)};
     };
-    const auto offline = take(false);
-    const auto unattended = take(true);
-    CHECK((unattended == offline));
+    const auto offline = take(false, 193);
+    for (int blockSize : {32, 64}) {
+        CAPTURE(blockSize);
+        CHECK((take(true, blockSize) == offline));
+    }
 }
 
 TEST_CASE("Worker publication and editor recapture stay safe across concurrent resets", "[engine]") {
