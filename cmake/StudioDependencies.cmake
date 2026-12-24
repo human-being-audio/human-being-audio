@@ -248,7 +248,7 @@ function(hba_add_clap_juce_extensions)
     # A CPM cache hit never runs PATCH_COMMAND. Verify the complete result of all patches on the pinned archive.
     set(wrapper "${clap-juce-extensions_SOURCE_DIR}/src/wrapper/clap-juce-wrapper.cpp")
     file(SHA256 "${wrapper}" wrapper_digest)
-    if(NOT wrapper_digest STREQUAL "18143776ce58afca3cfccd12ecbd7550309094d21ab15622d5e6017be99ad21d")
+    if(NOT wrapper_digest STREQUAL "426a39e013df0f73dead40d5e9b0fa1870b0847051892d2977b52af89111700d")
         message(FATAL_ERROR "Unexpected CLAP source at ${wrapper}. Restore the pinned package in a fresh CPM cache. "
             "For an intentional update, verify the callback lock in both process paths, session streams, tail saturation and UTF-8 "
             "conversion before updating the patched wrapper digest in StudioDependencies.cmake.")

@@ -26,7 +26,7 @@ set(methods [=[
             juce::MemoryBlock bytes;
             processor->getStateInformation(bytes);
             auto remaining = bytes.getSize();
-            if (!remaining || remaining > std::numeric_limits<int>::max())
+            if (!remaining || remaining > (std::numeric_limits<int>::max)())
                 return false;
             auto data = static_cast<const uint8_t *>(bytes.getData());
             while (remaining)
@@ -58,7 +58,7 @@ set(methods [=[
                 if (n == 0)
                     break;
                 if (n < 0 || static_cast<uint64_t>(n) > sizeof(block) ||
-                    static_cast<size_t>(n) > std::numeric_limits<int>::max() - bytes.getSize())
+                    static_cast<size_t>(n) > (std::numeric_limits<int>::max)() - bytes.getSize())
                     return false;
                 bytes.append(block, static_cast<size_t>(n));
             }
