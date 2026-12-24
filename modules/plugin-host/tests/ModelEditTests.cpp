@@ -73,7 +73,8 @@ struct Opened {
         model->endMatrixEdit();
     }
 
-    // Noise in every input, then a key and every controller a source reads, sent `When`, and what follows them.
+    // Noise in every input, then every controller a source reads, the key heard() holds and a high one, sent `When`,
+    // and what follows them.
     enum class When { never, emptyBlock, nextBlock };
     std::vector<float> heardAfterMidi(When when) const {
         constexpr int kBlock = 512;
@@ -89,6 +90,7 @@ struct Opened {
                 midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
                 midi.addEvent(juce::MidiMessage::controllerEvent(1, 74, 127), 0);
                 midi.addEvent(juce::MidiMessage::channelPressureChange(1, 127), 0);
+                midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<std::uint8_t>(127)), 0);
                 midi.addEvent(juce::MidiMessage::noteOn(1, 72, static_cast<std::uint8_t>(127)), 0);
                 if (when == When::emptyBlock) {
                     juce::AudioBuffer<float> empty(audio.getArrayOfWritePointers(), audio.getNumChannels(), 0);
