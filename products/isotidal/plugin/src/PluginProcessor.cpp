@@ -259,16 +259,16 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(tree, destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto tree = readSession(data, size);
     if (!tree.isValid())
-        return;
+        return false;
     ImagePtr image;
     if (tree.hasProperty("spectralImage")) {
         image = parseImage(tree["spectralImage"].toString().toStdString());
         if (!image) {
             juce::Logger::writeToLog("Isotidal rejected a session with damaged spectral data.");
-            return;
+            return false;
         }
         tree.removeProperty("spectralImage", nullptr);
     }
@@ -284,6 +284,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         triggerAsyncUpdate();
     bouncer.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace so

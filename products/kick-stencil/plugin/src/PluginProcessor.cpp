@@ -225,10 +225,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(std::move(session), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     // A Kick Stencil 1.x session carries its parameters to 2.0's meaning first, and every parameter the session
     // does not have starts from its default (not from what this instance had).
     migrateLegacySession(session);
@@ -243,6 +243,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     kick.reloadFromState();
     resampler.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace dt

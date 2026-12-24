@@ -45,7 +45,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     double getTailLengthSeconds() const override { return engine_.tailSeconds(currentParams(), routes()); }
 
     void getStateInformation(juce::MemoryBlock& destination) override;
-    void setStateInformation(const void* data, int size) override;
+    bool restoreSession(const void* data, int size) override;
     // An offline render plays the finished sound: it waits for the prints and ends a print's Solo.
     void setNonRealtime(bool offline) noexcept override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }

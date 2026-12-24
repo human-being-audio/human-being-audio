@@ -7,13 +7,13 @@
 #include "ScreenLink.h"
 #include "st/ear.h"
 
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/session_processor.h>
 
 #include <memory>
 
 namespace st {
 
-class SoundProcessor final : public juce::AudioProcessor {
+class SoundProcessor final : public hba::host::SessionProcessor {
   public:
     explicit SoundProcessor(const juce::File& hub = ScreenLink::hubFile());
 
@@ -37,7 +37,10 @@ class SoundProcessor final : public juce::AudioProcessor {
     void changeProgramName(int, const juce::String&) override {}
     // Only its name: there is nothing to set, but a CLAP host takes an empty session for one that failed to load.
     void getStateInformation(juce::MemoryBlock& destination) override;
-    void setStateInformation(const void*, int) override {}
+    bool restoreSession(const void* data, int size) override {
+        const auto xml = sessionXml(data, size);
+        return xml && xml->hasTagName("StageSound");
+    }
 
     bool screenConnected() const noexcept { return link_.connected(); }
 

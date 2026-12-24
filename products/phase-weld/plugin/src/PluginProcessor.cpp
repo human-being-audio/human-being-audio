@@ -274,10 +274,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto tree = readSession(data, size);
     if (!tree.isValid())
-        return;
+        return false;
 
     suppressParamPrepare_.store(true, std::memory_order_release);
     state.replaceState(tree);
@@ -293,6 +293,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     auto* mm = juce::MessageManager::getInstanceWithoutCreating();
     if (mm == nullptr || mm->isThisTheMessageThread())
         servicePendingTasks();
+    return true;
 }
 
 } // namespace cd

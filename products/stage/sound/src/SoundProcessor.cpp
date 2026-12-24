@@ -65,9 +65,9 @@ class SoundEditor final : public juce::AudioProcessorEditor, private juce::Timer
 } // namespace
 
 SoundProcessor::SoundProcessor(const juce::File& hub)
-    : AudioProcessor(BusesProperties()
-                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : SessionProcessor(BusesProperties()
+                           .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                           .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       link_(*wire_, hub) {
     link_.setRole(kSongRole);
 }

@@ -246,10 +246,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
 
 // Cutline 3 state carries format="3" (a higher number is accepted too). Anything else (a Cutline 2 session, bytes
 // that do not parse, or a missing or unreadable bank) loads the default state.
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     // A loaded session starts a fresh Undo/Redo and A/B history: neither the old steps nor the old B slot apply to it.
     history = {};
-    const auto xml = getXmlFromBinary(data, size);
+    const auto xml = sessionXml(data, size);
     const bool current = xml != nullptr && xml->hasTagName(state.state.getType()) &&
                          xml->getIntAttribute(kFormatProp.toString(), 0) >= kGrooveFormat;
     auto session = current ? juce::ValueTree::fromXml(*xml) : juce::ValueTree();
@@ -269,9 +269,10 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         curves.reloadFromState();
         matrix.reloadFromState();
         if (patterns.reloadFromState())
-            return;
+            return true;
     }
     loadDefaultState();
+    return true;
 }
 
 void PluginProcessor::loadDefaultState() {

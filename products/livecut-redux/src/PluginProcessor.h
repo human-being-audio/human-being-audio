@@ -92,7 +92,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     double getTailLengthSeconds() const override;
 
     void getStateInformation(juce::MemoryBlock& destData) override;
-    void setStateInformation(const void* data, int sizeInBytes) override;
+    bool restoreSession(const void* data, int sizeInBytes) override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
     juce::AudioProcessorValueTreeState& getParameterState() { return parameters; }

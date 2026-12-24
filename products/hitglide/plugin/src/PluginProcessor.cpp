@@ -210,10 +210,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(std::move(tree), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     UserSample restoredSample;
     const bool sampleOk = SampleStore::decodeState(session, restoredSample);
     UserSample restoredFrozen;
@@ -235,6 +235,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     }
     bouncer.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace rc

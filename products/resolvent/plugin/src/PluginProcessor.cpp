@@ -245,10 +245,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(state.copyState(), destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto session = readSession(data, size);
     if (!session.isValid())
-        return;
+        return false;
     bool discarded = false;
     for (int i = session.getNumChildren(); --i >= 0;)
         if (const auto child = session.getChild(i);
@@ -264,6 +264,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
     if (discarded)
         modulation.setRoutes(modulation.routes());
     history = {};
+    return true;
 }
 
 } // namespace cn

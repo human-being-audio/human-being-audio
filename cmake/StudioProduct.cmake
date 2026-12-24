@@ -174,6 +174,7 @@ function(hba_clap_plugins manual support)
         endif()
         clap_juce_extensions_plugin(TARGET ${target} CLAP_ID "${bundle}" CLAP_FEATURES ${features}
             CLAP_MANUAL_URL "${manual}" CLAP_SUPPORT_URL "${support}" ${events} ${copy})
+        target_include_directories(${target}_CLAP PRIVATE "${HBA_STUDIO_ROOT}/modules/plugin-host/include")
         set_property(DIRECTORY APPEND PROPERTY HBA_CLAP_PLUGINS ${target})
         set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY HBA_CLAP_TARGETS ${target})
     endforeach()

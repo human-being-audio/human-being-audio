@@ -251,10 +251,10 @@ void PluginProcessor::getStateInformation(juce::MemoryBlock& destination) {
     writeSession(session, destination);
 }
 
-void PluginProcessor::setStateInformation(const void* data, int size) {
+bool PluginProcessor::restoreSession(const void* data, int size) {
     auto tree = readSession(data, size);
     if (!tree.isValid())
-        return;
+        return false;
     hba::host::defaultMissingParameters(tree, kParams);
     samples.restoreState(tree);
     state.replaceState(tree);
@@ -269,6 +269,7 @@ void PluginProcessor::setStateInformation(const void* data, int size) {
         triggerAsyncUpdate();
     bouncer.invalidate();
     history = {};
+    return true;
 }
 
 } // namespace vn

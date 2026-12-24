@@ -18,12 +18,12 @@
 
 #include <hba/host/host_programs.h>
 #include <hba/host/midi_learn.h>
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <hba/host/session_processor.h>
 #include <studio/Product.h>
 
 namespace hba::host {
 
-template <typename Product> class StudioProcessor : public juce::AudioProcessor, public MidiLearnHost {
+template <typename Product> class StudioProcessor : public SessionProcessor, public MidiLearnHost {
   public:
     const juce::String getName() const override { return juce::String::fromUTF8(hba::product::name); }
     juce::String getPageFileName() const override { return "HBA.xml"; }
@@ -50,7 +50,7 @@ template <typename Product> class StudioProcessor : public juce::AudioProcessor,
     void changeProgramName(int, const juce::String&) override {}
 
   protected:
-    using juce::AudioProcessor::AudioProcessor;
+    using SessionProcessor::SessionProcessor;
 
     // Whether the block being played goes unheard, so what the editor is told of it is the plug-in at rest.
     bool bypassed() const noexcept { return bypassed_; }
@@ -62,9 +62,7 @@ template <typename Product> class StudioProcessor : public juce::AudioProcessor,
     }
 
     juce::ValueTree readSession(const void* data, int size) const {
-        if (data == nullptr || size <= 0)
-            return {};
-        const auto xml = getXmlFromBinary(data, size);
+        const auto xml = sessionXml(data, size);
         if (xml == nullptr || !xml->hasTagName(static_cast<const Product&>(*this).state.state.getType()))
             return {};
         return juce::ValueTree::fromXml(*xml);
