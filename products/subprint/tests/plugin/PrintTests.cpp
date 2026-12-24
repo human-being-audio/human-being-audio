@@ -9,6 +9,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <hba/core/wav.h>
+#include <hba/host/message_thread.h>
 
 #include <algorithm>
 #include <cmath>
@@ -429,6 +430,48 @@ TEST_CASE("Solo plays the open print alone, at once, over the print it was made 
     s.model->setPrintSolo(true);
     s.model = nullptr;
     CHECK_FALSE(s.processor->printStore.isSolo());
+}
+
+TEST_CASE("A resampled file plays the patch's own mod wheel while a print is on Solo", "[plugin][prints][export]") {
+    Session s;
+    const bool printRouted = GENERATE(false, true);
+    CAPTURE(printRouted);
+    const auto route = [&](bool wheel) {
+        for (int slot = 0; slot < ln::kModSlotCount; ++slot)
+            s.model->setModRoute(slot, {});
+        s.model->setModRoute(1, {ln::ModSource::macro1, *ln::modDestFor(Id::drive), 0.6f, {}});
+        if (wheel)
+            s.model->setModRoute(0, {ln::ModSource::wheel, *ln::modDestFor(Id::filt1Hz), 0.5f, {}});
+    };
+    s.set(Id::macro1, 0.0f);
+    route(printRouted);
+    s.print(false, 900.0f);
+    route(!printRouted);
+
+    const auto resampled = [&](bool solo, int wheel) {
+        s.model->setOpenPrint(solo ? 2 : 0);
+        s.model->setPrintSolo(solo);
+        REQUIRE(s.model->printSolo() == solo);
+        s.settle();
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, wheel), 0);
+        s.processor->processBlock(audio, midi);
+        s.processor->resampler.invalidate();
+        s.model->resample();
+        REQUIRE(
+            hba::host::runMessageThreadUntil([&] { return s.model->resampleState() == ln::ui::ResampleState::ready; }));
+        s.model->refreshVisuals();
+        CHECK(s.model->resampleState() == ln::ui::ResampleState::ready);
+        const auto file = s.processor->resampler.file();
+        const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
+        file.deleteFile();
+        REQUIRE(wav);
+        return wav->interleaved;
+    };
+    const auto patch = resampled(false, 127);
+    CHECK(bool(patch != resampled(false, 0)));
+    CHECK(bool(resampled(true, 127) == patch));
 }
 
 TEST_CASE("A preset keeps its prints, and the factory presets are saved as they were", "[plugin][prints][presets]") {

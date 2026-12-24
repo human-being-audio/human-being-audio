@@ -48,8 +48,10 @@ MorphEval chordPitches(const Params& played, const SceneMatrix& matrix, double r
 std::array<double, kVoiceCount> spiralVoicePitches(const Params& played, double rootMidi,
                                                    double spiralPos) noexcept HBA_NONBLOCKING {
     const SpiralChord chord = spiralChordForStack(played.choice(ParamId::spiralStack));
-    const bool pendulum = static_cast<SpiralDir>(played.choice(ParamId::spiralDir)) == SpiralDir::pendulum;
-    const double step = pendulum ? spiralPos : hba::dsp::frac(spiralPos);
+    const auto dir = static_cast<SpiralDir>(played.choice(ParamId::spiralDir));
+    double step = dir == SpiralDir::pendulum ? spiralPos : hba::dsp::frac(spiralPos);
+    if (dir == SpiralDir::fall && step == 0.0)
+        step = 1.0;
     const double ratio = ratioSemitones(played);
     std::array<double, kVoiceCount> out{};
     for (int v = 0; v < kVoiceCount; ++v) {

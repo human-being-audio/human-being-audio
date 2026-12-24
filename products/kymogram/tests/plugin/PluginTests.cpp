@@ -265,6 +265,110 @@ TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plu
     }
 }
 
+TEST_CASE("A dragged-out WAV holds a One Shot slice to its end, however long it plays", "[plugin][bounce]") {
+    constexpr double kRate = 48000.0;
+    std::vector<float> tone(static_cast<std::size_t>(12.0 * 44100.0));
+    for (std::size_t i = 0; i < tone.size(); ++i)
+        tone[i] = static_cast<float>(0.6 * std::sin(2.0 * std::numbers::pi * 330.0 * static_cast<double>(i) / 44100.0));
+    const std::shared_ptr<const vn::SampleData> sample = vn::buildUserSample(tone, 44100.0, "tone", nullptr);
+
+    vn::BounceRequest req;
+    req.oversampling = 1;
+    req.userSample = sample;
+    req.params[vn::ParamId::source] = static_cast<float>(vn::kUserSource);
+    req.params[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::slice);
+    req.params[vn::ParamId::sliceTrigger] = static_cast<float>(vn::SliceTrigger::oneShot);
+    req.params[vn::ParamId::timeMode] = static_cast<float>(vn::TimeMode::stretch);
+    req.params[vn::ParamId::ampRelease] = 50.0f;
+    req.params[vn::ParamId::ampSustain] = 1.0f;
+    req.params[vn::ParamId::chorusMix] = 0.0f;
+    req.params[vn::ParamId::delayMix] = 0.0f;
+    req.params[vn::ParamId::roomMix] = 0.0f;
+    const auto never = [] { return false; };
+
+    // The file's eight slices played by hand, each key lifted as the next is struck, until none sounds.
+    struct Heard {
+        std::vector<float> audio;
+        std::size_t last = 0;
+    };
+    const auto byHand = [&] {
+        vn::Engine engine;
+        engine.prepare(kRate, 256);
+        engine.setRoutes(req.routes);
+        engine.setModCurves(req.curves);
+        engine.setOversamplingOverride(1);
+        engine.setUserSample(sample, 1);
+        engine.setNonRealtime(true);
+        engine.setNoteParams(req.params);
+        Heard heard;
+        std::array<float, 256> l{}, r{};
+        const auto play = [&](int frames) {
+            while (frames > 0) {
+                const int n = std::min(frames, 256);
+                const double ppq = static_cast<double>(heard.audio.size()) * 2.0 / kRate;
+                engine.process(req.params, {req.bpm, ppq, true}, {}, l.data(), r.data(), n);
+                heard.audio.insert(heard.audio.end(), l.begin(), l.begin() + n);
+                frames -= n;
+            }
+        };
+        for (int slice = 0; slice < 8; ++slice) {
+            engine.noteOn(vn::kSliceBaseNote + slice, 0.88f);
+            play(12000);
+            engine.noteOff(vn::kSliceBaseNote + slice);
+        }
+        play(20 * 48000);
+        for (std::size_t i = 0; i < heard.audio.size(); ++i)
+            if (std::abs(heard.audio[i]) > 1.0e-3f)
+                heard.last = i;
+        return heard;
+    };
+
+    // The furthest the file strays from what was heard, up to its last sound.
+    const auto apart = [](const Heard& heard, const std::vector<float>& file) {
+        REQUIRE(file.size() / 2u > heard.last);
+        float most = 0.0f;
+        for (std::size_t i = 0; i <= heard.last; ++i)
+            most = std::max(most, std::abs(heard.audio[i] - file[i * 2u]));
+        return most;
+    };
+    const auto slicesOf = [&](double seconds) {
+        return static_cast<float>((sample->sliceEnd(0) - sample->sliceStart(0)) / sample->rate / seconds);
+    };
+
+    // Gated, the last slice ends with its key and keeps the whole of its release.
+    req.params[vn::ParamId::timeSpeed] = slicesOf(3.0);
+    req.params[vn::ParamId::sliceTrigger] = static_cast<float>(vn::SliceTrigger::gate);
+    CHECK(apart(byHand(), vn::renderBounce(req, never)) < 1.0e-6f);
+    req.params[vn::ParamId::sliceTrigger] = static_cast<float>(vn::SliceTrigger::oneShot);
+
+    for (const double seconds : {3.0, 12.0}) {
+        req.params[vn::ParamId::timeSpeed] = slicesOf(seconds);
+        req.routes = {};
+        req.params[vn::ParamId::delayMix] = 0.0f;
+        const auto heard = byHand();
+        const auto file = vn::renderBounce(req, never);
+        const std::size_t frames = file.size() / 2u;
+        INFO("slices of " << seconds << " s: heard for " << static_cast<double>(heard.last) / kRate << " s, a file of "
+                          << static_cast<double>(frames) / kRate << " s");
+        REQUIRE(static_cast<double>(heard.last) / kRate == Catch::Approx(1.75 + seconds).margin(0.1 * seconds));
+        CHECK(apart(heard, file) < 1.0e-6f);
+        CHECK(file.back() == 0.0f);
+        CHECK(static_cast<double>(frames - heard.last) / kRate < 0.1 * seconds + 0.2);
+
+        // A macro at rest that could slow the slices to a stop adds no silence.
+        req.routes[0] = vn::Matrix::route(vn::ModSource::macro1, vn::ParamId::timeSpeed, -1.0f);
+        CHECK(vn::renderBounce(req, never).size() == file.size());
+
+        // A delay that would ring on is kept for eight seconds from the end of the last slice.
+        req.routes = {};
+        req.params[vn::ParamId::delayMix] = 0.6f;
+        req.params[vn::ParamId::delayFeedback] = 0.95f;
+        const double release = 0.05 + 0.05; // Release, and the margin the engine adds
+        CHECK(static_cast<double>(vn::renderBounce(req, never).size() / 2u) / kRate ==
+              Catch::Approx(static_cast<double>(frames) / kRate - release + 8.0).margin(0.001));
+    }
+}
+
 TEST_CASE("A dragged-out WAV plays at the song's tempo, slow or fast", "[plugin][bounce]") {
     vn::BounceRequest req;
     req.oversampling = 1;

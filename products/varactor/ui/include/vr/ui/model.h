@@ -57,6 +57,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual BounceState bounceState() const { return BounceState::idle; }
     virtual void prepareWavBounce(bool /*force*/ = false) {}
     virtual void startWavDrag() {}
+    // The MIDI chip's press writes the sequence's file as the sound is then; the drag starts once it is ready.
+    virtual void prepareMidi() {}
+    virtual bool midiReady() const { return false; }
     virtual void startMidiDrag() {}
 
     // Exact analytical frequency responses matching vr/dsp_law.h.

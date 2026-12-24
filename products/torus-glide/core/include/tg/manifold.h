@@ -247,7 +247,8 @@ MorphEval chordPitches(const Params& played, const SceneMatrix& matrix, double r
                        double morph) noexcept HBA_NONBLOCKING;
 
 // Spiral's five voice pitches (the chord voices' root partial, as MPE out and the telemetry report them): the root
-// plus each voice's interval plus frac(spiralPos) of a ratio step (Pendulum's 0..1 swing as it is).
+// plus each voice's interval plus frac(spiralPos) of a ratio step (Pendulum's 0..1 swing as it is). At the wrap a Rise
+// is at the bottom of the step and a Fall at its top.
 std::array<double, kVoiceCount> spiralVoicePitches(const Params& played, double rootMidi,
                                                    double spiralPos) noexcept HBA_NONBLOCKING;
 

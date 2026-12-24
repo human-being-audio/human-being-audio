@@ -534,6 +534,13 @@ struct SourceSeconds {
 };
 static_assert(std::atomic<SourceSeconds>::is_always_lock_free);
 
+// How far down the notes are bent, in semitones.
+struct BentDown {
+    float master = 0.0f;
+    float member = 0.0f; // the MPE member bent furthest
+};
+static_assert(std::atomic<BentDown>::is_always_lock_free);
+
 inline SourceSeconds secondsOf(const SampleData& s) noexcept HBA_NONBLOCKING {
     int longest = 0;
     for (int i = 0; i < std::max(1, s.sliceCount); ++i)
@@ -555,6 +562,7 @@ struct Engine::Impl {
     };
     hba::dsp::SampleExchange<Import> imports;
     std::atomic<SourceSeconds> importSeconds{};
+    std::atomic<BentDown> bentDown{};
     const SampleData* user = nullptr;
     std::uint32_t userGen = 0;
     int currentSource = 12;
@@ -733,7 +741,13 @@ struct Engine::Impl {
         double speed = std::max(kStalledSpeed, stretch::playSpeed(static_cast<double>(low[ParamId::timeSpeed]), fit));
         if (static_cast<SampleEngine>(params.choice(ParamId::engine)) == SampleEngine::classic &&
             stretch::timeOf(mode, static_cast<TimeMode>(params.choice(ParamId::timeMode))) == TimeMode::varispeed) {
-            const double semitones = static_cast<double>(low[ParamId::tune]) +
+            // The wheel may still go to the bottom of Bend. A host can set a wider range, and an MPE member has its
+            // own: those count as far as they are bent now.
+            const auto bent = bentDown.load(std::memory_order_relaxed);
+            const double wheel = -static_cast<double>(
+                kBendSemitones[static_cast<std::size_t>(std::clamp(params.choice(ParamId::bendRange), 0, 4))]);
+            const double bend = std::min(wheel, static_cast<double>(bent.master)) + static_cast<double>(bent.member);
+            const double semitones = bend + static_cast<double>(low[ParamId::tune]) +
                                      0.01 * static_cast<double>(low[ParamId::fine]) +
                                      12.0 * std::round(static_cast<double>(params[ParamId::octave])) -
                                      kPitchDrift * static_cast<double>(high[ParamId::drift]);
@@ -1544,6 +1558,13 @@ struct Engine::Impl {
         const double bendRangeSt = static_cast<double>(
             kBendSemitones[static_cast<std::size_t>(std::clamp(params.choice(ParamId::bendRange), 0, 4))]);
         const double octShiftSt = 12.0 * std::round(static_cast<double>(params[ParamId::octave]));
+        const double masterBendSt = expression.hasMasterBendSt
+                                        ? static_cast<double>(expression.masterBendSt)
+                                        : static_cast<double>(expression.pitchBend) * bendRangeSt;
+        BentDown bent{std::min(0.0f, static_cast<float>(masterBendSt)), 0.0f};
+        for (std::size_t ch = 2; ch < chBendSt.size(); ++ch)
+            bent.member = std::min(bent.member, chBendSt[ch]);
+        bentDown.store(bent, std::memory_order_relaxed);
         tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
 
         float blockPeakL = 0.0f, blockPeakR = 0.0f;
@@ -1708,9 +1729,6 @@ struct Engine::Impl {
             const double glideCoef =
                 (glideMs < 0.25) ? 1.0 : (1.0 - std::exp(-2.3025850929940459 / (glideMs * 0.001 * sampleRate)));
             const double chunkAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.0015 * sampleRate));
-            const double masterBendSt = expression.hasMasterBendSt
-                                            ? static_cast<double>(expression.masterBendSt)
-                                            : static_cast<double>(expression.pitchBend) * bendRangeSt;
 
             // Each voice's run for this tick: its source, window, converter, preamp and filter targets.
             std::array<VoiceRun, kMaxVoices> runs{};
