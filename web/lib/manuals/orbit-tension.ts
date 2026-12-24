@@ -185,7 +185,7 @@ const manual: ProductManual = {
     filterRes:
       "Resonance, feedback or focus amount of the wet Post Filter (0% to 100%).",
     filterShape:
-      "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope. Other models ignore it (0% to 100%).",
+      "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope; other models ignore it (0% to 100%).",
     tilt: "1 kHz bilinear spectral tilt shelf on the wet path, from −12.0 dB (warm) to +12.0 dB (bright).",
     width:
       "Mid/Side stereo width of the wet high band, from 0% (mono) through 100% (natural) to 200% (extra wide).",

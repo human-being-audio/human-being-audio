@@ -40,7 +40,7 @@ inline constexpr std::array<hba::core::ParamHelp, 72> kParamHelp{{
     {"filterCutoff", "Sets the upper-band filter's resting corner, comb tuning pitch, vowel or shift frequency."},
     {"filterRes", "Feeds the upper-band filter back for a sharper peak, longer comb rings or deeper emphasis."},
     {"filterShape",
-     "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope. Other models ignore it."},
+     "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope; other models ignore it."},
     {"filterFusion", "Sweeps the filter cutoff up to four octaves either way as the trajectory fuses into pitch."},
     {"satDrive", "Drives the upper band through analytic RMS-compensated ADAA2 tanh saturation without aliasing."},
     {"character", "Blends flat-magnitude 8-pole allpass transient dispersion and top-end air sheen on the upper band."},

@@ -32,7 +32,7 @@ inline constexpr std::array<hba::core::ParamHelp, 76> kParamHelp{{
     {"filterCutoff", "Sets the resting cutoff, vowel formant, comb pitch or shift frequency of the studio filter."},
     {"filterRes", "Sets filter resonance, emphasis or comb feedback."},
     {"filterShape",
-     "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope. Other models ignore it."},
+     "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope; other models ignore it."},
     {"filterEnvAmt", "Sets how far and which direction the Mod Envelope sweeps filter cutoff on each note."},
     {"warmth", "Applies analytic RMS-compensated ADAA2 tanh saturation and harmonic body to the upper band."},
     {"subLevel", "Blends a phase-locked lowest-note mono sine sub anchor underneath polyphonic chords."},

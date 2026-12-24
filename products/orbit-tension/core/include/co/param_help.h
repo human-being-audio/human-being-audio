@@ -90,7 +90,7 @@ inline constexpr std::array<hba::core::ParamHelp, 122> kParamHelp{{
     {"subLock", "Keeps low frequencies below the Mono Below crossover dry and mono-centered."},
     {"mixLock", "Preserves the current Mix setting while stepping through factory and user presets."},
     {"filterShape",
-     "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope. Other models ignore it."},
+     "Moves the Morph model from low-pass to high-pass, or sets a Vari model's slope; other models ignore it."},
     {"envSource", "Selects whether the envelope follower listens to the main input or external sidechain."},
     {"envAttack", "Sets how fast the envelope follower rises on incoming transients in milliseconds."},
     {"envRelease", "Sets how smoothly the envelope follower decays after transients in milliseconds."},
