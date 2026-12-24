@@ -287,6 +287,8 @@ struct Engine::Impl {
     double freePhaseSec = 0.0;
     double retrigSec = 0.0;
     ModSourceValues lastGlobalSources{};
+    // The route sums the sequencer plays by: the last chunk's, as this one's read what it strikes.
+    Matrix::Sums lastGlobalSums{};
 
     // Manual PING latch (lock-free atomic audio-thread accumulator)
     std::atomic<float> pendingPing{0.0f};
@@ -375,6 +377,7 @@ struct Engine::Impl {
         stealFadeTotal = 1;
         for (auto& x : lastGlobalSources)
             x = 0.0;
+        lastGlobalSums = {};
         waveWritePos = 0;
         foldWritePos = 0;
         visualPhaseSpin = 0.0;
@@ -839,8 +842,9 @@ struct Engine::Impl {
             dsp::SeqEventQueue seqEvents{};
             const double chunkPpq =
                 transport.playing ? (transport.ppq + (static_cast<double>(offset) / sampleRate) * (bpm / 60.0)) : 0.0;
-            seq.advance(chunk, sampleRate, bpm, transport.playing, chunkPpq, params, sequence, seqEvents);
-            const double slideMs = static_cast<double>(params[ParamId::seqSlideTime]);
+            const Params seqParams = Matrix::apply(params, lastGlobalSums);
+            seq.advance(chunk, sampleRate, bpm, transport.playing, chunkPpq, seqParams, sequence, seqEvents);
+            const double slideMs = static_cast<double>(seqParams[ParamId::seqSlideTime]);
             for (int e = 0; e < seqEvents.count; ++e) {
                 const auto& ev = seqEvents.items[static_cast<std::size_t>(e)];
                 if (ev.kind == dsp::SeqEvent::Kind::noteOn) {
@@ -942,6 +946,7 @@ struct Engine::Impl {
             ModSends globalSends{};
             const auto globalSums = Matrix::sums(routes, globalSrc, globalSends);
             const Params globalMod = Matrix::apply(params, globalSums);
+            lastGlobalSums = globalSums;
 
             // Voice synthesis buffers for this chunk (fixed stack arrays, zero allocations)
             std::array<float, kControlBlock * 4> osMixL{};
@@ -976,8 +981,6 @@ struct Engine::Impl {
             const auto lpgMode = static_cast<LpgMode>(params.choice(ParamId::lpgMode));
             const auto circuitRoute = static_cast<CircuitRoute>(params.choice(ParamId::circuitRoute));
             const auto acidModel = static_cast<AcidModel>(params.choice(ParamId::acidModel));
-            const double velToLpg = static_cast<double>(params[ParamId::velToLpg]);
-            const double velToAcid = static_cast<double>(params[ParamId::velToAcid]);
 
             double chunkFoldEnergy = 0.0;
             double leadFoldAmt = static_cast<double>(globalMod[ParamId::foldAmount]);
@@ -995,6 +998,8 @@ struct Engine::Impl {
             const double paraDamp = static_cast<double>(globalMod[ParamId::lpgDamp]);
             const double paraEnvAmt = static_cast<double>(globalMod[ParamId::lpgEnvAmt]);
             const double paraAccentAmt = static_cast<double>(globalMod[ParamId::acidAccent]);
+            const double paraVelToLpg = static_cast<double>(globalMod[ParamId::velToLpg]);
+            const double paraVelToAcid = static_cast<double>(globalMod[ParamId::velToAcid]);
             paraBaseHz = static_cast<double>(globalMod[ParamId::lpgCutoff]);
 
             // 3. Per-voice DSP
@@ -1077,6 +1082,8 @@ struct Engine::Impl {
                 const double overdrive = static_cast<double>(vp[ParamId::overdrive]);
                 const double noiseLevel = static_cast<double>(vp[ParamId::noiseLevel]);
 
+                const double velToLpg = static_cast<double>(vp[ParamId::velToLpg]);
+                const double velToAcid = static_cast<double>(vp[ParamId::velToAcid]);
                 const double lpgBaseHz = static_cast<double>(vp[ParamId::lpgCutoff]);
                 const double lpgStrike =
                     static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.velocity);
@@ -1147,9 +1154,9 @@ struct Engine::Impl {
                         v.lpgR.vFast = v.lpgL.vFast;
                         v.lpgR.vSlow = v.lpgL.vSlow;
                     } else if (v.ownGate > 0.0) {
-                        vactrolG =
-                            v.lpgL.tickCell(sampleRate, lpgMode, paraStrike * (1.0 - velToLpg + velToLpg * v.velocity),
-                                            paraDecayMs, paraDamp, paraEnvAmt, mEnv, aEnv, v.accentCap * paraAccentAmt);
+                        vactrolG = v.lpgL.tickCell(
+                            sampleRate, lpgMode, paraStrike * (1.0 - paraVelToLpg + paraVelToLpg * v.velocity),
+                            paraDecayMs, paraDamp, paraEnvAmt, mEnv, aEnv, v.accentCap * paraAccentAmt);
                         // Struck again before it had gone: back onto the shared gate, without a jump.
                         if (v.gate)
                             v.ownGate = std::max(0.0, v.ownGate - 1.0 / (0.002 * sampleRate));
@@ -1369,7 +1376,7 @@ struct Engine::Impl {
 
             // Paraphonic shared oversampled Vactrol LPG & Acid Filter bus
             if (isPara && (paraHasVoice || paraLpgL.conductance > 1.0e-3 || paraAcidEnergy > 1.0e-12)) {
-                const double lpgStrike = paraStrike * (1.0 - velToLpg + velToLpg * newestVel);
+                const double lpgStrike = paraStrike * (1.0 - paraVelToLpg + paraVelToLpg * newestVel);
                 const double lpgRes = static_cast<double>(globalMod[ParamId::lpgRes]);
                 const double acidBaseHz = static_cast<double>(globalMod[ParamId::acidCutoff]);
                 const double acidResBase = static_cast<double>(globalMod[ParamId::acidRes]);
@@ -1393,7 +1400,7 @@ struct Engine::Impl {
 
                     const double ktOct = acidKeytrack * ((paraLeadPitch[ni] - 60.0) / 12.0);
                     const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(pMod) *
-                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * newestVel);
+                                          (1.0 - paraVelToAcid * 0.45 + paraVelToAcid * 0.45 * newestVel);
                     const double accOct = paraAccentAmt * 2.5 * pAcc;
                     const double lockOct = paraLead.stepCutLock * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
