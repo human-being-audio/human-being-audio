@@ -831,7 +831,7 @@ class ForceFieldStft {
     }
 
     // The field is most of a frame's work, and a frame is worked out in the one block where it falls due. It goes strip
-    // by strip, each step a pass with no branch or library call in its way, so that every pass vectorises.
+    // by strip, each step a pass with no branch or library call to keep it from being vectorised.
     static constexpr int kStrip = 64;
     using Strip = std::array<double, static_cast<std::size_t>(kStrip)>;
 
@@ -993,7 +993,6 @@ class ForceFieldStft {
         };
         switch (fp.partMode) {
         case PartMode::centerOut:
-#pragma clang loop vectorize(enable)
             for (std::size_t j = 0; j < count; ++j)
                 turn(j, part[j] > 1.0e-5, part[j] * (0.47 * kPi));
             break;
@@ -1005,10 +1004,8 @@ class ForceFieldStft {
                 pan[j] = span.pan + static_cast<double>(frac[j]) * span.panRise;
                 centerBlend[j] = smoothstep01(0.35, 0.05, std::abs(pan[j]));
             }
-#pragma clang loop vectorize(enable)
             for (std::size_t j = 0; j < count; ++j)
                 turn(j, part[j] > 1.0e-5 && centerBlend[j] > 1.0e-4, part[j] * centerBlend[j] * (0.47 * kPi));
-#pragma clang loop vectorize(enable)
             for (std::size_t j = 0; j < count; ++j) {
                 const double panBlend = 1.0 - centerBlend[j];
                 const double opp = -std::clamp(pan[j], -1.0, 1.0);
@@ -1050,7 +1047,6 @@ class ForceFieldStft {
     void addHarmonics(const float* keyRe, const float* keyIm, const Strip& pMean, const Strip& blend, std::size_t count,
                       Strip& re, Strip& im) const noexcept HBA_NONBLOCKING {
         const double mFloorRef = 0.02 * fftRefScale_;
-#pragma clang loop vectorize(enable)
         for (std::size_t j = 0; j < count; ++j) {
             const double keyMag =
                 hba::dsp::loop::magnitude(static_cast<double>(keyRe[j]), static_cast<double>(keyIm[j]));

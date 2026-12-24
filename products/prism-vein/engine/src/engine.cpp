@@ -26,7 +26,7 @@ int sanitizeOversamplingFactor(int factor) noexcept HBA_NONBLOCKING {
 constexpr double kSlowLiftSeconds = 0.36;
 
 // A frame is worked out in the one block where it falls due. Its work goes strip by strip, each step a pass with no
-// branch or library call in its way, so that every pass vectorises.
+// branch or library call to keep it from being vectorised.
 constexpr std::size_t kStrip = 64;
 using Strip = std::array<double, kStrip>;
 using StripF = std::array<float, kStrip>;
@@ -1341,7 +1341,6 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
                 for (std::size_t j = 0; j < count; ++j)
                     around[j] += static_cast<double>(neighbour[j]);
             }
-#pragma clang loop vectorize(enable)
             for (std::size_t j = 0; j < count; ++j) {
                 const double average = around[j] / b.binNeighbours[fu + j];
                 const double weight = binTameFocusWeight(b.binTameOctaves[fu + j] - focusOctaves);
