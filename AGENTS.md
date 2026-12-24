@@ -131,8 +131,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - `wav.h`
       - `smf.h`
       - `drum_map.h` (Cutline and Afterbar kit layouts, pad names, GM output assignments and the way back in: `origin`, each kit key's GM hit, and `Map::input`)
-      - `depth_controls.h` (matrix route identities and assignable depth controls)
-      - `automation.h` (host automation eligibility, independent of the featured controller banks) and `depth_controls.h` (instance assignments for matrix amounts)
+      - `automation.h` (host automation eligibility, independent of the featured controller banks) and `depth_controls.h` (a matrix route's identity, and the instance's assignments of route amounts to host parameters)
       - `param_math.h`
       - `param_help.h`
       - `note_name.h`

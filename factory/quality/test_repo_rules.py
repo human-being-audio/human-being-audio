@@ -387,10 +387,10 @@ class ManualTests(unittest.TestCase):
             root = Path(tmp)
             files = {
                 "products/a/docs/parameters.json": '{"product": "a", "parameters": [{"id": "x"}]}',
-                "products/a/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
+                "products/a/tests/core/Ref.cpp": "hba::core::test::checkParameterReference(path, json);",
                 "products/a/tests/CMakeLists.txt": "add_executable(a_tests core/Ref.cpp)",
                 "products/b/docs/parameters.json": '{"product": "a", "parameters": []}',
-                "products/b/tests/core/Ref.cpp": "hba::core::checkParameterReference(path, json);",
+                "products/b/tests/core/Ref.cpp": "hba::core::test::checkParameterReference(path, json);",
                 "products/b/tests/CMakeLists.txt": "add_executable(b_tests core/Other.cpp)",
                 "products/c/tests/CMakeLists.txt": "",
                 "products/d/docs/parameters.json": '{"product": "d", "parameters": [{"id": "x"}]}',
@@ -1534,6 +1534,38 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.assertEqual(
                 repo_rules.stock_dialog_hits(files, root),
                 ["modules/plugin-host/include/hba/host/a.h:1", "products/a/plugin/src/PluginModel.cpp:2"],
+            )
+
+    def test_what_a_plugin_renders_has_the_depths_the_host_holds(self):
+        hits = repo_rules.saved_route_render_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Render, export and report from `processor_.playedRoutes()` (hba/host/studio_processor.h): "
+                "`routes()` is the matrix as saved, without a Route Depth the host is automating, so the file "
+                "would not sound as the plug-in does:\n" + "\n".join(hits)
+            )
+
+    def test_saved_route_render_hits_finds_each_way_to_render(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/plugin/src/PluginModel.cpp": "req.routes = processor_.modulation.routes();\n"
+                    "engine->setRoutes(processor_.routes());\nreq.routes = processor_.playedRoutes();\n",
+                    "products/a/plugin/src/PluginProcessor.cpp": "return engine_.tailSeconds(p, matrix.routes());\n"
+                    "modulation.setRoutes(modulation.routes());\n",
+                    "products/a/plugin/src/Presets.cpp": "preset.routes = stores.modulation.routes();\n",
+                    "products/a/tests/plugin/PluginTests.cpp": "req.routes = s.proc->modulation.routes();\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.saved_route_render_hits(files, root),
+                [
+                    "products/a/plugin/src/PluginModel.cpp:1",
+                    "products/a/plugin/src/PluginModel.cpp:2",
+                    "products/a/plugin/src/PluginProcessor.cpp:1",
+                ],
             )
 
     def test_a_test_that_opens_a_juce_window_survives_another_one_closing(self):

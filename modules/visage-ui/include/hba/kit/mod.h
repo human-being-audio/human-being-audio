@@ -19,8 +19,8 @@ namespace hba::kit {
 // "+35%"
 std::string percent(float amount);
 
-// The menu every control opens on a right-click: what moves it (depth presets, invert, remove), add a
-// source, reset to default, show the matrix.
+// The menu every control opens on a right-click: what moves it (depth presets, invert, remove), a source to add,
+// then a value to type, its default, MIDI learn and the host's own menu.
 void showControlMenu(Context& ctx, visage::Frame& anchor, int param, visage::Point at);
 void showAxesMenu(Context& ctx, visage::Frame& anchor, int x, int y, visage::Point at);
 // A macro's own menu: what it moves, with depth, invert and remove for each; rename; set to zero.

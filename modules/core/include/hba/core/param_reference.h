@@ -10,9 +10,6 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdio>
-#include <cstdlib>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -22,9 +19,6 @@
 #include <vector>
 
 namespace hba::core {
-
-// Set to write the file instead of comparing it.
-inline constexpr const char* kWriteParameterReference = "HBA_WRITE_PARAMETER_REFERENCE";
 
 // The unit a parameter's values are shown in, as the reference names it: the studio's Unit, a unit written as
 // text, or a product's own Unit enum, matched by its enumerators' names. Nothing for a unit this does not know,
@@ -129,28 +123,6 @@ inline void field(std::string& out, std::string_view name, std::string_view valu
     quote(out, name);
     out += ": ";
     quote(out, value);
-}
-
-inline std::optional<std::string> environment(const char* name) {
-#if defined(_WIN32)
-    char* value = nullptr;
-    std::size_t size = 0;
-    if (_dupenv_s(&value, &size, name) != 0 || value == nullptr)
-        return std::nullopt;
-    std::string out(value);
-    std::free(value);
-    return out;
-#else
-    const char* value = std::getenv(name);
-    if (value == nullptr)
-        return std::nullopt;
-    return std::string(value);
-#endif
-}
-
-inline std::string withoutCarriageReturns(std::string text) {
-    std::erase(text, '\r');
-    return text;
 }
 
 } // namespace reference_detail
@@ -290,28 +262,6 @@ std::vector<std::string> roundTripTextProblems(const Specs& specs, ToNormalised&
         }
     }
     return problems;
-}
-
-// What is wrong with the reference at `path` against `json`, the one the table generates: empty when they match.
-// With HBA_WRITE_PARAMETER_REFERENCE set it writes `json` there instead. Line endings are not compared, so a
-// checkout that writes CR LF still matches.
-inline std::string checkParameterReference(const std::string& path, std::string_view slug, const std::string& json) {
-    if (reference_detail::environment(kWriteParameterReference)) {
-        std::ofstream file(path, std::ios::binary | std::ios::trunc);
-        file << json;
-        return file ? std::string() : "could not write " + path;
-    }
-    std::ifstream file(path, std::ios::binary);
-    const std::string onDisk((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    if (file.bad() || (!file && !file.eof()) || onDisk.empty() ||
-        reference_detail::withoutCarriageReturns(onDisk) != json) {
-        return "products/" + std::string(slug) +
-               "/docs/parameters.json, which the website's manual lists, is not what the parameter table "
-               "generates. Regenerate it: run `python3 factory/manuals/parameters.py " +
-               std::string(slug) + "`, or from products/" + std::string(slug) + " after building, `" +
-               kWriteParameterReference + "=1 ctest --preset engine -R \"parameter reference\"`. Then commit it.";
-    }
-    return {};
 }
 
 } // namespace hba::core

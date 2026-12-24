@@ -180,7 +180,7 @@ TEST_CASE("An open print never moves the live sound, and automation never moves 
 
 TEST_CASE("A Route Depth the host holds stays the live sound's while a print is open", "[plugin][prints][depth]") {
     Session s;
-    const ln::ModRoute route{ln::ModSource::lfo1, ln::ModDest::pitch, 0.2f};
+    const ln::ModRoute route{ln::ModSource::mod1, *ln::modDestFor(Id::filt2Hz), 0.2f, {}};
     s.model->setModRoute(29, route);
     auto& depths = s.processor->midiLearn().depths;
     depths.assign(0, s.model->depthKey(29), "Depth", route.amount);

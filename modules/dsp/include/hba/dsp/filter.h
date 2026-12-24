@@ -69,7 +69,6 @@ enum class FilterModel : std::uint8_t {
 inline constexpr int kFilterModelCount = static_cast<int>(FilterModel::thru) + 1;
 
 enum class FilterFamily : std::uint8_t { clean, analog, slope, formant, comb, shift, thru };
-inline constexpr int kFilterFamilyCount = static_cast<int>(FilterFamily::thru) + 1;
 
 // What a model is to whoever shows it: its name, what its three controls mean, and whether it has a picture.
 struct FilterInfo {
