@@ -3,8 +3,9 @@
 
 #include "PluginEditor.h"
 
-#include <hba/host/peak_meter.h>
 #include <hba/host/legacy_lanes.h>
+#include <hba/host/peak_meter.h>
+#include <hba/host/render_midi_block.h>
 
 #include <algorithm>
 #include <cmath>
