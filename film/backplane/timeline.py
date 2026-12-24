@@ -80,6 +80,8 @@ NARRATION = {
     "end1": END + 1.4,
     "end2": END + 18.6,
 }
+# Names the read says letter by letter, as the plug-in writes them.
+SPELLED = {"S T N": "STN", "M S plus Sub": "M/S + Sub", "P L L": "PLL"}
 BEND = 10.12  # the curve's first move, in seconds from bar 1 of its take
 AGAIN = PHONE + 44.4  # the bent bass through the phone
 
@@ -225,6 +227,12 @@ def main():
     peak = db(np.abs(signal.resample_poly(mix, 4, 1, axis=0)).max())
     print(f"mix {loudness(mix):.1f} LUFS, {peak:.1f} dBTP, {LENGTH} s, speech {speaking.mean():.0%}")
     captions(cues, NARRATION, WORK)
+    for file in (WORK / "captions.srt", WORK / "captions.vtt"):
+        text = file.read_text()
+        for spoken_as, written in SPELLED.items():
+            assert spoken_as in text, spoken_as
+            text = text.replace(spoken_as, written)
+        file.write_text(text)
     picture(cues, takes)
 
 
