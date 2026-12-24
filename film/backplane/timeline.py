@@ -81,6 +81,7 @@ NARRATION = {
     "end2": END + 18.6,
 }
 BEND = 10.12  # the curve's first move, in seconds from bar 1 of its take
+AGAIN = PHONE + 44.4  # the bent bass through the phone
 
 
 def loudness(a):
@@ -201,7 +202,7 @@ def main():
     lay("deep", PHONE + 18 * S, 4 * S, duck=9)
     bent = PHONE + 33.6 - BEND  # where the take's bar 1 falls once the first bend sits after "So bend it."
     lay("deep", PHONE + 22 * S, 13.6, begin=PHONE + 22 * S - bent, duck=6, fade=(0.02, 0.02))
-    lay("deep", PHONE + 44.4, 7.4, begin=PHONE + 44.4 - bent, duck=5, fade=(0.02, 0.05), through=phone)
+    lay("deep", AGAIN, 7.4, begin=AGAIN - bent, duck=5, fade=(0.02, 0.05), through=phone)
     lay("deep", PHONE + 51.8, 7.8, begin=PHONE + 51.8 - bent, duck=6, fade=(0.05, 2.0))
     for lap in range(4):
         lay("song", SING + 4 * lap * S, 4 * S, duck=9)
@@ -235,6 +236,10 @@ def picture(cues, takes):
         signal.butter(4, [28, 75], "bandpass", fs=RATE, output="sos"), takes["bass"][: round(20 * S * RATE)].mean(1)
     )
     floor = db(np.sqrt(ndimage.uniform_filter1d(low**2, round(0.35 * RATE)))[:: RATE // 10])
+    # the bent bass as a phone plays it, once a film frame
+    bent = PHONE + 33.6 - BEND
+    heard = phone(takes["deep"][round((AGAIN - bent) * RATE) : round((AGAIN + 7.4 - bent) * RATE)]).mean(1)
+    heard = np.sqrt(ndimage.uniform_filter1d(heard**2, RATE // 15)[:: RATE // 30])
     table = dict(
         length=LENGTH,
         bar=S,
@@ -246,6 +251,8 @@ def picture(cues, takes):
         bend=BEND,
         hits=np.round(drums / drums.max(), 3).tolist(),
         floor=np.round(floor, 1).tolist(),
+        heardFrom=AGAIN,
+        heard=np.round(heard / np.percentile(heard, 98), 3).tolist(),
         punch={k: round(v["punch"], 1) for k, v in found["drums"].items()},
         moved={
             key: {k: round(v, 1) + 0.0 for k, v in found["loop"][name].items()}

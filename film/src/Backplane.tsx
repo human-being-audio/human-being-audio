@@ -938,7 +938,14 @@ const Phone = ({ t }: { t: number }) => {
   // the shutter over what a phone can't play lifts once we are back on real speakers
   const shut = 1 - between(t, P + 51.6, P + 52.6);
   const loud = t > again && shut > 0.5;
-  const pulse = loud ? 0.5 + 0.5 * Math.sin((t - P) * 9) : 0;
+  // how loud the bent bass is above 300 Hz at this frame, from Live's output
+  const pulse = loud
+    ? Math.max(
+        0,
+        ((data.heard[Math.round((t - data.heardFrom) * 30)] ?? 0.5) - 0.5) /
+          0.6,
+      )
+    : 0;
   return (
     <AbsoluteFill style={{ opacity: o }}>
       <div style={{ position: "absolute", left: X, top: 74, ...note(24) }}>
@@ -982,7 +989,7 @@ const Phone = ({ t }: { t: number }) => {
           <path
             d={`${path(data.spectrum.bent)}L${x(HIGH)} ${Y + H}L${x(LOW)} ${Y + H}Z`}
             fill="url(#fill)"
-            opacity={bent}
+            opacity={bent * (loud ? 0.45 + 0.55 * pulse : 1)}
           />
           <path
             d={path(data.spectrum.bent)}
@@ -1044,7 +1051,9 @@ const Phone = ({ t }: { t: number }) => {
               stroke={blue}
               strokeWidth={9}
               strokeLinecap="round"
-              opacity={loud ? Math.max(0.15, pulse - i * 0.2) : 0.08}
+              opacity={
+                0.08 + 0.92 * Math.max(0, Math.min(1, pulse * 1.6 - i * 0.3))
+              }
             />
           ))}
         </g>
@@ -1140,8 +1149,8 @@ const Tags = ({ t }: { t: number }) => {
       <div
         style={{
           position: "absolute",
-          right: 84,
-          top: 74,
+          right: 110,
+          top: 690,
           ...note(22, paper),
           opacity: show(t, 0.5, 5.4, 0.5),
         }}
@@ -1368,7 +1377,7 @@ export const BackplanePoster = () => (
     <AbsoluteFill
       style={{
         background:
-          "linear-gradient(90deg,#040506f2 0%,#040506a6 42%,transparent 78%)",
+          "linear-gradient(90deg,#040506fa 0%,#040506e6 38%,#04050680 54%,transparent 76%)",
       }}
     />
     <div style={{ position: "absolute", left: 100, top: 90 }}>
