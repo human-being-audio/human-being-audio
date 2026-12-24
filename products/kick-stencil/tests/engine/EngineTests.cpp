@@ -301,6 +301,96 @@ TEST_CASE("Host transport start fires the step the internal clock was on", "[eng
     CHECK(eng.telemetry().activeVoices == 2);
 }
 
+TEST_CASE("The sequencer plays every step once, however the host's position moves", "[engine][transport]") {
+    constexpr double fs = 48000.0;
+    auto p = dt::Params::defaults();
+    p[dt::ParamId::seqRun] = 1.0f;
+    dt::Engine eng;
+    eng.prepare(fs, 512, 4);
+    const auto everyStep = [&eng](int ratchet) {
+        dt::ComposePattern pattern;
+        pattern.slots = dt::defaultKitSlots();
+        for (auto& step : pattern.steps)
+            step = {100, 0, static_cast<std::uint8_t>(ratchet)};
+        eng.setPattern(pattern);
+    };
+    everyStep(1);
+    std::vector<float> l(512), r(512);
+    const auto play = [&](double bpm, double ppq, int frames) {
+        eng.process(p, {bpm, ppq, true}, l.data(), r.data(), frames);
+        return ppq + bpm / 60.0 / fs * frames;
+    };
+    const auto hits = [&eng] { return static_cast<int>(eng.telemetry().hit.count); };
+
+    SECTION("the tempo falls inside a block that has just fired a step") {
+        // 512 frames at 172 BPM are 0.0306 beats.
+        const auto fall = [&](double from, double back) {
+            double at = from;
+            while (at < 0.25)
+                at = play(172.0, at, 512);
+            at = play(150.0, 0.25 - back, 512);
+            play(150.0, at, 512);
+            return hits();
+        };
+        SECTION("from beat 0") { CHECK(fall(0.0, 0.002) == 2); }
+        SECTION("out of a count-in") {
+            double at = -0.04;
+            while (at < 0.0)
+                at = play(172.0, at, 512);
+            REQUIRE(hits() == 1);
+            at = play(150.0, -0.002, 512);
+            play(150.0, at, 512);
+            CHECK(hits() == 1);
+        }
+        SECTION("between ratchets") {
+            everyStep(2);
+            CHECK(fall(0.13, 0.002) == 2);
+        }
+        SECTION("onto a swung step") {
+            p[dt::ParamId::seqSwing] = 0.5f;
+            double at = 0.3;
+            while (at < 0.375)
+                at = play(172.0, at, 512);
+            REQUIRE(hits() == 1);
+            at = play(150.0, 0.373, 512);
+            play(150.0, at, 512);
+            CHECK(hits() == 1);
+        }
+    }
+    SECTION("a loop of one step fires it on every pass") {
+        for (int pass = 0; pass < 16; ++pass)
+            for (int at = 0; at < 6000; at += 512)
+                play(120.0, at * 120.0 / 60.0 / fs, std::min(512, 6000 - at));
+        CHECK(hits() == 16);
+    }
+    SECTION("a jump back inside a step fires it again") {
+        play(120.0, 1.0, 512);
+        play(120.0, 1.0 + 0.2, 512);
+        play(120.0, 1.0, 512);
+        CHECK(hits() == 3);
+    }
+    SECTION("a loop of the whole pattern the host lets a block run past fires no step twice") {
+        double at = 0.0;
+        for (int block = 0; block < 4 * 188; ++block) {
+            at = play(120.0, at, 512);
+            if (at >= 4.0)
+                at -= 4.0;
+        }
+        const double steps = 4 * 188 * 512 / 6000.0;
+        CHECK(hits() == static_cast<int>(std::ceil(steps)));
+    }
+    SECTION("the stopped host's own clock plays on from where it was") {
+        for (int block = 0; block < 20; ++block)
+            eng.process(p, {120.0, 0.0, false}, l.data(), r.data(), 512);
+        CHECK(hits() == 2);
+        play(120.0, 8.0, 512);
+        CHECK(hits() == 3);
+        for (int block = 0; block < 5; ++block)
+            eng.process(p, {120.0, 8.0, false}, l.data(), r.data(), 512);
+        CHECK(hits() == 5);
+    }
+}
+
 TEST_CASE("Sub-Link root estimate keeps tracking the sidechain at tiny host blocks", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int kBlock = 16;

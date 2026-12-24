@@ -681,6 +681,40 @@ TEST_CASE("Destroying a bounce worker waits for its render instead of killing it
     CHECK(finished.load());
 }
 
+TEST_CASE("A resampled file is as long as its bars and ends at zero, whatever the preset", "[plugin][export]") {
+    ln::PluginProcessor proc;
+    const auto& presets = proc.presets.all();
+    float loudest = 0.0f;
+    int ending = 0;
+    for (std::size_t i = 0; i < presets.size(); i += 7) {
+        const auto& preset = presets[i];
+        CAPTURE(preset.name);
+        ln::ExportRequest request;
+        request.params = preset.params;
+        request.routes = preset.routes;
+        request.curves = preset.curves;
+        request.sampleRate = 44100.0;
+        request.bars = 1;
+        const auto audio = ln::renderResample(request);
+        REQUIRE(audio.size() == 2 * static_cast<std::size_t>(std::lround(240.0 / request.bpm * request.sampleRate)));
+        const float last = std::max(std::abs(audio.back()), std::abs(audio[audio.size() - 2]));
+        loudest = std::max(loudest, last);
+        ending += last != 0.0f;
+
+        // Up to the fade it is the note as every other render has it.
+        std::vector<float> left, right;
+        REQUIRE(ln::Engine::renderOffline(request.params, request.routes, request.curves, request.sampleRate,
+                                          request.bpm, request.note, request.bars, nullptr, left, right));
+        const std::size_t kept = left.size() - 442;
+        float off = 0.0f;
+        for (std::size_t s = 0; s < kept; ++s)
+            off = std::max({off, std::abs(audio[2 * s] - left[s]), std::abs(audio[2 * s + 1] - right[s])});
+        CHECK(off == 0.0f);
+    }
+    CAPTURE(ending, loudest);
+    CHECK(ending == 0);
+}
+
 // The kit's note for a frequency (Subprint's editor links the kit) is note_name.h's: every MIDI note reads
 // as before, and below MIDI 0 the octave floors (MIDI -1 reads "B-2").
 TEST_CASE("The kit names a frequency's note as note_name.h does, below MIDI 0 too", "[plugin][ui]") {

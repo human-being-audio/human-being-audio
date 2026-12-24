@@ -6,6 +6,8 @@
 
 #include <hba/host/offline_export.h>
 
+#include <vector>
+
 namespace ln {
 
 struct ExportRequest {
@@ -18,6 +20,12 @@ struct ExportRequest {
     int note = 29;
     int bars = 2;
 };
+
+// The note is let go too near the end to have fallen silent there.
+inline constexpr double kResampleEndFadeSeconds = 0.01;
+
+// The file's audio, interleaved stereo: the note for its bars, ending on a short fade. Empty when `cancelled` says so.
+std::vector<float> renderResample(const ExportRequest& request, const RenderCancelFn& cancelled = {});
 
 class Resampler {
   public:

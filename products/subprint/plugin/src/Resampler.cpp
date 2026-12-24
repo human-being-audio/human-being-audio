@@ -3,6 +3,7 @@
 
 #include <hba/core/note_name.h>
 #include <hba/host/preset_bank.h>
+#include <hba/host/stereo_bounce.h>
 
 #include <algorithm>
 #include <cmath>
@@ -12,19 +13,24 @@ namespace ln {
 
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Subprint", "Resamples"); }
 
+std::vector<float> renderResample(const ExportRequest& req, const RenderCancelFn& cancelled) {
+    std::vector<float> left, right;
+    const PrintBuffer* printPtr = req.printBuf && req.printBuf->valid() ? req.printBuf.get() : nullptr;
+    if (!Engine::renderOffline(req.params, req.routes, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
+                               printPtr, left, right, 8, 0.95f, cancelled))
+        return {};
+    std::vector<float> interleaved(left.size() * 2u);
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        interleaved[i * 2u] = left[i];
+        interleaved[i * 2u + 1u] = right[i];
+    }
+    hba::host::StereoBounce(req.sampleRate, req.bpm).fadeOut(interleaved, kResampleEndFadeSeconds);
+    return interleaved;
+}
+
 Resampler::Resampler()
     : worker_("Subprint WAV Bounce", [](const ExportRequest& req, const hba::host::RenderCancel& cancel) {
-          std::vector<float> left, right;
-          const PrintBuffer* printPtr = req.printBuf && req.printBuf->valid() ? req.printBuf.get() : nullptr;
-          if (!Engine::renderOffline(req.params, req.routes, req.curves, req.sampleRate, req.bpm, req.note, req.bars,
-                                     printPtr, left, right, 8, 0.95f, [&cancel] { return cancel.requested(); }))
-              return std::vector<float>{};
-          std::vector<float> interleaved(left.size() * 2u);
-          for (std::size_t i = 0; i < left.size(); ++i) {
-              interleaved[i * 2u] = left[i];
-              interleaved[i * 2u + 1u] = right[i];
-          }
-          return interleaved;
+          return renderResample(req, [&cancel] { return cancel.requested(); });
       }) {}
 
 void Resampler::start(const ExportRequest& request, const juce::String& presetName) {
