@@ -10,6 +10,10 @@
 
 namespace rc {
 
+namespace {
+constexpr float kMaxScale = 1000.0f;
+}
+
 SampleStore::SampleStore(PublishFn onPublish, ClearFn onClear)
     : onPublish_(std::move(onPublish)), onClear_(std::move(onClear)) {}
 
@@ -137,12 +141,18 @@ void SampleStore::appendSampleNode(juce::ValueTree& session, const juce::Identif
         return;
     const int n = sample.frames();
     // Compact 16-bit interleaved stereo PCM (>96 dB SNR, half the XML/Base64 footprint of float32).
+    // Input can lift a captured hit above full scale: it is stored at full scale, with the gain that restores it.
+    float scale = 1.0f;
+    for (int i = 0; i < n; ++i)
+        scale = std::max({scale, std::abs(sample.left[static_cast<std::size_t>(i)]),
+                          std::abs(sample.right[static_cast<std::size_t>(i)])});
+    scale = std::min(scale, kMaxScale);
     juce::MemoryOutputStream pcm(static_cast<std::size_t>(n) * 4u);
     for (int i = 0; i < n; ++i) {
         const auto l = static_cast<std::int16_t>(
-            std::lround(std::clamp(sample.left[static_cast<std::size_t>(i)], -1.0f, 1.0f) * 32767.0f));
+            std::lround(std::clamp(sample.left[static_cast<std::size_t>(i)] / scale, -1.0f, 1.0f) * 32767.0f));
         const auto r = static_cast<std::int16_t>(
-            std::lround(std::clamp(sample.right[static_cast<std::size_t>(i)], -1.0f, 1.0f) * 32767.0f));
+            std::lround(std::clamp(sample.right[static_cast<std::size_t>(i)] / scale, -1.0f, 1.0f) * 32767.0f));
         pcm.writeShort(l);
         pcm.writeShort(r);
     }
@@ -150,6 +160,8 @@ void SampleStore::appendSampleNode(juce::ValueTree& session, const juce::Identif
     node.setProperty("version", 1, nullptr);
     node.setProperty("rate", sample.sampleRate, nullptr);
     node.setProperty("name", juce::String::fromUTF8(sample.name.c_str()), nullptr);
+    if (scale > 1.0f)
+        node.setProperty("scale", scale, nullptr);
     node.setProperty("pcm16", pcm.getMemoryBlock(), nullptr);
     session.appendChild(node, nullptr);
 }
@@ -171,15 +183,18 @@ bool SampleStore::decodeSampleNode(juce::ValueTree& session, const juce::Identif
     decoded.sampleRate = node["rate"];
     if (!UserSample::supportedRate(decoded.sampleRate))
         return false;
+    const auto scale = static_cast<float>(static_cast<double>(node.getProperty("scale", 1.0)));
+    if (!(scale > 0.0f && scale <= kMaxScale))
+        return false;
     decoded.name = node["name"].toString().toStdString();
     decoded.left.resize(frames);
     decoded.right.resize(frames);
 
     juce::MemoryInputStream stream(*pcm, false);
-    constexpr float kInv = 1.0f / 32767.0f;
+    const float gain = scale / 32767.0f;
     for (std::size_t i = 0; i < frames; ++i) {
-        decoded.left[i] = static_cast<float>(stream.readShort()) * kInv;
-        decoded.right[i] = static_cast<float>(stream.readShort()) * kInv;
+        decoded.left[i] = static_cast<float>(stream.readShort()) * gain;
+        decoded.right[i] = static_cast<float>(stream.readShort()) * gain;
     }
     decoded.analyse();
     sample = std::move(decoded);

@@ -9,8 +9,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <hba/core/wav.h>
+#include <hba/host/message_thread.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -302,6 +305,86 @@ TEST_CASE("A WAV bounce plays the routes", "[plugin][export]") {
     CHECK(diff > 1.0e-3);
     dt::ExportRequest request;
     CHECK(request.patch == dt::Patch{});
+}
+
+TEST_CASE("A WAV bounce plays the mod wheel where the player has it", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("dt-wheel-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        dt::PluginProcessor processor;
+        processor.prepareToPlay(48000.0, 512);
+        processor.resampler.setDirectory(folder);
+        dt::PluginModel model(processor);
+        for (int slot = 0; slot < dt::kModSlotCount; ++slot)
+            model.setModRoute(slot, {});
+        const auto tune = *dt::modDestFor(dt::ParamId::tuneHz);
+        model.setModRoute(0, {dt::ModSource::wheel, tune, 0.5f, {}});
+        const auto wheel = [&](int value) {
+            juce::AudioBuffer<float> audio(processor.getTotalNumOutputChannels(), 512);
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, value), 0);
+            processor.processBlock(audio, midi);
+        };
+        const auto bounce = [&](dt::ui::ExportKind kind) {
+            processor.resampler.invalidate();
+            model.startExport(kind);
+            REQUIRE(hba::host::runMessageThreadUntil(
+                [&] { return processor.resampler.state() == dt::ui::ExportState::ready; }));
+            const auto wav = hba::core::readWav(processor.resampler.file().getFullPathName().toStdString());
+            REQUIRE(wav);
+            return wav->interleaved;
+        };
+        using Kind = dt::ui::ExportKind;
+        wheel(0);
+        const auto hitAtRest = bounce(Kind::hit);
+        const auto loopAtRest = bounce(Kind::loop);
+        model.refreshVisuals();
+        REQUIRE(model.exportState(Kind::loop) == dt::ui::ExportState::ready);
+        wheel(127);
+        model.refreshVisuals();
+        juce::Thread::sleep(static_cast<int>(dt::PluginModel::kExportSettleMs) + 50);
+        model.refreshVisuals();
+        CHECK(model.exportState(Kind::loop) == dt::ui::ExportState::idle);
+        const auto routed = bounce(Kind::hit);
+        CHECK(bool(routed != hitAtRest));
+        CHECK(bool(bounce(Kind::loop) != loopAtRest));
+        {
+            // The same hit from an engine whose wheel is up, its latency dropped.
+            dt::Engine live;
+            live.prepare(48000.0, 256, dt::kBounceOversampling);
+            live.setPatch(processor.currentPatch());
+            live.setModWheel(1.0f);
+            auto params = processor.currentParams();
+            params[dt::ParamId::humanize] = 0.0f;
+            params[dt::ParamId::seqRun] = 0.0f;
+            params[dt::ParamId::refBassMode] = 0.0f;
+            live.triggerSlot(params.choice(dt::ParamId::activeSlot), dt::kFullVelocity);
+            const auto latency = static_cast<std::size_t>(live.latencySamples());
+            std::vector<float> l(routed.size() / 2 + latency), r(l.size());
+            for (std::size_t at = 0; at < l.size(); at += 256)
+                live.process(params, {processor.lastBpm(), 0.0, false}, l.data() + at, r.data() + at,
+                             static_cast<int>(std::min<std::size_t>(256, l.size() - at)));
+            float off = 0.0f;
+            for (std::size_t i = 0; i + latency < l.size(); ++i)
+                off = std::max(off, std::abs(routed[2 * i] - l[i + latency]));
+            CHECK(off < 1.0e-5f);
+        }
+        wheel(0);
+        CHECK(bool(bounce(Kind::hit) == hitAtRest));
+
+        // With no route from the wheel, it plays Macro 1.
+        model.setModRoute(0, {dt::macroSource(0), tune, 0.5f, {}});
+        model.set(dt::macroParam(0), 0.0f);
+        wheel(127);
+        const auto wheelUp = bounce(Kind::hit);
+        CHECK(bool(wheelUp != hitAtRest));
+        wheel(0);
+        model.set(dt::macroParam(0), 1.0f);
+        CHECK(bool(bounce(Kind::hit) == wheelUp));
+    }
+    folder.deleteRecursively();
 }
 
 TEST_CASE("A double-click on a step is one undo step with the click it follows", "[plugin][history]") {

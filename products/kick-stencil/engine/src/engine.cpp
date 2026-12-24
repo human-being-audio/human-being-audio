@@ -20,6 +20,7 @@
 #include <hba/dsp/random.h>
 #include <hba/dsp/sample_exchange.h>
 #include <hba/dsp/svf.h>
+#include <hba/dsp/transport_run.h>
 #include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
@@ -27,6 +28,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <mutex>
 #include <vector>
 
@@ -774,6 +776,9 @@ struct Engine::Impl {
     int lastSeqStep = -1;
     int lastRatchetSub = -1;
     bool wasPlaying = false; // host transport state of the previous process() call
+    hba::dsp::TransportRun run;
+    double expectedPpq = 0.0; // where the last block led the host's position to
+    double heardPpq = 0.0;    // the furthest of it the sequencer has played
     double refBassPhase = 0.0;
     double refBassDuck = 1.0;
 
@@ -1152,11 +1157,24 @@ struct Engine::Impl {
         if (!mod.routesDisperserTune && static_cast<double>(p[ParamId::disperseAmt]) > 1.0e-4)
             setDisperser(static_cast<double>(p[ParamId::disperseHz]));
 
-        // When the host transport starts, the internal clock may have stopped on the very step the host starts from:
-        // forget the last fired step, or that step would be skipped.
-        if (tr.playing && !wasPlaying) {
-            lastSeqStep = -1;
-            lastRatchetSub = -1;
+        // A host that starts, loops or locates can land on the very step that fired last: forget it, or it would be
+        // skipped. A jump of whole patterns lands where the pattern would have gone on to.
+        double heardUpTo = std::numeric_limits<double>::lowest();
+        if (tr.playing) {
+            const double ahead = tr.ppq - expectedPpq;
+            const double patternBeats = static_cast<double>(seqLen) / stepsPerBeat;
+            const double wholePatterns = std::round(ahead / patternBeats) * patternBeats;
+            const bool moved = run.moved(ahead, tempo(tr.bpm));
+            if (wasPlaying && !moved) {
+                heardUpTo = heardPpq;
+            } else if (wasPlaying && std::abs(ahead - wholePatterns) <= hba::dsp::TransportRun::kBackBeats) {
+                heardUpTo = heardPpq + wholePatterns;
+            } else {
+                lastSeqStep = -1;
+                lastRatchetSub = -1;
+            }
+            expectedPpq = tr.ppq + ppqPerSample * static_cast<double>(numSamples);
+            heardPpq = std::max(heardUpTo, expectedPpq - ppqPerSample);
         }
         wasPlaying = tr.playing;
 
@@ -1184,7 +1202,9 @@ struct Engine::Impl {
                 m += (std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0) - m) * macroCoef;
             }
 
-            if (curPpq < 0.0) {
+            if (curPpq < heardUpTo) {
+                // The tempo fell inside the last block, so the host has stepped back over what has played.
+            } else if (curPpq < 0.0) {
                 // A count-in or pre-roll: silent, and beat 0's step is still to come.
                 lastSeqStep = -1;
                 lastRatchetSub = -1;
@@ -1853,11 +1873,12 @@ void Engine::autoAlignClick(const Params& params, const Patch& patch, ClickSampl
 void Engine::renderOffline(const Params& params, const Patch& patch, const ClickSample* click, double sampleRate,
                            double bpm, bool renderPatternLoop, int slotIndex, std::vector<float>& outLeft,
                            std::vector<float>& outRight, const std::function<bool()>& cancelled, double fixedSeconds,
-                           float velocity) {
+                           float velocity, float wheel) {
     const double fs = std::max(22050.0, sampleRate);
     Engine eng;
     eng.prepare(fs, 256, kBounceOversampling);
     eng.setPatch(patch);
+    eng.setModWheel(wheel);
     if (click != nullptr && click->valid())
         eng.publishClickSample(*click);
 

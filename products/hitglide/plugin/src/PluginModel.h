@@ -42,6 +42,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void renderPhraseWav() override;
     void dragPhraseWav() override;
     void dragPhraseMidi() override;
+    // The phrase as it plays now, for either file.
+    BounceRequest bounceRequest() const;
 
     void setFileDragActive(bool active) noexcept { fileDragActive_ = active; }
     bool loadSampleFile(const juce::File& file);

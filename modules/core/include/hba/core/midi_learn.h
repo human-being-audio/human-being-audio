@@ -36,6 +36,9 @@ class MidiLearn {
     void setWheelMode(WheelMode mode) noexcept { wheelMode_.store(mode, std::memory_order_relaxed); }
     // Remaining travel of Macro 1 played by the wheel, for its live mark in the editor.
     float macroWheel() const noexcept { return macroWheel_.load(std::memory_order_relaxed); }
+    // What a patch's Wheel routes read.
+    float patchWheel() const noexcept { return patchWheel_.load(std::memory_order_relaxed); }
+    void showPatchWheel(float amount) noexcept { patchWheel_.store(amount, std::memory_order_relaxed); }
     bool wheelOnMacro() const noexcept {
         const auto mode = wheelMode();
         return mode == WheelMode::macro || (mode == WheelMode::automatic && fallback_.load(std::memory_order_relaxed));
@@ -350,7 +353,7 @@ class MidiLearn {
     std::array<std::atomic<int>, kControllers> params_{}, previous_{};
     static_assert(std::atomic<WheelMode>::is_always_lock_free && std::atomic<float>::is_always_lock_free);
     std::atomic<WheelMode> wheelMode_{WheelMode::automatic};
-    std::atomic<float> macroWheel_{0.0f};
+    std::atomic<float> macroWheel_{0.0f}, patchWheel_{0.0f};
     std::atomic<bool> fallback_{false};
     std::atomic<int> armed_{kNone};
     std::atomic<std::uint32_t> changes_{0};

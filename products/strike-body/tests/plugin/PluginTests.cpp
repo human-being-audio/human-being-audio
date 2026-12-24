@@ -7,6 +7,8 @@
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/core/wav.h>
+#include <hba/host/message_thread.h>
 #include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 #include "sb/performance.h"
@@ -651,6 +653,95 @@ TEST_CASE("Automation never cancels the bounce; a change that holds makes it sta
         CHECK(model.bounceState() == BounceState::ready); // not at once: it may still be moving
         juce::Thread::sleep(static_cast<int>(sb::PluginModel::kExportSettleMs) + 50);
         CHECK(bounceReaches(model, BounceState::idle, [](int) {}));
+    }
+    folder.deleteRecursively();
+}
+
+TEST_CASE("A bounce plays the mod wheel where the player has it", "[plugin][export]") {
+    using sb::ui::BounceState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("sb-wheel-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        auto procOwned = makeProcessor();
+        auto& proc = *procOwned;
+        proc.prepareToPlay(48000.0, 256);
+        proc.bouncer.setDirectory(folder);
+        sb::PluginModel model(proc);
+        for (int slot = 0; slot < sb::kModSlotCount; ++slot)
+            model.setModRoute(slot, {});
+        const auto tune = *sb::modDestFor(sb::ParamId::bodyHz);
+        model.setModRoute(0, {sb::ModSource::wheel, tune, 0.5f, {}});
+        const auto wheel = [&](int value) {
+            juce::AudioBuffer<float> audio(2, 256);
+            juce::MidiBuffer midi;
+            midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, value), 0);
+            proc.processBlock(audio, midi);
+        };
+        const auto bounce = [&] {
+            proc.bouncer.invalidate();
+            model.startBounce();
+            REQUIRE(hba::host::runMessageThreadUntil([&] { return proc.bouncer.state() == BounceState::ready; }));
+            const auto wav = hba::core::readWav(proc.bouncer.file().getFullPathName().toStdString());
+            REQUIRE(wav);
+            return wav->interleaved;
+        };
+        // No hit has been played: the engine has reported nothing.
+        wheel(0);
+        const auto atRest = bounce();
+        model.refreshVisuals();
+        REQUIRE(model.bounceState() == BounceState::ready);
+        wheel(127);
+        model.refreshVisuals();
+        juce::Thread::sleep(static_cast<int>(sb::PluginModel::kExportSettleMs) + 50);
+        model.refreshVisuals();
+        CHECK(model.bounceState() == BounceState::idle);
+        const auto routed = bounce();
+        CHECK(bool(routed != atRest));
+        {
+            // The same hit from an engine whose wheel is up, brought to the file's level and start.
+            auto params = proc.currentParams();
+            params.set(sb::ParamId::humanize, 0.0f);
+            sb::Engine live;
+            live.prepare(48000.0, 256, 8);
+            live.setRoutes(proc.routes());
+            live.setCurves(proc.modCurves());
+            live.setModWheel(1.0f);
+            live.process(params, nullptr, nullptr, 0);
+            live.trigger(sb::Articulation::main, 1.0f, 1.0f);
+            constexpr std::size_t kFrames = 4096;
+            std::vector<float> l(2 * kFrames), r(2 * kFrames);
+            for (std::size_t at = 0; at < l.size(); at += 256)
+                live.process(params, l.data() + at, r.data() + at, 256);
+            const auto peakOf = [](const std::vector<float>& x, std::size_t from, std::size_t step, std::size_t count) {
+                float peak = 0.0f;
+                for (std::size_t i = 0; i < count; ++i)
+                    peak = std::max(peak, std::abs(x[from + i * step]));
+                return peak;
+            };
+            float closest = 1.0f;
+            for (std::size_t start = 0; start < 1024; ++start) {
+                const float gain = peakOf(routed, 0, 2, kFrames) / std::max(1e-6f, peakOf(l, start, 1, kFrames));
+                float off = 0.0f;
+                for (std::size_t i = 4; i < kFrames; ++i)
+                    off = std::max(off, std::abs(routed[2 * i] - gain * l[start + i]));
+                closest = std::min(closest, off);
+            }
+            CHECK(closest < 1.0e-4f);
+        }
+        wheel(0);
+        CHECK(bool(bounce() == atRest));
+
+        // With no route from the wheel, it plays Macro 1.
+        model.setModRoute(0, {sb::macroSource(0), tune, 0.5f, {}});
+        model.set(sb::macroParam(0), 0.0f);
+        wheel(127);
+        const auto wheelUp = bounce();
+        CHECK(bool(wheelUp != atRest));
+        wheel(0);
+        model.set(sb::macroParam(0), 1.0f);
+        CHECK(bool(bounce() == wheelUp));
     }
     folder.deleteRecursively();
 }

@@ -27,6 +27,7 @@ struct BounceRequest {
     UserSample frozenLive{};
     double sampleRate = 48000.0;
     double bpm = 140.0;
+    float wheel = 0.0f; // what the patch's Wheel routes read
     std::string presetName = "Hitglide";
 };
 
@@ -51,9 +52,9 @@ class Bouncer {
     std::uint64_t key() const noexcept { return key_; }
     juce::File wavFile() const { return worker_.file(); }
 
-    // Synchronous instant MIDI clip writer (sub-millisecond): encodes every exact solved ballistic hit
-    // timestamp and dynamics-scaled velocity into a DAW-ready Type-0 Standard MIDI File.
-    static juce::File writeMidiClip(const Params& params, double bpm, const std::string& presetName);
+    // Synchronous MIDI clip writer: plays the phrase through the engine and writes the time, note and
+    // dynamics-scaled velocity of every hit it fires into a DAW-ready Type-0 Standard MIDI File.
+    static juce::File writeMidiClip(const BounceRequest& req);
     static juce::File directory();
 
   private:

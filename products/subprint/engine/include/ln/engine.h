@@ -169,7 +169,7 @@ class Engine {
     static bool renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
                               double bpm, int midiNote, int bars, const PrintBuffer* printBuf,
                               std::vector<float>& outLeft, std::vector<float>& outRight, int oversamplingFactor = 8,
-                              float velocity = 0.95f, const RenderCancelFn& cancelled = {});
+                              float velocity = 0.95f, const RenderCancelFn& cancelled = {}, float wheel = 0.0f);
 
   private:
     struct Impl;

@@ -535,6 +535,32 @@ TEST_CASE("The mod wheel plays one target at its event offset, returning to the 
     CHECK(master.patch() == 0.0f);
 }
 
+TEST_CASE("An export plays the wheel on the target it plays live", "[midi-learn][wheel]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& learning = learnOf(*processor);
+    enum class Source { off, wheel, count };
+    std::array<hba::core::ModRoute<Source, int>, 1> routes{};
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+    learning.process(midi);
+    learning.process({});
+    float played = 0.25f, exported = 0.25f;
+    learning.wheel(played, routes, Source::wheel);
+    CHECK(learning.exportWheel(exported) == 0.0f);
+    CHECK(exported == 1.0f);
+
+    routes[0].source = Source::wheel;
+    played = exported = 0.25f;
+    learning.wheel(played, routes, Source::wheel);
+    CHECK(learning.exportWheel(exported) == 1.0f);
+    CHECK(exported == 0.25f);
+
+    learning.resetWheel();
+    CHECK(learning.exportWheel(exported) == 0.0f);
+    CHECK(exported == 0.25f);
+}
+
 TEST_CASE("CC1 is exclusive, leaves host automation intact and recalls its target without the held value",
           "[midi-learn][wheel]") {
     const juce::ScopedJuceInitialiser_GUI gui;

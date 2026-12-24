@@ -23,6 +23,7 @@ std::vector<float> renderOneShot(const OneShotRequest& req, const std::function<
     engine->prepare(sr, kBlock, req.oversampling);
     engine->setRoutes(req.routes);
     engine->setCurves(req.curves);
+    engine->setModWheel(req.wheel);
     // Tail as the host is told it (60 dB down, the routes at their longest, the room included), plus latency.
     const double maxSec = std::clamp(Engine::tailSeconds(p, req.routes), 0.40, kMaxOneShotSeconds);
     const int totalFrames = static_cast<int>(std::llround(maxSec * sr)) + engine->latencySamples();

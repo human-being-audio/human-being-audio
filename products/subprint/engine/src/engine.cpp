@@ -3856,7 +3856,7 @@ PrintBuffer Engine::renderPrints(std::span<const PrintRecipe> recipes, const Ren
 bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const ModCurves& curves, double sampleRate,
                            double bpm, int midiNote, int bars, const PrintBuffer* printBuf, std::vector<float>& outLeft,
                            std::vector<float>& outRight, int oversamplingFactor, float velocity,
-                           const RenderCancelFn& cancelled) {
+                           const RenderCancelFn& cancelled, float wheel) {
     const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 22050.0, 384000.0) : 48000.0;
     const double safeBpm = std::isfinite(bpm) ? std::clamp(bpm, kMinBpm, kMaxBpm) : 172.0;
     const double seconds = static_cast<double>(std::clamp(bars, 1, 8)) * 4.0 * (60.0 / safeBpm);
@@ -3868,6 +3868,7 @@ bool Engine::renderOffline(const Params& params, const ModRoutes& routes, const 
     eng.setRoutes(routes);
     if (printBuf != nullptr && printBuf->valid())
         eng.publishPrint(*printBuf);
+    eng.setModWheel(wheel);
 
     Params p = params;
     p[ParamId::padTouch] = 0.0f;
