@@ -11,6 +11,7 @@
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/loop_math.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -46,9 +47,15 @@ inline double partialFade(int n, double partials) noexcept HBA_NONBLOCKING {
     return std::clamp(partials - static_cast<double>(n - 1), 0.0, 1.0);
 }
 // The time to -60 dB of a mode at `hz`: Decay, shortened by 2^-damp each octave above kDampRefHz.
+inline double dampOctaves(double hz) noexcept HBA_NONBLOCKING {
+    return std::log2(std::max(hz, kDampRefHz) / kDampRefHz);
+}
 inline double modeT60Seconds(double hz, double decayMs, double damp) noexcept HBA_NONBLOCKING {
-    const double octaves = std::log2(std::max(hz, kDampRefHz) / kDampRefHz);
-    return std::max(1.0e-3, decayMs * 0.001 * std::exp2(-damp * octaves));
+    return std::max(1.0e-3, decayMs * 0.001 * std::exp2(-damp * dampOctaves(hz)));
+}
+// The same for a bin whose dampOctaves are known, in a loop that vectorises.
+inline double binT60Seconds(double octaves, double decayMs, double damp) noexcept HBA_NONBLOCKING {
+    return std::max(1.0e-3, decayMs * 0.001 * hba::dsp::loop::exp2(-damp * octaves));
 }
 // The TPT state-variable filter's damping k (= 1/Q) that makes its digital poles decay 60 dB in `t60` seconds at
 // pre-warped `g = tan(pi hz / fs)`: pole radius r = sqrt((1 + g^2 - g k) / (1 + g^2 + g k)) with r^(fs t60) = 1e-3.
@@ -277,6 +284,12 @@ inline double barkCentreHz(int band) noexcept HBA_NONBLOCKING {
 inline double tameFocusWeight(double hz, double focusHz) noexcept HBA_NONBLOCKING {
     const double oct = std::log2(std::max(hz, 120.0) / std::max(focusHz, 300.0));
     return 0.28 + 0.72 * std::exp(-0.5 * oct * oct / (1.65 * 1.65));
+}
+// The same for a bin, given tameOctaves of its frequency less tameFocusOctaves of the focus, in a loop that vectorises.
+inline double tameOctaves(double hz) noexcept HBA_NONBLOCKING { return std::log2(std::max(hz, 120.0)); }
+inline double tameFocusOctaves(double focusHz) noexcept HBA_NONBLOCKING { return std::log2(std::max(focusHz, 300.0)); }
+inline double binTameFocusWeight(double octaves) noexcept HBA_NONBLOCKING {
+    return 0.28 + 0.72 * hba::dsp::loop::exp2(octaves * octaves * (-0.5 / (1.65 * 1.65) * 1.44269504088896340736));
 }
 // The gain the tame wants for a resonance standing `ratio` above its neighbours (amplitude): none below the
 // threshold Select sets (1.85 down to 1.0), then a cut that grows with the excess, at most 0.86 (-17 dB).

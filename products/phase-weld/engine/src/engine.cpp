@@ -643,9 +643,8 @@ class ForceFieldStft {
             const float* kLIm = imKL_.data() + first;
             const float* kRRe = reKR_.data() + first;
             const float* kRIm = imKR_.data() + first;
-            Strip hzTerm, fluxTerm, keyTerm;
+            Strip fluxTerm, keyTerm;
             for (std::size_t j = 0; j < count; ++j) {
-                hzTerm[j] = static_cast<double>(mag[j]) * hz[j];
                 const float diff = mag[j] - prev[j];
                 fluxTerm[j] = static_cast<double>(diff > 0.0f ? diff : 0.0f);
             }
@@ -654,7 +653,7 @@ class ForceFieldStft {
                                     static_cast<double>(kRRe[j]) * kRRe[j] + static_cast<double>(kRIm[j]) * kRIm[j]);
             for (std::size_t j = 0; j < count; ++j) {
                 magSum += static_cast<double>(mag[j]);
-                weightedHz += hzTerm[j];
+                weightedHz += static_cast<double>(mag[j]) * hz[j];
                 fluxSum += fluxTerm[j];
                 keyPowTotal += keyTerm[j];
             }
