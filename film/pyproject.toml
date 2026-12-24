@@ -22,6 +22,7 @@ known-first-party = [
     "arrange",
     "backing",
     "blind_corner",
+    "cut",
     "deliver_sessions",
     "delivery",
     "demos",
@@ -40,6 +41,8 @@ known-first-party = [
     "motion",
     "parts",
     "practice",
+    "rack_sets",
+    "racks",
     "reel",
     "render",
     "renew",
@@ -78,6 +81,7 @@ root = [
     "series/screening",
     "series/takes",
     "series",
+    "phase-weld",
     ".",
 ]
 
@@ -115,6 +119,7 @@ include = [
     "livecut/machine.py",
     "hx/clock.py",
     "phase-weld/sculpture.py",
+    "backplane/board.py",
 ]
 [tool.ty.overrides.analysis]
 allowed-unresolved-imports = ["bpy", "bpy.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]
