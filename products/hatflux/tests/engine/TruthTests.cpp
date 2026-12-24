@@ -19,6 +19,7 @@
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -826,7 +827,8 @@ TEST_CASE("Hatflux reported tail covers routed decay and reports infinity in Lat
     REQUIRE(std::isinf(eng.tailSeconds(p, routes)));
 }
 
-TEST_CASE("Every factory hit is silent after its reported tail", "[engine][tail]") {
+TEMPLATE_TEST_CASE_SIG("Every factory hit is silent after its reported tail", "[engine][tail]",
+                       ((std::size_t kSlice), kSlice), 0, 1, 2, 3) {
     std::vector<std::filesystem::path> presets;
     for (const auto& entry : std::filesystem::directory_iterator(SS_PRESET_DIR))
         if (entry.path().extension() == ".json")
@@ -836,7 +838,7 @@ TEST_CASE("Every factory hit is silent after its reported tail", "[engine][tail]
 
     constexpr double kSr = 48000.0;
     constexpr int kBlock = 256;
-    for (std::size_t at = 0; at < presets.size(); at += static_cast<std::size_t>(hba::core::test::sweepStep(17))) {
+    for (const auto at : hba::core::test::sweepSlice(presets.size(), kSlice, 4, 17)) {
         std::ifstream file(presets[at]);
         const std::string json{std::istreambuf_iterator<char>(file), {}};
         const auto preset = ss::parsePreset(json);

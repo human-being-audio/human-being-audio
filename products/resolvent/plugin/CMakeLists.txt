@@ -21,6 +21,8 @@ juce_add_plugin(Resolvent
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${CN_INSTALL_PLUGIN})
 
+set_property(TARGET Resolvent PROPERTY HBA_CLAP_INFINITE_TAIL Hold=1 Audition=1)
+
 file(GLOB CN_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(ResolventPresets HEADER_NAME ResolventPresetsData.h NAMESPACE ResolventPresetsData SOURCES ${CN_PRESET_FILES})
 

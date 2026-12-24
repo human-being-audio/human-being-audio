@@ -5,6 +5,7 @@
 #include <hba/core/smf.h>
 #include <hba/dsp/ballistic.h>
 #include <hba/host/preset_bank.h>
+#include <hba/host/stereo_bounce.h>
 
 #include <algorithm>
 #include <cmath>
@@ -13,15 +14,17 @@
 
 namespace rc {
 
+constexpr int kMinBounceRate = 22050;
+
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled) {
-    const double sr = std::clamp(req.sampleRate, 22050.0, 192000.0);
-    const double bpm = std::clamp(req.bpm, kMinBpm, kMaxBpm);
+    const hba::host::StereoBounce wav(req.sampleRate, req.bpm, kMinBounceRate);
+    const double sr = wav.sampleRate;
     const double spanBeats = resolvedSpanBeats(req.params.choice(ParamId::span));
-    const double phraseSec = std::max(0.08, spanBeats * 60.0 / bpm);
+    const double phraseSec = std::max(0.05, spanBeats * 60.0 / wav.bpm);
     const int phraseFrames = static_cast<int>(std::llround(phraseSec * sr));
 
     Engine engine;
-    engine.prepare(sr, 256);
+    engine.prepare(sr, wav.blockSize);
     engine.setRoutes(req.routes);
     engine.setModCurves(req.curves);
     if (req.userSample.valid())
@@ -30,7 +33,9 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
         engine.restoreFrozenLiveSample(req.frozenLive);
 
     Params p = req.params;
-    p[ParamId::trigger] = static_cast<float>(TriggerMode::perform);
+    // The file starts on the beat. Perform would shorten two bars to the next bar line.
+    // A MIDI trigger without a held note runs the full span once and honours the release.
+    p[ParamId::trigger] = static_cast<float>(TriggerMode::midi);
     p[ParamId::latch] = 0.0f;
     p[ParamId::mix] = 1.0f;
     p[ParamId::dryDuck] = 0.0f;
@@ -42,30 +47,17 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     const int tailFrames = static_cast<int>(std::llround(tailSec * sr));
     const int totalFrames = phraseFrames + tailFrames;
 
-    std::vector<float> interleaved(static_cast<std::size_t>(totalFrames) * 2u, 0.0f);
-    std::vector<float> blockL(256, 0.0f);
-    std::vector<float> blockR(256, 0.0f);
-
-    double ppq = 0.0;
-    const double beatsPerSample = bpm / 60.0 / sr;
-    int done = 0;
-    while (done < totalFrames) {
-        if (cancelled())
-            return {};
-        const int n = std::min(256, totalFrames - done);
-        std::fill_n(blockL.data(), n, 0.0f);
-        std::fill_n(blockR.data(), n, 0.0f);
-        // Trigger fire on first block only so the phrase runs one exact Beat-1-locked span then rings out.
-        p[ParamId::fire] = (done == 0) ? 1.0f : 0.0f;
-        engine.process(p, Transport{bpm, ppq, true}, blockL.data(), blockR.data(), n);
-        for (int i = 0; i < n; ++i) {
-            const auto outIdx = static_cast<std::size_t>(done + i) * 2u;
-            interleaved[outIdx] = blockL[static_cast<std::size_t>(i)];
-            interleaved[outIdx + 1u] = blockR[static_cast<std::size_t>(i)];
-        }
-        done += n;
-        ppq += beatsPerSample * static_cast<double>(n);
-    }
+    auto interleaved = wav.render(totalFrames, cancelled, [&](hba::host::BounceBlock& block) {
+        if (block.start < phraseFrames)
+            block.frames = std::min(block.frames, phraseFrames - block.start);
+        std::fill_n(block.left, block.frames, 0.f);
+        std::fill_n(block.right, block.frames, 0.f);
+        // Stutter needs a gate for the whole phrase.
+        p[ParamId::fire] = block.start < phraseFrames ? 1.f : 0.f;
+        engine.process(p, Transport{wav.bpm, block.ppq, true}, block.left, block.right, block.frames);
+    });
+    if (interleaved.empty())
+        return {};
 
     // Trim trailing silence below -72 dBFS (always preserving at least the exact Beat-1 phrase length).
     int keep = phraseFrames;
@@ -79,13 +71,7 @@ std::vector<float> renderBounce(const BounceRequest& req, const std::function<bo
     }
     interleaved.resize(static_cast<std::size_t>(keep) * 2u);
 
-    const int fadeFrames = std::min(keep, static_cast<int>(std::llround(kBounceEndFadeSeconds * sr)));
-    for (int i = 0; i < fadeFrames; ++i) {
-        const double gain = 0.5 * (1.0 + std::cos(3.14159265358979323846 * (i + 1) / static_cast<double>(fadeFrames)));
-        const auto frame = static_cast<std::size_t>(keep - fadeFrames + i);
-        interleaved[frame * 2u] = static_cast<float>(interleaved[frame * 2u] * gain);
-        interleaved[frame * 2u + 1u] = static_cast<float>(interleaved[frame * 2u + 1u] * gain);
-    }
+    wav.fadeOut(interleaved, kBounceEndFadeSeconds);
     return interleaved;
 }
 
@@ -103,7 +89,8 @@ bool Bouncer::startWav(const BounceRequest& request, std::uint64_t key) {
                              std::to_string(static_cast<int>(std::lround(request.bpm))) + "bpm";
     const auto safe = juce::File::createLegalFileName(juce::String::fromUTF8(stem.c_str()));
     const auto name = safe + "_" + juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
-    if (!worker_.start(request, directory_.getChildFile(name), juce::roundToInt(request.sampleRate)))
+    if (!worker_.start(request, directory_.getChildFile(name),
+                       hba::host::StereoBounce::rate(request.sampleRate, kMinBounceRate)))
         return false;
     key_ = key;
     return true;

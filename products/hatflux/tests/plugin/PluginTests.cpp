@@ -201,6 +201,7 @@ TEST_CASE("Hatflux RenderQuality switches cleanly between live and offline bounc
     REQUIRE(found.asLiveBouncesLive);
     REQUIRE(found.bounceIsThatStep);
     REQUIRE(found.switchesBack);
+    REQUIRE(found.differenceDb > -90.0);
 
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     REQUIRE(session.restored == 2);

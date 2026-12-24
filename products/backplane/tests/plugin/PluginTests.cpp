@@ -268,6 +268,21 @@ TEST_CASE("The About page's wordmark ratio is the logotype's own", "[plugin]") {
     REQUIRE(height == Approx(bn::kLogotypeHeight).margin(0.005f));
 }
 
+// Macro 8 reaches feedback even with every control at zero. Give the CLAP host a session
+// without that route so the host can test Bus Feedback and Audition independently.
+TEST_CASE("Save a finite Backplane session for the CLAP host", "[.clap-tail]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<bn::PluginProcessor>();
+    proc->prepareToPlay(48000., 64);
+    proc->matrix.setRoutes(bn::ModRoutes{});
+    REQUIRE(std::isfinite(proc->getTailLengthSeconds()));
+    juce::MemoryBlock blob;
+    proc->getStateInformation(blob);
+    REQUIRE(juce::File::getCurrentWorkingDirectory()
+                .getChildFile("Backplane.tail-state")
+                .replaceWithData(blob.getData(), blob.getSize()));
+}
+
 TEST_CASE("Backplane tells the host the engine's tail at its current settings and routes", "[plugin][tail]") {
     bn::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 512);

@@ -43,6 +43,16 @@ class RenderQuality final : private juce::ValueTree::Listener {
         return std::clamp(hba::core::renderedQuality(live, step(), offline), 0, steps_ - 1);
     }
 
+    // Synths that can change their live step but need matching host compensation latch
+    // the render floor at preparation. A block flag alone cannot change the reported delay.
+    void prepare(bool offline) noexcept {
+        floor_.store(offline ? step() : hba::core::kRenderAsLive, std::memory_order_relaxed);
+    }
+    int prepared(int live) const noexcept {
+        return std::clamp(hba::core::renderedQuality(live, floor_.load(std::memory_order_relaxed), true), 0,
+                          steps_ - 1);
+    }
+
     // Message thread: keeps `step` in the session (kRenderAsLive removes it).
     void set(int step) {
         if (step < 0 || step >= steps_)
@@ -81,6 +91,7 @@ class RenderQuality final : private juce::ValueTree::Listener {
     juce::ValueTree& tree_;
     const int steps_;
     std::atomic<int> step_{hba::core::kRenderAsLive};
+    std::atomic<int> floor_{hba::core::kRenderAsLive};
 };
 
 } // namespace hba::host

@@ -21,6 +21,9 @@ juce_add_plugin(Diptych
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${DP_INSTALL_PLUGIN})
 
+set_property(TARGET Diptych PROPERTY HBA_CLAP_INFINITE_TAIL
+    "Filter 1 Model=Ladder 24,Filter 1 Resonance=1,Filter 1 Cutoff=0")
+
 file(GLOB DP_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(DiptychPresets HEADER_NAME DiptychPresetsData.h NAMESPACE DiptychPresetsData SOURCES ${DP_PRESET_FILES})
 
