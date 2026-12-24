@@ -1,9 +1,11 @@
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 import aax_payload
 
@@ -11,6 +13,27 @@ import release
 
 
 class AaxPayloadTests(unittest.TestCase):
+    def test_downloaded_attestation_must_verify_the_same_workflow_and_source(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            candidate = root / "unsigned.zip"
+            candidate.write_bytes(b"candidate")
+            attestation = root / "attestation.jsonl"
+            record = aax_payload.identity("nitride", "1.2.3", "a" * 40, "windows")
+            output = root / "signed.zip"
+            with (
+                patch.object(aax_payload.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "gh")) as run,
+                self.assertRaises(subprocess.CalledProcessError),
+            ):
+                aax_payload.seal(candidate, record, output, root / "signer", root / "verifier", attestation)
+            command = run.call_args.args[0]
+            self.assertEqual(command[command.index("--source-digest") + 1], record["source"])
+            self.assertTrue(
+                command[command.index("--signer-workflow") + 1].endswith("/.github/workflows/aax-candidate.yml")
+            )
+            self.assertEqual(command[command.index("--bundle") + 1], attestation)
+            self.assertFalse(output.exists())
+
     def test_staging_preserves_the_exact_payload_and_executable_mode(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
