@@ -17,7 +17,7 @@ In development: built and tested in CI, released nowhere. [A product's stage](..
 ## Playing it in Live
 
 1. Open Stage Screen. Every plug-in finds it by itself, within a second.
-2. Put **Stage** on a MIDI track. A new one takes the lowest free layer; its Track page changes that. Each note plays the scene on its pad (C3 and up), and two overlapping notes cut from one scene to the next.
+2. Put **Stage** on a MIDI track. A new one takes the lowest layer no other Stage plays; its Track page changes that. Each note plays the scene on its pad (C3 and up), and two overlapping notes cut from one scene to the next.
 3. Put another **Stage** on a MIDI track that gets your drum notes, and set it to **Drums**. Kick 36, snare 38 and hat 42 become hits every scene can follow.
 4. Put **Stage Sound** last on the main track, so scenes hear the whole song and takes keep its sound.
 5. To let one part move one layer, choose its track as that Stage's sidechain. Carry **Low**, **Bright** or **Pitch** onto a knob.
@@ -62,8 +62,10 @@ The second port takes the sound of an instance that has any: a header line, `{"t
 - **Everything a person owns is plain files** in `~/Music/Stage`: `library/`, `sets/`, `takes/`, `exports/`.
 - **A scene is one HTML file.** `app/skill/SCENE.md` is the contract the model writes to: musical time, drum hits, the song's sound, the layer's own sound, declared controls, and three.js with a helper for 3D.
 - **Every scene is checked before it is kept.** It is played against a drum pattern it has not seen. It must follow the hits, look the same twice and throw no error, and the model sees the frames.
-- **Scenes cannot reach the app or the network.** They run on an origin of their own with no bridge, may import only the modules Stage serves, and every request that is not Stage's own is cancelled.
-- **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate.
+- **Scenes cannot reach the app or the network.** They run on an origin of their own with no bridge, may import only the modules Stage serves, and every request that is not Stage's own is cancelled. No name is looked up for them, and no permission (a microphone, a camera) is granted.
+- **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate. Closing the Screen while it records finishes the take.
+- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. If the set last open cannot be read, the Screen opens another.
+- **One Stage Screen is open at a time.** Opening a second brings the first to the front.
 
 ### Claude
 

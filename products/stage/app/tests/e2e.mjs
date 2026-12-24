@@ -150,8 +150,23 @@ try {
       return { same: JSON.stringify(runs[0].hashes) === JSON.stringify(runs[1].hashes), different: new Set(runs[0].hashes).size, errors: runs[0].errors };
     }, `take=${encodeURIComponent(`/home/takes/${report.takes[0]}`)}&set=${encodeURIComponent(`/home/sets/${header.set.file}`)}`);
 
+    // Four older takes and one that cannot be read: all are listed, and any whole one can be reached and chosen.
+    for (const name of ["old 1", "old 2", "old 3", "old 4", "torn"]) {
+      const file = path.join(home, "takes", `${name}.take`);
+      await fs.writeFile(file, name === "torn" ? '{"take":1,' : '{"take":1,"set":"night-drive.json","sound":null}\n');
+      await fs.utimes(file, 1, name === "torn" ? 0 : 1);
+    }
     await page.locator("nav button", { hasText: "Export" }).click();
     await page.waitForSelector(".sheet .choice");
+    const oldest = page.locator(".sheet .choice", { hasText: "old 4" });
+    await oldest.click();
+    report.takesListed = {
+      count: await page.locator(".sheet .choice").count(), chosen: await oldest.locator("input").isChecked(), unread: await page.locator(".sheet .unread").count(),
+      scrolls: await page.locator(".takes").evaluate((list) => list.scrollHeight > list.clientHeight), sheetFits: await page.locator(".sheet").evaluate((sheet) => sheet.getBoundingClientRect().bottom <= innerHeight),
+    };
+    if (JSON.stringify(report.takesListed) !== '{"count":6,"chosen":true,"unread":1,"scrolls":true,"sheetFits":true}') problems.push(`the takes listed were ${JSON.stringify(report.takesListed)}`);
+    await shot("04-export-takes");
+    await page.locator(".sheet .choice").first().click();
     await shot("04-export");
     await page.locator(".sheet button.primary").click();
     await page.waitForSelector(".sheet button.primary:has-text('Show in Finder')", { timeout: 120000 });
@@ -164,10 +179,17 @@ try {
     await page.locator(".sheet button", { hasText: "Done" }).click();
   }
 
+  // A scene with a slip in its manifest is shown for what it is, among the others.
+  await fs.writeFile(path.join(home, "library/scenes/zz-torn.html"), '<script type="application/json" id="scene">{"name":"X",}</script>');
+  await page.reload();
+  await page.waitForSelector(".pad img");
   await page.locator("nav button", { hasText: "Library" }).click();
   await page.waitForSelector(".tile img");
+  await page.locator(".tile", { hasText: "Zz Torn" }).scrollIntoViewIfNeeded();
   await shot("06-library");
   report.tiles = await page.locator(".tile").count();
+  report.unread = await page.locator(".tile:disabled").allInnerTexts();
+  if (report.unread.length !== 1 || !/Can’t be read/.test(report.unread[0])) problems.push(`the scene that cannot be read showed as ${JSON.stringify(report.unread)}`);
   await page.locator("nav button", { hasText: "Library" }).click();
   // The picture is loaded afresh behind the Library: the pad still held plays again.
   await page.waitForTimeout(3000);

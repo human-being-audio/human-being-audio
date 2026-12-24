@@ -6,7 +6,7 @@ Use the field to move frequency bands earlier or later in a captured phrase. Pul
 
 ## Capture and playback
 
-- Mix at zero monitors the incoming audio throughout. Before the first capture is ready, the input passes through. Wet playback follows by one capture window. The host receives the processing latency separately, including an 80 ms worker reserve and the limiter delay at 44.1–192 kHz. Turning Limit off keeps that delay.
+- Mix at zero monitors the incoming audio throughout. Before the first capture is ready, the input passes through. A loop or a locate drops the capture and starts another, and the input passes through until it is ready. Wet playback follows by one capture window. The host receives the processing latency separately, including an 80 ms worker reserve and the limiter delay at 44.1–192 kHz. Turning Limit off keeps that delay.
 - Musical windows follow host position and meter. If a requested length exceeds FFT capacity, the engine halves it until it fits. Very short musical windows double to give the worker time. Fixed-time windows are capped at the available capacity. The field shows the actual duration and positions as fractions of the capture.
 - Linear 2× pads the window and discards overflow. Circular 1× folds events across its seam. Sub Pivot leaves spectral timing unchanged up to the pivot and fades in displacement over the following octave. Set 20 Hz for full-band processing. Sub Mono narrows the lows. Crest Safe, output EQ and limiting can still affect levels.
 - Freeze loops the last capture. A session stores the switch and settings. Reopening a frozen session captures the next audible window. Recapture replaces it with a new take. Unfreeze to restore rolling capture.

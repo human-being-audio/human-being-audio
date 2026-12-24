@@ -209,6 +209,81 @@ TEST_CASE("Zero Mix keeps every dry sample at the advertised latency with either
     CHECK(s.engine.latencySamples() == latency);
     CHECK(s.peak(0, latency) == 0.f);
     CHECK(std::equal(input.begin(), input.begin() + 90000 - latency, s.left.begin() + latency));
+
+    // A one-beat loop, then 120 BPM stepping to 150 inside a block.
+    Session moved;
+    moved.params[P::mix] = 0.f;
+    for (std::size_t i = 0; i < moved.left.size(); ++i)
+        moved.left[i] = moved.right[i] = .25f * static_cast<float>(std::sin(static_cast<double>(i) * .05));
+    const auto played = moved.left;
+    constexpr int loop = Session::length, step = 2 * loop + 40, end = 90000;
+    for (int pos = 0; pos < end; pos += Session::block) {
+        const int n = std::min(Session::block, end - pos);
+        const bool faster = pos >= step;
+        const double ppq = faster ? 1. + (step - 2 * loop) / 24000. + (pos - step) / 19200. : (pos % loop) / 24000.;
+        moved.engine.process(moved.params, {faster ? 150. : 120., ppq, true}, moved.left.data() + pos,
+                             moved.right.data() + pos, n);
+    }
+    int lost = 0;
+    for (int i = latency; i < end; ++i)
+        lost += moved.left[static_cast<std::size_t>(i)] != played[static_cast<std::size_t>(i - latency)];
+    CHECK(lost == 0);
+}
+
+TEST_CASE("A seek fades the wet into the monitored input", "[engine]") {
+    Session s;
+    constexpr int n = Session::length;
+    s.params[P::crestSafe] = 0.f;
+    const int seek = n + s.engine.latencySamples() + 13 * Session::block;
+    for (int i = 0; i < 4 * n; ++i)
+        s.left[static_cast<std::size_t>(i)] = s.right[static_cast<std::size_t>(i)] = i < n ? .2f : -.2f;
+    s.run(0, seek);
+    REQUIRE(s.engine.telemetry().transformReady);
+    const float before = s.left[static_cast<std::size_t>(seek - 1)];
+    CHECK(before > .1f);
+    const int end = seek + 4096;
+    for (int pos = seek; pos < end; pos += Session::block)
+        s.engine.process(s.params, {120., 8. + (pos - seek) / 24000., true}, s.left.data() + pos, s.right.data() + pos,
+                         Session::block);
+    CHECK_FALSE(s.engine.telemetry().transformReady);
+    float jump = 0.f, settled = 0.f;
+    for (int i = seek; i < end; ++i) {
+        const auto at = static_cast<std::size_t>(i);
+        jump = std::max(jump, std::fabs(s.left[at] - s.left[at - 1]));
+        if (i >= seek + 512)
+            settled = std::max(settled, std::fabs(s.left[at] + .2f));
+    }
+    CHECK(jump < .01f);
+    CHECK(settled == 0.f);
+}
+
+TEST_CASE("A tempo step inside a block keeps the recorded prefix and the windows on the beat", "[engine]") {
+    constexpr int beat = 24000;
+    // The last block ends 100 samples before the predicted beat, with the host already past it.
+    for (const auto& [step, block] :
+         {std::pair{1000, 512}, {9001, 512}, {23560, 512}, {23990, 512}, {24100, 512}, {47800, 512}, {23430, 478}}) {
+        CAPTURE(step, block);
+        Session s;
+        s.engine.setWorkerMode(true);
+        s.params[P::captureLen] = 0.f;
+        s.left[0] = .4f;
+        const auto host = [&](int pos) { return pos < step ? pos / 24000. : step / 24000. + (pos - step) / 19200.; };
+        auto job = preparedJob(32768);
+        bool fetched = false;
+        int end = 0;
+        for (; end < 3 * beat; end += block) {
+            s.engine.process(s.params, {end < step ? 120. : 150., host(end), true}, s.left.data() + end,
+                             s.right.data() + end, block);
+            if (!fetched && s.engine.fetchTransformJob(job)) {
+                fetched = true;
+                CHECK(job.inL[0] == .4f);
+            }
+        }
+        CHECK(fetched);
+        const auto& t = s.engine.telemetry();
+        const double off = t.captureNorm - (host(end) - std::floor(host(end)));
+        CHECK(std::fabs(off - std::round(off)) * 19200. < 3.);
+    }
 }
 
 TEST_CASE("An isolated event survives the whole capture and plays once after the monitored pass", "[engine]") {

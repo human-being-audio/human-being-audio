@@ -11,6 +11,7 @@ import path from "node:path";
 
 const KINDS = { scenes: ".html", cuts: ".wgsl", looks: ".wgsl" };
 const words = (name) => name.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const why = (error) => String(error.message ?? error);
 const exists = (file) => fs.access(file).then(() => true, () => false);
 
 export async function openLibrary(home, starter) {
@@ -21,14 +22,34 @@ export async function openLibrary(home, starter) {
   const file = (...parts) => path.join(home, ...parts);
   const address = (...parts) => `/home/${parts.join("/")}`;
 
-  // A scene says its own name in its manifest. Anything else is named after its file.
+  // A scene says its own name in its manifest. Anything else is named after its file, and so is a scene that cannot
+  // be read, with why in `error`.
   async function describe(kind, name) {
-    const source = await fs.readFile(file("library", kind, name + KINDS[kind]), "utf8");
-    const manifest = kind === "scenes" ? JSON.parse(/<script[^>]*id=["']scene["'][^>]*>([\s\S]*?)<\/script>/.exec(source)?.[1] ?? "{}") : {};
-    return {
-      kind, url: address("library", kind, name + KINDS[kind]), name: manifest.name ?? words(name), bars: manifest.bars ?? null,
+    const item = {
+      kind, url: address("library", kind, name + KINDS[kind]), name: words(name), bars: null,
       thumb: (await exists(file("library", kind, `${name}.jpg`))) ? address("library", kind, `${name}.jpg`) : null,
     };
+    try {
+      const source = await fs.readFile(file("library", kind, name + KINDS[kind]), "utf8");
+      const manifest = kind === "scenes" ? JSON.parse(/<script[^>]*id=["']scene["'][^>]*>([\s\S]*?)<\/script>/.exec(source)?.[1] ?? "{}") : {};
+      return { ...item, name: typeof manifest.name === "string" ? manifest.name : item.name, bars: manifest.bars ?? null };
+    } catch (error) {
+      return { ...item, error: why(error) };
+    }
+  }
+  async function describeTake(name) {
+    const take = { name: name.slice(0, -5), set: null, made: 0, seconds: null };
+    try {
+      take.made = (await fs.stat(file("takes", name))).mtimeMs;
+      const handle = await fs.open(file("takes", name));
+      const { value: first } = await handle.readLines()[Symbol.asyncIterator]().next().finally(() => handle.close());
+      if (!first) throw new Error("the file is empty");
+      const header = JSON.parse(first);
+      const sound = header.sound && (await fs.stat(file("takes", header.sound.file)).catch(() => null));
+      return { ...take, set: header.set?.name ?? header.set ?? null, seconds: sound ? (sound.size - 44) / (header.sound.channels * 4) / header.sound.rate : null };
+    } catch (error) {
+      return { ...take, error: why(error) };
+    }
   }
 
   return {
@@ -62,31 +83,27 @@ export async function openLibrary(home, starter) {
       }, null, 2)}\n`);
       return name;
     },
-    // Which set was open last, so the app comes back to it.
+    // Every set, by file, with the name inside it. One that cannot be read has its file's name, and why in `error`.
+    async listSets() {
+      return Promise.all((await this.sets()).map((name) => this.readSet(name).then((set) => ({ file: name, name: set.name }), (error) => ({ file: name, name: words(name.slice(0, -5)), error: why(error) }))));
+    },
+    // Which set was open last, so the app comes back to it. If it cannot be read, the first that can, or a new one.
     async lastSet() {
-      const remembered = JSON.parse(await fs.readFile(file(".stage.json"), "utf8").catch(() => "{}")).set;
-      const all = await this.sets();
-      return all.includes(remembered) ? remembered : all[0];
+      const remembered = await fs.readFile(file(".stage.json"), "utf8").then((text) => JSON.parse(text).set).catch(() => null);
+      const whole = (await this.listSets()).filter((set) => !set.error).map((set) => set.file);
+      return whole.includes(remembered) ? remembered : (whole[0] ?? this.createSet());
     },
     rememberSet: (name) => fs.writeFile(file(".stage.json"), JSON.stringify({ set: name })),
-    readSet: async (name) => JSON.parse(await fs.readFile(file("sets", name), "utf8")),
+    async readSet(name) {
+      const set = JSON.parse(await fs.readFile(file("sets", name), "utf8"));
+      if (typeof set?.name !== "string" || !Array.isArray(set.layers) || !set.layers.every((layer) => layer?.scenes)) throw new Error("it is not a Stage set");
+      return set;
+    },
     writeSet: (name, set) => fs.writeFile(file("sets", name), `${JSON.stringify(set, null, 2)}\n`),
-    // Takes, newest first, each with its length when it has sound.
+    // Takes, newest first, each with its length when it has sound. One that cannot be read has why in `error`.
     async takes() {
       const names = (await fs.readdir(file("takes"))).filter((name) => name.endsWith(".take"));
-      const takes = await Promise.all(names.map(async (name) => {
-        const handle = await fs.open(file("takes", name));
-        const { value: first } = await handle.readLines()[Symbol.asyncIterator]().next();
-        await handle.close();
-        const header = JSON.parse(first);
-        const stat = await fs.stat(file("takes", name));
-        const sound = header.sound && (await fs.stat(file("takes", header.sound.file)).catch(() => null));
-        return {
-          name: name.slice(0, -5), set: header.set?.name ?? header.set ?? null, made: stat.mtimeMs,
-          seconds: sound ? (sound.size - 44) / (header.sound.channels * 4) / header.sound.rate : null,
-        };
-      }));
-      return takes.sort((a, b) => b.made - a.made);
+      return (await Promise.all(names.map(describeTake))).sort((a, b) => b.made - a.made);
     },
   };
 }

@@ -12,6 +12,8 @@ import { fakeAnthropic } from "./anthropic.mjs";
 const use = (id, name, input) => ({ type: "tool_use", id, name, input });
 const thought = { type: "thinking", thinking: "", signature: "sig" };
 const calls = (...content) => ({ content: [thought, ...content], stop_reason: "tool_use" });
+const handover = { type: "fallback", from: { model: "claude-opus-5-6" }, to: { model: "claude-opus-4-8" }, trigger: { type: "refusal", category: "cyber" } };
+const limited = { status: 429, body: { type: "error", error: { type: "rate_limit_error", message: "slow down" } } };
 const done = (text = "Rings.") => ({ content: [{ type: "text", text }], stop_reason: "end_turn" });
 
 async function run(turns, { check, existing, signal, model = "claude-opus-5-6" } = {}) {
@@ -79,6 +81,46 @@ test("a model that never passes stops, and the result says how it ended", async 
   assert.equal(requests.length, 10);
   assert.equal(result.passed, false);
   assert.match(result.note, /10 tries/);
+});
+test("a reply another model took over goes back without what the first one left, and only the calls after it run", async () => {
+  const { requests, checked, result } = await run([
+    calls({ type: "text", text: "Rings " }, { type: "redacted_thinking", data: "x" }, { type: "connector_text", text: "Then" }, use("left", "write", { html: "<p>left" }), handover, thought, use("kept", "write", { html: "<p>kept" })),
+    done(),
+  ]);
+  assert.deepEqual(checked, ["<p>kept"]);
+  const [reply, results] = requests[1].body.messages.slice(1);
+  assert.deepEqual(reply.content.map((block) => block.type), ["text", "fallback", "thinking", "tool_use"]);
+  assert.deepEqual([reply.content[1], reply.content.at(-1).id], [handover, "kept"]);
+  assert.deepEqual(results.content.map((block) => block.tool_use_id), ["kept"]);
+  assert.equal(result.passed, true);
+});
+test("a reply whose only call came before another model took over is asked to carry on", async () => {
+  const { requests, checked, result } = await run([calls(use("left", "write", { html: "<p>left" }), handover), calls(use("a", "write", { html: "<p>1" })), done()]);
+  assert.deepEqual(checked, ["<p>1"]);
+  const [reply, next] = requests[1].body.messages.slice(1);
+  assert.deepEqual(reply.content, [handover]);
+  assert.equal(next.role, "user");
+  assert.deepEqual(next.content.map((block) => block.type), ["text"]);
+  assert.deepEqual([result.passed, result.note], [true, null]);
+});
+test("a request that fails after a save keeps the file and says why", async () => {
+  const { result, text } = await run([calls(use("a", "write", { html: "<p>ok" })), limited]);
+  assert.deepEqual([text, result.passed, result.checks, result.pictures, result.attempts.length], ["<p>ok", true, { passed: true }, ["AAAA"], 1]);
+  assert.match(result.note, /rate limit/);
+});
+test("a request that fails while a passing file was being changed keeps the one that passed", async () => {
+  const check = (text) => ({ report: { passed: text === "<p>ok", text }, pictures: [text] });
+  const { result, text } = await run([calls(use("a", "write", { html: "<p>ok" })), calls(use("b", "edit", { find: "ok", replace: "worse" })), limited], { check });
+  assert.deepEqual([text, result.passed, result.checks.text, result.pictures], ["<p>ok", true, "<p>ok", ["<p>ok"]]);
+});
+test("a request that fails before anything passed keeps the last save", async () => {
+  const check = (text) => ({ report: { passed: false, text }, pictures: [] });
+  const { result, text } = await run([calls(use("a", "write", { html: "<p>1" })), calls(use("b", "write", { html: "<p>2" })), limited], { check });
+  assert.deepEqual([text, result.passed, result.checks.text], ["<p>2", false, "<p>2"]);
+  assert.match(result.note, /rate limit/);
+});
+test("a request that fails before anything was saved is an error", async () => {
+  await assert.rejects(run([limited]), (error) => /rate limit/.test(explain(error)));
 });
 test("a job the person stops ends at once", async () => {
   const stop = new AbortController();
