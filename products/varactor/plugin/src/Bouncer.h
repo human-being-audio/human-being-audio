@@ -7,6 +7,7 @@
 
 #include <hba/host/offline_export.h>
 
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -33,6 +34,9 @@ inline constexpr double kBounceEndFadeSeconds = 0.02;
 // The dragged-out file's audio, interleaved stereo: eight beats of the sequence, or a held note or chord where it is
 // off, and the tail. Empty when `cancelled` says so.
 std::vector<float> renderBounce(const BounceRequest& req, const std::function<bool()>& cancelled);
+
+// The sequence as a Standard MIDI File.
+std::vector<std::uint8_t> sequenceMidi(const BounceRequest& req);
 
 class Bouncer {
   public:

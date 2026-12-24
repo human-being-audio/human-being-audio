@@ -131,13 +131,7 @@ void PluginModel::startWavDrag() {
 }
 
 void PluginModel::startMidiDrag() {
-    const auto p = processor_.currentParams();
-    const auto seq = processor_.sequence.get();
-    const int pitchLen = std::clamp(static_cast<int>(std::lround(p[ParamId::seqPitchLen])), 1, kSeqMaxSteps);
-    const int lockLen = std::clamp(static_cast<int>(std::lround(p[ParamId::seqLockLen])), 1, kSeqMaxSteps);
-    const int tr = std::clamp(static_cast<int>(std::lround(p[ParamId::seqTranspose])), -24, 24);
-    const auto bytes = buildSeqMidiBytes(seq, pitchLen, tr, p.choice(ParamId::seqRate), p[ParamId::seqGate],
-                                         p[ParamId::seqSwing], processor_.lastBpm(), lockLen);
+    const auto bytes = sequenceMidi(bounceRequest());
     juce::String safeName(processor_.presets.currentName().empty() ? "Varactor" : processor_.presets.currentName());
     safeName = juce::File::createLegalFileName(safeName).trim();
     if (safeName.isEmpty())

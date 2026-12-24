@@ -681,3 +681,136 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         {static_cast<int>(vr::ParamId::lpgCutoff), static_cast<int>(vr::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
 }
+
+namespace {
+struct FileNote {
+    double on = 0.0, off = 0.0; // beats
+    int note = 0;
+};
+
+// The notes of a one-track file, in the order they start.
+std::vector<FileNote> readNotes(const std::vector<std::uint8_t>& smf) {
+    juce::MemoryInputStream in(smf.data(), smf.size(), false);
+    juce::MidiFile file;
+    REQUIRE(file.readFrom(in));
+    REQUIRE(file.getNumTracks() == 1);
+    juce::MidiMessageSequence track(*file.getTrack(0));
+    track.updateMatchedPairs();
+    std::vector<FileNote> notes;
+    const double ppq = file.getTimeFormat();
+    for (int i = 0; i < track.getNumEvents(); ++i) {
+        const auto& event = *track.getEventPointer(i);
+        if (!event.message.isNoteOn())
+            continue;
+        REQUIRE(event.noteOffObject != nullptr);
+        notes.push_back({event.message.getTimeStamp() / ppq, event.noteOffObject->message.getTimeStamp() / ppq,
+                         event.message.getNoteNumber()});
+    }
+    return notes;
+}
+
+vr::BounceRequest sequenceRequest() {
+    vr::BounceRequest req;
+    req.bpm = 120.0;
+    req.params[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    req.params[vr::ParamId::seqSwing] = 0.0f;
+    req.params[vr::ParamId::seqGate] = 0.5f;
+    for (int i = 0; i < 16; ++i) {
+        auto& step = req.sequence.steps[static_cast<std::size_t>(i)];
+        step = {};
+        step.active = true;
+        step.semi = static_cast<std::int8_t>(i % 5);
+    }
+    return req;
+}
+} // namespace
+
+TEST_CASE("A dragged-out sequence plays Swing and Step Gate where a macro or the wheel holds them",
+          "[plugin][bounce]") {
+    struct Held {
+        vr::ModSource source;
+        vr::ParamId id;
+        float amount;
+    };
+    for (const auto& held : {Held{vr::ModSource::macro1, vr::ParamId::seqSwing, 0.8f},
+                             Held{vr::ModSource::wheel, vr::ParamId::seqSwing, 0.5f},
+                             Held{vr::ModSource::macro1, vr::ParamId::seqGate, 0.6f},
+                             Held{vr::ModSource::wheel, vr::ParamId::seqGate, -0.6f}}) {
+        auto req = sequenceRequest();
+        req.sequence.steps[3].ratchet = 3;
+        req.sequence.steps[6].slide = true;
+        req.params[vr::ParamId::macro1] = 1.0f;
+        req.wheel = 1.0f;
+        req.routes[0] = vr::Matrix::route(held.source, held.id, held.amount);
+        vr::ModSourceValues sources{};
+        sources[static_cast<std::size_t>(held.source)] = 1.0;
+        auto set = req;
+        set.routes = {};
+        set.params[held.id] = vr::Matrix::apply(req.params, vr::Matrix::sums(req.routes, sources))[held.id];
+        CAPTURE(vr::spec(held.id).name, set.params[held.id], req.params[held.id]);
+        REQUIRE(std::abs(set.params[held.id] - req.params[held.id]) > 0.1f);
+        const auto got = readNotes(vr::sequenceMidi(req)), want = readNotes(vr::sequenceMidi(set));
+        REQUIRE(got.size() == want.size());
+        double apart = 0.0;
+        for (std::size_t i = 0; i < got.size(); ++i)
+            apart = std::max({apart, std::abs(got[i].on - want[i].on), std::abs(got[i].off - want[i].off)});
+        CHECK(apart < 1.5 / 480.0);
+    }
+}
+
+TEST_CASE("A dragged-out sequence follows Swing and Step Gate as they move", "[plugin][bounce]") {
+    using Field = vr::ModField;
+    const auto lane = [](vr::BounceRequest& req, vr::ParamId id, float amount) {
+        req.params[vr::modParam(0, Field::on)] = 1.0f;
+        req.params[vr::modParam(0, Field::rate)] = 5.0f;  // one bar
+        req.params[vr::modParam(0, Field::shape)] = 4.0f; // square
+        req.params[vr::modParam(0, Field::mode)] = 0.0f;  // on the song
+        req.params[vr::modParam(0, Field::depth)] = 1.0f;
+        req.routes[0] = vr::Matrix::route(vr::ModSource::mod1, id, amount);
+    };
+    for (const auto source : {vr::ModSource::mod1, vr::ModSource::vactrol, vr::ModSource::seqFold}) {
+        auto req = sequenceRequest();
+        lane(req, vr::ParamId::seqSwing, 0.8f);
+        req.routes[0].source = source;
+        for (std::size_t i = 0; i < 16; i += 4)
+            req.sequence.steps[i].foldLock = 0.9f;
+        CAPTURE(vr::modSourceInfo(source).name);
+        const auto notes = readNotes(vr::sequenceMidi(req));
+        REQUIRE(notes.size() == 16);
+
+        // The same bar played: where the engine's own step moves on.
+        vr::Engine engine;
+        engine.prepare(48000.0, 32);
+        engine.setRoutes(req.routes);
+        engine.setModCurves(req.curves);
+        engine.setSequence(req.sequence);
+        engine.syncParams(req.params);
+        engine.noteOn(48, 0.92f);
+        std::array<float, 32> left{}, right{};
+        std::vector<double> steps;
+        int playing = -1;
+        for (int at = 0; at < 4 * 24000; at += 32) {
+            engine.process(req.params, {120.0, at / 24000.0, true}, {}, left.data(), right.data(), 32);
+            if (const int step = engine.telemetry().seqPitchStep; step != playing) {
+                playing = step;
+                steps.push_back(at / 24000.0);
+            }
+        }
+        REQUIRE(steps.size() == 16);
+        double latest = 0.0;
+        for (std::size_t i = 0; i < 16; ++i) {
+            CAPTURE(i);
+            CHECK(std::abs(notes[i].on - steps[i]) < 0.005);
+            latest = std::max(latest, steps[i] - 0.25 * static_cast<double>(i));
+        }
+        CHECK(latest > 0.015);
+    }
+    auto req = sequenceRequest();
+    lane(req, vr::ParamId::seqGate, 0.5f);
+    const auto notes = readNotes(vr::sequenceMidi(req));
+    REQUIRE(notes.size() == 16);
+    for (std::size_t i = 1; i < 8; ++i) {
+        CAPTURE(i);
+        CHECK(notes[i].off - notes[i].on > notes[i + 8].off - notes[i + 8].on + 0.05);
+    }
+}

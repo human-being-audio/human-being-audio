@@ -1627,3 +1627,91 @@ TEST_CASE("A key struck again while it fades carries on from the level it had", 
         CHECK(sharpest(playKeys(params, struck, 0.8), again - 0.005, again + 0.05) < 1.5 * (strike + attack + carried));
     }
 }
+
+TEST_CASE("A modulated sequencer setting plays from the first sample after a reset", "[engine][seq]") {
+    constexpr int kBlock = 256;
+    vr::SeqPattern pattern{};
+    for (int i = 0; i < 16; ++i) {
+        auto& step = pattern.steps[static_cast<std::size_t>(i)];
+        step.active = true;
+        step.semi = static_cast<std::int8_t>(i % 5);
+        step.foldLock = 0.8f;
+        step.cutoffLock = -0.6f;
+    }
+    struct Setting {
+        const char* name;
+        vr::ParamId id;
+        float base;
+        float amount;
+    };
+    struct Held {
+        const char* name;
+        vr::ModSource source;
+        double value;
+    };
+    for (const auto& setting : {Setting{"Lock Depth", vr::ParamId::seqLockDepth, 0.0f, 1.0f},
+                                Setting{"Swing", vr::ParamId::seqSwing, 0.0f, 1.0f}}) {
+        // The square lane is at the bottom of its bar from beat 2 on.
+        for (const auto& held :
+             {Held{"Macro 1", vr::ModSource::macro1, 1.0}, Held{"the wheel", vr::ModSource::wheel, 1.0},
+              Held{"a lane on the song", vr::ModSource::mod1, -1.0}}) {
+            vr::Params routed;
+            routed[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+            routed[vr::ParamId::seqLatch] = 1.0f;
+            routed[vr::ParamId::macro1] = 1.0f;
+            routed[vr::modParam(0, vr::ModField::on)] = 1.0f;
+            routed[vr::modParam(0, vr::ModField::rate)] = 5.0f;
+            routed[vr::modParam(0, vr::ModField::shape)] = 4.0f;
+            routed[vr::modParam(0, vr::ModField::mode)] = 0.0f;
+            routed[vr::modParam(0, vr::ModField::depth)] = 1.0f;
+            routed[setting.id] = setting.base;
+            vr::ModRoutes routes{};
+            routes[0] = vr::Matrix::route(held.source, setting.id, setting.amount * static_cast<float>(held.value));
+            vr::ModSourceValues sources{};
+            sources[static_cast<std::size_t>(held.source)] = held.value;
+            vr::Params set = routed;
+            set[setting.id] = vr::Matrix::apply(routed, vr::Matrix::sums(routes, sources))[setting.id];
+            REQUIRE(std::abs(set[setting.id] - routed[setting.id]) > 0.3f);
+
+            // On a step's line, and where Swing decides which step the song is in.
+            for (const double from : {2.0, 2.27}) {
+                const auto play = [&](const vr::Params& p, const vr::ModRoutes& r, bool afterReset) {
+                    vr::Engine engine;
+                    engine.prepare(48000.0, kBlock);
+                    engine.setOversamplingOverride(1);
+                    engine.setSequence(pattern);
+                    engine.setRoutes(r);
+                    engine.syncParams(p);
+                    vr::Expression expression;
+                    expression.modWheel = 1.0f;
+                    std::array<float, kBlock> left{}, right{};
+                    std::vector<float> out;
+                    const auto run = [&](double ppq, int blocks) {
+                        for (int b = 0; b < blocks; ++b) {
+                            engine.process(p, {120.0, ppq + b * kBlock / 24000.0, true}, expression, left.data(),
+                                           right.data(), kBlock);
+                            out.insert(out.end(), left.begin(), left.end());
+                        }
+                    };
+                    if (afterReset) {
+                        run(0.0, 40);
+                        engine.reset();
+                        out.clear();
+                    }
+                    run(from, 40);
+                    return out;
+                };
+                for (const bool afterReset : {false, true}) {
+                    const auto want = play(set, {}, afterReset);
+                    const auto got = play(routed, routes, afterReset);
+                    float apart = 0.0f;
+                    for (std::size_t i = 0; i < want.size(); ++i)
+                        apart = std::max(apart, std::abs(want[i] - got[i]));
+                    INFO(setting.name << " by " << held.name << " from beat " << from
+                                      << (afterReset ? " after a reset" : " on a new engine"));
+                    CHECK(apart < 1.0e-6f);
+                }
+            }
+        }
+    }
+}
