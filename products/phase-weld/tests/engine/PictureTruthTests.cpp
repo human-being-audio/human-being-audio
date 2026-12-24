@@ -4,10 +4,13 @@
 #include "cd/engine.h"
 #include "cd/field_bus.h"
 
+#include <hba/core/test/sweep.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <vector>
@@ -59,16 +62,18 @@ struct KeyAndBass {
     std::vector<float> key, turnedKey, bass; // turnedKey is the Key a quarter turn later
 };
 
-// A kick every half second that falls from `fromHz` to `toHz`, over a bass that takes the next note at each kick.
-KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, const std::vector<double>& notes) {
+// A kick every half second that falls from `fromHz` to `toHz`, over a bass that takes the next note at each kick and
+// starts `bassTurnDeg` ahead of it.
+KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, const std::vector<double>& notes,
+                        double kickSeconds = 0.11, double bassTurnDeg = 0.0) {
     KeyAndBass s;
-    double kickPhase = 0.0, bassPhase = 0.0;
+    double kickPhase = 0.0, bassPhase = bassTurnDeg * cd::law::kPi / 180.0;
     const int beat = static_cast<int>(0.5 * sr);
     for (int i = 0; i < samples; ++i) {
         const double t = static_cast<double>(i % beat) / sr;
         if (i % beat == 0)
             kickPhase = 0.0;
-        const double level = 0.45 * std::min(1.0, t / 0.002) * std::exp(-t / 0.11);
+        const double level = 0.45 * std::min(1.0, t / 0.002) * std::exp(-t / kickSeconds);
         s.key.push_back(static_cast<float>(level * std::cos(kickPhase)));
         s.turnedKey.push_back(static_cast<float>(level * std::sin(kickPhase)));
         s.bass.push_back(static_cast<float>(0.3 * std::cos(bassPhase)));
@@ -78,25 +83,36 @@ KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, cons
     return s;
 }
 
-Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
-    cd::Engine eng;
-    eng.setParams(p);
-    eng.prepare(sr, 256);
-    const int n = static_cast<int>(s.key.size()), latency = eng.latencySamples();
+// The bass as Phase Weld plays it to the Key, from the sample it went in at.
+std::vector<float> playToKey(cd::Engine& eng, const KeyAndBass& s) {
+    const int n = static_cast<int>(s.key.size());
     std::vector<float> outL(s.key.size()), outR(s.key.size());
     for (int at = 0; at + 256 <= n; at += 256)
         eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
                     s.key.data() + at, s.key.data() + at);
+    outL.erase(outL.begin(), outL.begin() + eng.latencySamples());
+    outL.resize(outL.size() - 256);
+    return outL;
+}
+
+Landing landing(const std::vector<float>& bass, const KeyAndBass& s, std::size_t from, std::size_t to) {
     double inStep = 0.0, quarter = 0.0, power = 0.0;
-    for (int i = from; i + latency < n - 256; ++i) {
-        const double y = outL[static_cast<std::size_t>(i + latency)], k = s.key[static_cast<std::size_t>(i)];
+    for (std::size_t i = from; i < std::min(to, bass.size()); ++i) {
+        const double y = bass[i], k = s.key[i];
         inStep += y * k;
-        quarter += y * static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]);
+        quarter += y * static_cast<double>(s.turnedKey[i]);
         // The bass counts as loud as it is while the kick sounds.
-        const double kickLevel = std::hypot(k, static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]));
+        const double kickLevel = std::hypot(k, static_cast<double>(s.turnedKey[i]));
         power += (kickLevel > 0.05 ? y * y : 0.0) + k * k;
     }
     return {std::atan2(quarter, inStep) * 180.0 / cd::law::kPi, 10.0 * std::log10(1.0 + 2.0 * inStep / power)};
+}
+
+Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
+    cd::Engine eng;
+    eng.setParams(p);
+    eng.prepare(sr, 256);
+    return landing(playToKey(eng, s), s, static_cast<std::size_t>(from), s.key.size());
 }
 
 cd::Params locked(float servoMs) {
@@ -307,6 +323,38 @@ TEST_CASE("Sub Lock lines each note of a moving bassline up with its kick", "[en
         }
 }
 
+TEST_CASE("Sub Lock's first beats land no further off for what it goes on to learn", "[engine][truth]") {
+    constexpr double sr = 48000.0;
+    constexpr std::size_t beat = 24000, beats = 8;
+    // `unlearnedDeg` is the furthest off beats 2 to 8 land with the servo's learned turn held at none, as measured.
+    struct Kick {
+        double hz, seconds, bassTurnDeg;
+        float servoMs;
+        double unlearnedDeg;
+    };
+    for (const auto& k : {Kick{45.0, 0.06, 180.0, 120.0f, 63.0}, Kick{45.0, 0.12, 90.0, 80.0f, 42.0},
+                          Kick{47.0, 0.06, 180.0, 45.0f, 47.0}, Kick{49.0, 0.06, 180.0, 60.0f, 6.0},
+                          Kick{49.0, 0.06, 90.0, 120.0f, 23.0}, Kick{53.0, 0.12, 270.0, 60.0f, 10.0},
+                          Kick{57.0, 0.06, 270.0, 28.0f, 6.0}, Kick{57.0, 0.12, 270.0, 35.0f, 25.0}}) {
+        const auto s =
+            kickOverBass(sr, static_cast<int>((beats + 1) * beat), k.hz, k.hz, {50.0}, k.seconds, k.bassTurnDeg);
+        cd::Engine eng;
+        eng.setParams(locked(k.servoMs));
+        eng.prepare(sr, 256);
+        for (const auto* start : {"from the start", "back from bypass"}) {
+            const auto bass = playToKey(eng, s);
+            for (std::size_t b = 1; b < beats; ++b) {
+                const double off = landing(bass, s, b * beat, (b + 1) * beat).angleDeg;
+                INFO(k.hz << " Hz kick of " << 1000.0 * k.seconds << " ms, bass " << k.bassTurnDeg
+                          << " degrees ahead, Servo Speed " << k.servoMs << " ms, " << start << ": beat " << b + 1
+                          << " lands at " << off);
+                CHECK(std::abs(off) < k.unlearnedDeg + 10.0);
+            }
+            eng.clearAudio();
+        }
+    }
+}
+
 TEST_CASE("Sub Lock leaves the bass where it is until a Key plays", "[engine][truth]") {
     constexpr double sr = 48000.0;
     auto s = kickOverBass(sr, static_cast<int>(3.0 * sr), 90.0, 47.0, {43.65});
@@ -444,6 +492,52 @@ TEST_CASE("Truth 2: Stereo-Azimuth Spectral Parting carves colliding Mid into qu
     // Non-colliding 280 Hz stays untouched (< 0.5 dB change, zero Side leakage)!
     REQUIRE(std::abs(toDb(mid280 / in280)) < 0.5);
     REQUIRE(toDb(side280 / in280) < -30.0);
+}
+
+TEST_CASE("The field carves a chord as deep at every sample rate", "[engine][truth]") {
+    const std::array<double, 5> chord{65.0, 130.0, 210.0, 330.0, 700.0};
+    auto p = cleanBase(1);
+    p[cd::ParamId::force] = -0.85f;
+    p[cd::ParamId::focusLowHz] = 20.0f;
+    p[cd::ParamId::triggerSource] = static_cast<float>(cd::TriggerSource::sidechain);
+    const auto carved = [&](double sr) {
+        const int block = 256, n = static_cast<int>(2.0 * sr) / block * block;
+        std::vector<float> main, key;
+        for (int i = 0; i < n; ++i) {
+            double a = 0.0, b = 0.0;
+            for (const double hz : chord) {
+                const double turn = cd::law::kTwoPi * hz * static_cast<double>(i) / sr;
+                a += 0.06 * std::sin(turn + hz);
+                b += 0.08 * std::sin(1.01 * turn);
+            }
+            main.push_back(static_cast<float>(a));
+            key.push_back(static_cast<float>(b));
+        }
+        cd::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(cd::ModRoutes{});
+        eng.prepare(sr, block);
+        std::vector<float> outL(main.size()), outR(main.size());
+        for (int at = 0; at < n; at += block)
+            eng.process(main.data() + at, main.data() + at, outL.data() + at, outR.data() + at, block, {}, {},
+                        key.data() + at, key.data() + at);
+        std::array<double, chord.size()> levels{};
+        for (std::size_t t = 0; t < chord.size(); ++t)
+            levels[t] = toDb(toneRms(outL, chord[t], sr, n - static_cast<int>(sr), n) /
+                             toneRms(main, chord[t], sr, n - static_cast<int>(sr), n));
+        return levels;
+    };
+    for (const double base : hba::core::test::sweep({48000.0, 44100.0})) {
+        const auto expected = carved(base);
+        for (const double rate : {2.0 * base, 4.0 * base}) {
+            const auto heard = carved(rate);
+            for (std::size_t t = 0; t < chord.size(); ++t) {
+                INFO(chord[t] << " Hz at " << rate << " Hz: " << heard[t] << " dB, at " << base << " Hz "
+                              << expected[t]);
+                CHECK(std::abs(heard[t] - expected[t]) < 0.5);
+            }
+        }
+    }
 }
 
 TEST_CASE("Truth 3: Bipolar Repel carves colliding band, Attract lifts shared band, and Delta isolates change",

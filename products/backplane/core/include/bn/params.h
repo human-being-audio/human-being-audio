@@ -9,7 +9,9 @@
 #include <hba/core/modulation.h>
 #include <hba/dsp/lane_math.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -717,8 +719,15 @@ struct Params {
 inline constexpr double kMinBpm = 20.0;
 inline constexpr double kMaxBpm = 400.0;
 
-constexpr int stftSizeFor(const Params& params) noexcept {
-    return params.choice(ParamId::quality) == static_cast<int>(QualityMode::fast1x) ? 1024 : 2048;
+// The analysis window lasts as long at every rate, so the bins are as wide in Hz and the hops as long in seconds:
+// 2048 points at 44.1 and 48 kHz (half that at 1x Fast), 4096 at 88.2 and 96 kHz, 8192 at 176.4 and 192 kHz.
+inline constexpr int kMaxStftSize = 16384;
+
+inline int stftSizeFor(const Params& params, double sampleRate) noexcept {
+    const int size = params.choice(ParamId::quality) == static_cast<int>(QualityMode::fast1x) ? 1024 : 2048;
+    const double sr = std::isfinite(sampleRate) ? std::clamp(sampleRate, 8000.0, 384000.0) : 48000.0;
+    const auto octaves = std::lround(std::log2(sr / 48000.0));
+    return octaves >= 0 ? size << octaves : size >> -octaves;
 }
 
 constexpr int oversampleFactorFor(const Params& params) noexcept {
