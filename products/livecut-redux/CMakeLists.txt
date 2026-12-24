@@ -178,7 +178,7 @@ if(LC_BUILD_PLUGIN)
     target_include_directories(lc-ui-snapshot PRIVATE ui/tools "${PROJECT_SOURCE_DIR}/../../factory/showcase")
     target_link_libraries(lc-ui-snapshot PRIVATE Livecut lc_ui lc_warnings juce::juce_recommended_config_flags)
 
-    set_property(TARGET Livecut PROPERTY HBA_CLAP_INFINITE_TAIL Hold=1)
+    set_property(TARGET Livecut PROPERTY HBA_CLAP_INFINITE_TAIL Hold=1 "Spectral=1,Freeze=1")
 endif()
 
 hba_product_tests(LC)

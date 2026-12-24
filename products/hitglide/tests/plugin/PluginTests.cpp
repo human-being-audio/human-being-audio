@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -519,4 +520,67 @@ TEST_CASE("A dragged-out WAV rings out and ends at zero", "[plugin][bounce]") {
         CHECK(audio.back() == 0.0f);
     }
     CHECK(rc::renderBounce(req, [] { return true; }).empty());
+}
+
+TEST_CASE("A dragged-out WAV names the rate it actually played at and keeps both channels", "[plugin][bounce]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    rc::Bouncer bouncer;
+    rc::BounceRequest req;
+    req.params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::internal);
+    req.presetName = juce::Uuid().toString().toStdString();
+    req.bpm = 237.5;
+    for (const double rate : {16000., 44100., 384000.}) {
+        CAPTURE(rate);
+        req.sampleRate = rate;
+        REQUIRE(bouncer.startWav(req, 1));
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return bouncer.state() == rc::Bouncer::State::ready; }));
+        const auto file = bouncer.wavFile();
+        const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
+        file.deleteFile();
+        REQUIRE(wav);
+        REQUIRE(wav->channels == 2);
+        req.sampleRate = std::clamp(rate, 22050., 192000.);
+        CHECK(wav->sampleRate == static_cast<int>(req.sampleRate));
+        const auto expected = rc::renderBounce(req, [] { return false; });
+        REQUIRE_FALSE(expected.empty());
+        CHECK((wav->interleaved == expected));
+    }
+}
+
+TEST_CASE("The dragged phrase plays both bars exactly as Auto Bar, including gated Stutter", "[plugin][bounce]") {
+    using P = rc::ParamId;
+    for (const auto shape : {rc::Shape::accel, rc::Shape::stutter}) {
+        CAPTURE(static_cast<int>(shape));
+        rc::BounceRequest req;
+        req.sampleRate = 48000.;
+        req.bpm = 240.;
+        req.params[P::source] = static_cast<float>(rc::SourceMode::internal);
+        req.params[P::trigger] = static_cast<float>(rc::TriggerMode::autoBar);
+        req.params[P::shape] = static_cast<float>(shape);
+        req.params[P::span] = 5.f;
+        req.params[P::cycle] = 1.f;
+        req.params[P::mix] = 1.f;
+        req.params[P::dryDuck] = 0.f;
+        const auto audio = rc::renderBounce(req, [] { return false; });
+        REQUIRE(audio.size() >= 2 * 96000);
+        rc::Engine live;
+        live.prepare(req.sampleRate, 256);
+        live.setRoutes(req.routes);
+        live.setModCurves(req.curves);
+        double error = 0., peak = 0.;
+        // Up to the final eighth, clear of the file's fade.
+        for (int pos = 0; pos + 256 <= 90000; pos += 256) {
+            std::array<float, 256> l{}, r{};
+            live.process(req.params, {req.bpm, pos / 12000., true}, l.data(), r.data(), 256);
+            for (std::size_t i = 0; i < l.size(); ++i) {
+                const auto offset = 2 * (static_cast<std::size_t>(pos) + i);
+                error = std::max(
+                    {error, std::abs(double(l[i]) - audio[offset]), std::abs(double(r[i]) - audio[offset + 1])});
+                if (pos >= 48000)
+                    peak = std::max(peak, std::abs(double(l[i])));
+            }
+        }
+        CHECK(peak > .001);
+        CHECK(error < 1.e-5);
+    }
 }

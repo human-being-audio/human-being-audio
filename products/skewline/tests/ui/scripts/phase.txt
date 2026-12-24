@@ -1,0 +1,18 @@
+focus 2
+tick 10
+named
+focus 0
+tick 8
+down 996 304
+up 996 304
+expect phaseScale -1 0.0001
+down 1058 304
+up 1058 304
+expect phaseScale 0 0.0001
+down 1119 304
+up 1119 304
+expect phaseScale 1 0.0001
+down 1181 304
+up 1181 304
+expect phaseScale 2 0.0001
+expect gestures 0

@@ -44,8 +44,7 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::syncQualityLatency() {
-    const int qStep = renderQuality.played(values_.snapshot().choice(ParamId::quality),
-                                           preparedOffline_.load(std::memory_order_relaxed));
+    const int qStep = renderQuality.prepared(values_.snapshot().choice(ParamId::quality));
     const int factor = kQualityFactors[static_cast<std::size_t>(qStep)];
     engine_.setOversamplingOverride(factor);
     setLatencySamples(0);
@@ -71,6 +70,7 @@ void PluginProcessor::handleAsyncUpdate() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
+    renderQuality.prepare(isNonRealtime());
     learn_.resetWheel();
     const double sr = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
@@ -86,9 +86,8 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     lastMpe_ = mpe.on();
     midiParser_.reset(lastBendSt_);
     midiParser_.setMpe(lastMpe_);
-    preparedOffline_.store(isNonRealtime(), std::memory_order_relaxed);
 
-    const int qStep = renderQuality.played(snap.choice(ParamId::quality), isNonRealtime());
+    const int qStep = renderQuality.prepared(snap.choice(ParamId::quality));
     const int factor = kQualityFactors[static_cast<std::size_t>(qStep)];
     engine_.setOversamplingOverride(factor);
     cpuLoad.prepare(sr);
@@ -227,8 +226,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         engine_.setModRoutes(audioRoutes_);
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
 
-    const int qStep =
-        renderQuality.played(params.choice(ParamId::quality), preparedOffline_.load(std::memory_order_relaxed));
+    const int qStep = renderQuality.prepared(params.choice(ParamId::quality));
     engine_.setOversamplingOverride(kQualityFactors[static_cast<std::size_t>(qStep)]);
     engine_.syncParams(params);
 

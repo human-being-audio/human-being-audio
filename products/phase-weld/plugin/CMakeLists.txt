@@ -21,6 +21,8 @@ juce_add_plugin(PhaseWeld
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${CD_INSTALL_PLUGIN})
 
+set_property(TARGET PhaseWeld PROPERTY HBA_CLAP_INFINITE_TAIL Audition=1 "Trigger=Peer 1,Monitor Key=1")
+
 file(GLOB CD_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(PhaseWeldPresets HEADER_NAME PhaseWeldPresetsData.h NAMESPACE PhaseWeldPresetsData SOURCES ${CD_PRESET_FILES})
 

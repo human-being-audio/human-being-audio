@@ -19,6 +19,8 @@ juce_add_plugin(Hatflux
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${SS_INSTALL_PLUGIN})
 
+set_property(TARGET Hatflux PROPERTY HBA_CLAP_INFINITE_TAIL "Groove Mode=Latch")
+
 file(GLOB SS_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(HatfluxPresets HEADER_NAME HatfluxPresetsData.h NAMESPACE HatfluxPresetsData
     SOURCES ${SS_PRESET_FILES})

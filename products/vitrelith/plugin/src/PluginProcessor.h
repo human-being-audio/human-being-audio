@@ -95,7 +95,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     int blockSize_ = 512;
     hba::host::StandaloneClock clock_{128.0};
     std::atomic<double> lastBpm_{128.0};
-    std::atomic<bool> preparedOffline_{false};
     std::atomic<bool> pendingHistoryClear_{false};
     std::array<float, 2048> monoScratchR_{};
 

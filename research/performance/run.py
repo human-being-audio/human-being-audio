@@ -43,6 +43,7 @@ ROLES = {
         "backplane",
         "diptych",
         "drive-braid",
+        "skewline",
         "lumenverb",
         "sendust",
         "peak-mantle",

@@ -21,6 +21,10 @@ juce_add_plugin(Sendust
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${RM_INSTALL_PLUGIN})
 
+set_property(TARGET Sendust PROPERTY HBA_CLAP_FINITE_TAIL "Feedback=0,Dub Resonance=0,Dub Cutoff=0,Loop HPF=1")
+set_property(TARGET Sendust PROPERTY HBA_CLAP_INFINITE_TAIL Sound-on-Sound=1 "MIDI Door=Freeze"
+    "Feedback=1,Dub Cutoff=1,Loop HPF=0")
+
 file(GLOB RM_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(SendustPresets HEADER_NAME SendustPresetsData.h NAMESPACE SendustPresetsData SOURCES ${RM_PRESET_FILES})
 

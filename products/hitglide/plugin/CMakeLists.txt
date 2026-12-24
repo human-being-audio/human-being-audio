@@ -21,6 +21,10 @@ juce_add_plugin(Hitglide
     ICON_BIG "${PROJECT_SOURCE_DIR}/brand/icon/png/icon-1024.png"
     COPY_PLUGIN_AFTER_BUILD ${RC_INSTALL_PLUGIN})
 
+set_property(TARGET Hitglide PROPERTY HBA_CLAP_FINITE_TAIL "Trigger=Perform")
+set_property(TARGET Hitglide PROPERTY HBA_CLAP_INFINITE_TAIL "Trigger=Auto Bar" "Fire Phrase=1"
+    "Latch Phrase=1")
+
 file(GLOB RC_PRESET_FILES CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/presets/*.json")
 juce_add_binary_data(HitglidePresets HEADER_NAME HitglidePresetsData.h NAMESPACE HitglidePresetsData SOURCES ${RC_PRESET_FILES})
 

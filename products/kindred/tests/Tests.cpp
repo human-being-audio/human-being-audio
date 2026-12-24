@@ -45,6 +45,7 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 #include <hba/core/test/allocations.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/offline_export.h>
+#include <hba/host/playback_modes.h>
 #include <hba/core/wav.h>
 #include <hba/core/preset_json.h>
 #include <functional>
@@ -1034,6 +1035,19 @@ TEST_CASE("Host restarts and resets keep the kit's bank and offline bounces excl
     CHECK(p.sampler.running());
     REQUIRE(p.engine.publish(p.engine.request(), wave, {}, 48000, 1));
     CHECK(render() == 0);
+    // With no host clock the armed beat would play on its own. Isolate the browser here.
+    p.sampler.beat(false);
+    // Return without a prepare. Suppressed browser commands must not replay, but a fresh click must work.
+    using hba::host::test::Playback;
+    hba::host::test::playBlocks(p, Playback::accelerated, 256, 128, 48000., [&](int at, int) {
+        if (at == 0) {
+            CHECK(render() == 0.f);
+        } else {
+            REQUIRE(p.engine.triggerSlot(p.engine.bankGeneration(), 0));
+            CHECK(render() > .01f);
+        }
+    });
+    p.setNonRealtime(true);
     p.releaseResources();
     p.prepareToPlay(48000, 128);
     midi.addEvent(juce::MidiMessage::noteOn(1, 36, 1.f), 37);

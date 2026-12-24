@@ -112,7 +112,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     int blockSize_ = 512;
     hba::host::StandaloneClock clock_{132.0};
     std::atomic<double> lastBpm_{132.0};
-    std::atomic<bool> preparedOffline_{false};
     std::atomic<bool> pendingStateReload_{false};
     std::atomic<float> pendingPing_{0.0f};
     std::atomic<std::uint32_t> touchCmd_{kNoTouchCmd};

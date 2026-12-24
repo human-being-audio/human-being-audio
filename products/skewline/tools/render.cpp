@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Offline CLI renderer for Skewline: drives sk_engine synchronously with WAV input or built-in test signals.
+#include "sk/engine.h"
+#include "sk/preset.h"
+
+#include <hba/core/preset_canon.h>
+#include <hba/core/test_signals.h>
+#include <hba/core/wav.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+std::string readFile(const std::string& path) {
+    std::ifstream in(path);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+void writeStereoWav(const std::string& path, const std::vector<float>& L, const std::vector<float>& R, double sr) {
+    std::vector<float> inter(L.size() * 2);
+    for (std::size_t i = 0; i < L.size(); ++i) {
+        inter[i * 2] = L[i];
+        inter[i * 2 + 1] = R[i];
+    }
+    hba::core::writeWavFloat(path, inter, 2, static_cast<int>(std::lround(sr)));
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc >= 3 && std::string_view(argv[1]) == "--canon")
+        return hba::core::canonicalisePresets(std::span(argv, static_cast<std::size_t>(argc)).subspan(2),
+                                              sk::parsePreset, sk::serialisePreset, sk::kParams);
+    std::string presetPath, outPath, dryOutPath, inPath, sourceName = "mix";
+    double bpm = 172.0;
+    double sr = 48000.0;
+    int bars = 2;
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        const auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+        if (arg == "--preset")
+            presetPath = next();
+        else if (arg == "--out")
+            outPath = next();
+        else if (arg == "--dry-out")
+            dryOutPath = next();
+        else if (arg == "--in")
+            inPath = next();
+        else if (arg == "--source")
+            sourceName = next();
+        else if (arg == "--bpm")
+            bpm = std::stod(next());
+        else if (arg == "--sr")
+            sr = std::stod(next());
+        else if (arg == "--bars")
+            bars = std::max(1, std::stoi(next()));
+    }
+
+    if (outPath.empty()) {
+        std::fprintf(stderr, "Usage: sk-render --preset file.json --out out.wav [--in in.wav] [--dry-out dry.wav]\n");
+        return 1;
+    }
+
+    sk::Preset preset;
+    if (!presetPath.empty()) {
+        std::string err;
+        const auto parsed = sk::parsePreset(readFile(presetPath), &err);
+        if (!parsed) {
+            std::fprintf(stderr, "Failed to parse preset %s: %s\n", presetPath.c_str(), err.c_str());
+            return 1;
+        }
+        preset = *parsed;
+    }
+
+    std::vector<float> L, R;
+    if (!inPath.empty()) {
+        const auto wav = hba::core::readWav(inPath);
+        if (!wav || wav->interleaved.empty() || wav->channels <= 0) {
+            std::fprintf(stderr, "Failed to read WAV %s\n", inPath.c_str());
+            return 1;
+        }
+        sr = static_cast<double>(wav->sampleRate);
+        const auto ch = static_cast<std::size_t>(wav->channels);
+        const std::size_t frames = wav->interleaved.size() / ch;
+        L.resize(frames);
+        R.resize(frames);
+        for (std::size_t i = 0; i < frames; ++i) {
+            L[i] = wav->interleaved[i * ch];
+            R[i] = wav->interleaved[i * ch + (ch > 1 ? 1u : 0u)];
+        }
+    } else {
+        const auto src = sourceName == "bass" ? hba::core::TestSource::bass : hba::core::TestSource::mix;
+        const int frames = static_cast<int>(std::lround(bars * 4.0 * 60.0 / bpm * sr));
+        const auto inter = hba::core::testSignal(src, frames, sr, bpm);
+        L.resize(static_cast<std::size_t>(frames));
+        R.resize(static_cast<std::size_t>(frames));
+        for (int i = 0; i < frames; ++i) {
+            L[static_cast<std::size_t>(i)] = inter[static_cast<std::size_t>(i * 2)];
+            R[static_cast<std::size_t>(i)] = inter[static_cast<std::size_t>(i * 2 + 1)];
+        }
+    }
+
+    if (!dryOutPath.empty())
+        writeStereoWav(dryOutPath, L, R, sr);
+
+    sk::Engine engine;
+    const int maxFft = sk::kMaxFftByQuality[static_cast<std::size_t>(preset.params.choice(sk::ParamId::quality))];
+    engine.prepare(sr, 512, maxFft);
+    engine.setWorkerMode(false);
+    engine.setModCurves(preset.curves);
+    engine.setRoutes(preset.routes);
+
+    // Preserve the monitored dry pass and the last transformed window, including short input files.
+    // A frozen output has no finite tail, so export one complete repetition after the source ends.
+    const int window = sk::Engine::captureSamplesFor(preset.params.choice(sk::ParamId::captureLen), bpm, sr,
+                                                     preset.params.choice(sk::ParamId::padMode), maxFft);
+    const auto source = static_cast<int>(L.size());
+    const int latency = engine.latencySamples();
+    const int pad = (window - source % window) % window;
+    const int release = static_cast<int>(std::ceil(sr * 0.25));
+    const auto flush = static_cast<std::size_t>(pad + window + release + latency);
+    L.resize(L.size() + flush);
+    R.resize(R.size() + flush);
+    const int total = static_cast<int>(L.size());
+    const double qps = bpm / (60.0 * sr);
+    float peak = 0.f;
+    for (int off = 0; off < total; off += 512) {
+        const int count = std::min(512, total - off);
+        engine.process(preset.params, {bpm, qps * off, true}, L.data() + off, R.data() + off, count);
+        peak = std::max({peak, engine.telemetry().outPeakL, engine.telemetry().outPeakR});
+    }
+
+    L.erase(L.begin(), L.begin() + latency);
+    R.erase(R.begin(), R.begin() + latency);
+    writeStereoWav(outPath, L, R, sr);
+    const auto& t = engine.telemetry();
+    std::printf("Rendered %s (%d frames, %.0f Hz, FFT %d, %d clusters, peak %.3f, crestGain %.3f)\n", outPath.c_str(),
+                total - latency, sr, t.fftSize, t.clusterCount, peak, t.field.crestTrimGain);
+    return 0;
+}

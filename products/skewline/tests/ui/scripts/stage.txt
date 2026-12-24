@@ -1,0 +1,21 @@
+tick 200
+still 5
+note on
+tick 10
+shot stage-field
+focus 1
+tick 15
+shot stage-phase
+focus 2
+tick 15
+shot stage-warp
+focus 3
+tick 15
+shot stage-space
+focus 4
+tick 15
+shot stage-output
+focus 5 4
+tick 15
+shot stage-matrix
+note off
