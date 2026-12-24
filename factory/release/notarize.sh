@@ -62,6 +62,11 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
   if [[ ,$formats, == *,Standalone,* ]]; then
     bundles+=("/Applications/$name.app")
   fi
+  if [[ ,$formats, == *,AAX,* ]]; then
+    aax="/Library/Application Support/Avid/Audio/Plug-Ins/$name.aaxplugin"
+    python3 factory/release/aax_payload.py compare "$PAYLOAD/AAX/$name.aaxplugin" "$aax"
+    bundles+=("$aax")
+  fi
   for bundle in "${bundles[@]}"; do
     codesign --verify --strict --verbose=2 "$bundle"
     codesign -dvv "$bundle" 2>&1 | grep -Fx "Authority=$MACOS_APPLICATION_IDENTITY"

@@ -298,14 +298,15 @@ The release workflow (`.github/workflows/release.yml`) runs these from the repos
 | `notices.py --cache DIR` | Rewrites `THIRD-PARTY-NOTICES.txt`, which every installer puts beside `LICENSE`: each third-party component a build contains, with its licence text read from the sources `cmake/StudioDependencies.cmake` pins, in `DIR` (the `CPM_SOURCE_CACHE` a build filled). Run it and commit the file whenever a pin changes; `test_notices.py` fails until the file names the new versions. A new dependency gets an entry in the script's `components()`. |
 | `pluginval.sh PLUGIN` / `pluginval.sh --fetch DIR` | The one pinned, checksum-verified pluginval; the release check runs it at strictness 10, as CI does (`factory/quality/test_repo_rules.py` holds every pluginval run there). Needs `RUNNER_OS`. |
 | `clap-validator.sh PLUGIN...` | The one pinned, checksum-verified clap-validator: fails if any test fails, and skips `param-default-values`, since a plug-in may open on a factory preset. `CLAP_VALIDATOR_CACHE=DIR` keeps the archive in a CI cache. Needs `RUNNER_OS`. |
-| `aax.sh [--install] [PRODUCT...]` | macOS: builds the products' unsigned AAX for Pro Tools Developer, which no workflow does. See [Build AAX for Pro Tools Developer](#build-aax-for-pro-tools-developer). |
+| `aax.sh [--install] [PRODUCT...]` | macOS: builds unsigned AAX for Pro Tools Developer and the signing workflow. See [Build AAX for Pro Tools Developer](#build-aax-for-pro-tools-developer). |
 | `test_*.py` (`test_release.py`, `test_store.py`, `test_store_watch.py`, `test_archive.py`, `test_bundle.py`, `test_recall.py`, `test_manual.py`, `test_linux_install.py`, `test_linux_runtime.py`, `test_linux_window.py`, `test_queue_status.py`, `test_released_names.py`) | Unit tests: `python3 -m unittest discover -s factory/release`. `fixtures/bundle-choices.plist` is Installer's real `-showChoicesXML` answer for a bundle PKG. It is a partial capture: 9 plug-ins, without Backplane. Its test checks the listing against the fixture's own choices, not the catalogue, so it still passes as products are added. |
 
 A product's installers hold its one plug-in. A second plug-in is a product of its own. [A product's stage](#a-products-stage) lists what each stage needs.
 
 ## Build AAX for Pro Tools Developer
 
-AAX stays off in normal builds, CI, public installers and the website. Every AAX uses the studio's registered code
+The AAX build is opt-in. A product's Mac and Windows installers include AAX when a release supplies both signed
+payloads. Every AAX uses the studio's registered code
 `Hbmu`, including Livecut Redux, whose VST3 and Audio Unit keep `Sdrn` for session recall. The checked-in
 `docs/parameters.json` for each product supplies the control surface order. The first eight controls are macros
 on products with that bank. The default automation list also covers JUCE's master bypass when automatable.
@@ -423,7 +424,36 @@ Run that component with `/S /REMOVE` for a silent removal. A foreign or edited b
 require inspection. Keep the `.previous` folder and receipt until recovery. Mac packages request whole-bundle
 upgrades at a fixed destination. These components are for local qualification only. Installer
 signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
-and retail Pro Tools validation still precede public distribution. Leave `formatsNotOffered` unchanged until release.
+and retail Pro Tools validation still precede public distribution.
+
+### Include AAX in a product release
+
+1. Dispatch **Prepare AAX for signing** on main for the product and wait for both hosted builds. Download
+   `unsigned-aax-macos.zip` and `unsigned-aax-windows.zip` from the private `aax-candidate/<run-id>` draft.
+   On each signing machine use a checkout of the run's exact source commit.
+2. Run `python3 factory/release/aax_payload.py seal PRODUCT PLATFORM UNSIGNED_ZIP SIGNER VERIFIER OUTPUT_ZIP`.
+   The signer and verifier are the private executables described above. The command verifies the candidate's
+   GitHub attestation, signs a fresh bundle copy, verifies it and prints the archive tag and SHA-256.
+   On Mac the signer applies both the PACE and timestamped hardened Developer ID signatures.
+   On Windows the signing tool uses the Artifact Signing profile for the timestamped Authenticode signature
+   during the PACE step. The local signer needs its own approved authentication for this profile.
+   The hosted release job uses GitHub OIDC for the Windows installer and uninstaller.
+3. In the private installer archive, create a draft with the printed `aax/<product>/v<version>-<source>` tag.
+   Upload the two sealed archives as `aax-macos.zip` and `aax-windows.zip`. Keep the archives for later All
+   Plugins editions, which retrieve the same bytes using the digests in the published product record.
+   Use a new source or version if a sealed upload needs replacement.
+4. Dispatch **Studio release** on the same main commit with the product and `aax_payloads` set to a JSON object
+   holding the two printed SHA-256s under `macos` and `windows`. The hosted jobs package those signed bundles
+   without re-signing them, verify installed copies and record AAX and its payload digests in `release.json`.
+   The usual three installer names, draft, attestations, archive and store deliveries still apply.
+   Supply new sealed payloads each time a new version of an AAX product ships. Retries use the same archive digests.
+5. On both test machines install the actual candidate installer and check retail Pro Tools. Verify processing with
+   the saved fixture, a deliberate plug-in automation change, and save/close/reopen. Test an upgrade from the
+   previous installer and removal using the product's installer workflow. Use **Publish a verified release**
+   after sign-off. The product page reads AAX availability from its current published manifest.
+
+The USB signing step can move to PACE AAX Cloud Signing once provisioned. Keep the sealed payload and installer checks
+in place when changing signing providers. macOS and Windows are the AAX targets.
 
 ## Launch SEO checklist
 

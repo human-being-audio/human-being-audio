@@ -61,7 +61,9 @@ package() {
     local slices
     slices=" $(lipo -archs "$staged/Contents/MacOS/$binary") "
     [[ $slices == *" arm64 "* && $slices == *" x86_64 "* ]] || { echo "Missing universal slice: $staged" >&2; exit 1; }
-    if [[ $mode == --sign ]]; then
+    if [[ $component == aax ]]; then
+        codesign --verify --strict --all-architectures "$staged"
+    elif [[ $mode == --sign ]]; then
         local options=(--force --timestamp --options runtime --sign "$application_identity")
         [[ -n $entitlements ]] && options+=(--entitlements "$entitlements")
         codesign "${options[@]}" "$staged"
@@ -72,6 +74,9 @@ package() {
     # "relocated" to wherever an older copy happens to live.
     pkgbuild --analyze --root "$root" "$work/$key-$component.plist"
     plutil -replace 0.BundleIsRelocatable -bool NO "$work/$key-$component.plist"
+    if [[ $component == aax ]]; then
+        plutil -replace 0.BundleOverwriteAction -string upgrade "$work/$key-$component.plist"
+    fi
 
     pkgbuild --root "$root" \
              --component-plist "$work/$key-$component.plist" \
@@ -107,6 +112,9 @@ while IFS=$'\t' read -r -u 3 key name identifier formats; do
     package "$artefacts/AU/$name.component" "/Library/Audio/Plug-Ins/Components" "$key" "$identifier" au ""
     if [[ ,$formats, == *,CLAP,* ]]; then
         package "$artefacts/CLAP/$name.clap" "/Library/Audio/Plug-Ins/CLAP" "$key" "$identifier" clap ""
+    fi
+    if [[ ,$formats, == *,AAX,* ]]; then
+        package "$artefacts/AAX/$name.aaxplugin" "/Library/Application Support/Avid/Audio/Plug-Ins" "$key" "$identifier" aax ""
     fi
     if [[ ,$formats, == *,Standalone,* ]]; then
         entitlements=""

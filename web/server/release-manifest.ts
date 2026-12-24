@@ -8,13 +8,14 @@ const RecordedInstaller = Schema.Struct({
 });
 
 // release.json, the attested record a release holds (factory/release/release.py record()): the
-// commit it was built from and each platform's installer. Its other fields are not the site's.
+// commit it was built from, installed formats and each platform's installer.
 export const ReleaseManifest = Schema.Struct({
   downloads: Schema.Struct({
     linux: RecordedInstaller,
     macos: RecordedInstaller,
     windows: RecordedInstaller,
   }),
+  formats: Schema.optional(Schema.Array(Schema.String)),
   product: Schema.String,
   source: Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/u)),
   version: Schema.String,

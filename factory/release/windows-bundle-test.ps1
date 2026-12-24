@@ -17,10 +17,13 @@ function Get-Installed($product) {
     $folder = Join-Path $root $product.name
     $names = @($product.plugins | ForEach-Object { $_.name })
     $claps = @($product.plugins | Where-Object { $_.formats -contains 'CLAP' } | ForEach-Object { $_.name })
+    $aax = @($product.plugins | Where-Object { $_.formats -contains 'AAX' } | ForEach-Object { $_.name })
     return [pscustomobject]@{
+        Aax = @($aax | ForEach-Object { "$env:CommonProgramFiles\Avid\Audio\Plug-Ins\$_.aaxplugin" })
         Plugins = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3" })
         PEs = @($names | ForEach-Object { "$env:CommonProgramFiles\VST3\$_.vst3\Contents\x86_64-win\$_.vst3" }) +
-              @($claps | ForEach-Object { "$env:CommonProgramFiles\CLAP\$_.clap" })
+              @($claps | ForEach-Object { "$env:CommonProgramFiles\CLAP\$_.clap" }) +
+              @($aax | ForEach-Object { "$env:CommonProgramFiles\Avid\Audio\Plug-Ins\$_.aaxplugin\Contents\x64\$_.aaxplugin" })
         App = Join-Path $folder "$($product.name).exe"
         Uninstaller = Join-Path $folder 'Uninstall.exe'
         Key = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\HumanBeingAudio-$($product.slug)"
@@ -33,7 +36,8 @@ function Test-Present($product) {
 }
 function Test-Gone($product) {
     $installed = Get-Installed $product
-    $left = @($installed.PEs + $installed.App + $installed.Key | Where-Object { Test-Path -LiteralPath $_ })
+    $aaxReceipts = @($installed.Aax | ForEach-Object { "$_.hba-installed" })
+    $left = @($installed.PEs + $installed.App + $installed.Key + $installed.Aax + $aaxReceipts | Where-Object { Test-Path -LiteralPath $_ })
     return $left.Count -eq 0
 }
 . "$PSScriptRoot/windows-common.ps1"
@@ -67,6 +71,7 @@ $first = $products[0]
 $env:PRODUCT = $first.slug
 $env:NAME = $first.name
 $env:VERSION = $first.version
+$env:PAYLOAD = Join-Path $env:PAYLOADS $first.slug
 # What the first product's release built, not what this checkout would.
 $env:PLUGIN_LIST = [IO.Path]::GetTempFileName()
 python factory/release/bundle.py product-plugins $Manifest $first.slug | Set-Content -LiteralPath $env:PLUGIN_LIST
@@ -80,6 +85,11 @@ try {
         $installed = Get-Installed $product
         foreach ($file in $installed.PEs + @($installed.App, $installed.Uninstaller)) {
             if ((Test-Signature $file) -ne $publisher) { throw "Publisher mismatch: $file" }
+        }
+        foreach ($aax in $installed.Aax) {
+            $name = Split-Path -Leaf $aax
+            python factory/release/aax_payload.py compare "$env:PAYLOADS/$($product.slug)/AAX/$name" $aax
+            if ($LASTEXITCODE) { throw "Installed AAX differs: $aax" }
         }
         $registration = Get-ItemProperty $installed.Key
         if ($registration.Publisher -ne $bundle.publisher -or $registration.DisplayVersion -ne $product.version -or $registration.URLInfoAbout -ne $bundle.website) {
