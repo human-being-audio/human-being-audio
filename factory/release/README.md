@@ -5,7 +5,7 @@ Add its musician-facing changes in `products/<product>/docs/releases/<version>.m
 
 2. To qualify a private release candidate, in GitHub Actions open **Studio release**, select **Run workflow**, keep the branch on **main** and choose the product. From any authenticated terminal, the equivalent command is `gh workflow run release.yml -R human-being-audio/human-being-audio --ref main -f product=livecut-redux`. Use the catalogue slug for the product you are shipping.
 3. GitHub builds and tests all three platforms, signs and installs their packages, checks the installed VST3 publisher and host class IDs, opens the installed standalone, opens the plug-ins in pluginval at strictness 10, and verifies the Windows uninstaller. macOS also validates the Audio Unit and loads a saved session from `fixtures/` into the VST3 and the Audio Unit to confirm old projects still recall.
-4. After qualification GitHub holds a private draft for repository writers. It contains three installers, `release.json` and `SHA256SUMS`. **Studio release** attests all five files at the source commit. The record includes the tier and stage, which must still agree with main. A draft made before those fields were recorded needs fresh qualification under a new version.
+4. After qualification GitHub holds a private draft for repository writers. It contains three installers, `release.json` and `SHA256SUMS`. **Studio release** attests all five files at the workflow commit. For a pinned build, the attested record links that commit to the source used for every installer. The record includes the tier and stage, which must still agree with main. A draft made before those fields were recorded needs fresh qualification under a new version.
 
    Use **Publish a verified release** on **main**. Give the exact tag and an explicit action. Never publish by hand or run `gh release edit`. Published releases are immutable.
 
@@ -425,6 +425,33 @@ require inspection. Keep the `.previous` folder and receipt until recovery. Mac 
 upgrades at a fixed destination. These components are for local qualification only. Installer
 signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
 and retail Pro Tools validation still precede public distribution.
+
+### Qualify a batch while main advances
+
+Choose a green main commit and record its full SHA with the product list and versions. For AAX, dispatch
+**Prepare AAX for signing** for each product while main is at that commit. Check each run's head SHA
+before signing. Group the Windows signatures together, remove any temporary signing grant, then move
+the iLok once for Mac signing. Keep each product's two archive digests with its SHA.
+
+Dispatch **Studio release** from main for each product with the approved SHA in `release_source`.
+For example, with the two digests in `PAYLOADS` as described below, run
+
+```bash
+gh workflow run release.yml --ref main -f product=nitride -f publish=false \
+  -f release_source="$APPROVED_SHA" -f aax_payloads="$PAYLOADS"
+```
+
+Omit `aax_payloads` for products without AAX. Pinned runs only create private drafts. The selected commit
+must be on main's first-parent history and have the same Studio release workflow. A later product edit on
+main stays out of this batch. If the workflow changed, review it and cut a new candidate. Leave
+`release_source` blank for the usual build of current main.
+
+The draft target, notes, manual, packages and `release.json` source all refer to the selected commit.
+When different, `workflowSource` identifies the main commit that attested all five files. Publication
+checks those attestations and compares the reconstructed record against the draft target and catalogue.
+Keep `aax_source` empty when signing and packaging the same pin. Retry failed jobs with the same inputs.
+Test the installed packages, including retail Pro Tools processing, automation and session recall, before
+publishing separately. If a fix is needed in the product, cut and test a new candidate.
 
 ### Include AAX in a product release
 

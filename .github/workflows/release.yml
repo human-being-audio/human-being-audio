@@ -1,5 +1,5 @@
 name: Studio release
-run-name: ${{ inputs.publish && 'Publish' || 'Qualify' }} ${{ inputs.product }} from ${{ github.ref_name }}
+run-name: ${{ inputs.publish && 'Publish' || 'Qualify' }} ${{ inputs.product }} from ${{ inputs.release_source || github.ref_name }}
 
 on:
   workflow_dispatch:
@@ -9,6 +9,10 @@ on:
         type: choice
         options: [livecut-redux, tract-form, pole-field, cutline, torus-glide, strike-body, subprint, kick-stencil, prism-vein, hba-2x9, resolvent, backplane, phase-weld, diptych, lumenverb, sendust, peak-mantle, hitglide, hba-g96, nitride, hba-3x12, isotidal, orbit-tension, kymogram, vitrelith, varactor, hatflux, kindred, afterbar]
         required: true
+      release_source:
+        description: Optional full main commit to qualify privately across all platforms
+        type: string
+        default: ''
       aax_payloads:
         description: Optional JSON with signed macos and windows AAX archive SHA-256s
         type: string
@@ -31,6 +35,7 @@ concurrency:
 
 env:
   PRODUCT: ${{ inputs.product }}
+  HBA_RELEASE_SOURCE: ${{ inputs.release_source || github.sha }}
   HBA_RELEASE_AAX: ${{ inputs.aax_payloads != '' }}
   HBA_AAX_SOURCE: ${{ inputs.aax_source }}
   HBA_AAX_MACOS_SHA: ${{ fromJSON(inputs.aax_payloads || '{}').macos }}
@@ -54,8 +59,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ inputs.aax_source != '' && '0' || '1' }}
-          filter: ${{ inputs.aax_source != '' && 'blob:none' || '' }}
+          fetch-depth: ${{ (inputs.release_source != '' || inputs.aax_source != '') && '0' || '1' }}
+          filter: ${{ (inputs.release_source != '' || inputs.aax_source != '') && 'blob:none' || '' }}
+      - name: Select the approved main commit before running any product code
+        if: inputs.release_source != ''
+        env:
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$PUBLISH" = false
+          bash factory/release/select-source.sh "$HBA_RELEASE_SOURCE" "$GITHUB_SHA"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -72,9 +85,9 @@ jobs:
           fi
           if [[ -n $HBA_AAX_SOURCE ]]; then
             [[ $HBA_RELEASE_AAX == true && $HBA_AAX_SOURCE =~ ^[a-f0-9]{40}$ ]]
-            python3 factory/release/aax_payload.py verify-source "$HBA_AAX_SOURCE" "$GITHUB_SHA"
+            python3 factory/release/aax_payload.py verify-source "$HBA_AAX_SOURCE" "$HBA_RELEASE_SOURCE"
           fi
-          env -u HBA_RELEASE_AAX -u HBA_AAX_SOURCE -u HBA_AAX_MACOS_SHA -u HBA_AAX_WINDOWS_SHA \
+          env -u HBA_RELEASE_SOURCE -u HBA_RELEASE_AAX -u HBA_AAX_SOURCE -u HBA_AAX_MACOS_SHA -u HBA_AAX_WINDOWS_SHA \
             python3 -m unittest discover -s factory/release
           python3 factory/release/release.py manual "$PRODUCT" "$RUNNER_TEMP"
           refs=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/archive/$PRODUCT/tags/v$VERSION")
@@ -98,10 +111,10 @@ jobs:
           fi
           drafts=$(jq -r '.[][].tag_name' "$RUNNER_TEMP/releases.json")
           if grep -Fxq "$TAG" <<<"$drafts"; then
-            gh release view "$TAG" --json isDraft,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+            gh release view "$TAG" --json isDraft,targetCommitish | jq -e --arg sha "$HBA_RELEASE_SOURCE" '.isDraft and .targetCommitish == $sha'
           else
             python3 factory/release/release.py notes "$PRODUCT" > "$RUNNER_TEMP/notes"
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$NAME $VERSION" --notes-file "$RUNNER_TEMP/notes"
+            gh release create "$TAG" --draft --target "$HBA_RELEASE_SOURCE" --title "$NAME $VERSION" --notes-file "$RUNNER_TEMP/notes"
           fi
 
   package:
@@ -126,6 +139,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ env.HBA_RELEASE_SOURCE }}
       # Every installer carries the product's manual, which release.py manual writes with Node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -234,7 +248,7 @@ jobs:
             Windows) platform=windows; sha=$HBA_AAX_WINDOWS_SHA ;;
             *) exit 1 ;;
           esac
-          "$PY" factory/release/aax_payload.py fetch "$PRODUCT" "$VERSION" "${HBA_AAX_SOURCE:-$GITHUB_SHA}" "$platform" "$sha" "$PAYLOAD/AAX"
+          "$PY" factory/release/aax_payload.py fetch "$PRODUCT" "$VERSION" "${HBA_AAX_SOURCE:-$HBA_RELEASE_SOURCE}" "$platform" "$sha" "$PAYLOAD/AAX"
 
       - name: Sign Mac bundles and install the notarized package
         if: runner.os == 'macOS'
@@ -352,7 +366,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A concurrent manual publish can only start removing installers once the record exists.
-          gh release view "$TAG" --json isDraft,targetCommitish,assets | jq -e --arg sha "$GITHUB_SHA" \
+          gh release view "$TAG" --json isDraft,targetCommitish,assets | jq -e --arg sha "$HBA_RELEASE_SOURCE" \
             '.isDraft and .targetCommitish == $sha and all(.assets[]; .name != "release.json")' \
             || { echo "::error::Use publish.yml to resume an already qualified draft. Never restage it."; exit 1; }
           gh release upload "$TAG" "dist/$PACKAGE_FILE" --clobber
@@ -371,6 +385,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ env.HBA_RELEASE_SOURCE }}
       - run: python3 factory/release/release.py env "$PRODUCT"
       - id: tag
         run: echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -378,7 +393,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" --json isDraft,targetCommitish | jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+          gh release view "$TAG" --json isDraft,targetCommitish | jq -e --arg sha "$HBA_RELEASE_SOURCE" '.isDraft and .targetCommitish == $sha'
           gh release download "$TAG" -D dist -p "$MACOS_FILE" -p "$WINDOWS_FILE" -p "$LINUX_FILE"
       - run: python3 factory/release/release.py record "$PRODUCT"
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
