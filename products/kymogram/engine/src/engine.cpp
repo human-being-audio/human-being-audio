@@ -1561,9 +1561,10 @@ struct Engine::Impl {
         const double masterBendSt = expression.hasMasterBendSt
                                         ? static_cast<double>(expression.masterBendSt)
                                         : static_cast<double>(expression.pitchBend) * bendRangeSt;
-        bentDown.store({std::min(0.0f, static_cast<float>(masterBendSt)),
-                        std::min(0.0f, *std::min_element(chBendSt.begin() + 2, chBendSt.end()))},
-                       std::memory_order_relaxed);
+        BentDown bent{std::min(0.0f, static_cast<float>(masterBendSt)), 0.0f};
+        for (std::size_t ch = 2; ch < chBendSt.size(); ++ch)
+            bent.member = std::min(bent.member, chBendSt[ch]);
+        bentDown.store(bent, std::memory_order_relaxed);
         tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
 
         float blockPeakL = 0.0f, blockPeakR = 0.0f;
