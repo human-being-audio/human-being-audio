@@ -74,9 +74,8 @@ class StnSplitter {
         sr_ = std::max(sampleRate, 8000.0);
         fft_.prepare(fftSize);
         size_ = fft_.size();
-        hop_ = size_ / 4;
-        mask_ = size_ - 1;
         numBins_ = fft_.numBins();
+        input_.prepare(size_);
 
         const double invN = 1.0 / static_cast<double>(size_);
         for (int i = 0; i < size_; ++i) {
@@ -109,8 +108,7 @@ class StnSplitter {
             for (int i = 0; i < count; ++i)
                 line[static_cast<std::size_t>(i)] = 0.0f;
         };
-        clear(inL_, size_);
-        clear(inR_, size_);
+        input_.reset();
         for (auto& line : outL_)
             clear(line, size_);
         for (auto& line : outR_)
@@ -124,8 +122,6 @@ class StnSplitter {
             x = 0.0f;
         for (auto& x : specC_)
             x = 0.0f;
-        pos_ = 0;
-        hopCounter_ = 0;
         histIdx_ = 0;
         centroid_ = 0.0f;
         flux_ = 0.0f;
@@ -139,7 +135,7 @@ class StnSplitter {
     void processSample(float inL, float inR, bool runStnSynthesis, SplitMode mode, float focus01, double splitLowHz,
                        double splitHighHz, float& aL, float& aR, float& bL, float& bR, float& cL,
                        float& cR) noexcept HBA_NONBLOCKING {
-        const auto p = static_cast<std::size_t>(pos_);
+        const auto p = static_cast<std::size_t>(input_.position());
         if (runStnSynthesis) {
             aL = outL_[0][p];
             aR = outR_[0][p];
@@ -155,29 +151,20 @@ class StnSplitter {
             outR_[static_cast<std::size_t>(lane)][p] = 0.0f;
         }
 
-        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
-        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
+        if (input_.push(fft_, anaWin_.data(), inL, inR))
+            processHop(runStnSynthesis, mode, focus01, splitLowHz, splitHighHz);
+    }
 
-        pos_ = (pos_ + 1) & mask_;
-        ++hopCounter_;
+    const std::array<float, kSpectrumBins>& specA() const noexcept HBA_NONBLOCKING { return specA_; }
+    const std::array<float, kSpectrumBins>& specB() const noexcept HBA_NONBLOCKING { return specB_; }
+    const std::array<float, kSpectrumBins>& specC() const noexcept HBA_NONBLOCKING { return specC_; }
+    float centroid() const noexcept HBA_NONBLOCKING { return centroid_; }
+    float flux() const noexcept HBA_NONBLOCKING { return flux_; }
 
-        if (hopCounter_ < hop_)
-            return;
-        hopCounter_ = 0;
-
-        const auto analyse = [&](int first, int last, int offset) noexcept HBA_NONBLOCKING {
-            for (int i = first; i < last; ++i) {
-                const auto idx = static_cast<std::size_t>(i + offset);
-                const auto j = static_cast<std::size_t>(i);
-                timeL_[j] = inL_[idx] * anaWin_[j];
-                timeR_[j] = inR_[idx] * anaWin_[j];
-            }
-        };
-        analyse(0, size_ - pos_, pos_);
-        analyse(size_ - pos_, size_, pos_ - size_);
-
-        fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
-                           scratchRe_.data(), scratchIm_.data());
+  private:
+    void processHop(bool runStnSynthesis, SplitMode mode, float focus01, double splitLowHz,
+                    double splitHighHz) noexcept HBA_NONBLOCKING {
+        input_.spectrum(fft_, anaWin_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data());
 
         auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
         double magSum = 0.0;
@@ -212,7 +199,7 @@ class StnSplitter {
         }
 
         if (runStnSynthesis) {
-            hba::dsp::stnMedians(magHist_, curMag, numBins_, scratchRe_, maskA_, maskB_);
+            hba::dsp::stnMedians(magHist_, curMag, numBins_, timeL_, maskA_, maskB_);
             // Clang can vectorize this loop by evaluating cosines even outside the transition bands.
             // Preserve the early exits in the mask law. The median passes still vectorize.
 #if defined(__clang__)
@@ -246,8 +233,9 @@ class StnSplitter {
                         outR_[lu][idx] += timeR_[j] * synWin_[j];
                     }
                 };
-                overlap(0, size_ - pos_, pos_);
-                overlap(size_ - pos_, size_, pos_ - size_);
+                const int pos = input_.position();
+                overlap(0, size_ - pos, pos);
+                overlap(size_ - pos, size_, pos - size_);
             }
         }
 
@@ -335,34 +323,20 @@ class StnSplitter {
         histIdx_ = (histIdx_ + 1) % kHistFrames;
     }
 
-    const std::array<float, kSpectrumBins>& specA() const noexcept HBA_NONBLOCKING { return specA_; }
-    const std::array<float, kSpectrumBins>& specB() const noexcept HBA_NONBLOCKING { return specB_; }
-    const std::array<float, kSpectrumBins>& specC() const noexcept HBA_NONBLOCKING { return specC_; }
-    float centroid() const noexcept HBA_NONBLOCKING { return centroid_; }
-    float flux() const noexcept HBA_NONBLOCKING { return flux_; }
-
-  private:
     hba::dsp::RealFft<kMaxN> fft_{};
+    hba::dsp::FrameAnalysis<kMaxN> input_{};
     double sr_ = 48000.0;
     int size_ = 2048;
-    int hop_ = 512;
-    int mask_ = 2047;
     int numBins_ = 1025;
-    int pos_ = 0;
-    int hopCounter_ = 0;
     int histIdx_ = 0;
 
     std::array<float, kMaxN> anaWin_{};
     std::array<float, kMaxN> synWin_{};
-    std::array<float, kMaxN> inL_{};
-    std::array<float, kMaxN> inR_{};
     std::array<std::array<float, kMaxN>, kLaneCount> outL_{};
     std::array<std::array<float, kMaxN>, kLaneCount> outR_{};
 
     std::array<float, kMaxN> timeL_{};
     std::array<float, kMaxN> timeR_{};
-    std::array<float, kMaxN> scratchRe_{};
-    std::array<float, kMaxN> scratchIm_{};
 
     std::array<float, kMaxBins> reL_{};
     std::array<float, kMaxBins> imL_{};

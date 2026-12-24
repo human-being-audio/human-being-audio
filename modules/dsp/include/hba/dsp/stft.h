@@ -14,6 +14,41 @@
 
 namespace hba::dsp {
 
+namespace fft_detail {
+
+using Four = float __attribute__((vector_size(16)));
+
+[[gnu::always_inline]] inline Four load(const float* p) noexcept HBA_NONBLOCKING {
+    Four v;
+    __builtin_memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+[[gnu::always_inline]] inline void store(float* p, Four v) noexcept HBA_NONBLOCKING {
+    __builtin_memcpy(p, &v, sizeof(v));
+}
+
+// p[3], p[2], p[1], p[0].
+[[gnu::always_inline]] inline Four loadReversed(const float* p) noexcept HBA_NONBLOCKING {
+    const Four v = load(p);
+    return __builtin_shufflevector(v, v, 3, 2, 1, 0);
+}
+
+// Element `lane` of a, b, c and d at p + stride * lane.
+template <typename At>
+[[gnu::always_inline]] inline void storeTransposed(Four a, Four b, Four c, Four d, At&& at) noexcept HBA_NONBLOCKING {
+    const Four ab0 = __builtin_shufflevector(a, b, 0, 4, 1, 5);
+    const Four ab2 = __builtin_shufflevector(a, b, 2, 6, 3, 7);
+    const Four cd0 = __builtin_shufflevector(c, d, 0, 4, 1, 5);
+    const Four cd2 = __builtin_shufflevector(c, d, 2, 6, 3, 7);
+    store(at(0), __builtin_shufflevector(ab0, cd0, 0, 1, 4, 5));
+    store(at(1), __builtin_shufflevector(ab0, cd0, 2, 3, 6, 7));
+    store(at(2), __builtin_shufflevector(ab2, cd2, 0, 1, 4, 5));
+    store(at(3), __builtin_shufflevector(ab2, cd2, 2, 3, 6, 7));
+}
+
+} // namespace fft_detail
+
 // Fixed-capacity radix-2 Cooley-Tukey FFT supporting power-of-2 sizes in [64, MaxN].
 // All twiddle and bit-reversal tables are computed once in prepare(); forward/inverse
 // transforms are strictly zero-allocation and [[clang::nonblocking]].
@@ -98,10 +133,39 @@ template <int MaxN = 2048> class RealFft {
             }
             transformComplex(scratchRe, scratchIm, false);
         } else {
-            stages248Gather<false>(timeL, timeR, scratchRe, scratchIm, n);
+            for (int first = 0; first < n / 8; first += 4)
+                gatherGroups<false>(
+                    first, scratchRe, scratchIm, [&](int at) noexcept { return fft_detail::load(timeL + at); },
+                    [&](int at) noexcept { return fft_detail::load(timeR + at); });
             transformFromStage16<false>(scratchRe, scratchIm, n);
         }
+        unpackStereo(scratchRe, scratchIm, reL, imL, reR, imR);
+    }
 
+    // The same forward transform in two steps, for a frame whose samples are still coming in. Its first three stages
+    // are size() / 8 groups of eight samples size() / 8 apart, so group g is whole once sample g + 7 * size() / 8 is
+    // in: forwardGroups does groups [first, first + 4), first a multiple of 4, of the frame that starts at `start` in
+    // two rings of size() samples, windowed, and forwardFinish the rest once every group is done.
+    // `start` is a multiple of size() / 4. The two together play forwardStereo's bits.
+    void forwardGroups(int first, const float* ringL, const float* ringR, int start, const float* window,
+                       float* __restrict scratchRe, float* __restrict scratchIm) const noexcept HBA_NONBLOCKING {
+        const int mask = size_ - 1;
+        gatherGroups<false>(
+            first, scratchRe, scratchIm,
+            [&](int at) noexcept { return fft_detail::load(ringL + ((start + at) & mask)) * fft_detail::load(window + at); },
+            [&](int at) noexcept { return fft_detail::load(ringR + ((start + at) & mask)) * fft_detail::load(window + at); });
+    }
+
+    void forwardFinish(float* scratchRe, float* scratchIm, float* reL, float* imL, float* reR,
+                       float* imR) const noexcept HBA_NONBLOCKING {
+        transformFromStage16<false>(scratchRe, scratchIm, size_);
+        unpackStereo(scratchRe, scratchIm, reL, imL, reR, imR);
+    }
+
+  private:
+    void unpackStereo(const float* __restrict scratchRe, const float* __restrict scratchIm, float* __restrict reL,
+                      float* __restrict imL, float* __restrict reR, float* __restrict imR) const noexcept HBA_NONBLOCKING {
+        const int n = size_;
         // DC and Nyquist bins are purely real for both real inputs.
         const int half = n / 2;
         reL[0] = scratchRe[0];
@@ -114,12 +178,13 @@ template <int MaxN = 2048> class RealFft {
         reR[half] = scratchIm[half];
         imR[half] = 0.0f;
 
+        const float* __restrict mirrorRe = scratchRe + half;
+        const float* __restrict mirrorIm = scratchIm + half;
         for (int k = 1; k < half; ++k) {
-            const int nk = n - k;
             const float zr1 = scratchRe[k];
             const float zi1 = scratchIm[k];
-            const float zr2 = scratchRe[nk];
-            const float zi2 = scratchIm[nk];
+            const float zr2 = mirrorRe[half - k];
+            const float zi2 = mirrorIm[half - k];
 
             reL[k] = 0.5f * (zr1 + zr2);
             imL[k] = 0.5f * (zi1 - zi2);
@@ -127,6 +192,8 @@ template <int MaxN = 2048> class RealFft {
             imR[k] = 0.5f * (zr2 - zr1);
         }
     }
+
+  public:
 
     // 2-for-1 stereo complex-to-real inverse FFT: packs modified half-spectra L[0..N/2]
     // and R[0..N/2] into Z = L + jR with exact Hermitian reconstruction and runs one IFFT.
@@ -155,34 +222,41 @@ template <int MaxN = 2048> class RealFft {
             transformComplex(timeL, timeR, true);
             return;
         }
-        const auto* __restrict rev = bitRev_.data();
-        timeL[rev[0]] = reL[0];
-        timeR[rev[0]] = reR[0];
-        timeL[rev[half]] = reL[half];
-        timeR[rev[half]] = reR[half];
-
-        for (int k = 1; k < half; ++k) {
-            const int nk = n - k;
-            const float rl = reL[k];
-            const float il = imL[k];
-            const float rr = reR[k];
-            const float ir = imR[k];
-
-            const auto rk = rev[k];
-            const auto rnk = rev[nk];
-            timeL[rk] = rl - ir;
-            timeR[rk] = il + rr;
-            timeL[rnk] = rl + ir;
-            timeR[rnk] = rr - il;
-        }
-        transformBitReversed<true>(timeL, timeR, n);
+        // Z[k] = L + jR for the bins below Nyquist, and the conjugate mirror's for those above.
+        const auto below = [&](int k) noexcept { return fft_detail::load(reL + k) - fft_detail::load(imR + k); };
+        const auto belowIm = [&](int k) noexcept { return fft_detail::load(imL + k) + fft_detail::load(reR + k); };
+        const auto above = [&](int k) noexcept {
+            return fft_detail::loadReversed(reL + k) + fft_detail::loadReversed(imR + k);
+        };
+        const auto aboveIm = [&](int k) noexcept {
+            return fft_detail::loadReversed(reR + k) - fft_detail::loadReversed(imL + k);
+        };
+        // The first four groups hold DC and Nyquist, whose imaginary parts are left out.
+        std::array<float, 32> headRe, headIm;
+        const int eighth = n / 8;
+        for (int j = 0; j < 8; ++j)
+            for (int g = 0; g < 4; ++g) {
+                const int bin = j * eighth + g;
+                const int k = bin <= half ? bin : n - bin;
+                const auto at = static_cast<std::size_t>(4 * j + g);
+                const bool edge = bin == 0 || bin == half;
+                headRe[at] = edge ? reL[k] : bin < half ? reL[k] - imR[k] : reL[k] + imR[k];
+                headIm[at] = edge ? reR[k] : bin < half ? imL[k] + reR[k] : reR[k] - imL[k];
+            }
+        gatherGroups<true>(
+            0, timeL, timeR, [&](int at) noexcept { return fft_detail::load(&headRe[static_cast<std::size_t>(at / eighth * 4)]); },
+            [&](int at) noexcept { return fft_detail::load(&headIm[static_cast<std::size_t>(at / eighth * 4)]); });
+        for (int first = 4; first < eighth; first += 4)
+            gatherGroups<true>(
+                first, timeL, timeR, [&](int at) noexcept { return at < half ? below(at) : above(n - at - 3); },
+                [&](int at) noexcept { return at < half ? belowIm(at) : aboveIm(n - at - 3); });
+        transformFromStage16<true>(timeL, timeR, n);
     }
 
   private:
-    template <bool Inverse>
-    void stages248Block(float r0, float r1, float r2, float r3, float r4, float r5, float r6, float r7, float i0,
-                        float i1, float i2, float i3, float i4, float i5, float i6, float i7, float* __restrict r,
-                        float* __restrict i) const noexcept HBA_NONBLOCKING {
+    // Stages 2, 4 and 8 of one group (V = float) or of four side by side (V = Four), in place.
+    template <bool Inverse, typename V>
+    [[gnu::always_inline]] void stages248Block(V* __restrict r, V* __restrict i) const noexcept HBA_NONBLOCKING {
         const float wr4_1 = twiddleRe_[3];
         const float wi4_1 = Inverse ? -twiddleIm_[3] : twiddleIm_[3];
         const float wr8_1 = twiddleRe_[5];
@@ -193,49 +267,49 @@ template <int MaxN = 2048> class RealFft {
         const float wi8_3 = Inverse ? -twiddleIm_[7] : twiddleIm_[7];
 
         // Stage 2 (wr = 1, wi = 0)
-        const float a0r = r0 + r1, a0i = i0 + i1;
-        const float a1r = r0 - r1, a1i = i0 - i1;
-        const float a2r = r2 + r3, a2i = i2 + i3;
-        const float a3r = r2 - r3, a3i = i2 - i3;
-        const float a4r = r4 + r5, a4i = i4 + i5;
-        const float a5r = r4 - r5, a5i = i4 - i5;
-        const float a6r = r6 + r7, a6i = i6 + i7;
-        const float a7r = r6 - r7, a7i = i6 - i7;
+        const V a0r = r[0] + r[1], a0i = i[0] + i[1];
+        const V a1r = r[0] - r[1], a1i = i[0] - i[1];
+        const V a2r = r[2] + r[3], a2i = i[2] + i[3];
+        const V a3r = r[2] - r[3], a3i = i[2] - i[3];
+        const V a4r = r[4] + r[5], a4i = i[4] + i[5];
+        const V a5r = r[4] - r[5], a5i = i[4] - i[5];
+        const V a6r = r[6] + r[7], a6i = i[6] + i[7];
+        const V a7r = r[6] - r[7], a7i = i[6] - i[7];
 
         // Stage 4
-        const float b0r = a0r + a2r, b0i = a0i + a2i;
-        const float b2r = a0r - a2r, b2i = a0i - a2i;
-        const float t3r = wr4_1 * a3r - wi4_1 * a3i;
-        const float t3i = wr4_1 * a3i + wi4_1 * a3r;
-        const float b1r = a1r + t3r, b1i = a1i + t3i;
-        const float b3r = a1r - t3r, b3i = a1i - t3i;
+        const V b0r = a0r + a2r, b0i = a0i + a2i;
+        const V b2r = a0r - a2r, b2i = a0i - a2i;
+        const V t3r = wr4_1 * a3r - wi4_1 * a3i;
+        const V t3i = wr4_1 * a3i + wi4_1 * a3r;
+        const V b1r = a1r + t3r, b1i = a1i + t3i;
+        const V b3r = a1r - t3r, b3i = a1i - t3i;
 
-        const float b4r = a4r + a6r, b4i = a4i + a6i;
-        const float b6r = a4r - a6r, b6i = a4i - a6i;
-        const float t7r = wr4_1 * a7r - wi4_1 * a7i;
-        const float t7i = wr4_1 * a7i + wi4_1 * a7r;
-        const float b5r = a5r + t7r, b5i = a5i + t7i;
-        const float b7r = a5r - t7r, b7i = a5i - t7i;
+        const V b4r = a4r + a6r, b4i = a4i + a6i;
+        const V b6r = a4r - a6r, b6i = a4i - a6i;
+        const V t7r = wr4_1 * a7r - wi4_1 * a7i;
+        const V t7i = wr4_1 * a7i + wi4_1 * a7r;
+        const V b5r = a5r + t7r, b5i = a5i + t7i;
+        const V b7r = a5r - t7r, b7i = a5i - t7i;
 
         // Stage 8
         r[0] = b0r + b4r;
         i[0] = b0i + b4i;
         r[4] = b0r - b4r;
         i[4] = b0i - b4i;
-        const float u5r = wr8_1 * b5r - wi8_1 * b5i;
-        const float u5i = wr8_1 * b5i + wi8_1 * b5r;
+        const V u5r = wr8_1 * b5r - wi8_1 * b5i;
+        const V u5i = wr8_1 * b5i + wi8_1 * b5r;
         r[1] = b1r + u5r;
         i[1] = b1i + u5i;
         r[5] = b1r - u5r;
         i[5] = b1i - u5i;
-        const float u6r = wr8_2 * b6r - wi8_2 * b6i;
-        const float u6i = wr8_2 * b6i + wi8_2 * b6r;
+        const V u6r = wr8_2 * b6r - wi8_2 * b6i;
+        const V u6i = wr8_2 * b6i + wi8_2 * b6r;
         r[2] = b2r + u6r;
         i[2] = b2i + u6i;
         r[6] = b2r - u6r;
         i[6] = b2i - u6i;
-        const float u7r = wr8_3 * b7r - wi8_3 * b7i;
-        const float u7i = wr8_3 * b7i + wi8_3 * b7r;
+        const V u7r = wr8_3 * b7r - wi8_3 * b7i;
+        const V u7i = wr8_3 * b7i + wi8_3 * b7r;
         r[3] = b3r + u7r;
         i[3] = b3i + u7i;
         r[7] = b3r - u7r;
@@ -245,70 +319,130 @@ template <int MaxN = 2048> class RealFft {
     template <bool Inverse>
     void stages248InPlace(float* __restrict re, float* __restrict im, int n) const noexcept HBA_NONBLOCKING {
         for (int start = 0; start < n; start += 8) {
-            float* __restrict r = re + start;
-            float* __restrict i = im + start;
-            stages248Block<Inverse>(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], i[0], i[1], i[2], i[3], i[4], i[5],
-                                    i[6], i[7], r, i);
+            stages248Block<Inverse>(re + start, im + start);
         }
     }
 
+    // Stages 2, 4 and 8 of groups [first, first + 4), read from natural order through `re(at)` and `im(at)`, which
+    // give samples at .. at + 3, and written where bit reversal puts them.
+    template <bool Inverse, typename Re, typename Im>
+    [[gnu::always_inline]] void gatherGroups(int first, float* __restrict dstRe, float* __restrict dstIm, Re&& re,
+                                             Im&& im) const noexcept HBA_NONBLOCKING {
+        const int eighth = size_ / 8;
+        fft_detail::Four r[8] = {re(first),
+                                 re(first + 4 * eighth),
+                                 re(first + 2 * eighth),
+                                 re(first + 6 * eighth),
+                                 re(first + eighth),
+                                 re(first + 5 * eighth),
+                                 re(first + 3 * eighth),
+                                 re(first + 7 * eighth)};
+        fft_detail::Four i[8] = {im(first),
+                                 im(first + 4 * eighth),
+                                 im(first + 2 * eighth),
+                                 im(first + 6 * eighth),
+                                 im(first + eighth),
+                                 im(first + 5 * eighth),
+                                 im(first + 3 * eighth),
+                                 im(first + 7 * eighth)};
+        stages248Block<Inverse>(r, i);
+        const auto* rev = bitRev_.data() + first;
+        fft_detail::storeTransposed(r[0], r[1], r[2], r[3], [&](int g) noexcept { return dstRe + rev[g]; });
+        fft_detail::storeTransposed(r[4], r[5], r[6], r[7], [&](int g) noexcept { return dstRe + rev[g] + 4; });
+        fft_detail::storeTransposed(i[0], i[1], i[2], i[3], [&](int g) noexcept { return dstIm + rev[g]; });
+        fft_detail::storeTransposed(i[4], i[5], i[6], i[7], [&](int g) noexcept { return dstIm + rev[g] + 4; });
+    }
+
+    // The stage of butterflies `half` apart.
     template <bool Inverse>
-    void stages248Gather(const float* __restrict srcRe, const float* __restrict srcIm, float* __restrict dstRe,
-                         float* __restrict dstIm, int n) const noexcept HBA_NONBLOCKING {
-        const auto* __restrict rev = bitRev_.data();
-        for (int start = 0; start < n; start += 8) {
-            const auto j0 = rev[start + 0];
-            const auto j1 = rev[start + 1];
-            const auto j2 = rev[start + 2];
-            const auto j3 = rev[start + 3];
-            const auto j4 = rev[start + 4];
-            const auto j5 = rev[start + 5];
-            const auto j6 = rev[start + 6];
-            const auto j7 = rev[start + 7];
-            stages248Block<Inverse>(srcRe[j0], srcRe[j1], srcRe[j2], srcRe[j3], srcRe[j4], srcRe[j5], srcRe[j6],
-                                    srcRe[j7], srcIm[j0], srcIm[j1], srcIm[j2], srcIm[j3], srcIm[j4], srcIm[j5],
-                                    srcIm[j6], srcIm[j7], dstRe + start, dstIm + start);
+    void stage(float* __restrict re, float* __restrict im, int n, int half) const noexcept HBA_NONBLOCKING {
+        using namespace fft_detail;
+        const float* twRe = twiddleRe_.data() + half;
+        const float* twIm = twiddleIm_.data() + half;
+        for (int start = 0; start < n; start += 2 * half) {
+            float* evenRe = re + start;
+            float* evenIm = im + start;
+            for (int k = 0; k < half; k += 4) {
+                const Four wr = load(twRe + k);
+                const Four wi = Inverse ? -load(twIm + k) : load(twIm + k);
+                const Four orVal = load(evenRe + half + k);
+                const Four oiVal = load(evenIm + half + k);
+                const Four tr = wr * orVal - wi * oiVal;
+                const Four ti = wr * oiVal + wi * orVal;
+                const Four er = load(evenRe + k);
+                const Four ei = load(evenIm + k);
+                store(evenRe + half + k, er - tr);
+                store(evenIm + half + k, ei - ti);
+                store(evenRe + k, er + tr);
+                store(evenIm + k, ei + ti);
+            }
         }
     }
 
-    template <bool Inverse>
-    void stageDynamic(float* __restrict re, float* __restrict im, int n, int len) const noexcept HBA_NONBLOCKING {
-        const int halfLen = len >> 1;
-        const float* __restrict twRe = twiddleRe_.data() + halfLen;
-        const float* __restrict twIm = twiddleIm_.data() + halfLen;
-        for (int start = 0; start < n; start += len) {
-            float* __restrict rEven = re + start;
-            float* __restrict iEven = im + start;
-            float* __restrict rOdd = rEven + halfLen;
-            float* __restrict iOdd = iEven + halfLen;
-            for (int k = 0; k < halfLen; ++k) {
-                const float wr = twRe[k];
-                const float wi = Inverse ? -twIm[k] : twIm[k];
-                const float orVal = rOdd[k];
-                const float oiVal = iOdd[k];
-                const float tr = wr * orVal - wi * oiVal;
-                const float ti = wr * oiVal + wi * orVal;
-                const float er = rEven[k];
-                const float ei = iEven[k];
-                rOdd[k] = er - tr;
-                iOdd[k] = ei - ti;
-                rEven[k] = er + tr;
-                iEven[k] = ei + ti;
+    // The stages of butterflies `half` and 2 * `half` apart in one pass over the data, scaled when they are an
+    // inverse transform's last.
+    template <bool Inverse, bool Scaled>
+    void stagePair(float* __restrict re, float* __restrict im, int n, int half) const noexcept HBA_NONBLOCKING {
+        using namespace fft_detail;
+        const float* tw1Re = twiddleRe_.data() + half;
+        const float* tw1Im = twiddleIm_.data() + half;
+        const float* tw2Re = twiddleRe_.data() + 2 * half;
+        const float* tw2Im = twiddleIm_.data() + 2 * half;
+        const auto put = [&](float* p, Four v) noexcept {
+            if constexpr (Scaled)
+                store(p, v * invSize_);
+            else
+                store(p, v);
+        };
+        for (int start = 0; start < n; start += 4 * half) {
+            float* r = re + start;
+            float* i = im + start;
+            for (int k = 0; k < half; k += 4) {
+                const Four wr = load(tw1Re + k);
+                const Four wi = Inverse ? -load(tw1Im + k) : load(tw1Im + k);
+                const Four x1r = load(r + half + k), x1i = load(i + half + k);
+                const Four x3r = load(r + 3 * half + k), x3i = load(i + 3 * half + k);
+                const Four t1r = wr * x1r - wi * x1i;
+                const Four t1i = wr * x1i + wi * x1r;
+                const Four t3r = wr * x3r - wi * x3i;
+                const Four t3i = wr * x3i + wi * x3r;
+                const Four x0r = load(r + k), x0i = load(i + k);
+                const Four x2r = load(r + 2 * half + k), x2i = load(i + 2 * half + k);
+                const Four a0r = x0r + t1r, a0i = x0i + t1i;
+                const Four a1r = x0r - t1r, a1i = x0i - t1i;
+                const Four a2r = x2r + t3r, a2i = x2i + t3i;
+                const Four a3r = x2r - t3r, a3i = x2i - t3i;
+                const Four ur = load(tw2Re + k);
+                const Four ui = Inverse ? -load(tw2Im + k) : load(tw2Im + k);
+                const Four vr = load(tw2Re + half + k);
+                const Four vi = Inverse ? -load(tw2Im + half + k) : load(tw2Im + half + k);
+                const Four b2r = ur * a2r - ui * a2i;
+                const Four b2i = ur * a2i + ui * a2r;
+                const Four b3r = vr * a3r - vi * a3i;
+                const Four b3i = vr * a3i + vi * a3r;
+                put(r + k, a0r + b2r);
+                put(i + k, a0i + b2i);
+                put(r + 2 * half + k, a0r - b2r);
+                put(i + 2 * half + k, a0i - b2i);
+                put(r + half + k, a1r + b3r);
+                put(i + half + k, a1i + b3i);
+                put(r + 3 * half + k, a1r - b3r);
+                put(i + 3 * half + k, a1i - b3i);
             }
         }
     }
 
     template <bool Inverse>
     void transformFromStage16(float* __restrict re, float* __restrict im, int n) const noexcept HBA_NONBLOCKING {
-        for (int len = 16; len <= n; len <<= 1)
-            stageDynamic<Inverse>(re, im, n, len);
-        if constexpr (Inverse) {
-            const float scale = invSize_;
-            for (int i = 0; i < n; ++i) {
-                re[i] *= scale;
-                im[i] *= scale;
-            }
+        int half = 8;
+        // An odd number of stages is left where n is an even power of two.
+        if ((n & 0x15555) != 0) {
+            stage<Inverse>(re, im, n, half);
+            half *= 2;
         }
+        for (; 4 * half < n; half *= 4)
+            stagePair<Inverse, false>(re, im, n, half);
+        stagePair<Inverse, Inverse>(re, im, n, half);
     }
 
     template <bool Inverse>
@@ -328,6 +462,75 @@ template <int MaxN = 2048> class RealFft {
     std::array<std::uint16_t, MaxN> bitRev_{};
     std::array<float, MaxN> twiddleRe_{};
     std::array<float, MaxN> twiddleIm_{};
+};
+
+// The last size() samples of a stereo signal and, every quarter of that, their windowed spectrum.
+//
+// A frame's first output sample is due one sample after its last input sample, so what needs the whole spectrum is all
+// worked out in the audio block where the frame falls due, and at 192 kHz a frame is a large part of a small block. The
+// transform's first stages need only the samples they read: they are done while the hop's second half comes in, four
+// groups every fourth sample, and the spectrum has the bits it has when they are done at the end.
+template <int MaxN> class FrameAnalysis {
+  public:
+    void prepare(int size) noexcept HBA_NONBLOCKING {
+        size_ = size;
+        reset();
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        for (auto* ring : {&ringL_, &ringR_})
+            for (int i = 0; i < size_; ++i)
+                (*ring)[static_cast<std::size_t>(i)] = 0.0f;
+        pos_ = 0;
+        arrived_ = 0;
+        grouped_ = 0;
+    }
+
+    // Where the next sample goes in a ring of size() samples: after a frame's last sample, where the frame starts.
+    int position() const noexcept HBA_NONBLOCKING { return pos_; }
+
+    // Takes a sample, silence for one that is not a number, and says whether it is a frame's last: spectrum() is due.
+    // `ahead` is whether a spectrum is expected; without it spectrum() does the whole transform.
+    bool push(const RealFft<MaxN>& fft, const float* window, float l, float r,
+              bool ahead = true) noexcept HBA_NONBLOCKING {
+        if (arrived_ == 0)
+            grouped_ = 0;
+        const auto p = static_cast<std::size_t>(pos_);
+        ringL_[p] = std::isfinite(l) ? l : 0.0f;
+        ringR_[p] = std::isfinite(r) ? r : 0.0f;
+        pos_ = (pos_ + 1) & (size_ - 1);
+        ++arrived_;
+        const int hop = size_ / 4;
+        if (ahead && (arrived_ & 3) == 0 && grouped_ + 4 <= arrived_ - hop / 2)
+            group(fft, window, (pos_ + hop - arrived_) & (size_ - 1));
+        if (arrived_ < hop)
+            return false;
+        arrived_ = 0;
+        return true;
+    }
+
+    // The spectrum of the frame push() said was whole, before the next push().
+    void spectrum(const RealFft<MaxN>& fft, const float* window, float* reL, float* imL, float* reR,
+                  float* imR) noexcept HBA_NONBLOCKING {
+        while (grouped_ < size_ / 8)
+            group(fft, window, pos_);
+        fft.forwardFinish(partRe_.data(), partIm_.data(), reL, imL, reR, imR);
+    }
+
+  private:
+    void group(const RealFft<MaxN>& fft, const float* window, int start) noexcept HBA_NONBLOCKING {
+        fft.forwardGroups(grouped_, ringL_.data(), ringR_.data(), start, window, partRe_.data(), partIm_.data());
+        grouped_ += 4;
+    }
+
+    int size_ = MaxN;
+    int pos_ = 0;
+    int arrived_ = 0; // samples of the hop that are in
+    int grouped_ = 0; // groups of its frame that are done
+    std::array<float, MaxN> ringL_{};
+    std::array<float, MaxN> ringR_{};
+    std::array<float, MaxN> partRe_{};
+    std::array<float, MaxN> partIm_{};
 };
 
 // 4x overlap-add (Hann analysis * Hann synthesis, COLA gain = 2/3) Stereo STFT
@@ -360,7 +563,8 @@ template <int MaxN = 2048> class StereoStft {
         fft_.prepare(fftSize);
         size_ = fft_.size();
         hop_ = size_ / 4;
-        mask_ = size_ - 1;
+        main_.prepare(size_);
+        side_.prepare(size_);
 
         // Periodic Hann analysis & synthesis windows; with 4x overlap, sum(w^2) == 1.5 exactly.
         const double invN = 1.0 / static_cast<double>(size_);
@@ -373,20 +577,12 @@ template <int MaxN = 2048> class StereoStft {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        for (auto& x : inL_)
-            x = 0.0f;
-        for (auto& x : inR_)
-            x = 0.0f;
-        for (auto& x : scInL_)
-            x = 0.0f;
-        for (auto& x : scInR_)
-            x = 0.0f;
+        main_.reset();
+        side_.reset();
         for (auto& x : outL_)
             x = 0.0f;
         for (auto& x : outR_)
             x = 0.0f;
-        pos_ = 0;
-        hopCounter_ = 0;
     }
 
     int fftSize() const noexcept HBA_NONBLOCKING { return size_; }
@@ -398,24 +594,15 @@ template <int MaxN = 2048> class StereoStft {
     template <typename FrameFn>
     void processSample(float inL, float inR, float scL, float scR, bool analyzeSidechain, float& outL, float& outR,
                        FrameFn&& processFrame) noexcept HBA_NONBLOCKING {
-        const auto p = static_cast<std::size_t>(pos_);
+        const auto p = static_cast<std::size_t>(main_.position());
         outL = outL_[p];
         outR = outR_[p];
         outL_[p] = 0.0f;
         outR_[p] = 0.0f;
 
-        inL_[p] = std::isfinite(inL) ? inL : 0.0f;
-        inR_[p] = std::isfinite(inR) ? inR : 0.0f;
-        scInL_[p] = std::isfinite(scL) ? scL : 0.0f;
-        scInR_[p] = std::isfinite(scR) ? scR : 0.0f;
-
-        pos_ = (pos_ + 1) & mask_;
-        ++hopCounter_;
-
-        if (hopCounter_ >= hop_) [[unlikely]] {
-            hopCounter_ = 0;
+        side_.push(fft_, anaWin_.data(), scL, scR, analyzeSidechain);
+        if (main_.push(fft_, anaWin_.data(), inL, inR)) [[unlikely]]
             runHop(analyzeSidechain, processFrame);
-        }
     }
 
   private:
@@ -426,16 +613,9 @@ template <int MaxN = 2048> class StereoStft {
     __declspec(noinline)
 #endif
     void runHop(bool analyzeSidechain, FrameFn&& processFrame) noexcept HBA_NONBLOCKING {
-        windowRing(inL_.data(), inR_.data(), timeL_.data(), timeR_.data());
-
-        fft_.forwardStereo(timeL_.data(), timeR_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data(),
-                           scratchRe_.data(), scratchIm_.data());
-
-        if (analyzeSidechain) {
-            windowRing(scInL_.data(), scInR_.data(), timeL_.data(), timeR_.data());
-            fft_.forwardStereo(timeL_.data(), timeR_.data(), scReL_.data(), scImL_.data(), scReR_.data(), scImR_.data(),
-                               scratchRe_.data(), scratchIm_.data());
-        }
+        main_.spectrum(fft_, anaWin_.data(), reL_.data(), imL_.data(), reR_.data(), imR_.data());
+        if (analyzeSidechain)
+            side_.spectrum(fft_, anaWin_.data(), scReL_.data(), scImL_.data(), scReR_.data(), scImR_.data());
 
         FrameBuffers fb;
         fb.reL = reL_.data();
@@ -458,29 +638,11 @@ template <int MaxN = 2048> class StereoStft {
         overlapAddRing(timeL_.data(), timeR_.data(), outL_.data(), outR_.data());
     }
 
-    // Windows a stereo ring buffer starting at pos_ in two contiguous runs so the loops vectorise without masking.
-    void windowRing(const float* __restrict srcL, const float* __restrict srcR, float* __restrict dstL,
-                    float* __restrict dstR) const noexcept HBA_NONBLOCKING {
-        const float* __restrict w = anaWin_.data();
-        const int pos = pos_;
-        const int first = size_ - pos;
-        for (int i = 0; i < first; ++i) {
-            const float wi = w[i];
-            dstL[i] = srcL[pos + i] * wi;
-            dstR[i] = srcR[pos + i] * wi;
-        }
-        for (int i = 0; i < pos; ++i) {
-            const float wi = w[first + i];
-            dstL[first + i] = srcL[i] * wi;
-            dstR[first + i] = srcR[i] * wi;
-        }
-    }
-
-    // Overlap-adds a stereo synthesis frame into the output ring starting at pos_ in two contiguous runs.
+    // Overlap-adds a stereo synthesis frame into the output ring where the frame starts, in two contiguous runs.
     void overlapAddRing(const float* __restrict srcL, const float* __restrict srcR, float* __restrict dstL,
                         float* __restrict dstR) const noexcept HBA_NONBLOCKING {
         const float* __restrict w = synWin_.data();
-        const int pos = pos_;
+        const int pos = main_.position();
         const int first = size_ - pos;
         for (int i = 0; i < first; ++i) {
             const float wi = w[i];
@@ -493,26 +655,20 @@ template <int MaxN = 2048> class StereoStft {
             dstR[i] += srcR[first + i] * wi;
         }
     }
+
     int size_ = kDefaultSize;
     int hop_ = kDefaultSize / 4;
-    int mask_ = kDefaultSize - 1;
-    int pos_ = 0;
-    int hopCounter_ = 0;
     RealFft<MaxN> fft_{};
+    FrameAnalysis<MaxN> main_{};
+    FrameAnalysis<MaxN> side_{};
 
     std::array<float, MaxN> anaWin_{};
     std::array<float, MaxN> synWin_{};
-    std::array<float, MaxN> inL_{};
-    std::array<float, MaxN> inR_{};
-    std::array<float, MaxN> scInL_{};
-    std::array<float, MaxN> scInR_{};
     std::array<float, MaxN> outL_{};
     std::array<float, MaxN> outR_{};
 
     std::array<float, MaxN> timeL_{};
     std::array<float, MaxN> timeR_{};
-    std::array<float, MaxN> scratchRe_{};
-    std::array<float, MaxN> scratchIm_{};
 
     std::array<float, kMaxBins> reL_{};
     std::array<float, kMaxBins> imL_{};

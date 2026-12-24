@@ -495,8 +495,9 @@ class ForceFieldStft {
         fft_.prepare(fftSize);
         size_ = fft_.size();
         hop_ = size_ / 4;
-        mask_ = size_ - 1;
         numBins_ = fft_.numBins();
+        main_.prepare(size_);
+        key_.prepare(size_);
         hzPerBin_ = sr_ / static_cast<double>(size_);
         // Parseval normalization: Hann window energy = 0.375 * N -> exact RMS invariant to FFT size!
         parsevalScale_ = std::sqrt(2.0) / (static_cast<double>(size_) * std::sqrt(0.375));
@@ -558,8 +559,10 @@ class ForceFieldStft {
             for (int i = 0; i < count; ++i)
                 line[static_cast<std::size_t>(i)] = 0.0f;
         };
-        for (auto* line : {&inML_, &inMR_, &inKL_, &inKR_, &outL_, &outR_})
-            clear(*line, size_);
+        main_.reset();
+        key_.reset();
+        clear(outL_, size_);
+        clear(outR_, size_);
         for (auto& frame : magHist_)
             clear(frame, numBins_);
         clear(prevMag_, numBins_);
@@ -577,8 +580,6 @@ class ForceFieldStft {
             x = 0.0f;
         for (auto& x : barkColl_)
             x = 0.0f;
-        pos_ = 0;
-        hopCounter_ = 0;
         histIdx_ = 0;
         keyEnv_ = 0.0f;
         collisionPeak_ = 0.0f;
@@ -590,24 +591,15 @@ class ForceFieldStft {
 
     void processSample(float mL, float mR, float kL, float kR, const ForceFieldFrameParams& fp, float& yL,
                        float& yR) noexcept HBA_NONBLOCKING {
-        const auto p = static_cast<std::size_t>(pos_);
+        const auto p = static_cast<std::size_t>(main_.position());
         yL = outL_[p];
         yR = outR_[p];
         outL_[p] = 0.0f;
         outR_[p] = 0.0f;
 
-        inML_[p] = std::isfinite(mL) ? mL : 0.0f;
-        inMR_[p] = std::isfinite(mR) ? mR : 0.0f;
-        inKL_[p] = std::isfinite(kL) ? kL : 0.0f;
-        inKR_[p] = std::isfinite(kR) ? kR : 0.0f;
-
-        pos_ = (pos_ + 1) & mask_;
-        ++hopCounter_;
-        if (hopCounter_ < hop_)
-            return;
-        hopCounter_ = 0;
-
-        processHop(fp);
+        key_.push(fft_, anaWin_.data(), kL, kR);
+        if (main_.push(fft_, anaWin_.data(), mL, mR))
+            processHop(fp);
     }
 
     const std::array<float, kBarkCount>& barkMain() const noexcept HBA_NONBLOCKING { return barkMain_; }
@@ -622,23 +614,8 @@ class ForceFieldStft {
 
   private:
     void processHop(const ForceFieldFrameParams& fp) noexcept HBA_NONBLOCKING {
-        for (int i = 0; i < size_; ++i) {
-            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
-            const float w = anaWin_[static_cast<std::size_t>(i)];
-            timeL_[static_cast<std::size_t>(i)] = inML_[idx] * w;
-            timeR_[static_cast<std::size_t>(i)] = inMR_[idx] * w;
-        }
-        fft_.forwardStereo(timeL_.data(), timeR_.data(), reML_.data(), imML_.data(), reMR_.data(), imMR_.data(),
-                           scratchRe_.data(), scratchIm_.data());
-
-        for (int i = 0; i < size_; ++i) {
-            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
-            const float w = anaWin_[static_cast<std::size_t>(i)];
-            timeL_[static_cast<std::size_t>(i)] = inKL_[idx] * w;
-            timeR_[static_cast<std::size_t>(i)] = inKR_[idx] * w;
-        }
-        fft_.forwardStereo(timeL_.data(), timeR_.data(), reKL_.data(), imKL_.data(), reKR_.data(), imKR_.data(),
-                           scratchRe_.data(), scratchIm_.data());
+        main_.spectrum(fft_, anaWin_.data(), reML_.data(), imML_.data(), reMR_.data(), imMR_.data());
+        key_.spectrum(fft_, anaWin_.data(), reKL_.data(), imKL_.data(), reKR_.data(), imKR_.data());
 
         // Store Main magnitude frame into 9-frame STN ring + compute centroid/flux + single-pass keySumSq.
         auto& curMag = magHist_[static_cast<std::size_t>(histIdx_)];
@@ -686,7 +663,7 @@ class ForceFieldStft {
         const bool needStn = stnTrimsActive || (fieldActive && !stnWeightsUniform);
 
         if (needStn)
-            hba::dsp::stnMedians(magHist_, curMag, numBins_, scratchRe_, timeMedian_, freqMedian_);
+            hba::dsp::stnMedians(magHist_, curMag, numBins_, timeL_, timeMedian_, freqMedian_);
         histIdx_ = (histIdx_ + 1) % kHistFrames;
 
         // 24-Band Bark Spectral Analysis (Parseval-calibrated RMS, disjoint bins, FFT-size invariant!).
@@ -992,7 +969,7 @@ class ForceFieldStft {
 
         fft_.inverseStereo(reML_.data(), imML_.data(), reMR_.data(), imMR_.data(), timeL_.data(), timeR_.data());
         for (int i = 0; i < size_; ++i) {
-            const auto idx = static_cast<std::size_t>((pos_ + i) & mask_);
+            const auto idx = static_cast<std::size_t>((main_.position() + i) & (size_ - 1));
             const float sw = synWin_[static_cast<std::size_t>(i)];
             outL_[idx] += timeL_[static_cast<std::size_t>(i)] * sw;
             outR_[idx] += timeR_[static_cast<std::size_t>(i)] * sw;
@@ -1000,31 +977,24 @@ class ForceFieldStft {
     }
 
     hba::dsp::RealFft<kMaxN> fft_{};
+    hba::dsp::FrameAnalysis<kMaxN> main_{};
+    hba::dsp::FrameAnalysis<kMaxN> key_{};
     double sr_ = 48000.0;
     double hzPerBin_ = 48000.0 / 2048.0;
     double parsevalScale_ = 1.0;
     double fftRefScale_ = 512.0;
     int size_ = 2048;
     int hop_ = 512;
-    int mask_ = 2047;
     int numBins_ = 1025;
-    int pos_ = 0;
-    int hopCounter_ = 0;
     int histIdx_ = 0;
 
     std::array<float, kMaxN> anaWin_{};
     std::array<float, kMaxN> synWin_{};
-    std::array<float, kMaxN> inML_{};
-    std::array<float, kMaxN> inMR_{};
-    std::array<float, kMaxN> inKL_{};
-    std::array<float, kMaxN> inKR_{};
     std::array<float, kMaxN> outL_{};
     std::array<float, kMaxN> outR_{};
 
     std::array<float, kMaxN> timeL_{};
     std::array<float, kMaxN> timeR_{};
-    std::array<float, kMaxN> scratchRe_{};
-    std::array<float, kMaxN> scratchIm_{};
 
     std::array<float, kMaxBins> reML_{};
     std::array<float, kMaxBins> imML_{};
