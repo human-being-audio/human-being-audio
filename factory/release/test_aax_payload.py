@@ -96,3 +96,26 @@ class AaxPayloadTests(unittest.TestCase):
             self.assertNotIn("Nitride.aaxplugin", "\n".join(release.sign_list([plugin], "payload")))
             with self.assertRaisesRegex(ValueError, "Mac and Windows"):
                 release.from_record(item, {**record, "aaxPayloads": {"macos": shas["macos"]}})
+
+    def test_packaging_update_preserves_the_separate_aax_source(self):
+        item = release.product("nitride")
+        source = "a" * 40
+        packaging = "b" * 40
+        shas = {"macos": "c" * 64, "windows": "d" * 64}
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in item["assets"].values():
+                (root / name).write_bytes(b"package fixture")
+            signed: release.ProductItem = {
+                **item,
+                "formats": (*release.FORMATS, "AAX"),
+                "aaxPayloads": shas,
+                "aaxSource": source,
+            }
+            record, _ = release.manifest(signed, root, packaging)
+            self.assertEqual(record["source"], packaging)
+            self.assertEqual(release.from_record(item, record)["aaxSource"], source)
+            same_source, _ = release.manifest(signed, root, source)
+            self.assertNotIn("aaxSource", same_source)
+            with self.assertRaisesRegex(ValueError, "source commit"):
+                release.from_record(item, {**record, "aaxSource": "main"})

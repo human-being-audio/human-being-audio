@@ -13,6 +13,10 @@ on:
         description: Optional JSON with signed macos and windows AAX archive SHA-256s
         type: string
         default: ''
+      aax_source:
+        description: Signed AAX source commit, when only packaging code has advanced
+        type: string
+        default: ''
       publish:
         description: Publish the verified draft immediately
         type: boolean
@@ -28,6 +32,7 @@ concurrency:
 env:
   PRODUCT: ${{ inputs.product }}
   HBA_RELEASE_AAX: ${{ inputs.aax_payloads != '' }}
+  HBA_AAX_SOURCE: ${{ inputs.aax_source }}
   HBA_AAX_MACOS_SHA: ${{ fromJSON(inputs.aax_payloads || '{}').macos }}
   HBA_AAX_WINDOWS_SHA: ${{ fromJSON(inputs.aax_payloads || '{}').windows }}
   CMAKE_BUILD_PARALLEL_LEVEL: 4
@@ -49,6 +54,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.aax_source != '' && '0' || '1' }}
+          filter: ${{ inputs.aax_source != '' && 'blob:none' || '' }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
@@ -63,7 +70,12 @@ jobs:
             echo "::error::Publish an AAX draft separately after testing its installers in retail Pro Tools."
             exit 1
           fi
-          python3 -m unittest discover -s factory/release
+          if [[ -n $HBA_AAX_SOURCE ]]; then
+            [[ $HBA_RELEASE_AAX == true && $HBA_AAX_SOURCE =~ ^[a-f0-9]{40}$ ]]
+            python3 factory/release/aax_payload.py verify-source "$HBA_AAX_SOURCE" "$GITHUB_SHA"
+          fi
+          env -u HBA_RELEASE_AAX -u HBA_AAX_SOURCE -u HBA_AAX_MACOS_SHA -u HBA_AAX_WINDOWS_SHA \
+            python3 -m unittest discover -s factory/release
           python3 factory/release/release.py manual "$PRODUCT" "$RUNNER_TEMP"
           refs=$(git ls-remote --tags origin "refs/tags/$TAG" "refs/tags/archive/$PRODUCT/tags/v$VERSION")
           if [[ -n $refs ]]; then echo "::error::This version already has a release tag. Bump the product version first."; exit 1; fi
@@ -222,7 +234,7 @@ jobs:
             Windows) platform=windows; sha=$HBA_AAX_WINDOWS_SHA ;;
             *) exit 1 ;;
           esac
-          "$PY" factory/release/aax_payload.py fetch "$PRODUCT" "$VERSION" "$GITHUB_SHA" "$platform" "$sha" "$PAYLOAD/AAX"
+          "$PY" factory/release/aax_payload.py fetch "$PRODUCT" "$VERSION" "${HBA_AAX_SOURCE:-$GITHUB_SHA}" "$platform" "$sha" "$PAYLOAD/AAX"
 
       - name: Sign Mac bundles and install the notarized package
         if: runner.os == 'macOS'
