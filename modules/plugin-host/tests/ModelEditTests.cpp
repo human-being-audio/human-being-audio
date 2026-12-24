@@ -37,6 +37,10 @@ struct Opened {
         REQUIRE(host != nullptr);
         model = host->kitModel();
         REQUIRE(model != nullptr);
+        // Two instances are compared below. A host about to render offline is given the finished sound: what a preset
+        // still makes on a thread of its own (Subprint's prints) is done when this returns.
+        processor->setNonRealtime(true);
+        processor->setNonRealtime(false);
     }
 
     // Macro 1 at the top of its travel, in the last slot, moves `dest` by `depth` of its reach. `live`: the depth the
