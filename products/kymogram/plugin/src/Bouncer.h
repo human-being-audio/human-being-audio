@@ -28,9 +28,12 @@ struct BounceRequest {
     bool operator==(const BounceRequest&) const = default;
 };
 
-// The longest a dragged-out file plays on after its keys lift. A tail the engine reports longer than this is faded
-// out over kBounceCutFadeSeconds; any other file ends on a kBounceEndFadeSeconds fade, so every file ends at zero.
+// The longest a dragged-out file plays on after its keys lift and its One Shot slices end. A tail the engine reports
+// longer than this is faded out over kBounceCutFadeSeconds; any other file ends on a kBounceEndFadeSeconds fade, so
+// every file ends at zero.
 inline constexpr double kBounceMaxTailSeconds = 8.0;
+// The longest it waits for those slices: the longest import, whole, at a quarter speed.
+inline constexpr double kBounceMaxHitSeconds = 4.0 * kMaxImportSeconds;
 inline constexpr double kBounceCutFadeSeconds = 0.5;
 inline constexpr double kBounceEndFadeSeconds = 0.02;
 
