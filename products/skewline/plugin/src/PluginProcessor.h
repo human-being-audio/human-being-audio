@@ -66,6 +66,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         ModCurves curves = defaultModCurves();
         ModRoutes routes = defaultRoutes();
         MacroNames macroNames = defaultMacroNames();
+        hba::host::DepthAutomation::Held depths;
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
@@ -97,7 +98,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void parameterChanged(const juce::String& id, float value) override;
     void handleAsyncUpdate() override;
     void prepareEngine();
-    Transport readTransport() const;
+    Transport readTransport(int numSamples) const;
     void handleMidi(const juce::MidiMessage& message) noexcept;
     void consumeMidi(juce::MidiBuffer& midi) noexcept;
 

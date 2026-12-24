@@ -262,7 +262,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         freePpq_ = transport.ppq;
     // A jump moves the note's start along with the host, so Note Retrig's loop goes on from where it was.
     const double ahead = freePpq_ - (lastTransportPpq_ + beatsPerSample);
-    if (const bool moved = run_.moved(ahead, bpm); moved && retrigPpq_ && hasPrevLoopCycles_)
+    if (const bool moved = run_.moved(ahead, bpm, transport.blockSeconds); moved && retrigPpq_ && hasPrevLoopCycles_)
         *retrigPpq_ += ahead;
 
     // The block's choices (not destinations: they hold for the block).

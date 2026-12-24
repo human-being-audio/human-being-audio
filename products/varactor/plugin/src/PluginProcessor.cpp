@@ -118,7 +118,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport tr{};
-    if (hba::host::readHostTransport(getPlayHead(), tr)) {
+    if (hba::host::readHostTransport(getPlayHead(), tr, sampleRate_.load(std::memory_order_relaxed), numSamples)) {
         if (!std::isfinite(tr.ppq))
             tr.ppq = 0.0;
         lastBpm_.store(tr.bpm, std::memory_order_relaxed);

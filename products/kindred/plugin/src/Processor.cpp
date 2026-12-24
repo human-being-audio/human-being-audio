@@ -215,6 +215,7 @@ Processor::HistorySnapshot Processor::snapshot() const {
     s.curves = curves.all();
     s.routes = modulation.routes();
     s.macroNames = modulation.macroNames();
+    s.depths = heldDepths();
     s.presetName = presets.currentName();
     s.kit = kit.get();
     return s;

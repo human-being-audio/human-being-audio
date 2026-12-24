@@ -377,6 +377,7 @@ PluginModel::Snapshot PluginModel::captureSnapshot() const {
     s.curves = processor_.curves.all();
     s.routes = processor_.routes();
     s.macroNames = processor_.macroNames();
+    s.depths = processor_.midiLearn().depths.held();
     s.presetName = processor_.presets.currentName();
     return s;
 }
@@ -390,6 +391,7 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
         processor_.setRoutes(snapshot.routes);
     if (processor_.macroNames() != snapshot.macroNames)
         processor_.setMacroNames(snapshot.macroNames);
+    processor_.midiLearn().depths.recall(snapshot.routes, snapshot.depths);
     if (processor_.presets.currentName() != snapshot.presetName)
         processor_.presets.setCurrentName(snapshot.presetName);
     processor_.applyRequestedMode(); // undo, redo and A/B restore Studio and Spectral as a preset load does

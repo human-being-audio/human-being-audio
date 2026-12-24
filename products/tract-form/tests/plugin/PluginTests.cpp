@@ -384,10 +384,11 @@ TEST_CASE("TractForm keeps the host bar origin through tempo and meter changes",
     head.position.setPpqPositionOfLastBarStart(24.5);
     head.position.setTimeSignature(juce::AudioPlayHead::TimeSignature{7, 8});
     tf::Transport transport;
-    REQUIRE(hba::host::readHostTransport(&head, transport));
+    REQUIRE(hba::host::readHostTransport(&head, transport, 48000.0, 512));
     CHECK(transport.barStart == 24.5);
     CHECK(transport.barQuarters == 3.5);
     CHECK(transport.ppq == 25.75);
+    CHECK(transport.blockSeconds == 512 / 48000.0);
     CHECK(transport.playing);
     CHECK(transport.bpm == 172.0);
 }

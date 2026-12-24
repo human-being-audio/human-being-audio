@@ -4,13 +4,15 @@
 // are one step; two controls that move one parameter at once are one host gesture and one step; a burst of nudges is
 // one step, even one that passes back through where it began; a press that moves
 // nothing leaves Undo and Redo as they were; an edit the history leaves out records no step and removes none. Undo,
-// Redo and A/B tell the host of the parameters they move, each inside its own gesture, and of no others.
+// Redo and A/B tell the host of the parameters they move, each inside its own gesture, and of no others. A route's
+// depth that the host automates (hba/host/depth_automation.h) is one of them.
 #include <hba/host/plugin_editor.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cmath>
+#include <initializer_list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -323,6 +325,74 @@ TEST_CASE("An edit the history leaves out records no step and removes none", "[h
     CHECK(model.get(kept) == keptWas);
     CHECK(model.get(*left) == leftNow);
     CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("The depth of a route the host automates is undone, redone and compared as any other", "[history][depth]") {
+    Session s;
+    auto& model = *s.model;
+    auto* controls = model.depthControls();
+    const auto destinations = model.destinations();
+    if (controls == nullptr || model.routeSlots() < 1 || model.sourceCount() < 2 || destinations.empty())
+        SKIP("the product has no matrix");
+    const int slot = model.routeSlots() - 1;
+    const auto depth = [&] { return model.route(slot).amount; };
+    const auto drag = [&](std::initializer_list<float> through) {
+        model.beginMatrixEdit();
+        for (const float amount : through) {
+            auto route = model.route(slot);
+            route.amount = amount;
+            model.setRoute(slot, route);
+        }
+        model.endMatrixEdit();
+    };
+    hba::kit::Route route;
+    route.source = 1;
+    route.dest = destinations.front();
+    route.amount = 0.25f;
+    model.beginMatrixEdit();
+    model.setRoute(slot, route);
+    model.endMatrixEdit();
+    drag({0.5f});
+    REQUIRE(depth() == 0.5f);
+    controls->assign(0, model.depthKey(slot), "Route", depth());
+    REQUIRE(model.hostHoldsDepth(slot));
+
+    INFO("Hold `hba::host::DepthAutomation::Held depths;` in the HistorySnapshot, and fill and restore it as "
+         "hba/host/studio_plugin_model.h does");
+    hostHearsWhatMoves(*s.processor, [&] { drag({0.0f, -0.75f}); });
+    REQUIRE(depth() == -0.75f);
+    hostHearsWhatMoves(*s.processor, [&] { model.undo(); });
+    CHECK(depth() == 0.5f);
+    REQUIRE(model.canRedo());
+
+    drag({1.0f, 0.5f}); // back where it began: no step, and Redo is kept
+    REQUIRE(model.canRedo());
+    hostHearsWhatMoves(*s.processor, [&] { model.redo(); });
+    CHECK(depth() == -0.75f);
+
+    // Before the host held it, the route played the patch's own depth.
+    model.undo();
+    hostHearsWhatMoves(*s.processor, [&] { model.undo(); });
+    CHECK(depth() == 0.25f);
+    model.redo();
+    CHECK(depth() == 0.5f);
+    model.redo();
+    CHECK(depth() == -0.75f);
+
+    model.toggleAB();
+    drag({1.0f});
+    model.toggleAB();
+    CHECK(depth() == -0.75f);
+    model.toggleAB();
+    CHECK(depth() == 1.0f);
+
+    // An edit of something else leaves the depth to the host, and a free slot is nobody's.
+    controls->assign(0, 0, {}, 0.0f);
+    REQUIRE_FALSE(model.hostHoldsDepth(slot));
+    const auto held = hostValues(*s.processor);
+    drag({-0.5f});
+    model.undo();
+    CHECK(hostValues(*s.processor) == held);
 }
 
 TEST_CASE("Returning a Motion point to its starting position preserves Redo", "[history]") {
