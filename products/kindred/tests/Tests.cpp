@@ -46,6 +46,7 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 #include <hba/host/message_thread.h>
 #include <hba/host/offline_export.h>
 #include <hba/host/playback_modes.h>
+#include <hba/host/render_quality_probe.h>
 #include <hba/core/wav.h>
 #include <hba/core/preset_json.h>
 #include <functional>
@@ -1679,6 +1680,19 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
     CHECK(b.padFile(0).existsAsFile());
     CHECK(b.print(kd::Browser::kBeatPrint) == kd::Browser::Print::ready);
+
+    // A Route Depth the host moves leaves both out of date, until it is back where they were made.
+    const auto depth = p.playedRoutes()[0].amount;
+    p.midiLearn().depths.assign(0, hba::core::depthTarget(0, p.playedRoutes()[0]), "Macro 1 to Tune", depth);
+    for (const auto [amount, expected] : {std::pair{depth, kd::Browser::Print::ready},
+                                          {depth + .25f, kd::Browser::Print::none},
+                                          {depth, kd::Browser::Print::ready}}) {
+        hba::host::setParameter(p, hba::host::depthId(0), amount);
+        CAPTURE(amount);
+        CHECK(b.print(0) == expected);
+        CHECK(b.print(kd::Browser::kBeatPrint) == expected);
+    }
+    p.midiLearn().depths.assign(0, 0, {}, 0.f);
 
     // A macro, Output or Swing the host automates leaves the prints out of date and renders nothing until one is
     // asked for again.

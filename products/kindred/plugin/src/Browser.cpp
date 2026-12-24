@@ -1829,6 +1829,9 @@ std::uint64_t Browser::printRevision() const {
         key(std::bit_cast<std::uint32_t>(v));
     key(std::bit_cast<std::uint64_t>(beatTempo(params, host.sampler)));
     key(host.modulation.revision())(host.curves.revision())(host.kit.revision())(work->renderedRevision);
+    const auto depths = host.midiLearn().depths.held(); // the revision counts edits, not what the host moves
+    for (std::size_t i = 0; i < depths.targets.size(); ++i)
+        key(depths.targets[i])(depths.amounts[i]);
     return key(host.state.state.getProperty(PresetTraits::nameProperty).toString().hashCode64()).value();
 }
 Browser::Print Browser::print(Id what) const {
