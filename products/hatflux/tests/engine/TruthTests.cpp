@@ -729,6 +729,44 @@ TEST_CASE("Physical Hi-Hat Choke damps ringing Open Hat rapidly when Closed Hat 
     REQUIRE(chokedPeak < openRingPeak * 0.22f);
 }
 
+TEST_CASE("One finger's hit chokes another finger's open hat, and never one on channel 1", "[engine][choke][mpe]") {
+    // The open hat's level a quarter of a second after `closing` strikes on its channel, 0 for no closing hit.
+    const auto tail = [](int openChannel, int closingNote, int closingChannel) {
+        ss::Engine eng;
+        eng.prepare(48000.0, 256);
+        ss::Params p;
+        p[ss::ParamId::openDecay] = 2400.0f;
+        p[ss::ParamId::plateDecay] = 2400.0f;
+        p[ss::ParamId::chokeMs] = 8.0f;
+        p[ss::ParamId::closedDecay] = 20.0f;
+        p[ss::ParamId::roomMix] = 0.0f;
+        eng.syncParams(p);
+        std::array<float, 256> l{}, r{};
+        const auto run = [&](int blocks) {
+            float peak = 0.0f;
+            for (int b = 0; b < blocks; ++b) {
+                eng.process(p, {.bpm = 130.0, .ppq = 0.0, .playing = false}, {}, l.data(), r.data(), 256);
+                peak = 0.0f;
+                for (float x : l)
+                    peak = std::max(peak, std::fabs(x));
+            }
+            return peak;
+        };
+        eng.noteOn(46, 0.95f, openChannel);
+        run(8);
+        if (closingChannel)
+            eng.noteOn(closingNote, 0.8f, closingChannel);
+        return run(40);
+    };
+    for (int note : {42, 44}) {
+        CAPTURE(note);
+        CHECK(tail(2, note, 3) < tail(2, note, 0) * 0.22f);
+        CHECK(tail(1, note, 1) < tail(1, note, 0) * 0.22f);
+        CHECK(tail(1, note, 2) > tail(1, note, 0) * 0.7f);
+        CHECK(tail(2, note, 1) > tail(2, note, 0) * 0.7f);
+    }
+}
+
 TEST_CASE("4-lane polymetric Micro-Groove, PhISEM stereo shaker, extreme fuzz & 0% CPU room sleep",
           "[engine][groove][stability]") {
     constexpr double kSr = 48000.0;

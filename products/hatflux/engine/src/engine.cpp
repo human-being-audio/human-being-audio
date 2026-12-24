@@ -369,10 +369,13 @@ struct Engine::Impl {
         return bestIdx;
     }
 
+    // The fingers of an MPE controller, a channel each, play one kit. Channel 1's loop and auditions stay out of it.
+    static bool sameHands(int a, int b) noexcept HBA_NONBLOCKING { return (a > 1) == (b > 1); }
+
     void chokeOpenHats(int channel) noexcept HBA_NONBLOCKING {
         bool chokedAny = false;
         for (auto& v : voices) {
-            if (v.active && v.channel == channel &&
+            if (v.active && sameHands(v.channel, channel) &&
                 (v.role == VoiceRole::openHat || (v.role == VoiceRole::closedHat && v.openOverride > 0.35f))) {
                 v.choking = true;
                 chokedAny = true;
@@ -386,7 +389,7 @@ struct Engine::Impl {
     // shaker voice over ~18 ms so fast 16th-note grooves breathe cleanly instead of stacking overlapping noise beds!
     void dampPreviousShakers(int channel) noexcept HBA_NONBLOCKING {
         for (auto& v : voices) {
-            if (v.active && v.channel == channel && v.role == VoiceRole::shaker)
+            if (v.active && sameHands(v.channel, channel) && v.role == VoiceRole::shaker)
                 v.shaker.beginHandReversal();
         }
     }
