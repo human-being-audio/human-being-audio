@@ -220,7 +220,7 @@ template <int MaxN = 2048> class RealFft {
             transformComplex(timeL, timeR, true);
             return;
         }
-        gatherInverse(reL, imL, reR, imR, [](fft_detail::Four v, int) noexcept { return v; }, timeL, timeR);
+        gatherInverse(reL, imL, reR, imR, [](auto v, int) noexcept { return v; }, timeL, timeR);
         transformFromStage16<true>(timeL, timeR, n);
     }
 
@@ -228,14 +228,19 @@ template <int MaxN = 2048> class RealFft {
     // transform's first stages. The outputs are apart from every input.
     void inverseStereo(const float* reL, const float* imL, const float* reR, const float* imR, const float* gain,
                        float* timeL, float* timeR) const noexcept HBA_NONBLOCKING {
-        gatherInverse(
-            reL, imL, reR, imR, [gain](fft_detail::Four v, int k) noexcept { return v * fft_detail::load(gain + k); },
-            timeL, timeR);
+        struct Gained {
+            const float* gain;
+            float operator()(float bin, int k) const noexcept { return bin * gain[k]; }
+            fft_detail::Four operator()(fft_detail::Four bins, int k) const noexcept {
+                return bins * fft_detail::load(gain + k);
+            }
+        };
+        gatherInverse(reL, imL, reR, imR, Gained{gain}, timeL, timeR);
         transformFromStage16<true>(timeL, timeR, size_);
     }
 
   private:
-    // Stages 2, 4 and 8 of the inverse of a stereo half-spectrum, whose four bins from k on `scaled(v, k)` scales.
+    // Stages 2, 4 and 8 of the inverse of a stereo half-spectrum. `scaled(v, k)` scales v, bin k or the four from k on.
     template <typename Scaled>
     void gatherInverse(const float* __restrict reL, const float* __restrict imL, const float* __restrict reR,
                        const float* __restrict imR, Scaled&& scaled, float* __restrict timeL,
@@ -265,7 +270,7 @@ template <int MaxN = 2048> class RealFft {
             for (int g = 0; g < 4; ++g) {
                 const int at = j * eighth + g;
                 const int k = at <= half ? at : n - at;
-                const auto bin = [&](const float* from) noexcept { return scaled(Four{from[k]}, k)[0]; };
+                const auto bin = [&](const float* from) noexcept { return scaled(from[k], k); };
                 const auto to = static_cast<std::size_t>(4 * j + g);
                 if (at == 0 || at == half) {
                     firstRe[to] = bin(reL);
