@@ -53,6 +53,7 @@ jobs:
             !/web/lib/*
             /web/lib/native-sources.json
             /web/lib/practice.ts
+            /web/lib/blind-corner.ts
             /web/lib/listing.ts
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/queue-guard
@@ -128,6 +129,7 @@ jobs:
             !/web/lib/*
             /web/lib/native-sources.json
             /web/lib/practice.ts
+            /web/lib/blind-corner.ts
             /web/lib/listing.ts
             /web/lib/practice-charts.json
             /web/tests/
@@ -206,7 +208,7 @@ jobs:
       # The 60 s each test has in the products' test presets (cmake/native-presets.json); these run without one.
       # Benchmarks are marked RUN_SERIAL in modules/CMakeLists.txt, so running 4 jobs in parallel keeps them isolated.
       - id: tests
-        run: ctest --test-dir modules/build -j 4 --output-on-failure --timeout 60 --output-junit junit.xml
+        run: ctest --test-dir modules/build -j 4 --output-on-failure --no-tests=error --timeout 60 --output-junit junit.xml
       - name: Configure and build with ASan + UBSan
         env:
           CXXFLAGS: -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer

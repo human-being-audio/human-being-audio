@@ -5,14 +5,16 @@
 # 220 kB/s outlasted it, and nothing would install after that. The step's own timeout bounds the rest.
 #
 # A runner's `apt-get update` can succeed with no package lists, and trying again at once only reads the same empty
-# lists, so a failed attempt waits, deletes them and fetches again, and the last adds archive.ubuntu.com beside the
-# runner's own mirror. The update's exit status is ignored and the download decides: apt-get update fails when any one
+# lists, so a failed attempt waits, deletes them and fetches again. The second reads archive.ubuntu.com and nothing
+# else: apt leaves a mirror that fails, never one that is slow, and with both listed an update waits for both (three
+# release builds failed on 2026-12-24 after the archive had sent every list in 9 s). The third asks the runner's own
+# sources again. The update's exit status is ignored and the download decides: apt-get update fails when any one
 # repository of the image refuses its index (packages.microsoft.com answered 403 on 2026-12-10), though every package
 # a job installs comes from Ubuntu's own archive.
 #
 # With HBA_APT_CACHE set (.github/actions/apt-packages), the packages' .deb files and the lists they were chosen from
 # are kept in that folder, which main's Actions cache restores. When it holds every package the job needs, the install
-# reads those lists and neither updates nor downloads. When it does not, the install fetches as above into the folder,
+# reads those lists, from whichever sources they came, and neither updates nor downloads. When it does not, the install fetches as above into the folder,
 # for main to save under the key `--cache-key <name> <packages>` prints: the image, the packages, the image's apt
 # sources and this script, so a new image or a changed list starts a new key.
 set -u
@@ -44,43 +46,57 @@ if [ -n "$cache" ]; then
     # The folder is the runner user's, for the cache actions to read and write; apt's download user can't enter it.
     get+=(-o "Dir::Cache::Archives=$cache/archives" -o APT::Sandbox::User=root)
     mkdir -p "$cache/archives/partial" "$cache/lists"
-    if [ -n "$(ls -A "$cache/lists")" ]; then
-        sudo cp "$cache"/lists/* /var/lib/apt/lists/
-        if sudo "${get[@]}" install -y -qq --no-install-recommends --no-download --download-only "$@" >/dev/null 2>&1; then
+fi
+# What the archive's own server offers, for apt to read in place of the machine's sources, which stay as they are.
+archive=("${get[@]}")
+codename=$(sed -n 's/^VERSION_CODENAME=//p' "${HBA_OS_RELEASE:-/etc/os-release}" 2>/dev/null)
+if [ -n "$codename" ]; then
+    parts=$(mktemp -d)
+    trap 'rm -rf "$parts"' EXIT
+    chmod 755 "$parts"
+    printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main restricted universe multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
+        "$codename" "$codename" "$codename" >"$parts/archive.sources"
+    archive+=(-o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$parts")
+fi
+# `apt` from here on: the runner's own sources, or the archive's.
+from() {
+    apt=("${get[@]}")
+    if [ "$1" = archive ]; then apt=("${archive[@]}"); fi
+}
+if [ -n "$cache" ] && [ -n "$(ls -A "$cache/lists")" ]; then
+    sudo cp "$cache"/lists/* /var/lib/apt/lists/
+    for sources in runner archive; do
+        from "$sources"
+        if sudo "${apt[@]}" install -y -qq --no-install-recommends --no-download --download-only "$@" >/dev/null 2>&1; then
             echo "Every package is in the cache: installing from its lists with --no-download, without an update"
-            exec sudo "${get[@]}" install -y --no-install-recommends --no-download "$@"
+            sudo "${apt[@]}" install -y --no-install-recommends --no-download "$@"
+            exit
         fi
-        echo "The cache does not hold every package: fetching them" >&2
-    fi
+    done
+    echo "The cache does not hold every package: fetching them" >&2
 fi
 fetched=
-for attempt in 1 2 3; do
-    if [ "$attempt" -gt 1 ]; then
-        sleep $(((attempt - 1) * 10))
+for sources in runner archive runner; do
+    from "$sources"
+    if [ -n "$fetched" ]; then
+        sleep 10
         sudo rm -rf /var/lib/apt/lists/*
     fi
-    if [ "$attempt" -eq 3 ] && [ -r /etc/os-release ]; then
-        # shellcheck source=/dev/null
-        codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-}")
-        if [ -n "$codename" ]; then
-            printf 'Types: deb\nURIs: http://archive.ubuntu.com/ubuntu/\nSuites: %s %s-updates %s-security\nComponents: main restricted universe multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' \
-                "$codename" "$codename" "$codename" | sudo tee /etc/apt/sources.list.d/hba-archive.sources >/dev/null
-        fi
-    fi
-    sudo timeout 90 "${get[@]}" update -q || echo "apt-get update reported an error; the download decides" >&2
-    if sudo timeout 300 "${get[@]}" install -y --no-install-recommends --download-only "$@"; then
-        fetched=1
+    sudo timeout 90 "${apt[@]}" update -q || echo "apt-get update reported an error; the download decides" >&2
+    if sudo timeout 300 "${apt[@]}" install -y --no-install-recommends --download-only "$@"; then
+        fetched=yes
         break
     fi
-    echo "apt-get could not fetch the packages (attempt $attempt of 3)" >&2
+    fetched=no
+    echo "apt-get could not fetch the packages from the $sources's sources" >&2
 done
-[ -n "$fetched" ] || exit 1
+[ "$fetched" = yes ] || exit 1
 if [ -n "$cache" ]; then
     rm -rf "$cache/lists"
     mkdir "$cache/lists"
     sudo find /var/lib/apt/lists -maxdepth 1 -type f ! -name lock -exec cp -t "$cache/lists" {} +
 fi
-sudo "${get[@]}" install -y --no-install-recommends --no-download "$@" || exit
+sudo "${apt[@]}" install -y --no-install-recommends --no-download "$@" || exit
 if [ -n "$cache" ]; then
     sudo rm -rf "$cache/archives/partial" "$cache/archives/lock"
     sudo chown -R "$(id -u):$(id -g)" "$cache"

@@ -42,13 +42,13 @@ At 64 samples the budget was 1.333 ms. Of 207,000 plug-in callbacks, 334 took lo
 
 **Two callbacks exceeded the budget on the CPU clock.** Both were in Continuum, Key Lock, at 64 samples. In run 2, active block 2,546 used 1.421 ms CPU over 1.646 ms elapsed. In run 3, block 2,354 used 1.381 ms CPU over 1.380 ms elapsed. The CPU reads bracket the wall clock reads, so their intervals can differ slightly. Of the 349 elapsed overruns, 291 used less than half a block of CPU. The longest, Tessera run 2 at 64, took 21.748 ms elapsed with only 0.359 ms of thread CPU. Check host scheduling and waits before assigning this time to computation. No audio-device dropout was measured.
 
-Continuum's [4,096-point transform](../../../products/continuum/core/include/cn/dsp_law.h) advances [one quarter-window](../../../modules/dsp/include/hba/dsp/stft.h) at a time. The first two runs suggested a CPU spike on this schedule. Counting the stopped priming block and 1,500 warm-up blocks predicts active indices 2, 18, 34 and so on. In the third run the median was 625 µs at those positions and 66 µs elsewhere. The other two products below use 2,048-point transforms at the selected quality. In **each** product all 90 of the most expensive 64-sample callbacks by CPU (30 per trial) landed on the corresponding boundary. This identifies a processing stage to profile. It does not isolate the cost of the transform from the other work in that frame.
+Continuum's [4,096-point transform](https://github.com/human-being-audio/human-being-audio/blob/aead641e5653df779c7b8cb51b66cc46719f3719/products/continuum/core/include/cn/dsp_law.h) advances [one quarter-window](https://github.com/human-being-audio/human-being-audio/blob/aead641e5653df779c7b8cb51b66cc46719f3719/modules/dsp/include/hba/dsp/stft.h) at a time. The first two runs suggested a CPU spike on this schedule. Counting the stopped priming block and 1,500 warm-up blocks predicts active indices 2, 18, 34 and so on. In the third run the median was 625 µs at those positions and 66 µs elsewhere. The other two products below use 2,048-point transforms at the selected quality. In **each** product all 90 of the most expensive 64-sample callbacks by CPU (30 per trial) landed on the corresponding boundary. This identifies a processing stage to profile. It does not isolate the cost of the transform from the other work in that frame.
 
 | Effect | Hop in samples | Median CPU at boundary, µs, runs 1 / 2 / 3 | Other blocks, µs |
 |---|---:|---:|---:|
-| [Continuum](../../../products/continuum/engine/src/engine.cpp) | 1,024 | 549 / 585 / 625 | 73 / 64 / 66 |
-| [Bench](../../../products/bench/engine/src/engine.cpp) | 512 | 524 / 524 / 506 | 193 / 194 / 181 |
-| [Conduit](../../../products/conduit/engine/src/engine.cpp) | 512 | 412 / 465 / 454 | 105 / 117 / 115 |
+| [Continuum](https://github.com/human-being-audio/human-being-audio/blob/aead641e5653df779c7b8cb51b66cc46719f3719/products/continuum/engine/src/engine.cpp) | 1,024 | 549 / 585 / 625 | 73 / 64 / 66 |
+| [Bench](https://github.com/human-being-audio/human-being-audio/blob/ae41c45bc78177fa4c3cd1ececf1bc838e104828/products/bench/engine/src/engine.cpp) | 512 | 524 / 524 / 506 | 193 / 194 / 181 |
+| [Conduit](https://github.com/human-being-audio/human-being-audio/blob/ae41c45bc78177fa4c3cd1ececf1bc838e104828/products/conduit/engine/src/engine.cpp) | 512 | 412 / 465 / 454 | 105 / 117 / 115 |
 
 ## What to profile next
 
