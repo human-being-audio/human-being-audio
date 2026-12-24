@@ -451,6 +451,9 @@ and retail Pro Tools validation still precede public distribution.
    without re-signing them, verify installed copies and record AAX and its payload digests in `release.json`.
    The usual three installer names, draft, attestations, archive and store deliveries still apply.
    Supply new sealed payloads each time a new version of an AAX product ships. Retries use the same archive digests.
+   If main advanced only in the release workflow, packaging tools or their documentation and tests, set
+   `aax_source` to the original signing commit. The workflow checks ancestry and compares the trees before
+   accepting the signed bundles. The release record keeps both source commits when they differ.
 5. On both test machines install the actual candidate installer and check retail Pro Tools. Verify processing with
    the saved fixture, a deliberate plug-in automation change, and save/close/reopen. Test an upgrade from the
    previous installer and removal using the product's installer workflow. Use **Publish a verified release**

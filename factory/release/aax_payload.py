@@ -211,7 +211,9 @@ def main() -> None:
         for product in json.loads(args.manifest.read_text(encoding="utf-8"))["products"]:
             if any("AAX" in plugin["formats"] for plugin in product["plugins"]):
                 shas = release.aax_payload_digests(product.get("aaxPayloads"))
-                record = identity(product["slug"], product["version"], product["source"], args.platform)
+                record = identity(
+                    product["slug"], product["version"], product.get("aaxSource", product["source"]), args.platform
+                )
                 fetch(record, shas[args.platform], args.payloads / product["slug"] / "AAX")
     else:
         compare(args.staged, args.installed)

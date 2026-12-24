@@ -122,6 +122,8 @@ def verify(
             "formats": (*release.FORMATS, "AAX"),
             "aaxPayloads": release.aax_payload_digests(recorded.get("aaxPayloads")),
         }
+        if "aaxSource" in recorded:
+            item["aaxSource"] = release.aax_source_commit(recorded["aaxSource"])
     manifest, sums = release.manifest(item, directory, source)
     if recorded != manifest or (directory / "SHA256SUMS").read_bytes() != sums.encode():
         raise ValueError(f"{item['tag']} does not match its attested record. Check the catalogue, commit and packages")
