@@ -17,6 +17,7 @@ import {
 import { readProductChangelog } from "../../../../lib/changelog-fs.ts";
 import {
   changelogPath,
+  releasedNotes,
   rewriteReleaseHref,
   scopedHeadingId,
 } from "../../../../lib/changelog.ts";
@@ -54,6 +55,18 @@ export const generateStaticParams = () =>
 type HueStyle = CSSProperties & { "--hue": number };
 const hueStyle = (hue: number): HueStyle => ({ "--hue": hue });
 
+// A product whose release couldn't be read has no `published` version: the installed-version note
+// then says nothing.
+const readVersionHistory = async (slug: ProductSlug) => {
+  const [{ release }, history] = await Promise.all([
+    run(readProductReleaseForPage(slug)),
+    run(readProductReleaseHistory(slug)),
+  ]);
+  const published = release?.version;
+  const entries = releasedNotes(readProductChangelog(slug), published, history);
+  return { entries, history, published };
+};
+
 interface ChangelogPageProps {
   params: Promise<{ slug: string }>;
 }
@@ -67,7 +80,7 @@ export const generateMetadata = async ({
     return {};
   }
   const product = PRODUCTS_BY_SLUG[slug];
-  const entries = readProductChangelog(slug);
+  const { entries } = await readVersionHistory(slug);
   const latest = entries[0]?.version;
   const suffix = latest === undefined ? "" : ` through ${latest}`;
   return {
@@ -145,14 +158,8 @@ const ChangelogPage = async ({ params }: ChangelogPageProps) => {
     notFound();
   }
   const product = PRODUCTS_BY_SLUG[slug];
-  const entries = readProductChangelog(slug);
+  const { entries, history, published } = await readVersionHistory(slug);
   const knownVersions = new Set(entries.map((entry) => entry.version));
-  // A product whose release couldn't be read has no entry here: the note then says nothing.
-  const [{ release }, history] = await Promise.all([
-    run(readProductReleaseForPage(slug)),
-    run(readProductReleaseHistory(slug)),
-  ]);
-  const published = release?.version;
   const releaseLabel = entries.length === 1 ? "release" : "releases";
 
   return (

@@ -3,13 +3,16 @@ import type { Page } from "@playwright/test";
 
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
-import { changelogPath } from "../../lib/changelog.ts";
+import { changelogPath, releasedNotes } from "../../lib/changelog.ts";
 import { LISTED_GUIDE } from "../../lib/guide.ts";
 import { UPDATED } from "../../lib/legal.ts";
 import { MEDIA_CACHE_CONTROL } from "../../lib/media-cache.ts";
 import { PORTAL } from "../../lib/store.ts";
 import { organizationSameAs, pluginPath } from "../../lib/structured-data.ts";
-import { readReleasesForPage } from "../../server/releases.ts";
+import {
+  readProductReleaseHistory,
+  readReleasesForPage,
+} from "../../server/releases.ts";
 import { run } from "../../server/runtime.ts";
 import { fitsTheScreen, paidOnly, runSequentially } from "./helpers.ts";
 
@@ -377,10 +380,14 @@ test("a plug-in's What's new link says on the changelog whether the installed ve
 }) => {
   const slug = "kick-stencil";
   const { name, tier } = PRODUCTS_BY_SLUG[slug];
-  const versions = readProductChangelog(slug).map((entry) => entry.version);
   const { releases, unavailable } = await run(readReleasesForPage);
   expect(unavailable, "GitHub's release list could not be read").toBe(false);
   const latest = releases.find((release) => release.product === slug)?.version;
+  const versions = releasedNotes(
+    readProductChangelog(slug),
+    latest,
+    await run(readProductReleaseHistory(slug))
+  ).map((entry) => entry.version);
   const oldest = versions.at(-1);
   if (latest === undefined || oldest === undefined || latest === oldest) {
     throw new Error(`${slug} needs a published release newer than its first`);
