@@ -200,7 +200,7 @@ export const lessons = [
     catch:
       "If the tail is the right length but masks the keys from the start, bring Mix down. You can keep the long fade and make it quieter.",
     screenshot: 2,
-    line: 581,
+    line: 585,
     code: "fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);",
     translation:
       "The room sends sound around a loop. A filter takes a little away each time. A longer Decay lets more sound survive each trip. Look for 0.001 in the code. It converts the control’s milliseconds into the seconds the filter needs.",
