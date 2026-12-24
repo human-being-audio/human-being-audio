@@ -420,6 +420,11 @@ jobs:
           gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-macos.tar.gz' -D "$RUNNER_TEMP/archives"
           mkdir "$RUNNER_TEMP/payloads"
           for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP/payloads"; done
+      - name: Collect the original signed Mac AAX bundles
+        if: contains(needs.plan.outputs.manifest, '"aaxPayloads"')
+        env:
+          GH_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+        run: python3 factory/release/aax_payload.py bundle "$RUNNER_TEMP/bundle.json" macos "$RUNNER_TEMP/payloads"
       - name: Sign every plug-in, build the bundle PKG and notarize it
         env:
           MACOS_APPLICATION_IDENTITY: ${{ secrets.MACOS_APPLICATION_IDENTITY }}
@@ -434,7 +439,9 @@ jobs:
       - name: Choose, install and validate the plug-ins
         env:
           MACOS_APPLICATION_IDENTITY: ${{ secrets.MACOS_APPLICATION_IDENTITY }}
-        run: bash factory/release/macos-bundle-test.sh "$RUNNER_TEMP/bundle.json" "dist/$MACOS_FILE"
+        run: |
+          export PAYLOADS="$RUNNER_TEMP/payloads"
+          bash factory/release/macos-bundle-test.sh "$RUNNER_TEMP/bundle.json" "dist/$MACOS_FILE"
       - name: Stage the tested PKG in the private draft
         run: gh release upload "$STAGING" "dist/$MACOS_FILE" --repo "$GITHUB_REPOSITORY" --clobber
 
@@ -473,6 +480,12 @@ jobs:
           for archive in "$temp"/archives/*.tar.gz; do tar -xzf "$archive" -C "$temp/payloads"; done
           "$PY" factory/release/bundle.py manuals "$temp/bundle.json" "$RUNNER_TEMP\\payloads"
           { echo 'files<<EOF'; "$PY" factory/release/bundle.py sign-list "$temp/bundle.json" "$RUNNER_TEMP\\payloads"; echo EOF; } >> "$GITHUB_OUTPUT"
+      - name: Collect the original signed Windows AAX bundles
+        if: contains(needs.plan.outputs.manifest, '"aaxPayloads"')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+        run: python factory/release/aax_payload.py bundle "$env:RUNNER_TEMP/bundle.json" windows "$env:PAYLOADS"
       - name: Log in to the Windows signing profile with GitHub OIDC
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:

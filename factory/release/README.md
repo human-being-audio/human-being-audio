@@ -423,7 +423,36 @@ Run that component with `/S /REMOVE` for a silent removal. A foreign or edited b
 require inspection. Keep the `.previous` folder and receipt until recovery. Mac packages request whole-bundle
 upgrades at a fixed destination. These components are for local qualification only. Installer
 signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
-and retail Pro Tools validation still precede public distribution. Leave `formatsNotOffered` unchanged until release.
+and retail Pro Tools validation still precede public distribution.
+
+### Include AAX in a product release
+
+1. Dispatch **Prepare AAX for signing** on main for the product and wait for both hosted builds. Download
+   `unsigned-aax-macos.zip` and `unsigned-aax-windows.zip` from the private `aax-candidate/<run-id>` draft.
+   On each signing machine use a checkout of the run's exact source commit.
+2. Run `python3 factory/release/aax_payload.py seal PRODUCT PLATFORM UNSIGNED_ZIP SIGNER VERIFIER OUTPUT_ZIP`.
+   The signer and verifier are the private executables described above. The command verifies the candidate's
+   GitHub attestation, signs a fresh bundle copy, verifies it and prints the archive tag and SHA-256.
+   On Mac the signer applies both the PACE and timestamped hardened Developer ID signatures.
+   On Windows the signing tool uses the Artifact Signing profile for the timestamped Authenticode signature
+   during the PACE step. The local signer needs its own approved authentication for this profile.
+   The hosted release job uses GitHub OIDC for the Windows installer and uninstaller.
+3. In the private installer archive, create a draft with the printed `aax/<product>/v<version>-<source>` tag.
+   Upload the two sealed archives as `aax-macos.zip` and `aax-windows.zip`. Keep the archives for later All
+   Plugins editions, which retrieve the same bytes using the digests in the published product record.
+   Use a new source or version if a sealed upload needs replacement.
+4. Dispatch **Studio release** on the same main commit with the product and `aax_payloads` set to a JSON object
+   holding the two printed SHA-256s under `macos` and `windows`. The hosted jobs package those signed bundles
+   without re-signing them, verify installed copies and record AAX and its payload digests in `release.json`.
+   The usual three installer names, draft, attestations, archive and store deliveries still apply.
+   Supply new sealed payloads each time a new version of an AAX product ships. Retries use the same archive digests.
+5. On both test machines install the actual candidate installer and check retail Pro Tools. Verify processing with
+   the saved fixture, a deliberate plug-in automation change, and save/close/reopen. Test an upgrade from the
+   previous installer and removal using the product's installer workflow. Use **Publish a verified release**
+   after sign-off. The product page reads AAX availability from its current published manifest.
+
+The USB signing step can move to PACE AAX Cloud Signing once provisioned. Keep the sealed payload and installer checks
+in place when changing signing providers. macOS and Windows are the AAX targets.
 
 ## Launch SEO checklist
 

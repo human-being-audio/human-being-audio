@@ -57,7 +57,11 @@ class ReleaseEntry(TypedDict, total=False):
     assets: Sequence[str] | None
 
 
-class BundleProduct(TypedDict):
+class _BundleProductOptional(TypedDict, total=False):
+    aaxPayloads: dict[str, str]
+
+
+class BundleProduct(_BundleProductOptional):
     slug: str
     name: str
     version: str
@@ -224,6 +228,7 @@ def plan(
                 "bundle": item["bundle"],
                 "license": item["license"],
                 "plugins": release.plugins(item),
+                **({"aaxPayloads": item["aaxPayloads"]} if "aaxPayloads" in item else {}),
             }
         )
     publisher, name = release.STUDIO["publisher"], title(edition)
@@ -556,6 +561,11 @@ def nsis(manifest: BundleManifest) -> str:
     for p in products:
         out += [
             f"Section {q(p['name'])} {_section(p['slug'])}",
+            *(
+                f"  !insertmacro InstallAax {q(p['slug'])} {q(plugin['name'])}"
+                for plugin in p["plugins"]
+                if "AAX" in plugin["formats"]
+            ),
             f"  !insertmacro InstallProduct {q(p['slug'])} {q(p['name'])} {q(p['version'])}",
             *(
                 f"  !insertmacro InstallClap {q(p['slug'])} {q(plugin['name'])}"
@@ -619,6 +629,11 @@ def nsis(manifest: BundleManifest) -> str:
                 f"    !insertmacro RemoveClap {q(plugin['name'])}"
                 for plugin in p["plugins"]
                 if "CLAP" in plugin["formats"]
+            ),
+            *(
+                f"    !insertmacro HbaRemoveAax {q(plugin['name'])}"
+                for plugin in p["plugins"]
+                if "AAX" in plugin["formats"]
             ),
             *release.drop_former_entries(p["slug"], "$INSTDIR"),
             f"    !insertmacro RemoveProduct {q(p['slug'])} {q(p['name'])}",

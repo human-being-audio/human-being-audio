@@ -113,7 +113,7 @@ def package(bundle: Path, slug: str, windows: bool, output: Path, verifier: Path
         verify(copy, verifier, windows)
         installer = Path(work) / target.name
         if windows:
-            env = dict(os.environ, AAX_NAME=bundle.name, AAX_SOURCE=str(copy), AAX_OUTPUT=str(installer))
+            env = dict(os.environ, AAX_NAME=bundle.name, AAX_PRODUCT_NAME=item["name"], AAX_SOURCE=str(copy), AAX_OUTPUT=str(installer))
             subprocess.run(["makensis", Path(__file__).with_name("aax.nsi")], env=env, check=True)
         else:
             components = Path(work) / "components.plist"

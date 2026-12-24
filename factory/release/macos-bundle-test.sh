@@ -22,6 +22,9 @@ bundles() {
     if [[ ,$2, == *,CLAP,* ]]; then
         echo "/Library/Audio/Plug-Ins/CLAP/$1.clap"
     fi
+    if [[ ,$2, == *,AAX,* ]]; then
+        echo "/Library/Application Support/Avid/Audio/Plug-Ins/$1.aaxplugin"
+    fi
     if [[ ,$2, == *,Standalone,* ]]; then
         echo "/Applications/$1.app"
     fi
@@ -64,6 +67,10 @@ while IFS=$'\t' read -r -u 3 slug product version key name formats; do
             codesign -dvv "$bundle" 2>&1 | grep -Fx "Authority=$MACOS_APPLICATION_IDENTITY"
         fi
     done <<< "$list"
+    if [[ ,$formats, == *,AAX,* ]]; then
+        python3 "$release/aax_payload.py" compare "$PAYLOADS/$slug/AAX/$name.aaxplugin" \
+            "/Library/Application Support/Avid/Audio/Plug-Ins/$name.aaxplugin"
+    fi
     python3 "$release/verify_product.py" "$slug" "/Library/Audio/Plug-Ins/VST3/$name.vst3" --version "$version"
 done 3< "$work/plugins"
 

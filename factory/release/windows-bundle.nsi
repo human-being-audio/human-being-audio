@@ -6,6 +6,15 @@
 ; each signed payload. Silent: /S installs every plug-in, /S /PLUGINS=tract-form,cutline only those.
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "aax-install.nsh"
+!insertmacro HbaAaxOwnership "un."
+
+!macro InstallAax SLUG NAME
+  SetRegView 64
+  SetShellVarContext all
+  !insertmacro HbaInstallAax "${NAME}" "$%PAYLOADS%\${SLUG}\AAX\${NAME}.aaxplugin"
+!macroend
+
 !include "LogicLib.nsh"
 !include "Sections.nsh"
 !include "FileFunc.nsh"

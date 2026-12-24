@@ -12,6 +12,7 @@ const list = (items: readonly string[]): string =>
   new Intl.ListFormat("en").format(items);
 
 const FORMAT_NAMES: Record<string, string> = {
+  AAX: "AAX (Pro Tools)",
   AU: "Audio Unit",
   CLAP: "CLAP",
   Standalone: "standalone app",
@@ -54,11 +55,16 @@ export interface Requirement {
   details: string[];
 }
 
-const requirements = (drawnWithGpu: boolean): readonly Requirement[] => [
+const requirements = (
+  drawnWithGpu: boolean,
+  aax = false
+): readonly Requirement[] => [
   {
     details: [
       `Universal: ${list(platforms.macos.architectures.map((a) => ARCHITECTURE_NAMES[a] ?? a))}`,
-      formatNames(platforms.macos.formats),
+      formatNames(
+        aax ? [...platforms.macos.formats, "AAX"] : platforms.macos.formats
+      ),
       ...(drawnWithGpu ? [`Draws with ${platforms.macos.graphics}`] : []),
     ],
     platform: "macos",
@@ -69,7 +75,9 @@ const requirements = (drawnWithGpu: boolean): readonly Requirement[] => [
       list(
         platforms.windows.architectures.map((a) => ARCHITECTURE_NAMES[a] ?? a)
       ),
-      formatNames(platforms.windows.formats),
+      formatNames(
+        aax ? [...platforms.windows.formats, "AAX"] : platforms.windows.formats
+      ),
       ...(drawnWithGpu ? [`Draws with ${platforms.windows.graphics}`] : []),
     ],
     platform: "windows",
@@ -93,10 +101,11 @@ const requirements = (drawnWithGpu: boolean): readonly Requirement[] => [
 export const REQUIREMENTS = requirements(true);
 
 // A composer's editor is JUCE's own and needs no graphics driver; every other one is Visage's.
-export const requirementsFor = ({
-  slug,
-}: Pick<Product, "slug">): readonly Requirement[] =>
-  isComposer(slug) ? requirements(false) : REQUIREMENTS;
+export const requirementsFor = (
+  { slug }: Pick<Product, "slug">,
+  aax = false
+): readonly Requirement[] =>
+  aax || isComposer(slug) ? requirements(!isComposer(slug), aax) : REQUIREMENTS;
 
 // macOS, Windows, then Linux: the order every list of systems on the site uses.
 export const SYSTEM_NAMES: readonly string[] = REQUIREMENTS.map(
@@ -106,11 +115,10 @@ export const SYSTEM_NAMES: readonly string[] = REQUIREMENTS.map(
 // What the offer says the installers are for: only the systems each is tested on.
 export const SYSTEMS = `${SYSTEM_NAMES.slice(0, -1).join(", ")} and ${SYSTEM_NAMES.at(-1) ?? ""}`;
 
-export const NOT_OFFERED = list(
-  STUDIO.formatsNotOffered.map((format) =>
-    format === "AAX" ? "AAX (Pro Tools)" : format
-  )
-);
+export const notOffered = (aax: boolean): string =>
+  formatNames(
+    STUDIO.formatsNotOffered.filter((format) => !aax || format !== "AAX")
+  );
 
 export const TROUBLESHOOTING_PATH = "/support#troubleshooting";
 
