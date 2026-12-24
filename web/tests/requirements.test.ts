@@ -231,6 +231,11 @@ void test("macOS install notes explain format customization and how to uninstall
     assert.match(text, /\/Applications/u);
     assert.match(text, /\/Library\/Application Support\/Human Being Audio/u);
     assert.match(text, /uninstall/iu);
+    assert.doesNotMatch(
+      text,
+      / for [),]/u,
+      "the note names an Audio Unit type no listed plug-in has"
+    );
   }
   const cutline = installNotes(PRODUCTS_BY_SLUG.cutline)
     .flatMap(({ paragraphs }) => paragraphs.map(plainText))

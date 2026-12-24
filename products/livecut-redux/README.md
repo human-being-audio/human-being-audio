@@ -189,8 +189,8 @@ The first eight host parameters are macros, the bank Live and Push show first,
 and every factory preset ships its own eight (`tools/assign_macros.py`).
 In the Phrase Player bank the first four are the two pads' coordinates.
 How much each move changes the audio depends on the pattern and the input. Two Motion modulators run in note values on the
-host's bars (Retrig and Envelope restart at each phrase), with ninety factory
-shapes and your own. A sixteen-route matrix takes the macros, the modulators,
+host's bars (Retrig and Envelope restart at each phrase), with a library of
+factory shapes and your own. A sixteen-route matrix takes the macros, the modulators,
 Phrase (how far through its phrase a block starts), Random (a level drawn per
 phrase, the same every pass), the wheel, pressure and slide; every route has a
 response curve. A block of cuts reads its routes once, at its own start, so the
