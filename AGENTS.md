@@ -152,7 +152,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - the bass-and-drums material Diptych's and Pole Field's renderers play and their library prints are measured over (`test_signals.h`)
     - What the products' tests share and no plug-in ships is `hba_core_testing`, under `modules/core/testing/include`:
       - the test executable’s heap counter (`hba/core/test/allocations.h`: `Allocations`, linked only through `hba_allocation_probe`)
-      - the three tests every product runs over its parameter table (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
+      - the four tests every product runs over its parameter table and its factory presets' numbers (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
+      - how loud a click is above the low sines it breaks (`hba/core/test/click.h`: `peakAboveDb`, which an engine's tests hold a moved control to)
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
       - a preset as a release before a label was renamed wrote it (`hba/core/test/renamed.h`: `restoreOldLabel`)

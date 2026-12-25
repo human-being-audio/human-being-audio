@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -181,4 +183,20 @@ TEST_CASE("A stale parameter reference says how to regenerate it, and CR LF stil
                           Catch::Matchers::ContainsSubstring("HBA_WRITE_PARAMETER_REFERENCE=1"));
     std::filesystem::remove(path);
     CHECK_FALSE(hba::core::test::checkParameterReference(path, "example", json).empty());
+}
+
+TEST_CASE("A preset's number outside its parameter's range is named with the value that plays", "[reference]") {
+    const auto folder = std::filesystem::temp_directory_path() / "hba-preset-ranges";
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    const auto write = [&folder](const char* name, std::string_view json) { std::ofstream(folder / name) << json; };
+    write("flat.json", R"({"name": "Flat", "drive": 1.25, "limit": 7, "shape": 9})");
+    write("nested.json", R"({"version": 3, "params": {"drive": -0.5}})");
+    write("fine.json", R"({"params": {"drive": 1.0, "unknown": 40}})");
+    write("programs.txt", "flat");
+    auto problems = hba::core::test::presetRangeProblems(std::span<const Spec>(kTable), folder);
+    std::ranges::sort(problems);
+    CHECK(problems == std::vector<std::string>{"flat.json: drive is 1.25 and plays at 1.0",
+                                               "nested.json: drive is -0.5 and plays at 0.0"});
+    std::filesystem::remove_all(folder);
 }
