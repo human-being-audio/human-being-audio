@@ -4,6 +4,7 @@
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <cmath>
@@ -65,7 +66,7 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     room_.prepare(sampleRate_);
 
     // Constants that would otherwise count samples: each keeps its time (or level per hertz) at any rate.
-    noiseScale_ = noiseRateScale(sampleRate_);
+    noiseScale_ = hba::dsp::noiseRateScale(sampleRate_);
     wireLowpassL_ = wireLowpassR_ = WireLowpass(sampleRate_);
     tensionInterval_ = std::max(1, static_cast<int>(std::lround(8.0 * sampleRate_ / 48000.0)));
     clickBurstSamples_ = kClickBurstSeconds * sampleRate_;

@@ -191,10 +191,6 @@ class Diffuser {
     double length_ = 0.0, lengthCoef_ = 0.001;
 };
 
-// White noise of one peak spreads its power up to half the sample rate, so what a filter keeps of it falls as the rate
-// rises: this holds it where it is at 48 kHz.
-inline double noiseRateGain(double sampleRate) noexcept HBA_NONBLOCKING { return std::sqrt(sampleRate / 48000.0); }
-
 // A spring tank after Valimaki, Parker and Abel (2010): a delay for the wave's transit and a cascade of stretched
 // allpasses whose group delay falls with frequency (the descending "drip" of a struck spring), in a loop whose
 // gain sets the decay, between steep low-passes at the spring's cutoff. Inside the loop only a gentle damping
@@ -222,7 +218,7 @@ class SpringTank {
         dampCoef_ = std::exp(-hba::dsp::kTwoPi * kDampHz / sampleRate);
         hpCoef_ = std::exp(-hba::dsp::kTwoPi * 140.0 / sampleRate);
         burstCoef_ = std::exp(-1.0 / (0.014 * sampleRate));
-        noiseGain_ = noiseRateGain(sampleRate);
+        noiseGain_ = hba::dsp::noiseRateScale(sampleRate);
         reset();
     }
 

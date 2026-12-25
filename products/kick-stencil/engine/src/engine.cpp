@@ -419,7 +419,7 @@ struct Voice {
         double envAmp = 0.0;
     };
 
-    // `noiseScale` holds the noise's level at the host rate (kick::noiseRateScale).
+    // `noiseScale` holds the noise's level at the host rate (hba::dsp::noiseRateScale).
     Bands renderSample(double fs, const Params& p, const hba::dsp::PreparedEnvelope& pitchCurve,
                        const hba::dsp::PreparedEnvelope& ampCurve, const ClickView& clickSlot,
                        double noiseScale) noexcept HBA_NONBLOCKING {
@@ -835,7 +835,7 @@ struct Engine::Impl {
     void prepare(double sampleRate, int /*maxBlockSize*/, int factor) {
         fs = std::max(8000.0, sampleRate);
         osFactor = (factor == 16) ? 16 : ((factor == 8) ? 8 : ((factor == 2) ? 2 : 4));
-        noiseScale = kick::noiseRateScale(fs);
+        noiseScale = hba::dsp::noiseRateScale(fs);
         macroCoef = hba::dsp::onePoleCoef(kMacroSmoothSec, 1.0 / fs);
         rotateCoef = rotateSmoothCoef(fs);
         scDecimation = std::max(1, static_cast<int>(std::lround(fs / kScRingRate)));
@@ -1851,7 +1851,7 @@ void Engine::autoAlignClick(const Params& params, const Patch& patch, ClickSampl
     for (auto& v : y) {
         mod.apply(mod.sample, voice.played, core, voice.src);
         const auto b =
-            voice.renderSample(rate, voice.played, pitchEnv, ampEnv, ClickView{}, kick::noiseRateScale(rate));
+            voice.renderSample(rate, voice.played, pitchEnv, ampEnv, ClickView{}, hba::dsp::noiseRateScale(rate));
         v = b.sub * subLvl + b.body * bodyLvl;
         maxAbs = std::max(maxAbs, std::abs(v));
         voice.updateEnvelopes(core, patch.curves, mod.usesEnv1, mod.usesEnv2);

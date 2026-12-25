@@ -40,9 +40,7 @@ class DrumVoice {
     void start(const kit::Voice& v, double velocity, double sampleRate, std::uint32_t seed) noexcept HBA_NONBLOCKING {
         voice_ = v;
         fs_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
-        // White noise through a band of fixed width loses power as the rate rises; this keeps the audible band where
-        // it was voiced, at 48 kHz.
-        noiseScale_ = std::sqrt(fs_ / 48000.0);
+        noiseScale_ = hba::dsp::noiseRateScale(fs_);
         active_ = true;
         n_ = 0;
         fade_ = 1.0;

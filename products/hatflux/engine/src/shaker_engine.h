@@ -11,6 +11,7 @@
 #include "ss/telemetry.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
@@ -313,11 +314,12 @@ struct ShakerEngine {
         }
 
         // 1. Silky stereo Gaussian micro-bead carrier (subtle center cohesion + natural stereo width)
-        const double gCenter = nextGaussian();
+        const double beads = hba::dsp::noiseRateScale(safeFs);
+        const double gCenter = beads * nextGaussian();
         const double wSide = 0.55 + 0.35 * spread;
         const double wMid = std::sqrt(std::max(0.05, 1.0 - wSide * wSide));
-        const double gL = wMid * gCenter + wSide * nextGaussian();
-        const double gR = wMid * gCenter + wSide * nextGaussian();
+        const double gL = wMid * gCenter + wSide * beads * nextGaussian();
+        const double gR = wMid * gCenter + wSide * beads * nextGaussian();
 
         // 2. Smooth 2-pole LP-filtered stochastic bead-cluster modulation (100..420 Hz, ZERO audio-rate bitcrush!)
         const double modCut = sp.beadModHz * (0.65 + 0.85 * dens);
@@ -401,6 +403,8 @@ struct ShakerEngine {
             constexpr std::array<double, kJingleModes> kJingleHz{6240.0, 7490.0, 8860.0, 10320.0, 12180.0, 14250.0};
             const double jScale = std::clamp(safeTone / 5400.0, 0.72, 1.32);
             const double jTau = std::clamp(0.016 + 0.028 * res, 0.014, 0.046);
+            // A jingle rings on every sample of the beads, so each counts for its own length.
+            const double jDrive = 0.0042 * 48000.0 * invFs;
             double jL = 0.0;
             double jR = 0.0;
             for (int m = 0; m < kJingleModes; ++m) {
@@ -410,7 +414,7 @@ struct ShakerEngine {
                 const double rJ = std::exp(-invFs / (jTau / (1.0 + 0.16 * static_cast<double>(m))));
                 const double cJ = std::cos(wJ) * rJ;
                 const double sJ = std::sin(wJ) * rJ;
-                const double ex = (jingleSpark * 0.018 + ((m & 1) ? driveR : driveL) * 0.0042);
+                const double ex = (jingleSpark * 0.018 + ((m & 1) ? driveR : driveL) * jDrive);
                 const double nr = cJ * jRe[um] - sJ * jIm[um] + ex;
                 const double ni = sJ * jRe[um] + cJ * jIm[um];
                 jRe[um] = nr;

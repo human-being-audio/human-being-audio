@@ -17,6 +17,7 @@
 
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
@@ -1064,6 +1065,64 @@ TEST_CASE("The Overhead Room decays the same at every sample rate and never stop
         for (std::size_t i = 0; i < levels.size(); ++i) {
             CAPTURE(sr, i, levels[i], reference[i]);
             CHECK(std::abs(levels[i] - reference[i]) < 3.0);
+        }
+    }
+}
+
+TEST_CASE("Every noise layer is as loud at each sample rate", "[engine][truth][noise]") {
+    using ss::ParamId;
+    struct Layer {
+        const char* name;
+        int note;
+        std::vector<std::pair<ParamId, float>> set;
+    };
+    std::vector<Layer> layers{
+        {"air", 42, {{ParamId::airLevel, 1.0f}}},
+        {"dark air", 42, {{ParamId::airLevel, 1.0f}, {ParamId::airColor, -1.0f}}},
+        {"pedal chick", 44, {}},
+        {"brush", 42, {{ParamId::stickLevel, 1.0f}, {ParamId::stickType, 2.0f}}},
+        {"plate", 51, {{ParamId::plateLevel, 1.0f}}},
+    };
+    for (const auto* name : {"shaker 1", "shaker 2", "shaker 3", "shaker 4", "shaker 5", "shaker 6"})
+        layers.push_back(
+            {name, 70, {{ParamId::shakerLevel, 1.0f}, {ParamId::shakerModel, static_cast<float>(layers.size() - 5)}}});
+    // The layer alone from 1 to 8 kHz, over ten hits a tenth of a second apart.
+    const auto level = [](const Layer& layer, double sr) {
+        ss::Params p;
+        for (const auto silent : {ParamId::metalLevel, ParamId::plateLevel, ParamId::shakerLevel, ParamId::stickLevel,
+                                  ParamId::airLevel, ParamId::drive, ParamId::crunch, ParamId::transPunch,
+                                  ParamId::roomMix, ParamId::limit, ParamId::grooveMode})
+            p[silent] = 0.0f;
+        for (const auto& [id, value] : layer.set)
+            p[id] = value;
+        ss::Engine engine;
+        engine.prepare(sr, 240);
+        engine.syncParams(p);
+        const auto low = hba::dsp::SvfCoefs::make(1000.0, 0.7071, sr),
+                   high = hba::dsp::SvfCoefs::make(8000.0, 0.7071, sr);
+        std::array<hba::dsp::SvfState, 4> band{};
+        const int hit = static_cast<int>(0.1 * sr);
+        double energy = 0.0;
+        for (int at = 0; at < 10 * hit; at += 240) {
+            if (at % hit < 240)
+                engine.noteOn(layer.note, 0.9f);
+            std::array<float, 240> l{}, r{};
+            engine.process(p, {}, {}, l.data(), r.data(), 240);
+            for (std::size_t i = 0; i < l.size(); ++i) {
+                const double y = band[1].highpass(low, band[0].highpass(low, 0.5 * (l[i] + r[i])));
+                const double x = band[3].lowpass(high, band[2].lowpass(high, y));
+                energy += x * x / sr;
+            }
+        }
+        return 10.0 * std::log10(energy + 1.0e-20);
+    };
+    for (const auto& layer : layers) {
+        const double reference = level(layer, 48000.0);
+        REQUIRE(reference > -90.0);
+        for (const double sr : {44100.0, 96000.0, 192000.0}) {
+            const double here = level(layer, sr);
+            INFO(layer.name << ": " << reference << " dB at 48 kHz, " << here << " at " << sr);
+            CHECK(std::abs(here - reference) < 2.0);
         }
     }
 }

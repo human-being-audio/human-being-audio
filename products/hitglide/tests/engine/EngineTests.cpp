@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "capture_ring.h"
 #include "rc/engine.h"
+#include "transient_kit.h"
 
 #include <hba/dsp/ballistic.h>
 #include <hba/dsp/biquad.h>
+#include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -211,6 +213,33 @@ TEST_CASE("Engine: sample-rate invariance across 44.1, 48, and 96 kHz", "[engine
         const double rms = std::sqrt(sumSq / static_cast<double>(total));
         CHECK(rms > 0.03);
         CHECK(rms < 0.70);
+    }
+}
+
+TEST_CASE("Engine: the kit's snare keeps its wires' share of the hit at every sample rate", "[engine]") {
+    // The wires around 2650 Hz over the shell below 400 Hz, in the hit as the engine reports its picture.
+    const auto share = [](double sr) {
+        rc::TransientKit kit;
+        kit.prepare(sr);
+        const auto wires = hba::dsp::SvfCoefs::make(2650.0, 1.0, sr),
+                   shell = hba::dsp::SvfCoefs::make(400.0, 0.7071, sr);
+        std::array<hba::dsp::SvfState, 4> state{};
+        double high = 0.0, low = 0.0;
+        for (int i = 0; i < kit.length(); ++i) {
+            double l = 0.0, r = 0.0;
+            kit.readHermite(static_cast<int>(rc::KitHit::snare), i, l, r);
+            const double w = state[1].bandpass(wires, state[0].bandpass(wires, 0.5 * (l - r)));
+            const double s = state[3].lowpass(shell, state[2].lowpass(shell, 0.5 * (l + r)));
+            high += w * w;
+            low += s * s;
+        }
+        return 10.0 * std::log10(high / low);
+    };
+    const double reference = share(48000.0);
+    for (const double sr : {44100.0, 96000.0, 192000.0}) {
+        const double here = share(sr);
+        INFO(reference << " dB at 48 kHz, " << here << " at " << sr);
+        CHECK(std::abs(here - reference) < 1.5);
     }
 }
 

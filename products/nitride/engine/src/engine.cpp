@@ -96,7 +96,7 @@ StrikeCoefs makeStrikeCoefs(StrikeMode mode, double sr, double tone01, double de
     const double fs = std::max(8000.0, sr);
     StrikeCoefs c{};
     c.tone = std::clamp(tone01, 0.0, 1.0);
-    c.noise = strikeNoiseLevel(mode) * std::sqrt(fs / 48000.0);
+    c.noise = strikeNoiseLevel(mode) * hba::dsp::noiseRateScale(fs);
     const auto lowpassPole = [fs](double hz) noexcept HBA_NONBLOCKING {
         return std::exp(-kTwoPi * std::min(hz, 0.42 * fs) / fs);
     };

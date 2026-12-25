@@ -205,8 +205,7 @@ struct HybridExciterA {
         const double force = std::clamp(force01, 0.0, 1.0);
         const double hard = std::clamp(hardness01, 0.0, 1.0);
         const double vel = std::clamp(velocity, 0.05, 1.0);
-        // White, with the same power per hertz at every rate.
-        const double noise = rng.nextBipolar() * std::sqrt(fs / 48000.0);
+        const double noise = rng.nextBipolar() * hba::dsp::noiseRateScale(fs);
 
         // Smooth 0.4 ms physical contact rise so sample-0 impulses never click harshly while keeping crisp transient
         // snap.

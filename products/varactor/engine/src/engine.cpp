@@ -124,6 +124,9 @@ struct AdsrEnv {
     }
 };
 
+// The rate the factory presets' noise is voiced at: 48 kHz and 2x.
+constexpr double kNoiseHz = 96000.0;
+
 struct Voice {
     bool active = false;
     bool gate = false;
@@ -151,6 +154,8 @@ struct Voice {
     // Per-voice noise LFSR
     std::uint32_t noiseState = 0x13579BDFu;
     double noiseBurstEnv = 0.0;
+    double noiseHeld = 0.0;
+    double noiseLeft = 0.0;
 
     AdsrEnv ampEnv{};
     AdsrEnv modEnv{};
@@ -194,6 +199,8 @@ struct Voice {
         stepCutLock = 0.0;
         stepPingLock = 0.0;
         noiseBurstEnv = 0.0;
+        noiseHeld = 0.0;
+        noiseLeft = 0.0;
         ampEnv.reset();
         modEnv.reset();
         for (int u = 0; u < kMaxUnison; ++u)
@@ -221,11 +228,22 @@ struct Voice {
         ownGate = 1.0;
     }
 
-    double nextNoise() noexcept HBA_NONBLOCKING {
-        noiseState ^= noiseState << 13u;
-        noiseState ^= noiseState >> 17u;
-        noiseState ^= noiseState << 5u;
-        return static_cast<double>(static_cast<std::int32_t>(noiseState)) * (1.0 / 2147483648.0);
+    // The mean, over one sample, of a noise that takes a new value kNoiseHz times a second: `draws` of them. Its level
+    // per hertz and its peaks, which the wavefolder answers to, are then the same at every rate.
+    double nextNoise(double draws) noexcept HBA_NONBLOCKING {
+        double sum = 0.0;
+        double left = draws;
+        while (left > noiseLeft) {
+            sum += noiseHeld * noiseLeft;
+            left -= noiseLeft;
+            noiseState ^= noiseState << 13u;
+            noiseState ^= noiseState >> 17u;
+            noiseState ^= noiseState << 5u;
+            noiseHeld = static_cast<double>(static_cast<std::int32_t>(noiseState)) * (1.0 / 2147483648.0);
+            noiseLeft = 1.0;
+        }
+        noiseLeft -= left;
+        return (sum + noiseHeld * left) / draws;
     }
 };
 
@@ -990,6 +1008,7 @@ struct Engine::Impl {
                 pitch = paraLead.currentNotePitch;
 
             const double osFs = sampleRate * static_cast<double>(activeOs);
+            const double noiseDraws = kNoiseHz / osFs;
             const int uniCount = kUnisonCounts[static_cast<std::size_t>(params.choice(ParamId::unisonVoices))];
             const int uniIdx = params.choice(ParamId::unisonVoices);
             const double uniGain = 1.0 / std::sqrt(static_cast<double>(uniCount));
@@ -1243,7 +1262,7 @@ struct Engine::Impl {
                             std::sin(dsp::kTwoPi * v.subPhase) * 0.92 + std::sin(2.0 * dsp::kTwoPi * v.subPhase) * 0.08;
 
                         if (noiseLevel > 1.0e-4) {
-                            const double nz = v.nextNoise() * noiseLevel * (0.28 + 0.72 * v.noiseBurstEnv);
+                            const double nz = v.nextNoise(noiseDraws) * noiseLevel * (0.28 + 0.72 * v.noiseBurstEnv);
                             oscL += nz;
                             oscR += nz * 0.85;
                         }

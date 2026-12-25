@@ -251,7 +251,7 @@ struct Engine::Impl {
         brakeAtkCoef = hba::dsp::onePoleCoef(0.38, dt);
         brakeRelCoef = hba::dsp::onePoleCoef(0.26, dt);
         wearNoiseCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 3800.0), dt);
-        wearNoiseLevel = 0.00045 * detail::noiseRateGain(sr);
+        wearNoiseLevel = 0.00045 * hba::dsp::noiseRateScale(sr);
         dropoutAtkCoef = hba::dsp::onePoleCoef(0.00026, dt);
         dropoutRelCoef = hba::dsp::onePoleCoef(0.0052, dt);
         dropoutStepScale = 48000.0 / sr;

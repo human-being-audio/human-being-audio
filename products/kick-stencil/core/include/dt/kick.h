@@ -10,6 +10,7 @@
 #include <hba/dsp/envelope_curve.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/random.h>
 #include <hba/dsp/svf_response.h>
 
 #include <algorithm>
@@ -313,9 +314,6 @@ inline double noiseFilterHz(double tone, double fs) noexcept HBA_NONBLOCKING {
     return std::clamp(tone, 220.0, 0.44 * fs);
 }
 constexpr double noiseFilterQ(double noiseQ) noexcept { return 0.65 + 4.5 * noiseQ; }
-// White noise's level is set at 48 kHz: at another rate it is scaled by sqrt(fs / 48 kHz), so a filtered band
-// keeps its level whatever the host rate.
-inline double noiseRateScale(double fs) noexcept HBA_NONBLOCKING { return std::sqrt(fs / 48000.0); }
 
 // The two-operator FM knock: a carrier from 1.8 to 5 x the pitch as it decays, its modulator at FM ratio x the
 // carrier, index 4.8 x depth x the decay, level 0.72 x depth.
@@ -436,7 +434,8 @@ inline double beaterSeconds(const BeaterSpectrum& b) noexcept {
 }
 
 // The noise's RMS through its filter, at its start and at full level: white noise drawn uniformly from -1..1
-// (variance 1/3), held to its 48 kHz level by noiseRateScale, through the filter's power gain over 0..Nyquist.
+// (variance 1/3), held to its 48 kHz level by hba::dsp::noiseRateScale, through the filter's power gain over
+// 0..Nyquist.
 inline double noiseBandRms(NoiseMode mode, double fc, double q, double fs) noexcept {
     constexpr int kSteps = 2048;
     double power = 0.0;
@@ -456,7 +455,7 @@ inline double noiseBandRms(NoiseMode mode, double fc, double q, double fs) noexc
         }
         power += std::norm(h);
     }
-    return std::sqrt(power / kSteps / 3.0) * noiseRateScale(fs);
+    return std::sqrt(power / kSteps / 3.0) * hba::dsp::noiseRateScale(fs);
 }
 
 // What the impact plays, for its level over time: the beater (its partials through its low-pass, or Dirac's cycle,
@@ -485,7 +484,7 @@ inline ImpactSpec impactSpec(BeaterType type, double hardness, double beaterTone
         constexpr int kSteps = 1024;
         for (int i = 0; i < kSteps; ++i)
             power += std::norm(svfLowpass((static_cast<double>(i) + 0.5) / kSteps * 0.5 * fs, fc, kBeaterQ, fs));
-        s.leatherNoiseRms = s.beater.noise * std::sqrt(power / kSteps / 3.0) * noiseRateScale(fs);
+        s.leatherNoiseRms = s.beater.noise * std::sqrt(power / kSteps / 3.0) * hba::dsp::noiseRateScale(fs);
     }
     if (fmDepth > 1.0e-4) {
         s.fmAmp = 0.72 * fmDepth;
