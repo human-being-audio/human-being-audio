@@ -57,7 +57,7 @@ class StereoPhaser6 {
 
         const auto calcCoef = [this](double hz) noexcept HBA_NONBLOCKING {
             const double t = std::tan(hba::dsp::kPi * std::clamp(hz, 40.0, 0.42 * sr_) / sr_);
-            return std::clamp((1.0 - t) / (1.0 + t), -0.98, 0.98);
+            return (1.0 - t) / (1.0 + t);
         };
         const double cL = calcCoef(fL);
         const double cR = calcCoef(fR);
@@ -212,7 +212,6 @@ class StereoDelay {
         for (auto& x : bufR_)
             x = 0.0f;
         write_ = 0;
-        smoothTime_ = 0.375;
         lpL_ = lpR_ = hpL_ = hpR_ = 0.0;
         tailEnergy_ = 0.0;
         sleeping_ = true;
@@ -227,16 +226,17 @@ class StereoDelay {
             sleeping_ = true;
             return;
         }
+        const double target = std::clamp(delaySec, 0.03, 1.15);
         if (sleeping_ && mixOn) {
             for (auto& x : bufL_)
                 x = 0.0f;
             for (auto& x : bufR_)
                 x = 0.0f;
             lpL_ = lpR_ = hpL_ = hpR_ = 0.0;
+            smoothTime_ = target;
             sleeping_ = false;
         }
 
-        const double target = std::clamp(delaySec, 0.03, 1.15);
         // Tape Doppler read-head slew + dual-rate analog tape wow/flutter
         smoothTime_ += timeSmoothCoef_ * (target - smoothTime_);
         wowPhase_ += 0.41 / sr_;

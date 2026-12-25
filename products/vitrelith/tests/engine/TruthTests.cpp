@@ -848,3 +848,152 @@ TEST_CASE("The output spectrum's bars stand at the frequencies they measure", "[
         CHECK(vt::spectrumBandHz(static_cast<double>(top) + 0.6) > hz);
     }
 }
+
+namespace {
+
+// Only what the exciter puts into the modal body, or only the sub, straight to the output.
+vt::Params oneSource(vt::ParamId level) {
+    vt::Params p;
+    for (const auto id : {vt::ParamId::excLevel, vt::ParamId::vpmToRes, vt::ParamId::vpmDirect, vt::ParamId::subLevel,
+                          vt::ParamId::wgLevel, vt::ParamId::formantMix, vt::ParamId::filtDrive, vt::ParamId::roomMix,
+                          vt::ParamId::tankMix})
+        p[id] = 0.0f;
+    p[vt::ParamId::filtModel] = static_cast<float>(vt::FilterModel::bypass);
+    p[vt::ParamId::resRouting] = static_cast<float>(vt::ResRouting::parallel);
+    p[vt::ParamId::unisonVoices] = 0.0f;
+    p[vt::ParamId::ampSustain] = 1.0f;
+    p[level] = 0.8f;
+    return p;
+}
+
+} // namespace
+
+TEST_CASE("Each exciter's noise keeps its level and colour at every session rate and Quality",
+          "[engine][truth][noise]") {
+    const auto levelDb = [](vt::ExciterModel model, float noiseHz, double rate, int oversampling) {
+        vt::Params p = oneSource(vt::ParamId::excLevel);
+        p[vt::ParamId::excModel] = static_cast<float>(model);
+        p[vt::ParamId::excNoiseAmt] = 0.8f;
+        p[vt::ParamId::excNoiseFreq] = noiseHz;
+        p[vt::ParamId::excNoiseSkirt] = 0.6f;
+        p[vt::ParamId::excNoiseKeyTrk] = 0.0f;
+        p[vt::ParamId::excHardness] = 0.7f;
+        p[vt::ParamId::bodyDecay] = vt::spec(vt::ParamId::bodyDecay).min;
+        vt::Engine engine;
+        engine.prepare(rate, 1024);
+        engine.setOversamplingOverride(oversampling);
+        engine.setRoutes(vt::ModRoutes{});
+        const int note = static_cast<int>(rate / 8.0);
+        std::vector<float> l(static_cast<std::size_t>(note)), r(l.size());
+        double power = 0.0;
+        constexpr int kNotes = 16;
+        for (int k = 0; k < kNotes; ++k) {
+            const int key = 41 + 5 * k % 24;
+            engine.noteOn(key, 0.8f);
+            for (int at = 0; at < note; at += 1000)
+                engine.process(p, {120.0, 0.0, false}, {}, l.data() + at, r.data() + at, std::min(1000, note - at));
+            engine.noteOff(key);
+            for (std::size_t i = 0; i < l.size(); ++i)
+                power += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+        }
+        return 10.0 * std::log10(power / (kNotes * note));
+    };
+    for (const auto model :
+         {vt::ExciterModel::pick, vt::ExciterModel::bow, vt::ExciterModel::breath, vt::ExciterModel::scrape}) {
+        for (const float noiseHz : {700.0f, 5000.0f}) {
+            const double here = levelDb(model, noiseHz, 48000.0, 1);
+            for (const auto& [rate, oversampling] : {std::pair{48000.0, 4}, std::pair{192000.0, 1}}) {
+                const double there = levelDb(model, noiseHz, rate, oversampling);
+                CAPTURE(vt::choices::excModel[static_cast<std::size_t>(model)], noiseHz, rate, oversampling, here,
+                        there);
+                CHECK(std::abs(there - here) < 1.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("A voice carried on by a note of another velocity eases to it, and a fresh note starts at its own",
+          "[engine][velocity]") {
+    const auto play = [](vt::ParamId source, vt::VoiceMode mode, float first, float second, int gapFrames) {
+        vt::Params p = oneSource(source);
+        p[vt::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vt::ParamId::excModel] = static_cast<float>(vt::ExciterModel::bow);
+        p[vt::ParamId::excNoiseAmt] = 0.0f;
+        p[vt::ParamId::ampRelease] = 20.0f;
+        vt::Engine engine;
+        engine.prepare(48000.0, 256);
+        engine.setVoicing(mode, vt::GlideMode::legato);
+        engine.setRoutes(vt::ModRoutes{});
+        const auto run = [&](int frames) {
+            std::vector<float> l(static_cast<std::size_t>(frames)), r(l.size());
+            for (int at = 0; at < frames; at += 256)
+                engine.process(p, {120.0, 0.0, false}, {}, l.data() + at, r.data() + at, std::min(256, frames - at));
+            return l;
+        };
+        engine.noteOn(48, first);
+        float before = run(12000).back();
+        if (gapFrames > 0) {
+            engine.noteOff(48);
+            before = run(gapFrames).back();
+        }
+        engine.noteOn(50, second);
+        std::vector<float> after = run(480);
+        after.insert(after.begin(), before);
+        return after;
+    };
+    const auto largestStep = [](const std::vector<float>& x) {
+        double most = 0.0;
+        for (std::size_t i = 1; i < x.size(); ++i)
+            most = std::max(most, std::abs(static_cast<double>(x[i]) - static_cast<double>(x[i - 1])));
+        return most;
+    };
+    for (const float velocity : {0.2f, 0.6f}) {
+        CAPTURE(velocity);
+        const auto mode = vt::VoiceMode::legato;
+        CHECK(largestStep(play(vt::ParamId::subLevel, mode, 1.0f, velocity, 0)) <
+              1.5 * largestStep(play(vt::ParamId::subLevel, mode, 1.0f, 1.0f, 0)));
+    }
+    // Once the last note has died away, nothing of its velocity is in the next.
+    for (const auto mode : {vt::VoiceMode::legato, vt::VoiceMode::mono}) {
+        CAPTURE(static_cast<int>(mode));
+        const auto loud = play(vt::ParamId::subLevel, mode, 1.0f, 0.3f, 24000);
+        const auto same = play(vt::ParamId::subLevel, mode, 0.3f, 0.3f, 24000);
+        double apart = 0.0;
+        for (std::size_t i = 0; i < loud.size(); ++i)
+            apart = std::max(apart, std::abs(static_cast<double>(loud[i]) - static_cast<double>(same[i])));
+        CHECK(apart < 1.0e-6);
+    }
+}
+
+TEST_CASE("A note struck again on a sounding voice is struck at its own velocity", "[engine][velocity]") {
+    const auto strikeDb = [](vt::ExciterModel model, float first) {
+        vt::Params p = oneSource(vt::ParamId::excLevel);
+        p[vt::ParamId::voiceMode] = static_cast<float>(vt::VoiceMode::mono);
+        p[vt::ParamId::excModel] = static_cast<float>(model);
+        p[vt::ParamId::excNoiseAmt] = 0.0f;
+        p[vt::ParamId::velToAmp] = 0.0f;
+        p[vt::ParamId::velToExc] = 1.0f;
+        p[vt::ParamId::bodyDecay] = vt::spec(vt::ParamId::bodyDecay).min;
+        vt::Engine engine;
+        engine.prepare(48000.0, 256);
+        engine.setVoicing(vt::VoiceMode::mono, vt::GlideMode::legato);
+        engine.setRoutes(vt::ModRoutes{});
+        std::vector<float> l(24000), r(l.size());
+        const auto run = [&](int frames) {
+            double power = 0.0;
+            engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), frames);
+            for (std::size_t i = 0; i < static_cast<std::size_t>(frames); ++i)
+                power += static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i];
+            return 10.0 * std::log10(power);
+        };
+        engine.noteOn(48, first);
+        run(24000);
+        engine.noteOn(50, 0.3f);
+        return run(4800);
+    };
+    for (const auto model : {vt::ExciterModel::mallet, vt::ExciterModel::click}) {
+        const double afterLoud = strikeDb(model, 1.0f), afterSoft = strikeDb(model, 0.3f);
+        CAPTURE(vt::choices::excModel[static_cast<std::size_t>(model)], afterLoud, afterSoft);
+        CHECK(std::abs(afterLoud - afterSoft) < 0.2);
+    }
+}
