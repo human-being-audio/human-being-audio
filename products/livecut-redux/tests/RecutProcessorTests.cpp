@@ -240,7 +240,8 @@ TEST_CASE("A tempo that moves inside a block, or under Input Offset, keeps the i
     CAPTURE(frames, offset);
     // Whether the block after one that started on beat 9 at 120 bpm, from `beats` past that, opens a new epoch.
     const auto jumps = [&](double beats, double bpm, int nextOffset) {
-        livecut::StreamResources resources(rate, livecut::ProcessingMode::live);
+        // A quarter of a megabyte, and every call of this has its own: on the stack they overflow Windows' 1 MB.
+        const auto resources = std::make_unique<livecut::StreamResources>(rate, livecut::ProcessingMode::live);
         std::uint64_t epochs = 1;
         const auto play = [&](double ppq, double tempo, int samples) {
             livecut::RenderContext context;
@@ -249,12 +250,12 @@ TEST_CASE("A tempo that moves inside a block, or under Input Offset, keeps the i
             context.ppq = ppq;
             context.position = {static_cast<std::int64_t>(std::floor(ppq / 4.0)), ppq - 4.0 * std::floor(ppq / 4.0)};
             context.inputs.params.set(P::syncSamples, static_cast<float>(samples));
-            REQUIRE(resources.appendContext(context, frames, epochs));
+            REQUIRE(resources->appendContext(context, frames, epochs));
             auto ingested = true;
             for (int i = 0; i < frames; ++i)
-                ingested &= resources.detector.process(resources.inputFrame++, 0.0f, 0.0f);
+                ingested &= resources->detector.process(resources->inputFrame++, 0.0f, 0.0f);
             REQUIRE(ingested);
-            return resources.inputEpoch;
+            return resources->inputEpoch;
         };
         const auto first = play(9.0, before, offset);
         return play(9.0 + beats, bpm, nextOffset) != first;
