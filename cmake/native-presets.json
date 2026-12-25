@@ -39,7 +39,13 @@
       "name": "assertions",
       "inherits": "base",
       "displayName": "The editor with assertions on (Debug: every other preset defines NDEBUG)",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_OSX_ARCHITECTURES": "", "CMAKE_OSX_SYSROOT": "macosx" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_C_FLAGS_DEBUG": "-O1 -g",
+        "CMAKE_CXX_FLAGS_DEBUG": "-O1 -g",
+        "CMAKE_OSX_ARCHITECTURES": "",
+        "CMAKE_OSX_SYSROOT": "macosx"
+      }
     },
     {
       "name": "release",
