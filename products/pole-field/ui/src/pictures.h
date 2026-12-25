@@ -119,6 +119,9 @@ struct CubeView {
 // How much each of the eight corners contributes at (x, y, z): the trilinear weights the cube is morphed with.
 std::array<float, kNumCorners> cornerWeights(float x, float y, float z);
 
+// The dB lines both responses are drawn over, every other one named where the plot is short.
+std::vector<hba::kit::GridLine> dbLines(const hba::kit::Graph& graph);
+
 void drawPole(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned argb);
 void drawZero(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned argb);
 // "1.42 kHz" / "86 Hz".

@@ -3,14 +3,18 @@
 // and the puck you drag through it (X and Y on the slice, Z along the receding edge); in the middle the response the
 // fourteen poles and zeros make, as the engine plays it (both channels, the input's spectrum behind, the sub split);
 // on the right the z-plane those poles and zeros sit on, moving as you morph. Under them the seven stations, each
-// with a live picture of its part, which open the deck's pages; the modulation sources along the top.
+// with a live picture of its part, which open the deck's pages; the modulation sources along the top. A narrow window
+// keeps the stations' tabs and the sources, and the Morph page's picture is these: the cube, then the response, then
+// the z-plane as there is room.
 #include "panels.h"
 #include "pictures.h"
 
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/narrow.h>
 #include <hba/kit/page.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
 #include <array>
@@ -18,6 +22,7 @@
 #include <cstdio>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,11 +39,13 @@ using Look = hba::kit::Trace::Look;
 
 constexpr float kMarginX = 60.0f;
 constexpr float kStageW = 1160.0f;
-constexpr float kHeroY = 50.0f, kHeroH = 246.0f;
+constexpr float kTopBarH = 56.0f, kRowY = 25.0f, kHeroY = 50.0f, kHeroH = 246.0f;
 constexpr float kCubeX = kMarginX, kCubeW = 336.0f;
 constexpr float kResponseX = kCubeX + kCubeW + 16.0f, kResponseW = 488.0f;
 constexpr float kZX = kResponseX + kResponseW + 16.0f, kZW = kMarginX + kStageW - kZX;
 constexpr float kMiniY = 312.0f, kMiniH = 36.0f, kStationLine = 360.0f;
+constexpr float kSourcesW = 660.0f;
+constexpr float kTabsMargin = 4.0f; // over and under a narrow window's tabs
 
 struct Station {
     const char* name;
@@ -85,6 +92,30 @@ std::string stationValue(Context& ctx, Focus f) {
         return pct(m.get(ParamId::mix)) + " mix  " + m.format(ParamId::outputGain, m.get(ParamId::outputGain));
     default:
         return {};
+    }
+}
+
+// What a tab says under its name in a narrow window, where it has a seventh of the width.
+std::string stationBrief(Context& ctx, Focus f) {
+    auto& m = ctx.model;
+    const auto hundredths = [&m](ParamId id) { return std::to_string(std::lround(m.get(id) * 100.0f)); };
+    switch (f) {
+    case Focus::morph:
+        return hundredths(ParamId::morphX) + " " + hundredths(ParamId::morphY) + " " + hundredths(ParamId::morphZ);
+    case Focus::filter:
+        return hba::kit::choiceName(ctx, ParamId::stages);
+    case Focus::drive:
+        return pct(m.get(ParamId::drive));
+    case Focus::follow:
+        return hba::kit::choiceName(ctx, ParamId::envSource);
+    case Focus::imprint: {
+        const std::string value = stationValue(ctx, f);
+        return value.substr(0, value.find(" corners"));
+    }
+    case Focus::output:
+        return pct(m.get(ParamId::mix));
+    default:
+        return stationValue(ctx, f);
     }
 }
 
@@ -254,8 +285,6 @@ class Cube {
     CubeView view_{};
 };
 
-constexpr std::array<float, 6> kDbLines{-36.0f, -24.0f, -12.0f, 0.0f, 12.0f, 24.0f};
-
 class ResponsePicture {
   public:
     explicit ResponsePicture(Context& ctx) : ctx_(ctx) {}
@@ -312,14 +341,8 @@ class ResponsePicture {
   private:
     void paint(visage::Canvas& canvas, Graph& g) {
         const auto& t = ctx_.theme;
-        const Axis dbAxis{kFloorDb, kCeilingDb};
-        std::vector<hba::kit::GridLine> ys;
-        for (float db : kDbLines) {
-            char buf[8];
-            std::snprintf(buf, sizeof buf, "%+.0f", static_cast<double>(db));
-            ys.push_back({db, db == 0.0f ? "0" : buf, db == 0.0f});
-        }
-        hba::kit::drawGrid(canvas, g, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), dbAxis, ys);
+        hba::kit::drawGrid(canvas, g, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), Axis{kFloorDb, kCeilingDb},
+                           dbLines(g));
         hba::kit::drawCaption(canvas, g, "RESPONSE  \xc2\xb7  SMALL SIGNAL");
 
         const auto& v = ctx_.model.visuals();
@@ -336,7 +359,9 @@ class ResponsePicture {
             canvas.setColor(t.inkA(0.035f));
             canvas.rectangle(g.plotX(), g.plotY(), sx - g.plotX(), g.plotH());
             vline(canvas, sx, g.plotY(), g.plotH(), std::max(1.0f, g.px(1.0f)), t.inkA(0.18f));
-            caps(canvas, ctx_, "MONO SUB", g.plotX() + g.px(4.0f), g.plotY() + g.plotH() - g.px(28.0f), g.px(10.0f),
+            // Beside the scale where a short plot brings its -24 down to this line.
+            const float beside = g.plotH() < g.px(180.0f) ? 28.0f : 4.0f;
+            caps(canvas, ctx_, "MONO SUB", g.plotX() + g.px(beside), g.plotY() + g.plotH() - g.px(28.0f), g.px(10.0f),
                  0.36f, 8.0f);
         }
         const auto& r = live();
@@ -492,7 +517,7 @@ class ZPlane {
     ResponsePicture& responses_;
 };
 
-class Stage final : public Panel {
+class Stage final : public Panel, public hba::kit::NarrowStage {
   public:
     explicit Stage(Context& ctx) : Panel(ctx), cube_(ctx), response_(ctx), zplane_(ctx, response_) {
         setName("Stage");
@@ -502,6 +527,9 @@ class Stage final : public Panel {
         cube_.attach(*cubeGraph_);
         response_.attach(*responseGraph_);
         zplane_.attach(*zGraph_);
+        cubeGraph_->setName("Morph cube");
+        responseGraph_->setName("Response in to out");
+        zGraph_->setName("Z-plane");
         for (auto* graph : {cubeGraph_, responseGraph_, zGraph_})
             graph->animate = [&ctx] { return ctx.model.sounding(); };
         cubeChooser_ = &add<hba::kit::Chooser>(ctx, ParamId::cube, "CUBE");
@@ -529,15 +557,53 @@ class Stage final : public Panel {
     }
 
     void resized() override {
-        cubeGraph_->setBounds(px(kCubeX), px(kHeroY), px(kCubeW), px(kHeroH));
-        responseGraph_->setBounds(px(kResponseX), px(kHeroY), px(kResponseW), px(kHeroH));
-        zGraph_->setBounds(px(kZX), px(kHeroY), px(kZW), px(kHeroH));
-        cubeChooser_->setBounds(px(kMarginX), px(13.0f), px(280.0f), px(22.0f));
-        sources_->setBounds(px(560.0f), px(12.0f), px(660.0f), px(26.0f));
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
-        for (int i = 0; i < kStationCount; ++i)
-            stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - colW * 0.5f, px(kMiniY - 4.0f), colW,
-                                                              px(kStationLine + 44.0f - kMiniY));
+        if (context_.narrow)
+            return; // placeNarrow
+        at_ = places();
+        cubeGraph_->setBounds(px(kCubeX), px(at_.hero), px(kCubeW), px(at_.heroH));
+        responseGraph_->setBounds(px(kResponseX), px(at_.hero), px(kResponseW), px(at_.heroH));
+        zGraph_->setBounds(px(kZX), px(at_.hero), px(kZW), px(at_.heroH));
+        cubeChooser_->setBounds(px(kMarginX), px(at_.row - 12.0f), px(280.0f), px(22.0f));
+        // With fingers each source is a finger's square across, and the summary beside them shows where it still fits.
+        const float sourcesW = context_.touch ? std::ceil(sources_->touchWidth() / context_.scale) : kSourcesW;
+        const float trail = context_.touch ? 10.0f : 0.0f;
+        at_.summaryW = std::min(at_.summaryW, kMarginX + kStageW - sourcesW - kSummaryX - 12.0f);
+        sources_->setTrail(px(trail));
+        sources_->setBounds(px(kMarginX + kStageW - sourcesW), px(at_.row - 13.0f), px(sourcesW + trail), px(26.0f));
+        placeStations(at_.minis ? kMiniY - 4.0f : at_.line);
+        heroes_ = {true, true, true};
+        showParts();
+    }
+
+    float stationsHeight() const override {
+        return std::max(px(48.0f), hba::ui::TouchRouter::kSquare) + 2.0f * px(kTabsMargin);
+    }
+    // The Morph page's picture; every other page has its own.
+    std::optional<hba::kit::NarrowPicture> narrowPicture(float width) const override {
+        if (context_.focus != Focus::morph)
+            return std::nullopt;
+        return hba::kit::NarrowPicture{"Cube", {px(150.0f), (width >= px(kBroad) ? 0.72f : 0.95f) * width}};
+    }
+    float sourcesHeight(float width) override {
+        return std::max(px(26.0f), hba::ui::TouchRouter::kSquare) * static_cast<float>(sources_->rowsIn(width));
+    }
+    void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds> picture,
+                     std::optional<visage::Bounds> sources) override {
+        // The margins give way before a tab is narrower than a finger.
+        const float across = stations.width() / context_.scale;
+        const float margin = std::clamp(0.5f * (across - finger() * static_cast<float>(kStationCount)), 0.0f, 16.0f);
+        at_ = {.tabsX = margin, .tabsW = across - 2.0f * margin, .minis = false};
+        at_.line = stations.y() / context_.scale + kTabsMargin;
+        at_.foot = stations.bottom() / context_.scale - kTabsMargin;
+        placeStations(at_.line);
+        heroes_ = {};
+        if (picture)
+            placePictures(*picture);
+        sourcesPlaced_ = sources.has_value();
+        if (sources)
+            sources_->setBounds(sources->x(), sources->y(), sources->width(), sources->height());
+        showParts();
+        redraw();
     }
 
     void tick() override {
@@ -558,10 +624,18 @@ class Stage final : public Panel {
 
     void draw(visage::Canvas& canvas) override {
         drawnKey_ = drawKey();
+        if (context_.narrow) {
+            for (const Graph* graph : graphs())
+                if (graph->isVisible())
+                    panelBackground(canvas, context_, graph->x(), graph->y(), graph->width(), graph->height());
+            drawTabs(canvas);
+            return;
+        }
         for (const auto& [x, w] : {std::pair{kCubeX, kCubeW}, std::pair{kResponseX, kResponseW}, std::pair{kZX, kZW}})
-            panelBackground(canvas, context_, px(x), px(kHeroY), px(w), px(kHeroH));
+            panelBackground(canvas, context_, px(x), px(at_.hero), px(w), px(at_.heroH));
         drawSummary(canvas);
-        drawMinis(canvas);
+        if (at_.minis)
+            drawMinis(canvas);
         drawStations(canvas);
     }
 
@@ -587,15 +661,86 @@ class Stage final : public Panel {
     }
 
   private:
-    float stationX(int i) const {
-        return px(kMarginX + kStageW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
+    static constexpr float kSummaryX = kMarginX + 292.0f;
+    // A narrow window at least this wide stands two pictures side by side.
+    static constexpr float kBroad = 480.0f;
+
+    // Where the stage's parts stand, in design pixels.
+    struct Places {
+        float row = kRowY; // the middle of the cube's chooser and the sources
+        float hero = kHeroY, heroH = kHeroH, summaryW = 220.0f;
+        float tabsX = kMarginX, tabsW = kStageW, line = kStationLine, foot = kStationLine + 44.0f;
+        bool minis = true; // the stations' pictures, over their line
+    };
+    float finger() const { return hba::ui::TouchRouter::kSquare / context_.scale; }
+    // A deck grown for fingers takes its height from here. The stations' tabs keep a finger's height at the foot, their
+    // pictures go, and the three pictures have what is left.
+    Places places() const {
+        Places at;
+        if (!context_.touch)
+            return at;
+        at.foot = height() / context_.scale;
+        at.line = at.foot - std::max(51.0f, finger());
+        at.minis = false;
+        // The row over the pictures keeps a finger's square between the top bar's and what the pictures take.
+        at.row = std::max(kRowY, 1.5f * finger() - kTopBarH);
+        at.hero = std::max(kHeroY, at.row + 0.48f * finger());
+        at.heroH = at.line - at.hero - 10.0f;
+        return at;
     }
+    std::array<Graph*, 3> graphs() const { return {cubeGraph_, responseGraph_, zGraph_}; }
+
+    // A narrow window's picture: the cube, with the response under or beside it where both can be read, and the
+    // z-plane too where there is room for all three.
+    void placePictures(visage::Bounds at) {
+        const float gap = px(8.0f), tall = at.height() / context_.scale;
+        const auto put = [this](std::size_t i, float x, float y, float w, float h) {
+            graphs()[i]->setBounds(x, y, w, h);
+            heroes_[i] = true;
+        };
+        if (at.width() >= px(kBroad)) {
+            const float left = std::round(0.46f * (at.width() - gap)), right = at.width() - gap - left;
+            if (tall < 320.0f) {
+                put(0, at.x(), at.y(), left, at.height());
+                put(1, at.x() + left + gap, at.y(), right, at.height());
+                return;
+            }
+            const float top = std::round(0.54f * (at.height() - gap));
+            put(0, at.x(), at.y(), right, top);
+            put(2, at.x() + right + gap, at.y(), left, top);
+            put(1, at.x(), at.y() + top + gap, at.width(), at.height() - top - gap);
+            return;
+        }
+        const float cube = tall < 300.0f ? at.height() : std::round(0.56f * (at.height() - gap));
+        put(0, at.x(), at.y(), at.width(), cube);
+        if (cube < at.height())
+            put(1, at.x(), at.y() + cube + gap, at.width(), at.height() - cube - gap);
+    }
+    void showParts() {
+        const auto show = [](visage::Frame* frame, bool shown) {
+            if (frame->isVisible() != shown)
+                frame->setVisible(shown);
+        };
+        for (std::size_t i = 0; i < heroes_.size(); ++i)
+            show(graphs()[i], heroes_[i]);
+        show(cubeChooser_, !context_.narrow); // the Morph page has one
+        show(sources_, !context_.narrow || sourcesPlaced_);
+    }
+
+    void placeStations(float top) {
+        for (int i = 0; i < kStationCount; ++i)
+            stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - stationW() * 0.5f, px(top), stationW(),
+                                                              px(at_.foot - top));
+    }
+    float stationX(int i) const {
+        return px(at_.tabsX + at_.tabsW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
+    }
+    float stationW() const { return px(at_.tabsW / static_cast<float>(kStationCount)); }
     int stationAt(float x, float y) const {
-        if (y < px(kMiniY - 6.0f) || y > px(kStationLine + 44.0f))
-            return -1;
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
-        const int i = static_cast<int>(std::floor((x - px(kMarginX)) / colW));
-        return i >= 0 && i < kStationCount ? i : -1;
+        const auto it = std::ranges::find_if(stations_, [x, y](const Hotspot* spot) {
+            return x >= spot->x() && x < spot->right() && y >= spot->y() && y < spot->bottom();
+        });
+        return it == stations_.end() ? -1 : static_cast<int>(it - stations_.begin());
     }
 
     float drawKey() const {
@@ -618,15 +763,15 @@ class Stage final : public Panel {
         const std::string line = hba::kit::choiceName(context_, ParamId::topology) + "  \xc2\xb7  " +
                                  hba::kit::choiceName(context_, ParamId::stages) + "  \xc2\xb7  " +
                                  hba::kit::choiceName(context_, ParamId::stereoMode);
-        text(canvas, context_, line, px(kMarginX + 292.0f), px(16.0f), px(220.0f), px(16.0f), 10.5f, 0.46f);
+        if (!context_.touch || textWidth(context_, line, 10.5f) <= px(at_.summaryW))
+            text(canvas, context_, line, px(kSummaryX), px(at_.row - 9.0f), px(at_.summaryW), px(16.0f), 10.5f, 0.46f);
     }
 
     void drawMinis(visage::Canvas& canvas) {
         const auto& t = context_.theme;
         auto& m = context_.model;
         const Params p = m.playedParams();
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
-        const float w = colW - px(30.0f), h = px(kMiniH);
+        const float w = stationW() - px(30.0f), h = px(kMiniH);
         const float line = std::max(1.0f, px(1.3f));
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
@@ -732,9 +877,9 @@ class Stage final : public Panel {
 
     void drawStations(visage::Canvas& canvas) {
         const auto& t = context_.theme;
-        const float y = px(kStationLine);
+        const float y = px(at_.line);
         hline(canvas, px(kMarginX), y, px(kStageW), 1.0f, t.inkA(0.08f));
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
+        const float colW = stationW();
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
             const bool on = context_.focus == st.focus;
@@ -751,6 +896,29 @@ class Stage final : public Panel {
         }
     }
 
+    // A narrow window's tabs: each its name and what it is set to, the open one lit.
+    void drawTabs(visage::Canvas& canvas) {
+        const auto& t = context_.theme;
+        const float w = stationW() - px(2.0f), top = px(at_.line), h = px(at_.foot - at_.line);
+        for (int i = 0; i < kStationCount; ++i) {
+            const auto& st = kStations[static_cast<std::size_t>(i)];
+            const bool on = context_.focus == st.focus;
+            const float x = stationX(i) - 0.5f * w, middle = top + 0.5f * h;
+            if (on) {
+                canvas.setColor(t.accentA(0.12f));
+                canvas.roundedRectangle(x, top, w, h, px(5.0f));
+                canvas.setColor(t.accent);
+                canvas.rectangle(x + px(6.0f), top + h - px(2.0f), w - px(12.0f), px(2.0f));
+            }
+            const auto line = [&](const std::string& words, float y, float size, float alpha, Weight weight) {
+                text(canvas, context_, fitText(context_, words, w - px(2.0f), size, weight), x, y, w, px(size + 5.0f),
+                     size, alpha, weight, visage::Font::kCenter);
+            };
+            line(st.name, middle - px(16.0f), 11.2f, on ? 0.98f : 0.68f, on ? Weight::semibold : Weight::medium);
+            line(stationBrief(context_, st.focus), middle + px(0.5f), 9.5f, on ? 0.76f : 0.46f, Weight::regular);
+        }
+    }
+
     Cube cube_;
     ResponsePicture response_;
     ZPlane zplane_;
@@ -760,6 +928,9 @@ class Stage final : public Panel {
     hba::kit::Chooser* cubeChooser_ = nullptr;
     hba::kit::SourceStrip* sources_ = nullptr;
     std::vector<Hotspot*> stations_;
+    Places at_{};
+    std::array<bool, 3> heroes_{true, true, true}; // which of graphs() show
+    bool sourcesPlaced_ = false;
     float syncedKey_ = -1.0f;
     std::array<Smooth, kStationCount> glow_{};
     std::array<visage::GraphData, kStationCount * 2> minis_{};

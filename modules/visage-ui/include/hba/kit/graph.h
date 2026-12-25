@@ -99,7 +99,7 @@ class Graph final : public visage::Frame, public Live, public hba::ui::TakesFing
     std::function<std::string(visage::Point unit)> describe;
 
     // Keep captions and scales inert on pads whose empty plot is itself a control.
-    // A handle on the boundary can still be grabbed by its visible outer half.
+    // A handle on the boundary can still be grabbed by its visible outer half, and by a finger from its whole reach.
     bool plotOnly = false;
 
     // Space around the plot for labels, in design pixels.
@@ -157,10 +157,15 @@ class Graph final : public visage::Frame, public Live, public hba::ui::TakesFing
     void drag(int finger, const visage::MouseEvent& e);
     void release(int finger, bool cancelled);
     float unitAlong(const Handle& h, bool horizontal, bool played) const;
+    // How near a handle a press takes hold of it, in the window's pixels: with fingers, half a finger's target.
+    float handleReach() const;
     // The nearest handle within reach, leaving out handles another finger holds.
     int nearest(float x, float y, float reach, bool bringable = false) const;
     bool isShown(std::size_t index) const { return !handles_[index].shown || handles_[index].shown(); }
     int primary(const Handle& h) const { return h.x >= 0 ? h.x : h.y; }
+    bool takesSource(const Handle& h) const;
+    // Whether a source dropped at x, y goes to this handle: the nearest within reach of those that take one.
+    bool landsOn(std::size_t index, float x, float y) const;
     // Whether a parameter the handle moves plays (Model::inPlay): one that moves none always shows whole.
     bool inPlay(const Handle& h) const;
     void moveTo(Handle& h, float ux, float uy);

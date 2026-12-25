@@ -1,0 +1,26 @@
+# An iPad mini held upright, which shows the narrow layout: every control on every leaf in a 44-point square.
+# The stations; upright-mini-motion.txt has Motion and the library.
+touch on
+window 699 1029
+tick 10
+focus 0
+tick 16
+touchTargets 44
+focus 1
+tick 16
+touchTargets 44
+focus 2
+tick 16
+touchTargets 44
+focus 3
+tick 16
+touchTargets 44
+focus 4
+tick 16
+touchTargets 44
+focus 5
+tick 16
+touchTargets 44
+focus 6
+tick 16
+touchTargets 44

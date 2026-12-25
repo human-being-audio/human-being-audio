@@ -15,7 +15,8 @@ constexpr hba::kit::DeckLayout kLayout{.width = kW,
                                        .topBar = {0.0f, 0.0f, kW, 56.0f},
                                        .stage = {0.0f, 56.0f, kW, 411.0f},
                                        .deck = {0.0f, kDeckY, kW, 281.0f},
-                                       .macroBar = {0.0f, 748.0f, kW, 52.0f}};
+                                       .macroBar = {0.0f, 748.0f, kW, 52.0f},
+                                       .narrow = true};
 } // namespace
 
 static_assert(kImprintPage == static_cast<int>(Focus::imprint), "setFocus(kImprintPage) must show the Imprint page");

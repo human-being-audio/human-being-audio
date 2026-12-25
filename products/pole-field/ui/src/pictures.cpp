@@ -127,6 +127,18 @@ const Responses& ResponseCache::get(const Params& params, Cached& cached) {
     return cached.r;
 }
 
+std::vector<hba::kit::GridLine> dbLines(const hba::kit::Graph& graph) {
+    const bool shorter = graph.plotH() < graph.px(180.0f);
+    std::vector<hba::kit::GridLine> ys;
+    for (const float db : {-36.0f, -24.0f, -12.0f, 0.0f, 12.0f, 24.0f}) {
+        char buf[8];
+        std::snprintf(buf, sizeof buf, "%+.0f", static_cast<double>(db));
+        const bool named = !shorter || std::lround(db) % 24 == 0;
+        ys.push_back({db, !named ? "" : db == 0.0f ? "0" : buf, db == 0.0f});
+    }
+    return ys;
+}
+
 std::string cornerName(const Context& ctx, int corner, int cube, const ImprintData& imprint) {
     if (cube == kNumCubes - 1 && corner < kNumImprintSlots && imprint.slotEnabled(corner)) {
         const auto label = ctx.model.imprintSlotLabel(corner);
