@@ -243,17 +243,22 @@ def dangling_citations(files: Collection[str], root: Path = ROOT) -> list[str]:
 _FENCE = re.compile(r"^( *)(```+|~~~+).*?^ *\2[`~]*[ \t]*$", re.M | re.S)
 _INLINE_CODE = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 _MARKDOWN_LINK = re.compile(r"\]\(\s*<?([^)>\s]+)>?(?:\s+[\"'(][^\n]*?)?\)|^ {0,3}\[[^\]\n]+\]:\s*<?([^>\s]+)", re.M)
+_HTML_LINK = re.compile(r"<(?:a|img|source)\b[^>]*?\s(?:href|src|srcset)=\"([^\"\s]+)\"")
 
 
 def relative_links(text: str) -> list[tuple[int, str]]:
-    """Every link in a Markdown text that leads into the repo, by line: no address, page anchor or code."""
+    """Every link and picture in a Markdown text that leads into the repo, by line, written in Markdown or HTML: no
+    address, page anchor or code."""
     blank = _FENCE.sub(lambda fence: "\n" * fence.group().count("\n"), text)
     found: list[tuple[int, str]] = []
     for number, line in enumerate(blank.split("\n"), 1):
-        for match in _MARKDOWN_LINK.finditer(_INLINE_CODE.sub("", line)):
-            target = match.group(1) or match.group(2)
-            if not re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|[#/]", target):
-                found.append((number, target))
+        shown = _INLINE_CODE.sub("", line)
+        targets = [match.group(1) or match.group(2) for match in _MARKDOWN_LINK.finditer(shown)]
+        found.extend(
+            (number, target)
+            for target in targets + _HTML_LINK.findall(shown)
+            if not re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:|[#/]", target)
+        )
     return found
 
 
@@ -320,8 +325,9 @@ _IN_DEVELOPMENT = re.compile(r"^  - `([^`]+)` — .*\bin development\b", re.M)
 
 
 def catalogue_fact_gaps(root: Path = ROOT) -> list[str]:
-    """What README.md (how many products are released, a link to each, which are free) and AGENTS.md's `products/` list
-    (which are in development) say otherwise than studio.json."""
+    """What README.md (how many products are released, a link to each, which are free, whether the others are on sale)
+    and AGENTS.md's `products/` list (which are in development) say otherwise than studio.json and the site's switch
+    for paid products."""
     products = catalog.products(root)
     released = {slug: item for slug, item in products.items() if catalog.stage(item) == catalog.RELEASED}
     readme = (root / README).read_text(encoding="utf-8")
@@ -329,6 +335,9 @@ def catalogue_fact_gaps(root: Path = ROOT) -> list[str]:
     free = [item["name"] for item in released.values() if item.get("tier") == "free"]
     if len(free) > 1:
         facts.append(f"{', '.join(free[:-1])} and {free[-1]} are free to download")
+    if paid := sum(catalog.is_sold(item) for item in released.values()):
+        selling = "are" if catalog.paid_listed(root) else "aren't"
+        facts.append(f"The other {paid} {selling} on sale")
     gaps = [f'{README}: say "{fact}"' for fact in facts if fact not in readme]
     gaps += [
         f"{README}: name {item['name']} beside the others, linked to products/{slug}, and what it does"

@@ -366,13 +366,19 @@ class TreeTests(unittest.TestCase):
                 "[here](../factory/x.py#L3) [folder](a%20b/) [gone](old.md#part) and [spaced](<a b/c.md>)\n"
                 "[web](https://example.com/old.md) [mail](mailto:a@b.c) [top](#part) [route](/plugins) `[code](no.md)`\n"
                 "```\n[fenced](no.md)\n```\n"
-                '![shot](shot.png "A title") [ref][r]\n\n[r]: ./nope/\n',
+                '![shot](shot.png "A title") [ref][r]\n\n[r]: ./nope/\n'
+                '<a href="https://example.com"><img src="gone.webp" width="9"></a> <a href="../factory/x.py">x</a>\n',
                 encoding="utf-8",
             )
             files = ["docs/guide.md", "docs/a b/c.md", "factory/x.py"]
             self.assertEqual(
                 repo_rules.dangling_links(files, root),
-                ["docs/guide.md:1: old.md#part", "docs/guide.md:6: shot.png", "docs/guide.md:8: ./nope/"],
+                [
+                    "docs/guide.md:1: old.md#part",
+                    "docs/guide.md:6: shot.png",
+                    "docs/guide.md:8: ./nope/",
+                    "docs/guide.md:9: gone.webp",
+                ],
             )
 
     def test_agents_guide_links_to_the_studio_principles(self):
@@ -560,7 +566,9 @@ class CatalogueNameTests(unittest.TestCase):
         readme = (
             "Ab and Cd are free to download.\n\n"
             "The studio makes 3 plugins. [Ab](products/ab), [Cd](products/cd) and [Ef](products/ef).\n"
+            "The other 1 aren't on sale yet.\n"
         )
+        listing = "export const PAID_PRODUCTS_LISTED: boolean = false;\n"
         guide = (
             "- `products/`:\n  - `ab` — A kick\n  - `cd` — A snare\n  - `ef` — A hat\n"
             "  - `gh` — A clap, in development (JUCE)\n  - `ij` — A tom, in development (JUCE)\n"
@@ -573,9 +581,13 @@ class CatalogueNameTests(unittest.TestCase):
                     "studio.json": json.dumps(studio),
                     repo_rules.README: readme,
                     repo_rules.AGENTS_GUIDE: guide,
+                    repo_rules.catalog.LISTING: listing,
                 },
             )
             self.assertEqual(repo_rules.catalogue_fact_gaps(root), [])
+            (root / repo_rules.catalog.LISTING).write_text(listing.replace("false", "true"), encoding="utf-8")
+            self.assertEqual(repo_rules.catalogue_fact_gaps(root), ['README.md: say "The other 1 are on sale"'])
+            (root / repo_rules.catalog.LISTING).write_text(listing, encoding="utf-8")
             del studio["products"]["gh"]["stage"]
             studio["products"]["ef"]["stage"] = "development"
             studio["products"]["kl"] = {"name": "Kl", "tier": "paid"}
