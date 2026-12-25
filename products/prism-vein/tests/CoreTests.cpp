@@ -151,6 +151,16 @@ TEST_CASE("The Lattice's partial series, decay and damping are the formulas they
     CHECK(partialFade(2, 2.25) == Approx(1.0));
     CHECK(modeT60Seconds(150.0, 1200.0, 0.8) == Approx(1.2));       // below the reference: Decay itself
     CHECK(modeT60Seconds(800.0, 1200.0, 0.5) == Approx(1.2 * 0.5)); // two octaves up at 2^-0.5 each
+    // A spectral bin rings and is tamed as a Lattice mode at its frequency is.
+    for (double hz : {1.0, 46.875, 119.0, 200.0, 1640.0, 21000.0, 95953.125}) {
+        INFO("bin at " << hz << " Hz");
+        for (double damp : {0.0, 0.4, 1.0})
+            CHECK(binT60Seconds(dampOctaves(hz), 2400.0, damp) ==
+                  Approx(modeT60Seconds(hz, 2400.0, damp)).epsilon(1.0e-13));
+        for (double focus : {100.0, 900.0, 12000.0})
+            CHECK(binTameFocusWeight(tameOctaves(hz) - tameFocusOctaves(focus)) ==
+                  Approx(tameFocusWeight(hz, focus)).epsilon(1.0e-13));
+    }
     // The SVF damping for a T60 puts its poles at radius 10^(-3 / (fs T60)).
     for (double hz : {60.0, 440.0, 6000.0, 19000.0})
         for (double t60 : {0.03, 0.5, 4.0}) {
