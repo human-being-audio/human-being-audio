@@ -68,7 +68,8 @@ A finger held for half a second opens the control's menu, as a right-click does.
 - **A note that sounds while it is held opens no menu**: `TouchAudition` sets `hba::ui::HeldPress::sounds` as its note
   starts, and the router then leaves that finger alone. With Touch Play off the same press opens the stage's menu.
 - **A control with nothing to drag** acts on release, and does nothing for a finger that slid off it. The kit's
-  dropdowns do (`narrow-dropdowns.txt`). One whose held finger has no menu to open derives from `HasNoMenu`, or a slow
+  dropdowns do (`narrow-dropdowns.txt`). Where a pick does more than set the parameter, give the `Chooser` a `setPick`:
+  one whose `onMouseDown` a product replaced opened as the finger landed (`narrow-fingers.txt` in Diptych's scripts). One whose held finger has no menu to open derives from `HasNoMenu`, or a slow
   tap does nothing. A surface that holds several such places compares the place pressed with the place lifted from:
   `LiftedPress` only knows the finger stayed on the surface.
 - **Every press can end cancelled**: a system gesture, a call, another app. End the gesture, stop the note and leave the
