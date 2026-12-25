@@ -50,6 +50,23 @@ TEST_CASE("All 10 filter topologies match analytical response within 0.05 dB acr
     }
 }
 
+TEST_CASE("The filters said to ignore Shape are the ones it leaves alone", "[truth]") {
+    std::vector<double> impulse(512, 0.0);
+    impulse[0] = 0.5;
+    for (int m = 0; m < static_cast<int>(hx::FilterModel::count); ++m) {
+        const auto model = static_cast<hx::FilterModel>(m);
+        const auto played = [&](double shape) {
+            std::vector<double> out(impulse.size());
+            hx::Engine::measureFilterBlock({model, 1400.0, 0.42, shape, true},
+                                           {hx::FilterModel::bypass, 8000.0, 0.0, 0.0, true}, hx::FilterRouting::series,
+                                           0.0, 48000.0, impulse.data(), out.data(), static_cast<int>(out.size()));
+            return out;
+        };
+        INFO("model " << m);
+        CHECK((played(0.0) != played(1.0)) == filterHasShape(model));
+    }
+}
+
 TEST_CASE("Dual-filter routings (Series, Parallel, Split, Cross-FB) match analytical response within 0.05 dB",
           "[truth]") {
     constexpr double kSr = 48000.0;
@@ -1184,22 +1201,45 @@ TEST_CASE("One note's echo dies away with Diffusion and Echo Feedback at the top
     CHECK(late < .5f * early);
 }
 
-TEST_CASE("The tail counts the echo's feedback as it plays", "[engine]") {
+TEST_CASE("The tail lasts as long as the echo where Diffusion adds to its feedback", "[engine]") {
     using P = hx::ParamId;
+    constexpr int kBlock = 240; // 5 ms
     hx::Engine e;
-    e.prepare(48000., 128);
+    e.prepare(48000., kBlock);
     hx::Params p;
+    p[P::ampRelease] = 50.f;
     p[P::echoMix] = 1.f;
     p[P::echoSync] = 0.f;
-    p[P::echoTime] = 1000.f;
-    p[P::echoFeedback] = .9f;
-    p[P::echoDamp] = 0.f;
-    p[P::echoDiffusion] = .5f;
-    const double open = e.tailSeconds(p, {});
+    p[P::echoTime] = 100.f;
+    p[P::echoFeedback] = .75f;
+    p[P::echoDamp] = .35f;
     p[P::echoDiffusion] = 1.f;
-    const double full = e.tailSeconds(p, {});
-    CHECK(full < open);
+    const double tail = e.tailSeconds(p, {});
+    std::array<float, kBlock> l{}, r{};
+    const auto peak = [&] {
+        float top = 0.f;
+        e.process(p, {}, {}, l.data(), r.data(), kBlock);
+        for (std::size_t i = 0; i < l.size(); ++i)
+            top = std::max({top, std::abs(l[i]), std::abs(r[i])});
+        return top;
+    };
+    // A note near the loop's slowest mode, held until the echo has filled.
+    e.noteOn(73, .9f);
+    float held = 0.f;
+    for (int b = 0; b < 200; ++b)
+        held = std::max(held, peak());
+    REQUIRE(held > .05f);
+    e.noteOff(73);
+    double sounds = 0.;
+    for (int b = 1; b <= static_cast<int>(200. * (tail + 2.)); ++b)
+        if (peak() > .001f * held)
+            sounds = b / 200.;
+    CHECK(sounds <= tail);
+
+    // A route that can take Diffusion away again leaves the longest tail reported.
     hx::ModRoutes routes{};
     routes[0] = hx::Matrix::route(hx::ModSource::wheel, P::echoDiffusion, -1.f);
-    CHECK(e.tailSeconds(p, routes) == Catch::Approx(open));
+    CHECK(e.tailSeconds(p, routes) == Catch::Approx(tail));
+    p[P::echoDiffusion] = .5f;
+    CHECK(e.tailSeconds(p, {}) < tail);
 }

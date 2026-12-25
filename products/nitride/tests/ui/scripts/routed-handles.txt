@@ -85,14 +85,14 @@ down 640 600
 drag 660 560
 up 660 560
 expect echoDiffusion 0.572 0.003
-expect echoFeedback 0.567 0.003
+expect echoFeedback 0.555 0.003
 param echoSync 0
 tick 5
 down 640 600
 drag 560 560
 up 560 560
 expect echoTime 832 5
-expect echoFeedback 0.564 0.003
+expect echoFeedback 0.552 0.003
 # The same drags with four macros up.
 param macro1 0.5
 param macro2 0.5
@@ -157,11 +157,11 @@ down 640 600
 drag 660 560
 up 660 560
 expect echoDiffusion 0.415 0.003
-expect echoFeedback 0.427 0.003
+expect echoFeedback 0.415 0.003
 param echoSync 0
 tick 5
 down 640 600
 drag 560 560
 up 560 560
 expect echoTime 653 5
-expect echoFeedback 0.424 0.003
+expect echoFeedback 0.412 0.003

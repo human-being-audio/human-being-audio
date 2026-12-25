@@ -200,12 +200,17 @@ void Engine::renderFingers(Mode mode, const ModeRenderArgs& a, double& bodyL, do
                                                         1.6 * f.slide + 0.45 * f.pressure) *
                                                            12.0 / step,
                                                        0.7, span - 0.7);
+        double loudest = -1.0;
         for (int c = 0; c < copies; ++c) {
             const auto ci = static_cast<std::size_t>(c);
             const double u = hba::dsp::frac(((pitch - floor) / step + c) / span) * span;
             const double weight = copies == 1 ? 1.0 : manifold::bellWeight(u, span, centre, a.bellWidth);
-            const double hz =
-                std::clamp(midiToHz(copies == 1 ? pitch : floor + u * step), manifold::kVoiceMinHz, maxHz);
+            const double midi = copies == 1 ? pitch : floor + u * step;
+            const double hz = std::clamp(midiToHz(midi), manifold::kVoiceMinHz, maxHz);
+            if (a.captureTelemetry && weight > loudest) {
+                loudest = weight;
+                telemetry_.memberHeard[i] = static_cast<float>(midi);
+            }
             auto& ps = partials_[i][ci];
             const auto osc = [&](double& phase, double inc) noexcept HBA_NONBLOCKING {
                 phase = hba::dsp::frac(phase + inc);

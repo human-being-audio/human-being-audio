@@ -576,6 +576,31 @@ TEST_CASE("Hold keeps the partials sounding at their pitch once the input stops"
     CHECK(db(after / during) == Approx(0.0).margin(1.5));
 }
 
+TEST_CASE("Hold takes over from the live partials without a dip, whatever their pitch", "[engine]") {
+    // Between frames a partial turns by its pitch times a hop: 443 Hz by a fraction that would all but cancel the
+    // live frames it crosses from, 468.75 Hz by whole turns.
+    for (const double hz : {257.81, 304.69, 430.66, 440.0, 443.0, 445.31, 468.75, 1000.0}) {
+        Params p = neutral();
+        p[ParamId::guard] = 0.0f;
+        Engine e;
+        e.prepare(kSr, 64);
+        const int total = frames(1.4), on = frames(0.8);
+        Stereo s = silence(total);
+        addSine(s, hz, 0.5);
+        constexpr int kBlock = 64;
+        for (int pos = 0; pos + kBlock <= total; pos += kBlock) {
+            p[ParamId::hold] = pos >= on ? 1.0f : 0.0f;
+            e.process(p, {kBpm, pos / kSr * 2.0, true}, s.l.data() + pos, s.r.data() + pos, kBlock);
+        }
+        const double before = rms(s.l, frames(0.6), frames(0.2));
+        double lowest = 1.0e9;
+        for (int at = on; at < on + frames(0.4); at += frames(0.005))
+            lowest = std::min(lowest, rms(s.l, at, frames(0.01)) / before);
+        INFO(hz << " Hz falls to " << db(lowest) << " dB");
+        CHECK(db(lowest) > -0.5);
+    }
+}
+
 TEST_CASE("Hold turned on over silence waits for something to hold", "[engine]") {
     // On from the first sample, as a recalled session or a bounce has it: the first frame with partials is held.
     Params p = toward(neutral(), kMinor, kA);

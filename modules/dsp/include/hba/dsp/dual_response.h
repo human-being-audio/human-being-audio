@@ -29,6 +29,11 @@ enum class FilterModel : std::uint8_t {
     count = 11
 };
 
+// Whether Shape changes this filter: BP 24, HP 24 and Bypass ignore it.
+constexpr bool filterHasShape(FilterModel m) noexcept {
+    return m != FilterModel::bp24 && m != FilterModel::hp24 && m != FilterModel::bypass;
+}
+
 enum class FilterRouting : std::uint8_t { series = 0, parallel = 1, split = 2, crossFb = 3, count = 4 };
 
 inline constexpr double kPi = 3.14159265358979323846;

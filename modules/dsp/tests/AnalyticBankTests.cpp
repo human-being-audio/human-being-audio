@@ -182,6 +182,49 @@ TEST_CASE("Crystal Echo leaves feedback alone wherever the repeats already die a
     CHECK(Echo::decayingFeedback(.9, 1., 1.) == .9);
 }
 
+TEST_CASE("Crystal Echo's tail lasts until a held note's repeats are 60 dB down", "[dsp]") {
+    using Echo = hba::dsp::HadamardCrystalEcho;
+    // Notes near the loop's slowest modes, held until the echo has filled.
+    struct Note {
+        double diffusion, damp, feedback, seconds, midi, rate = 48000.;
+    };
+    for (const auto& n : {Note{1., .35, .9, .25, 73.},
+                          {1., .7, .9, .1, 73.},
+                          {1., 0., .9, .5, 99.},
+                          {.9, 0., .9, .5, 99.},
+                          {.95, .35, .9, .05, 73.},
+                          {1., .35, .75, .1, 73.},
+                          {.9, .7, .9, .25, 73.},
+                          {0., .35, .9, .25, 60.},
+                          {1., 0., 0., .25, 85.},
+                          {1., .7, .9, .25, 73., 44100.}}) {
+        CAPTURE(n.diffusion, n.damp, n.feedback, n.seconds, n.midi, n.rate);
+        const double rate = n.rate;
+        Echo echo;
+        echo.prepare(rate);
+        const double feedback = Echo::decayingFeedback(n.feedback, n.diffusion, n.damp);
+        const double hz = 440. * std::exp2((n.midi - 69.) / 12.);
+        const auto play = [&](int frame, double level) {
+            double l = level * std::sin(6.283185307179586 * hz * frame / rate), r = l;
+            echo.process(rate, 1., n.seconds, feedback, n.diffusion, n.damp, l, r);
+            return std::max(std::abs(l), std::abs(r));
+        };
+        double held = 0.;
+        const int on = static_cast<int>(rate * std::max(1., 3. * n.seconds));
+        for (int i = 0; i < on; ++i)
+            held = std::max(held, play(i, .15));
+        const double tail = Echo::tailSeconds(n.seconds, n.feedback, n.diffusion, n.damp);
+        const int frames = static_cast<int>(rate * (tail + 2. * n.seconds));
+        int last = 0;
+        for (int i = 0; i < frames; ++i)
+            if (play(i, 0.) > 1.e-3 * held)
+                last = i;
+        CHECK(last / rate <= tail);
+    }
+    // Without Diffusion it is the tap's own repeats and no longer, as a host renders all of it: .9^66 is -60 dB.
+    CHECK(Echo::tailSeconds(.25, .9, 0., .35) == Catch::Approx(67. * .25));
+}
+
 TEST_CASE("Every log spectrum hop matches the windowed DFT including the unfinished first window", "[dsp]") {
     constexpr int bins = 13, length = 64;
     hba::dsp::LogSpectrum<bins, length> analyzer;

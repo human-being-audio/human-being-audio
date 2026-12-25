@@ -288,6 +288,46 @@ TEST_CASE("Truth: every line linesAt reports sounds within a cent of its frequen
     CHECK(measured > 60);
 }
 
+TEST_CASE("Truth: a held finger is reported where its loudest copy sounds, however long it glides",
+          "[truth][mpe-input]") {
+    // One finger, C4, held through eight loops, an octave each. Its reported pitch stays in the world's field, and the
+    // sound is louder there than an octave either side of it.
+    for (const auto mode : {tg::Mode::spiral, tg::Mode::mobius, tg::Mode::copedent}) {
+        for (const auto dir : {tg::SpiralDir::rise, tg::SpiralDir::fall}) {
+            auto p = measuring(mode);
+            p.set(ParamId::spiralDir, static_cast<float>(dir));
+            p.set(ParamId::morphAuto, 1.0f);
+            p.set(ParamId::loopBars, 2.0f); // 2 bars
+            auto engine = std::make_unique<tg::Engine>();
+            engine->prepare(kSr, 128);
+            engine->setRoutes({});
+            engine->setSceneMatrix(tg::matrixForPack(0));
+            engine->memberOn(2, 60, 1.0f);
+            std::array<float, 128> l{}, r{};
+            const double beats = 8.0 * manifold::loopBeats(p), step = 400.0 / 60.0 / kSr;
+            for (int i = 0; i * step < beats; i += 128)
+                engine->process(p, {400.0, i * step, true}, l.data(), r.data(), 128);
+            std::vector<double> heard; // the transport standing still, so no glide smears a copy's level
+            for (int i = 0; i < static_cast<int>(0.4 * kSr); ++i) {
+                engine->process(p, {30.0, beats, true}, l.data(), r.data(), 1);
+                heard.push_back(static_cast<double>(l[0]));
+            }
+            const double at = static_cast<double>(engine->telemetry().memberHeard[0]);
+            const auto levelAt = [&](double midi) {
+                return amplitudeAt(heard, static_cast<int>(0.2 * kSr), static_cast<int>(0.2 * kSr),
+                                   hba::dsp::midiToHz(midi));
+            };
+            const double level = levelAt(at);
+            CAPTURE(static_cast<int>(mode), static_cast<int>(dir), at, level);
+            CHECK(at > 12.0);
+            CHECK(at < 112.0);
+            CHECK(level > 0.01);
+            CHECK(level > levelAt(at - 12.0));
+            CHECK(level > levelAt(at + 12.0));
+        }
+    }
+}
+
 TEST_CASE("Truth: Spiral's and Mobius' bells weigh the partials as linesAt says", "[truth][bell]") {
     // Tolerance: 0.1 dB, each line's amplitude relative to the loudest measured line, against its level times the
     // crossover's high side, the filter and the DC blocker at its frequency (manifold::crossoverResponse,
@@ -488,24 +528,27 @@ TEST_CASE("Truth: each filter mode's response is filterResponse, at every rate",
 }
 
 TEST_CASE("Truth: FreqShift moves a tone by filterShiftHz, the channels opposite ways", "[truth][filter]") {
-    // Tolerance: 0.05 Hz (each output measured over 1 s). Resonance 0, so the shifter's feedback adds no copies.
+    // Tolerance: 0.05 Hz (each output measured over 1 s). Resonance 0, so the shifter's feedback adds no copies. The
+    // 60 Hz tone goes past 0 Hz one way at every shift.
     double worst = 0.0;
     const auto hilbert = hba::dsp::HilbertCoefs::make(kSr);
     for (const double cutoff : {200.0, 800.0, 3000.0, 12000.0}) {
         const auto c = manifold::filterCoefs(static_cast<int>(tg::FilterMode::freqShift), cutoff, 0.0, 0.0, kSr);
-        for (const double sign : {1.0, -1.0}) {
-            tg::FilterChannel channel;
-            channel.reset(1u);
-            std::vector<double> y;
-            const double tone = 1500.0;
-            for (int i = 0; i < static_cast<int>(1.5 * kSr); ++i)
-                y.push_back(
-                    channel.process(c, 0.1 * std::sin(kTwoPi * tone * static_cast<double>(i) / kSr), sign, hilbert));
-            const double expected = tone + sign * manifold::filterShiftHz(cutoff);
-            const double got = peakHz(y, static_cast<int>(0.5 * kSr), static_cast<int>(kSr), expected, 4.0);
-            CAPTURE(cutoff, sign, expected, got);
-            CHECK(std::abs(got - expected) < 0.05);
-            worst = std::max(worst, std::abs(got - expected));
+        for (const double tone : {60.0, 1500.0}) {
+            for (const double sign : {1.0, -1.0}) {
+                tg::FilterChannel channel;
+                channel.reset(1u);
+                std::vector<double> y;
+                for (int i = 0; i < static_cast<int>(1.5 * kSr); ++i)
+                    y.push_back(channel.process(c, 0.1 * std::sin(kTwoPi * tone * static_cast<double>(i) / kSr), sign,
+                                                hilbert));
+                const double expected = manifold::shiftedHz(tone, sign * manifold::filterShiftHz(cutoff));
+                const double got = peakHz(y, static_cast<int>(0.5 * kSr), static_cast<int>(kSr), expected, 4.0);
+                CAPTURE(cutoff, tone, sign, expected, got);
+                CHECK(expected > 0.0);
+                CHECK(std::abs(got - expected) < 0.05);
+                worst = std::max(worst, std::abs(got - expected));
+            }
         }
     }
     std::printf("[truth] freq shift: worst %.4f Hz (tolerance 0.05 Hz)\n", worst);

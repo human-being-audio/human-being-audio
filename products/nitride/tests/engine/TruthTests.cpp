@@ -50,6 +50,23 @@ TEST_CASE("All 10 filter topologies match analytical response within 0.05 dB acr
     }
 }
 
+TEST_CASE("The filters said to ignore Shape are the ones it leaves alone", "[truth]") {
+    std::vector<double> impulse(512, 0.0);
+    impulse[0] = 0.5;
+    for (int m = 0; m < static_cast<int>(hl::FilterModel::count); ++m) {
+        const auto model = static_cast<hl::FilterModel>(m);
+        const auto played = [&](double shape) {
+            std::vector<double> out(impulse.size());
+            hl::Engine::measureFilterBlock({model, 1400.0, 0.42, shape, true},
+                                           {hl::FilterModel::bypass, 8000.0, 0.0, 0.0, true}, hl::FilterRouting::series,
+                                           0.0, 48000.0, impulse.data(), out.data(), static_cast<int>(out.size()));
+            return out;
+        };
+        INFO("model " << m);
+        CHECK((played(0.0) != played(1.0)) == filterHasShape(model));
+    }
+}
+
 TEST_CASE("Dual-filter routings (Series, Parallel, Split, Cross-FB) match analytical response within 0.05 dB",
           "[truth]") {
     constexpr double kSr = 48000.0;
@@ -291,7 +308,7 @@ TEST_CASE("GlideMode::always glides from previous note and high-rate 192kHz Spac
 namespace {
 
 // The loudest sample a short note leaves once the tail the engine reported at its end has passed.
-double peakAfterTail(const hl::Params& p, const hl::ModRoutes& routes) {
+double peakAfterTail(const hl::Params& p, const hl::ModRoutes& routes, int note) {
     constexpr int kBlock = 240; // 5 ms
     hl::Engine e;
     e.prepare(48000.0, kBlock);
@@ -307,9 +324,9 @@ double peakAfterTail(const hl::Params& p, const hl::ModRoutes& routes) {
         }
         return top;
     };
-    e.noteOn(48, 0.9f, 1);
-    REQUIRE(peak(0.2) > 0.05);
-    e.noteOff(48, 1);
+    e.noteOn(note, 0.9f, 1);
+    REQUIRE(peak(0.5) > 0.05);
+    e.noteOff(note, 1);
     (void)peak(e.tailSeconds(p, routes));
     return peak(0.1);
 }
@@ -321,6 +338,7 @@ TEST_CASE("The reported tail lasts until a routed release or a long echo has die
     hl::Params p;
     p[P::ampRelease] = 100.0f;
     hl::ModRoutes routes{};
+    int note = 48;
     SECTION("a macro lengthens the release") {
         p[P::echoMix] = 0.0f;
         p[P::macro1] = 1.0f;
@@ -339,10 +357,18 @@ TEST_CASE("The reported tail lasts until a routed release or a long echo has die
         p[P::echoMix] = 0.6f;
         p[P::echoSync] = 0.0f;
         p[P::echoTime] = 60.0f;
-        p[P::echoFeedback] = 0.92f;
+        p[P::echoFeedback] = 0.90f;
         p[P::echoDiffusion] = 0.0f;
     }
-    CHECK(peakAfterTail(p, routes) < 0.001);
+    SECTION("Diffusion adds to the echo's feedback") {
+        p[P::echoMix] = 0.6f;
+        p[P::echoSync] = 0.0f;
+        p[P::echoTime] = 100.0f;
+        p[P::echoFeedback] = 0.75f;
+        p[P::echoDiffusion] = 1.0f;
+        note = 73; // near the loop's slowest mode
+    }
+    CHECK(peakAfterTail(p, routes, note) < 0.001);
 }
 
 TEST_CASE("One note's echo dies away with Diffusion and Echo Feedback at the top", "[engine]") {
@@ -352,7 +378,7 @@ TEST_CASE("One note's echo dies away with Diffusion and Echo Feedback at the top
     p[P::echoMix] = 1.0f;
     p[P::echoSync] = 0.0f;
     p[P::echoTime] = 40.0f;
-    p[P::echoFeedback] = 0.92f;
+    p[P::echoFeedback] = 0.90f;
     p[P::echoDiffusion] = 1.0f;
     p[P::echoDamp] = 0.0f;
     hl::Engine e;
@@ -382,7 +408,8 @@ TEST_CASE("The echo and its tail follow a host at 20 and at 400 BPM", "[engine][
     hl::Params p;
     p[P::echoMix] = 0.5f;
     p[P::echoSync] = 1.0f;
-    p[P::echoFeedback] = 0.0f; // one repeat
+    p[P::echoFeedback] = 0.0f;  // one repeat,
+    p[P::echoDiffusion] = 0.0f; // and no cloud after it
     const double quarters = hl::kEchoDivQuarters[static_cast<std::size_t>(p.choice(P::echoDiv))];
     for (const double bpm : {20.0, 400.0}) {
         hl::Engine e;

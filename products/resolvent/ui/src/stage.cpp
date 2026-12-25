@@ -116,12 +116,6 @@ constexpr std::array<Station, kStationCount> kStations{{
     {"Output", Focus::output},
 }};
 
-std::string pct(float v) {
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(v * 100.0f)));
-    return buf;
-}
-
 std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
@@ -811,16 +805,15 @@ class Stage final : public Panel {
             case Focus::echo: {
                 hline(canvas, x, y + h - px(2.0f), w, 1.0f, t.inkA(0.14f * bright));
                 const double span = p.echoSeconds * std::max(4, p.repeatCount + 1);
+                const float bw = std::clamp(0.7f * static_cast<float>(p.echoSeconds / span) * w, 1.0f, px(4.0f));
                 for (int k = 0; k < p.repeatCount; ++k) {
                     const auto& r = p.repeats[static_cast<std::size_t>(k)];
                     const float bx = x + static_cast<float>(r.seconds / span) * w;
-                    if (bx > x + w)
-                        break;
                     const float u =
                         std::clamp((static_cast<float>(r.louderDb) - kRepeatFloorDb) / -kRepeatFloorDb, 0.0f, 1.0f);
                     const float bh = std::max(px(2.0f), u * (h - px(4.0f)));
                     canvas.setColor(hba::ui::colour::withAlpha(moveColour(), (p.send > 1.0e-6 ? 0.9f : 0.3f) * bright));
-                    canvas.rectangle(bx - px(2.0f), y + h - px(2.0f) - bh, px(4.0f), bh);
+                    canvas.rectangle(bx - 0.5f * bw, y + h - px(2.0f) - bh, bw, bh);
                 }
                 break;
             }

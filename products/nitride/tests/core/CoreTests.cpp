@@ -107,6 +107,16 @@ TEST_CASE("A preset names its schema and its bank, or is refused", "[core][prese
     }
 }
 
+TEST_CASE("Echo and Phaser Feedback end where the engine stops them, and a preset past the end loads at it",
+          "[core][preset]") {
+    const auto past = hl::parsePreset(
+        R"({"schemaVersion":2,"params":{"oscABank":"Original","echoFeedback":0.92,"phaserFeedback":-0.85}})");
+    REQUIRE(past);
+    CHECK(past->params[hl::ParamId::echoFeedback] == 0.90f);
+    CHECK(past->params[hl::ParamId::phaserFeedback] == -0.82f);
+    CHECK(hl::clampValue(hl::spec(hl::ParamId::phaserFeedback), 0.85f) == 0.82f);
+}
+
 TEST_CASE("Preset JSON serialization round-trips parameters, macros, routes, and curves", "[core]") {
     hl::Preset p;
     p.name = "Silver Prism";

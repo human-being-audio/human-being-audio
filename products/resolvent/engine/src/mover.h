@@ -424,14 +424,7 @@ class PartialMover {
         if (!hold) {
             holding_ = false;
             waitEnergy_ = 0.0;
-        } else if (!holding_ && settled()) {
-            heldCount_ = 0;
-            for (int j = 0; j < picker_.count(); ++j)
-                held_[static_cast<std::size_t>(heldCount_++)] = capture(picker_.partial(j), reL, imL, reR, imR);
-            std::copy(picker_.envelopes().begin(), picker_.envelopes().end(), heldEnvelope_.begin());
-            holding_ = true;
-        }
-        if (holding_) {
+        } else if (holding_) {
             // Each held partial carries on at its own frequency: its lobe turns by that much every hop.
             for (int j = 0; j < heldCount_; ++j) {
                 Source& h = held_[static_cast<std::size_t>(j)];
@@ -442,8 +435,17 @@ class PartialMover {
                     rotate(h.reL[b], h.imL[b], c, sn);
                     rotate(h.reR[b], h.imR[b], c, sn);
                 }
-                sources_[static_cast<std::size_t>(j)] = h;
             }
+        } else if (settled()) {
+            heldCount_ = 0;
+            for (int j = 0; j < picker_.count(); ++j)
+                held_[static_cast<std::size_t>(heldCount_++)] = capture(picker_.partial(j), reL, imL, reR, imR);
+            std::copy(picker_.envelopes().begin(), picker_.envelopes().end(), heldEnvelope_.begin());
+            holding_ = true;
+        }
+        if (holding_) {
+            for (int j = 0; j < heldCount_; ++j)
+                sources_[static_cast<std::size_t>(j)] = held_[static_cast<std::size_t>(j)];
             sourceCount_ = heldCount_;
             return;
         }

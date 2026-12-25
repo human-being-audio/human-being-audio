@@ -36,6 +36,8 @@ struct TelemetrySnapshot {
     std::array<int, kVoiceCount> memberChannels{};
     std::array<float, kVoiceCount> memberPressure{};
     std::array<float, kVoiceCount> memberSlide{};
+    // Where each MPE finger is heard: its loudest copy, wrapped into the world's field. voicePitches counts its turns.
+    std::array<float, kVoiceCount> memberHeard{};
     bool memberPerformance = false;
     // Spiral's bank on its root voice: each partial's position 0..7 (Mobius: each copy's octave x 7/4) and its bell
     // weight 0..1.

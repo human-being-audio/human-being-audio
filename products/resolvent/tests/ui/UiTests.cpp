@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <complex>
+#include <string>
 #include <vector>
 
 using namespace cn;
@@ -160,6 +161,21 @@ TEST_CASE("The Glide map draws where the engine plays each pitch, with its share
     }
 }
 
+TEST_CASE("The Glide map's text names the largest shares, the largest first", "[ui]") {
+    Params p = neutral();
+    p[ParamId::notes] = 21.0f; // Chromatic
+    p[ParamId::reach] = 1.5f;
+    p[ParamId::morph] = 1.0f;
+    const auto pics = Pictured::compute(p, law::Held{}, 0.0, kSr, kBpm, nullptr);
+    const auto& col = pics.map[static_cast<std::size_t>(mapIndexNear(60.0))];
+    REQUIRE(col.count > 3);
+    const std::string text = playsText(pics, 60.0f);
+    INFO(text);
+    CHECK(text.starts_with("C4 plays C4 49%, "));
+    CHECK(text.find("B3 20%") != std::string::npos);
+    CHECK(text.find("C#4 20%") != std::string::npos);
+}
+
 TEST_CASE("At rest the map is the diagonal", "[ui][truth]") {
     Params p = neutral();
     const auto pics = Pictured::compute(p, law::Held{}, 0.0, kSr, kBpm, nullptr);
@@ -214,6 +230,24 @@ TEST_CASE("The Echo page draws each repeat's time, side and level as the engine 
             }
         }
     }
+}
+
+TEST_CASE("The Echo page draws every repeat down to its floor, at any Feedback", "[ui]") {
+    for (const float feedback : {0.3f, 0.7f, 0.75f, 0.9f})
+        for (const float ping : {0.0f, 0.5f, 1.0f}) {
+            Params p = neutral();
+            p[ParamId::echo] = 1.0f;
+            p[ParamId::feedback] = feedback;
+            p[ParamId::echoTilt] = 0.0f;
+            p[ParamId::pingPong] = ping;
+            const auto pics = Pictured::compute(p, law::Held{}, 0.0, kSr, kBpm, nullptr);
+            REQUIRE(pics.repeatCount >= 1);
+            const double last = pics.repeats[static_cast<std::size_t>(pics.repeatCount - 1)].louderDb;
+            INFO("Feedback " << feedback << ", Ping-Pong " << ping << ": " << pics.repeatCount
+                             << " repeats, the last at " << last << " dB");
+            CHECK(last >= static_cast<double>(kRepeatFloorDb));
+            CHECK(last + db(static_cast<double>(feedback)) < static_cast<double>(kRepeatFloorDb));
+        }
 }
 
 TEST_CASE("The Echo page draws each repeat's pitch where the main move, Resolve and Climb take it", "[ui][truth]") {

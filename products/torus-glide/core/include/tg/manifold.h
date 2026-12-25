@@ -495,6 +495,8 @@ inline double filterQ(double res) noexcept HBA_NONBLOCKING { return 0.707 + res 
 inline double filterShiftHz(double filterHz) noexcept HBA_NONBLOCKING {
     return std::clamp(std::log2(std::max(filterHz, 24.0) / 800.0) * 155.0, -780.0, 780.0);
 }
+// Where a line at `hz` sounds once FreqShift has moved it by `shift`: one moved past 0 Hz comes back up.
+inline double shiftedHz(double hz, double shift) noexcept { return std::abs(hz + shift); }
 inline FilterCoefs filterCoefs(int modeChoice, double hz, double res, double drive,
                                double sampleRate) noexcept HBA_NONBLOCKING {
     FilterCoefs c;

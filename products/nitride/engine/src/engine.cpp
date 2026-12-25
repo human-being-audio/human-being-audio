@@ -1012,7 +1012,7 @@ struct Engine::Impl {
             const double chorusRate = std::clamp(mv(ParamId::chorusRate), 0.05, 5.0);
             const double phaserMix = std::clamp(mv(ParamId::phaserMix), 0.0, 1.0);
             const double phaserRate = std::clamp(mv(ParamId::phaserRate), 0.02, 8.0);
-            const double phaserFb = std::clamp(mv(ParamId::phaserFeedback), -0.85, 0.85);
+            const double phaserFb = std::clamp(mv(ParamId::phaserFeedback), -0.82, 0.82);
             const double echoMix = std::clamp(mv(ParamId::echoMix), 0.0, 1.0);
             const double echoDiff = std::clamp(mv(ParamId::echoDiffusion), 0.0, 1.0);
             const double echoDamp = std::clamp(mv(ParamId::echoDamp), 0.0, 1.0);
@@ -1495,16 +1495,12 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double relSec = std::clamp(static_cast<double>(high[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
     double echoTail = 0.0;
     if (high[ParamId::echoMix] > 0.01f) {
-        // The echo takes the most feedback where Diffusion is lowest and Damp highest.
-        const double fb = HadamardCrystalEcho::decayingFeedback(
-            std::clamp(static_cast<double>(high[ParamId::echoFeedback]), 0.0, 0.90),
-            static_cast<double>(low[ParamId::echoDiffusion]), static_cast<double>(high[ParamId::echoDamp]));
         const double delaySec =
             echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv), high[ParamId::echoTime],
                              impl_->lastBpm.load(std::memory_order_relaxed));
-        // The first repeat comes back whole; each one after it is down by the feedback, to -60 dB.
-        const double repeats = fb > 0.0 ? 1.0 + std::ceil(-3.0 / std::log10(fb)) : 1.0;
-        echoTail = delaySec * repeats;
+        echoTail = HadamardCrystalEcho::tailSeconds(delaySec, static_cast<double>(high[ParamId::echoFeedback]),
+                                                    static_cast<double>(high[ParamId::echoDiffusion]),
+                                                    static_cast<double>(low[ParamId::echoDamp]));
     }
     return relSec + echoTail + 0.05;
 }

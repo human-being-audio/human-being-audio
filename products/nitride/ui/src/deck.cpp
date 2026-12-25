@@ -45,6 +45,7 @@ using Page = hba::kit::PageOf<Context>;
 
 // The Space picture's axes: a free echo against 2.4 s (its longest time is half of that), levels down to -60 dB.
 constexpr float kEchoFreeSpanSec = 2.4f;
+constexpr float kEchoFeedbackTop = spec(ParamId::echoFeedback).max; // the top of the echo's picture
 constexpr float kEchoFloorDb = -60.0f;
 
 struct EchoAxis {
@@ -582,6 +583,7 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     p.valueAt(ParamId::filt1Cutoff, "F1 CUTOFF", 0, 0);
     p.valueAt(ParamId::filt1Res, "F1 RES", 1, 0);
     auto& shp1Tape = p.valueAt(ParamId::filt1Shape, "SINE FB", 0, 1);
+    shp1Tape.setRelevant([&ctx] { return filterHasShape(filt1ModelAt(choiceOf(ctx, ParamId::filt1Model))); });
     p.valueAt(ParamId::filt1EnvAmt, "F1 ENV AMT", 1, 1);
     p.valueAt(ParamId::filt1FmAmt, "F1 AUDIO FM", 0, 2);
     p.valueAt(ParamId::filt1KeyTrack, "F1 KEY TRK", 1, 2);
@@ -696,7 +698,7 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     p.valueAt(ParamId::filt2Cutoff, "F2 CUTOFF", 0, 0).setRelevant(f2On);
     p.valueAt(ParamId::filt2Res, "F2 RES", 1, 0).setRelevant(f2On);
     auto& shp2Tape = p.valueAt(ParamId::filt2Shape, "SHAPE", 0, 1);
-    shp2Tape.setRelevant(f2On);
+    shp2Tape.setRelevant([&ctx] { return filterHasShape(filt2ModelAt(choiceOf(ctx, ParamId::filt2Model))); });
     p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1).setRelevant(f2On);
     p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2).setRelevant(f2On);
     p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant(f2On);
@@ -822,7 +824,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                                     : ctx.model.restParams()[ParamId::echoFeedback];
             // On the picture's time axis: the handle stands at the first repeat.
             return visage::Point{std::clamp(tm * 0.001f / kEchoFreeSpanSec, 0.0f, 1.0f),
-                                 std::clamp(fb / 0.92f, 0.0f, 1.0f)};
+                                 std::clamp(fb / kEchoFeedbackTop, 0.0f, 1.0f)};
         };
         eh.pick = [&ctx](visage::Point u) {
             const auto& time = spec(ParamId::echoTime);
@@ -830,7 +832,7 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                           ctx.model.throughRoutes(ParamId::echoTime,
                                                   std::clamp(u.x * kEchoFreeSpanSec * 1000.0f, time.min, time.max)));
             ctx.model.set(ParamId::echoFeedback,
-                          ctx.model.throughRoutes(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f)));
+                          ctx.model.throughRoutes(ParamId::echoFeedback, u.y * kEchoFeedbackTop));
         };
         g.addHandle(std::move(eh));
     }
@@ -845,13 +847,13 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
                                       : ctx.model.restParams()[ParamId::echoDiffusion];
             const float fb = played ? ctx.model.played(static_cast<int>(ParamId::echoFeedback))
                                     : ctx.model.restParams()[ParamId::echoFeedback];
-            return visage::Point{std::clamp(diff, 0.0f, 1.0f), std::clamp(fb / 0.92f, 0.0f, 1.0f)};
+            return visage::Point{std::clamp(diff, 0.0f, 1.0f), std::clamp(fb / kEchoFeedbackTop, 0.0f, 1.0f)};
         };
         sh.pick = [&ctx](visage::Point u) {
             ctx.model.set(ParamId::echoDiffusion,
                           ctx.model.throughRoutes(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f)));
             ctx.model.set(ParamId::echoFeedback,
-                          ctx.model.throughRoutes(ParamId::echoFeedback, std::clamp(u.y * 0.92f, 0.0f, 0.92f)));
+                          ctx.model.throughRoutes(ParamId::echoFeedback, u.y * kEchoFeedbackTop));
         };
         g.addHandle(std::move(sh));
     }
