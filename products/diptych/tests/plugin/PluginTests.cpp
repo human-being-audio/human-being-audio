@@ -945,6 +945,7 @@ TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
         inGainParam->setValueNotifyingHost(inGainParam->convertTo0to1(-6.0f));
         proc->state.getParameter("quality")->setValueNotifyingHost(q);
         proc->prepareToPlay(96000.0, 256);
+        dp::PluginModel model(*proc);
         juce::AudioBuffer<float> buf(2, 256);
         juce::MidiBuffer midi;
         for (int b = 0; b < 4; ++b) {
@@ -956,7 +957,6 @@ TEST_CASE("The meters and the report reach the editor's model", "[plugin]") {
             }
             proc->processBlock(buf, midi);
         }
-        dp::PluginModel model(*proc);
         model.refreshVisuals();
         // The IN meter reports the post-inputGain peak, matching telemetry.inPeakL/R and FakeModel.
         const float expectedInDb = 20.0f * std::log10(0.4f) - 6.0f;
