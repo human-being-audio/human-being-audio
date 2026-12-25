@@ -44,6 +44,6 @@ Close your host and run ./install.sh in this directory. Without sudo, it copies
 $places
 and says what it replaced. Then rescan plug-ins in your host.
 To uninstall, run ./install.sh --uninstall: it removes what install.sh installed, and nothing else.
-${manual}Source and dependency pins: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/products/$PRODUCT
+${manual}Source and dependency pins: https://github.com/$GITHUB_REPOSITORY/tree/${HBA_RELEASE_SOURCE:-$GITHUB_SHA}/products/$PRODUCT
 INSTALL
 tar -C "$stage" -czf "dist/$LINUX_FILE" "$NAME"

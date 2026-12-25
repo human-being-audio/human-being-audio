@@ -175,8 +175,10 @@ def tag_checkout(work, has_script):
 class LinuxArchiveTests(test_bundle.Planned):
     def test_a_products_archive_holds_its_manual_licence_and_install_notes(self):
         item = release.product("tract-form")
-        for stage in (None, "experiment"):
-            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
+        # A release pinned to an older commit builds that one, while GITHUB_SHA stays the workflow's.
+        pinned = {"HBA_RELEASE_SOURCE": "b" * 40}
+        for stage, source in ((None, {}), ("experiment", {}), (None, pinned)):
+            with self.subTest(stage=stage, source=source), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
                 env = stub_tools(work / "bin", {"node": STUB_NODE})
                 payload = work / "payload"
@@ -197,6 +199,7 @@ class LinuxArchiveTests(test_bundle.Planned):
                     GITHUB_SHA="c" * 40,
                     LINUX_FILE="tract-form.tar.gz",
                     PAYLOAD=str(payload),
+                    **source,
                 )
                 subprocess.run(["bash", str(root / "factory/release/linux.sh")], cwd=root, env=env, check=True)
                 archive = root / "dist/tract-form.tar.gz"
@@ -229,7 +232,7 @@ class LinuxArchiveTests(test_bundle.Planned):
                 self.assertTrue(
                     install.endswith(
                         "Source and dependency pins: https://github.com/human-being-audio/"
-                        f"human-being-audio/tree/{'c' * 40}/products/tract-form\n"
+                        f"human-being-audio/tree/{source.get('HBA_RELEASE_SOURCE', 'c' * 40)}/products/tract-form\n"
                     )
                 )
                 self.assertEqual(read_member(archive, "Tract Form/install.list"), ".\tTract Form\t9.8.7\n")

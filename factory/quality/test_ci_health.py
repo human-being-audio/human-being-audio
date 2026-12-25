@@ -21,9 +21,21 @@ HASH_A, HASH_B = "a" * 64, "b" * 64  # hashFiles' SHA-256
 
 
 def cache(
-    id_: int, key: str, ref: str = "refs/heads/main", created: str = "2026-11-29T00:00:00Z", mb: int = 10
+    id_: int,
+    key: str,
+    ref: str = "refs/heads/main",
+    created: str = "2026-11-29T00:00:00Z",
+    mb: int = 10,
+    restored: str | None = None,
 ) -> ci_health.CacheRecord:
-    return {"id": id_, "key": key, "ref": ref, "created_at": created, "size_in_bytes": mb * 2**20}
+    return {
+        "id": id_,
+        "key": key,
+        "ref": ref,
+        "created_at": created,
+        "last_accessed_at": restored or created,
+        "size_in_bytes": mb * 2**20,
+    }
 
 
 def job(
@@ -133,6 +145,20 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18, 20, 23})
         self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
         self.assertIn("cpm-plugin-v3-macOS-", dead[6])
+
+    def test_an_entry_restored_since_a_newer_one_was_saved_is_kept(self):
+        # The nightly bundle builds older tags on main, so its entry is the newest; main's builds restore their own.
+        caches = [
+            cache(
+                1, f"cpm-plugin-v3-Linux-{HASH_A}-stock", created="2026-12-24T18:44:14Z", restored="2026-12-25T15:47:00Z"
+            ),
+            cache(2, f"cpm-plugin-v3-Linux-{HASH_B}-stock", created="2026-12-25T14:14:00Z"),
+            cache(
+                3, f"cpm-plugin-v3-macOS-{HASH_A}-stock", created="2026-12-24T18:32:49Z", restored="2026-12-25T14:06:52Z"
+            ),
+            cache(4, f"cpm-plugin-v3-macOS-{HASH_B}-stock", created="2026-12-25T14:30:04Z"),
+        ]
+        self.assertEqual([c["id"] for c, _ in ci_health.dead_caches(caches, open_prs=set())], [3])
 
     def test_caches_left_on_deleted_merge_queue_branches_are_counted_apart(self):
         queue = "refs/heads/gh-readonly-queue/main/pr-{}-0123abcd"

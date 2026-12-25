@@ -60,6 +60,8 @@ NATIVE_WORKFLOW = (
     ".github/actions/windows-product/",
 )
 SHARED = ("studio.json", *NATIVE_WORKFLOW)
+# The mark every product's About page draws, compiled into its hba_studio_ui (cmake/StudioProduct.cmake).
+STUDIO_MARK = "design/studio/mark.png"
 TEST_ALLOWANCE = "cmake/test-budget/allowance.json"
 # Tool settings that one job alone reads: clang-format's by the format job, and clang-tidy's by the Ubuntu job's
 # studio-lint, which then checks every translation unit of every product.
@@ -221,7 +223,8 @@ MACOS_LONGEST_FIRST = (
     "isotidal",
     "afterbar",
 )
-# Per-lane median step seconds (measured over successful builds to 18 December 2026, Stage's to the 23rd) used by greedy
+# Per-lane median step seconds (measured over successful builds to 18 December 2026, Stage's to the 23rd, Skewline's to
+# the 25th) used by greedy
 # LPT bin-packing so each runner in a lane finishes near the same wall time. A product missing here gets the lane's
 # largest weight so new products lead and spread across distinct batches.
 LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
@@ -246,6 +249,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "torus-glide": 250,
         "orbit-tension": 237,
         "varactor": 233,
+        "skewline": 230,
         "pole-field": 228,
         "prism-vein": 218,
         "drive-braid": 214,
@@ -282,6 +286,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "lumenverb": 178,
         "hitglide": 178,
         "varactor": 174,
+        "skewline": 173,
         "peak-mantle": 170,
         "backplane": 164,
         "hba-2x9": 162,
@@ -311,6 +316,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "lumenverb": 144,
         "peak-mantle": 143,
         "hba-2x9": 141,
+        "skewline": 140,
         "hitglide": 138,
         "vitrelith": 138,
         "phase-weld": 137,
@@ -340,6 +346,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hba-2x9": 20,
         "stage": 19,
         "vitrelith": 18,
+        "skewline": 17,
         "subprint": 16,
         "torus-glide": 16,
         "drive-braid": 14,
@@ -823,6 +830,8 @@ def affected(
     studio = cmake_text(root / "cmake")
     selected: set[str] = set(direct)
     for p in changes:
+        if p == STUDIO_MARK and not realtime:
+            return list(products)
         if p.startswith("modules/") and not SHARED_TESTS.match(p):
             scoped = module_consumers(p, products, root, realtime=realtime)
             if scoped is None:

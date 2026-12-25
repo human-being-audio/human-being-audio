@@ -1777,6 +1777,17 @@ class NativeQualityTests(unittest.TestCase):
         kick_stencil_plan = native.plan_checks(products, ["products/kick-stencil/engine/src/engine.cpp"])
         self.assertNotIn("factory", kick_stencil_plan["jobs"])
 
+    def test_the_studio_mark_builds_every_product_that_draws_it(self):
+        self.assertIn(native.STUDIO_MARK, (native.ROOT / "cmake/StudioProduct.cmake").read_text())
+        plan = native.plan_checks(CATALOGUE, [native.STUDIO_MARK], event="merge_group")
+        self.assertEqual(plan["products"], CATALOGUE)
+        for lane in ("macos", "windows"):
+            self.assertEqual(set(plan[lane]), set(CATALOGUE) - {"livecut-redux"})
+        self.assertIn("livecut", plan["jobs"])
+        self.assertEqual(plan["realtime"], [], "the engine tests draw no About page")
+        for other in ("design/studio/mark.svg", "design/studio/render-installers.sh"):
+            self.assertEqual(native.plan_checks(CATALOGUE, [other], event="merge_group")["products"], [])
+
     def test_diptych_reads_instrument_filters_and_marks_but_showcase_reads_only_the_filters(self):
         filters = ("products/kymogram/core/include/vn/zplane_law.h", "products/kymogram/core/include/vn/biquad.h")
         marks = [

@@ -26,8 +26,8 @@ cycle. The modes are the shared lane modes: Sync (the host's position), Retrig (
 - Defaults (`feel` 0, `speed` 1, `swing` 0.5) leave any lane without explicit feel/speed/swing modulation
   bit-identical to a straight cycle. `modules/dsp/tests/MotionTests.cpp` holds that, the steps, the swing and
   `laneTimePhase == resolveLanePhase` to the bit.
-- Live's 64-automatable limit: Speed is host-automatable where the budget allows (HBA-2X9), and a modulation
-  destination everywhere, so a macro (host parameters 0–7) performs it. Phase and swing are destinations.
+- Length, Rate, Phase, Swing, Depth and Speed are host-automatable and modulation destinations, so a lane can be
+  recorded and a macro (host parameters 0–7) can perform it.
 
 ## The page (kit `addMotionValues` + `addMotion`)
 
