@@ -1,0 +1,42 @@
+# The circuit's controls beside the response, under fingers: each word of the routing above, below and on it, and the link
+# and the balance next to it. A finger held on one opens its menu and changes nothing.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+finger 1 down 827 248
+finger 1 up 827 248
+tick 8
+expect routing 1
+finger 1 down 885 284
+finger 1 up 885 284
+tick 8
+expect routing 2
+finger 1 down 943 266
+finger 1 up 943 266
+tick 8
+expect routing 3
+finger 1 down 1026 252
+finger 1 up 1026 252
+tick 8
+expect link 1
+finger 1 down 1026 286
+finger 1 up 1026 286
+tick 8
+expect link 0
+finger 1 hold 1026 269
+expect link 0
+offers Reset to default
+dismiss
+finger 1 hold 827 266
+expect routing 3
+offers Reset to default
+dismiss
+finger 1 down 1152 262
+finger 1 drag 1165 262
+finger 1 drag 1190 262
+finger 1 up 1190 262
+expect balance 0.1 0.01
+expect gestures 0
+touch off

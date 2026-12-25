@@ -10,7 +10,8 @@ upright, beside them on its side.
 |---|---|---|
 | iPad Pro 11-inch, landscape | 1194 across | `size 93.3` |
 | iPad mini, landscape | 1133 across | `size 88.5` |
-| 12.9-inch, upright | 1024 across | `size 80` |
+| 13-inch, landscape | 1366 across | `size 106.7` |
+| 13-inch, upright | 1024 across | `size 80` |
 | 11-inch, upright, the deck shown | the widest column, 699 | `window 699 1110` |
 | iPad mini, upright, the deck shown | the same | `window 699 1029` |
 | Half the screen (Split View) | 590 across | `window 590 820` |
@@ -23,7 +24,12 @@ upright, beside them on its side.
 | iPhone Duo open, upright | 669 across | `window 669 568` |
 | iPhone Duo open, on its side | 951 across, the deck away | `size 74.3` |
 
-`touch on` comes first: without it, a narrow window shows the desktop's design.
+An effect has no keys. Its app may dock a bar instead, which takes far less: an iPad mini on its side is then `size 84`,
+an iPhone upright `window 402 720`, one on its side `window 591 375` to `window 674 381`, and an open Duo on its side,
+too small for the design with its deck, `window 699 575`.
+
+`touch on` comes first: without it, a narrow window shows the desktop's design. A page slides into place as it opens, so
+wait 16 ticks after `focus` before measuring.
 
 What fingers change at every size: `Context::touch` is true, the kit's pages put their rows a finger apart, and the deck
 grows to make room for them: by 110 design pixels, or more from 78 to 88.5% (`touchDeckGrowth`).
@@ -93,8 +99,9 @@ how far the brightest pixel in a box stands above the darkest: near 0 where the 
   fits at 93% overlaps at 65%.** Lay it out from measured widths, one control after another, and decide what goes when
   there is no room.
 - **Give the source strip `touchWidth()`, not `contentWidth()`, when `ctx.touch`**, as far as the stage has room. At its
-  desktop width each source is a control narrower than 44 points, and `touchTargets` names it. Only Nitride does this so
-  far (`git grep touchWidth -- products`).
+  desktop width each source is a control narrower than 44 points, and `touchTargets` names it. Where the strip ends at
+  the stage's edge, `setTrail` leaves its last word's square the room (`git grep touchWidth -- products`: Nitride and
+  Diptych so far).
 - For a row of words of your own, `hba/kit/finger_row.h` works out the cells.
 - Where a control must be exactly a square, use `TouchRouter::kSquare` (46). Two neighbours at 44 measure 42 once their
   edges round.
@@ -111,7 +118,9 @@ shows that at the window's full height (`window 699 1110`), and one without show
 deck's last rows lie under the macro bar and can't be pressed. A 13-inch iPad shows the design with its deck at 80%.
 **Nitride's own design has controls under 44 points at all of these**, so a product that passes in landscape is not
 finished for upright. Check that nothing overlaps there, report the `touchTargets` counts, and don't claim the size
-unless they are 0.
+unless they are 0. Diptych has 0 at 80% (`upright-13.txt`): its stage moves the row under the top bar down as the scale
+falls (`Places::row` in `products/diptych/ui/src/stage.cpp`), and the kit keeps the pictures clear of the macros
+(`Context::footPx`).
 
 An app that puts a playing surface under the editor hides the deck to make room (`EditorBase::showDeck(false)`,
 `heightWithoutDeck()`). The script language can't hide the deck, so test that in C++ as
@@ -120,7 +129,8 @@ An app that puts a playing surface under the editor hides the deck to make room 
 ## Narrow
 
 Below 700 points (`kNarrowBelow`) a product that has a narrow layout shows it (`kit/narrow.h`). Without one, the whole
-design shows, too small to play. Nitride has the only one so far.
+design shows, too small to play. `git grep -l "narrow = true" -- products` names those that have one: Nitride, whose
+stage draws its pages' pictures, and Diptych, whose pages each have their own.
 
 **Nothing in it slides under a finger.** The founder on the scrolling column it replaced: "they can slide under your
 fingers". So a page is still, and as much of it as fits shows at once. The rest is on **leaves**, one tab each. The top bar, the
@@ -139,6 +149,11 @@ To add it to a product:
 4. A panel that draws its own controls gives its parts as rows (`drawn`). A card that stands on the stage in the design and
    has no place there in a narrow window comes into a group with `narrowOnly`.
 5. A source or a line that opens a page opens the right leaf through `Context::turnTo` (`StudioContext::sourceGroup`).
+6. Motion without tabs of its own in the design needs them here, where the sources are on a leaf: `setNarrowTabs`.
+7. A browser that takes the stage's place in the design covers the page (`Page::cover`, `makeGalleryCover` in
+   `products/diptych/ui/src/gallery.cpp`). It calls `Context::relayout` as it shows and hides.
+8. A group's name is a tab, numbered from its second leaf. Keep it off a station's name: a group "Filter" cut in two
+   makes a tab "Filter 2" on Filter 1's page.
 
 What went wrong building it, none of it seen by `touchTargets` alone until it was taught to:
 

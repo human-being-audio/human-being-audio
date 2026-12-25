@@ -425,7 +425,12 @@ class Library final : public Panel {
         updateTabs();
         search_.restyle(12.0f); // the window may have been resized
         const float footer = hasActions() ? kFooter : 0.0f;
-        grid_.setBounds(px(60.0f), px(54.0f), width() - px(120.0f), height() - px(62.0f) - px(footer));
+        // With fingers the first row starts where the categories' square ends.
+        const float top = context_.touch ? std::max(px(54.0f), categories_.y() + 0.5f * categories_.height() +
+                                                                   0.5f * hba::ui::TouchRouter::kSquare)
+                                         : px(54.0f);
+        grid_.setBounds(px(60.0f), top, width() - px(120.0f),
+                        height() - top - (footer > 0.0f ? px(8.0f + footer) : context_.footPx(8.0f)));
         float x = px(60.0f);
         for (auto* button : actions()) {
             const float w = px(button == &trash_ ? 132.0f : button == &folder_ ? 92.0f : 74.0f);
@@ -737,14 +742,16 @@ class Library final : public Panel {
             arrangeNarrow(); // the counts may wrap the tabs otherwise
             return;
         }
-        const float available = width() - px(120.0f);
+        // With fingers every tab needs the width it is measured at, so what stands between them and the search is not
+        // theirs.
+        const float between = px(8.0f), available = width() - px(120.0f) - (context_.touch ? between : 0.0f);
         const float minSearch = px(128.0f);
         // A long bank can push the last category (often User) under the search box. Keep the names and both totals.
         setTabItems(true);
         if (categories_.widthWithTrailingGap() > available - minSearch)
             setTabItems(false);
         const float search = std::clamp(available - categories_.widthWithTrailingGap(), minSearch, px(220.0f));
-        categories_.setBounds(px(60.0f), px(20.0f), available - search - px(8.0f), px(24.0f));
+        categories_.setBounds(px(60.0f), px(20.0f), width() - px(120.0f) - search - between, px(24.0f));
         search_.setBounds(width() - px(60.0f) - search, px(15.0f), search, px(26.0f));
     }
 

@@ -43,6 +43,17 @@ void addMotionValues(Page& page, int curve, const MotionValues& ids) {
     if (ids.feel >= 0) {
         auto& feel = page.own<TokenRow>(ctx, ids.feel, 10.5f, 9.0f, 20.0f);
         page.place(feel, kRightX, kValueTop + kValuePitch + 18.0f, kValueW + 8.0f, 22.0f, 18.0f);
+        // Under its label it stands low in its place: a design shown small brings the value below into a finger's
+        // reach.
+        page.onLayout = [&ctx, &feel, before = std::move(page.onLayout)] {
+            if (before)
+                before();
+            constexpr float kToNextValue = 52.0f;
+            if (ctx.touch && !ctx.narrow)
+                feel.setTopLeft(feel.x(),
+                                feel.y() - ctx.px(std::max(0.0f, (hba::ui::TouchRouter::kTarget + 0.5f) / ctx.scale -
+                                                                     kToNextValue)));
+        };
         page.onDraw = [&page, &ctx, &feel, before = std::move(page.onDraw), tempo](visage::Canvas& canvas) {
             if (before)
                 before(canvas);

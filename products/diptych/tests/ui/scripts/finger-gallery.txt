@@ -1,0 +1,43 @@
+# A finger browses the filters and picks one: from the buttons over the pictures on an iPad on its side, and on an iPhone
+# from the page, which the browser covers until it is done. The other filter stays as it was.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+tap Browse Filter 1
+tick 16
+tap Nitride, 6 filters
+tick 8
+expect f1Instrument 0
+tap Nitride Sine LP 24
+tick 8
+expect f1Instrument 1
+expect f1Model 1
+expect f2Model 2
+tap Show response
+tick 16
+# The pictures are back, and answer.
+tap Routing
+window 402 720
+tick 10
+focus 1
+tick 16
+leaf Controls
+tap Browse filters
+tick 16
+tap Diptych, 4 filters
+tick 8
+tap Diptych Variable HP
+tick 8
+expect f2Instrument 0
+expect f2Model 16
+expect f1Model 1
+tap Done
+tick 16
+# So is the page, with its arrows and its list of models.
+tap Next filter model
+tick 8
+expect f2Model 17
+expect gestures 0
+touch off

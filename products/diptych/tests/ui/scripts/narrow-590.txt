@@ -1,0 +1,27 @@
+# Half an 11-inch iPad's screen: every control on every leaf in a 44-point square.
+# The stations; narrow-590-motion.txt has Motion and the library.
+touch on
+window 590 820
+tick 10
+focus 0
+tick 16
+touchTargets 44
+focus 1
+tick 16
+touchTargets 44
+focus 2
+tick 16
+touchTargets 44
+focus 3
+tick 16
+touchTargets 44
+focus 4
+tick 16
+touchTargets 44
+# The filters to browse, over the page.
+focus 0
+tick 16
+leaf Controls
+tap Browse filters
+tick 16
+touchTargets 44

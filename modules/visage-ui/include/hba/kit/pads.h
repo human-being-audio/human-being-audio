@@ -26,6 +26,9 @@ class Chooser final : public ParamFrame {
     template <ParamEnum E>
     Chooser(Context& context, E id, std::string caption) : Chooser(context, static_cast<int>(id), std::move(caption)) {}
 
+    // What picking an option does, where it is more than setting the parameter to it.
+    void setPick(std::function<void(int)> pick) { pick_ = std::move(pick); }
+
     void tick() override {
         if (!isDrawing()) {
             primed_ = false;
@@ -78,6 +81,7 @@ class Chooser final : public ParamFrame {
 
   private:
     bool stepped() const override { return true; }
+    void pick(int index) override { pick_ ? pick_(index) : ParamFrame::pick(index); }
     // OCTAVE: its parameter is a number to the host, and its menu lists the steps.
     bool wholeNumber() const { return info().kind == Kind::continuous; }
     void showMenu() override {
@@ -101,6 +105,7 @@ class Chooser final : public ParamFrame {
     }
 
     std::string caption_;
+    std::function<void(int)> pick_;
     Smooth hover_, presence_;
     float shownPresence_ = 1.0f;
     bool primed_ = false;

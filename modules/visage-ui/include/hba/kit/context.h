@@ -79,6 +79,13 @@ struct Context {
     float touchPx(float designPixels) const {
         return touch ? std::max(px(designPixels), hba::ui::TouchRouter::kTarget) : px(designPixels);
     }
+    // How much of a deck's foot the pictures leave clear, in design pixels: `designed`, and with fingers what the
+    // macros under it lack of a target's height between there and the window's edge.
+    float footPx(float designed) const {
+        constexpr float kMacroTop = 14.0f, kMacroToEdge = 38.0f; // from the deck's foot, and down to the window's
+        const float lacks = touch ? (hba::ui::TouchRouter::kTarget + 1.0f) / scale - kMacroToEdge : 0.0f;
+        return px(std::max(designed, 2.0f * lacks - kMacroTop));
+    }
     // A text size: scaled with the editor, but not below kMinTextPx.
     float textPx(float designSize) const { return std::max(px(designSize), std::min(designSize, kMinTextPx)); }
 

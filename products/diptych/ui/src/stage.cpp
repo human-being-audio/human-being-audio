@@ -4,7 +4,7 @@
 // plug-in, with what comes in as a shade behind; a handle on each filter (across its cutoff, up and down its
 // resonance). On the right the circuit: how the two are wired, with the routing, the balance and the link. Under
 // them the stations, each with a live picture of its part, which open the deck's pages; the modulation sources
-// along the top.
+// along the top. In a narrow window only the stations' tabs and the sources are left: each page has its own picture.
 #include "gallery.h"
 #include "panels.h"
 #include "pictures.h"
@@ -12,7 +12,9 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/hotspot.h>
 #include <hba/kit/mod.h>
+#include <hba/kit/narrow.h>
 #include <hba/kit/page.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
 #include <array>
@@ -33,10 +35,12 @@ using Look = hba::kit::Trace::Look;
 
 constexpr float kMarginX = 60.0f;
 constexpr float kStageW = 1160.0f;
-constexpr float kHeroY = 50.0f, kHeroH = 246.0f;
+constexpr float kTopBarH = 56.0f, kRowY = 25.0f, kHeroY = 50.0f, kHeroH = 246.0f;
 constexpr float kResponseX = kMarginX, kResponseW = 836.0f;
-constexpr float kCircuitX = kResponseX + kResponseW + 16.0f, kCircuitW = kMarginX + kStageW - kCircuitX;
+constexpr float kPanelGap = 16.0f, kCircuitW = kStageW - kResponseW - kPanelGap;
 constexpr float kMiniY = 312.0f, kMiniH = 36.0f, kStationLine = 360.0f;
+constexpr float kTabsMargin = 4.0f; // over and under a narrow window's tabs
+constexpr float kSelectorsW = 478.0f, kSourcesW = 660.0f;
 
 struct Station {
     const char* name;
@@ -86,6 +90,25 @@ std::string stationValue(Context& ctx, Focus f) {
     }
 }
 
+// What a tab says under its name in a narrow window, where it has a fifth of the width.
+std::string stationBrief(Context& ctx, Focus f) {
+    switch (f) {
+    case Focus::filter1:
+    case Focus::filter2: {
+        const int filter = f == Focus::filter1 ? 0 : 1;
+        return flagOf(ctx, filterParam(filter, FilterField::on)) ? std::string(voice(ctx, filter).title) : "Off";
+    }
+    case Focus::circuit:
+        return choiceText(ctx, ParamId::routing);
+    case Focus::follow:
+        return choiceText(ctx, ParamId::envSource);
+    case Focus::output:
+        return pct(ctx.model.get(ParamId::mix)) + " mix";
+    default:
+        return {};
+    }
+}
+
 void panelBackground(visage::Canvas& canvas, const Context& ctx, float x, float y, float w, float h) {
     const auto& t = ctx.theme;
     canvas.setColor(visage::Brush::vertical(visage::Color(t.inkA(0.035f)), visage::Color(t.inkA(0.012f))));
@@ -129,7 +152,7 @@ class ResponsePicture {
   private:
     void paint(visage::Canvas& canvas, Graph& g) {
         const hba::kit::Axis dbAxis{kFloorDb, kCeilingDb};
-        hba::kit::drawGrid(canvas, g, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), dbAxis, dbLines());
+        hba::kit::drawGrid(canvas, g, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz), dbAxis, dbLines(g));
         hba::kit::drawCaption(canvas, g, "RESPONSE  \xc2\xb7  IN TO OUT  \xc2\xb7  SMALL SIGNAL");
 
         const auto& v = ctx_.model.visuals();
@@ -376,7 +399,7 @@ class CircuitPicture final : public visage::Frame, public Live {
     // A filter's plate under a routing: in a row when one feeds the other, one above the other when each has a
     // branch or a channel to itself.
     Box plate(Routing routing, int f) const {
-        const float w = ctx_.px(100.0f), h = ctx_.px(41.0f);
+        const float w = std::max(ctx_.px(100.0f), 0.3f * width()), h = ctx_.px(41.0f);
         if (routing == Routing::serial) {
             const float gap = ctx_.px(20.0f), x0 = (width() - 2.0f * w - gap) * 0.5f;
             return {x0 + static_cast<float>(f) * (w + gap), height() * 0.5f - h * 0.5f, w, h};
@@ -420,7 +443,7 @@ class CircuitPicture final : public visage::Frame, public Live {
     float drawnKey_ = -1.0f;
 };
 
-class Stage final : public Panel {
+class Stage final : public Panel, public hba::kit::NarrowStage {
   public:
     Stage(Context& ctx, std::shared_ptr<Pictured> pictured)
         : Panel(ctx), pictured_(std::move(pictured)), response_(ctx, pictured_) {
@@ -429,6 +452,7 @@ class Stage final : public Panel {
         addChild(gallery_.get());
         gallery_->setVisible(false);
         responseGraph_ = &add<Graph>(ctx);
+        responseGraph_->setName("Response in to out");
         response_.attach(*responseGraph_);
         responseGraph_->animate = [&ctx] { return ctx.model.sounding(); };
         circuit_ = &add<CircuitPicture>(ctx, pictured_);
@@ -461,35 +485,76 @@ class Stage final : public Panel {
     }
 
     void resized() override {
-        selectors_->setBounds(px(kMarginX), px(6), px(478), px(38));
-        gallery_->setBounds(px(kMarginX), px(kHeroY), px(kStageW), px(kHeroH));
-        responseGraph_->setBounds(px(kResponseX), px(kHeroY), px(kResponseW), px(kHeroH));
-        circuit_->setBounds(px(kCircuitX + 8.0f), px(kHeroY + 26.0f), px(kCircuitW - 16.0f), px(122.0f));
-        routing_->setBounds(px(kCircuitX + 14.0f), px(kHeroY + 154.0f), px(kCircuitW - 28.0f), px(24.0f));
-        balance_->setBounds(px(kCircuitX + 14.0f), px(kHeroY + 190.0f), px(150.0f), px(46.0f));
-        link_->setBounds(px(kCircuitX + 196.0f), px(kHeroY + 204.0f), px(96.0f), px(20.0f));
-        sources_->setBounds(px(560.0f), px(12.0f), px(660.0f), px(26.0f));
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
+        if (context_.narrow)
+            return; // placeNarrow
+        at_ = places();
+        // With fingers each source is a finger's square across: the filters' buttons give up what the strip lacks.
+        float sourcesW = kSourcesW, selectorsW = kSelectorsW;
+        if (context_.touch) {
+            constexpr float kBetween = kStageW - kSelectorsW - kSourcesW;
+            sourcesW = std::ceil(sources_->touchWidth() / context_.scale);
+            selectorsW = std::min(kSelectorsW, kStageW - kBetween - sourcesW);
+        }
+        selectors_->setBounds(px(kMarginX), px(at_.row - 19.0f), px(selectorsW), px(38));
+        const float trail = context_.touch ? 10.0f : 0.0f;
+        sources_->setTrail(px(trail));
+        sources_->setBounds(px(kMarginX + kStageW - sourcesW), px(at_.row - 13.0f), px(sourcesW + trail), px(26.0f));
+        gallery_->setBounds(px(kMarginX), px(at_.hero), px(kStageW), px(at_.heroH));
+        responseGraph_->setBounds(px(kResponseX), px(at_.hero), px(at_.responseW), px(at_.heroH));
+        const float x = at_.circuitX;
+        if (context_.touch) { // the picture, and under it one row a finger tall
+            const float row = finger(), top = at_.hero + at_.heroH - row - 2.0f, middle = top + 0.5f * row;
+            circuit_->setBounds(px(x + 8.0f), px(at_.hero + 18.0f), px(at_.circuitW - 16.0f),
+                                px(top - at_.hero - 20.0f));
+            routing_->setBounds(px(x + 14.0f), px(middle - 11.0f), px(236.0f), px(24.0f));
+            link_->setBounds(px(x + 264.0f), px(middle - 10.0f), px(74.0f), px(20.0f));
+            balance_->setBounds(px(x + 352.0f), px(middle - 23.0f), px(at_.circuitW - 366.0f), px(46.0f));
+        } else {
+            circuit_->setBounds(px(x + 8.0f), px(at_.hero + 26.0f), px(at_.circuitW - 16.0f), px(122.0f));
+            routing_->setBounds(px(x + 14.0f), px(at_.hero + 154.0f), px(at_.circuitW - 28.0f), px(24.0f));
+            balance_->setBounds(px(x + 14.0f), px(at_.hero + 190.0f), px(150.0f), px(46.0f));
+            link_->setBounds(px(x + 196.0f), px(at_.hero + 204.0f), px(96.0f), px(20.0f));
+        }
+        const float top = at_.minis ? kMiniY - 4.0f : at_.line;
         for (int i = 0; i < kStationCount; ++i)
-            stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - colW * 0.5f, px(kMiniY - 4.0f), colW,
-                                                              px(kStationLine + 44.0f - kMiniY));
+            stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - stationW() * 0.5f, px(top), stationW(),
+                                                              px(at_.foot - top));
+        showParts();
+    }
+
+    float stationsHeight() const override {
+        return std::max(px(48.0f), hba::ui::TouchRouter::kSquare) + 2.0f * px(kTabsMargin);
+    }
+    std::optional<hba::kit::NarrowPicture> narrowPicture(float) const override { return std::nullopt; }
+    float sourcesHeight(float width) override {
+        return std::max(px(26.0f), hba::ui::TouchRouter::kSquare) * static_cast<float>(sources_->rowsIn(width));
+    }
+    void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds>,
+                     std::optional<visage::Bounds> sources) override {
+        constexpr float kMargin = 16.0f;
+        at_ = {.tabsX = kMargin, .tabsW = stations.width() / context_.scale - 2.0f * kMargin, .minis = false};
+        at_.line = stations.y() / context_.scale + kTabsMargin;
+        at_.foot = stations.bottom() / context_.scale - kTabsMargin;
+        for (int i = 0; i < kStationCount; ++i)
+            stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - stationW() * 0.5f, px(at_.line), stationW(),
+                                                              px(at_.foot - at_.line));
+        sourcesPlaced_ = sources.has_value();
+        if (sources)
+            sources_->setBounds(sources->x(), sources->y(), sources->width(), sources->height());
+        showParts();
+        redraw();
     }
 
     void tick() override {
         if (context_.browsing >= 0 && static_cast<int>(context_.focus) != context_.browsing)
             context_.browsing = -1;
-        const bool browsing = context_.browsing >= 0;
+        const bool browsing = !context_.narrow && context_.browsing >= 0;
         if (browsing != gallery_->isVisible()) {
             if (!browsing &&
                 (gallery_->hasKeyboardFocus() ||
                  std::ranges::any_of(gallery_->children(), [](auto* child) { return child->hasKeyboardFocus(); })))
                 parent()->requestKeyboardFocus();
-            gallery_->setVisible(browsing);
-            responseGraph_->setVisible(!browsing);
-            circuit_->setVisible(!browsing);
-            routing_->setVisible(!browsing);
-            link_->setVisible(!browsing);
-            balance_->setVisible(!browsing);
+            showParts();
             redraw();
         }
         const float k = drawKey();
@@ -509,11 +574,16 @@ class Stage final : public Panel {
 
     void draw(visage::Canvas& canvas) override {
         drawnKey_ = drawKey();
-        for (const auto& [x, w] : {std::pair{kResponseX, kResponseW}, std::pair{kCircuitX, kCircuitW}})
-            panelBackground(canvas, context_, px(x), px(kHeroY), px(w), px(kHeroH));
-        caps(canvas, context_, "CIRCUIT", px(kCircuitX + 14.0f), px(kHeroY + 10.0f), px(10.0f), 0.5f, 8.5f);
+        if (context_.narrow) {
+            drawTabs(canvas);
+            return;
+        }
+        for (const auto& [x, w] : {std::pair{kResponseX, at_.responseW}, std::pair{at_.circuitX, at_.circuitW}})
+            panelBackground(canvas, context_, px(x), px(at_.hero), px(w), px(at_.heroH));
+        caps(canvas, context_, "CIRCUIT", px(at_.circuitX + 14.0f), px(at_.hero + 10.0f), px(10.0f), 0.5f, 8.5f);
 
-        drawMinis(canvas);
+        if (at_.minis)
+            drawMinis(canvas);
         drawStations(canvas);
     }
 
@@ -539,15 +609,59 @@ class Stage final : public Panel {
     }
 
   private:
-    float stationX(int i) const {
-        return px(kMarginX + kStageW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
+    // Where the stage's parts stand, in design pixels.
+    struct Places {
+        float row = kRowY; // the middle of the filters' buttons and the sources
+        float hero = kHeroY, heroH = kHeroH, responseW = kResponseW, circuitX = kResponseX + kResponseW + kPanelGap,
+              circuitW = kCircuitW;
+        float tabsX = kMarginX, tabsW = kStageW, line = kStationLine, foot = kStationLine + 44.0f;
+        bool minis = true; // the stations' pictures, over their line
+    };
+    float finger() const { return hba::ui::TouchRouter::kSquare / context_.scale; }
+    // A deck grown for fingers takes its height from here. The stations' tabs keep a finger's height at the foot, their
+    // pictures go, and the response and the circuit have what is left: the circuit is wider, its controls in one row.
+    Places places() const {
+        Places at;
+        if (!context_.touch)
+            return at;
+        constexpr float kWiderCircuitW = 470.0f;
+        at.foot = height() / context_.scale;
+        at.line = at.foot - std::max(51.0f, finger());
+        at.minis = false;
+        // The row over the pictures keeps a finger's square between the top bar's and what the pictures take.
+        const float square = hba::ui::TouchRouter::kSquare / context_.scale;
+        at.row = std::max(kRowY, 1.5f * square - kTopBarH);
+        at.hero = std::max(kHeroY, at.row + 0.48f * square);
+        at.heroH = at.line - at.hero - 10.0f;
+        at.circuitW = kWiderCircuitW;
+        at.responseW = kStageW - kPanelGap - kWiderCircuitW;
+        at.circuitX = kResponseX + at.responseW + kPanelGap;
+        return at;
     }
+    void showParts() {
+        const bool wide = !context_.narrow, browsing = wide && context_.browsing >= 0;
+        const auto show = [](visage::Frame* frame, bool shown) {
+            if (frame->isVisible() != shown)
+                frame->setVisible(shown);
+        };
+        show(selectors_.get(), wide);
+        show(gallery_.get(), browsing);
+        for (visage::Frame* frame : {static_cast<visage::Frame*>(responseGraph_), static_cast<visage::Frame*>(circuit_),
+                                     static_cast<visage::Frame*>(routing_), static_cast<visage::Frame*>(link_),
+                                     static_cast<visage::Frame*>(balance_)})
+            show(frame, wide && !browsing);
+        show(sources_, wide || sourcesPlaced_);
+    }
+
+    float stationX(int i) const {
+        return px(at_.tabsX + at_.tabsW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
+    }
+    float stationW() const { return px(at_.tabsW / static_cast<float>(kStationCount)); }
     int stationAt(float x, float y) const {
-        if (y < px(kMiniY - 6.0f) || y > px(kStationLine + 44.0f))
-            return -1;
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
-        const int i = static_cast<int>(std::floor((x - px(kMarginX)) / colW));
-        return i >= 0 && i < kStationCount ? i : -1;
+        const auto it = std::ranges::find_if(stations_, [x, y](const Hotspot* spot) {
+            return x >= spot->x() && x < spot->right() && y >= spot->y() && y < spot->bottom();
+        });
+        return it == stations_.end() ? -1 : static_cast<int>(it - stations_.begin());
     }
 
     float drawKey() {
@@ -570,8 +684,7 @@ class Stage final : public Panel {
         const auto& t = context_.theme;
         auto& m = context_.model;
         const Pictures& p = pictured_->now();
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
-        const float w = colW - px(60.0f), h = px(kMiniH);
+        const float w = stationW() - px(60.0f), h = px(kMiniH);
         const float line = std::max(1.0f, px(1.3f));
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
@@ -628,9 +741,9 @@ class Stage final : public Panel {
 
     void drawStations(visage::Canvas& canvas) {
         const auto& t = context_.theme;
-        const float y = px(kStationLine);
+        const float y = px(at_.line);
         hline(canvas, px(kMarginX), y, px(kStageW), 1.0f, t.inkA(0.08f));
-        const float colW = px(kStageW / static_cast<float>(kStationCount));
+        const float colW = stationW();
         for (int i = 0; i < kStationCount; ++i) {
             const auto& st = kStations[static_cast<std::size_t>(i)];
             const bool on = context_.focus == st.focus;
@@ -647,6 +760,30 @@ class Stage final : public Panel {
         }
     }
 
+    // A narrow window's tabs: each its name and what it is set to, the open one lit.
+    void drawTabs(visage::Canvas& canvas) {
+        const auto& t = context_.theme;
+        const float w = stationW() - px(4.0f), top = px(at_.line), h = px(at_.foot - at_.line);
+        for (int i = 0; i < kStationCount; ++i) {
+            const auto& st = kStations[static_cast<std::size_t>(i)];
+            const bool on = context_.focus == st.focus;
+            const unsigned light = st.focus == Focus::filter2 ? filterColour(1) : t.accent;
+            const float x = stationX(i) - 0.5f * w, middle = top + 0.5f * h;
+            if (on) {
+                canvas.setColor(hba::ui::colour::withAlpha(light, 0.12f));
+                canvas.roundedRectangle(x, top, w, h, px(5.0f));
+                canvas.setColor(light);
+                canvas.rectangle(x + px(6.0f), top + h - px(2.0f), w - px(12.0f), px(2.0f));
+            }
+            const auto line = [&](const std::string& words, float y, float size, float alpha, Weight weight) {
+                text(canvas, context_, hba::kit::fitText(context_, words, w - px(8.0f), size, weight), x + px(4.0f), y,
+                     w - px(8.0f), px(size + 5.0f), size, alpha, weight, visage::Font::kCenter);
+            };
+            line(st.name, middle - px(16.0f), 11.2f, on ? 0.98f : 0.68f, on ? Weight::semibold : Weight::medium);
+            line(stationBrief(context_, st.focus), middle + px(0.5f), 9.5f, on ? 0.76f : 0.46f, Weight::regular);
+        }
+    }
+
     std::shared_ptr<Pictured> pictured_;
     ResponsePicture response_;
     std::unique_ptr<Panel> selectors_ = makeSelectors(context_), gallery_ = makeGallery(context_);
@@ -657,6 +794,8 @@ class Stage final : public Panel {
     hba::kit::Toggle* link_ = nullptr;
     hba::kit::SourceStrip* sources_ = nullptr;
     std::vector<Hotspot*> stations_;
+    Places at_{};
+    bool sourcesPlaced_ = false;
     float syncedKey_ = -1.0f;
     std::array<Smooth, kStationCount> glow_{};
     std::array<visage::GraphData, kStationCount> minis_{};
@@ -665,6 +804,10 @@ class Stage final : public Panel {
 };
 
 } // namespace
+
+std::unique_ptr<visage::Frame> makeCircuitPicture(Context& context, std::shared_ptr<Pictured> pictured) {
+    return std::make_unique<CircuitPicture>(context, std::move(pictured));
+}
 
 std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured) {
     return std::make_unique<Stage>(context, std::move(pictured));

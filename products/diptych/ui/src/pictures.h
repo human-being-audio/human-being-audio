@@ -97,7 +97,8 @@ class Pictured {
 // resonance, each by how far the hand goes (the frequency axis is the cutoff's own range, so across it stays under
 // the pointer); its ring sits where the routes play it at rest, its dot where they play it now.
 hba::kit::Graph::Handle filterHandle(Context& ctx, std::shared_ptr<Pictured> pictured, int filter);
-std::vector<hba::kit::GridLine> dbLines();
+// Named every 12 dB, or every 24 where the graph is too short for the names.
+std::vector<hba::kit::GridLine> dbLines(const hba::kit::Graph& graph);
 
 // The live spectrum (dBFS per band, 20 Hz..20 kHz log in Visuals::kSpectrumBands) read at `hz`.
 float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);

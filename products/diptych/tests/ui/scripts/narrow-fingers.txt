@@ -1,0 +1,34 @@
+# On an iPhone upright: the stations' tabs from above and below their words, the page's own tabs, the routing's words, and
+# the filter's list of models, which opens as a finger lifts and not once it slid off.
+touch on
+window 402 720
+tick 10
+focus 0
+tick 16
+finger 1 down 205 62
+finger 1 up 205 62
+tick 16
+tap Circuit page, open
+leaf Circuit
+tap Routing
+expect routing 3
+finger 1 down 53 96
+finger 1 up 53 96
+tick 16
+tap Filter 1 page, open
+leaf Controls
+pull 0 60 Filter 1 Model
+lacks HP 12
+tap Filter 1 Model
+offers HP 12
+choose HP 12
+expect f1Model 2
+expect f1Instrument 0
+# Motion's own tabs, over its curve: the middle of the row is MATRIX.
+focus 5 0
+tick 16
+tap Motion
+tick 16
+tap Next routes
+expect gestures 0
+touch off
