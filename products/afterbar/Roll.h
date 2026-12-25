@@ -341,9 +341,9 @@ class Roll final : public juce::Component {
         auto name = MidiMessage::getMidiNoteName(n.pitch, true, true, 4);
         if (kit) {
             const auto hit = drums::gmName(n.pitch);
-            const int out = kit->output(n.pitch);
-            name =
-                (hit.empty() ? name : String(hit.data())) + (out < 0 ? String(", no key") : ", sent on " + String(out));
+            const int played = playedAs(*kit, n.pitch);
+            name = (hit.empty() ? name : String(hit.data())) + ", sent on " + String(sentOn(*kit, n.pitch)) +
+                   (played < 0 || played == n.pitch ? String{} : " as " + String(drums::gmName(played).data()));
         }
         describe(name + "    /    Tick " + String(n.tick) + "    /    Length " + String(n.length) +
                  "    /    Velocity " + String(n.velocity));

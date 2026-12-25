@@ -1025,6 +1025,44 @@ TEST_CASE("Vary limits percussion to the connected kit and includes custom assig
     CHECK(std::find(assigned.begin(), assigned.end(), 44) != assigned.end());
 }
 
+TEST_CASE("Vary keeps two hits that share a kit key and skips a variation that repeats a sounding key", "[vary]") {
+    Song song;
+    song.focus = 0;
+    song.mode = Mode::vary;
+    song.lane().kit = drums::Map(drums::Kit::addictiveDrums);
+    Clip drum{{120, 4, 4}, 1, {{0, 36, 200, 100}, {0, 38, 200, 100}, {960, 36, 200, 100}, {960, 42, 200, 100}}};
+    drum.drums = true;
+    song.lane().a = std::make_shared<Clip>(drum);
+    REQUIRE(song.lane().kit.output(43) == song.lane().kit.output(45));
+    auto variation = [](std::vector<int> pitches) { return Json{{"pitches", pitches}, {"idea", "Answer it"}}; };
+    const auto body = completion(
+        Json::array({variation({36, 38, 43, 45}), variation({36, 38, 42, 42}), variation({36, 40, 36, 46})}));
+    Invoice bill;
+    const auto made = compose(song, proposal(song, false), false, bill, [&](const auto&) { return body; });
+    REQUIRE(made.lane().takes.size() == 2);
+    CHECK(bill.warning.find("Lift / Overlapping notes on key 42.") != std::string::npos);
+    CHECK(readMidi(laneMidi(made.lane(), *made.lane().takes[0].clip), {}).notes.size() == 3);
+    const auto saved = saveSong(made);
+    CHECK(saveSong(readSong(saved)) == saved);
+}
+
+TEST_CASE("A request for a drum part names the hits its kit has a key for, and Live Rack / GM names none", "[kit]") {
+    Song song;
+    song.focus = 0;
+    song.mode = Mode::part;
+    song.bars = 1;
+    song.brief = "Dry half-time break.";
+    auto asks = [&] { return proposal(song, false).body; };
+    CHECK(asks().find("Its kit plays only") == std::string::npos);
+    song.lane().kit = drums::Map(drums::Kit::chromatic);
+    CHECK(asks().find("Its kit plays only these GM keys, so write no others: [36,37,38,39,42,43,46,49].") !=
+          std::string::npos);
+    song.lane().kit.custom[54] = 60;
+    CHECK(asks().find("[36,37,38,39,42,43,46,49,54]") != std::string::npos);
+    song.lane().setVoice(Voice::poly);
+    CHECK(asks().find("Its kit plays only") == std::string::npos);
+}
+
 TEST_CASE("A tapped note supplies rhythm for an entire line and keeps the unpitched guide in the request", "[vary]") {
     Song song;
     song.mode = Mode::vary;

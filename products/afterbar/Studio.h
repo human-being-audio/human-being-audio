@@ -1,31 +1,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
-#include "Score.h"
+#include "Keys.h"
 #include <hba/core/history.h>
-#include <hba/core/drum_map.h>
 #include <memory>
 #include <mutex>
 
 namespace afterbar {
-namespace drums = hba::core::drums;
-
-// Resolve output once per note on the publishing or file-writing thread. The score and its audition stay in GM.
-template <class Emit> void outputNotes(const Clip& clip, const drums::Map& map, Emit emit) {
-    std::array<int, 128> end{}, source{};
-    for (auto n : clip.notes) {
-        int out = map.output(n.pitch);
-        if (out < 0)
-            throw std::runtime_error("Open Custom keys and assign note " + std::to_string(n.pitch) + ".");
-        if (end.at(size_t(out)) > n.tick)
-            throw std::runtime_error("Overlapping hits " + std::to_string(source[size_t(out)]) + " and " +
-                                     std::to_string(n.pitch) + " on output " + std::to_string(out) +
-                                     ". Assign separate keys.");
-        source[size_t(out)] = n.pitch;
-        end[size_t(out)] = n.tick + n.length;
-        n.pitch = out;
-        emit(n);
-    }
-}
+// Which hits do not leave on a key of their own, for the player to check, or empty.
+std::string borrowedKeys(const Clip& clip, const drums::Map& map);
 // MIDI entering a drum part is read through its kit, so the stored clip stays GM and plays back out on the keys it
 // came in on. Two keys read as one hit share a note: a later onset ends the earlier one and a common onset keeps the
 // louder. Returns the keys the kit does not name, which read as the GM hits of their own numbers.

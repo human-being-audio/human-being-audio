@@ -85,42 +85,52 @@ Clip pickBars(const Lane& lane, const std::vector<int>& slots) {
                                      ". Choose another take on either side.");
         release[n.pitch] = n.tick + n.length;
     }
-    outputNotes(result, lane.outputMap(), [](Note) {});
     return result;
 }
 
 std::vector<int> inputNotes(Clip& clip, const drums::Map& map) {
-    std::array<int, 128> read{}, last{};
+    std::array<int, 128> read{};
     for (int key = 0; key < 128; ++key)
         read[size_t(key)] = map.input(key);
-    last.fill(-1);
     std::array<bool, 128> kept{};
-    std::vector<Note> notes;
-    notes.reserve(clip.notes.size());
-    for (auto n : clip.notes) {
+    for (auto& n : clip.notes) {
         if (const int gm = read.at(size_t(n.pitch)); gm >= 0)
             n.pitch = gm;
         else
             kept[size_t(n.pitch)] = true;
-        auto& previous = last[size_t(n.pitch)];
-        if (previous >= 0) {
-            auto& held = notes[size_t(previous)];
-            if (held.tick == n.tick) {
-                if (n.velocity > held.velocity)
-                    held = n;
-                continue;
-            }
-            held.length = std::min(held.length, n.tick - held.tick);
-        }
-        previous = int(notes.size());
-        notes.push_back(n);
     }
-    clip.notes = std::move(notes);
+    clip.notes = shareKeys(clip.notes);
     std::vector<int> result;
     for (int key = 0; key < 128; ++key)
         if (kept[size_t(key)])
             result.push_back(key);
     return result;
+}
+
+std::string borrowedKeys(const Clip& clip, const drums::Map& map) {
+    const auto name = [](int pitch) {
+        const auto hit = drums::gmName(pitch);
+        return hit.empty() ? "Note " + std::to_string(pitch) : std::string(hit);
+    };
+    std::array<bool, 128> seen{};
+    std::array<int, 128> end{}, source{};
+    std::string said, met;
+    int count = 0;
+    for (auto n : clip.notes) {
+        const int hit = playedAs(map, n.pitch), key = sentOn(map, n.pitch);
+        if (hit != n.pitch && !std::exchange(seen.at(size_t(n.pitch)), true) && ++count <= 2)
+            said += (count == 1 ? name(n.pitch) + " plays as " : ", " + name(n.pitch) + " as ") +
+                    (hit < 0 ? "itself" : name(hit));
+        if (met.empty() && end.at(size_t(key)) > n.tick && source[size_t(key)] != n.pitch)
+            met = name(source[size_t(key)]) + " and " + name(n.pitch) + " meet on key " + std::to_string(key) +
+                  ", where one plays at a time";
+        source[size_t(key)] = n.pitch;
+        end[size_t(key)] = n.tick + n.length;
+    }
+    if (count > 2)
+        said += ", and " + std::to_string(count - 2) + (count == 3 ? " more hit takes" : " more hits take") +
+                " the nearest piece";
+    return said + (said.empty() || met.empty() ? "" : ". ") + met;
 }
 
 Timeline timeline(const Song& song, Listen listen) {

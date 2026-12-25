@@ -96,10 +96,11 @@ TEST_CASE("Drum assignment sheet previews kit notes and applies as one undoable 
     kick.setText("128", true);
     untilUI([&] { return !test::byId(dialog, "Apply")->isEnabled(); });
     kick.setText("30", true);
-    untilUI([&] { return kit.getDescription().contains("Overlapping"); });
+    untilUI([&] { return kit.getDescription() == "Kick and Closed hat meet on key 30, where one plays at a time."; });
+    CHECK(test::byId(dialog, "Apply")->isEnabled());
     picture(ed, "kit-collision");
     kick.setText("25", true);
-    untilUI([&] { return test::byId(dialog, "Apply")->isEnabled(); });
+    untilUI([&] { return kit.getDescription().isEmpty(); });
     ed.setSize(834, 574);
     picture(ed, "kit-small");
     control(dialog, "Apply").onClick();
@@ -140,7 +141,8 @@ TEST_CASE("Routing help is available before and after onboarding and keeps the s
     CHECK(s.p.book.get() == Song{});
 }
 
-TEST_CASE("Changing to an unmapped hit shows the part and reason MIDI stopped", "[drum-map][kit-ui]") {
+TEST_CASE("Changing to a hit without a key keeps MIDI out on and Check keys names what it plays as",
+          "[drum-map][kit-ui]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Song s;
     s.focus = 0;
@@ -154,19 +156,21 @@ TEST_CASE("Changing to an unmapped hit shows the part and reason MIDI stopped", 
     control<juce::ComboBox>(ed, "MIDI out").setSelectedId(2, juce::sendNotificationSync);
     REQUIRE(session.p.book.get().send == Send::focus);
     control(ed, "1 Take 1").onClick();
-    CHECK(session.p.book.get().send == Send::off);
-    CHECK(ed.getDescription().contains("Drums"));
-    CHECK(ed.getDescription().contains("81"));
+    CHECK(session.p.book.get().send == Send::focus);
     picture(ed, "kit-unmapped");
+    CHECK(control(ed, "Check keys").getTooltip() ==
+          "Open triangle plays as Closed hat. Open Custom keys to change it.");
     control(ed, "Check keys").onClick();
     auto& dialog = *test::byId(ed, "Panel");
     auto& kit = control<juce::Component>(dialog, "Drum assignments");
-    CHECK_FALSE(test::byId(dialog, "Apply")->isEnabled());
+    CHECK(kit.getDescription() == "Open triangle plays as Closed hat.");
+    picture(ed, "kit-borrowed");
     control<juce::TextEditor>(kit, "Output 2").setText("72", true);
-    untilUI([&] { return test::byId(dialog, "Apply")->isEnabled(); });
+    untilUI([&] { return kit.getDescription().isEmpty(); });
     control(dialog, "Apply").onClick();
     auto saved = session.p.book.get();
     CHECK(readMidi(laneMidi(saved.lane(), *saved.lane().selected()), {}).notes.front().pitch == 72);
+    CHECK_FALSE(test::byId(ed, "Check keys")->isVisible());
 }
 
 TEST_CASE("The role follows all edited drum sources, including nonstandard MIDI channels", "[drum-map][kit-ui]") {

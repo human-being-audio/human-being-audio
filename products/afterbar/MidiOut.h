@@ -45,7 +45,6 @@ class MidiOut {
         std::array<Source, 17> clips{};
         std::array<int, 17> ranges{};
         std::array<drums::Map, 17> maps{};
-        std::array<const Lane*, 17> owners{};
         if (mode != Send::off) {
             for (int i = 0; i < s.count(); ++i) {
                 auto& l = s.lanes[size_t(i)];
@@ -60,7 +59,6 @@ class MidiOut {
                     throw std::runtime_error("MIDI output needs a different channel for each part.");
                 clips[size_t(l.channel)] = c;
                 maps[size_t(l.channel)] = l.outputMap();
-                owners[size_t(l.channel)] = &l;
                 if (!c->bends.empty())
                     ranges[size_t(l.channel)] = l.bendRange;
             }
@@ -86,14 +84,10 @@ class MidiOut {
                         seq.events.push_back({b.tick, bendKey, c->wheel(b.value, ranges[size_t(channel)]) - 8192, 0});
                 if (!c->bends.empty() && (c->bends.back().value != 8192 || c->bends.back().tick == c->ticks()))
                     seq.events.push_back({c->ticks(), bendKey, 0, 0});
-                try {
-                    outputNotes(*c, maps[size_t(channel)], [&](Note n) {
-                        int key = (channel - 1) * 128 + n.pitch;
-                        seq.events.push_back({n.tick, key, n.velocity, n.tick + n.length});
-                        seq.events.push_back({n.tick + n.length, key, 0, 0});
-                    });
-                } catch (const std::runtime_error& error) {
-                    throw std::runtime_error(owners[size_t(channel)]->name + ". " + error.what());
+                for (auto n : outputNotes(*c, maps[size_t(channel)])) {
+                    int key = (channel - 1) * 128 + n.pitch;
+                    seq.events.push_back({n.tick, key, n.velocity, n.tick + n.length});
+                    seq.events.push_back({n.tick + n.length, key, 0, 0});
                 }
             }
 
