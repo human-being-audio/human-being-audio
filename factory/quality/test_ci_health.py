@@ -150,11 +150,17 @@ class CiHealthTests(unittest.TestCase):
         # The nightly bundle builds older tags on main, so its entry is the newest; main's builds restore their own.
         caches = [
             cache(
-                1, f"cpm-plugin-v3-Linux-{HASH_A}-stock", created="2026-12-24T18:44:14Z", restored="2026-12-25T15:47:00Z"
+                1,
+                f"cpm-plugin-v3-Linux-{HASH_A}-stock",
+                created="2026-12-24T18:44:14Z",
+                restored="2026-12-25T15:47:00Z",
             ),
             cache(2, f"cpm-plugin-v3-Linux-{HASH_B}-stock", created="2026-12-25T14:14:00Z"),
             cache(
-                3, f"cpm-plugin-v3-macOS-{HASH_A}-stock", created="2026-12-24T18:32:49Z", restored="2026-12-25T14:06:52Z"
+                3,
+                f"cpm-plugin-v3-macOS-{HASH_A}-stock",
+                created="2026-12-24T18:32:49Z",
+                restored="2026-12-25T14:06:52Z",
             ),
             cache(4, f"cpm-plugin-v3-macOS-{HASH_B}-stock", created="2026-12-25T14:30:04Z"),
         ]
