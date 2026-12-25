@@ -1,0 +1,23 @@
+Breakbone walkthrough | Take a drum break apart | Human Being Audio
+
+Tune the snare in a break without touching the kick. Bring up ghost notes you can barely hear. Put reverb on one drum in a recording that only ever had one track. This walkthrough sets Breakbone up in Ableton Live 12 and solves four problems you've probably met, then plays a new pattern with the hits of an old break. Best on headphones.
+
+Breakbone is still in development. This is an early look at version 0.2.0.
+
+0:00 One break, taken apart
+0:28 What Breakbone does
+1:17 Set it up in Live
+2:05 Problem one: a snare that fights the song
+2:49 Problem two: ghost notes you can't hear
+3:27 Problem three: a kick with no weight
+4:04 Problem four: reverb on one drum
+4:41 When it gets a label wrong
+5:09 And one more: play the break yourself
+5:54 Four things to remember
+
+Drop in a drum break, and Breakbone finds every hit and lifts it onto one of eight lanes: kick, snare, ghost notes, hats, cymbals, toms, percussion and the room. Change one, and the rest stay as they were. It all runs on your computer.
+
+Recorded in Ableton Live 12 with Breakbone 0.2.0. The narration is an ElevenLabs voice. The levels on screen are measured from Live's output.
+
+Human Being Audio
+https://humanbeingaudio.com

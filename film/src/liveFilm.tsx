@@ -1,20 +1,22 @@
 import { Video } from "@remotion/media";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   AbsoluteFill,
   Easing,
   Freeze,
+  Img,
   Sequence,
   interpolate,
   useCurrentFrame,
 } from "remotion";
-import { face, mono, paper } from "./Design";
+import { Brand, face, mono, paper } from "./Design";
 
 // What the narrated walkthroughs share: shots cut from Live's takes with a moving camera, a pointer and rings over them,
 // the captions that name what is on screen, and the chapter cards.
 
 export const bg = "#09090b";
 export const dim = "#9a9ca3";
+export const rule = "#3a3b42";
 export const fr = (s: number) => Math.round(s * 30);
 /** Where a film keeps its media and the colour it lights things with. */
 export type Look = { file: (name: string) => string; accent: string };
@@ -43,6 +45,7 @@ export type Shot = {
   src: string;
   from?: number;
   hold?: boolean;
+  cut?: boolean; // no dissolve: where a take jumps back, what comes next in it would show through
   cam?: Cam[];
   rings?: Ring[];
   pointer?: Point[];
@@ -353,7 +356,9 @@ export const Shots = ({
       const last = shots[i - 1];
       // the same take carrying on needs no dissolve
       const hard =
-        i === 0 || (last.src === shot.src && !!last.hold !== !!shot.hold);
+        i === 0 ||
+        !!shot.cut ||
+        (last.src === shot.src && !!last.hold !== !!shot.hold);
       return (
         <Sequence
           key={shot.t}
@@ -367,3 +372,337 @@ export const Shots = ({
     })}
   </>
 );
+
+/** The small mono words beside a picture. */
+export const note = (size: number, color = dim): CSSProperties => ({
+  ...mono(size),
+  color,
+  textTransform: "none",
+  whiteSpace: "nowrap",
+});
+
+/** Peaks above and below a middle line, as one closed shape. */
+export const wave = (values: number[], w: number, h: number) => {
+  const step = w / (values.length - 1);
+  const top = values.map(
+    (v, i) => `${(i * step).toFixed(1)} ${(h / 2 - (v * h) / 2).toFixed(1)}`,
+  );
+  const low = values
+    .map(
+      (v, i) => `${(i * step).toFixed(1)} ${(h / 2 + (v * h) / 2).toFixed(1)}`,
+    )
+    .reverse();
+  return `M${top.join("L")}L${low.join("L")}Z`;
+};
+
+type Part = { a: number; b: number; color: string; name: string };
+/** The opening's sound as one waveform, each part lit in its own colour as it plays. `shape` is a `wave` 1700 x 250. */
+export const Strip = ({
+  t,
+  shape,
+  seconds,
+  parts,
+}: {
+  t: number;
+  shape: string;
+  seconds: number;
+  parts: Part[];
+}) => {
+  const x = (s: number) => (s / seconds) * 1700;
+  return (
+    <AbsoluteFill style={{ opacity: show(t, 0.9, seconds + 0.5, 0.5) }}>
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(0deg,#050506fe 0%,#050506f8 36%,#050506aa 46%,transparent 60%)",
+        }}
+      />
+      <svg
+        viewBox="0 0 1920 1080"
+        style={{ position: "absolute", inset: 0, width: 1920 }}
+      >
+        <defs>
+          {parts.map((p) => (
+            <clipPath id={p.name} key={p.name}>
+              <rect
+                x={x(p.a)}
+                y={-20}
+                width={Math.max(0, x(Math.min(t, p.b)) - x(p.a))}
+                height={300}
+              />
+            </clipPath>
+          ))}
+        </defs>
+        <g transform="translate(110 748)">
+          <path d={shape} fill="#24252b" />
+          {parts.map((p) => (
+            <path
+              key={p.name}
+              d={shape}
+              fill={p.color}
+              clipPath={`url(#${CSS.escape(p.name)})`}
+            />
+          ))}
+        </g>
+      </svg>
+      {parts.map((p) => (
+        <div
+          key={p.name}
+          style={{
+            position: "absolute",
+            left: 110 + x(p.a),
+            top: 690,
+            ...note(23, p.color),
+            opacity: between(t, p.a + 0.3, p.a + 0.7),
+          }}
+        >
+          {p.name}
+        </div>
+      ))}
+    </AbsoluteFill>
+  );
+};
+
+export type Move = { name: string; db: number; color: string };
+/** Measured changes as bars either side of nothing. */
+export const Readout = ({
+  t,
+  a,
+  b,
+  title,
+  moves,
+}: {
+  t: number;
+  a: number;
+  b: number;
+  title: string;
+  moves: Move[];
+}) => {
+  const o = show(t, a, b, 0.35);
+  if (o <= 0) return null;
+  return (
+    <AbsoluteFill style={{ opacity: o }}>
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(0deg,#050506fe 0%,#050506f6 30%,#050506aa 42%,transparent 56%)",
+        }}
+      />
+      <div
+        style={{ position: "absolute", left: 110, bottom: 306, ...note(23) }}
+      >
+        {title}
+      </div>
+      {moves.map((m, i) => {
+        const g = between(t, a + 0.2 + i * 0.35, a + 0.9 + i * 0.35);
+        const w = Math.max(4, Math.abs(m.db) * 38 * g);
+        return (
+          <div
+            key={m.name}
+            style={{
+              position: "absolute",
+              left: 110,
+              right: 110,
+              bottom: 176 - i * 104,
+              height: 84,
+              opacity: g,
+            }}
+          >
+            <div
+              style={{
+                ...face(58, 650, 90),
+                color: paper,
+                position: "absolute",
+                top: 14,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {m.name}
+            </div>
+            <div
+              style={{
+                position: "absolute",
+                left: 1130,
+                top: 0,
+                width: 2,
+                height: 84,
+                background: rule,
+              }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                left: m.db < 0 ? 1130 - w : 1132,
+                width: w,
+                top: 14,
+                height: 56,
+                borderRadius: 4,
+                background: m.color,
+              }}
+            />
+            <div
+              style={{
+                ...face(58, 690, 90),
+                color: paper,
+                position: "absolute",
+                left: m.db < 0 ? 1160 : 1160 + w,
+                top: 14,
+                whiteSpace: "nowrap",
+              }}
+            >
+              {m.db > 0 ? "+" : m.db < 0 ? "−" : ""}
+              {Math.abs(m.db).toFixed(1)} dB
+            </div>
+          </div>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
+
+export type Rule = {
+  when: number;
+  text: string;
+  src: string;
+  from: number;
+  crop: [number, number, number];
+};
+/** What to remember, each line lighting as it is said beside the piece of the plug-in it is about. */
+export const Recap = ({
+  t,
+  a,
+  b,
+  rules,
+  look,
+}: {
+  t: number;
+  a: number;
+  b: number;
+  rules: Rule[];
+  look: Look;
+}) => {
+  const o = show(t, a, b, 0.5);
+  if (o <= 0) return null;
+  return (
+    <AbsoluteFill style={{ opacity: o }}>
+      {rules.map((r, i) => {
+        const lit = between(t, r.when - 0.1, r.when + 0.4);
+        const zoom = 400 / r.crop[2];
+        return (
+          <div
+            key={r.text}
+            style={{
+              position: "absolute",
+              left: 120,
+              top: 66 + i * 242,
+              opacity: 0.16 + 0.84 * lit,
+              transform: `translateX(${-18 * (1 - lit)}px)`,
+            }}
+          >
+            <div
+              style={{
+                position: "relative",
+                width: 400,
+                height: 216,
+                overflow: "hidden",
+                borderRadius: 12,
+                boxShadow: `0 0 0 ${2 + lit}px ${lit > 0.5 ? look.accent : "#26272d"}`,
+              }}
+            >
+              <Sequence from={fr(a)} layout="none">
+                <Video
+                  muted
+                  src={look.file(`${r.src}.mp4`)}
+                  trimBefore={fr(r.from)}
+                  style={{
+                    position: "absolute",
+                    width: 1280 * zoom,
+                    height: 800 * zoom,
+                    left: -r.crop[0] * zoom,
+                    top: -r.crop[1] * zoom,
+                    maxWidth: "none",
+                  }}
+                />
+              </Sequence>
+            </div>
+            <div
+              style={{
+                position: "absolute",
+                left: 470,
+                top: 38,
+                whiteSpace: "nowrap",
+              }}
+            >
+              <div style={note(24, look.accent)}>{i + 1}</div>
+              <div
+                style={{ ...face(74, 660, 90), color: paper, marginTop: 22 }}
+              >
+                {r.text}
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </AbsoluteFill>
+  );
+};
+
+/** The last card: the product, the studio, and what the film was made with. */
+export const Close = ({
+  t,
+  a,
+  length,
+  look,
+  credit,
+}: {
+  t: number;
+  a: number;
+  length: number;
+  look: Look;
+  credit: string;
+}) => {
+  const o = between(t, a, a + 1) * between(t, length - 1.5, length - 0.2, 1, 0);
+  const center: CSSProperties = {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    display: "flex",
+    justifyContent: "center",
+  };
+  return (
+    <AbsoluteFill style={{ opacity: o }}>
+      <AbsoluteFill
+        style={{
+          background:
+            "linear-gradient(180deg,#040506ee 0%,#040506b0 40%,transparent 62%)",
+        }}
+      />
+      <div style={{ ...center, top: 74 }}>
+        <Img src={look.file("logotype.svg")} style={{ width: 800 }} />
+      </div>
+      <div style={{ ...center, top: 254, opacity: between(t, a + 1.2, a + 2) }}>
+        <Brand size={36} />
+      </div>
+      <div
+        style={{
+          ...center,
+          top: 332,
+          ...note(24, look.accent),
+          opacity: between(t, a + 2.2, a + 3),
+        }}
+      >
+        humanbeingaudio.com
+      </div>
+      <div
+        style={{
+          ...center,
+          bottom: 44,
+          ...note(16, "#8a8b92"),
+          opacity: between(t, a + 2.8, a + 3.6),
+        }}
+      >
+        {credit}
+      </div>
+    </AbsoluteFill>
+  );
+};

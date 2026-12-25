@@ -55,6 +55,7 @@ class Set:
         self.compressor = next(
             c for c in song.iter("Compressor2") if c.find("SideChain/OnOff/Manual").get("Value") == "true"
         )
+        self.room = next(song.iter("Reverb"))
         self.midi = next(t for t in song.iter("MidiTrack") if t.find(".//MidiClip") is not None)
         tracks = self.live.find("Tracks")
         self.blank = copy.deepcopy(tracks.find("AudioTrack"))
@@ -123,8 +124,8 @@ class Set:
         self.files.add(wav)
         return c
 
-    def notes(self, name, color, notes, beats, label, target, height=90):
-        """A MIDI track whose notes, (beat, length, key), play the plug-in on the track named `target`."""
+    def notes(self, name, color, notes, beats, label, target=None, height=90):
+        """A MIDI track whose notes, (beat, length, key), play the plug-in on the track named `target`, or its own. No label, no clip."""
         t = copy.deepcopy(self.midi)
         t.find("DeviceChain/Mixer/Sends")[:] = copy.deepcopy(self.blank.find("DeviceChain/Mixer/Sends"))[:]
         self.fresh(t)
@@ -147,7 +148,7 @@ class Set:
             if (value := slot.find("ClipSlot/Value")) is not None:
                 value[:] = []
         events = t.find("DeviceChain/MainSequencer/ClipTimeable/ArrangerAutomation/Events")
-        events[:] = [clip]
+        events[:] = [clip] if label else []
         clip.set("Id", "0")
         clip.set("Time", "0")
         for key, value in dict(CurrentStart=0, CurrentEnd=beats).items():
@@ -181,8 +182,9 @@ class Set:
         clip.find("Notes/PerNoteEventStore/EventLists")[:] = []
         clip.find("ScaleInformation/Root").set("Value", "5")  # F minor, as every part here is
         clip.find("Notes/NoteIdGenerator/NextId").set("Value", str(count + 1))
-        out = t.find("DeviceChain/MidiOutputRouting")
-        out.find("Target").set("Value", f"MidiOut/Track.{self.names[target]}/DeviceIn.0.0")
+        if target:
+            out = t.find("DeviceChain/MidiOutputRouting")
+            out.find("Target").set("Value", f"MidiOut/Track.{self.names[target]}/DeviceIn.0.0")
         self.tracks.insert(len(self.names) - 1, t)
         return t
 
@@ -245,8 +247,18 @@ class Set:
         held = {p.get("id"): p for p in root.findall("PARAM")}
         for k, v in values.items():
             (held[k] if k in held else ET.SubElement(root, "PARAM", id=k)).set("value", v)
+        self.fit(track, d, root, names, automation)
+        if key:
+            self.key(d, key)
+        return d
+
+    def fit(self, track, d, root, names, automation=None):
+        """The device `d` on `track`, holding `root` as its session, with its automated parameters in view."""
+        stored = d.find("PluginDesc/Vst3PluginInfo").find(".//ProcessorState")
+        blob = bytes.fromhex("".join(stored.text.split()))
+        end = int.from_bytes(blob[4:8], "little") + 8
         xml = ('<?xml version="1.0" encoding="UTF-8"?> ' + ET.tostring(root, encoding="unicode")).encode()
-        text = (blob[:4] + len(xml).to_bytes(4, "little") + xml + blob[j:]).hex().upper()
+        text = (blob[:4] + len(xml).to_bytes(4, "little") + xml + blob[end:]).hex().upper()
         stored.text = "\n" + "\n".join(text[k : k + 80] for k in range(0, len(text), 80)) + "\n"
         plist = d.find("ParameterList")
         proto = copy.deepcopy(plist[0])
@@ -262,8 +274,21 @@ class Set:
             p.find("ParameterValue/Manual").set("Value", str(points[0][1]))
             plist.append(p)
             self.automate(track, p.find("ParameterValue/AutomationTarget").get("Id"), points)
-        if key:
-            self.key(d, key)
+
+    def hear(self, track, source, output):
+        """An audio track that plays one of a plug-in's extra outputs, by its number, as it arrives."""
+        route = track.find("DeviceChain/AudioInputRouting")
+        route.find("Target").set("Value", f"AudioIn/Track.{self.names[source]}/DeviceOut.0.S{output}")
+        for mark in track.iter("MonitoringEnum"):
+            mark.set("Value", "0")
+
+    def reverb(self, track, decay):
+        """Live's own Reverb, dry until its mix is automated."""
+        d = self.fresh(copy.deepcopy(self.room))
+        d.set("Id", str(len(track.find("DeviceChain/DeviceChain/Devices"))))
+        d.find("DecayTime/Manual").set("Value", str(decay))
+        d.find("MixDirect/Manual").set("Value", "0")
+        track.find("DeviceChain/DeviceChain/Devices").append(d)
         return d
 
     def ducker(self, track, key, threshold=0.03, ratio=6.0, attack=8.0, release=420.0):
