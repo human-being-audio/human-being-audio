@@ -9,6 +9,7 @@
 #include <hba/dsp/allpass.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/stn.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/svf_response.h>
 
@@ -297,40 +298,6 @@ inline double lutStaticTransfer(const LutAdaa2Table& table, double x, double amt
     return x + mix * (shaped * makeup - x);
 }
 
-// Exact 3-way STN fuzzy raised-cosine soft masks (JAES 2023):
-// Given horizontal median M_H (sines) and vertical median M_V (transients), computes
-// mS + mT + mN == 1.000000 identically on every frequency bin!
-inline std::array<float, 3> stnFuzzyMasks(float mH, float mV, float focus01) noexcept HBA_NONBLOCKING {
-    const float eps = 1.0e-12f;
-    const float denom = mH + mV + eps;
-    const float rS = mH / denom;
-    const float rT = mV / denom;
-
-    // Focus narrows/sharpens the raised-cosine transition bands while preserving exact partition of unity.
-    const float f = std::clamp(focus01, 0.0f, 1.0f);
-    const float beta1 = 0.62f + 0.14f * f; // lower threshold (above which tonal/transient starts)
-    const float beta2 = 0.84f + 0.08f * f; // upper threshold (full tonal/transient lock)
-    const float span = std::max(beta2 - beta1, 0.04f);
-
-    const auto raisedCos = [&](float r) noexcept HBA_NONBLOCKING -> float {
-        if (r <= beta1)
-            return 0.0f;
-        if (r >= beta2)
-            return 1.0f;
-        const float u = (r - beta1) / span;
-        return 0.5f - 0.5f * std::cos(static_cast<float>(kPi) * u);
-    };
-
-    float mS = raisedCos(rS);
-    float mT = raisedCos(rT);
-    const float stSum = mS + mT;
-    if (stSum > 1.0f) {
-        const float inv = 1.0f / stSum;
-        mS *= inv;
-        mT *= inv;
-    }
-    const float mN = std::max(0.0f, 1.0f - mS - mT);
-    return {mS, mT, mN};
-}
+using hba::dsp::stnFuzzyMasks;
 
 } // namespace bn::law

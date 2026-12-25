@@ -37,6 +37,7 @@ add_executable(hba_modules_tests
     dsp/tests/FilterTests.cpp
     dsp/tests/GainTests.cpp
     dsp/tests/GrainEngineTests.cpp
+    dsp/tests/LoopMathTests.cpp
     dsp/tests/MotionTests.cpp
     dsp/tests/NonlinearModTests.cpp
     dsp/tests/PartialEngineTests.cpp

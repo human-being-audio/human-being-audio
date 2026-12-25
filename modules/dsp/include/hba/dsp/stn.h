@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 namespace hba::dsp {
@@ -66,6 +67,47 @@ void stnMedians(const std::array<std::array<float, Bins>, 9>& history, const std
             window[i] = scratch[k + i];
         freqMedian[k] = detail::median9(window);
     }
+}
+
+// The sine, transient and noise shares of `count` bins, from each bin's median over time and its median over frequency:
+// raised cosines of each one's part of their sum, and what they leave. They sum to one at every bin, and Focus narrows
+// the transitions. The two parts sum to one and a share starts past 0.62 of it, so one of the two is always none and
+// one cosine a bin serves both. The library's cosine has a pass of its own, so that the rest vectorises. The outputs
+// may be the inputs.
+inline void stnMasks(const float* overTime, const float* overFrequency, std::size_t count, float focus01, float* sines,
+                     float* transients, float* noise) noexcept HBA_NONBLOCKING {
+    const float focus = std::clamp(focus01, 0.0f, 1.0f);
+    const float from = 0.62f + 0.14f * focus;
+    const float to = 0.84f + 0.08f * focus;
+    const float span = std::max(to - from, 0.04f);
+    constexpr std::size_t strip = 64;
+    std::array<float, strip> lead, part, angle, cosine;
+    for (std::size_t first = 0; first < count; first += strip) {
+        const std::size_t n = std::min(strip, count - first);
+        const float* h = overTime + first;
+        const float* v = overFrequency + first;
+        for (std::size_t j = 0; j < n; ++j) {
+            lead[j] = h[j] - v[j];
+            part[j] = (h[j] > v[j] ? h[j] : v[j]) / (h[j] + v[j] + 1.0e-12f);
+            angle[j] = 3.14159265358979323846f * ((part[j] - from) / span);
+        }
+        for (std::size_t j = 0; j < n; ++j)
+            cosine[j] = part[j] > from && part[j] < to ? std::cos(angle[j]) : 0.0f;
+        for (std::size_t j = 0; j < n; ++j) {
+            const float rising = 0.5f - 0.5f * cosine[j];
+            const float share = part[j] <= from ? 0.0f : part[j] >= to ? 1.0f : rising;
+            sines[first + j] = lead[j] > 0.0f ? share : 0.0f;
+            transients[first + j] = lead[j] > 0.0f ? 0.0f : share;
+            noise[first + j] = 1.0f - share;
+        }
+    }
+}
+
+// The three shares of one bin.
+inline std::array<float, 3> stnFuzzyMasks(float overTime, float overFrequency, float focus01) noexcept HBA_NONBLOCKING {
+    std::array<float, 3> shares{};
+    stnMasks(&overTime, &overFrequency, 1, focus01, &shares[0], &shares[1], &shares[2]);
+    return shares;
 }
 
 } // namespace hba::dsp

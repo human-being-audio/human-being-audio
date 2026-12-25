@@ -4,6 +4,7 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/stft.h>
+#include <hba/dsp/stn.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -427,6 +428,35 @@ class MultiShaperAdaa2 {
     ShaperModel activeFrom_ = ShaperModel::fold;
     bool primed_ = false;
 };
+
+inline std::array<float, 3> stnFuzzyMasks(float mH, float mV, float focus01) noexcept {
+    const float eps = 1.0e-12f;
+    const float denom = mH + mV + eps;
+    const float rS = mH / denom;
+    const float rT = mV / denom;
+    const float f = std::clamp(focus01, 0.0f, 1.0f);
+    const float beta1 = 0.62f + 0.14f * f;
+    const float beta2 = 0.84f + 0.08f * f;
+    const float span = std::max(beta2 - beta1, 0.04f);
+    const auto raisedCos = [&](float r) noexcept -> float {
+        if (r <= beta1)
+            return 0.0f;
+        if (r >= beta2)
+            return 1.0f;
+        const float u = (r - beta1) / span;
+        return 0.5f - 0.5f * std::cos(static_cast<float>(kPi) * u);
+    };
+    float mS = raisedCos(rS);
+    float mT = raisedCos(rT);
+    const float stSum = mS + mT;
+    if (stSum > 1.0f) {
+        const float inv = 1.0f / stSum;
+        mS *= inv;
+        mT *= inv;
+    }
+    const float mN = std::max(0.0f, 1.0f - mS - mT);
+    return {mS, mT, mN};
+}
 
 template <int MaxN = 2048> class RealFft {
   public:
@@ -988,5 +1018,133 @@ TEST_CASE("StereoStft plays the bits it played before through wraps, sidechain a
         CAPTURE(fftSize, outDiffs, specDiffs);
         CHECK(outDiffs == 0);
         CHECK(specDiffs == 0);
+    }
+}
+
+TEST_CASE("A frame's spectrum has the same bits whether its transform follows the samples in or waits for the last",
+          "[dsp]") {
+    constexpr int maxN = 8192;
+    auto fft = std::make_unique<hba::dsp::RealFft<maxN>>();
+    auto oldFft = std::make_unique<before::RealFft<maxN>>();
+    auto frames = std::make_unique<hba::dsp::FrameAnalysis<maxN>>();
+    std::mt19937_64 rng(592);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+
+    for (const int n : {64, 256, 1024, 8192}) {
+        fft->prepare(n);
+        oldFft->prepare(n);
+        frames->prepare(n);
+        const auto sz = static_cast<std::size_t>(n);
+        const auto bins = sz / 2 + 1;
+        std::vector<float> window(sz);
+        for (std::size_t i = 0; i < sz; ++i)
+            window[i] = static_cast<float>(0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * static_cast<double>(i) / n));
+        std::vector<float> pastL(sz, 0.0f), pastR(sz, 0.0f);
+        std::vector<float> oReL(bins), oImL(bins), oReR(bins), oImR(bins), nReL(bins), nImL(bins), nReR(bins),
+            nImR(bins);
+        std::vector<float> timeL(sz), timeR(sz);
+        std::size_t diffs = 0;
+        int whole = 0;
+        int sinceReset = 0;
+        for (int i = 0; i < 4 * n + 3 * n / 16; ++i) {
+            // Once, part way into a hop whose transform has begun.
+            if (i == 2 * n + 3 * n / 16) {
+                frames->reset();
+                std::fill(pastL.begin(), pastL.end(), 0.0f);
+                std::fill(pastR.begin(), pastR.end(), 0.0f);
+                sinceReset = 0;
+            }
+            const float l = unit(rng) * (i % 7 == 0 ? 0.0f : 1.0f);
+            const float r = i % 501 == 500 ? std::numeric_limits<float>::quiet_NaN() : unit(rng);
+            pastL.push_back(l);
+            pastR.push_back(std::isfinite(r) ? r : 0.0f);
+            // The caller stops and starts asking ahead at times that have nothing to do with the hop.
+            const bool ahead = (i / (n / 5)) % 3 != 1;
+            ++sinceReset;
+            const bool isWhole = frames->push(*fft, window.data(), l, r, ahead);
+            REQUIRE(isWhole == (sinceReset % (n / 4) == 0));
+            if (!isWhole)
+                continue;
+            ++whole;
+            for (std::size_t j = 0; j < sz; ++j) {
+                timeL[j] = pastL[pastL.size() - sz + j] * window[j];
+                timeR[j] = pastR[pastR.size() - sz + j] * window[j];
+            }
+            oldFft->forwardStereo(timeL.data(), timeR.data(), oReL.data(), oImL.data(), oReR.data(), oImR.data(),
+                                  timeL.data(), timeR.data());
+            frames->spectrum(*fft, window.data(), nReL.data(), nImL.data(), nReR.data(), nImR.data());
+            for (std::size_t k = 0; k < bins; ++k)
+                diffs += bits(oReL[k]) != bits(nReL[k]) || bits(oImL[k]) != bits(nImL[k]) ||
+                         bits(oReR[k]) != bits(nReR[k]) || bits(oImR[k]) != bits(nImR[k]);
+        }
+        CAPTURE(n, whole);
+        CHECK(whole >= 15);
+        CHECK(diffs == 0);
+    }
+}
+
+TEST_CASE("The inverse transform with a gain for each bin has the bits of scaling the spectrum first", "[dsp]") {
+    constexpr int maxN = 8192;
+    auto fft = std::make_unique<hba::dsp::RealFft<maxN>>();
+    auto oldFft = std::make_unique<before::RealFft<maxN>>();
+    std::mt19937_64 rng(593);
+    std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+    for (const int n : {64, 128, 512, 2048, 8192}) {
+        fft->prepare(n);
+        oldFft->prepare(n);
+        const auto sz = static_cast<std::size_t>(n);
+        const auto bins = sz / 2 + 1;
+        std::array<std::vector<float>, 4> spectrum, scaled;
+        std::vector<float> gain(bins), oldL(sz), oldR(sz), newL(sz), newR(sz);
+        for (std::size_t k = 0; k < bins; ++k)
+            gain[k] = k % 11 == 0 ? 0.0f : std::abs(unit(rng));
+        for (std::size_t part = 0; part < spectrum.size(); ++part) {
+            spectrum[part].resize(bins);
+            scaled[part].resize(bins);
+            for (std::size_t k = 0; k < bins; ++k) {
+                spectrum[part][k] = unit(rng);
+                scaled[part][k] = spectrum[part][k] * gain[k];
+            }
+        }
+        oldFft->inverseStereo(scaled[0].data(), scaled[1].data(), scaled[2].data(), scaled[3].data(), oldL.data(),
+                              oldR.data());
+        fft->inverseStereo(spectrum[0].data(), spectrum[1].data(), spectrum[2].data(), spectrum[3].data(), gain.data(),
+                           newL.data(), newR.data());
+        std::size_t diffs = 0;
+        for (std::size_t i = 0; i < sz; ++i)
+            diffs += bits(oldL[i]) != bits(newL[i]) || bits(oldR[i]) != bits(newR[i]);
+        CAPTURE(n);
+        CHECK(diffs == 0);
+    }
+}
+
+TEST_CASE("The sine, transient and noise shares have the bits they had one bin at a time", "[dsp]") {
+    std::mt19937_64 rng(594);
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    constexpr std::size_t count = 4097;
+    std::vector<float> overTime(count), overFrequency(count), noise(count);
+    for (const float focus : {-0.5f, 0.0f, 0.35f, 1.0f, 2.0f}) {
+        for (std::size_t k = 0; k < count; ++k) {
+            overTime[k] = k % 17 == 0 ? 0.0f : unit(rng);
+            // Silence, ties, and the medians a tone and a click have.
+            overFrequency[k] = k % 17 == 0 ? 0.0f : k % 19 == 0 ? overTime[k] : unit(rng) * unit(rng);
+        }
+        std::vector<std::array<float, 3>> expected(count);
+        for (std::size_t k = 0; k < count; ++k)
+            expected[k] = before::stnFuzzyMasks(overTime[k], overFrequency[k], focus);
+        std::size_t diffs = 0;
+        for (std::size_t k = 0; k < count; ++k) {
+            const auto one = hba::dsp::stnFuzzyMasks(overTime[k], overFrequency[k], focus);
+            for (std::size_t part = 0; part < one.size(); ++part)
+                diffs += bits(one[part]) != bits(expected[k][part]);
+        }
+        // Over the medians themselves, as the splitters call it.
+        hba::dsp::stnMasks(overTime.data(), overFrequency.data(), count, focus, overTime.data(), overFrequency.data(),
+                           noise.data());
+        for (std::size_t k = 0; k < count; ++k)
+            diffs += bits(overTime[k]) != bits(expected[k][0]) || bits(overFrequency[k]) != bits(expected[k][1]) ||
+                     bits(noise[k]) != bits(expected[k][2]);
+        CAPTURE(focus);
+        CHECK(diffs == 0);
     }
 }
