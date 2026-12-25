@@ -178,7 +178,7 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    if (hba::host::readHostTransport(getPlayHead(), transport))
+    if (hba::host::readHostTransport(getPlayHead(), transport, sampleRate_, numSamples))
         return transport;
     if (wrapperType == wrapperType_Standalone) {
         clock_.advance(transport, sampleRate_, numSamples);

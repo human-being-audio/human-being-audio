@@ -22,6 +22,13 @@ struct BasicTransport {
     bool playing = false;
 };
 
+struct TimedTransport {
+    double bpm = 128.0;
+    double ppq = 0.0;
+    bool playing = false;
+    double blockSeconds = 0.2;
+};
+
 struct AnchoredTransport {
     double bpm = 128.0;
     double ppq = 0.0;
@@ -123,6 +130,29 @@ TEST_CASE("StandaloneClock advances in standalone when no host plays and yields 
     CHECK(tr.ppq == Approx(16.25));
     CHECK(tr.hasPpq);
     CHECK_FALSE(tr.playing);
+}
+
+TEST_CASE("An engine that asks for it is told how long the host's block is, whoever keeps the time",
+          "[host][transport]") {
+    FakeHead head;
+    juce::AudioPlayHead::PositionInfo info;
+    info.setBpm(174.0);
+    info.setPpqPosition(16.25);
+    info.setIsPlaying(true);
+    head.pos = info;
+    for (const juce::AudioPlayHead* playHead :
+         {static_cast<const juce::AudioPlayHead*>(&head), static_cast<const juce::AudioPlayHead*>(nullptr)}) {
+        TimedTransport tr;
+        CHECK(hba::host::readHostTransport(playHead, tr, 48000.0, 4800) == (playHead != nullptr));
+        CHECK(tr.blockSeconds == Approx(0.1));
+        CHECK(hba::host::readClockTransport(playHead, tr, 48000.0, 480) == (playHead != nullptr));
+        CHECK(tr.blockSeconds == Approx(0.01));
+        hba::host::StandaloneClock clock{120.0};
+        CHECK(clock.readOrAdvance(playHead, true, tr, 96000.0, 480));
+        CHECK(tr.blockSeconds == Approx(0.005));
+        CHECK(clock.readOrAdvance(playHead, true, tr, 96000.0, 0));
+        CHECK(tr.blockSeconds == 0.0);
+    }
 }
 
 TEST_CASE("A position with no tempo, no PPQ and not playing is no host transport", "[host][transport]") {

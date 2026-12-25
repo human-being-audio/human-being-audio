@@ -295,7 +295,7 @@ TEST_CASE("Every Pattern step sounds once and on the host's beat while the tempo
             for (int start = 0; start < 4 * 48000; start += block) {
                 const double at = host.ppq(start / 48000.), bpm = host.bpm(start / 48000.);
                 for (int n = 0; n < block; n += slice) {
-                    p.tr = {bpm, at + bpm * n / (60. * 48000.), true};
+                    p.tr = {bpm, at + bpm * n / (60. * 48000.), true, 4., 0., block / 48000.};
                     const auto& t = p.run(slice);
                     if (t.patternStep == (sounded + kPatternSteps - 1) % kPatternSteps)
                         continue;
@@ -323,5 +323,16 @@ TEST_CASE("A loop back and a jump ahead of a sixteenth restart the Pattern") {
         CHECK(p.run(1).patternStep == 0);
         CHECK(p.run(6000).patternStep == 1);
     }
+}
+
+TEST_CASE("A loop of a sixteenth restarts the Pattern when the tempo falls with it") {
+    Player p;
+    p.tr = {174., 0., true, 4., 0., 257 / 48000.};
+    p.engine.noteOn(57, .8f);
+    CHECK(p.run(2 * 4138 + 1).patternStep == 2);
+    p.tr.ppq -= .25;
+    p.tr.bpm = 87.;
+    CHECK(p.run(1).patternStep == 0);
+    CHECK(p.run(8276).patternStep == 1);
 }
 } // namespace

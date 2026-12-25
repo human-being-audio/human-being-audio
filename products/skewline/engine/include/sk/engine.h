@@ -11,6 +11,7 @@
 #include "sk/telemetry.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/transport_run.h>
 
 #include <cstdint>
 #include <memory>
@@ -23,6 +24,8 @@ struct Transport {
     bool playing = false;
     double barQuarters = 4.0;
     double barStart = 0.0;
+    // How long the host's whole block is, which the plug-in may play in slices (hba/dsp/transport_run.h).
+    double blockSeconds = hba::dsp::TransportRun::kLongestBlockSeconds;
 };
 
 struct TransformJob {

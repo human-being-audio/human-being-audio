@@ -1458,6 +1458,32 @@ TEST_CASE("What the browser shows is kept with the session, and only the pin and
     p.removeListener(&listener);
 }
 
+TEST_CASE("Undoing an edit of the kit leaves a route's depth where the host has it", "[kindred][plugin]") {
+    kd::Processor p;
+    kd::PluginModel model(p);
+    const int slot = model.routeSlots() - 1;
+    hba::kit::Route route;
+    route.source = 1;
+    route.dest = model.destinations().front();
+    route.amount = 0.25f;
+    model.beginMatrixEdit();
+    model.setRoute(slot, route);
+    model.endMatrixEdit();
+    auto& controls = *model.depthControls();
+    controls.assign(0, model.depthKey(slot), "Route", 0.25f);
+    controls.move(0, 0.75f);
+    controls.finish();
+
+    const auto before = p.kit.get();
+    p.rememberKit();
+    auto kit = before;
+    kit.pads[0].locked = !kit.pads[0].locked;
+    p.kit.set(kit);
+    model.undo();
+    CHECK(p.kit.get() == before);
+    CHECK(model.route(slot).amount == 0.75f);
+}
+
 TEST_CASE("A file on the Sample picture or the pad auditions the assigned sound once the new bank is ready") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;

@@ -317,44 +317,33 @@ TEST_CASE("The sequencer plays every step once, however the host's position move
     everyStep(1);
     std::vector<float> l(512), r(512);
     const auto play = [&](double bpm, double ppq, int frames) {
-        eng.process(p, {bpm, ppq, true}, l.data(), r.data(), frames);
+        eng.process(p, {bpm, ppq, true, frames / fs}, l.data(), r.data(), frames);
         return ppq + bpm / 60.0 / fs * frames;
     };
     const auto hits = [&eng] { return static_cast<int>(eng.telemetry().hit.count); };
 
     SECTION("the tempo falls inside a block that has just fired a step") {
-        // 512 frames at 172 BPM are 0.0306 beats.
-        const auto fall = [&](double from, double back) {
-            double at = from;
-            while (at < 0.25)
+        // 512 frames are 0.0306 beats at 172 BPM and 0.0267 at 150. The last block at 172 should end 0.0015 beats past
+        // `step`; the host slowed inside it, and is 0.002 short of the step the block has played.
+        const auto fall = [&](double step, int blocks) {
+            double at = step + 0.0015 - blocks * 172.0 / 60.0 / fs * 512;
+            for (int block = 0; block < blocks; ++block)
                 at = play(172.0, at, 512);
-            at = play(150.0, 0.25 - back, 512);
+            const int played = hits();
+            at = play(150.0, step - 0.002, 512);
             play(150.0, at, 512);
-            return hits();
+            CHECK(hits() == played);
+            return played;
         };
-        SECTION("from beat 0") { CHECK(fall(0.0, 0.002) == 2); }
-        SECTION("out of a count-in") {
-            double at = -0.04;
-            while (at < 0.0)
-                at = play(172.0, at, 512);
-            REQUIRE(hits() == 1);
-            at = play(150.0, -0.002, 512);
-            play(150.0, at, 512);
-            CHECK(hits() == 1);
-        }
+        SECTION("from beat 0") { CHECK(fall(0.25, 9) == 2); }
+        SECTION("out of a count-in") { CHECK(fall(0.0, 2) == 1); }
         SECTION("between ratchets") {
             everyStep(2);
-            CHECK(fall(0.13, 0.002) == 2);
+            CHECK(fall(0.25, 4) == 2);
         }
         SECTION("onto a swung step") {
             p[dt::ParamId::seqSwing] = 0.5f;
-            double at = 0.3;
-            while (at < 0.375)
-                at = play(172.0, at, 512);
-            REQUIRE(hits() == 1);
-            at = play(150.0, 0.373, 512);
-            play(150.0, at, 512);
-            CHECK(hits() == 1);
+            CHECK(fall(0.375, 2) == 1);
         }
     }
     SECTION("a loop of one step fires it on every pass") {
@@ -362,6 +351,16 @@ TEST_CASE("The sequencer plays every step once, however the host's position move
             for (int at = 0; at < 6000; at += 512)
                 play(120.0, at * 120.0 / 60.0 / fs, std::min(512, 6000 - at));
         CHECK(hits() == 16);
+    }
+    SECTION("a loop of one step fires it when the tempo falls with it") {
+        double at = 0.5 - 17 * 174.0 / 60.0 / fs * 512;
+        for (int block = 0; block < 17; ++block)
+            at = play(174.0, at, 512);
+        REQUIRE(hits() == 2);
+        at = 0.25;
+        while (at < 0.3)
+            at = play(87.0, at, 512);
+        CHECK(hits() == 3);
     }
     SECTION("a jump back inside a step fires it again") {
         play(120.0, 1.0, 512);

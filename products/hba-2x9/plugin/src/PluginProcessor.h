@@ -55,6 +55,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         std::array<float, kParamCount> params{};
         LfoCurves curves = defaultLfoCurves();
         ModMatrix modMatrix = defaultModMatrix();
+        hba::host::DepthAutomation::Held depths;
         std::string presetName;
         MacroNames macroNames{};
 

@@ -112,9 +112,9 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
     return hba::host::isEffectLayoutSupported(layouts);
 }
 
-Transport PluginProcessor::readTransport() const {
+Transport PluginProcessor::readTransport(int numSamples) const {
     Transport transport;
-    hba::host::readClockTransport(getPlayHead(), transport);
+    hba::host::readClockTransport(getPlayHead(), transport, sampleRate_, numSamples);
     return transport;
 }
 
@@ -197,7 +197,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     engine_.setModWheel(wheel.patch());
 
-    const Transport blockStart = readTransport();
+    const Transport blockStart = readTransport(numSamples);
     const double quartersPerSample = blockStart.bpm / 60.0 / sampleRate_;
     const int maxChunk = static_cast<int>(std::min({monoScratchR_.size(), inScratchL_.size(), inScratchR_.size()}));
     if (maxChunk <= 0) {

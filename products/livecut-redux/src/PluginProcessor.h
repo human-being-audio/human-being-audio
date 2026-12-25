@@ -54,6 +54,7 @@ struct HistorySnapshot {
     lc::ModCurves curves = lc::defaultModCurves();
     lc::ModRoutes routes = lc::defaultRoutes();
     lc::MacroNames macroNames = lc::defaultMacroNames();
+    hba::host::DepthAutomation::Held depths;
     std::string presetName;
     LIVECUT_EXACT_EQUALITY(HistorySnapshot)
 };

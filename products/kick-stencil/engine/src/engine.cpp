@@ -1164,7 +1164,7 @@ struct Engine::Impl {
             const double ahead = tr.ppq - expectedPpq;
             const double patternBeats = static_cast<double>(seqLen) / stepsPerBeat;
             const double wholePatterns = std::round(ahead / patternBeats) * patternBeats;
-            const bool moved = run.moved(ahead, tempo(tr.bpm));
+            const bool moved = run.moved(ahead, tempo(tr.bpm), tr.blockSeconds);
             if (wasPlaying && !moved) {
                 heardUpTo = heardPpq;
             } else if (wasPlaying && std::abs(ahead - wholePatterns) <= hba::dsp::TransportRun::kBackBeats) {
