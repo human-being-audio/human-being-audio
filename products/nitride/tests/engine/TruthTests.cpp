@@ -8,6 +8,7 @@
 #include "hl/wavetables.h"
 
 #include <hba/core/test/sweep.h>
+#include <hba/dsp/control.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -18,6 +19,7 @@
 #include <chrono>
 #include <cmath>
 #include <complex>
+#include <utility>
 #include <vector>
 
 TEST_CASE("All 10 filter topologies match analytical response within 0.05 dB across spectrum", "[truth]") {
@@ -1339,10 +1341,19 @@ TEST_CASE("The Strike picture's burst is the one a note plays", "[truth][strike]
         eng.prepare(kSr, 256);
         eng.setOversamplingOverride(1);
         eng.noteOn(60, 1.0f, 1);
-        const auto played = render(eng, p, 4800);
+        auto played = render(eng, p, 4800);
 
         std::vector<float> drawn(4800, 0.0f);
         hl::Engine::measureStrikeBlock(mode, 0.5, kDecayMs, kC4, kSr, drawn.data(), 4800);
+        // Where they can be heard: the engine takes a burst's own offset out, which leaves a slow tail below 20 Hz.
+        for (auto* burst : {&played, &drawn}) {
+            const auto low = static_cast<float>(1.0 - std::exp(-2.0 * hba::dsp::kPi * 20.0 / kSr));
+            float under = 0.0f;
+            for (float& x : *burst) {
+                under += low * (x - under);
+                x -= under;
+            }
+        }
 
         // The burst's level through its decay, each quarter against the first.
         const double playedRef = energyDb(played, 0.001, 0.015, kSr);
@@ -1354,6 +1365,52 @@ TEST_CASE("The Strike picture's burst is the one a note plays", "[truth][strike]
             INFO("mode " << static_cast<int>(mode) << " quarter " << q << ": played " << playedDb << " dB, drawn "
                          << drawnDb << " dB");
             CHECK(std::abs(playedDb - drawnDb) < 0.75);
+        }
+    }
+}
+
+// The energy per hertz of one Strike burst from `lo` to `hi`, in dB.
+double strikeDensityDb(hl::StrikeMode mode, double tone, double sr, double lo, double hi) {
+    std::vector<float> burst(static_cast<std::size_t>(0.5 * sr));
+    hl::Engine::measureStrikeBlock(mode, tone, 500.0, 220.0, sr, burst.data(), static_cast<int>(burst.size()));
+    constexpr int kPoints = 96;
+    double energy = 0.0;
+    for (int k = 0; k < kPoints; ++k) {
+        const double hz = lo + (hi - lo) * (k + 0.5) / kPoints;
+        const auto turn = std::polar(1.0, -2.0 * hba::dsp::kPi * hz / sr);
+        std::complex<double> at = 1.0, sum = 0.0;
+        for (const float x : burst) {
+            sum += static_cast<double>(x) * at;
+            at *= turn;
+        }
+        energy += std::norm(sum / sr);
+    }
+    return 10.0 * std::log10(energy / kPoints);
+}
+
+TEST_CASE("Strike's noise is as loud at every sample rate, in every band", "[truth][strike]") {
+    for (const auto mode :
+         {hl::StrikeMode::pluck, hl::StrikeMode::breath, hl::StrikeMode::bow, hl::StrikeMode::lfsrAir}) {
+        for (const auto& [lo, hi] : {std::pair{300.0, 1500.0}, std::pair{1500.0, 4000.0}, std::pair{4000.0, 9000.0}}) {
+            const double at48 = strikeDensityDb(mode, 0.5, 48000.0, lo, hi);
+            for (const double sr : {44100.0, 96000.0, 192000.0}) {
+                const double here = strikeDensityDb(mode, 0.5, sr, lo, hi);
+                INFO("mode " << static_cast<int>(mode) << ", " << lo << " to " << hi << " Hz: " << at48
+                             << " dB at 48 kHz, " << here << " at " << sr);
+                CHECK(std::abs(here - at48) < 2.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("Strike Tone moves Breath and Bow over its whole travel, at every sample rate", "[truth][strike]") {
+    // Breath's band stands at 800 Hz x 2^(3.6 Tone), Bow's at 1200 Hz x 2^(3 Tone): 9.7 and 9.6 kHz at the top.
+    for (const auto mode : {hl::StrikeMode::breath, hl::StrikeMode::bow}) {
+        for (const double sr : {44100.0, 48000.0, 96000.0}) {
+            const double top = strikeDensityDb(mode, 1.0, sr, 8700.0, 10700.0);
+            const double below = strikeDensityDb(mode, 1.0, sr, 4000.0, 6000.0);
+            INFO("mode " << static_cast<int>(mode) << " at " << sr << ": " << top - below << " dB");
+            CHECK(top - below > 6.0);
         }
     }
 }
