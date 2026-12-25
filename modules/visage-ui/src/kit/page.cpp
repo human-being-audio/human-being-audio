@@ -187,11 +187,16 @@ void Page::addBlockRows(NarrowGroup& group, int index, float width) {
             row.push_back(blocks[from + row.size()]);
         from += row.size();
         float tall = 0.0f, over = 0.0f, across = 0.0f;
+        std::size_t places = 0;
         NarrowRow out;
-        for (const Block& block : row) {
+        for (std::size_t i = 0; i < row.size(); ++i) {
+            const Block& block = row[i];
             tall = std::max(tall, block.h);
             over = std::max(over, block.over);
-            across += block.w;
+            if (i == 0 || block.x != row[i - 1].x) {
+                across += block.w;
+                ++places;
+            }
             out.frames.push_back(block.frame);
         }
         const auto* panel = row.size() == 1 ? dynamic_cast<const Panel*>(row.front().frame) : nullptr;
@@ -204,19 +209,23 @@ void Page::addBlockRows(NarrowGroup& group, int index, float width) {
             out.height = {around + std::min(px(tall), px(96.0f)), around + std::max(px(tall), 0.55f * width)};
         else
             out.height = roomy(std::max(kFingerRow, px(over) + 0.5f * (px(tall) + kFingerRow)));
-        out.place = [row, fills, across, over = px(over), gap = px(kGap),
+        out.place = [row, places, fills, across, over = px(over), gap = px(kGap),
                      scale = context_.scale](std::optional<visage::Bounds> at) {
             if (!at)
                 return;
-            const float room = at->width() - gap * static_cast<float>(row.size() - 1);
-            float x = at->x();
-            for (const Block& block : row) {
+            const float room = at->width() - gap * static_cast<float>(places - 1);
+            float x = at->x(), next = x;
+            for (std::size_t i = 0; i < row.size(); ++i) {
+                const Block& block = row[i];
                 const float w = room * block.w / std::max(1.0f, across), h = scale * block.h;
+                if (i == 0 || block.x != row[i - 1].x) {
+                    x = next;
+                    next += w + gap;
+                }
                 if (fills)
                     block.frame->setBounds(x, at->y() + over, w, std::max(0.0f, at->height() - over - 0.5f * gap));
                 else // its words in the middle of a finger's row, under its caption
                     block.frame->setBounds(x, at->y() + std::max(over, at->height() - 0.5f * (kFingerRow + h)), w, h);
-                x += w + gap;
             }
         };
         group.rows.push_back(std::move(out));
@@ -329,6 +338,8 @@ void Page::addChoiceRows(NarrowGroup& group, int index, float width) {
 
 void Page::placeNarrow(NarrowPlace place) {
     narrowed_ = true;
+    if (narrowTabs_)
+        off_.erase(tabs_);
     if (tabs_ != nullptr && place.tabs) {
         // Its words in the middle of the row.
         tabs_->setBounds(place.tabs->x(), place.tabs->y() + 0.5f * (place.tabs->height() - px(20.0f)),
@@ -363,6 +374,8 @@ void Page::leaveNarrow() {
         return;
     turned_.clear();
     captions_.clear();
+    if (narrowTabs_)
+        off_.insert(tabs_);
     for (visage::Frame* frame : managed())
         applyShown(*frame);
     for (const auto& late : late_)

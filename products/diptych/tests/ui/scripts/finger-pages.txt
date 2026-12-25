@@ -1,0 +1,48 @@
+# The stations' tabs stay in reach under the pictures where the deck has grown for fingers, and each answers above and
+# below its words; so does each source over the pictures. Which page is open is read from the names. At an 11-inch
+# iPad's size on its side.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+finger 1 down 640 302
+finger 1 up 640 302
+tick 16
+tap Circuit page, open
+finger 1 down 872 338
+finger 1 up 872 338
+tick 16
+tap Follow page, open
+finger 1 down 1104 320
+finger 1 up 1104 320
+tick 16
+tap Output page, open
+# M2 from above its word, M3 from below, Env, then the matrix.
+finger 1 down 754 59
+finger 1 up 754 59
+tick 16
+tap Mod 2, open
+finger 1 down 803 95
+finger 1 up 803 95
+tick 16
+tap Mod 3, open
+finger 1 down 899 77
+finger 1 up 899 77
+tick 16
+tap Env, open
+finger 1 down 1199 60
+finger 1 up 1199 60
+tick 16
+tap Modulation matrix, open
+# The circuit's boxes open their filters' pages.
+finger 1 down 912 187
+finger 1 up 912 187
+tick 16
+tap Filter 1 page, open
+finger 1 down 1068 187
+finger 1 up 1068 187
+tick 16
+tap Filter 2 page, open
+expect gestures 0
+touch off

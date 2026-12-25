@@ -46,6 +46,11 @@ class SourceStrip final : public visage::Frame, public Live {
     float contentWidth();
     // The width that gives every source a finger's square, one row of them: what a stage laid out for fingers offers.
     float touchWidth();
+    // How far the strip reaches past its last word, in the window's pixels: the room that word's square needs there.
+    void setTrail(float trail) {
+        trail_ = trail;
+        laidOut_ = false;
+    }
     // How many rows the sources take in `width` (the window's pixels): one where they fit, else as many as they wrap
     // onto. The strip shares its height among them.
     int rowsIn(float width);
@@ -88,6 +93,7 @@ class SourceStrip final : public visage::Frame, public Live {
     int hover_ = -1, pressed_ = -1, rows_ = 1;
     visage::MouseButton button_ = visage::kMouseButtonNone;
     float downX_ = 0.0f, downY_ = 0.0f, key_ = -1.0f;
+    float trail_ = 0.0f;
     float lineY_ = 0.0f; // the top of the row the open source's line is under
 };
 

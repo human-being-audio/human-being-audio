@@ -52,6 +52,8 @@ inline hba::kit::Voicing voicing() {
 class Pictured;
 
 std::unique_ptr<Panel> makeStage(Context& context, std::shared_ptr<Pictured> pictured);
+// How the two filters are wired, drawn from the routing: the stage's, and in a narrow window the Circuit page's.
+std::unique_ptr<visage::Frame> makeCircuitPicture(Context& context, std::shared_ptr<Pictured> pictured);
 std::unique_ptr<Panel> makeDeck(Context& context, std::shared_ptr<Pictured> pictured);
 std::unique_ptr<hba::kit::Panel> makeMacroBar(Context& context);
 std::unique_ptr<hba::kit::Panel> makeLibrary(Context& context);

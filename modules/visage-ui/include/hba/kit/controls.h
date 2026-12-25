@@ -133,6 +133,8 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
     // A discrete step: a burst on one control is one undo step.
     void nudge(float normalisedDelta);
     virtual void showMenu();
+    // What choosing option `index` from that menu does.
+    virtual void pick(int index) { commit(static_cast<float>(index)); }
     void keyboardUsed();
 
     Context& context_;

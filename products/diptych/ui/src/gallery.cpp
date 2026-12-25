@@ -5,6 +5,7 @@
 #include <embedded/dp_brand.h>
 #include <hba/dsp/picture_grid.h>
 #include <hba/kit/hotspot.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
 #include <cmath>
@@ -115,8 +116,9 @@ class Selectors final : public Panel {
         }
     }
     void resized() override {
+        across_ = 0.5f * (std::round(width() / context_.scale) - kGap);
         for (int f = 0; f < 2; ++f)
-            buttons_[static_cast<std::size_t>(f)]->setBounds(px(static_cast<float>(f) * 244.0f), 0, px(234), height());
+            buttons_[static_cast<std::size_t>(f)]->setBounds(px(left(f)), 0, px(across_), height());
     }
     void tick() override {
         Key key;
@@ -148,7 +150,7 @@ class Selectors final : public Panel {
     }
     void draw(visage::Canvas& canvas) override {
         for (int f = 0; f < 2; ++f) {
-            const float x = px(244.0f * static_cast<float>(f)), w = px(234), h = height();
+            const float x = px(left(f)), w = px(across_), h = height();
             const auto& v = voice(context_, f);
             const auto light = filterColour(f);
             const bool open = context_.browsing == f;
@@ -161,8 +163,8 @@ class Selectors final : public Panel {
             caps(canvas, context_,
                  std::to_string(f + 1) + "  /  " + std::string(brandName(v.source)) + (on ? "" : "  ·  OFF"),
                  x + px(43), px(4), px(11), 0.95f, 8.2f, visage::Font::kLeft, 0, light);
-            text(canvas, context_, std::string(v.title), x + px(43), px(15), px(164), px(19), 13.5f, on ? 1.0f : 0.6f,
-                 Weight::semibold);
+            text(canvas, context_, std::string(v.title), x + px(43), px(15), px(across_ - 70.0f), px(19), 13.5f,
+                 on ? 1.0f : 0.6f, Weight::semibold);
             canvas.setColor(withAlpha(light, 0.87f));
             const float cy = h / 2.0f, cx = x + w - px(17), dy = px(open ? -2.0f : 2.0f);
             for (float d : {-4.0f, 4.0f})
@@ -171,7 +173,10 @@ class Selectors final : public Panel {
     }
 
   private:
-    int at(float x) const { return x < px(234) ? 0 : (x >= px(244) ? 1 : -1); }
+    static constexpr float kGap = 10.0f; // between the two buttons
+    float left(int f) const { return static_cast<float>(f) * (across_ + kGap); }
+    int at(float x) const { return x < px(across_) ? 0 : (x >= px(left(1)) ? 1 : -1); }
+    float across_ = 0.0f; // each button's width
     std::vector<Hotspot*> buttons_;
     Marks marks_;
     int hover_ = -1;
@@ -183,7 +188,8 @@ struct Box {
     bool contains(float a, float b) const { return a >= x && b >= y && a < x + w && b < y + h; }
 };
 
-// One panel in place of the two graphs. The deck below keeps sounding, drawing and editing the selected model.
+// One panel in place of the two graphs, or over the page in a narrow window. The deck below keeps sounding, drawing and
+// editing the selected model. With fingers the banks stand along the top, and the filters share what is under them.
 class Gallery final : public Panel {
   public:
     explicit Gallery(Context& ctx) : Panel(ctx) {
@@ -210,7 +216,9 @@ class Gallery final : public Panel {
         filter_ = context_.browsing;
         if (opening) {
             hover_ = -1;
-            requestKeyboardFocus();
+            setAcceptsKeystrokes(!context_.touch); // a finger presses its tiles, never the gaps between them
+            if (!context_.touch)
+                requestKeyboardFocus();
         }
         choice_ = now;
         other_ = other;
@@ -253,13 +261,20 @@ class Gallery final : public Panel {
         const auto light = tint(source_);
         canvas.setColor(t.bg);
         canvas.rectangle(0, 0, width(), height());
-        caps(canvas, context_,
-             "FILTER " + std::to_string(filter_ + 1) + "    /    " + std::to_string(kVoices.size()) + " MODELS", px(12),
-             px(8), px(15), 1.0f, 9.0f, visage::Font::kLeft, 0, filterColour(filter_));
-        caps(canvas, context_, std::string(brandName(source_)) + "   /   " + std::to_string(count_), px(211), px(8),
-             px(15), 0.98f, 9.0f, visage::Font::kLeft, 0, light);
-        text(canvas, context_, "Reference curves   ·   1 kHz   /   50% resonance   /   35% shape", px(420), px(5),
-             px(540), px(20), 11.0f, 0.76f);
+        if (!context_.touch) {
+            caps(canvas, context_,
+                 "FILTER " + std::to_string(filter_ + 1) + "    /    " + std::to_string(kVoices.size()) + " MODELS",
+                 px(12), px(8), px(15), 1.0f, 9.0f, visage::Font::kLeft, 0, filterColour(filter_));
+            caps(canvas, context_, std::string(brandName(source_)) + "   /   " + std::to_string(count_), px(211), px(8),
+                 px(15), 0.98f, 9.0f, visage::Font::kLeft, 0, light);
+            text(canvas, context_, "Reference curves   ·   1 kHz   /   50% resonance   /   35% shape", px(420), px(5),
+                 px(540), px(20), 11.0f, 0.76f);
+        } else if (!oneRow()) {
+            caps(canvas, context_,
+                 "FILTER " + std::to_string(filter_ + 1) + "    /    " + std::to_string(kVoices.size()) + " MODELS",
+                 0.0f, 0.5f * px(finger()) - px(7.5f), px(15), 1.0f, 9.0f, visage::Font::kLeft, 0,
+                 filterColour(filter_));
+        }
         for (int i = 0; i <= kDone; ++i) {
             if (!visible(i))
                 continue;
@@ -275,8 +290,11 @@ class Gallery final : public Panel {
                 canvas.roundedRectangleBorder(x, y, w, h, px(5), std::max(1.0f, px(1.2f)));
             }
             if (i == kDone) {
-                text(canvas, context_, "Show response", x, y, w, h, 11.5f, 0.95f, Weight::medium,
-                     visage::Font::kCenter);
+                text(canvas, context_, label(i), x, y, w, h, 11.5f, 0.95f, Weight::medium, visage::Font::kCenter);
+                continue;
+            }
+            if (i < kSources && context_.touch) {
+                drawFingerBank(canvas, i, active);
                 continue;
             }
             if (i < kSources) {
@@ -298,6 +316,10 @@ class Gallery final : public Panel {
                         11.0f, active ? 1.0f : 0.66f, Weight::medium, visage::Font::kRight, px(20), colour);
                 continue;
             }
+            if (context_.touch) {
+                drawFingerCell(canvas, i, active);
+                continue;
+            }
             const auto& v = voice(cell(i));
             const bool large = count_ <= 6;
             const float indent = px(large ? 16 : 11), mid = y + 0.5f * h;
@@ -313,26 +335,133 @@ class Gallery final : public Panel {
                 canvas.segment(cx - px(2), mid + px(3), cx + px(5), mid - px(4), px(1.8f), true);
             }
             const float left = x + px(large ? 164 : 154), top = y + px(large ? 16 : 9);
-            const float cw = x + w - left - indent, ch = h - 2 * (top - y);
-            hline(canvas, left, top + ch / 3, cw, 1.0f, t.inkA(0.10f));
-            canvas.setColor(withAlpha(light, active || over ? 1.0f : 0.78f));
-            if (cell(i).instrument() == 0 && cell(i).studio() == hba::dsp::FilterModel::freqShift) {
-                for (float at : {0.0f, 16.0f, 32.0f}) {
-                    canvas.segment(left + px(at), top + px(22), left + px(at + 18), top + px(4), px(1.6f), true);
-                    canvas.segment(left + px(at + 18), top + px(4), left + px(at + 18), top + px(12), px(1.6f), true);
-                }
-            } else {
-                auto& curve = curves_[static_cast<std::size_t>(i - kSources)];
-                canvas.setColor(withAlpha(light, active ? 0.12f : 0.05f));
-                canvas.graphFill(curve, left, top, cw, ch, 1.0f);
-                canvas.setColor(withAlpha(light, active || over ? 1.0f : 0.85f));
-                canvas.graphLine(curve, left, top, cw, ch, px(large ? 1.9f : 1.6f));
-            }
+            drawCurve(canvas, i, {left, top, x + w - left - indent, h - 2 * (top - y)}, active, over,
+                      px(large ? 1.9f : 1.6f));
         }
     }
 
   private:
+    // The filter's reference curve over its box, in the window's pixels.
+    void drawCurve(visage::Canvas& canvas, int i, const Box& at, bool active, bool over, float line) {
+        const auto light = tint(source_);
+        hline(canvas, at.x, at.y + at.h / 3, at.w, 1.0f, context_.theme.inkA(0.10f));
+        canvas.setColor(withAlpha(light, active || over ? 1.0f : 0.78f));
+        if (cell(i).instrument() == 0 && cell(i).studio() == hba::dsp::FilterModel::freqShift) {
+            const float fit = std::min(1.0f, at.h / px(24.0f));
+            for (float step : {0.0f, 16.0f, 32.0f}) {
+                const float x0 = at.x + px(step), x1 = at.x + px(step + 18), top = at.y + px(4) * fit;
+                canvas.segment(x0, at.y + px(22) * fit, x1, top, px(1.6f), true);
+                canvas.segment(x1, top, x1, at.y + px(12) * fit, px(1.6f), true);
+            }
+            return;
+        }
+        auto& curve = curves_[static_cast<std::size_t>(i - kSources)];
+        canvas.setColor(withAlpha(light, active ? 0.12f : 0.05f));
+        canvas.graphFill(curve, at.x, at.y, at.w, at.h, 1.0f);
+        canvas.setColor(withAlpha(light, active || over ? 1.0f : 0.85f));
+        canvas.graphLine(curve, at.x, at.y, at.w, at.h, line);
+    }
+
+    // With fingers a bank is its mark over its name, or beside it where its tile has the width, and which of the two
+    // filters plays from it.
+    void drawFingerBank(visage::Canvas& canvas, int i, bool active) {
+        const auto source = static_cast<Source>(i);
+        const auto b = box(i);
+        const auto colour = active ? tint(source) : context_.theme.ink;
+        const std::string name(brandName(source));
+        const bool beside = b.w >= 120.0f;
+        const float x = px(b.x), y = px(b.y), w = px(b.w), h = px(b.h), mark = px(beside ? 20.0f : 17.0f);
+        if (beside) {
+            marks_.draw(canvas, source, x + px(10), y + 0.5f * (h - mark), mark);
+            text(canvas, context_, name, x + px(38), y, w - px(76), h, 13.0f, active ? 1.0f : 0.9f, Weight::semibold,
+                 visage::Font::kLeft, colour);
+        } else {
+            marks_.draw(canvas, source, x + 0.5f * (w - mark), y + 0.5f * h - px(18), mark);
+            text(canvas, context_, hba::kit::fitText(context_, name, w - px(4), 10.0f, Weight::semibold), x,
+                 y + 0.5f * h + px(2), w, px(14), 10.0f, active ? 1.0f : 0.8f, Weight::semibold, visage::Font::kCenter,
+                 colour);
+        }
+        float right = x + w - px(beside ? 8.0f : 3.0f);
+        for (int f = kFilterCount - 1; f >= 0; --f) {
+            if (voice(f == filter_ ? choice_ : other_).source != source)
+                continue;
+            const float size = px(beside ? 16.0f : 13.0f), top = beside ? y + 0.5f * (h - size) : y + px(3);
+            right -= size;
+            canvas.setColor(withAlpha(filterColour(f), 0.15f));
+            canvas.circle(right, top, size);
+            text(canvas, context_, std::to_string(f + 1), right, top, size, size, beside ? 10.0f : 8.5f, 1.0f,
+                 Weight::semibold, visage::Font::kCenter, filterColour(f));
+            right -= px(2);
+        }
+    }
+
+    // A filter's tile with fingers: its curve beside its name where the tile is wide enough, else under it, else its
+    // name alone, on two lines where it needs them.
+    void drawFingerCell(visage::Canvas& canvas, int i, bool active) {
+        const auto b = box(i);
+        const auto& v = voice(cell(i));
+        const auto light = tint(source_);
+        const unsigned ink = active ? light : context_.theme.ink;
+        const float x = px(b.x), y = px(b.y), w = px(b.w), h = px(b.h);
+        const bool beside = b.w >= 165.0f, under = !beside && b.w >= 100.0f && b.h >= 58.0f;
+        const float pad = px(b.w >= 100.0f ? 10.0f : 5.0f), size = beside && b.h >= 90.0f ? 15.0f : 12.5f;
+        const float room = beside ? px(std::min(150.0f, b.w - 72.0f)) - pad : w - 2.0f * pad;
+        const std::string title(v.title), detail(v.detail);
+        const auto line = [&](std::string_view words, float top, float points, float alpha, Weight weight,
+                              unsigned colour) {
+            text(canvas, context_, hba::kit::fitText(context_, words, room, points, weight), x + pad, top, room,
+                 px(points + 6.0f), points, alpha, weight, visage::Font::kLeft, colour);
+        };
+        if (beside || under) {
+            const float top = under ? y + px(5) : y + 0.5f * h - px(size + 6.0f);
+            line(title, top, size, 1.0f, Weight::semibold, ink);
+            line(detail, top + px(size + 6.0f), 10.5f, 0.78f, Weight::regular, context_.theme.ink);
+            const float left = beside ? x + pad + room + px(6) : x + pad;
+            const float curveTop = beside ? y + px(8) : top + px(size + 6.0f + 17.0f);
+            drawCurve(canvas, i, {left, curveTop, x + w - pad - left, y + h - px(beside ? 8.0f : 6.0f) - curveTop},
+                      active, false, px(1.6f));
+            return;
+        }
+        const float small = 11.5f, pitch = px(14);
+        const std::size_t cut = title.find_first_of(" -");
+        if (cut != std::string::npos && hba::kit::textWidth(context_, title, small, Weight::semibold) > room) {
+            const std::size_t end = title[cut] == '-' ? cut + 1 : cut;
+            line(title.substr(0, end), y + 0.5f * h - pitch - px(1), small, 1.0f, Weight::semibold, ink);
+            line(title.substr(cut + 1), y + 0.5f * h - px(1), small, 1.0f, Weight::semibold, ink);
+        } else {
+            line(title, y + 0.5f * h - px(0.5f * (small + 6.0f)), small, 1.0f, Weight::semibold, ink);
+        }
+    }
+
+    // In design pixels: a finger's square, and whether the banks have Done beside them.
+    float finger() const { return hba::ui::TouchRouter::kSquare / context_.scale; }
+    bool oneRow() const { return width() >= px(620.0f); }
+    Box fingerBox(int i) const {
+        constexpr float kGap = 6.0f, kDoneW = 124.0f;
+        const float w = width() / context_.scale, h = height() / context_.scale, row = finger();
+        const float banksY = oneRow() ? 0.0f : row + kGap;
+        if (i == kDone)
+            return {w - kDoneW, 0.0f, kDoneW, row};
+        if (i < kSources) {
+            const float pitch = ((oneRow() ? w - kDoneW - kGap : w) + kGap) / static_cast<float>(kSources);
+            return {static_cast<float>(i) * pitch, banksY, pitch - kGap, row};
+        }
+        // The fewest columns whose rows stay a finger tall.
+        constexpr float kTallest = 108.0f;
+        const float top = banksY + row + 2.0f * kGap, room = h - top + kGap;
+        int columns = w >= 900.0f && count_ > 4 ? 3 : 2;
+        const auto rows = [this, &columns] { return (count_ + columns - 1) / columns; };
+        while (columns < count_ && room / static_cast<float>(rows()) - kGap < row)
+            ++columns;
+        const float pitchX = (w + kGap) / static_cast<float>(columns),
+                    pitchY = std::min(room / static_cast<float>(rows()), kTallest);
+        const int n = i - kSources;
+        return {static_cast<float>(n % columns) * pitchX, top + static_cast<float>(n / columns) * pitchY, pitchX - kGap,
+                pitchY - kGap};
+    }
     Box box(int i) const {
+        if (context_.touch)
+            return fingerBox(i);
         if (i == kDone)
             return {1030, 2, 130, 26};
         if (i < kSources)
@@ -347,7 +476,7 @@ class Gallery final : public Panel {
     FilterChoice cell(int i) const { return cells_[static_cast<std::size_t>(i - kSources)]; }
     std::string label(int i) const {
         if (i == kDone)
-            return "Show response";
+            return context_.narrow ? "Done" : "Show response";
         if (i < kSources)
             return std::string(brandName(static_cast<Source>(i))) + ", " +
                    std::to_string(kCounts[static_cast<std::size_t>(i)]) + " filters" +
@@ -425,9 +554,39 @@ class Gallery final : public Panel {
     CircuitResponse response_;
     Marks marks_;
 };
+
+// The gallery over a filter's page in a narrow window, made the first time it is opened there.
+class GalleryCover final : public Panel {
+  public:
+    GalleryCover(Context& ctx, int filter) : Panel(ctx), filter_(filter) { setVisible(false); }
+
+    void tick() override {
+        const bool open = context_.narrow && context_.browsing == filter_;
+        if (open == isVisible())
+            return;
+        if (open && gallery_ == nullptr) {
+            gallery_ = makeGallery(context_);
+            addChild(gallery_.get());
+        }
+        setVisible(open);
+        if (context_.relayout)
+            context_.relayout();
+    }
+    void resized() override {
+        if (gallery_ != nullptr)
+            gallery_->setBounds(px(16.0f), 0.0f, width() - px(32.0f), height() - px(8.0f));
+    }
+
+  private:
+    int filter_;
+    std::unique_ptr<Panel> gallery_;
+};
 } // namespace
 
 std::unique_ptr<Panel> makeSelectors(Context& ctx) { return std::make_unique<Selectors>(ctx); }
 std::unique_ptr<Panel> makeGallery(Context& ctx) { return std::make_unique<Gallery>(ctx); }
+std::unique_ptr<visage::Frame> makeGalleryCover(Context& ctx, int filter) {
+    return std::make_unique<GalleryCover>(ctx, filter);
+}
 
 } // namespace dp::ui

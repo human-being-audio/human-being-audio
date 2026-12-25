@@ -77,5 +77,6 @@ void selectVoice(Context& ctx, int filter, FilterChoice choice);
 void stepVoice(Context& ctx, int filter, int direction);
 std::unique_ptr<Panel> makeSelectors(Context& ctx);
 std::unique_ptr<Panel> makeGallery(Context& ctx);
+std::unique_ptr<visage::Frame> makeGalleryCover(Context& ctx, int filter);
 
 } // namespace dp::ui

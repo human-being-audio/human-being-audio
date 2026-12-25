@@ -445,8 +445,9 @@ int SourceStrip::flowForFingers(float width) {
                 break;
             }
         }
-        const auto cells = fingers.fit(across, width);
-        const float shift = context_.narrow ? 0.0f : width - cells.back().x - across.back();
+        const float room = context_.narrow ? width : width - trail_;
+        const auto cells = fingers.fit(across, room);
+        const float shift = context_.narrow ? 0.0f : room - cells.back().x - across.back();
         for (const FingerCell& cell : cells) {
             auto& chip = chips_[first];
             chip.w = words[first++];

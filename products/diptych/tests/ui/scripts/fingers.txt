@@ -1,0 +1,24 @@
+# Two fingers at once, as an iPad's screen gives them: one on filter 1's point of the response, one on the balance. Each
+# moves its own, and lifting one leaves the other moving.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+param balance 0
+finger 1 down 466 179
+finger 2 down 1152 262
+finger 1 drag 440 179
+finger 2 drag 1140 262
+finger 1 drag 400 160
+finger 2 drag 1110 262
+expect f1Cutoff 580.6 5
+expect balance -0.15 0.01
+expect f2Cutoff 150 0.1
+finger 1 up 400 160
+finger 2 drag 1170 262
+finger 2 up 1170 262
+expect f1Cutoff 580.6 5
+expect balance 0.05 0.03
+expect gestures 0
+touch off

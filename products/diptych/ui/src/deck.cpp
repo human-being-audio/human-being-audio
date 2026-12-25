@@ -16,6 +16,7 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/voicing.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
 #include <array>
@@ -53,24 +54,12 @@ std::string upper(std::string_view s) {
     return out;
 }
 
-// A host restore may have changed the active selector since this menu opened.
+// A host restore may have changed the active selector since the menu opened.
 // Commit the chosen sound through the same pair of parameters as a tile.
-void bindMenu(Context& ctx, hba::kit::Chooser& chooser, int filter, bool instrument) {
-    auto& down = chooser.onMouseDown();
-    down.set([&ctx, &chooser, filter, instrument, standard = down](const visage::MouseEvent& e) {
-        if (e.shouldTriggerPopup() || e.repeatClickCount() >= 2)
-            return standard.callback(e);
-        ctx.hideTip();
-        visage::PopupMenu menu;
-        const auto& choices = chooser.info().choices;
-        const int now = static_cast<int>(std::lround(chooser.value()));
-        for (int i = 0; i < static_cast<int>(choices.size()); ++i)
-            menu.addOption(i, std::string(choices[static_cast<std::size_t>(i)])).select(i == now);
-        menu.onSelection() = [&ctx, filter, instrument](int index) {
-            const int studio = instrument ? choiceOf(ctx, filterParam(filter, FilterField::model)) : index;
-            selectVoice(ctx, filter, FilterChoice::from(studio, instrument ? index : 0));
-        };
-        ctx.showMenu(menu, chooser);
+void bindPick(Context& ctx, hba::kit::Chooser& chooser, int filter, bool instrument) {
+    chooser.setPick([&ctx, filter, instrument](int index) {
+        const int studio = instrument ? choiceOf(ctx, filterParam(filter, FilterField::model)) : index;
+        selectVoice(ctx, filter, FilterChoice::from(studio, instrument ? index : 0));
     });
 }
 
@@ -158,26 +147,41 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
         return std::string{};
     };
     p.setRole(description(selected(ctx, filter)));
+    p.group("Controls");
     auto& bypass = p.own<hba::kit::Toggle>(ctx, id(FilterField::on), "On");
     p.place(bypass, kLeftX, 162, 68, 22);
     auto& studio = p.own<hba::kit::Chooser>(ctx, id(FilterField::model), "MODEL");
     auto& instrument = p.own<hba::kit::Chooser>(ctx, instrumentParam(filter), "INSTRUMENT");
-    bindMenu(ctx, studio, filter, false);
-    bindMenu(ctx, instrument, filter, true);
+    bindPick(ctx, studio, filter, false);
+    bindPick(ctx, instrument, filter, true);
     p.place(studio, kLeftX + 78, 162, 210, 22);
     p.place(instrument, kLeftX + 78, 162, 210, 22);
     auto& browse = p.own<hba::kit::TextButton>(ctx, "Browse filters", [&ctx, filter] { ctx.browse(filter); }, 12.5f);
     browse.setActive(true);
     p.place(browse, kLeftX, 207, 158, 36);
+    std::vector<visage::Frame*> buttons{&browse};
     for (const int direction : {-1, 1}) {
         auto& button = p.own<hba::kit::TextButton>(
             ctx, direction < 0 ? "‹" : "›", [&ctx, filter, direction] { stepVoice(ctx, filter, direction); }, 19.0f);
         button.setActive(true);
         button.setName(direction < 0 ? "Previous filter model" : "Next filter model");
         p.place(button, kLeftX + (direction < 0 ? 171.0f : 229.0f), 207, 54, 36);
+        buttons.push_back(&button);
     }
-    p.onDraw = [&ctx, filter](visage::Canvas& canvas) {
+    auto* gallery = p.adopt(makeGalleryCover(ctx, filter));
+    p.cover(*gallery, 0.0f, 0.0f, 1280.0f, hba::kit::kDeckH);
+    p.onDraw = [&ctx, filter, buttons](visage::Canvas& canvas) {
         const auto colour = filterColour(filter);
+        if (ctx.narrow) { // the picture's caption names the filter
+            for (const auto* button : buttons) {
+                if (!button->isVisible())
+                    continue;
+                canvas.setColor(button == buttons.front() ? hba::ui::colour::withAlpha(colour, 0.11f)
+                                                          : ctx.theme.inkA(0.06f));
+                canvas.roundedRectangle(button->x(), button->y(), button->width(), button->height(), ctx.px(5));
+            }
+            return;
+        }
         const auto& v = voice(ctx, filter);
         caps(canvas, ctx, brandName(v.source), ctx.px(kLeftX + 83), ctx.px(24), ctx.px(12), 0.96f, 9.5f,
              visage::Font::kLeft, 0, colour);
@@ -189,6 +193,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
     };
 
     auto& g = p.display();
+    g.setName("Response");
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
     g.addHandle(filterHandle(ctx, pictured, filter));
     const auto traces = std::make_shared<std::array<Trace, 4>>();
@@ -200,8 +205,11 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
         const auto f = static_cast<std::size_t>(filter);
         const auto& info = modelInfo(ctx, filter);
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
-                           Axis{kFloorDb, kCeilingDb}, dbLines());
-        std::string caption = upper(voice(ctx, filter).detail);
+                           Axis{kFloorDb, kCeilingDb}, dbLines(graph));
+        const auto& v = voice(ctx, filter);
+        std::string caption = upper(v.detail);
+        if (ctx.narrow) // where the page has no title to say it
+            caption = upper(brandName(v.source)) + "  \xc2\xb7  " + upper(v.title) + "  \xc2\xb7  " + caption;
         if (!now.hasResponse[f])
             caption += "  \xc2\xb7  NO RESPONSE CURVE";
         else if (info.nonlinear)
@@ -286,10 +294,10 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
         last = model;
         auto& shown = choice.instrument() ? instrument : studio;
         auto& hidden = choice.instrument() ? studio : instrument;
-        shown.setVisible(true);
+        p.setShown(shown, true);
         if (hidden.hasKeyboardFocus())
             shown.requestKeyboardFocus();
-        hidden.setVisible(false);
+        p.setShown(hidden, false);
         p.setRole(description(choice));
         p.resized();
         const auto& info = modelInfo(ctx, filter);
@@ -309,11 +317,14 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
     auto page = std::make_unique<Page>(ctx, "CIRCUIT", [&ctx] { return choiceText(ctx, ParamId::routing); });
     Page& p = *page;
     p.setRole("How the two are wired, which of them the sound leans on, and whether Filter 2 follows Filter 1.");
+    p.group("Circuit");
     p.tokens(ParamId::routing, "ROUTING", 11.5f, 12.0f);
     p.toggle(ParamId::link, "Link Filter 2 to Filter 1");
+    p.narrowOnly([&ctx, pictured] { return makeCircuitPicture(ctx, pictured); }, {112.0f, 150.0f});
     const auto view = std::make_shared<int>(0); // 0 magnitude, 1 phase
 
     auto& g = p.display();
+    g.setName("Response of both filters");
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
     for (int f = 0; f < kFilterCount; ++f) {
         Graph::Handle h = filterHandle(ctx, pictured, f);
@@ -329,6 +340,15 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
         ctx, [] { return std::vector<std::string>{"Magnitude", "Phase"}; }, [view] { return *view; },
         [view](int i) { *view = i; }, 10.5f, 10.0f, 20.0f);
     p.place(show, kCentreX + kCentreW - 150.0f, 4.0f, 150.0f, 20.0f);
+    // With fingers the two words have a row of their own over the picture, which would take the presses beside them.
+    p.onLayout = [&ctx, &show, &g, before = std::move(p.onLayout)] {
+        before();
+        if (!ctx.touch)
+            return;
+        const float row = hba::ui::TouchRouter::kSquare;
+        show.setBounds(show.x(), 0.5f * (row - show.height()), show.width(), show.height());
+        g.setBounds(g.x(), row, g.width(), g.bottom() - row);
+    };
     const auto traces = std::make_shared<std::array<Trace, 5>>();
     g.watch = [&ctx, pictured, view] {
         return ctx.model.wiredKey() + pictured->key() + static_cast<float>(*view) * 7.0f;
@@ -341,7 +361,7 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
                                                : std::string();
         if (*view == 0) {
             hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
-                               Axis{kFloorDb, kCeilingDb}, dbLines());
+                               Axis{kFloorDb, kCeilingDb}, dbLines(graph));
             hba::kit::drawCaption(canvas, graph, "IN TO OUT" + channels);
             for (int f = 0; f < kFilterCount; ++f) {
                 const auto i = static_cast<std::size_t>(f);
@@ -423,10 +443,12 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
     };
     p.valueAt(ParamId::balance, "BALANCE", 0, 0);
     p.valueAt(ParamId::mix, "MIX", 1, 0);
+    p.group("Filters");
     p.valueAt(ParamId::f1Cutoff, "CUTOFF 1", 0, 1);
     p.valueAt(ParamId::f2Cutoff, "CUTOFF 2", 1, 1);
     p.valueAt(ParamId::f1Res, "RESONANCE 1", 0, 2);
     p.valueAt(ParamId::f2Res, "RESONANCE 2", 1, 2);
+    p.group("Circuit");
     p.valueAt(ParamId::motion, "MOTION", 0, 3);
     return page;
 }
@@ -435,10 +457,12 @@ std::unique_ptr<Page> followPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "FOLLOWER", [&ctx] { return choiceText(ctx, ParamId::envSource); });
     Page& p = *page;
     p.setRole("How loud what comes in is (or the sidechain), as the Env source: route it to anything that moves.");
+    p.group("Follow");
     p.tokens(ParamId::envSource, "LISTENS TO", 11.5f, 12.0f);
 
     // The follower's last second and a half, and its rise and fall drawn at the times set (each 90% of the way).
     auto& g = p.display();
+    g.setName("Follower envelope");
     g.setInsets(30.0f, 24.0f, 10.0f, 20.0f);
     const Axis time{0.0f, 2.0f, false, true}, level{0.0f, 1.05f};
     Graph::Handle attack = hba::kit::handleX(ctx.model, "Attack", ParamId::envAttack);
@@ -495,6 +519,7 @@ std::unique_ptr<Page> followPage(Context& ctx) {
 
 class LevelPicture final : public visage::Frame, public Live {
   public:
+    static constexpr float kTall = 256.0f; // as designed
     explicit LevelPicture(Context& ctx) : ctx_(ctx) { ctx_.live.push_back(this); }
     ~LevelPicture() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
     void tick() override {
@@ -513,53 +538,61 @@ class LevelPicture final : public visage::Frame, public Live {
         const auto& t = ctx_.theme;
         const auto& v = ctx_.model.visuals();
         const float lo = -60.0f, hi = 6.0f;
+        // The scale and its bars share the height the frame has. Shorter than the design (a narrow window), what is
+        // said under them goes.
+        constexpr float kWordsH = 62.0f, kScaleH = kTall - 42.0f - kWordsH;
+        const float tall = height() / ctx_.scale;
+        const bool whole = tall > kTall - 0.5f;
+        const float share =
+            std::abs(tall - kTall) < 0.5f ? 1.0f : std::max(0.0f, tall - 42.0f - (whole ? kWordsH : 0.0f)) / kScaleH;
+        const auto down = [&](float y) { return ctx_.px(24.0f + (y - 24.0f) * share); };
+        const auto thick = [&](float h) { return ctx_.px(h * share); };
+        const auto under = [&](float y) { return down(176.0f) + ctx_.px(y - 176.0f); };
         const float x0 = ctx_.px(40.0f), x1 = width() - ctx_.px(10.0f);
         const auto xAt = [&](float db) { return x0 + (x1 - x0) * (std::clamp(db, lo, hi) - lo) / (hi - lo); };
         caps(canvas, ctx_, "LEVELS  \xc2\xb7  SAMPLE PEAK, DBFS", 0.0f, ctx_.px(4.0f), ctx_.px(12.0f), 0.5f, 8.5f);
         for (float db : {-60.0f, -48.0f, -36.0f, -24.0f, -12.0f, -6.0f, 0.0f}) {
-            vline(canvas, xAt(db), ctx_.px(24.0f), ctx_.px(150.0f), 1.0f, t.inkA(db == 0.0f ? 0.2f : 0.06f));
+            vline(canvas, xAt(db), ctx_.px(24.0f), thick(150.0f), 1.0f, t.inkA(db == 0.0f ? 0.2f : 0.06f));
             char buf[8];
             std::snprintf(buf, sizeof buf, "%.0f", static_cast<double>(db));
-            text(canvas, ctx_, buf, xAt(db) - ctx_.px(16.0f), ctx_.px(176.0f), ctx_.px(32.0f), ctx_.px(12.0f), 8.5f,
-                 0.4f, Weight::regular, visage::Font::kCenter);
+            text(canvas, ctx_, buf, xAt(db) - ctx_.px(16.0f), down(176.0f), ctx_.px(32.0f), ctx_.px(12.0f), 8.5f, 0.4f,
+                 Weight::regular, visage::Font::kCenter);
         }
         const bool limiting = ctx_.model.get(ParamId::limit) >= 0.5f;
         const float ceiling = ctx_.model.played(static_cast<int>(ParamId::ceiling));
         if (limiting) {
-            vline(canvas, xAt(ceiling), ctx_.px(24.0f), ctx_.px(150.0f), std::max(1.0f, ctx_.px(1.2f)),
-                  t.accentA(0.6f));
-            caps(canvas, ctx_, "CEILING", xAt(ceiling) - ctx_.px(60.0f), ctx_.px(194.0f), ctx_.px(10.0f), 0.55f, 8.0f,
-                 visage::Font::kRight, ctx_.px(56.0f));
+            vline(canvas, xAt(ceiling), ctx_.px(24.0f), thick(150.0f), std::max(1.0f, ctx_.px(1.2f)), t.accentA(0.6f));
+            if (whole)
+                caps(canvas, ctx_, "CEILING", xAt(ceiling) - ctx_.px(60.0f), under(194.0f), ctx_.px(10.0f), 0.55f, 8.0f,
+                     visage::Font::kRight, ctx_.px(56.0f));
         }
-        const auto bar = [&](float y, float db, const char* label, bool output) {
-            caps(canvas, ctx_, label, 0.0f, y + ctx_.px(1.0f), ctx_.px(10.0f), 0.5f, 8.0f);
+        // A bar over its track, and its label.
+        const auto bar = [&](float y, float h, float to, const char* label, unsigned colour) {
+            caps(canvas, ctx_, label, 0.0f, down(y) + thick(1.0f), ctx_.px(10.0f), 0.5f, 8.0f);
             canvas.setColor(t.inkA(0.06f));
-            canvas.rectangle(x0, y, x1 - x0, ctx_.px(10.0f));
-            const bool over = output && db >= 0.0f; // red only for a real over
-            canvas.setColor(over ? t.alert : (output ? t.accentA(0.9f) : t.inkA(0.6f)));
-            canvas.rectangle(x0, y, xAt(db) - x0, ctx_.px(10.0f));
+            canvas.rectangle(x0, down(y), x1 - x0, thick(h));
+            canvas.setColor(colour);
+            canvas.rectangle(x0, down(y), to - x0, thick(h));
         };
-        bar(ctx_.px(34.0f), v.inPeakDbLeft, "IN L", false);
-        bar(ctx_.px(50.0f), v.inPeakDbRight, "IN R", false);
-        bar(ctx_.px(84.0f), v.peakDbLeft, "OUT L", true);
-        bar(ctx_.px(100.0f), v.peakDbRight, "OUT R", true);
+        const auto out = [&](float db) { return db >= 0.0f ? t.alert : t.accentA(0.9f); }; // red only for a real over
+        bar(34.0f, 10.0f, xAt(v.inPeakDbLeft), "IN L", t.inkA(0.6f));
+        bar(50.0f, 10.0f, xAt(v.inPeakDbRight), "IN R", t.inkA(0.6f));
+        bar(84.0f, 10.0f, xAt(v.peakDbLeft), "OUT L", out(v.peakDbLeft));
+        bar(100.0f, 10.0f, xAt(v.peakDbRight), "OUT R", out(v.peakDbRight));
         // The limiter's gain reduction, read from the limiter, as its own mark.
-        caps(canvas, ctx_, "GR", 0.0f, ctx_.px(131.0f), ctx_.px(10.0f), 0.5f, 8.0f);
         const float gr = std::clamp(v.gainReductionDb, 0.0f, 24.0f);
-        canvas.setColor(t.inkA(0.06f));
-        canvas.rectangle(x0, ctx_.px(130.0f), x1 - x0, ctx_.px(6.0f));
-        canvas.setColor(t.inkA(0.75f));
-        const float grW = (x1 - x0) * gr / 24.0f;
-        canvas.rectangle(x0, ctx_.px(130.0f), grW, ctx_.px(6.0f));
+        bar(130.0f, 6.0f, x0 + (x1 - x0) * gr / 24.0f, "GR", t.inkA(0.75f));
+        if (!whole)
+            return;
         char buf[96];
         const double rate = ctx_.model.sampleRate();
         std::snprintf(buf, sizeof buf, "GAIN REDUCTION %.1f DB   \xc2\xb7   LATENCY %d SAMPLES (%.2f MS AT %.1f KHZ)",
                       static_cast<double>(gr), v.latencySamples, 1000.0 * v.latencySamples / rate, rate / 1000.0);
-        caps(canvas, ctx_, buf, 0.0f, ctx_.px(212.0f), ctx_.px(12.0f), 0.55f, 8.5f);
+        caps(canvas, ctx_, buf, 0.0f, under(212.0f), ctx_.px(12.0f), 0.55f, 8.5f);
         caps(canvas, ctx_,
              limiting ? "LIMITER ON: LOOK-AHEAD, THEN A SOFT CLIP AT THE CEILING"
                       : "LIMITER OFF: A SOFT CLIP FROM +6 DBFS",
-             0.0f, ctx_.px(232.0f), ctx_.px(12.0f), 0.4f, 8.5f);
+             0.0f, under(232.0f), ctx_.px(12.0f), 0.4f, 8.5f);
     }
 
   private:
@@ -571,16 +604,31 @@ std::unique_ptr<Page> outputPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "OUTPUT", [] { return std::string("Output"); });
     Page& p = *page;
     p.setRole("What goes in and comes out, the dry and wet mix, the limiter, and the voicing MIDI plays with.");
+    p.group("Output");
     hba::kit::voicingColumn(p, voicing());
+    p.group("Output");
     p.toggle(ParamId::limit, "Limit");
     auto& levels = p.own<LevelPicture>(ctx);
-    p.place(levels, kCentreX, 12.0f, kCentreW, 256.0f);
+    p.place(levels, kCentreX, 12.0f, kCentreW, LevelPicture::kTall);
+    p.picture(levels, "Levels");
+    p.toFoot(levels);
     p.valueAt(ParamId::inputGain, "INPUT", 0, 0);
     p.valueAt(ParamId::outputGain, "OUTPUT", 1, 0);
     p.valueAt(ParamId::mix, "MIX", 0, 1);
     p.valueAt(ParamId::ceiling, "CEILING", 1, 1);
+    p.group(hba::kit::kVoiceGroup);
     p.valueAt(ParamId::glide, "GLIDE", 0, 2);
     return page;
+}
+
+// A narrow window's way between the modulators and the matrix: its sources are on a leaf of their own.
+void motionTabs(Context& ctx, Page& p) {
+    std::vector<std::string> names;
+    for (int m = 1; m <= kModCount; ++m)
+        names.push_back("MOD " + std::to_string(m));
+    names.push_back("MATRIX");
+    p.setNarrowTabs(
+        std::move(names), [&ctx] { return ctx.motionTab; }, [&ctx](int tab) { ctx.setMotion(tab); }, "Motion");
 }
 
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
@@ -591,8 +639,14 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
         return mode == ModMode::oneShot ? std::string("Envelope") : choiceText(ctx, field(ModField::shape));
     });
     Page& p = *page;
+    motionTabs(ctx, p);
+    for (const char* part : {"Time", "Shape", "Mode"})
+        p.group(part);
+    p.group("Time");
     p.toggle(field(ModField::on), "On");
+    p.group("Shape");
     p.tokens(field(ModField::shape), nullptr, 11.0f, 11.0f);
+    p.group("Mode");
     p.tokens(field(ModField::mode), "MODE", 11.0f, 11.0f);
     p.toggle(field(ModField::loop), "Loop to sustain");
 
@@ -601,10 +655,11 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     ratio.setRelevant([&ctx, field] { return std::lround(ctx.model.get(field(ModField::follow))) != 0; });
     p.onLayout = [&p, &follow, &ratio] {
         const float half = (hba::kit::kLeftW - 16.0f) * 0.5f;
-        const float y = p.leftBottom() + p.px(2.0f);
+        const float y = p.rowAfter(p.px(22.0f));
         follow.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
         ratio.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
     };
+    p.narrowRow({&follow, &ratio}, 22.0f);
 
     hba::kit::MotionValues values;
     values.length = static_cast<int>(field(ModField::rate));
@@ -623,6 +678,9 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
 std::unique_ptr<Page> matrixPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
     Page& p = *page;
+    motionTabs(ctx, p);
+    p.group("Routes");
+    p.group("Motion");
     p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
     hba::kit::addMatrix(p, 176.0f);
     return page;
@@ -647,7 +705,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
     void draw(visage::Canvas& canvas) override {
         canvas.setColor(context_.theme.bg);
         canvas.rectangle(0.0f, 0.0f, width(), height());
-        hline(canvas, 0.0f, 0.5f, width(), 1.0f, context_.theme.inkA(0.07f));
+        if (!context_.narrow)
+            hline(canvas, 0.0f, 0.5f, width(), 1.0f, context_.theme.inkA(0.07f));
     }
 
   private:
