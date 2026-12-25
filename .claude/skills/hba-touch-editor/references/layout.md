@@ -142,7 +142,9 @@ long menu) scroll, since a finger on a name moves no value. The matrix has depth
 To add it to a product:
 
 1. Set `.narrow = true` in its `DeckLayout`, and derive its stage from `NarrowStage`: the height of its stations' tabs, its
-   picture for the page that is open, and its row of sources.
+   picture for the page that is open, and its row of sources. The tabs are `StationTabs` (`kit/station_tabs.h`), placed
+   and drawn over the stage's own `Hotspot`s, and the sources' height is `SourceStrip::narrowHeight`: Diptych's stage is
+   the plainest example. What a tab says under its name is the product's, in the few words a tab has room for.
 2. Name each page's groups with `group("Filter")` before adding what belongs to them. Groups are what leaves are made of,
    so a name is a tab: one short word, and a group a player uses together. Without any, a page is one group.
 3. Say what the picture is: `display()` makes its graph that, `picture(frame, name)` any other frame. Where the stage
@@ -150,7 +152,8 @@ To add it to a product:
 4. A panel that draws its own controls gives its parts as rows (`drawn`). A card that stands on the stage in the design and
    has no place there in a narrow window comes into a group with `narrowOnly`.
 5. A source or a line that opens a page opens the right leaf through `Context::turnTo` (`StudioContext::sourceGroup`).
-6. Motion without tabs of its own in the design needs them here, where the sources are on a leaf: `setNarrowTabs`.
+6. Motion without tabs of its own in the design needs them here, where the sources are on a leaf: `addMotionTabs` on each
+   modulator's page and in `makeMatrixPage` (`kit/motion_pages.h`).
 7. A browser that takes the stage's place in the design covers the page (`Page::cover`, `makeGalleryCover` in
    `products/diptych/ui/src/gallery.cpp`). It calls `Context::relayout` as it shows and hides.
 8. A group's name is a tab, numbered from its second leaf. Keep it off a station's name: a group "Filter" cut in two
