@@ -1,0 +1,63 @@
+# The pictures' handles under fingers, at an 11-inch iPad's size. A handle that only a press on it moves is taken from
+# half a finger's square away, on the plot's edge too: Morph Z's ring stands at (279, 270) and the sub split's at
+# (554, 269), and each press lands 20 pixels from it, which moves nothing by itself. Run with presets/neuro-chew.json.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+finger 1 down 293 284
+expect morphZ 0.18 0.001
+finger 1 drag 310 276
+finger 1 drag 330 266
+finger 1 up 330 266
+expect morphZ 0.6 0.01
+expect morphX 0.36 0.001
+expect morphY 0.28 0.001
+finger 1 down 541 255
+expect subSplit 110 0.01
+finger 1 drag 560 255
+finger 1 drag 580 255
+finger 1 up 580 255
+expect subSplit 202.3 1
+expect freq 0 0.001
+# Two fingers at once: one on the cube, one on the response. Each moves its own, and lifting one leaves the other.
+finger 1 down 200 220
+finger 2 down 735 207
+finger 1 drag 210 226
+finger 2 drag 700 207
+finger 1 drag 230 236
+finger 2 drag 660 207
+finger 1 up 230 236
+finger 2 drag 640 207
+finger 2 up 640 207
+expect morphX 0.527 0.01
+expect morphY 0.824 0.01
+expect freq -27.45 0.5
+expect gestures 0
+# The sub page's lower picture: Fit's crest, dragged an eighth of a cycle earlier.
+focus 3
+tick 16
+finger 1 down 458 660
+finger 1 drag 445 660
+finger 1 drag 430 660
+finger 1 up 430 660
+expect fit 45 0.5
+expect gestures 0
+# A source dropped on one of two handles that stand within a finger of each other goes to the nearer: Mod 3 onto
+# Morph Z's ring, with the puck 12 points to its left.
+focus 0
+param morphX 0.93
+param morphY 1
+param morphZ 0.18
+tick 16
+expect route.21.source 0
+finger 1 down 804 80
+finger 1 drag 780 120
+finger 1 drag 400 250
+finger 1 drag 279 270
+finger 1 up 279 270
+tick 3
+expect route.21.source 3
+expect route.21.dest 10
+expect gestures 0

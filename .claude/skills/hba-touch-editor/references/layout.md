@@ -100,8 +100,8 @@ how far the brightest pixel in a box stands above the darkest: near 0 where the 
   there is no room.
 - **Give the source strip `touchWidth()`, not `contentWidth()`, when `ctx.touch`**, as far as the stage has room. At its
   desktop width each source is a control narrower than 44 points, and `touchTargets` names it. Where the strip ends at
-  the stage's edge, `setTrail` leaves its last word's square the room (`git grep touchWidth -- products`: Nitride and
-  Diptych so far).
+  the stage's edge, `setTrail` leaves its last word's square the room (`git grep touchWidth -- products` finds those that
+  do).
 - For a row of words of your own, `hba/kit/finger_row.h` works out the cells.
 - Where a control must be exactly a square, use `TouchRouter::kSquare` (46). Two neighbours at 44 measure 42 once their
   edges round.
@@ -130,7 +130,8 @@ An app that puts a playing surface under the editor hides the deck to make room 
 
 Below 700 points (`kNarrowBelow`) a product that has a narrow layout shows it (`kit/narrow.h`). Without one, the whole
 design shows, too small to play. `git grep -l "narrow = true" -- products` names those that have one: Nitride, whose
-stage draws its pages' pictures, and Diptych, whose pages each have their own.
+stage draws its pages' pictures, Diptych, whose pages each have their own, and Pole Field, whose stage draws the Morph
+page's and whose other pages have their own.
 
 **Nothing in it slides under a finger.** The founder on the scrolling column it replaced: "they can slide under your
 fingers". So a page is still, and as much of it as fits shows at once. The rest is on **leaves**, one tab each. The top bar, the

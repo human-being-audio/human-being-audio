@@ -1,0 +1,37 @@
+# The Imprint page's buttons under a finger: each acts as the finger lifts from the button it landed on, also when it
+# rested there, and does nothing once it slid to the next. Corner B's Load, Capture and Clear stand at x 625, 689 and
+# 752. Run with presets/neuro-chew.json.
+touch on
+size 93.3
+note on
+tick 40
+focus 5
+tick 16
+finger 1 down 689 700
+tick 3
+expect imprint.2 0
+finger 1 drag 660 700
+finger 1 drag 625 700
+finger 1 up 625 700
+tick 5
+expect imprint.2 0
+finger 1 down 752 700
+finger 1 drag 720 700
+finger 1 drag 689 700
+finger 1 up 689 700
+tick 5
+expect imprint.2 0
+# From the button's top edge.
+finger 1 down 689 678
+finger 1 up 689 678
+tick 5
+expect imprint.2 1
+expect cube 11
+# Clear, by a finger that rests a second on it.
+finger 1 down 752 700
+time 60
+finger 1 up 752 700
+tick 5
+expect imprint.2 0
+note off
+expect gestures 0

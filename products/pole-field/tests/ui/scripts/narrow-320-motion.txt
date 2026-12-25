@@ -1,0 +1,27 @@
+# A third of an iPad's screen, where the stations' tabs take the page's margins: every control on every leaf in a
+# 44-point square.
+# Motion and the library; narrow-320.txt has the stations.
+touch on
+window 320 700
+tick 10
+focus 7 0
+tick 16
+touchTargets 44
+focus 7 1
+tick 16
+touchTargets 44
+focus 7 2
+tick 16
+touchTargets 44
+focus 7 3
+tick 16
+touchTargets 44
+focus 7 4
+tick 16
+touchTargets 44
+focus 7 5
+tick 16
+touchTargets 44
+focus 8
+tick 16
+touchTargets 44

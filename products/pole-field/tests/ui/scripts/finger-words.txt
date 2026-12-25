@@ -1,0 +1,27 @@
+# The words and tiles the pages draw, under fingers at an 11-inch iPad's size: the picture's two words over it, a corner
+# from its tile, and the words of each choice from above and below them. Run with presets/neuro-chew.json.
+touch on
+size 93.3
+tick 10
+focus 1
+tick 16
+finger 1 down 795 400
+finger 1 up 795 400
+tick 3
+tap Phase, selected
+finger 1 down 735 364
+finger 1 up 735 364
+tick 3
+tap Magnitude, selected
+expect freq 0 0.001
+focus 0
+tick 16
+tap Morph to Acid scream
+expect morphX 1 0.001
+expect morphY 1 0.001
+expect morphZ 1 0.001
+tap Morph to Vocal chew
+expect morphX 0 0.001
+expect morphY 0 0.001
+expect morphZ 0 0.001
+expect gestures 0

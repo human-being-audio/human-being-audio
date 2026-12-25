@@ -1,0 +1,44 @@
+# A phone's window under fingers: the stations' tabs, the leaves of a page, a corner from its tile, the picture's two
+# words, a drop-down, and Imprint's buttons. Run with presets/neuro-chew.json.
+touch on
+window 402 482
+note on
+tick 40
+focus 0
+tick 16
+pull 60 0 Morph cube
+expect gestures 0
+leaf Corners
+tap Morph to Acid scream
+expect morphX 1 0.001
+expect morphY 1 0.001
+expect morphZ 1 0.001
+tap Filter page
+tick 16
+tap Filter page, open
+leaf Sections
+tap Phase
+tap Phase, selected
+tap Drive page
+tick 16
+leaf Shaper
+tap Shaper
+offers Rectifier
+choose Rectifier
+expect foldType 9
+tap Imprint page
+tick 16
+leaf Corners
+tap Imprint corner D: capture
+tick 5
+expect imprint.4 1
+tap Imprint corner D: clear
+tick 5
+expect imprint.4 0
+note off
+# Motion's own tabs, over its curve: the middle of the row is MOD 3.
+focus 7 0
+tick 16
+tap Motion
+tick 16
+expect gestures 0

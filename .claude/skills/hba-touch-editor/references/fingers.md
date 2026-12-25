@@ -41,6 +41,9 @@ background.
   title that must change nothing (`titles.txt` in Nitride's scripts).
 - **A picture with several handles** takes a finger for each only if it is a `TakesFingers`. The kit's `Graph` is one.
   Your own canvas must derive from it, or the second finger does nothing.
+- **A handle is not measured by `touchTargets`**, which sees the picture as one control. A finger takes hold of a
+  `Graph`'s handle from half a 44-point square away, past the plot's edge too. That matters for one only a press on it
+  moves (`grabOnly`): script a press 20 points off its ring (`finger-handles.txt` in Pole Field's scripts).
 
 **Where two controls meet**, the router's choice is not the mouse's, so a tap can land on something a click never does:
 
