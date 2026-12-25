@@ -55,9 +55,11 @@ reports milliseconds per ticked-and-drawn frame, sounding and idle (HBA-2X9: ~1.
 
 ## What a host shows
 
-- **Ableton Live opens an empty device panel when a plug-in has more than 64 automatable parameters.** Keep the
-  macros first (parameters 0–7) and at most 64 automatable; setup choices (oversampling, bend range, octave,
-  routing selectors) go non-automatable.
+- **Every musical control records as automation, however many there are.** The macros come first (parameters 0–7).
+  Only a setting with a non-musical or non-realtime effect is excluded, by name in the product's `hostTable` call
+  (`hba/core/automation.h`) and in `docs/Host-Automation.md`'s table. Ableton Live opens an empty device panel when a
+  plug-in has more than 64 automatable parameters, so each product ships a Live default and Rack that fill it
+  (`factory/release/live_layouts.py`, from the `featured` flags).
 - **The host's program list is the factory bank** (`hba/host/host_programs.h`: `HostPrograms programs{*this,
   presets};` after the processor's presets, and the five program calls forward to it). Its order is
   `presets/programs.txt`, append-only, a renamed file's line changed in place (a repo rule). A pick loads as the
@@ -109,9 +111,8 @@ greenfield and may freely reorder, rename and change parameters, presets and sav
 - Append to enums and parameter lists; never reorder or renumber. Plugin state may store indices; presets store
   names — both must keep loading. Clamp indices on load; start from defaults so shorter old data leaves the rest
   off (test it by loading old data into an instance that already has the newer slots in use).
-- Host parameters: keep whole banks of eight (Push), macros first (0–7), at most 64 automatable. Assert the
-  order in core and test the count through JUCE as the host sees it (`isAutomatable()` over
-  `getParameters()`), as HBA-2X9 and Tract Form do.
+- Host parameters: keep whole banks of eight (Push), macros first (0–7), and every musical control automatable
+  (above). Assert the order in core.
 - Things the user owns across sessions (favourites, saved shapes) live in
   `~/Music/Human Being Audio/<Product>/<Folder>/` (`hba::host::studioUserDirectory`); re-read before each write.
 

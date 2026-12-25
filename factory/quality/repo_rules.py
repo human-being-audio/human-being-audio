@@ -3711,9 +3711,9 @@ def precompiled_header_gaps(root: Path = ROOT) -> list[str]:
     return gaps
 
 
-# Workflows that may still set CTEST_PARALLEL_LEVEL. bundle.yml builds each paid product from the commit its newest
-# release tag records, whose presets can predate execution.jobs.
-CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml", ".github/workflows/bundle.yml"}
+# The workflow that may still set CTEST_PARALLEL_LEVEL: select-source.sh refuses a release pinned to a commit whose
+# release.yml differs, so its own line goes when the file next changes.
+CTEST_PARALLEL_ALLOWED = {".github/workflows/release.yml"}
 _CTEST_PARALLEL = re.compile(r"\bCTEST_PARALLEL_LEVEL\b")
 
 

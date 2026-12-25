@@ -91,7 +91,8 @@ Most of the bugs the reviews caught were here. Read `references/host.md` before 
 - The focus ring shows only for keyboard focus, as a quiet hairline — never a white box over a clicked control.
 - An idle editor (no note, pointer still) does not repaint every tick.
 - Saved state keeps its meaning once released (until then the studio is greenfield, above). Keep whole banks of
-  eight host parameters for Push, macros first, at most 64 automatable (Live's limit).
+  eight host parameters for Push, macros first. Every musical control records as automation
+  (`docs/Host-Automation.md`).
 
 ## Engineering rules that kept it honest
 

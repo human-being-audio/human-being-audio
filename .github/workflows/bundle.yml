@@ -206,7 +206,6 @@ jobs:
     timeout-minutes: 120
     env: &payload-env
       PRODUCT: ${{ matrix.product.slug }}
-      CTEST_PARALLEL_LEVEL: ${{ contains(fromJSON('["livecut-redux","tract-form"]'), matrix.product.slug) && '4' || '1' }}
     defaults:
       run:
         shell: bash
