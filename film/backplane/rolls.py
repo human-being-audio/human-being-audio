@@ -6,8 +6,10 @@ Run: rolls.py [take ...]
 
 import sys
 
-from filmed import FOLDERS, LIVE, badge, bar_one, cut, editor
 from racks import FILM, WORK
+
+# isort: split
+from filmed import FOLDERS, LIVE, badge, bar_one, cut, editor  # racks puts phase-weld on the path
 
 TAKES, OUT = WORK / "takes", FILM / "public/bp"
 # take: (editor's left edge in pixels or None, seconds to keep, whether it plays from bar 1)

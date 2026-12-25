@@ -7,8 +7,10 @@ import numpy as np
 import soundfile as sf
 from scipy import ndimage, signal
 
-from mixdown import Mix, halves, loudness, take
 from racks import BAR, BEAT, FILM, RATE, STEMS, TUNE, WORK, captions, db
+
+# isort: split
+from mixdown import Mix, halves, loudness, take  # racks puts phase-weld on the path
 
 TAKES, VOICE, OUT = WORK / "takes", WORK / "voice", FILM / "public/bp"
 S = BAR * BEAT / RATE  # a bar: 1.4 seconds, 42 frames

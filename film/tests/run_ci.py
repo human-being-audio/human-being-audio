@@ -18,6 +18,7 @@ CI_TESTS: tuple[str, ...] = (
     "tests/test_edit.py",
     "tests/test_restore.py",
     "tests/test_review.py",
+    "tests/test_walkthroughs.py",
     "blender/test_shots.py",
     "footage/test_footage.py",
     "kindred/test_scenes.py",
