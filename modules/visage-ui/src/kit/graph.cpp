@@ -2,6 +2,7 @@
 #include "hba/kit/graph.h"
 
 #include <hba/core/param_math.h>
+#include <hba/ui/touch_router.h>
 
 #include <algorithm>
 #include <cmath>
@@ -85,13 +86,26 @@ std::size_t Graph::addHandle(Handle handle) {
     const int param = primary(handle);
     handles_.push_back(std::move(handle));
     glow_.emplace_back();
-    if (param >= 0 && ctx_.model.reach(param) > 0.0f) {
-        ctx_.modTargets.push_back({this, param, [this, index](float x, float y) {
-                                       const visage::Point u = unitOf(index);
-                                       return isShown(index) && std::hypot(x - toX(u.x), y - toY(u.y)) < px(kReach);
-                                   }});
-    }
+    if (takesSource(handles_.back()))
+        ctx_.modTargets.push_back({this, param, [this, index](float x, float y) { return landsOn(index, x, y); }});
     return index;
+}
+
+bool Graph::takesSource(const Handle& h) const { return primary(h) >= 0 && ctx_.model.reach(primary(h)) > 0.0f; }
+
+bool Graph::landsOn(std::size_t index, float x, float y) const {
+    const auto from = [&](std::size_t i) {
+        const visage::Point u = unitOf(i);
+        return std::hypot(x - toX(u.x), y - toY(u.y));
+    };
+    const float d = from(index);
+    if (!isShown(index) || d >= handleReach())
+        return false;
+    for (std::size_t i = 0; i < handles_.size(); ++i) {
+        if (i != index && isShown(i) && takesSource(handles_[i]) && from(i) < d)
+            return false;
+    }
+    return true;
 }
 
 void Graph::setInsets(float left, float top, float right, float bottom) {
@@ -123,6 +137,10 @@ visage::Point Graph::unitOf(std::size_t index, bool played) const {
     return {unitAlong(h, true, played), unitAlong(h, false, played)};
 }
 
+float Graph::handleReach() const {
+    return ctx_.touch ? std::max(px(kReach), hba::ui::TouchRouter::kReach) : px(kReach);
+}
+
 float Graph::glow(std::size_t index) const { return index < glow_.size() ? glow_[index].value : 0.0f; }
 
 float Graph::traceUnit(float unit) const {
@@ -152,7 +170,7 @@ void Graph::releasePart() {
 int Graph::nearest(float x, float y, float reach, bool bringable) const {
     int best = -1;
     if (plotOnly && !inPlot(x, y))
-        reach = std::min(reach, px(6.0f));
+        reach = std::min(reach, ctx_.touch ? handleReach() : px(6.0f));
     float bestD = reach * reach;
     for (std::size_t i = 0; i < handles_.size(); ++i) {
         if ((bringable && handles_[i].grabOnly) || !isShown(i) || holds(static_cast<int>(i)))
@@ -450,7 +468,7 @@ void Graph::fingerUp(int finger, const visage::MouseEvent& e) { release(finger, 
 bool Graph::press(int finger, const visage::MouseEvent& e) {
     description_.clear(); // what was under the pointer before the press no longer describes the picture
     const float x = e.position.x, y = e.position.y;
-    const int near = nearest(x, y, px(kReach));
+    const int near = nearest(x, y, handleReach());
     if (const int part = near < 0 && partHeld_ < 0 ? partAt(x, y) : -1; part >= 0) {
         if (e.shouldTriggerPopup())
             return false; // a part has no menu, and a handle's would not be about it
@@ -592,7 +610,7 @@ void Graph::release(int finger, bool cancelled) {
 }
 
 void Graph::mouseMove(const visage::MouseEvent& e) {
-    const int index = nearest(e.position.x, e.position.y, px(kReach));
+    const int index = nearest(e.position.x, e.position.y, handleReach());
     // Away from the handles, over the plot, the picture says what is there.
     if (describe) {
         const bool over = index < 0 && holds_.empty() && e.position.x >= plotX() && e.position.x <= plotX() + plotW() &&

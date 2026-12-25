@@ -1,0 +1,45 @@
+# The stations' tabs stay in reach under the pictures where the deck has grown for fingers, and each answers above and
+# below its words; so do the sources. At an 11-inch iPad's size, design pixels.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+finger 1 down 308 310
+finger 1 up 308 310
+tick 16
+tap Filter page, open
+finger 1 down 474 353
+finger 1 up 474 353
+tick 16
+tap Drive page, open
+finger 1 down 570 330
+finger 1 up 570 330
+tick 16
+tap Sub page, open
+finger 1 down 875 330
+finger 1 up 875 330
+tick 16
+tap Follow page, open
+finger 1 down 971 353
+finger 1 up 971 353
+tick 16
+tap Imprint page, open
+finger 1 down 1137 310
+finger 1 up 1137 310
+tick 16
+tap Output page, open
+finger 1 down 143 330
+finger 1 up 143 330
+tick 16
+tap Morph page, open
+# The sources: the second modulator from above its word, the matrix from below.
+finger 1 down 755 63
+finger 1 up 755 63
+tick 16
+tap Mod 2, open
+finger 1 down 1201 98
+finger 1 up 1201 98
+tick 16
+tap Modulation matrix, open
+expect gestures 0

@@ -43,10 +43,12 @@ first = [next(i for i, (_, n) in enumerate(script) if n == c) for c in range(len
 
 
 def quiet(a, b):
-    """The middle of the quietest 60 ms between two times."""
+    """The quietest 60 ms of the longest pause between two times: Whisper can place a short word after it was said."""
     i, j = max(0, int(a * rate / 240)), int(b * rate / 240)
     run = np.convolve(level[i : j + 12], np.ones(12) / 12, "valid")
-    return (i + int(run.argmin()) + 6) * 240 / rate
+    still = np.flatnonzero(run <= max(2 * run.min(), 1e-4))
+    pause = max(np.split(still, np.flatnonzero(np.diff(still) > 1) + 1), key=len)
+    return (i + int(pause[run[pause].argmin()]) + 6) * 240 / rate
 
 
 cuts = [0.0]

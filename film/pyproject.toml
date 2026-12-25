@@ -22,6 +22,7 @@ known-first-party = [
     "arrange",
     "backing",
     "blind_corner",
+    "bones",
     "cut",
     "deliver_sessions",
     "delivery",
@@ -30,6 +31,7 @@ known-first-party = [
     "direct",
     "dub",
     "finish",
+    "filmed",
     "footage",
     "forms",
     "kinetics",
@@ -38,6 +40,7 @@ known-first-party = [
     "live_set",
     "loops",
     "measure",
+    "mixdown",
     "motion",
     "parts",
     "practice",
@@ -120,9 +123,10 @@ include = [
     "hx/clock.py",
     "phase-weld/sculpture.py",
     "backplane/board.py",
+    "breakbone/spine.py",
 ]
 [tool.ty.overrides.analysis]
-allowed-unresolved-imports = ["bpy", "bpy.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]
+allowed-unresolved-imports = ["bpy", "bpy.**", "bpy_extras.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]
 
 # Whisper comes with the command that runs the script (phase-weld/README.md), not with the project.
 [[tool.ty.overrides]]

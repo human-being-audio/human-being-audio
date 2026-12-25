@@ -1,0 +1,60 @@
+# A press on the title of a page's picture, or on the scale under it, changes nothing: only its plot is played. By
+# pointer, then by finger in the layout for fingers. Run with presets/neuro-chew.json.
+param freq 0
+param drive 0.34
+param asym 0.14
+param subSplit 110
+param fit 0
+param envAttack 18.4
+param envRelease 322
+focus 1
+tick 16
+down 440 488
+up 440 488
+down 700 732
+up 700 732
+focus 2
+tick 16
+down 440 488
+up 440 488
+focus 3
+tick 16
+down 440 488
+up 440 488
+down 440 664
+up 440 664
+focus 4
+tick 16
+down 440 488
+up 440 488
+expect gestures 0
+touch on
+size 93.3
+tick 16
+focus 1
+tick 16
+finger 1 down 440 412
+finger 1 up 440 412
+focus 2
+tick 16
+finger 1 down 440 384
+finger 1 up 440 384
+focus 3
+tick 16
+finger 1 down 440 380
+finger 1 up 440 380
+finger 1 down 440 632
+finger 1 up 440 632
+focus 4
+tick 16
+finger 1 down 440 382
+finger 1 up 440 382
+tick 3
+expect freq 0 0.001
+expect drive 0.34 0.001
+expect asym 0.14 0.001
+expect subSplit 110 0.01
+expect fit 0 0.01
+expect envAttack 18.4 0.1
+expect envRelease 322 1
+expect gestures 0
