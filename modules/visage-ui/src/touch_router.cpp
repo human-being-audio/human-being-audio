@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace hba::ui {
 
@@ -22,6 +23,9 @@ bool inside(const visage::Frame* frame, const visage::Frame* ancestor) {
 }
 
 static_assert(Menu::kFingerRow >= TouchRouter::kTarget, "A menu's row must be as tall as a finger's target.");
+
+// How far from a control a finger can still press it: no rule reaches further.
+constexpr float kFar = std::max(TouchRouter::kSquare * 0.5f, TouchRouter::kReach);
 
 } // namespace
 
@@ -77,10 +81,7 @@ TouchRouter::Aim TouchRouter::aim(visage::Point at, const std::vector<Place>& pl
     visage::Frame* best = nullptr;
     float bestDistance = 0.0f;
     bool bestOwn = false;
-    // Neither rule reaches further than half a finger's square: what is further off is ruled out first.
-    constexpr float kFar = kSquare * 0.5f;
-    static_assert(kReach <= kFar);
-    for (const auto& [frame, origin, width, height] : places) {
+    for (const auto& [frame, origin, width, height] : places) { // what is out of every rule's reach first
         if (at.x < origin.x - kFar || at.y < origin.y - kFar || at.x > origin.x + width + kFar ||
             at.y > origin.y + height + kFar)
             continue;
@@ -162,12 +163,17 @@ std::vector<TouchRouter::Small> TouchRouter::smallTargets(float side, float step
     const visage::Point origin = window_.positionInWindow();
     std::vector<const visage::Frame*> hit(static_cast<std::size_t>(columns * rows));
     const auto standing = places(); // read once: nothing moves while the window is measured
-    for (int r = 0; r < rows; ++r)
+    std::vector<Place> level;       // those a finger on this row can reach
+    for (int r = 0; r < rows; ++r) {
+        const float y = origin.y + (static_cast<float>(r) + 0.5f) * step;
+        level.clear();
+        std::copy_if(standing.begin(), standing.end(), std::back_inserter(level), [y](const Place& place) {
+            return y >= place.at.y - kFar && y <= place.at.y + place.height + kFar;
+        });
         for (int c = 0; c < columns; ++c)
-            hit[static_cast<std::size_t>(r * columns + c)] = aim({origin.x + (static_cast<float>(c) + 0.5f) * step,
-                                                                  origin.y + (static_cast<float>(r) + 0.5f) * step},
-                                                                 standing)
-                                                                 .control;
+            hit[static_cast<std::size_t>(r * columns + c)] =
+                aim({origin.x + (static_cast<float>(c) + 0.5f) * step, y}, level).control;
+    }
 
     // The largest square of samples each control fills: a sample's square is the smallest of its three earlier
     // neighbours' plus one.

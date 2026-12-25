@@ -1,5 +1,6 @@
 # An 11-inch iPad held upright shows the narrow layout at its full height: every control on every leaf in a 44-point
 # square.
+# The stations; upright-motion.txt has Motion and the library.
 touch on
 window 699 1110
 tick 10
@@ -16,27 +17,6 @@ focus 3
 tick 16
 touchTargets 44
 focus 4
-tick 16
-touchTargets 44
-focus 5 0
-tick 16
-touchTargets 44
-focus 5 1
-tick 16
-touchTargets 44
-focus 5 2
-tick 16
-touchTargets 44
-focus 5 3
-tick 16
-touchTargets 44
-focus 5 4
-tick 16
-touchTargets 44
-focus 5 5
-tick 16
-touchTargets 44
-focus 6
 tick 16
 touchTargets 44
 # The filters to browse, over the page.
