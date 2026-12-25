@@ -584,6 +584,7 @@ void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& conte
     const auto& in = context.inputs;
     if (newEpoch || !context.running)
         resources.pads.reset(renderFrame);
+    resources.pads.moveBy(context.step);
     const auto play = in.params.flag(P::padMode) ? lc::Play::always : static_cast<lc::Play>(in.params.choice(P::play));
     if (play == lc::Play::held) {
         const auto fromAlways = renderPlay == lc::Play::always;
@@ -717,16 +718,6 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
         if (std::isfinite(bpm) && bpm > 0.0)
             input.timing.bpm = bpm;
     }
-    if (input.running && input.inputs.params.whole(P::syncSamples) != 0) {
-        const double offset =
-            input.inputs.params.whole(P::syncSamples) * input.timing.bpm / (60. * processingSampleRate);
-        input.ppq -= offset;
-        const auto local = input.position.beatsIntoBar - offset;
-        const auto delta = std::floor(local / input.timing.beatsPerBar);
-        input.position.bar += static_cast<std::int64_t>(delta);
-        input.position.beatsIntoBar = local - delta * input.timing.beatsPerBar;
-        input.beatsToLoopEnd += offset;
-    }
     if (!resources.appendContext(input, frames, transportEpochCounter)) {
         failStream();
         buffer.clear();
@@ -815,7 +806,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
                 processingRunning = context.running;
             if (context.running)
                 resources.cutter.beginRenderContext(context.timing, context.position, *rendered, i, this,
-                                                    std::optional<double>{context.beatsToLoopEnd});
+                                                    std::optional<double>{context.beatsToLoopEnd}, context.step);
             else if (newEpoch)
                 discontinuity(i);
         }
@@ -907,6 +898,7 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             if (firstContextSample || (*rendered & 63) == 0)
                 chunkDisplay = sourceDisplay();
             packet.display = chunkDisplay;
+            packet.display.unitsPerBar = resources.cutter.activeUnitsPerBar();
             packet.display.position = renderedPosition;
             packet.display.beat = processingBeat;
             packet.display.phrase = renderedPhrase;
@@ -1030,7 +1022,10 @@ void LivecutAudioProcessor::publishTelemetry(const juce::AudioBuffer<float>& out
         if (delayedDisplay.phrase != cutter.phraseNumber() && delayedDisplay.phrase == previousPhraseNumber)
             t.phrase = previousPhrase;
         t.cutting = delayedDisplay.cutting;
-        t.position = delayedDisplay.cutting ? delayedDisplay.position : 0.0;
+        // In the report's units: a Grid change the Cutter has counted the phrase again by may not be heard yet.
+        t.position = delayedDisplay.cutting
+                         ? delayedDisplay.position * t.phrase.unitsPerBar / std::max(delayedDisplay.unitsPerBar, 1)
+                         : 0.0;
     } else if (cutter.isCutting())
         t.position = renderedPosition;
     telemetry.publish(t);

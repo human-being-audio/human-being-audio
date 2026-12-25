@@ -8,6 +8,7 @@
 #include "engine/PhrasePads.h"
 #include "engine/ValueTimeline.h"
 #include "spectral/SpectralStage.h"
+#include <hba/dsp/transport_run.h>
 #include <lc/modulation.h>
 #include <lc/modulators.h>
 #include <lc/params.h>
@@ -33,6 +34,8 @@ struct CallbackTransport {
     double ppq = 0.0;
     double beatsToLoopEnd =
         std::numeric_limits<double>::infinity(); // HostSync's; infinite while the host isn't looping
+    // How far the place lies, in beats, from where the last callback's tempo led, though the host plays on.
+    float step = 0.0f;
     bool running = false, bypass = false, resetHold = false;
 };
 
@@ -87,13 +90,25 @@ struct StreamResources : private engine::Cutter::SourceContext
         return patchTimeline.record(inputFrame, patch);
     }
 
+    // The context comes at the host's own place, and renders from Input Offset behind it.
     bool appendContext (RenderContext context, int frames, std::uint64_t &epochCounter)
     {
         if (frames == 0)
             return true;
         auto discontinuous = !haveInput || context.running != lastRunning;
-        if (haveInput && context.running && lastRunning)
-            discontinuous |= std::abs (context.ppq - expectedPpq) > .001;
+        if (context.running) {
+            // Judged where the host is: the offset is a time, worth more or fewer beats at every tempo.
+            const auto beatsPerFrame = context.timing.bpm / 60.0 / sampleRate;
+            const auto offset = context.inputs.params.whole(lc::ParamId::syncSamples);
+            discontinuous |= run.moved(context.ppq - expectedPpq, context.timing.bpm, frames / sampleRate);
+            discontinuous |= std::abs(offset - lastOffset) * beatsPerFrame > .001;
+            expectedPpq = context.ppq + frames * beatsPerFrame;
+            lastOffset = offset;
+            if (offset != 0)
+                applyInputOffset(context, offset * context.timing.bpm / (60.0 * sampleRate));
+            context.step = discontinuous ? 0.0f : static_cast<float>(context.ppq - expectedPlace);
+            expectedPlace = context.ppq + frames * beatsPerFrame;
+        }
         if (discontinuous)
         {
             if (epochCounter == std::numeric_limits<std::uint64_t>::max ())
@@ -108,8 +123,6 @@ struct StreamResources : private engine::Cutter::SourceContext
             return false;
         haveInput = true;
         lastRunning = context.running;
-        if (context.running)
-            expectedPpq = context.ppq + frames * context.timing.bpm / 60.0 / sampleRate;
         return true;
     }
 
@@ -169,9 +182,21 @@ struct StreamResources : private engine::Cutter::SourceContext
     std::shared_ptr<const spectral::StopHandle> stopPublication;
     int latency = 0, baseLatency = 0;
     std::int64_t inputFrame = 0, nextRender = 0, epochStart = 0;
-    double expectedPpq = 0.0;
+    hba::dsp::TransportRun run;
+    double expectedPpq = 0.0, expectedPlace = 0.0; // where the last callback's tempo leads the host, and the rendering
+    int lastOffset = 0;                            // Input Offset, in samples
     std::uint64_t inputEpoch = 0, renderEpoch = 0;
     bool haveInput = false, lastRunning = false, fault = false;
     std::int64_t silentBefore = 0; // what came in before this frame is not heard
+
+  private:
+    static void applyInputOffset(CallbackTransport& context, double beats) noexcept HBA_NONBLOCKING {
+        context.ppq -= beats;
+        const auto local = context.position.beatsIntoBar - beats;
+        const auto bars = std::floor(local / context.timing.beatsPerBar);
+        context.position.bar += static_cast<std::int64_t>(bars);
+        context.position.beatsIntoBar = local - bars * context.timing.beatsPerBar;
+        context.beatsToLoopEnd += beats;
+    }
 };
 } // namespace livecut

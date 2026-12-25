@@ -386,6 +386,73 @@ TEST_CASE("A step due before the song starts plays as it starts", "[engine][groo
     }
 }
 
+TEST_CASE("The groove waits out a count-in, and beat 0 plays its first step once", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    pattern.lanes[0][0].active = true;
+    pattern.lanes[1] = hatsAt(-30).lanes[0];
+    Song song;
+    for (double from : {-4.0, -1.5, -0.3}) {
+        CAPTURE(from);
+        song.from = from;
+        std::array<std::vector<double>, 2> beats;
+        for (const auto& hit : playSong(pattern, song, (0.45 - from) * 0.5))
+            beats[static_cast<std::size_t>(hit.trigger.lane)].push_back(hit.beat);
+        REQUIRE(beats[0].size() == 1);
+        CHECK(beats[0][0] == Catch::Approx(0.0).margin(1.0e-4));
+        // Steps set 30 ms early: the first has its lead here, where a song that starts on beat 0 has none.
+        REQUIRE(beats[1].size() == 3);
+        for (std::size_t i = 0; i < 3; ++i)
+            CHECK(beats[1][i] == Catch::Approx(0.25 * static_cast<double>(i) - 0.06).margin(1.0e-4));
+    }
+
+    // Back to a count-in from the middle of a song, and stopped there with Latch on, which plays on from step 1.
+    ss::dsp::GrooveRuntime groove;
+    groove.reset();
+    std::vector<double> beats;
+    beats.reserve(64);
+    const auto play = [&](double from, double to, bool playing) {
+        for (int n = 0; n < static_cast<int>((to - from) * 24000.0); ++n) {
+            const double beat = from + n / 24000.0;
+            groove.tickSample(48000.0, 120.0, beat, playing, true, pattern, 2, 0.0, 0.0, {16, 16, 16, 16}, true,
+                              [&](const ss::dsp::GrooveTrigger& hit) {
+                                  if (hit.lane == 0)
+                                      beats.push_back(beat);
+                              });
+        }
+    };
+    play(8.0, 9.0, true);
+    CHECK(beats == std::vector{8.0});
+    beats.clear();
+    play(-4.0, -2.0, true);
+    CHECK(beats.empty());
+    CHECK(groove.activeDisplayStep[0] == -1);
+    play(0.0, 1.0, false);
+    CHECK(beats == std::vector{0.0});
+}
+
+TEST_CASE("A host's loop one step long plays that step on every pass", "[engine][groove]") {
+    const int timing = GENERATE(0, -20, 20);
+    Song song;
+    for (int rate : {0, 1, 2, 3, 4, 5})
+        for (double from : {0.0, 7.0}) // the loop's step
+            for (bool reports : {true, false}) {
+                CAPTURE(timing, rate, from, reports);
+                const double step = ss::kGrooveRateQuarters[static_cast<std::size_t>(rate)];
+                song.rate = rate;
+                song.from = song.loopStart = from * step;
+                song.loopEnd = (from + 1.0) * step;
+                song.reportsLoop = reports;
+                const double pass = step * 0.5; // seconds
+                const auto hits = playSong(hatsAt(timing), song, 16.0 * pass - 0.025);
+                REQUIRE(hits.size() == 16);
+                for (std::size_t i = 1; i < 16; ++i) {
+                    CAPTURE(i);
+                    const double due = static_cast<double>(i) * pass + timing * 0.001;
+                    CHECK(hits[i].sample / 48000.0 == Catch::Approx(due).margin(0.0001));
+                }
+            }
+}
+
 TEST_CASE("A groove played early keeps every step of a host's loop, once a pass", "[engine][groove]") {
     // One bar of a two-bar lane, so the step after the loop's end is not the one at its start.
     auto pattern = hatsAt(-30);

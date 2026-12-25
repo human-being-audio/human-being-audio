@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <numeric>
+#include <optional>
 #include <string>
 
 namespace vr {
@@ -203,22 +204,28 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
 
     std::vector<hba::core::SmfEvent> events;
     events.reserve(static_cast<std::size_t>(totalSteps) * 4u);
-    for (int i = 0; i < totalSteps; ++i) {
-        const int pIdx = i % pLen;
-        const int lIdx = i % lLen;
-        const auto& pSt = pattern.steps[static_cast<std::size_t>(pIdx)];
-        const auto& lSt = pattern.steps[static_cast<std::size_t>(lIdx)];
+    const auto lockStep = [&](int i) -> const SeqStep& { return pattern.steps[static_cast<std::size_t>(i % lLen)]; };
+    // Nothing where the step is off or its chance doesn't come up.
+    const auto noteAt = [&](int i) -> std::optional<std::uint8_t> {
+        const auto& pSt = pattern.steps[static_cast<std::size_t>(i % pLen)];
         if (!pSt.active)
-            continue;
-        if (lSt.prob < 100) {
+            return std::nullopt;
+        if (const int prob = lockStep(i).prob; prob < 100) {
             const std::uint32_t h =
-                (static_cast<std::uint32_t>(i) * 2654435761u) ^ (static_cast<std::uint32_t>(lIdx) * 1597334677u);
-            if (static_cast<int>(h % 100u) >= static_cast<int>(lSt.prob))
-                continue;
+                (static_cast<std::uint32_t>(i) * 2654435761u) ^ (static_cast<std::uint32_t>(i % lLen) * 1597334677u);
+            if (static_cast<int>(h % 100u) >= prob)
+                return std::nullopt;
         }
+        return static_cast<std::uint8_t>(std::clamp(baseNote + static_cast<int>(pSt.semi), 0, 127));
+    };
+    bool tied = false; // the note before holds on into this one
+    for (int i = 0; i < totalSteps; ++i) {
+        const auto note = noteAt(i);
+        if (!note)
+            continue;
+        const auto& lSt = lockStep(i);
         const bool odd = (i & 1) != 0;
         const int ratch = std::clamp<int>(lSt.ratchet, 1, 4);
-        const auto midiNote = static_cast<std::uint8_t>(std::clamp(baseNote + static_cast<int>(pSt.semi), 0, 127));
         const std::uint8_t vel = lSt.accent ? 122u : 94u;
         struct Ratchet {
             double start, length;
@@ -250,8 +257,12 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
                     : endTick;
             const auto tOff =
                 static_cast<std::uint32_t>(std::clamp<long long>(std::llround(offQ * kPpq), tOn + 1, nextSubTick));
-            events.push_back(hba::core::SmfEvent::msg(tOn, 1, 0x90u, midiNote, vel));
-            events.push_back(hba::core::SmfEvent::msg(tOff, 0, 0x80u, midiNote, 0u));
+            if (!tied)
+                events.push_back(hba::core::SmfEvent::msg(tOn, 1, 0x90u, *note, vel));
+            // Two notes of one pitch can't overlap: the first to end would cut the other short.
+            tied = slideTail && i + 1 < totalSteps && noteAt(i + 1) == note;
+            if (!tied)
+                events.push_back(hba::core::SmfEvent::msg(tOff, 0, 0x80u, *note, 0u));
             onQ = nextQ;
         }
     }

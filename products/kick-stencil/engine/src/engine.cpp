@@ -775,6 +775,7 @@ struct Engine::Impl {
     double internalPpq = 0.0;
     int lastSeqStep = -1;
     int lastRatchetSub = -1;
+    bool wasRunning = false; // RUN in the previous process() call
     bool wasPlaying = false; // host transport state of the previous process() call
     hba::dsp::TransportRun run;
     double expectedPpq = 0.0; // where the last block led the host's position to
@@ -873,6 +874,7 @@ struct Engine::Impl {
         internalPpq = 0.0;
         lastSeqStep = -1;
         lastRatchetSub = -1;
+        wasRunning = false;
         wasPlaying = false;
         refBassPhase = 0.0;
         refBassDuck = 1.0;
@@ -1130,6 +1132,14 @@ struct Engine::Impl {
                 v.played = p;
         bus = p;
 
+        // The internal clock runs whether or not the pattern does. A playing host keeps its own place.
+        if (seqOn && !wasRunning && !tr.playing) {
+            internalPpq = 0.0;
+            lastSeqStep = -1;
+            lastRatchetSub = -1;
+        }
+        wasRunning = seqOn;
+
         // Flush pending MIDI/slot triggers with current parameter snapshot
         const double startPpq = tr.playing ? tr.ppq : internalPpq;
         for (int t = 0; t < pendingCount; ++t) {
@@ -1373,7 +1383,9 @@ struct Engine::Impl {
 
             double scSample = 0.0;
             if (scL != nullptr && scR != nullptr) {
-                const double scIn = 0.5 * (static_cast<double>(scL[i]) + static_cast<double>(scR[i]));
+                // A sample that is not a number would stay in the low-pass, and no root be read again: it is silence.
+                const auto finite = [](float x) noexcept { return std::isfinite(x) ? static_cast<double>(x) : 0.0; };
+                const double scIn = 0.5 * (finite(scL[i]) + finite(scR[i]));
                 const double scLow = scLowpass.lowpass(scLpCoefs, scIn);
                 if (++scDecimationPhase >= scDecimation) {
                     scDecimationPhase = 0;

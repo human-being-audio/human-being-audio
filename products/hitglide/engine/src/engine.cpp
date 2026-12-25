@@ -790,13 +790,14 @@ struct Engine::Impl {
                 fireGrain(played, 6.0, 0.0, 1.0, 1.0, true);
             }
 
-            const double inL = static_cast<double>(left[i]) * inputGainLin;
-            const double inR = static_cast<double>(right[i]) * inputGainLin;
+            // A sample that is not a number would stay in the follower and the captured hits: it plays as silence.
+            const auto finite = [](float x) noexcept { return std::isfinite(x) ? static_cast<double>(x) : 0.0; };
+            const double inL = finite(left[i]) * inputGainLin;
+            const double inR = finite(right[i]) * inputGainLin;
 
             // Envelope follower (input or sidechain).
-            const double envSrcL = envFromSc ? static_cast<double>(scLeft[i]) : inL;
-            const double envSrcR =
-                (envFromSc && scRight != nullptr) ? static_cast<double>(scRight[i]) : (envFromSc ? envSrcL : inR);
+            const double envSrcL = envFromSc ? finite(scLeft[i]) : inL;
+            const double envSrcR = (envFromSc && scRight != nullptr) ? finite(scRight[i]) : (envFromSc ? envSrcL : inR);
             const double envIn = 0.5 * (std::abs(envSrcL) + std::abs(envSrcR)) * envSensGain;
             envFollower += (envIn > envFollower ? envAtkAlpha : envRelAlpha) * (envIn - envFollower);
 

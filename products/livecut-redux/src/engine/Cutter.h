@@ -249,8 +249,11 @@ public:
         return livePlayer.rawFrame(frame);
     }
     // A context is an ORIGINAL host segment, possibly split over output buffers; `beatsToLoopEnd` as process's.
+    // `step` is how far its place lies from where the last one ended though the host plays on, as a tempo that moved
+    // inside that one leaves it: the phrase goes on from there. Any other distance is a jump.
     void beginRenderContext(const Timing&, const Position&, std::int64_t firstFrame, int sampleOffset, Observer*,
-                            std::optional<double> beatsToLoopEnd = std::nullopt) noexcept HBA_NONBLOCKING;
+                            std::optional<double> beatsToLoopEnd = std::nullopt,
+                            double step = 0.0) noexcept HBA_NONBLOCKING;
     void renderOne(std::int64_t frame, float& left, float& right, int sampleOffset, Observer*) noexcept HBA_NONBLOCKING;
     void endRenderContext(int sampleOffset, Observer*) noexcept HBA_NONBLOCKING;
 
@@ -322,6 +325,7 @@ public:
     void reportFlip() noexcept HBA_NONBLOCKING;
     void noteCutStart(std::int64_t frame) noexcept HBA_NONBLOCKING;
     void applyStructuralChanges(bool allowGridChange = true) noexcept HBA_NONBLOCKING;
+    void changeGrid(int barsIntoPhrase) noexcept HBA_NONBLOCKING;
     void drop(int sampleOffset, Observer* observer) noexcept HBA_NONBLOCKING;
     std::optional<LivePlayer::Tail> rushSound(std::int64_t frame) const noexcept HBA_NONBLOCKING;
     void captureOutgoingTail(std::int64_t frame, int minCrossfadeFrames) noexcept HBA_NONBLOCKING;
@@ -394,6 +398,7 @@ public:
   FeelGrid grid;
   float accent = 0.0f;
   bool emittedBar = false;
+  bool barLinePassed = false; // this context's place lies past a bar line the last one ended before
   std::int64_t lastEmittedBar = 0;
 
   double sampleRate = 48000.0;

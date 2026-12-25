@@ -164,11 +164,6 @@
             "amount": 0.26
         },
         {
-            "source": "Mod 2",
-            "dest": "foldAmount",
-            "amount": 0.22
-        },
-        {
             "source": "Pressure",
             "dest": "foldAmount",
             "amount": 0.24

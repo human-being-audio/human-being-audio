@@ -1165,6 +1165,34 @@ TEST_CASE("With the spectral engine, the telemetry is the phrase heard, its dela
     CHECK(previous > 0);
 }
 
+TEST_CASE("With the spectral engine, the playhead stays on the phrase heard as its Grid changes",
+          "[plugin][telemetry]") {
+    const auto [before, after] = GENERATE(table<float, float>({{1.0f, 3.0f}, {3.0f, 2.0f}}));
+    CAPTURE(before, after);
+    Session session(48);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::spectral, 1.0f);
+    setParam(*session.processor, P::phraseMin, 4.0f);
+    setParam(*session.processor, P::phraseMax, 4.0f);
+    setParam(*session.processor, P::grid, before);
+    session.processor->setNonRealtime(true);
+    session.prepare();
+    auto& processor = *session.processor;
+    const auto latency = processor.getLatencySamples();
+    const auto units = processor.getCutter().activeUnitsPerBar();
+    while (session.ppq < 6.0) { // the new Grid lands on beat 4
+        if (session.ppq >= 2.0)
+            setParam(processor, P::grid, after);
+        session.play(session.blockSize);
+        if (session.frame <= 4 * latency)
+            continue;
+        const auto t = processor.telemetry.read();
+        INFO("heard at beat " << t.hostPpq << ", " << t.phrase.unitsPerBar << " units a bar");
+        REQUIRE(t.position == Catch::Approx(t.hostPpq * t.phrase.unitsPerBar / t.phrase.beatsPerBar).margin(1e-6));
+    }
+    CHECK(processor.getCutter().activeUnitsPerBar() != units);
+}
+
 TEST_CASE("The kept phrase is there to drag once a phrase completes", "[plugin][capture]") {
     Session session(256);
     useDefaults(*session.processor);

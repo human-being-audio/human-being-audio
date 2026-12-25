@@ -25,7 +25,7 @@
     "harm6": 0.028152,
     "harmTilt": 0.5868,
     "tension": 0.368,
-    "cavityHz": 44.910172,
+    "cavityHz": 45.0,
     "cavityQ": 0.3552,
     "pitchDepth": 0.46,
     "beaterType": "Felt",

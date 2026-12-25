@@ -12,6 +12,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -193,6 +194,54 @@ TEST_CASE ("A jump in the host position restarts phrasing in the new bar", "[cut
     runSamples (cutter, host, 9600);
     CHECK (cutter.isCutting());
     CHECK (cutter.phraseStartBar() == 10);
+}
+
+TEST_CASE("A place that moves over a bar line though the host plays on starts that bar once", "[cutter]") {
+    // Up to the line and on over it, or past it and back before it, in the middle of a phrase four bars long.
+    const auto by = GENERATE(0.05, -0.05);
+    CAPTURE(by);
+    struct Bars final : Cutter::Observer {
+        std::array<int, 4> bars{};
+        int resets = 0;
+        void barStarted(int, std::int64_t bar) noexcept HBA_NONBLOCKING override {
+            ++bars[static_cast<std::size_t>(std::clamp<std::int64_t>(bar, 0, 3))];
+        }
+        void discontinuity(int) noexcept HBA_NONBLOCKING override { ++resets; }
+        void phraseCompleted(int) noexcept HBA_NONBLOCKING override {}
+        void phraseStarted(int, bool) noexcept HBA_NONBLOCKING override {}
+        void processOutput(int, float, float, float&, float&) noexcept HBA_NONBLOCKING override {}
+    } events;
+    Cutter cutter;
+    cutter.prepare(sampleRate);
+    CutParameters params;
+    params.minPhraseBars = params.maxPhraseBars = 4;
+    cutter.setParameters(params);
+    Host host;
+    const auto play = [&](double beats, double step) {
+        Buffer buffer(static_cast<int>(std::lround(beats * 60.0 / host.bpm * sampleRate)));
+        const auto first = cutter.nextInputFrame();
+        host.beats += step;
+        cutter.beginRenderContext(host.timing(), host.position(), first, 0, &events, std::nullopt, step);
+        for (std::size_t i = 0; i < buffer.left.size(); ++i) {
+            const auto frame = first + static_cast<std::int64_t>(i);
+            REQUIRE(cutter.ingestInputFrame(frame, {buffer.left[i], buffer.right[i]}));
+            cutter.renderOne(frame, buffer.left[i], buffer.right[i], static_cast<int>(i), &events);
+        }
+        const auto count = static_cast<int>(buffer.left.size());
+        cutter.endRenderContext(count, &events);
+        host.advance(count);
+    };
+    play(2.0, 0.0);
+    cutter.setUnitsPerBar(16); // waits for the next bar line
+    play(2.0 - by / 2.0, 0.0);
+    CHECK(cutter.activeUnitsPerBar() == (by < 0.0 ? 16 : 8));
+    play(2.0, by);
+
+    CHECK(events.resets == 1); // as it started
+    CHECK(cutter.phraseStartBar() == 0);
+    CHECK(events.bars == std::array<int, 4>{1, 1, 0, 0});
+    CHECK(cutter.activeUnitsPerBar() == 16);
+    CHECK_THAT(cutter.logicalPositionInPhrase(), WithinAbs((6.0 + by / 2.0) * 4.0, 1.0e-6));
 }
 
 TEST_CASE ("The same seed and position always cut the same way", "[cutter]")

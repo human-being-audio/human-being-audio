@@ -419,6 +419,59 @@ TEST_CASE("Cuts stay on the grid the host can know as the tempo ramps within eac
     checkTransport(timeline, 4.0);
 }
 
+TEST_CASE("A tempo step inside a block plays the phrase on, every block of it on the host's grid",
+          "[timing][transport]") {
+    constexpr double rate = 48000.0;
+    constexpr std::int64_t stepAt = 2048 * 40 + 1024; // half way through one of the host's blocks
+    const auto to = GENERATE(100.0, 123.0, 140.0);
+    const auto offset = GENERATE(0, 12000, -12000);
+    const auto studio = GENERATE(false, true);
+    const auto procedure = GENERATE(0, 3, 4, 5);
+    const Setup setup{studio, false, procedure};
+    CAPTURE(to, offset, describe(setup));
+    // The blocks as they started: the phrase's bar, the unit, and how far past its place the host was, in frames.
+    struct Start {
+        std::int64_t bar;
+        double unit, late, skipped;
+    };
+    const auto play = [&](int block, bool insideBlock) {
+        Bench bench(rate, setup, true);
+        setParam(*bench.processor, P::syncSamples, static_cast<float>(offset));
+        Timeline timeline;
+        timeline.startPpq = 4.0;
+        const auto step = 4.0 + static_cast<double>(stepAt) * 120.0 / 60.0 / rate - 1.0e-7;
+        timeline.bpmAt = [to, step](double ppq) { return ppq < step ? 120.0 : to; };
+        timeline.continuous = insideBlock;
+        bench.run(seconds(10.0, rate) + bench.latency, fixed(block), timeline);
+        std::vector<Start> starts;
+        for (const auto& cut : bench.cuts) {
+            if (cut.cut != 0 || cut.outputFrame < 1 ||
+                cut.outputFrame + bench.latency >= static_cast<std::int64_t>(bench.left.size()))
+                continue;
+            const auto r = static_cast<std::size_t>(cut.outputFrame);
+            const auto planned = static_cast<double>(cut.phraseBar) * 4.0 + cut.blockStart * 4.0 / kUnitsPerBar;
+            const auto late = [&](std::size_t n) {
+                return (bench.known[n] - planned) / bench.beatsPerFrame[n] - static_cast<double>(offset);
+            };
+            starts.push_back({cut.phraseBar, cut.blockStart, late(r), late(r - 1)});
+        }
+        return starts;
+    };
+    const auto starts = play(2048, true);
+    const auto wanted = play(1024, false); // the same song, its tempo stepping between two blocks
+    CHECK(starts.size() >= 8);
+    CHECK(starts.size() == wanted.size());
+    for (std::size_t i = 0; i < std::min(starts.size(), wanted.size()); ++i) {
+        INFO("block " << i << " starts at unit " << starts[i].unit << " of the phrase at bar " << starts[i].bar
+                      << ", wanted unit " << wanted[i].unit << " of the phrase at bar " << wanted[i].bar);
+        REQUIRE(starts[i].bar == wanted[i].bar);
+        REQUIRE(starts[i].unit == wanted[i].unit);
+        // On the frame nearest its place, or the first one past it where the host's place moved over it.
+        CHECK(starts[i].late >= -0.5 - 1.0e-4);
+        CHECK(starts[i].skipped <= -0.5 + 1.0e-4);
+    }
+}
+
 TEST_CASE("Mix 0 and the host's bypass play the input exactly the reported latency later, in every mode, rate and "
           "block size",
           "[timing][latency]") {

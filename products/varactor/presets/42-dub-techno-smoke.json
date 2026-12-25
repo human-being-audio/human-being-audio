@@ -164,11 +164,6 @@
             "amount": 0.26
         },
         {
-            "source": "Mod 3",
-            "dest": "lpgCutoff",
-            "amount": 0.22
-        },
-        {
             "source": "Pressure",
             "dest": "fmIndex",
             "amount": 0.16

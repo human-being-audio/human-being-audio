@@ -390,6 +390,70 @@ TEST_CASE("The sequencer plays every step once, however the host's position move
     }
 }
 
+TEST_CASE("RUN pressed on a stopped host plays the pattern from its first step", "[engine][transport]") {
+    constexpr double fs = 48000.0;
+    constexpr int kBlock = 64;
+    dt::ComposePattern pattern;
+    pattern.slots = dt::defaultKitSlots();
+    for (std::size_t beat = 0; beat < 4; ++beat)
+        pattern.steps[4 * beat] = {100, static_cast<std::uint8_t>(beat), 1};
+    dt::Engine eng;
+    eng.prepare(fs, kBlock, 4);
+    eng.setPattern(pattern);
+    auto p = dt::Params::defaults();
+    std::vector<float> l(kBlock), r(kBlock);
+    const auto play = [&](double seconds) {
+        std::vector<std::pair<int, double>> hits; // the slot of each and when its block began
+        for (int at = 0; at < static_cast<int>(seconds * fs); at += kBlock) {
+            const auto before = eng.telemetry().hit.count;
+            eng.process(p, {120.0, 0.0, false}, l.data(), r.data(), kBlock);
+            if (eng.telemetry().hit.count != before)
+                hits.emplace_back(eng.telemetry().hit.slot, at / fs);
+        }
+        return hits;
+    };
+    for (const double idle : {0.0, 0.7, 1.3, 2.05}) {
+        p[dt::ParamId::seqRun] = 0.0f;
+        play(idle);
+        p[dt::ParamId::seqRun] = 1.0f;
+        const auto hits = play(0.6);
+        INFO("stopped for " << idle << " s");
+        REQUIRE(hits.size() == 2);
+        CHECK(hits[0].first == 0);
+        CHECK(hits[0].second == 0.0);
+        CHECK(hits[1].first == 1);
+        CHECK(hits[1].second == Catch::Approx(0.5).margin(kBlock / fs));
+    }
+}
+
+TEST_CASE("The sidechain is still read after a sample that is not a number", "[engine]") {
+    constexpr double fs = 48000.0;
+    constexpr int kBlock = 480;
+    for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+        dt::Engine eng;
+        eng.prepare(fs, kBlock, 4);
+        const auto p = dt::Params::defaults();
+        std::vector<float> sc(kBlock), l(kBlock), r(kBlock);
+        double phase = 0.0;
+        for (int block = 0; block < 50; ++block) {
+            for (auto& x : sc) {
+                phase += 55.0 / fs;
+                x = 0.6f * static_cast<float>(std::sin(hba::dsp::kTwoPi * phase));
+            }
+            if (block == 5) {
+                sc[100] = bad;
+                eng.triggerSlot(0, 1.0f);
+            }
+            eng.process(p, {172.0, 0.0, false}, l.data(), r.data(), kBlock, sc.data(), sc.data());
+            CHECK(eng.telemetry().scActive);
+        }
+        INFO("one sample of " << bad);
+        CHECK(eng.telemetry().scRootHz == Catch::Approx(55.0f).margin(2.5f));
+        CHECK(std::all_of(eng.telemetry().scScope.begin(), eng.telemetry().scScope.end(),
+                          [](float x) { return std::abs(x) <= 0.61f; }));
+    }
+}
+
 TEST_CASE("Sub-Link root estimate keeps tracking the sidechain at tiny host blocks", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int kBlock = 16;

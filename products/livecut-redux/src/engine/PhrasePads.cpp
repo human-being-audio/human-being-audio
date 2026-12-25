@@ -38,6 +38,7 @@ void PhrasePads::reset(std::int64_t frame) noexcept HBA_NONBLOCKING {
     recordedFrames = 0;
     first = frame;
     hasClock = false;
+    repeats = 0;
     active = queued = manual = cursor = lastKey = lastMove = lastIndex = lastSub = -1;
     lastStrike = 0;
     release = editing = false;
@@ -76,6 +77,7 @@ void PhrasePads::configure(const lc::Params& p) noexcept HBA_NONBLOCKING {
         release = editing = false;
         mix = 0;
         recording = hasClock = false;
+        repeats = 0;
         played = {};
     }
     on = enabledNow;
@@ -410,8 +412,8 @@ void PhrasePads::render(const Cutter& source, StereoFrame dry, std::int64_t fram
         --tick;
     else if (at >= .25 + target(index + 1) && .25 * (nominal + 1) < meter)
         ++tick;
-    const bool bar = (beat < step * .500001 && (!hasClock || lastIndex != 0));
-    if (tick != lastIndex || !hasClock) {
+    const bool bar = hasClock ? tick == 0 && lastIndex != 0 : beat < step * .500001;
+    if (repeats <= 0 && (tick != lastIndex || !hasClock)) {
         const bool boundary = bar || (hasClock && tick != lastIndex) || std::abs(at - .5 * step) < step * .500001;
         lastIndex = tick;
         if (boundary && tick >= 0) {
@@ -421,6 +423,7 @@ void PhrasePads::render(const Cutter& source, StereoFrame dry, std::int64_t fram
         }
         hasClock = true;
     }
+    repeats = std::max(0., repeats - step);
     if (recording)
         ++recordedFrames;
     if (wasEditing != editing) {
