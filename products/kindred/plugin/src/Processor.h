@@ -63,6 +63,7 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
         ModCurves curves = defaultModCurves();
         ModRoutes routes = defaultRoutes();
         MacroNames macroNames = defaultMacroNames();
+        hba::host::DepthAutomation::Held depths;
         std::string presetName;
         Kit kit;
         bool operator==(const HistorySnapshot&) const = default;

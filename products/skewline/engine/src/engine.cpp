@@ -506,7 +506,7 @@ struct Engine::Impl {
         const double barStart = std::isfinite(transport.barStart) ? transport.barStart : 0.;
         const bool sameWindow =
             capLen > 0 && choice == windowChoice && mode == padding && meter == transport.barQuarters;
-        const bool moved = anchored && run.moved(ahead, bpm);
+        const bool moved = anchored && run.moved(ahead, bpm, transport.blockSeconds);
         const auto kept = moved && hadTransportPlaying && sameWindow && choice < 5 && !frozen
                               ? keptPlace(length, transportPpq, barStart, meter, quartersPerSample)
                               : std::nullopt;

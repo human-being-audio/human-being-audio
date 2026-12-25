@@ -640,7 +640,7 @@ struct Engine::Impl {
         }
         if (transport.playing) {
             const double ahead = transport.ppq - patternPpq;
-            if (const bool moved = run.moved(ahead, transport.bpm); moved || !hostPlaying) {
+            if (const bool moved = run.moved(ahead, transport.bpm, transport.blockSeconds); moved || !hostPlaying) {
                 pattern.restart();
                 patternPpq = transport.ppq;
             } else if (std::abs(ahead) > transport.bpm / (60. * sampleRate)) {
@@ -705,7 +705,8 @@ struct Engine::Impl {
         const double beatsPerSample = bpm / (60.0 * sampleRate);
         const double barQuarters = std::clamp(transport.barQuarters, 0.0625, 256.0);
         const double barSamples = barQuarters / beatsPerSample;
-        const bool seek = transport.playing && captureRun.moved(transport.ppq - internalPpq, bpm);
+        const bool seek =
+            transport.playing && captureRun.moved(transport.ppq - internalPpq, bpm, transport.blockSeconds);
         if (transport.playing) {
             internalPpq = transport.ppq;
             internalBarStart = transport.barStart;

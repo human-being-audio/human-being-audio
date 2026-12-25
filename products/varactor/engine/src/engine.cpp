@@ -873,7 +873,8 @@ struct Engine::Impl {
                 hasGlobalSums = true;
             }
             const Params seqParams = Matrix::apply(params, lastGlobalSums);
-            seq.advance(chunk, sampleRate, bpm, transport.playing, chunkPpq, seqParams, sequence, seqEvents);
+            seq.advance(chunk, sampleRate, bpm, transport.playing, chunkPpq, transport.blockSeconds, seqParams,
+                        sequence, seqEvents);
             const double slideMs = static_cast<double>(seqParams[ParamId::seqSlideTime]);
             for (int e = 0; e < seqEvents.count; ++e) {
                 const auto& ev = seqEvents.items[static_cast<std::size_t>(e)];

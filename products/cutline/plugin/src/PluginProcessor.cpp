@@ -62,9 +62,9 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 }
 
 // The app has no transport to stop, so it stays stopped: a clock of its own would start the grid as it opens.
-Transport PluginProcessor::readTransport(int /*numSamples*/) {
+Transport PluginProcessor::readTransport(int numSamples) {
     Transport transport;
-    hba::host::readHostTransport(getPlayHead(), transport);
+    hba::host::readHostTransport(getPlayHead(), transport, sampleRate_, numSamples);
     return transport;
 }
 

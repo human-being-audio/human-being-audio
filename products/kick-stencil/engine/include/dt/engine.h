@@ -14,6 +14,7 @@
 
 #include <hba/dsp/envelope_curve.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/transport_run.h>
 
 #include <array>
 #include <cmath>
@@ -30,6 +31,8 @@ struct Transport {
     double bpm = 172.0;
     double ppq = 0.0;
     bool playing = false;
+    // How long the host's whole block is, which the plug-in may play in slices (hba/dsp/transport_run.h).
+    double blockSeconds = hba::dsp::TransportRun::kLongestBlockSeconds;
 };
 
 struct ClickSample {

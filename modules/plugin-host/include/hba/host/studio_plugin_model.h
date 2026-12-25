@@ -8,9 +8,9 @@
 //
 // The processor has `state` (the APVTS), `history` (hba::core::History<HistorySnapshot>) and `presets`, and
 // `curves`, and the routes and names (its own `routes()` and `macroNames()`, or a `modulation` or `matrix` store's),
-// where it keeps them. A HistorySnapshot holds `params` (each parameter's real value, by index) and `presetName`, with
-// `curves`, `routes` and `macroNames` where the processor keeps them; a product whose snapshot holds more wraps
-// captureSnapshot and applySnapshot.
+// where it keeps them. A HistorySnapshot holds `params` (each parameter's real value, by index), `depths` (the routes
+// the host holds, and at what) and `presetName`, with `curves`, `routes` and `macroNames` where the processor keeps
+// them; a product whose snapshot holds more wraps captureSnapshot and applySnapshot.
 //
 // The product's namespace names spec(id), whose key is the parameter's ID, as its parameter table does.
 #pragma once
@@ -202,6 +202,11 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
             s.routes = routesOf(processor_);
         if constexpr (requires { s.macroNames = macroNamesOf(processor_); })
             s.macroNames = macroNamesOf(processor_);
+        static_assert(
+            requires { s.depths = processor_.midiLearn().depths.held(); },
+            "Undo reaches a depth the host automates only if the HistorySnapshot holds it: give it "
+            "`hba::host::DepthAutomation::Held depths;`");
+        s.depths = processor_.midiLearn().depths.held();
         s.presetName = processor_.presets.currentName();
         return s;
     }
@@ -254,6 +259,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
   private:
     void restore(const Snapshot& snapshot) {
         applySnapshot(snapshot);
+        processor_.midiLearn().depths.recall(routesOf(processor_), snapshot.depths);
         restored();
     }
 

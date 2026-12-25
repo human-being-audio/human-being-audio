@@ -16,6 +16,9 @@ TEST_CASE("Subprint says why an audio file did not load", "[plugin]") {
     const hba::host::DesktopTest desktop;
     ln::PluginProcessor proc;
     ln::PluginModel model(proc);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    const auto opening = proc.printStore.playing();
+    REQUIRE(opening != nullptr);
     juce::TemporaryFile wav(".wav");
     const auto path = wav.getFile().getFullPathName().toStdString();
     std::string why;
@@ -32,7 +35,7 @@ TEST_CASE("Subprint says why an audio file did not load", "[plugin]") {
         why = " has a sample rate above 384 kHz; Subprint plays files from 8 kHz to 384 kHz.";
     }
     CHECK_FALSE(model.loadAudioFile(wav.getFile()));
-    CHECK_FALSE(proc.printStore.hasPrint());
+    CHECK(proc.printStore.playing() == opening);
     auto* dialog = dynamic_cast<hba::host::StudioDialog*>(juce::Component::getCurrentlyModalComponent());
     REQUIRE(dialog != nullptr);
     CHECK(dialog->getDescription().toStdString() ==

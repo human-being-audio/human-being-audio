@@ -172,7 +172,7 @@ TEST_CASE("A tempo ramp does not interrupt the phrase the sidechain is recording
     for (int block = 0; block < 16; ++block) {
         for (std::size_t i = 0; i < l.size(); ++i)
             l[i] = static_cast<float>(.22 * std::sin(kTwoPi * 390. * static_cast<double>(i) / sr));
-        e.process(p, {bpm, ppq, true}, {}, l.data(), r.data(), 4096, {.scL = l.data()});
+        e.process(p, {bpm, ppq, true, 4., 0., 4096. / sr}, {}, l.data(), r.data(), 4096, {.scL = l.data()});
         const double next = bpm + 10. * 4096. / sr;
         ppq += .5 * (bpm + next) * 4096. / (60. * sr);
         bpm = next;
@@ -191,7 +191,7 @@ TEST_CASE("A tempo halved inside a block does not interrupt the phrase the sidec
     for (int block = 0; block < 14; ++block) {
         for (std::size_t i = 0; i < l.size(); ++i)
             l[i] = static_cast<float>(.22 * std::sin(kTwoPi * 390. * static_cast<double>(i) / sr));
-        e.process(p, {bpm, ppq, true}, {}, l.data(), r.data(), 4096, {.scL = l.data()});
+        e.process(p, {bpm, ppq, true, 4., 0., 4096. / sr}, {}, l.data(), r.data(), 4096, {.scL = l.data()});
         const double next = block < 4 ? 174. : 87.;
         ppq += next * 4096. / (60. * sr);
         bpm = next;

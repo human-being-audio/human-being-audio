@@ -871,7 +871,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     const double rawStart = rawPpq - shiftBeats;
 
     // A start, a loop or a jump breaks the transport's continuity.
-    const bool moved = run.moved(transport.ppq - expectedNextPpq, bpm);
+    const bool moved = run.moved(transport.ppq - expectedNextPpq, bpm, transport.blockSeconds);
     const bool continuous = transport.playing && wasPlaying && !moved;
     // While the transport is continuous, a block's window starts where the last one ended, so under tempo or Shift
     // automation every pattern instant belongs to exactly one block. Sample offsets stay relative to the block's own

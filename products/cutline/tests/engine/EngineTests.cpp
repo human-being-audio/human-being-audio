@@ -1044,7 +1044,7 @@ void requireEveryStepOnceUnderRamp(int block, double slope, double untilBeat, do
         p[ParamId::shiftMs] = static_cast<float>(blockShiftMs);
         if (sample == 0)
             firstWindowStart = -static_cast<double>(p[ParamId::shiftMs]) * 1.0e-3 * (bpm0 / 60.0);
-        eng.process(p, {bpm0, ppq, true}, midi, l.data(), r.data(), block);
+        eng.process(p, {bpm0, ppq, true, dt}, midi, l.data(), r.data(), block);
         take(run, midi, sample);
         for (int i = 0; i < midi.count; ++i) {
             const auto& ev = midi.events[static_cast<std::size_t>(i)];
@@ -1064,6 +1064,35 @@ void requireEveryStepOnceUnderRamp(int block, double slope, double untilBeat, do
 }
 
 } // namespace
+
+TEST_CASE("A loop of a sixteenth plays its step again when the tempo falls with it", "[engine]") {
+    GrooveBank bank;
+    bank.scenes[0] = Pattern{};
+    for (int step = 0; step < 4; ++step)
+        putStep(bank.scenes[0], 1, step, 96);
+    const GrooveState groove(bank);
+    const Params p = truthParams();
+    Engine eng;
+    eng.prepare(kSr, kBlock);
+    eng.setGroove(groove);
+    std::vector<float> l(static_cast<std::size_t>(kBlock)), r(static_cast<std::size_t>(kBlock));
+    MidiEventBuffer midi;
+    int hits = 0;
+    const auto playTo = [&](double from, double to, double bpm) {
+        while (from < to) {
+            eng.process(p, {bpm, from, true, kBlock / kSr}, midi, l.data(), r.data(), kBlock);
+            for (int i = 0; i < midi.count; ++i)
+                hits += midi.events[static_cast<std::size_t>(i)].isNoteOn() ? 1 : 0;
+            from += kBlock / kSr * bpm / 60.0;
+        }
+        return from;
+    };
+    const double end = playTo(0.0, 0.46, 174.0);
+    REQUIRE(end < 0.5);
+    REQUIRE(hits == 2);
+    playTo(end - 0.25, 0.3, 87.0);
+    CHECK(hits == 3);
+}
 
 TEST_CASE("Under a tempo ramp, consecutive blocks cover every pattern step exactly once", "[engine]") {
     for (const int block : {64, 512, 2048}) {
@@ -1095,7 +1124,7 @@ TEST_CASE("Every pattern step sounds once when the tempo halves or doubles insid
             for (std::int64_t sample = 0; ppq < 96.0; sample += block) {
                 const double t = static_cast<double>(sample) / kSr, bpm = tempo(t);
                 ppq = position(t);
-                eng.process(p, {bpm, ppq, true}, midi, l.data(), r.data(), block);
+                eng.process(p, {bpm, ppq, true, block / kSr}, midi, l.data(), r.data(), block);
                 for (int i = 0; i < midi.count; ++i)
                     if (const auto& ev = midi.events[static_cast<std::size_t>(i)]; ev.isNoteOn())
                         emitted.emplace_back(ev.noteNumber() - 36,

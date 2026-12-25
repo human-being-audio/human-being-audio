@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -39,6 +40,7 @@ class DepthAutomation final : public hba::core::DepthControls {
     struct Held {
         std::array<Target, hba::core::kDepthSlots> targets{};
         std::array<std::uint64_t, hba::core::kDepthSlots> amounts{};
+        bool operator==(const Held&) const = default;
     };
     Held held() const noexcept {
         Held now;
@@ -46,6 +48,20 @@ class DepthAutomation final : public hba::core::DepthControls {
             if ((now.targets[i] = slots_[i].key.load(std::memory_order_acquire)) != 0)
                 now.amounts[i] = std::bit_cast<std::uint32_t>(slots_[i].parameter->get());
         return now;
+    }
+    // Undo, Redo and A/B: every route the host holds now, moved to the depth it played at `then` with the patch's
+    // `routes` of that time, each in a host gesture of its own. Which route a slot holds is the host's to keep.
+    template <class Routes> void recall(const Routes& routes, const Held& then) {
+        const auto was = played(routes, then);
+        for (int i = 0; i < hba::core::kDepthSlots; ++i) {
+            const auto key = target(i);
+            const auto row = static_cast<std::size_t>(key & 0xffff);
+            if (!key || row >= was.size() || hba::core::depthTarget(static_cast<int>(row), was[row]) != key ||
+                std::abs(was[row].amount - amount(i)) <= 1.0e-6f)
+                continue;
+            move(i, was[row].amount);
+            finish();
+        }
     }
     // A patch's routes as the engine plays them, each one held at the host's amount.
     template <class Routes> static Routes played(Routes routes, const Held& held) {

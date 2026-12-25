@@ -80,6 +80,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         GroovePattern groove = makeUkgGroovePattern();
         ModRoutes routes = defaultRoutes();
         MacroNames macroNames = defaultMacroNames();
+        hba::host::DepthAutomation::Held depths;
         std::string presetName;
 
         bool operator==(const HistorySnapshot&) const = default;
