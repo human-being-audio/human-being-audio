@@ -82,8 +82,11 @@ class ChirpStage {
                     break;
                 }
             }
-            if (settled)
+            if (settled) {
+                for (int i = 0; i < law::kMaxChirpSections; ++i)
+                    rest(static_cast<std::size_t>(i), left, right);
                 return;
+            }
         }
 
         double l = left;
@@ -92,8 +95,10 @@ class ChirpStage {
             const auto ui = static_cast<std::size_t>(i);
             const double logHz = logHzSmooth_[ui].step(targetLogHz_[ui], smoothCoef_);
             const double k = kSmooth_[ui].step(targetK_[ui], smoothCoef_);
-            if (!active_[ui] && std::abs(logHz - nyquistLogHz_) < 1.0e-3)
+            if (!active_[ui] && std::abs(logHz - nyquistLogHz_) < 1.0e-3) {
+                rest(ui, l, r);
                 continue;
+            }
             if (std::abs(logHz - cachedLogHz_[ui]) > 1.0e-7 || std::abs(k - cachedK_[ui]) > 1.0e-7) {
                 cachedLogHz_[ui] = logHz;
                 cachedK_[ui] = k;
@@ -108,6 +113,13 @@ class ChirpStage {
     }
 
   private:
+    // A section at Nyquist passes what it is given with its low state following it. One left out follows it too, so
+    // that it comes in from where the sound is and not from silence.
+    void rest(std::size_t i, double l, double r) noexcept HBA_NONBLOCKING {
+        left_[i] = {0.0, l};
+        right_[i] = {0.0, r};
+    }
+
     double sampleRate_ = 48000.0;
     double smoothCoef_ = 0.002;
     double nyquistHz_ = 23760.0;

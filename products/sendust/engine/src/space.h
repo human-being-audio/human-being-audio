@@ -88,14 +88,20 @@ class GrainShifter {
     void reset() noexcept HBA_NONBLOCKING {
         ring_.reset();
         grains_.phase = 0.0;
+        rising_ = true;
     }
     double meanDelaySamples() const noexcept HBA_NONBLOCKING { return kMinDelaySamples + 0.5 * grain_; }
 
     double process(double x, double ratio) noexcept HBA_NONBLOCKING {
         ring_.push(x);
         const double slope = 1.0 - ratio; // delay change per sample
+        // As the pitch turns through zero the grains run back the way they came, from the delays they are at.
+        if ((slope >= 0.0) != rising_) {
+            rising_ = slope >= 0.0;
+            grains_.phase = grains_.phase > 0.0 ? 1.0 - grains_.phase : 0.0;
+        }
         grains_.advance(std::abs(slope) / grain_);
-        const auto delayAt = [&](double ph) { return kMinDelaySamples + grain_ * (slope >= 0.0 ? ph : 1.0 - ph); };
+        const auto delayAt = [&](double ph) { return kMinDelaySamples + grain_ * (rising_ ? ph : 1.0 - ph); };
         const double a = grains_.phase;
         const double b = grains_.second();
         return GrainPair::window(a) * ring_.read(delayAt(a)) + GrainPair::window(b) * ring_.read(delayAt(b));
@@ -106,6 +112,7 @@ class GrainShifter {
     double grain_ = 2208.0;
     HermiteDelayRing ring_{};
     GrainPair grains_{};
+    bool rising_ = true;
 };
 
 // The reverse heads: a grain pair per head reads the tape backwards over that head's own echo time, so its

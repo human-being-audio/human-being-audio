@@ -10,6 +10,7 @@
 
 #include "../../tools/test_signal.h"
 
+#include <hba/core/test/click.h>
 #include <hba/dsp/bark_masking.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
@@ -29,6 +30,7 @@
 namespace {
 
 using namespace cr;
+using hba::core::test::peakAboveDb;
 
 Params unityParams(LatencyMode mode) {
     Params p = Params::defaults();
@@ -93,6 +95,32 @@ double largestStep(const std::vector<float>& x, int start) {
     for (auto i = static_cast<std::size_t>(start) + 1; i < x.size(); ++i)
         step = std::max(step, std::abs(static_cast<double>(x[i]) - static_cast<double>(x[i - 1])));
     return step;
+}
+
+// A 110 Hz sine at -12 dBFS while the parameters move from `before` to `after` over `seconds`, 0.4 s in.
+std::vector<float> playMove(const Params& before, const Params& after, double seconds, const ModRoutes& routes = {}) {
+    constexpr double kRate = 48000.0;
+    constexpr int kBlock = 64;
+    Engine eng;
+    eng.prepare(kRate, kBlock);
+    eng.setRoutes(routes);
+    std::vector<float> l(static_cast<std::size_t>((0.8 + seconds) * kRate));
+    for (std::size_t i = 0; i < l.size(); ++i)
+        l[i] = static_cast<float>(0.25 * std::sin(hba::dsp::kTwoPi * 110.0 * static_cast<double>(i) / kRate));
+    auto r = l;
+    Transport transport{};
+    transport.bpm = 120.0;
+    transport.playing = true;
+    for (int pos = 0; pos < static_cast<int>(l.size()); pos += kBlock) {
+        const double at = pos / kRate;
+        const auto moved = static_cast<float>(at < 0.4 ? 0.0 : std::min(1.0, (at - 0.4) / std::max(seconds, 1.0e-9)));
+        Params p = before;
+        for (std::size_t i = 0; i < p.values.size(); ++i)
+            p.values[i] += moved * (after.values[i] - before.values[i]);
+        transport.ppq = 2.0 * at;
+        eng.process(p, transport, l.data() + pos, r.data() + pos, std::min(kBlock, static_cast<int>(l.size()) - pos));
+    }
+    return l;
 }
 
 // Seconds after a burst of `hz` stops until the output stays under -90 dBFS.
@@ -875,6 +903,58 @@ TEST_CASE("The clipper's controls and Delta move without a click", "[engine]") {
                                        << static_cast<int>(mode) << ", mode " << static_cast<int>(shape));
                 CHECK(largestStep(out, 2400) < 1.6 * own + 1.0 / 384.0);
             }
+}
+
+TEST_CASE("The clipper's Knee moves without a click, however slowly", "[engine]") {
+    const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
+    const auto shape = GENERATE(ClipMode::perceptual, ClipMode::soft, ClipMode::warm);
+    Params p = unityParams(mode);
+    p.set(ParamId::clipOn, 1.0f);
+    p.set(ParamId::clipMode, static_cast<float>(shape));
+    p.set(ParamId::inputGain, 6.0f);
+    p.set(ParamId::clipDrive, 4.0f);
+    INFO("latency " << static_cast<int>(mode) << ", mode " << static_cast<int>(shape));
+    SECTION("stepped from end to end") {
+        for (const bool back : {false, true}) {
+            Params q = p;
+            p.set(ParamId::clipKnee, back ? 1.0f : 0.0f);
+            q.set(ParamId::clipKnee, back ? 0.0f : 1.0f);
+            CHECK(peakAboveDb(playMove(p, q, 0.0), 48000.0, 4800) < -55.0);
+        }
+    }
+    SECTION("played by a source, which slows to a stop wherever it turns") {
+        const auto source = GENERATE(ModSource::env, ModSource::mod1);
+        ModRoutes routes{};
+        routes[0] = makeRoute(source, ParamId::clipKnee, 0.6f);
+        INFO("source " << static_cast<int>(source));
+        CHECK(peakAboveDb(playMove(p, p, 1.2, routes), 48000.0, 4800) < -55.0);
+    }
+}
+
+TEST_CASE("The Disperser comes in and changes its order without a click", "[engine]") {
+    const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
+    Params off = unityParams(mode);
+    off.set(ParamId::chirpOn, 1.0f);
+    Params on = off;
+    double seconds = 0.0;
+    SECTION("Dispersion stepped from 0") { on.set(ParamId::dispersion, 1.0f); }
+    SECTION("Dispersion drawn from 0") {
+        on.set(ParamId::dispersion, 1.0f);
+        seconds = 0.2;
+    }
+    SECTION("switched on") {
+        off.set(ParamId::chirpOn, 0.0f);
+        off.set(ParamId::dispersion, 0.4f);
+        on.set(ParamId::dispersion, 0.4f);
+    }
+    SECTION("from the fewest sections to the most") {
+        off.set(ParamId::dispersion, 0.4f);
+        off.set(ParamId::chirpOrder, 0.0f);
+        on = off;
+        on.set(ParamId::chirpOrder, spec(ParamId::chirpOrder).max);
+    }
+    INFO("latency " << static_cast<int>(mode));
+    CHECK(peakAboveDb(playMove(off, on, seconds), 48000.0, 4800) < -52.0);
 }
 
 TEST_CASE("Key is the last note still held, and the envelopes hold until every note is let go", "[engine]") {

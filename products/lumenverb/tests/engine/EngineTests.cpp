@@ -1,5 +1,7 @@
 #include "ap/engine.h"
 
+#include <hba/core/test/click.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -14,6 +16,45 @@ double rmsOf(const std::vector<float>& l, const std::vector<float>& r, std::size
     for (std::size_t i = from; i < to; ++i)
         sum += 0.5 * (static_cast<double>(l[i]) * l[i] + static_cast<double>(r[i]) * r[i]);
     return std::sqrt(sum / static_cast<double>(n));
+}
+
+// What the wet sound of a steady 110 Hz sine plays above 5.5 kHz while `from` turns into `to` over `seconds`, in dBFS.
+double moveDb(const ap::Params& from, const ap::Params& to, double seconds = 0.0) {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 64;
+    constexpr int kMove = 38400;
+    const ap::Transport tr{};
+    ap::Engine eng;
+    eng.prepare(kSr, kBlock);
+    const auto samples = static_cast<std::size_t>(kMove + kSr * (0.4 + seconds));
+    std::vector<float> l(samples), r(samples);
+    for (std::size_t i = 0; i < samples; ++i) {
+        const double fadeIn = std::min(1.0, static_cast<double>(i) / (0.05 * kSr));
+        l[i] = r[i] =
+            static_cast<float>(0.25 * fadeIn * std::sin(2.0 * 3.14159265358979 * 110.0 * static_cast<double>(i) / kSr));
+    }
+    for (int pos = 0; pos < static_cast<int>(samples); pos += kBlock) {
+        const double t = (pos - kMove) / kSr;
+        const auto moved = static_cast<float>(t < 0.0 ? 0.0 : std::min(1.0, t / std::max(seconds, 1.0e-9)));
+        ap::Params p = from;
+        for (std::size_t i = 0; i < p.values.size(); ++i)
+            p.values[i] += moved * (to.values[i] - from.values[i]);
+        eng.process(p, tr, l.data() + pos, r.data() + pos, std::min(kBlock, static_cast<int>(samples) - pos));
+    }
+    return std::max(hba::core::test::peakAboveDb(l, kSr, kMove - 2400),
+                    hba::core::test::peakAboveDb(r, kSr, kMove - 2400));
+}
+
+// The wet sound alone, with nothing in it that plays above a low sine by itself.
+ap::Params wetOnly() {
+    ap::Params p = ap::Params::defaults();
+    p[ap::ParamId::mix] = 1.0f;
+    p[ap::ParamId::limit] = 0.0f;
+    p[ap::ParamId::drive] = 0.0f;
+    p[ap::ParamId::subLock] = 0.0f;
+    p[ap::ParamId::lowCut] = 20.0f;
+    p[ap::ParamId::tilt] = 0.0f;
+    return p;
 }
 } // namespace
 
@@ -445,4 +486,42 @@ TEST_CASE("Turning Sub Shield on or off while audio plays does not click", "[eng
             }
         }
     }
+}
+
+TEST_CASE("Density, Chorus and Shimmer move without a click", "[engine]") {
+    struct Control {
+        ap::ParamId id;
+        double limitDb; // between what a step in it plays and what its glide does
+    };
+    using enum ap::ParamId;
+    for (const auto& [id, limitDb] : {Control{dvnDensity, -45.0}, Control{modDepth, -65.0}, Control{shimmer, -65.0}}) {
+        ap::Params low = wetOnly(), high = wetOnly();
+        low[id] = ap::spec(id).min;
+        high[id] = ap::spec(id).max;
+        const double up = moveDb(low, high), down = moveDb(high, low), drawn = moveDb(low, high, 0.2);
+        INFO(ap::spec(id).key << " up " << up << " dB, down " << down << " dB, drawn up " << drawn << " dB; held low "
+                              << moveDb(low, low) << " dB, high " << moveDb(high, high) << " dB");
+        CHECK(std::max({up, down, drawn}) < limitDb);
+    }
+}
+
+TEST_CASE("Choke and Freeze take hold and let go without a click", "[engine]") {
+    for (const auto id : {ap::ParamId::choke, ap::ParamId::freeze}) {
+        ap::Params on = wetOnly();
+        on[id] = 1.0f;
+        INFO(ap::spec(id).key << " on " << moveDb(wetOnly(), on) << " dB, off " << moveDb(on, wetOnly()) << " dB");
+        CHECK(moveDb(wetOnly(), on) < -65.0);
+        CHECK(moveDb(on, wetOnly()) < -65.0);
+    }
+}
+
+TEST_CASE("Chambers frozen from the start take nothing in", "[engine]") {
+    ap::Engine eng;
+    eng.prepare(48000.0, 256);
+    ap::Params p = wetOnly();
+    p[ap::ParamId::freeze] = 1.0f;
+    std::vector<float> l(24000, 0.25f), r(24000, 0.25f);
+    for (int pos = 0; pos < 24000; pos += 256)
+        eng.process(p, ap::Transport{}, l.data() + pos, r.data() + pos, std::min(256, 24000 - pos));
+    CHECK(rmsOf(l, r, 0, l.size()) < 1.0e-6);
 }
