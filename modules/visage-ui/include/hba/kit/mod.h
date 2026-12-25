@@ -54,6 +54,8 @@ class SourceStrip final : public visage::Frame, public Live {
     // How many rows the sources take in `width` (the window's pixels): one where they fit, else as many as they wrap
     // onto. The strip shares its height among them.
     int rowsIn(float width);
+    // How tall that makes it in a narrow window, a finger's square a row: NarrowStage::sourcesHeight.
+    float narrowHeight(float width);
     void tick() override;
     void draw(visage::Canvas& canvas) override;
     void resized() override { laidOut_ = false; }

@@ -496,6 +496,10 @@ int SourceStrip::rowsIn(float width) {
     return rows;
 }
 
+float SourceStrip::narrowHeight(float width) {
+    return std::max(context_.px(26.0f), hba::ui::TouchRouter::kSquare) * static_cast<float>(rowsIn(width));
+}
+
 float SourceStrip::rowHeight() const { return height() / static_cast<float>(rows_); }
 
 float SourceStrip::contentWidth() {
