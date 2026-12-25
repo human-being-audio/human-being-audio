@@ -1,0 +1,38 @@
+# A picture's title is not its control: a press, a drag or the wheel there leaves every handle where it is. Run with
+# presets/init.json.
+focus 0
+tick 15
+# The stage's "RESPONSE", then Filter 1's own picture's title.
+down 200 114
+drag 320 114
+drag 460 114
+up 460 114
+down 480 488
+drag 600 488
+drag 700 488
+up 700 488
+wheel 200 114 1
+wheel 480 488 1
+expect f1Cutoff 1200 0.001
+expect f1Res 0.3 0.0001
+expect f2Cutoff 150 0.001
+# Circuit's: both filters.
+focus 2
+tick 15
+down 480 488
+drag 600 488
+drag 700 488
+up 700 488
+expect f1Cutoff 1200 0.001
+expect f2Cutoff 150 0.001
+# Follow's: the rise and the fall.
+param envAttack 20
+param envRelease 300
+focus 3
+tick 15
+down 440 488
+drag 520 488
+drag 600 488
+up 600 488
+expect envAttack 20 0.001
+expect envRelease 300 0.001

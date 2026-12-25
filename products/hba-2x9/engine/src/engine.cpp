@@ -72,10 +72,32 @@ inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
     return 0.0;
 }
 
-// One-sample sub-sample BLEP residual for hard-sync discontinuity at fractional offset u in [0, 1).
-inline double syncBlepAfter(double u) noexcept HBA_NONBLOCKING {
-    const double x = std::clamp(u, 0.0, 1.0);
-    return x + x - x * x - 1.0;
+inline double cyclePart(double phase) noexcept HBA_NONBLOCKING { return phase - std::floor(phase); }
+
+// What band-limiting adds to the sample `ago` samples after a step up of 1 (negative: before it).
+inline double stepResidue(double ago) noexcept HBA_NONBLOCKING {
+    const double m = std::max(0.0, 1.0 - std::abs(ago));
+    return (ago < 0.0 ? 0.5 : -0.5) * m * m;
+}
+
+// Hard sync near this sample: `ago` samples since it restarted the cycle (negative: it is about to, as polyBlep sees
+// a wrap coming), and the phase the cycle had reached by then.
+struct Restart {
+    static constexpr double kNone = 2.0;
+    double ago = kNone;
+    double reached = 0.0;
+
+    bool nearby() const noexcept HBA_NONBLOCKING { return std::abs(ago) < 1.0; }
+};
+
+// What band-limiting adds to a saw at `phase`, `offset` on from the phase that hard sync restarts. By a restart that is
+// the saw's step there, and only those of its own wraps that the restart leaves it.
+inline double sawResidue(double phase, double dt, double offset, const Restart& restart) noexcept HBA_NONBLOCKING {
+    if (!restart.nearby())
+        return -polyBlep(phase, dt);
+    const double from = cyclePart(restart.reached + offset), to = cyclePart(offset);
+    return 2.0 * ((to - from) * stepResidue(restart.ago) - stepResidue(restart.ago + from / dt) -
+                  stepResidue(restart.ago - (1.0 - to) / dt));
 }
 
 struct Smoother {
@@ -342,24 +364,26 @@ class VoiceOscillator {
         }
     }
 
-    // Returns true if master phase wrapped; writes exact sub-sample crossing fraction [0, 1) into outSyncFrac.
-    bool process(const detail::WavetableBank& wtBank, const detail::UserWavetable* userWt, OscMode mode, int waveBank,
-                 double freqHz, double sampleRate, double density, double detune01, double spread01, double morph01,
-                 double shape01, double phaseMod, bool syncTrigger, double syncFrac, double& outSyncFrac, double& outL,
-                 double& outR) noexcept HBA_NONBLOCKING {
+    // Returns how many samples ago the cycle began, negative where it begins within the next, or Restart::kNone.
+    // `syncAgo` is that of the oscillator this one is synced to, or kNone.
+    double process(const detail::WavetableBank& wtBank, const detail::UserWavetable* userWt, OscMode mode, int waveBank,
+                   double freqHz, double sampleRate, double density, double detune01, double spread01, double morph01,
+                   double shape01, double phaseMod, double syncAgo, double& outL,
+                   double& outR) noexcept HBA_NONBLOCKING {
         const double dt = std::clamp(freqHz / sampleRate, 1.0e-6, 0.45);
-        bool wrapped = false;
-        outSyncFrac = 0.0;
+        const bool restarts = syncAgo >= 0.0 && syncAgo < 1.0;
+        double cycleAgo = Restart::kNone;
 
-        double prevMainPhase = mainPhase_;
-        if (syncTrigger) {
-            mainPhase_ = std::clamp(syncFrac * dt, 0.0, 0.9999);
+        const Restart restart{syncAgo, mainPhase_ + (1.0 - syncAgo) * dt};
+        if (restarts) {
+            mainPhase_ = std::clamp(syncAgo * dt, 0.0, 0.9999);
         } else {
             mainPhase_ += dt;
             if (mainPhase_ >= 1.0) {
                 mainPhase_ -= std::floor(mainPhase_);
-                wrapped = true;
-                outSyncFrac = std::clamp(mainPhase_ / dt, 0.0, 0.9999);
+                cycleAgo = std::clamp(mainPhase_ / dt, 0.0, 0.9999);
+            } else if (mainPhase_ + dt >= 1.0) {
+                cycleAgo = (mainPhase_ - 1.0) / dt;
             }
         }
 
@@ -410,14 +434,9 @@ class VoiceOscillator {
                 const double vDt = std::clamp(dt * hyperDetuneRatio_[idx], 1.0e-6, 0.45);
 
                 double& p = hyperPhase_[idx];
-                double syncCorr = 0.0;
-                if (syncTrigger) {
-                    // Exact sub-sample PolyBLEP hard sync across all active saws/pulses!
-                    const double pBefore = (p + (1.0 - syncFrac) * vDt);
-                    const double oldSaw = 2.0 * (pBefore - std::floor(pBefore)) - 1.0;
-                    p = std::clamp(syncFrac * vDt, 0.0, 0.9999);
-                    const double newSaw = 2.0 * p - 1.0;
-                    syncCorr = 0.5 * (newSaw - oldSaw) * syncBlepAfter(syncFrac);
+                const Restart sawRestart{syncAgo, p + (1.0 - syncAgo) * vDt};
+                if (restarts) {
+                    p = std::clamp(syncAgo * vDt, 0.0, 0.9999);
                 } else {
                     p += vDt;
                     if (p >= 1.0)
@@ -425,7 +444,7 @@ class VoiceOscillator {
                 }
 
                 const double pv = (p + phaseMod) - std::floor(p + phaseMod);
-                double saw = (2.0 * pv - 1.0) - polyBlep(pv, vDt) - syncCorr;
+                double saw = (2.0 * pv - 1.0) + sawResidue(pv, vDt, phaseMod, sawRestart);
 
                 if (isPulseSwarm) {
                     // True 9-voice Hyper-Pulse (@05D435): per-voice modulated PWM with morph-driven PW spread!
@@ -435,14 +454,14 @@ class VoiceOscillator {
                     double pv2 = pv + pw;
                     if (pv2 >= 1.0)
                         pv2 -= 1.0;
-                    const double saw2 = (2.0 * pv2 - 1.0) - polyBlep(pv2, vDt);
+                    const double saw2 = (2.0 * pv2 - 1.0) + sawResidue(pv2, vDt, phaseMod + pw, sawRestart);
                     saw = (saw - saw2) * 0.72;
                 } else if (std::abs(pwMix) > 0.02) {
                     const double pw = std::clamp(0.5 + 0.38 * pwMix, 0.12, 0.88);
                     double pv2 = pv + pw;
                     if (pv2 >= 1.0)
                         pv2 -= 1.0;
-                    const double saw2 = (2.0 * pv2 - 1.0) - polyBlep(pv2, vDt);
+                    const double saw2 = (2.0 * pv2 - 1.0) + sawResidue(pv2, vDt, phaseMod + pw, sawRestart);
                     const double pulse = (saw - saw2) * 0.65;
                     const double blend = std::abs(pwMix);
                     saw = saw * (1.0 - blend * 0.75) + pulse * (blend * 0.75);
@@ -454,26 +473,25 @@ class VoiceOscillator {
 
             outL = sumL * hyperNormGain_;
             outR = sumR * hyperNormGain_;
-            return wrapped;
+            return cycleAgo;
         }
 
         case OscMode::classicVa: {
             const double pw = vaPulseWidth(shape01);
-            double syncCorr = 0.0;
-            if (syncTrigger) {
-                const double pBefore = prevMainPhase + (1.0 - syncFrac) * dt;
-                const double oldSaw = 2.0 * (pBefore - std::floor(pBefore)) - 1.0;
-                const double newSaw = 2.0 * mainPhase_ - 1.0;
-                syncCorr = 0.5 * (newSaw - oldSaw) * syncBlepAfter(syncFrac);
-            }
-            const double saw = (2.0 * phWrapped - 1.0) - polyBlep(phWrapped, dt) - syncCorr;
+            const double sawEdge = sawResidue(phWrapped, dt, phaseMod, restart);
+            const double saw = (2.0 * phWrapped - 1.0) + sawEdge;
             double p2 = phWrapped + pw;
             if (p2 >= 1.0)
                 p2 -= 1.0;
-            const double pulse = (saw - ((2.0 * p2 - 1.0) - polyBlep(p2, dt))) * kVaPulseLevel;
-            const double sine = std::sin(hba::dsp::kTwoPi * phWrapped);
-            const double sq = (phWrapped < 0.5 ? 1.0 : -1.0) + polyBlep(phWrapped, dt) -
-                              polyBlep(phWrapped + 0.5 - std::floor(phWrapped + 0.5), dt);
+            const double pulse =
+                (saw - ((2.0 * p2 - 1.0) + sawResidue(p2, dt, phaseMod + pw, restart))) * kVaPulseLevel;
+            double sine = std::sin(hba::dsp::kTwoPi * phWrapped);
+            if (restart.nearby())
+                sine += (std::sin(hba::dsp::kTwoPi * phaseMod) -
+                         std::sin(hba::dsp::kTwoPi * (restart.reached + phaseMod))) *
+                        stepResidue(restart.ago);
+            const double sq = (phWrapped < 0.5 ? 1.0 : -1.0) - sawEdge +
+                              sawResidue(cyclePart(phWrapped + 0.5), dt, phaseMod + 0.5, restart);
             if (sampleRate != leakRate_) {
                 leakRate_ = sampleRate;
                 triLeak_ = std::exp(-hba::dsp::kTwoPi * kTriangleLeakHz / sampleRate);
@@ -493,13 +511,13 @@ class VoiceOscillator {
                 s = sine * (1.0 - morph01) + saw * morph01;
 
             outL = outR = s * 0.82;
-            return wrapped;
+            return cycleAgo;
         }
 
         case OscMode::wavetable: {
             const double s = sampleWave(wtBank, userWt, waveBank, phWrapped, morph01, dt);
             outL = outR = s * 1.05;
-            return wrapped;
+            return cycleAgo;
         }
 
         case OscMode::wavePwm: {
@@ -507,7 +525,7 @@ class VoiceOscillator {
             const double a = sampleWave(wtBank, userWt, waveBank, phWrapped, morph01, dt);
             const double b = sampleWave(wtBank, userWt, waveBank, phWrapped + pw, morph01, dt);
             outL = outR = (a - b) * 0.78;
-            return wrapped;
+            return cycleAgo;
         }
 
         case OscMode::formant: {
@@ -530,7 +548,7 @@ class VoiceOscillator {
             const double sp = std::clamp(spread01, 0.0, 1.0) * 0.35;
             outL = (sA * (1.0 + sp) + sB * (1.0 - sp)) * 0.92;
             outR = (sA * (1.0 - sp) + sB * (1.0 + sp)) * 0.92;
-            return wrapped;
+            return cycleAgo;
         }
 
         case OscMode::grainComplex: {
@@ -556,7 +574,7 @@ class VoiceOscillator {
 
             outL = (sAL + sBL) * 0.95;
             outR = (sAR + sBR) * 0.95;
-            return wrapped;
+            return cycleAgo;
         }
 
         case OscMode::tzfm: {
@@ -564,10 +582,10 @@ class VoiceOscillator {
             const double ratio = tzfmRatio(morph01);
             const double modIndex = tzfmIndex(shape01);
             const double detRatio = std::exp2(0.08 * hba::dsp::hyperDetuneCurve(detune01) / 12.0);
-            if (syncTrigger) {
-                tzPhaseL_ = std::clamp(syncFrac * dt, 0.0, 0.9999);
+            if (restarts) {
+                tzPhaseL_ = std::clamp(syncAgo * dt, 0.0, 0.9999);
                 tzPhaseR_ = tzPhaseL_;
-                tzModPhase_ = std::clamp(syncFrac * dt * ratio, 0.0, 0.9999);
+                tzModPhase_ = std::clamp(syncAgo * dt * ratio, 0.0, 0.9999);
             } else {
                 tzModPhase_ += dt * ratio;
                 if (tzModPhase_ >= 1.0)
@@ -592,11 +610,11 @@ class VoiceOscillator {
             const double side = 0.5 * (carL - carR) * w;
             outL = (mid + side) * 1.05;
             outR = (mid - side) * 1.05;
-            return wrapped;
+            return cycleAgo;
         }
         }
         outL = outR = 0.0;
-        return wrapped;
+        return cycleAgo;
     }
 
   private:
@@ -626,6 +644,7 @@ struct Voice {
     int note = 60;
     int unisonSlot = 0;
     float velocity = 1.0f;
+    double playedVelocity = 1.0; // a fresh note's own; one that carries the voice on is eased to
     std::uint64_t age = 0;
 
     double currentPitchMidi = 60.0;
@@ -797,7 +816,7 @@ struct Engine::Impl {
     std::array<Voice::Expression, 17> channelExpression{};
     double memberBendRangeSt = 48.0;
     // Per oversampled sample: a member note's bend and pressure smooth as the channel-wide ones do; its slide too.
-    double bendCoef = 1.0, pressureCoef = 1.0, slideCoef = 1.0;
+    double bendCoef = 1.0, pressureCoef = 1.0, slideCoef = 1.0, velocityCoef = 1.0;
     // The same per engine sample, for what the shared destinations follow.
     double sharedBendCoef = 1.0, sharedPressureCoef = 1.0;
 
@@ -965,6 +984,7 @@ struct Engine::Impl {
         bendCoef = hba::dsp::onePoleCoef(0.008, 1.0 / osRate);
         pressureCoef = hba::dsp::onePoleCoef(0.015, 1.0 / osRate);
         slideCoef = hba::dsp::onePoleCoef(0.015, 1.0 / osRate);
+        velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / osRate);
         sharedBendCoef = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate);
         sharedPressureCoef = hba::dsp::onePoleCoef(0.015, 1.0 / sampleRate);
         firstBlock = true;
@@ -1182,8 +1202,10 @@ struct Engine::Impl {
 
             Voice& v = voices[0];
             const bool alreadyLegato = (playMode == PlayMode::legato) && v.active && v.gate;
-            if (!v.active)
+            if (!v.active) {
                 v.currentPitchMidi = tuning.keyMidi(prevNote);
+                v.playedVelocity = static_cast<double>(vel);
+            }
             v.glideTo(tuning.keyMidi(note));
             v.note = note;
             v.unisonSlot = 0;
@@ -1240,6 +1262,7 @@ struct Engine::Impl {
             }
             if (!wasActive) {
                 v.currentPitchMidi = tuning.keyMidi(prevNote);
+                v.playedVelocity = static_cast<double>(vel);
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
                 v.subPhase = 0.0;
@@ -2183,6 +2206,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                             fltS + hm.fltS, fltR * std::exp2(hm.fltR));
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
+                v.playedVelocity += d.velocityCoef * (static_cast<double>(v.velocity) - v.playedVelocity);
 
                 // What this voice is bent, pressed and slid by: the channel-wide ones, or its own on top of the
                 // channel-wide bend for a note on an MPE member channel.
@@ -2268,7 +2292,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     case ModSource::count:
                         continue;
                     case ModSource::velocity:
-                        src = static_cast<double>(v.velocity);
+                        src = v.playedVelocity;
                         break;
                     case ModSource::modWheel:
                         src = mw;
@@ -2436,7 +2460,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     if (!leadFound || v.age > leadAge) {
                         leadFound = true;
                         leadAge = v.age;
-                        lead.velocity = static_cast<double>(v.velocity);
+                        lead.velocity = v.playedVelocity;
                         lead.key = vKeyNorm;
                         lead.ampEnv = ampEnvVal;
                         lead.filtEnv = filtEnvVal;
@@ -2477,17 +2501,17 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double freq2 = std::clamp(d.tuning.noteToHz(v.note, freq2Offset), hba::dsp::midiToHz(8.0),
                                                 hba::dsp::midiToHz(132.0));
 
-                double o1L = 0.0, o1R = 0.0, o1SyncFrac = 0.0;
-                const bool o1Wrapped =
+                double o1L = 0.0, o1R = 0.0;
+                const double o1Ago =
                     v.osc1.process(d.wtBank, activeUserWt, osc1Mode, osc1Wave, freq1, d.osRate, vDensity, vDetune,
-                                   vSpread, vMorph, vShape, 0.0, false, 0.0, o1SyncFrac, o1L, o1R);
+                                   vSpread, vMorph, vShape, 0.0, Restart::kNone, o1L, o1R);
                 const double o1Mono = 0.5 * (o1L + o1R);
 
-                const bool doSync = (vSync > 0.005) && o1Wrapped;
                 const double fmPhase = vFm * 1.85 * o1Mono;
-                double o2L = 0.0, o2R = 0.0, unusedSyncFrac = 0.0;
+                double o2L = 0.0, o2R = 0.0;
                 v.osc2.process(d.wtBank, activeUserWt, osc2Mode, osc2Wave, freq2, d.osRate, std::min(vDensity, 5.0),
-                               vDetune, vSpread, vMorph, vShape, fmPhase, doSync, o1SyncFrac, unusedSyncFrac, o2L, o2R);
+                               vDetune, vSpread, vMorph, vShape, fmPhase, vSync > 0.005 ? o1Ago : Restart::kNone, o2L,
+                               o2R);
 
                 // Phase-coherent Sub Oscillator (-1 octave, or Direct Mono Sub Bypass!)
                 const double subFreq =
@@ -2528,7 +2552,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double mixR = o1R * vO1Gain + o2R * vO2Gain + filteredSub + nR + ringR;
 
                 const double ktOct = vKeyTrack * ((voiceMidi - 60.0) / 12.0);
-                const double envOct = vEnvAmt * (0.45 + 0.55 * static_cast<double>(v.velocity)) * filtEnvVal * 5.2;
+                const double envOct = vEnvAmt * (0.45 + 0.55 * v.playedVelocity) * filtEnvVal * 5.2;
                 const double punchFiltOct = v.monoPunchMode ? (1.8 * v.punchEnv) : 0.0;
                 const double audioFmOct = filterFmDepth * 2.2 * o1Mono;
                 const double fc1 =
@@ -2671,7 +2695,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
                 }
 
-                const double velGain = 0.25 + 0.75 * static_cast<double>(v.velocity);
+                const double velGain = 0.25 + 0.75 * v.playedVelocity;
                 const double punchAmpBoost = v.monoPunchMode ? (1.0 + 0.55 * v.punchEnv) : 1.0;
                 const double levelGain = mLevelDb != 0.0 ? hba::dsp::dbToGain(std::min(mLevelDb, 12.0)) : 1.0;
                 const double vGain = ampEnvVal * velGain * punchAmpBoost * v.unisonGain * 0.42 * levelGain;

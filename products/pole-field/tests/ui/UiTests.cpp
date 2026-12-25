@@ -116,6 +116,17 @@ TEST_CASE("Fit's handle stays on the crest under the hand as Fit turns through 0
     }
 }
 
+TEST_CASE("The pictures draw again once the engine plays at another rate, not only when a control moves", "[ui]") {
+    pf::ui::FakeModel model;
+    model.refreshVisuals();
+    REQUIRE(model.oversampling() == 4);
+    const float drawn = model.wiredKey();
+    model.prepare(8);
+    model.refreshVisuals();
+    REQUIRE(model.oversampling() == 8);
+    CHECK(model.wiredKey() != drawn);
+}
+
 TEST_CASE("Text shrinks with the editor down to 7.5 px, and no further", "[ui]") {
     pf::ui::FakeModel model;
     hba::kit::Context context(model);

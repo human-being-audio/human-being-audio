@@ -34,40 +34,71 @@ inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
     return 0.0;
 }
 
+inline double cyclePart(double phase) noexcept HBA_NONBLOCKING { return phase - std::floor(phase); }
+
+// What band-limiting adds to the sample `ago` samples after a step up of 1 (negative: before it).
+inline double stepResidue(double ago) noexcept HBA_NONBLOCKING {
+    const double m = std::max(0.0, 1.0 - std::abs(ago));
+    return (ago < 0.0 ? 0.5 : -0.5) * m * m;
+}
+
+// Hard sync `ago` samples since (negative: still to come), which takes the wave from phase `from` to phase `to`.
+struct Restart {
+    double ago = 2.0;
+    double from = 0.0;
+    double to = 0.0;
+};
+
+// What band-limiting adds to a saw at `phase`, `offset` on from the wave's own. By a restart that is the saw's step
+// there, and only those of its own wraps that the restart leaves it.
+inline double sawEdge(double phase, double dt, double offset, const Restart* restart) noexcept HBA_NONBLOCKING {
+    if (restart == nullptr)
+        return -polyBlep(cyclePart(phase), dt);
+    const double from = cyclePart(restart->from + offset), to = cyclePart(restart->to + offset);
+    return 2.0 * ((to - from) * stepResidue(restart->ago) - stepResidue(restart->ago + from / dt) -
+                  stepResidue(restart->ago - (1.0 - to) / dt));
+}
+
 // Band-limited carrier/modulator evaluation with symmetry warp (0..1).
-inline double evalCoreWave(OscShape shape, double phase, double dt, double sym) noexcept HBA_NONBLOCKING {
-    const double p = phase - std::floor(phase);
+inline double evalCoreWave(OscShape shape, double phase, double dt, double sym,
+                           const Restart* restart = nullptr) noexcept HBA_NONBLOCKING {
+    const double p = cyclePart(phase);
+    // A wave without steps of its own has only the restart's.
+    const auto smooth = [&](auto&& wave) noexcept HBA_NONBLOCKING {
+        const double y = wave(p);
+        return restart == nullptr
+                   ? y
+                   : y + (wave(cyclePart(restart->to)) - wave(cyclePart(restart->from))) * stepResidue(restart->ago);
+    };
     const double s = std::clamp(sym, 0.06, 0.94);
     switch (shape) {
     case OscShape::sine: {
         // Phase-skewed sine: s = 0.5 is pure sine; off-center adds smooth warm 2nd harmonic belly.
         const double skew = (s - 0.5) * 1.15;
-        const double pw = p + skew * (0.5 / std::numbers::pi_v<double>)*std::sin(kTwoPi * p);
-        return std::sin(kTwoPi * pw);
+        return smooth([skew](double at) noexcept HBA_NONBLOCKING {
+            return std::sin(kTwoPi * (at + skew * (0.5 / std::numbers::pi_v<double>)*std::sin(kTwoPi * at)));
+        });
     }
     case OscShape::triangle: {
         // Variable-symmetry triangle (saw-down <-> symmetric triangle <-> saw-up).
-        if (p < s)
-            return -1.0 + 2.0 * (p / s);
-        return 1.0 - 2.0 * ((p - s) / (1.0 - s));
+        return smooth([s](double at) noexcept HBA_NONBLOCKING {
+            return at < s ? -1.0 + 2.0 * (at / s) : 1.0 - 2.0 * ((at - s) / (1.0 - s));
+        });
     }
     case OscShape::saw: {
-        const double raw = 2.0 * p - 1.0 - polyBlep(p, dt);
+        const double raw = 2.0 * p - 1.0 + sawEdge(p, dt, 0.0, restart);
         if (std::abs(s - 0.5) < 1.0e-3)
             return raw;
         const double p2 = p + s;
         const double p2w = p2 - std::floor(p2);
-        const double saw2 = 2.0 * p2w - 1.0 - polyBlep(p2w, dt);
+        const double saw2 = 2.0 * p2w - 1.0 + sawEdge(p2w, dt, s, restart);
         const double blend = std::abs(s - 0.5) * 1.4;
         return raw * (1.0 - 0.45 * blend) + saw2 * (0.45 * blend);
     }
     case OscShape::pulse: {
         double raw = (p < s) ? 1.0 : -1.0;
-        raw += polyBlep(p, dt);
-        double shifted = p - s;
-        if (shifted < 0.0)
-            shifted += 1.0;
-        raw -= polyBlep(shifted, dt);
+        raw -= sawEdge(p, dt, 0.0, restart);
+        raw += sawEdge(p - s, dt, -s, restart);
         // Remove DC offset of asymmetric pulse width.
         const double dc = 2.0 * s - 1.0;
         return raw - dc;
@@ -246,7 +277,8 @@ struct ComplexOscLayer {
             }
         }
 
-        // Exact symmetric 2-point PolyBLEP discontinuity correction on Hard Sync reset (eliminates 8-bit aliasing!).
+        // Hard sync is known only once it has happened, so the carrier plays a sample late and both sides are
+        // corrected.
         if (xmod == XModMode::sync && shape != OscShape::feedback) {
             if (!syncDelayPrimed) {
                 syncDelaySig = carrierSig;
@@ -255,12 +287,15 @@ struct ComplexOscLayer {
                 double emitted = syncDelaySig;
                 double nextCurr = carrierSig;
                 if (syncReset) {
-                    const double yBefore = evalCoreWave(shape, syncPrePhase + phaseOffset, clampedDt, oscSym);
-                    const double yAfter = evalCoreWave(shape, phaseOffset, clampedDt, oscSym);
-                    const double step = yAfter - yBefore;
-                    const double om = 1.0 - syncFracAfter;
-                    emitted += step * (0.5 * om * om);
-                    nextCurr -= step * (0.5 * syncFracAfter * syncFracAfter);
+                    // Both samples beside the restart, as they are with it rather than with the cycle it cut short.
+                    const double wet = fbAmount > 0.01 ? 1.0 - 0.30 * fbAmount : 1.0;
+                    const double from = syncPrePhase + phaseOffset;
+                    const double lastPhase = from - (1.0 - syncFracAfter) * dtCEff;
+                    const Restart next{syncFracAfter - 1.0, from, phaseOffset}, now{syncFracAfter, from, phaseOffset};
+                    emitted += wet * (evalCoreWave(shape, lastPhase, clampedDt, oscSym, &next) -
+                                      evalCoreWave(shape, lastPhase, clampedDt, oscSym));
+                    nextCurr += wet * (evalCoreWave(shape, evalP, clampedDt, oscSym, &now) -
+                                       evalCoreWave(shape, evalP, clampedDt, oscSym));
                 }
                 syncDelaySig = nextCurr;
                 carrierSig = emitted;

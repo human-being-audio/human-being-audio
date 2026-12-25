@@ -216,22 +216,40 @@ Source readSource(const File& f, const File& root) {
 
 // Each level is read in parallel. directory_iterator reports traversal errors;
 // a lost share must never be interpreted as a successful, shorter inventory.
-std::vector<Asset> inventory(const File& root, const Cancel& cancel, const Progress& progress) {
+// A folder inside that the system refuses us is an issue of the map, as a file that can't be read is.
+std::vector<Asset> inventory(const File& root, std::vector<Text>& issues, const Cancel& cancel,
+                             const Progress& progress) {
     if (!root.isDirectory())
         throw std::runtime_error("Folder unavailable. Reconnect it, then choose Map again or Map a Folder in Maps.");
     std::vector<File> dirs{root};
     std::vector<Asset> files;
     std::mutex lock;
-    const auto prefix = root.getFullPathName().length();
+    const auto relative = [prefix = root.getFullPathName().length()](const File& path) {
+        return path.getFullPathName().substring(prefix).trimCharactersAtStart(File::getSeparatorString());
+    };
     if (progress)
         progress(Stage::discover, 0, 0);
     while (!dirs.empty()) {
         std::vector<File> next;
         parallel(dirs.size(), 6, cancel, [&](Size i) {
             const fs::path directory(reinterpret_cast<const char8_t*>(dirs[i].getFullPathName().toRawUTF8()));
+            std::error_code failure;
+            const fs::directory_iterator listing(directory, failure);
+            // macOS refuses a folder its privacy settings guard as an operation not permitted.
+            const bool refused =
+                failure == std::errc::permission_denied || failure == std::errc::operation_not_permitted;
+            if (refused && dirs[i] != root) {
+                const std::lock_guard guard(lock);
+                issues.push_back(relative(dirs[i]) + Text::fromUTF8("  —  This folder can't be read."));
+                return;
+            }
+            if (failure)
+                throw std::runtime_error(("Could not read " + dirs[i].getFullPathName() +
+                                          ". Check the folder, then choose Map again or Map a Folder in Maps.")
+                                             .toStdString());
             std::vector<Asset> items;
             std::vector<File> children;
-            for (const auto& entry : fs::directory_iterator(directory)) {
+            for (const auto& entry : listing) {
                 if (cancel && cancel())
                     return;
                 const auto name = entry.path().filename().u8string();
@@ -243,8 +261,7 @@ std::vector<Asset> inventory(const File& root, const Cancel& cancel, const Progr
                     children.push_back(path);
                 else if (entry.is_regular_file() && hba::host::isAudioFile(path.getFileName().toStdString())) {
                     Asset a;
-                    a.relative =
-                        path.getFullPathName().substring(prefix).trimCharactersAtStart(File::getSeparatorString());
+                    a.relative = relative(path);
                     a.clip.bytes = path.getSize();
                     a.clip.modified = path.getLastModificationTime().toMilliseconds();
                     items.push_back(std::move(a));
@@ -290,12 +307,14 @@ std::optional<Source> Maps::ingest(const File& root, const Cancel& cancel, const
     if (mode != Update::rebuild)
         for (const auto& f : batches)
             include(readSource(f, root));
-    auto files = inventory(root, cancel, progress);
+    Source result;
+    auto files = inventory(root, result.issues, cancel, progress);
     if (cancel && cancel())
         return {};
     if (files.empty())
-        throw std::runtime_error("No supported audio in this folder.");
-    Source result;
+        throw std::runtime_error(
+            ("No supported audio in this folder." + (result.issues.empty() ? Text{} : " " + result.issues.front()))
+                .toStdString());
     std::vector<Size> todo;
     for (Size i = 0; i < files.size(); ++i) {
         auto& a = files[i];
@@ -707,6 +726,8 @@ std::vector<MapInfo> Maps::list() const {
             result.push_back(info(id));
         } catch (const DamagedEntry&) {
             result.push_back({id, "Damaged map " + id.substring(0, 6), {}});
+        } catch (const std::runtime_error&) {
+            // It can't be read, or another instance forgot it since the folder was listed.
         }
     }
     std::sort(result.begin(), result.end(),
@@ -723,7 +744,9 @@ void Maps::rename(const Text& id, Text name) const {
 void Maps::remove(const Text& id) const {
     const WriteLock guard("kindred-catalog-" + identity(base));
     if (!entry(base, id).deleteFile())
-        throw std::runtime_error("Could not remove the saved map.");
+        throw std::runtime_error(
+            ("Could not forget this map. Check the permissions of " + catalog(base).getFullPathName() + ".")
+                .toStdString());
 }
 
 std::shared_ptr<Library> Maps::open(const Text& id, const Cancel& cancel) const {

@@ -43,7 +43,7 @@
         "airColor": 0.34,
         "hpCutoff": 320.0,
         "hpRes": 0.15,
-        "toneTilt": -2.0,
+        "toneTilt": -1.0,
         "closedDecay": 74.0,
         "openDecay": 540.0,
         "attackMs": 0.4,

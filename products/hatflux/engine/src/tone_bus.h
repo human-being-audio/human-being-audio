@@ -6,6 +6,7 @@
 #include "ss/dsp_law.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
@@ -226,7 +227,7 @@ struct StickExciter {
         ringRe = nRe;
         ringIm = nIm;
 
-        const double white = nextWhite();
+        const double white = nextWhite() * hba::dsp::noiseRateScale(safeFs);
         const double lpG = 1.0 - std::exp(-law::kTwoPi * (2600.0 + 10500.0 * h) * invFs);
         lp += lpG * (white - lp);
         const double noiseSnap =

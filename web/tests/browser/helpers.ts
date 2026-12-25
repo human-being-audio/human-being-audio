@@ -130,3 +130,70 @@ export const fitsTheScreen = async (page: Page): Promise<void> => {
     expect(scrollWidth, `${page.url()} at ${width}px`).toBe(width);
   });
 };
+
+type Rgba = readonly [number, number, number, number];
+
+const linear = (channel: number): number => {
+  const s = channel / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+
+const luminance = ([r, g, b]: Rgba): number =>
+  0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+
+// `top` drawn over `under`, alpha and all.
+const over = (top: Rgba, under: Rgba): Rgba => {
+  const alpha = top[3] + under[3] * (1 - top[3]);
+  const channel = (index: 0 | 1 | 2): number =>
+    alpha === 0
+      ? 0
+      : (top[index] * top[3] + under[index] * under[3] * (1 - top[3])) / alpha;
+  return [channel(0), channel(1), channel(2), alpha];
+};
+
+// WCAG's contrast of a text, or of its placeholder, against the background colours beneath it, with
+// the opacity of everything that holds it. Background images are not read.
+export const contrastOf = async (
+  locator: Locator,
+  pseudo?: "::placeholder"
+): Promise<number> => {
+  const { layers, text } = await locator.evaluate((element, part) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (ctx === null) {
+      throw new Error("No canvas to read colours with");
+    }
+    const read = (color: string): [number, number, number, number] => {
+      ctx.clearRect(0, 0, 1, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const found: {
+      background: [number, number, number, number];
+      opacity: number;
+    }[] = [];
+    for (let at: Element | null = element; at !== null; at = at.parentElement) {
+      const { backgroundColor, opacity } = getComputedStyle(at);
+      found.push({
+        background: read(backgroundColor),
+        opacity: Number(opacity),
+      });
+    }
+    return { layers: found, text: read(getComputedStyle(element, part).color) };
+  }, pseudo);
+  const seen = (start: Rgba): Rgba => {
+    let color = start;
+    for (const { background, opacity } of layers) {
+      const [r, g, b, a] = over(color, background);
+      color = [r, g, b, a * opacity];
+    }
+    return over(color, [255, 255, 255, 1]);
+  };
+  const front = luminance(seen(text));
+  const back = luminance(seen([0, 0, 0, 0]));
+  return (Math.max(front, back) + 0.05) / (Math.min(front, back) + 0.05);
+};

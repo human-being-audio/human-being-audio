@@ -321,6 +321,13 @@ inline double acidPoleG(double cutoffHz, double sampleRate) noexcept HBA_NONBLOC
     return std::tan(kPi * acidClampCutoff(cutoffHz, fs) / fs);
 }
 
+// The ceiling of a saturator that a filter's state passes through every sample. It takes about s^3 / (3 L^2) off the
+// state each time, so L follows the square root of the rate for the loss, which is damping, to be the same a second.
+// `atPresetRate` is the ceiling at 48 kHz and 2x, where the factory presets are voiced.
+inline double stateRail(double atPresetRate, double sampleRate) noexcept HBA_NONBLOCKING {
+    return atPresetRate * std::sqrt(sampleRate / 96000.0);
+}
+
 inline double acidFirstPoleG(double g) noexcept HBA_NONBLOCKING { return 0.55 * g; }
 
 inline double acidFeedbackHpG(double sampleRate) noexcept HBA_NONBLOCKING {

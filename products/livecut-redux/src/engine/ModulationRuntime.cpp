@@ -77,14 +77,15 @@ Cutter::CutSideSettings ModulationRuntime::at(const Cutter::BlockPlanPoint& poin
         // A new phrase: its bar line on the host's timeline, and the free clock at its first block.
         origin.bar = point.phraseBar;
         origin.startPpq = hostBarPpq + static_cast<double>(point.phraseBar - hostBar) * point.beatsPerBar;
-        origin.startUnits = point.phraseStartUnits;
-        origin.unitsPerBar = point.unitsPerBar;
         origin.beatsPerBar = point.beatsPerBar;
         origin.bpm = point.bpm;
         origin.freeSec = static_cast<double>(point.frame) / sampleRate;
         origin.seed = static_cast<std::uint32_t>(patch.whole(lc::ParamId::seed));
         havePhrase = true;
     }
+    // A new Grid lands on a bar line inside the phrase and counts all of it in its own units.
+    origin.startUnits = point.phraseStartUnits;
+    origin.unitsPerBar = point.unitsPerBar;
     origin.bars = point.phraseBars; // 0 while its length is being drawn
     const BlockSources in{patch, matrix, shapes, now, motionOrigins(liveMods, clockNow.phraseBar)};
     lastHit = blockParamsAt(in, blockPoint(origin, point.startUnits));

@@ -194,6 +194,8 @@ class NodeProcessor {
             ddlMsSmoothL_.reset();
             ddlMsSmoothR_.reset();
             phaserCoefTick_ = 0;
+            phaserStages_ = 0;
+            phaserFade_ = 1.0;
             break;
         case NodeEngine::doppler:
             doppler_.reset();
@@ -204,6 +206,10 @@ class NodeProcessor {
             dopplerThetaSmooth_ = 0.0;
             dopplerLastStep_ = -1;
             dopplerPrimed_ = false;
+            dopplerNearSmooth_.reset();
+            dopplerFarSmooth_.reset();
+            dopplerRotorSmooth_.reset();
+            dopplerLoopSmooth_.reset();
             break;
         case NodeEngine::vanDerPol:
             vdpL_.reset();
@@ -258,7 +264,7 @@ class NodeProcessor {
             for (auto& x : haloDamp_)
                 x = 0.0;
             haloWinMsSmooth_.reset();
-            haloCachedActiveTaps_ = -1;
+            haloCachedTaps_ = -1.0;
             haloCachedContour_ = -2.0;
             haloCachedSpread_ = -1.0;
             break;
@@ -431,8 +437,18 @@ class NodeProcessor {
         const double tapR = ddlLpR_;
 
         if ((phaserCoefTick_++ & 15) == 0) {
-            phaserCoefsL_ = law.phaserCoefs(lfoL, sr_);
-            phaserCoefsR_ = law.phaserCoefs(lfoR, sr_);
+            // Spread steps the number of stages, so the bank that was playing fades out as the new one fades in.
+            if (law.stages != phaserStages_ && phaserFade_ >= 1.0) {
+                if (phaserStages_ != 0) {
+                    phaserOut_ = {phaserL_, phaserR_, phaserCoefsL_, phaserCoefsR_};
+                    phaserFade_ = 0.0;
+                }
+                phaserStages_ = law.stages;
+            }
+            auto held = law;
+            held.stages = phaserStages_;
+            phaserCoefsL_ = held.phaserCoefs(lfoL, sr_);
+            phaserCoefsR_ = held.phaserCoefs(lfoR, sr_);
             phaserPeak_ =
                 (law.feedback > 0.0) ? std::max(1.0, phaserCoefsL_.normGain / std::max(0.08, 1.0 - law.feedback)) : 1.0;
         }
@@ -441,8 +457,14 @@ class NodeProcessor {
         const double phInL = in.l + safeReinject * (0.75 * tapR + 0.25 * tapL);
         const double phInR = in.r + safeReinject * (0.75 * tapL + 0.25 * tapR);
 
-        const double phL = phaserL_.process(phInL, phaserCoefsL_);
-        const double phR = phaserR_.process(phInR, phaserCoefsR_);
+        double phL = phaserL_.process(phInL, phaserCoefsL_);
+        double phR = phaserR_.process(phInR, phaserCoefsR_);
+        if (phaserFade_ < 1.0) {
+            phaserFade_ = std::min(1.0, phaserFade_ + dt_ / kPhaserFadeSeconds);
+            const double in01 = eased(phaserFade_);
+            phL = in01 * phL + (1.0 - in01) * phaserOut_.left.process(phInL, phaserOut_.leftCoefs);
+            phR = in01 * phR + (1.0 - in01) * phaserOut_.right.process(phInR, phaserOut_.rightCoefs);
+        }
 
         const double fbBase = std::clamp(std::abs(c.feedback) * 0.58, 0.0, 0.58);
         const double fb = fbBase + freeze01 * (0.96 - fbBase);
@@ -496,8 +518,10 @@ class NodeProcessor {
         const double theta = dopplerThetaSmooth_;
 
         // Counter-rotating dual Horn+Rotor feedback tap when positive feedback is engaged.
-        const double rotorMod = (c.feedback > 0.10) ? (1.0 + 0.18 * std::sin(-theta)) : 1.0;
-        const double fbSamp = std::clamp((0.016 + 0.028 * c.spread) * rotorMod * sr_, 4.0, dopFbL_.maxDelaySamples());
+        const double rotor = dopplerRotorSmooth_.step(c.feedback > 0.10 ? 1.0 : 0.0, delaySlewCoef_);
+        const double loopSec = dopplerLoopSmooth_.step(0.016 + 0.028 * c.spread, delaySlewCoef_);
+        const double fbSamp =
+            std::clamp(loopSec * (1.0 + 0.18 * rotor * std::sin(-theta)) * sr_, 4.0, dopFbL_.maxDelaySamples());
         dopLpL_ += lp5k5Coef_ * (dopFbL_.read(fbSamp) - dopLpL_);
         dopLpR_ += lp5k5Coef_ * (dopFbR_.read(fbSamp * 1.13) - dopLpR_);
         const double ceil = 3.2 - 1.9 * drive01;
@@ -505,8 +529,10 @@ class NodeProcessor {
         const double feedL = in.l + law.fbGain * hba::dsp::EspBusSaturator::transfer(dopLpR_, ceil, asym);
         const double feedR = in.r + law.fbGain * hba::dsp::EspBusSaturator::transfer(dopLpL_, ceil, asym);
 
-        const auto frame =
-            doppler_.process(feedL, feedR, theta, law.minDistM, law.maxDistM, law.stereoWidth, law.airDamp);
+        // A synced Rate moves by whole divisions, and the orbit's distances follow the rate it plays.
+        const double nearM = dopplerNearSmooth_.step(law.minDistM, delaySlewCoef_);
+        const double farM = dopplerFarSmooth_.step(law.maxDistM, delaySlewCoef_);
+        const auto frame = doppler_.process(feedL, feedR, theta, nearM, farM, law.stereoWidth, law.airDamp);
         dopFbL_.write(frame.left);
         dopFbR_.write(frame.right);
 
@@ -809,14 +835,16 @@ class NodeProcessor {
             tempoSync ? std::clamp(syncedDelayMs(c.rate, bpm), 55.0, 520.0) : (55.0 + 440.0 * c.rate);
         const double winMs = haloWinMsSmooth_.step(targetWinMs, delaySlewCoef_);
         const double contour = std::clamp(c.feedback * 0.85 + (morph01 - 0.35) * 0.75, -1.0, 1.0);
-        const int activeTaps = std::clamp(8 + static_cast<int>(std::lround(16.0 * c.spread)), 8, 24);
+        // The last tap plays by the fraction, so Spread brings each one in without a step.
+        const double taps = std::clamp(8.0 + 16.0 * c.spread, 8.0, 24.0);
+        const int activeTaps = static_cast<int>(std::ceil(taps));
 
-        if (activeTaps != haloCachedActiveTaps_ || std::abs(contour - haloCachedContour_) > 1.0e-4) {
+        if (std::abs(taps - haloCachedTaps_) > 1.0e-4 || std::abs(contour - haloCachedContour_) > 1.0e-4) {
             double sumEnvSq = 0.0;
             for (int i = 0; i < activeTaps; ++i) {
                 const auto ui = static_cast<std::size_t>(i);
                 const auto& p = kHaloPulses[ui];
-                const double env = haloContourEnvelope(p.normTime, contour);
+                const double env = haloContourEnvelope(p.normTime, contour) * std::min(1.0, taps - i);
                 const double tap = static_cast<double>(p.sign) * env;
                 const double pan = static_cast<double>(p.pan);
                 haloTapGainL_[ui] = tap * (0.707 - 0.293 * pan);
@@ -829,7 +857,7 @@ class NodeProcessor {
                 haloTapGainL_[ui] *= norm;
                 haloTapGainR_[ui] *= norm;
             }
-            haloCachedActiveTaps_ = activeTaps;
+            haloCachedTaps_ = taps;
             haloCachedContour_ = contour;
         }
 
@@ -903,6 +931,14 @@ class NodeProcessor {
     hba::dsp::EspBusSaturator satR_;
     hba::dsp::PhaserBank12::Coefs phaserCoefsL_{};
     hba::dsp::PhaserBank12::Coefs phaserCoefsR_{};
+    struct PhaserPair {
+        hba::dsp::PhaserBank12 left{}, right{};
+        hba::dsp::PhaserBank12::Coefs leftCoefs{}, rightCoefs{};
+    };
+    static constexpr double kPhaserFadeSeconds = 0.02;
+    PhaserPair phaserOut_{};
+    double phaserFade_ = 1.0;
+    int phaserStages_ = 0;
     double phaserPeak_ = 1.0;
     int phaserCoefTick_ = 0;
     double ddlHpL_ = 0.0;
@@ -923,6 +959,10 @@ class NodeProcessor {
     double dopplerStepCoef_ = 0.002;
     int dopplerLastStep_ = -1;
     bool dopplerPrimed_ = false;
+    hba::dsp::Smoother dopplerNearSmooth_;
+    hba::dsp::Smoother dopplerFarSmooth_;
+    hba::dsp::Smoother dopplerRotorSmooth_;
+    hba::dsp::Smoother dopplerLoopSmooth_;
 
     hba::dsp::VanDerPolOscFilter vdpL_;
     hba::dsp::VanDerPolOscFilter vdpR_;
@@ -987,7 +1027,7 @@ class NodeProcessor {
     std::array<double, 4> haloDamp_{};
     std::array<double, 24> haloTapGainL_{};
     std::array<double, 24> haloTapGainR_{};
-    int haloCachedActiveTaps_ = -1;
+    double haloCachedTaps_ = -1.0;
     double haloCachedContour_ = -2.0;
     hba::dsp::KroneckerScattering4 haloScat_{};
     double haloDampCoef_ = 0.5;
@@ -1096,7 +1136,32 @@ class PostFilter {
 
 } // namespace
 
+// What the last control tick worked out. The samples up to the next one play it, in this process() call or a later one.
+struct ControlTick {
+    Params played = Params::defaults();
+    ModSourceValues sources{};
+    Matrix::Sends sends{};
+    ModConfigs modCfgs{};
+    hba::dsp::LaneClock clock{};
+    std::array<NodeControl, kNodeCount> nodes{};
+    double morph = 0.0;
+    double swirl = 0.0;
+    double envSensGain = 1.0;
+    double envAtkCoef = 1.0;
+    double envRelCoef = 1.0;
+    double drive = 0.0;
+    double duck = 0.0;
+    double inGain = 1.0;
+    double outGain = 1.0;
+    double ceiling = 1.0;
+    hba::dsp::SvfCoefs subSplit{};
+    hba::dsp::TiltCoefs tilt{};
+};
+
 struct Engine::Impl {
+    ControlTick tick{};
+    int controlCountdown = 0;
+
     double sr = 48000.0;
     double dt = 1.0 / 48000.0;
     hba::dsp::FilterRate filterRate = hba::dsp::FilterRate::make(48000.0);
@@ -1234,6 +1299,7 @@ struct Engine::Impl {
         envLevel = 0.0;
         duckGain = 1.0;
         fbEnergyBtoA = fbEnergyDtoC = fbEnergySpiral = 0.0;
+        controlCountdown = 0;
     }
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -1400,31 +1466,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     double blockOutPeakR = 0.0;
     double worstLimiterGain = 1.0;
 
-    Params playedParams = params;
-    ModSourceValues sources{};
-    Matrix::Sends sends{};
-    ModConfigs modCfgs{};
-    double lastEffMorph = static_cast<double>(params[ParamId::morph]);
-    double lastEffSwirl = static_cast<double>(params[ParamId::swirl]);
+    auto& tick = d.tick;
     double lastTankGain = 1.0;
-
-    std::array<NodeControl, kNodeCount> nodeCtrl{};
-    double envSensGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::envSens]));
-    double envAtkCoef = hba::dsp::onePoleCoef(
-        std::max(0.001, static_cast<double>(params[ParamId::envAttack]) * 0.001) / kFollowerTimeConstants, d.dt);
-    double envRelCoef = hba::dsp::onePoleCoef(
-        std::max(0.005, static_cast<double>(params[ParamId::envRelease]) * 0.001) / kFollowerTimeConstants, d.dt);
-    double targetDrive01 = static_cast<double>(params[ParamId::drive]);
-    double targetDuckAmt = static_cast<double>(params[ParamId::duck]);
-    double targetInGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::inputGain]));
-    double targetOutGain = hba::dsp::dbToGain(static_cast<double>(params[ParamId::outputGain]));
-    double targetCeilingLin = hba::dsp::dbToGain(static_cast<double>(params[ParamId::ceiling]));
-    double envToMorph = static_cast<double>(params[ParamId::envToMorph]);
-
-    hba::dsp::SvfCoefs subCoefs = hba::dsp::butterworth(static_cast<double>(params[ParamId::subShieldHz]), d.sr);
-    hba::dsp::TiltCoefs tiltCoefs = hba::dsp::TiltCoefs::make(static_cast<double>(params[ParamId::tilt]), d.sr);
-
-    hba::dsp::LaneClock lastClock{};
     int lastControlSample = 0;
     auto updateControl = [&](int sampleOffset) noexcept HBA_NONBLOCKING {
         const int elapsed = std::max(0, sampleOffset - lastControlSample);
@@ -1437,43 +1480,44 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             d.notePpq += stepQ;
         }
         const double ppqNow = d.freePhaseQuarters + static_cast<double>(sampleOffset) * quartersPerSample;
-        hba::dsp::LaneClock clock{};
+        auto& clock = tick.clock;
         clock.hostPpq = ppqNow;
         clock.notePpq = d.notePpq;
         clock.freeSec = d.freeSec;
         clock.noteSec = d.noteSec;
         clock.releasePpq = d.releasePpq;
         clock.seed = d.noteSeed;
-        lastClock = clock;
 
         // Smooth MIDI Key source with ParamId::glide.
         d.heldSources[static_cast<std::size_t>(ModSource::key)] = d.keySmooth.step(d.targetKeyValue, keyGlideCoef);
 
+        auto& sources = tick.sources;
         sources = restingSources(params, d.heldSources);
         for (int m = 0; m < kModCount; ++m)
             sources[static_cast<std::size_t>(modulatorSource(m))] = d.prevModOut[static_cast<std::size_t>(m)];
         sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(d.envLevel, 0.0, 1.0);
 
         double motionVal = 0.0;
-        modCfgs = runModulators(params, d.routes, d.curves, clock, sources, motionVal, d.modPlayback);
+        tick.modCfgs = runModulators(params, d.routes, d.curves, clock, sources, motionVal, d.modPlayback);
         for (int m = 0; m < kModCount; ++m)
             d.prevModOut[static_cast<std::size_t>(m)] = sources[static_cast<std::size_t>(modulatorSource(m))];
 
         // First pass evaluates Morph/Swirl targets + Env->Morph, then feeds live Morph/Swirl back into sources.
         const auto sumsPre = modSums(d.routes, sources);
-        envToMorph = Matrix::moved(params, sumsPre, ParamId::envToMorph);
+        const double envToMorph = Matrix::moved(params, sumsPre, ParamId::envToMorph);
         const double morphBase = Matrix::moved(params, sumsPre, ParamId::morph);
         const double swirlBase = Matrix::moved(params, sumsPre, ParamId::swirl);
-        lastEffMorph = std::clamp(morphBase + envToMorph * d.envLevel, 0.0, 1.0);
-        lastEffSwirl = std::clamp(swirlBase, 0.0, 1.0);
+        tick.morph = std::clamp(morphBase + envToMorph * d.envLevel, 0.0, 1.0);
+        tick.swirl = std::clamp(swirlBase, 0.0, 1.0);
 
-        sources[static_cast<std::size_t>(ModSource::morph)] = lastEffMorph;
-        sources[static_cast<std::size_t>(ModSource::swirl)] = lastEffSwirl;
+        sources[static_cast<std::size_t>(ModSource::morph)] = tick.morph;
+        sources[static_cast<std::size_t>(ModSource::swirl)] = tick.swirl;
 
-        const auto sums = modSums(d.routes, sources, sends);
+        const auto sums = modSums(d.routes, sources, tick.sends);
+        auto& playedParams = tick.played;
         playedParams = Matrix::apply(params, sums);
-        playedParams[ParamId::morph] = static_cast<float>(lastEffMorph);
-        playedParams[ParamId::swirl] = static_cast<float>(lastEffSwirl);
+        playedParams[ParamId::morph] = static_cast<float>(tick.morph);
+        playedParams[ParamId::swirl] = static_cast<float>(tick.swirl);
         playedParams[ParamId::motion] = static_cast<float>(motionVal);
         for (int m = 0; m < kModCount; ++m) {
             const ParamId spId = modParam(m, ModField::speed);
@@ -1481,7 +1525,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         }
 
         for (int n = 0; n < kNodeCount; ++n) {
-            auto& nc = nodeCtrl[static_cast<std::size_t>(n)];
+            auto& nc = tick.nodes[static_cast<std::size_t>(n)];
             nc.engine = static_cast<NodeEngine>(params.choice(nodeParam(n, NodeField::engine)));
             nc.rate = static_cast<double>(playedParams[nodeParam(n, NodeField::rate)]);
             nc.depth = static_cast<double>(playedParams[nodeParam(n, NodeField::depth)]);
@@ -1490,11 +1534,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             nc.level = static_cast<double>(playedParams[nodeParam(n, NodeField::level)]);
         }
 
-        envSensGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::envSens]));
-        envAtkCoef = hba::dsp::onePoleCoef(
+        tick.envSensGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::envSens]));
+        tick.envAtkCoef = hba::dsp::onePoleCoef(
             std::max(0.001, static_cast<double>(playedParams[ParamId::envAttack]) * 0.001) / kFollowerTimeConstants,
             d.dt);
-        envRelCoef = hba::dsp::onePoleCoef(
+        tick.envRelCoef = hba::dsp::onePoleCoef(
             std::max(0.005, static_cast<double>(playedParams[ParamId::envRelease]) * 0.001) / kFollowerTimeConstants,
             d.dt);
 
@@ -1506,30 +1550,33 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double postShape =
             d.shapeSmooth.step(static_cast<double>(playedParams[ParamId::filterShape]), ctrlSmoothCoef);
         const double tiltDb = d.tiltSmooth.step(static_cast<double>(playedParams[ParamId::tilt]), ctrlSmoothCoef);
-        targetDrive01 = static_cast<double>(playedParams[ParamId::drive]);
-        targetDuckAmt = static_cast<double>(playedParams[ParamId::duck]);
-        targetInGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::inputGain]));
-        targetOutGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::outputGain]));
-        targetCeilingLin = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::ceiling]));
+        tick.drive = static_cast<double>(playedParams[ParamId::drive]);
+        tick.duck = static_cast<double>(playedParams[ParamId::duck]);
+        tick.inGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::inputGain]));
+        tick.outGain = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::outputGain]));
+        tick.ceiling = hba::dsp::dbToGain(static_cast<double>(playedParams[ParamId::ceiling]));
 
-        subCoefs = hba::dsp::butterworth(subSplitHz, d.sr);
+        tick.subSplit = hba::dsp::butterworth(subSplitHz, d.sr);
         d.postFilter.set({filterModel, postCutoffHz, postRes, postShape}, d.filterRate);
-        tiltCoefs = hba::dsp::TiltCoefs::make(tiltDb, d.sr);
+        tick.tilt = hba::dsp::TiltCoefs::make(tiltDb, d.sr);
     };
 
     for (int i = 0; i < numSamples; ++i) {
-        if ((i % kControlInterval) == 0)
+        if (d.controlCountdown <= 0) {
             updateControl(i);
+            d.controlCountdown = kControlInterval;
+        }
+        --d.controlCountdown;
 
-        const double inGain = d.inGainSmooth.step(targetInGain, fastCoef);
+        const double inGain = d.inGainSmooth.step(tick.inGain, fastCoef);
         const double rawL = clampFinite(static_cast<double>(left[i]), -16.0, 16.0) * inGain;
         const double rawR = clampFinite(static_cast<double>(right[i]), -16.0, 16.0) * inGain;
         blockInPeakL = std::max(blockInPeakL, std::abs(rawL));
         blockInPeakR = std::max(blockInPeakR, std::abs(rawR));
 
-        const double drive01 = d.driveSmooth.step(targetDrive01, fastCoef);
-        const double duckAmt = d.duckSmooth.step(targetDuckAmt, fastCoef);
-        const double ceilingLin = d.ceilingSmooth.step(targetCeilingLin, fastCoef);
+        const double drive01 = d.driveSmooth.step(tick.drive, fastCoef);
+        const double duckAmt = d.duckSmooth.step(tick.duck, fastCoef);
+        const double ceilingLin = d.ceilingSmooth.step(tick.ceiling, fastCoef);
         const double subLockMix = d.subLockSmooth.step(targetSubLock, fastCoef);
 
         // Stereo envelope follower (main input or external sidechain).
@@ -1538,31 +1585,29 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double detR =
             useSidechain ? (scRight != nullptr ? clampFinite(static_cast<double>(scRight[i]), -16.0, 16.0) : detL)
                          : rawR;
-        const double detPeak = std::min(4.0, std::max(std::abs(detL), std::abs(detR)) * envSensGain);
-        const double envCoef = detPeak > d.envLevel ? envAtkCoef : envRelCoef;
+        const double detPeak = std::min(4.0, std::max(std::abs(detL), std::abs(detR)) * tick.envSensGain);
+        const double envCoef = detPeak > d.envLevel ? tick.envAtkCoef : tick.envRelCoef;
         d.envLevel += envCoef * (detPeak - d.envLevel);
         d.duckGain = 1.0 / (1.0 + 4.5 * duckAmt * d.envLevel);
 
-        const double effMorph = d.morphSmooth.step(lastEffMorph, smoothCoef);
-        const double effSwirl = d.swirlSmooth.step(lastEffSwirl, smoothCoef);
+        const double effMorph = d.morphSmooth.step(tick.morph, smoothCoef);
+        const double effSwirl = d.swirlSmooth.step(tick.swirl, smoothCoef);
         const double freezeNow = d.freezeSmooth.step(targetFreeze, fastCoef);
-        const double fbBtoA =
-            d.fbBtoASmooth.step(static_cast<double>(playedParams[ParamId::fbBtoA]) * 0.82, smoothCoef);
-        const double fbDtoC =
-            d.fbDtoCSmooth.step(static_cast<double>(playedParams[ParamId::fbDtoC]) * 0.82, smoothCoef);
+        const double fbBtoA = d.fbBtoASmooth.step(static_cast<double>(tick.played[ParamId::fbBtoA]) * 0.82, smoothCoef);
+        const double fbDtoC = d.fbDtoCSmooth.step(static_cast<double>(tick.played[ParamId::fbDtoC]) * 0.82, smoothCoef);
         const double fbSpiral =
-            d.fbSpiralSmooth.step(static_cast<double>(playedParams[ParamId::fbSpiral]) * 0.82, smoothCoef);
-        const double mixNow = d.mixSmooth.step(static_cast<double>(playedParams[ParamId::mix]), fastCoef);
-        const double widthNow = d.widthSmooth.step(static_cast<double>(playedParams[ParamId::width]), fastCoef);
-        const double outGain = d.outGainSmooth.step(targetOutGain, fastCoef);
+            d.fbSpiralSmooth.step(static_cast<double>(tick.played[ParamId::fbSpiral]) * 0.82, smoothCoef);
+        const double mixNow = d.mixSmooth.step(static_cast<double>(tick.played[ParamId::mix]), fastCoef);
+        const double widthNow = d.widthSmooth.step(static_cast<double>(tick.played[ParamId::width]), fastCoef);
+        const double outGain = d.outGainSmooth.step(tick.outGain, fastCoef);
         const double limitAmt = d.limitSmooth.step(targetLimit, fastCoef);
 
         // LR4 Mono Sub Shield: splits below subShieldHz into phase-coherent mono that bypasses stereo smearing.
         double subL = 0.0, subR = 0.0;
         double hiL = rawL, hiR = rawR;
         if (subLockMix > 1.0e-4) {
-            d.subSplitL.process(subCoefs, rawL, subL, hiL);
-            d.subSplitR.process(subCoefs, rawR, subR, hiR);
+            d.subSplitL.process(tick.subSplit, rawL, subL, hiL);
+            d.subSplitR.process(tick.subSplit, rawR, subR, hiR);
             d.subSplitActive = true;
         } else if (d.subSplitActive) {
             d.subSplitL.reset();
@@ -1621,7 +1666,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.topology.step(wantedTopology, d.dt, true);
         const double topologyGain = d.topology.gain();
         const auto processNode = [&](std::size_t index, StereoPair input) noexcept HBA_NONBLOCKING {
-            return d.nodes[index].process(input, nodeCtrl[index], effMorph, effSwirl, freezeNow, drive01, tempoSync,
+            return d.nodes[index].process(input, tick.nodes[index], effMorph, effSwirl, freezeNow, drive01, tempoSync,
                                           bpm, d.envLevel, inputPeak, topologyGain);
         };
         StereoPair outA{}, outB{}, outC{}, outD{}, wet{};
@@ -1720,16 +1765,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // stays constant). Matched HIIR passes on dry/split keep Mix=50% and Sub Shield notch-free.
         const auto runDriveOs = [&](hba::dsp::Oversampler& os, hba::dsp::EspBusSaturator& sat, double x, bool active,
                                     const EspWetDriveLaw& law) noexcept HBA_NONBLOCKING -> double {
+            const auto play = [&](double v) noexcept HBA_NONBLOCKING {
+                return active ? law.blended(v, sat.process(v * law.pre, 1.0, law.asym) * law.comp) : v;
+            };
             if (d.osFactor <= 1)
-                return active ? sat.process(x * law.pre, 1.0, law.asym) * law.comp : x;
+                return play(x);
             float up[4]{};
             float dn[4]{};
             os.up(static_cast<float>(x), up);
-            for (int k = 0; k < d.osFactor; ++k) {
-                dn[k] = active ? static_cast<float>(sat.process(static_cast<double>(up[k]) * law.pre, 1.0, law.asym) *
-                                                    law.comp)
-                               : up[k];
-            }
+            for (int k = 0; k < d.osFactor; ++k)
+                dn[k] = static_cast<float>(play(static_cast<double>(up[k])));
             return static_cast<double>(os.down(dn));
         };
         const auto passOs = [&](hba::dsp::Oversampler& os, double x) noexcept HBA_NONBLOCKING -> double {
@@ -1762,8 +1807,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         double wL = wet.l;
         double wR = wet.r;
         d.postFilter.process(wL, wR);
-        wL = d.tiltL.process(tiltCoefs, wL);
-        wR = d.tiltR.process(tiltCoefs, wR);
+        wL = d.tiltL.process(tick.tilt, wL);
+        wR = d.tiltR.process(tick.tilt, wR);
 
         // Stereo Mid/Side width control on the wet high band.
         const double mid = 0.5 * (wL + wR);
@@ -1817,8 +1862,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     tel.envLevel = static_cast<float>(std::clamp(d.envLevel, 0.0, 1.0));
     tel.duckGain = static_cast<float>(std::clamp(d.duckGain, 0.0, 1.0));
-    tel.effectiveMorph = static_cast<float>(std::clamp(lastEffMorph, 0.0, 1.0));
-    tel.effectiveSwirl = static_cast<float>(std::clamp(lastEffSwirl, 0.0, 1.0));
+    tel.effectiveMorph = static_cast<float>(std::clamp(tick.morph, 0.0, 1.0));
+    tel.effectiveSwirl = static_cast<float>(std::clamp(tick.swirl, 0.0, 1.0));
     tel.tankGain = static_cast<float>(std::clamp(lastTankGain, 0.0, 1.0));
 
     for (int n = 0; n < kNodeCount; ++n) {
@@ -1840,23 +1885,23 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     for (std::size_t idx = 0; idx < tel.played.size(); ++idx) {
         const auto id = static_cast<ParamId>(idx);
         const auto dest = modDestFor(id);
-        const double value = static_cast<double>(playedParams[id]);
+        const double value = static_cast<double>(tick.played[id]);
         tel.played[idx] = static_cast<float>(dest ? hba::core::displayValue(modDestInfo(*dest), value) : value);
     }
     for (std::size_t s = 0; s < static_cast<std::size_t>(kModSourceCount); ++s)
-        tel.source[s] = static_cast<float>(sources[s]);
+        tel.source[s] = static_cast<float>(tick.sources[s]);
     for (std::size_t r = 0; r < static_cast<std::size_t>(kModSlotCount); ++r)
-        tel.route[r] = static_cast<float>(sends[r]);
+        tel.route[r] = static_cast<float>(tick.sends[r]);
     for (int m = 0; m < kModCount; ++m) {
         const auto um = static_cast<std::size_t>(m);
-        const auto time = hba::dsp::resolveLaneTime(modCfgs, m);
+        const auto time = hba::dsp::resolveLaneTime(tick.modCfgs, m);
         tel.modTime[um] = time;
-        tel.modPhase[um] = static_cast<float>(hba::dsp::resolveLanePhase(modCfgs, m, lastClock));
-        tel.modValue[um] = static_cast<float>(sources[static_cast<std::size_t>(modulatorSource(m))]);
-        tel.modClock[um] = time.mode == ModMode::freeRun      ? lastClock.freeSec
-                           : time.mode == ModMode::freeRetrig ? lastClock.noteSec
-                           : time.mode == ModMode::sync       ? lastClock.hostPpq
-                                                              : lastClock.notePpq;
+        tel.modPhase[um] = static_cast<float>(hba::dsp::resolveLanePhase(tick.modCfgs, m, tick.clock));
+        tel.modValue[um] = static_cast<float>(tick.sources[static_cast<std::size_t>(modulatorSource(m))]);
+        tel.modClock[um] = time.mode == ModMode::freeRun      ? tick.clock.freeSec
+                           : time.mode == ModMode::freeRetrig ? tick.clock.noteSec
+                           : time.mode == ModMode::sync       ? tick.clock.hostPpq
+                                                              : tick.clock.notePpq;
     }
 }
 

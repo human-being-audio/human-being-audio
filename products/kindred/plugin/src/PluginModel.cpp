@@ -91,6 +91,9 @@ const char* stageName(Stage stage) {
 
 PluginModel::PluginModel(Processor& processor)
     : StudioPluginModel(processor, [](ParamId) { return true; }), browser_(processor.browser()) {
+    // What was played with no editor open is not shown.
+    processor.meterLeft.takePeak();
+    processor.meterRight.takePeak();
     grooves_.reserve(kGrooves.size());
     for (const auto& g : kGrooves) {
         ui::Groove groove;
@@ -437,7 +440,7 @@ void PluginModel::removeMap(const std::string& id) {
     const auto map = juce::String::fromUTF8(id.c_str());
     if (const auto progress = browser_.progress(); progress && progress->map == map)
         return;
-    browser_.maps().remove(map);
+    browser_.removeMap(map);
 }
 
 ui::PadSound PluginModel::padSound(int pad) const {

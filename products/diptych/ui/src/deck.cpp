@@ -195,6 +195,7 @@ std::unique_ptr<Page> filterPage(Context& ctx, int filter, std::shared_ptr<Pictu
 
     auto& g = p.display();
     g.setName("Response");
+    g.plotOnly = true;
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
     g.addHandle(filterHandle(ctx, pictured, filter));
     const auto traces = std::make_shared<std::array<Trace, 4>>();
@@ -326,6 +327,7 @@ std::unique_ptr<Page> circuitPage(Context& ctx, std::shared_ptr<Pictured> pictur
 
     auto& g = p.display();
     g.setName("Response of both filters");
+    g.plotOnly = true;
     g.setInsets(34.0f, 24.0f, 10.0f, 20.0f);
     for (int f = 0; f < kFilterCount; ++f) {
         Graph::Handle h = filterHandle(ctx, pictured, f);
@@ -464,6 +466,7 @@ std::unique_ptr<Page> followPage(Context& ctx) {
     // The follower's last second and a half, and its rise and fall drawn at the times set (each 90% of the way).
     auto& g = p.display();
     g.setName("Follower envelope");
+    g.plotOnly = true;
     g.setInsets(30.0f, 24.0f, 10.0f, 20.0f);
     const Axis time{0.0f, 2.0f, false, true}, level{0.0f, 1.05f};
     Graph::Handle attack = hba::kit::handleX(ctx.model, "Attack", ParamId::envAttack);

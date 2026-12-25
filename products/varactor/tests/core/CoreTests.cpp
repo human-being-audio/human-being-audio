@@ -11,6 +11,32 @@
 
 #include <cmath>
 #include <string>
+#include <vector>
+
+namespace {
+
+// A one-track file's notes in order: "120+48" starts note 48 at tick 120, "186-48" ends it.
+std::string notesOf(const std::vector<std::uint8_t>& smf) {
+    std::string notes;
+    std::uint32_t tick = 0;
+    for (std::size_t pos = 22; pos < smf.size();) { // past the file's header and the track's
+        std::uint32_t delta = 0;
+        do
+            delta = (delta << 7u) | (smf[pos] & 0x7Fu);
+        while ((smf[pos++] & 0x80u) != 0u);
+        tick += delta;
+        if (smf[pos] == 0xFFu) {
+            pos += 3u + smf[pos + 2];
+            continue;
+        }
+        notes += (notes.empty() ? "" : " ") + std::to_string(tick) + ((smf[pos] & 0xF0u) == 0x90u ? "+" : "-") +
+                 std::to_string(smf[pos + 1]);
+        pos += 3;
+    }
+    return notes;
+}
+
+} // namespace
 
 TEST_CASE("Varactor parameter catalog, normalization, and formatting round-trip", "[core][params]") {
     REQUIRE(vr::kFeaturedCount == 64);
@@ -162,6 +188,36 @@ TEST_CASE("Varactor preset JSON, via-scaled matrix, and 32-step polymetric seque
     }
     REQUIRE(noteOns == 2);
     REQUIRE(heldCount == 0);
+}
+
+TEST_CASE("In the dragged MIDI a slide holds one note where the pitch stays, and overlaps two where it moves",
+          "[core][sequence]") {
+    vr::SeqPattern pattern{};
+    for (std::size_t i = 0; i < 4; ++i)
+        pattern.steps[i].active = i < 2;
+    pattern.steps[0].slide = true;
+    const auto midi = [&] { return notesOf(vr::buildSeqMidiBytes(pattern, 4, 0, 4, 0.55f, 0.0f, 120.0)); };
+    CHECK(midi() == "0+48 186-48");
+
+    pattern.steps[1].semi = 12;
+    CHECK(midi() == "0+48 120+60 130-48 186-60");
+
+    // Through a run of them, to the end of the last.
+    pattern.steps[1].semi = 0;
+    pattern.steps[1].slide = pattern.steps[2].active = true;
+    CHECK(midi() == "0+48 306-48");
+
+    // From the last of a step's ratchets to the first of the next one's.
+    pattern.steps[1].slide = pattern.steps[2].active = false;
+    pattern.steps[0].ratchet = pattern.steps[1].ratchet = 2;
+    CHECK(midi() == "0+48 33-48 60+48 153-48 180+48 213-48");
+
+    // Onto a step that doesn't play, there is nothing to hold for.
+    pattern.steps[0].ratchet = 1;
+    pattern.steps[1].prob = 0;
+    CHECK(midi() == "0+48 130-48");
+    pattern.steps[1].active = false;
+    CHECK(midi() == "0+48 130-48");
 }
 
 TEST_CASE("All five ADAA2 wavefolder laws have exact F2' == F1 and F1' == F0 derivatives", "[core][math]") {

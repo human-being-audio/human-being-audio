@@ -169,6 +169,35 @@ struct Engine::Impl {
     double doorStep = 1.0 / 384.0;
     double smSendGate = 1.0;
     double smChokeGate = 1.0;
+    double freezeHold = 0.0; // 0: repeats return at Feedback, 1: at exactly what they were
+
+    // What the filters, the spring and the loop's matrix are drawn from at each control tick. A step in one would
+    // click, so each glides, frequencies and times by ratio, and lands on its value.
+    struct Drawn {
+        double bump = 0.0, gap = 0.0, wear = 0.0, tiltDb = 0.0, dubRes = 0.0, crossFeed = 0.0;
+        double dubHz = 1000.0, dubHpfHz = 100.0, subHz = 100.0, springT60 = 1.0;
+    } drawn{};
+    double drawnCoef = 1.0;
+
+    void glideDrawn() noexcept HBA_NONBLOCKING {
+        const auto value = [this](ParamId id) { return static_cast<double>(played[id]); };
+        const auto by = [this](double& now, double to) {
+            now = primed && std::abs(to - now) > 1.0e-6 ? now + drawnCoef * (to - now) : to;
+        };
+        const auto byRatio = [this](double& now, double to) {
+            now = primed && std::abs(to / now - 1.0) > 1.0e-6 ? now * std::pow(to / now, drawnCoef) : to;
+        };
+        by(drawn.bump, value(ParamId::headBump));
+        by(drawn.gap, value(ParamId::gapLoss));
+        by(drawn.wear, value(ParamId::wear));
+        by(drawn.tiltDb, value(ParamId::tilt));
+        by(drawn.dubRes, value(ParamId::dubRes));
+        by(drawn.crossFeed, value(ParamId::crossFeed));
+        byRatio(drawn.dubHz, std::clamp(value(ParamId::dubCutoff), 120.0, 0.45 * sr));
+        byRatio(drawn.dubHpfHz, std::clamp(value(ParamId::dubHpf), 20.0, 1200.0));
+        byRatio(drawn.subHz, std::clamp(value(ParamId::subAnchor), 40.0, 320.0));
+        byRatio(drawn.springT60, value(ParamId::springDecay) * 0.001);
+    }
 
     double activeHold = 0.0;
     double lastFluxH = 0.0;
@@ -207,6 +236,7 @@ struct Engine::Impl {
         dcL.prepare(8.0, sr);
         dcR.prepare(8.0, sr);
         smoothFastCoef = hba::dsp::onePoleCoef(0.012, dt);
+        drawnCoef = hba::dsp::onePoleCoef(0.012, dt * kControlInterval);
         rmsCoef = hba::dsp::onePoleCoef(0.040, dt);
         doorStep = 1.0 / std::max(1.0, 0.008 * sr);
         reverseStep = 1.0 / std::max(1.0, 0.03 * sr);
@@ -221,7 +251,7 @@ struct Engine::Impl {
         brakeAtkCoef = hba::dsp::onePoleCoef(0.38, dt);
         brakeRelCoef = hba::dsp::onePoleCoef(0.26, dt);
         wearNoiseCoef = hba::dsp::onePoleCoef(1.0 / (hba::dsp::kTwoPi * 3800.0), dt);
-        wearNoiseLevel = 0.00045 * detail::noiseRateGain(sr);
+        wearNoiseLevel = 0.00045 * hba::dsp::noiseRateScale(sr);
         dropoutAtkCoef = hba::dsp::onePoleCoef(0.00026, dt);
         dropoutRelCoef = hba::dsp::onePoleCoef(0.0052, dt);
         dropoutStepScale = 48000.0 / sr;
@@ -425,12 +455,9 @@ struct Engine::Impl {
         loopTapeL.setFormulation(form);
         loopTapeR.setFormulation(form);
 
+        glideDrawn();
         const auto spd = static_cast<TapeSpeed>(played.choice(ParamId::speed));
-        const double bump = static_cast<double>(played[ParamId::headBump]);
-        const double gap = static_cast<double>(played[ParamId::gapLoss]);
-        const double wear = static_cast<double>(played[ParamId::wear]);
-        const double tiltDb = static_cast<double>(played[ParamId::tilt]);
-        wetTone.setParams(spd, bump, gap, wear, tiltDb);
+        wetTone.setParams(spd, drawn.bump, drawn.gap, drawn.wear, drawn.tiltDb);
         busTone.copyCoefsFrom(wetTone);
 
         targetHeadMs = headDelayTimesMs(played, lastBpm);
@@ -443,9 +470,8 @@ struct Engine::Impl {
         for (std::size_t h = 0; h < kHeadCount; ++h)
             motors[h].setTarget(targetHeadMs[h]);
         shiftRatio = std::exp2(loopShiftSemitones(played[ParamId::shift]) / 12.0);
-        const double springT60 = static_cast<double>(played[ParamId::springDecay]) * 0.001;
-        springTank.setDecay(springT60);
-        kickReturnCoef = std::exp(-std::log(1000.0) * dt / std::max(springT60, 0.05));
+        springTank.setDecay(drawn.springT60);
+        kickReturnCoef = std::exp(-std::log(1000.0) * dt / std::max(drawn.springT60, 0.05));
         const double widthScale = std::min(static_cast<double>(played[ParamId::width]), 1.5);
         double levelNorm = 0.0;
         for (std::size_t h = 0; h < kHeadCount; ++h) {
@@ -457,19 +483,14 @@ struct Engine::Impl {
         }
         targetInvNorm = levelNorm > 0.25 ? (1.0 / std::sqrt(levelNorm)) : 1.0;
 
-        const double dubCut = std::clamp(static_cast<double>(played[ParamId::dubCutoff]), 120.0, 0.45 * sr);
-        dubLpCoefs = hba::dsp::SvfCoefs::make(dubCut, dubFilterQ(played[ParamId::dubRes]), sr);
-
-        const double hpfHz = std::clamp(static_cast<double>(played[ParamId::dubHpf]), 20.0, 1200.0);
-        dubHpCoefs = hba::dsp::SvfCoefs::make(hpfHz, 0.7071067811865475, sr);
-
-        const double subHz = std::clamp(static_cast<double>(played[ParamId::subAnchor]), 40.0, 320.0);
-        subCoefs = hba::dsp::butterworth(subHz, sr);
+        dubLpCoefs = hba::dsp::SvfCoefs::make(drawn.dubHz, dubFilterQ(drawn.dubRes), sr);
+        dubHpCoefs = hba::dsp::SvfCoefs::make(drawn.dubHpfHz, 0.7071067811865475, sr);
+        subCoefs = hba::dsp::butterworth(drawn.subHz, sr);
 
         if (static_cast<DubRouting>(played.choice(ParamId::routing)) == DubRouting::kronecker) {
             const double cf = static_cast<double>(played[ParamId::crossFeed]);
             const int pattern = played.choice(ParamId::headPattern);
-            scatter4 = hba::dsp::KroneckerScattering4::make(cf);
+            scatter4 = hba::dsp::KroneckerScattering4::make(drawn.crossFeed);
             const auto pat = static_cast<HeadPattern>(pattern);
             kronNorm = 1.0 / (loopPressed(DubRouting::kronecker, pat, targetHeadMs) ? kroneckerBoundMode(cf).gain
                                                                                     : kronGains->at(cf, pat));
@@ -703,6 +724,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         if (!d.primed) {
             d.primed = true;
+            // Frozen from the start holds nothing, so nothing may slip in as the send closes.
+            if (freezeNow)
+                d.smSendGate = 0.0;
+            d.freezeHold = freezeNow ? 1.0 : 0.0;
             d.busRamp = tapeInDry ? 1.0 : 0.0;
             d.subLockRamp = subLock ? 1.0 : 0.0;
             d.smDrive = static_cast<double>(p[ParamId::drive]);
@@ -785,6 +810,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         else
             d.smChokeGate = std::min(1.0, d.smChokeGate + d.doorStep);
         const double chokeDoor = d.smChokeGate * d.smChokeGate * (3.0 - 2.0 * d.smChokeGate);
+
+        d.freezeHold = freezeNow ? std::min(1.0, d.freezeHold + d.doorStep) : std::max(0.0, d.freezeHold - d.doorStep);
+        const double hold = d.freezeHold * d.freezeHold * (3.0 - 2.0 * d.freezeHold);
 
         // Input conditioning
         const double rawL = std::isfinite(left[i]) ? static_cast<double>(left[i]) : 0.0;
@@ -978,11 +1006,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // PassiveEnergyTank keeps supercritical feedback (>100%) and Freeze strictly bounded
         const double tankGain = d.energyTank.regulate(std::array<double, 2>{fbInL, fbInR}, 0.72);
-        const double fbGain = (freezeNow ? 1.0 : d.smFeedback) * tankGain * chokeDoor;
+        const double fbGain = ((1.0 - hold) * d.smFeedback + hold) * tankGain * chokeDoor;
 
         // Write into the magnetic tape head (WDF Jiles-Atherton ferromagnetic hysteresis!)
-        double writeL = (freezeNow ? 0.0 : sendL) + fbInL * fbGain;
-        double writeR = (freezeNow ? 0.0 : sendR) + fbInR * fbGain;
+        double writeL = sendL + fbInL * fbGain;
+        double writeR = sendR + fbInR * fbGain;
 
         // Subtle sample-rate-invariant filtered oxide hiss when Wear > 0
         if (d.smWear > 0.02 && !freezeNow) {

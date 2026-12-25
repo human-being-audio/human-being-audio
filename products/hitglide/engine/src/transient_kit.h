@@ -85,6 +85,7 @@ class TransientKit {
         constexpr double kTwoPi = 6.28318530717958647692;
         hba::dsp::XorShift32 rngL(0x52C01101u + static_cast<std::uint32_t>(hit) * 97u);
         hba::dsp::XorShift32 rngR(0x8A71F309u + static_cast<std::uint32_t>(hit) * 131u);
+        const double noise = hba::dsp::noiseRateScale(sampleRate_);
 
         hba::dsp::BiquadState bpL{}, bpR{}, hpL{}, hpR{};
         const auto snareBp = hba::dsp::BiquadCoefs::bandpass(std::min(2650.0, 0.35 * sampleRate_), 0.85, sampleRate_);
@@ -110,8 +111,8 @@ class TransientKit {
                 ph1 += kTwoPi * bodyHz / sampleRate_;
                 const double body = std::sin(ph1) * std::exp(-t * 21.0) * 0.72;
                 const double crack = std::sin(ph1 * 3.1) * std::exp(-t * 140.0) * 0.45;
-                const double nL = bpL.process(snareBp, rngL.nextBipolar()) * std::exp(-t * 16.5) * 0.78;
-                const double nR = bpR.process(snareBp, rngR.nextBipolar()) * std::exp(-t * 16.5) * 0.78;
+                const double nL = bpL.process(snareBp, rngL.nextBipolar() * noise) * std::exp(-t * 16.5) * 0.78;
+                const double nR = bpR.process(snareBp, rngR.nextBipolar() * noise) * std::exp(-t * 16.5) * 0.78;
                 l = body + crack + nL;
                 r = body + crack + nR;
                 break;
@@ -124,8 +125,8 @@ class TransientKit {
                 const double m1 = std::sin(ph1) * std::exp(-t * 36.0) * 0.70;
                 const double m2 = std::sin(ph2) * std::exp(-t * 78.0) * 0.58;
                 const double m3 = std::sin(ph3) * std::exp(-t * 165.0) * 0.35;
-                const double nL = rngL.nextBipolar() * std::exp(-t * 180.0) * 0.30;
-                const double nR = rngR.nextBipolar() * std::exp(-t * 180.0) * 0.30;
+                const double nL = rngL.nextBipolar() * noise * std::exp(-t * 180.0) * 0.30;
+                const double nR = rngR.nextBipolar() * noise * std::exp(-t * 180.0) * 0.30;
                 l = m1 + m2 + m3 + nL;
                 r = m1 + m2 * 0.96 + m3 * 1.04 + nR;
                 break;
@@ -141,8 +142,8 @@ class TransientKit {
                     sumR += sq * ((k & 1u) == 0u ? 0.82 : 1.0);
                 }
                 const double env = std::exp(-t * 32.0);
-                const double sL = hpL.process(hatHp, sumL * 0.16 + rngL.nextBipolar() * 0.45);
-                const double sR = hpR.process(hatHp, sumR * 0.16 + rngR.nextBipolar() * 0.45);
+                const double sL = hpL.process(hatHp, sumL * 0.16 + rngL.nextBipolar() * noise * 0.45);
+                const double sR = hpR.process(hatHp, sumR * 0.16 + rngR.nextBipolar() * noise * 0.45);
                 l = sL * env;
                 r = sR * env;
                 break;
@@ -157,8 +158,8 @@ class TransientKit {
                 }
                 const double tail = (t >= 0.030) ? std::exp(-(t - 0.030) * 14.0) * 0.85 : 0.0;
                 const double env = std::min(1.5, bursts * 0.72 + tail);
-                l = bpL.process(clapBp, rngL.nextBipolar()) * env;
-                r = bpR.process(clapBp, rngR.nextBipolar()) * env;
+                l = bpL.process(clapBp, rngL.nextBipolar() * noise) * env;
+                r = bpR.process(clapBp, rngR.nextBipolar() * noise) * env;
                 break;
             }
             case KitHit::cowbell: {

@@ -120,7 +120,7 @@ const manual: ProductManual = {
       title: "Motion",
       body: [
         "Six modulators, Mod 1 to Mod 6, each with its own page. Each has a shape (Sine, Triangle, Ramp Up, Ramp Down, Square, Steps, Custom, Drift or ADSR), a mode (Sync, Retrig, 1-Shot, Free or Free R), a length or rate, Feel, Speed, Phase, Swing and Depth. Retrig, 1-Shot and Free R restart on a MIDI note sent to Phase Weld. Follow makes a modulator play another’s shape at a ratio. Mod 1 and Mod 2 are on in a new instance; the rest are off. Motion scales what every modulator sends.",
-        "The matrix holds thirty-two routes. Its sources are the six modulators; Key Env, the Key’s level; Collision, the strongest pressure in any band; Phase Err, the sub’s phase against the Key before it is turned (±1 at ±180°); Centroid, the track’s brightness; Flux, how fast its spectrum changes; Wheel (CC1), Pressure and Note (0 at C3, ±1 three octaves away); and the eight macros. Its destinations are Phase Weld’s continuous values. In a new instance the macros are Force, Part, SubLock, Focus, Punch, Glue, Filter and Space.",
+        "The matrix holds thirty-two routes. Its sources are the six modulators; Key Env, the Key’s level; Collision, the strongest pressure in any band; Phase Err, the sub’s phase against the Key before it is turned (±1 at ±180°); Centroid, the track’s brightness; Flux, how fast its spectrum changes; Wheel (CC1), Pressure and Note (0 at C4, ±1 three octaves away); and the eight macros. Its destinations are Phase Weld’s continuous values. In a new instance the macros are Force, Part, SubLock, Focus, Punch, Glue, Filter and Space.",
       ],
       sections: [
         "Matrix",

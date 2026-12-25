@@ -116,6 +116,31 @@ for (const { slug, takes, clues } of LISTED_LESSONS) {
     expect(errors).toEqual([]);
   });
 }
+test("only Pole Field's lesson loads the code of its experiments", async ({
+  page,
+}) => {
+  const scripts: string[] = [];
+  page.on("response", (response) => {
+    if (/\.js(?:\?|$)/u.test(response.url())) {
+      scripts.push(response.url());
+    }
+  });
+  await runSequentially(LISTED_LESSONS, async ({ slug }) => {
+    scripts.length = 0;
+    await page.goto(lessonPath(slug), { waitUntil: "networkidle" });
+    const sources = await Promise.all(
+      [...new Set(scripts)].map(async (url) => {
+        const response = await page.request.get(url);
+        return await response.text();
+      })
+    );
+    expect(sources.length, slug).toBeGreaterThan(0);
+    expect(
+      sources.some((source) => source.includes("pole-field-experiments")),
+      slug
+    ).toBe(slug === "pole-field");
+  });
+});
 test("all five Pole Field experiments work without choosing a reader role", async ({
   page,
 }) => {

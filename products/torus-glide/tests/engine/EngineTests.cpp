@@ -628,6 +628,122 @@ TEST_CASE("Manifold Space starts silent and renders a finite tail at high sample
     }
 }
 
+TEST_CASE("Turning Space down lets the halo go for good, without a click", "[engine][space]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 64;
+    auto params = tg::Params::defaults();
+    params.set(tg::ParamId::space, 1.0f);
+    params.set(tg::ParamId::releaseMs, 50.0f);
+    params.set(tg::ParamId::limiter, 0.0f);
+    tg::Engine engine;
+    engine.prepare(sr, block);
+    engine.setRoutes({});
+    int played = 0;
+    const auto play = [&](double seconds) {
+        std::vector<float> heard;
+        std::array<float, block> left{}, right{};
+        for (int n = static_cast<int>(seconds * sr / block); n > 0; --n, played += block) {
+            engine.process(params, {120.0, played / sr * 2.0, true}, left.data(), right.data(), block);
+            heard.insert(heard.end(), left.begin(), left.end());
+        }
+        return heard;
+    };
+    const auto peakDb = [](const std::vector<float>& heard) {
+        float peak = 1.0e-9f;
+        for (const float x : heard)
+            peak = std::max(peak, std::abs(x));
+        return 20.0 * std::log10(static_cast<double>(peak));
+    };
+
+    SECTION("while the note sounds, or while it rings") {
+        const float low = GENERATE(0.0f, 0.05f);
+        const double after = GENERATE(-0.5, 0.2);
+        CAPTURE(low, after);
+        engine.noteOn(41, 1.0f);
+        REQUIRE(peakDb(play(2.0)) > -6.0);
+        if (after < 0.0) {
+            params.set(tg::ParamId::space, low);
+            play(-after);
+        }
+        engine.noteOff(41);
+        play(std::max(0.1, 0.1 + after));
+        params.set(tg::ParamId::space, low);
+        play(3.0);
+        params.set(tg::ParamId::space, 1.0f);
+        CHECK(peakDb(play(2.0)) < -100.0);
+    }
+    SECTION("the step where the halo leaves the mix is below the note") {
+        params.set(tg::ParamId::space, 0.0052f);
+        engine.noteOn(41, 1.0f);
+        const auto sounding = play(2.0);
+        params.set(tg::ParamId::space, 0.0f);
+        const auto turned = play(0.05);
+        const auto roughest = [](const std::vector<float>& heard, std::size_t from) {
+            float most = 0.0f;
+            for (std::size_t i = from + 3; i < heard.size(); ++i)
+                most = std::max(most, std::abs(heard[i] - 3.0f * heard[i - 1] + 3.0f * heard[i - 2] - heard[i - 3]));
+            return most;
+        };
+        CHECK(roughest(turned, 0) < 1.05f * roughest(sounding, sounding.size() / 2));
+    }
+}
+
+TEST_CASE("Bypassed, the engine plays on unheard", "[engine][bypass]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256;
+    auto params = tg::Params::defaults();
+    params.set(tg::ParamId::mpeOut, 1.0f);
+    params.set(tg::ParamId::releaseMs, GENERATE(120.0f, 2000.0f));
+    CAPTURE(params[tg::ParamId::releaseMs]);
+    tg::Engine engine;
+    engine.prepare(sr, block);
+    int played = 0, ons = 0, offs = 0;
+    const auto peakOf = [&](double seconds) {
+        std::array<float, block> left{}, right{};
+        tg::OutMidiBuffer sent;
+        float peak = 0.0f;
+        ons = offs = 0;
+        for (int n = static_cast<int>(seconds * sr / block); n > 0; --n, played += block) {
+            engine.process(params, {120.0, played / sr * 2.0, true}, left.data(), right.data(), block, &sent);
+            for (int i = 0; i < block; ++i)
+                peak = std::max(
+                    {peak, std::abs(left[static_cast<std::size_t>(i)]), std::abs(right[static_cast<std::size_t>(i)])});
+            for (int i = 0; i < sent.count; ++i) {
+                const int status = sent.events[static_cast<std::size_t>(i)].data[0] & 0xf0;
+                ons += status == 0x90;
+                offs += status == 0x80;
+            }
+        }
+        return peak;
+    };
+    engine.noteOn(41, 1.0f);
+    REQUIRE(peakOf(2.0) > 0.1f);
+    REQUIRE(ons - offs == tg::kVoiceCount);
+
+    params.set(tg::ParamId::bypass, 1.0f);
+    CHECK(peakOf(0.5) == 0.0f);
+    CHECK(ons == 0);
+    CHECK(offs == tg::kVoiceCount);
+    const auto& t = engine.telemetry();
+    CHECK(t.peakL == 0.0f);
+    CHECK(t.rmsLevel == 0.0f);
+    CHECK(t.gainReductionDb == 0.0f);
+    CHECK_FALSE(t.sounding);
+
+    SECTION("a key let go meanwhile is let go") {
+        engine.noteOff(41);
+        CHECK(peakOf(30.0) == 0.0f);
+        params.set(tg::ParamId::bypass, 0.0f);
+        CHECK(peakOf(1.0) < 1.0e-4f);
+        CHECK(ons == 0);
+    }
+    SECTION("a key still held is heard and sent again") {
+        params.set(tg::ParamId::bypass, 0.0f);
+        CHECK(peakOf(0.5) > 0.1f);
+        CHECK(ons - offs == tg::kVoiceCount);
+    }
+}
+
 TEST_CASE("Spiral MPE and telemetry pitches move the way the partial bank does", "[engine][mpe][spiral]") {
     constexpr double sr = 48000.0;
     constexpr int block = 256;

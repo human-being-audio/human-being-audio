@@ -17,6 +17,7 @@
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
@@ -142,7 +143,10 @@ struct AdsrEnv {
 
 // Tri-layer Physical Exciter A (Mallet / Pick / Bow / Breath / Scrape / Click + Unvoiced Formant Spectral Noise).
 struct HybridExciterA {
-    std::uint32_t lfsr = 0x5A3C91u;
+    // What each use takes of the white noise, so that the factory presets sit at the level they are voiced for.
+    static constexpr double kFormedNoise = 0.5, kPickNoise = 0.7;
+
+    hba::dsp::XorShift32 rng{0x5A3C91u};
     double burstEnv = 0.0;
     double attackRise = 0.0;
     double phase1 = 0.0;
@@ -153,7 +157,7 @@ struct HybridExciterA {
     double activity = 0.0;
 
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
-        lfsr = (seed & 0x7FFFFFu) | 1u;
+        rng.seed(seed);
         burstEnv = 0.0;
         attackRise = 0.0;
         phase1 = 0.0;
@@ -169,17 +173,6 @@ struct HybridExciterA {
         attackRise = 0.0;
         phase1 = 0.0;
         phase2 = 0.0;
-    }
-
-    inline double nextNoise() noexcept HBA_NONBLOCKING {
-        const std::uint32_t lsb = lfsr & 1u;
-        lfsr >>= 1u;
-        if (lsb)
-            lfsr ^= 0x840000u;
-        if (lfsr == 0u)
-            lfsr = 1u;
-        const std::int32_t s = static_cast<std::int32_t>(lfsr << 8) >> 8;
-        return static_cast<double>(s) * (1.0 / 8388608.0);
     }
 
     struct Coefs {
@@ -212,10 +205,7 @@ struct HybridExciterA {
         const double force = std::clamp(force01, 0.0, 1.0);
         const double hard = std::clamp(hardness01, 0.0, 1.0);
         const double vel = std::clamp(velocity, 0.05, 1.0);
-        const double noise = nextNoise();
-        // Scale broadband white noise by sqrt(fs / 48 kHz) before fixed-Hz bandpass filters so noise energy is
-        // OS/SR-invariant!
-        const double noiseSrNorm = std::sqrt(fs / 48000.0);
+        const double noise = rng.nextBipolar() * hba::dsp::noiseRateScale(fs);
 
         // Smooth 0.4 ms physical contact rise so sample-0 impulses never click harshly while keeping crisp transient
         // snap.
@@ -229,13 +219,13 @@ struct HybridExciterA {
             burstEnv = 0.0;
         const double shapedBurst = burstEnv * attackRise;
 
-        const double scaledNoise = noise * noiseSrNorm;
-        const auto no1 = noiseFormant1.process(scaledNoise, coefs.first);
-        const auto no2 = noiseFormant2.process(scaledNoise, coefs.second);
+        const double air = noise * kFormedNoise;
+        const auto no1 = noiseFormant1.process(air, coefs.first);
+        const auto no2 = noiseFormant2.process(air, coefs.second);
         const double skirt = coefs.skirt;
         // Low skirt blends warm broadband air; high skirt focuses into a razor-sharp resonant formant scrape!
         const double formedNoise =
-            noise * (0.28 * (1.0 - skirt)) + (no1.bp * 0.72 + no2.bp * 0.45) * (0.65 + 0.85 * skirt);
+            air * (0.28 * (1.0 - skirt)) + (no1.bp * 0.72 + no2.bp * 0.45) * (0.65 + 0.85 * skirt);
 
         double exc = 0.0;
         double cont = 0.0;
@@ -258,7 +248,7 @@ struct HybridExciterA {
         case ExciterModel::pick: {
             // Asymmetric plectrum pluck: sharp up-down edge + bright transient burst into string position comb.
             const double lpPole = std::exp(-kTwoPi * (900.0 + 17000.0 * hard * hard) / fs);
-            const double raw = noise * (0.65 + 0.55 * hard) + formedNoise * noiseAmt01 * 0.80;
+            const double raw = noise * kPickNoise * (0.65 + 0.55 * hard) + formedNoise * noiseAmt01 * 0.80;
             lpState = (1.0 - lpPole) * raw + lpPole * lpState;
             const double edge = (raw - lpState) * hard * 0.85;
             const double pulse = (lpState + edge) * shapedBurst;
@@ -429,6 +419,10 @@ struct VoiceSmooth {
     double logFiltCut = 13.05;
     double filtRes = 0.20;
     double filtDrive = 0.16;
+    // The velocity the voice's level and its exciter play: a fresh note's own, and a new strike's in the exciter,
+    // which starts again from nothing; a note that carries them on is eased to.
+    double levelVelocity = 0.8;
+    double excVelocity = 0.8;
 };
 
 struct Voice {
@@ -490,6 +484,14 @@ struct Voice {
         filterL.reset();
         filterR.reset();
         sm = {};
+    }
+
+    void strike() noexcept HBA_NONBLOCKING {
+        ampEnv.trigger();
+        modEnv.trigger();
+        exciterA.trigger();
+        exciterB.trigger();
+        sm.excVelocity = static_cast<double>(velocity);
     }
 };
 
@@ -790,14 +792,12 @@ struct Engine::Impl {
                 v.filterR.reset();
                 v.subPhase = 0.0;
                 v.bodyScatterPrev = 0.0;
+                v.sm.levelVelocity = static_cast<double>(v.velocity);
                 if (!wasActive)
                     v.sm.init = false;
             }
             v.freeEgPhase = 0.0;
-            v.ampEnv.trigger();
-            v.modEnv.trigger();
-            v.exciterA.trigger();
-            v.exciterB.trigger();
+            v.strike();
             laneClock.noteSec = 0.0;
             laneClock.notePpq = 0.0;
             laneClock.releasePpq = -1.0;
@@ -920,12 +920,8 @@ struct Engine::Impl {
             v.velocity = key.velocity;
         v.memberChannel = key.channel;
         v.notePressure = key.channel > 1 ? key.pressure : 0.0f;
-        if (mode == VoiceMode::mono) {
-            v.ampEnv.trigger();
-            v.modEnv.trigger();
-            v.exciterA.trigger();
-            v.exciterB.trigger();
-        }
+        if (mode == VoiceMode::mono)
+            v.strike();
         return true;
     }
 
@@ -1539,8 +1535,10 @@ struct Engine::Impl {
                         v.sm.filtDrive += (vp.filtDrive - v.sm.filtDrive) * paramAlpha;
                     }
 
-                    const double velExcScale = 1.0 - vp.velToExc + vp.velToExc * static_cast<double>(v.velocity);
-                    const double velAmpScale = 1.0 - vp.velToAmp + vp.velToAmp * static_cast<double>(v.velocity);
+                    v.sm.levelVelocity += (static_cast<double>(v.velocity) - v.sm.levelVelocity) * paramAlpha;
+                    v.sm.excVelocity += (static_cast<double>(v.velocity) - v.sm.excVelocity) * paramAlpha;
+                    const double velExcScale = 1.0 - vp.velToExc + vp.velToExc * v.sm.excVelocity;
+                    const double velAmpScale = 1.0 - vp.velToAmp + vp.velToAmp * v.sm.levelVelocity;
                     const double glideDeltaNow = v.currentPitch - v.targetPitch;
                     const double noteHz = std::clamp(tuning.noteToHz(v.midiNote, glideDeltaNow + voiceBendOffset[vu]),
                                                      16.35, 0.22 * osSr);

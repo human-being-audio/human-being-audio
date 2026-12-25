@@ -19,6 +19,7 @@ import {
   classifyEmail,
   EMAIL_ISSUE_MESSAGES,
   normalizeEmail,
+  SUBSCRIBE_ALREADY_MESSAGE,
   SUBSCRIBE_FAILED_MESSAGE,
 } from "../lib/email-input.ts";
 import type { TokenCheck } from "../lib/email-list.ts";
@@ -152,6 +153,9 @@ const subscribeResponse = (
     case "address": {
       return Response.json(reply, { headers: NO_STORE, status: 422 });
     }
+    case "already": {
+      return Response.json(reply, { headers: NO_STORE, status: 429 });
+    }
     case "failed": {
       return Response.json(reply, { headers: NO_STORE, status: 502 });
     }
@@ -225,6 +229,12 @@ export const subscribe = Effect.fn("subscribe")(function* (request: Request) {
     return subscribeResponse(url, json, {
       message: SUBSCRIBE_FAILED_MESSAGE,
       status: "failed",
+    });
+  }
+  if (!sent.value) {
+    return subscribeResponse(url, json, {
+      message: SUBSCRIBE_ALREADY_MESSAGE,
+      status: "already",
     });
   }
   yield* countSignup("signup", signupTags(product, source));

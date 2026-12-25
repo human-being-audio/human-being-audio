@@ -56,6 +56,7 @@ add_executable(hba_modules_tests
     core/tests/MidiLearnTests.cpp
     core/tests/ModulationTests.cpp
     core/tests/MutateTests.cpp
+    core/tests/ClickTests.cpp
     core/tests/ParamReferenceTests.cpp
     core/tests/PresetCodecTests.cpp
     core/tests/PresetJsonTests.cpp

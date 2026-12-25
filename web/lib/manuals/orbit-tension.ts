@@ -72,7 +72,7 @@ const manual: ProductManual = {
     {
       title: "Nodes A, B, C & D",
       body: [
-        "Each of the four identical slots can load any of eight engines: Phaser-DDL (4/6/8/12-stage asymmetric ZDF allpass cascade with re-entrant 3:2 stereo feedback delay), Doppler (velocity-bounded 3D binaural orbit up to 32 m max distance with counter-rotating Horn+Rotor on positive feedback and Sample-and-Hold 3D coordinate stepping on negative feedback), Van der Pol (envelope-tracked bounded relaxation oscillator-filter entrained to incoming audio), Cavity (three-band resonant enclosure tuned to 264 / 736 / 6332 Hz ratios with 3-wall stereo reflections and transient bend), Octa-Chorus (eight velocity-capped staggered voices spanning jet-flange to lush symphonic chorus), Vortex (six-tap echo-to-resonator morphing constellation with tape-style Doppler glide above 55% Morph and Hann-windowed reverse slices on negative feedback), Micro-Pitch (dual-window stereo pitch shifter spanning fine micro-detune through +12/+7 fifth+octave shimmer and −12/−5 sub spirals) and Non-Lin Halo (steep reverse-suction to gated-slam early reflections feeding cascaded stereo Schroeder diffusers and a four-line Kronecker halo).",
+        "Each of the four identical slots can load any of eight engines: Phaser-DDL (4/6/8/12-stage asymmetric ZDF allpass cascade with re-entrant 3:2 stereo feedback delay), Doppler (velocity-bounded 3D binaural orbit out to about 26 m with counter-rotating Horn+Rotor on positive feedback and Sample-and-Hold 3D coordinate stepping on negative feedback), Van der Pol (envelope-tracked bounded relaxation oscillator-filter entrained to incoming audio), Cavity (three-band resonant enclosure tuned to 264 / 736 / 6332 Hz ratios with 3-wall stereo reflections and transient bend), Octa-Chorus (eight velocity-capped staggered voices spanning jet-flange to lush symphonic chorus), Vortex (six-tap echo-to-resonator morphing constellation with tape-style Doppler glide above 55% Morph and Hann-windowed reverse slices on negative feedback), Micro-Pitch (dual-window stereo pitch shifter spanning fine micro-detune through +12/+7 fifth+octave shimmer and −12/−5 sub spirals) and Non-Lin Halo (steep reverse-suction to gated-slam early reflections feeding cascaded stereo Schroeder diffusers and a four-line Kronecker halo).",
         "Every Node page draws an interactive picture tailored to its active engine (notch spectrum for Phaser-DDL, 3D ear-orbit map for Doppler, live limit-cycle phase portrait for Van der Pol, 3-band cavity magnitude curve for Cavity, tap constellation for Vortex, voice trajectories for Octa-Chorus, pitch shift intervals for Micro-Pitch, and pulse contour for Non-Lin Halo). Drag the handle directly on the graph to sweep the engine’s two primary axes while Rate, Depth, Spread, Feedback and Level sit beside it.",
       ],
       sections: ["Node A", "Node B", "Node C", "Node D"],
@@ -233,9 +233,9 @@ const manual: ProductManual = {
     "mod{n}Hz":
       "Free-running oscillator frequency for Motion modulator {n} when Mode is Free or Free R, from 0.05 to 20.0 Hz.",
     "mod{n}Sustain":
-      "Sustain level of Motion modulator {n} when Shape is ADSR, from 0% to 100%.",
+      "In Envelope mode, how far through its shape Motion modulator {n} holds while a MIDI note is held, from 0% to 100%.",
     "mod{n}Loop":
-      "Loops the ADSR contour of Motion modulator {n} while a MIDI note is held.",
+      "In Envelope mode, repeats the shape of Motion modulator {n} up to its Sustain point while a MIDI note is held. Set Sustain below 100% to hear it.",
     "mod{n}Feel":
       "Rhythmic subdivision multiplier for synced Motion modulator {n}: Straight, Dotted or Triplet.",
     "mod{n}Swing":

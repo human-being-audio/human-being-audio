@@ -64,7 +64,7 @@ The second port takes the sound of an instance that has any: a header line, `{"t
 - **Every scene is checked before it is kept.** It is played against a drum pattern it has not seen. It must follow the hits, look the same twice and throw no error, and the model sees the frames.
 - **Scenes cannot reach the app or the network.** They run on an origin of their own with no bridge, may import only the modules Stage serves, and every request that is not Stage's own is cancelled. No name is looked up for them, and no permission (a microphone, a camera) is granted.
 - **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate. Closing the Screen while it records finishes the take.
-- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. If the set last open cannot be read, the Screen opens another.
+- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. In a set, a scene that does not load plays as an empty one, a Cut or Look that is missing gives way to the built-in one, and the window says which file and why. If the set last open cannot be read, the Screen opens another.
 - **One Stage Screen is open at a time.** Opening a second brings the first to the front.
 
 ### Claude

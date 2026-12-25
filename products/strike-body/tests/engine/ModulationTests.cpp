@@ -185,6 +185,49 @@ TEST_CASE("The telemetry reports the gate, the sources, the routes and the curve
     CHECK(r.last.curvePhase[0] < 0.0f);
 }
 
+TEST_CASE("A synced LFO runs on while the song is stopped, at any block size", "[engine][mod]") {
+    auto p = sb::Params::defaults();
+    p.set(sb::ParamId::lfoMode, 0.0f);   // Sync
+    p.set(sb::ParamId::lfoShape, 2.0f);  // ramp
+    p.set(sb::ParamId::lfoRate, 11.0f);  // 1/16
+    p.set(sb::ParamId::shellMute, 1.0f); // the body alone, whose pitch the LFO moves
+    p.set(sb::ParamId::wireMute, 1.0f);
+    sb::ModRoutes routes{};
+    routes[0] = route(sb::ModSource::lfo, sb::ParamId::bodyHz, 0.3f);
+    // A hit a beat into a song that plays from between two of the LFO's cycles and, with `stops`, halts there: the
+    // host then reports the place it stopped at.
+    const auto take = [&](int block, bool stops) {
+        constexpr int kBeat = 24576, kHeard = 8192; // samples: a block of each size starts there
+        constexpr double kPerSample = 1.0 / kBeat;
+        sb::Engine eng;
+        eng.prepare(48000.0, block, 2);
+        eng.setRoutes(routes);
+        std::vector<float> left(kHeard), l(static_cast<std::size_t>(block)), r(static_cast<std::size_t>(block));
+        for (int n = 0; n < kBeat + kHeard; n += block) {
+            const bool playing = !stops || n < kBeat;
+            const sb::Transport song{60.0 * 48000.0 * kPerSample, 1.1 + (playing ? n : kBeat) * kPerSample, playing};
+            if (n == kBeat) {
+                eng.process(p, song, nullptr, nullptr, 0);
+                eng.trigger(sb::Articulation::main, 1.0f, 1.0f);
+            }
+            eng.process(p, song, l.data(), r.data(), block);
+            if (n >= kBeat)
+                std::copy(l.begin(), l.end(), left.begin() + (n - kBeat));
+        }
+        return left;
+    };
+    for (int block : {64, 512, 2048}) {
+        CAPTURE(block);
+        const auto rolling = take(block, false);
+        const auto stopped = take(block, true);
+        REQUIRE(rms(rolling) > 0.05);
+        double apart = 0.0;
+        for (std::size_t i = 0; i < rolling.size(); ++i)
+            apart = std::max(apart, std::abs(static_cast<double>(rolling[i]) - stopped[i]));
+        CHECK(apart < 1.0e-4);
+    }
+}
+
 TEST_CASE("The tail length covers the routes' longest reach", "[engine][mod]") {
     auto p = sb::Params::defaults();
     const double plain = sb::Engine::tailSeconds(p);

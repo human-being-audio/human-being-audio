@@ -26,7 +26,8 @@ constexpr double kActiveHoldSeconds = 0.35;
 constexpr double kVelvetToFdn = 0.25; // How much of the velvet window also feeds the FDN.
 
 // Precomputed active DVN pulse sorted by delay offset for streaming L2 cache locality.
-struct ActivePulse {
+// Aligned, as the sort that orders them moves each whole at every control tick a sweep lasts.
+struct alignas(16) ActivePulse {
     std::size_t d0 = 0;
     std::size_t w0 = 1;
     double invScaleW = internal::BoxcarDelayBuffer::kInvScale;
@@ -70,7 +71,7 @@ struct Engine::Impl {
     // Input/sidechain guardrails & follower
     std::array<hba::dsp::Lr4Split, 2> subSplit{};
     double subLockRamp = 1.0; // how much of the split sound plays: a switch between the two clicks
-    double subLockStep = 1.0 / 480.0;
+    double switchStep = 1.0 / 480.0;
     hba::dsp::TransientSplit transientSplit{};
     double envFollower = 0.0;
 
@@ -83,6 +84,11 @@ struct Engine::Impl {
     std::array<ActivePulse, kDvnPulseCount> activePulses{};
     std::size_t activePulseCount = 0;
     bool dvnSweeping = false;
+    std::array<double, kDvnPulseCount> pulsePresence{}; // how much of each pulse plays
+    std::size_t pulsesPresent = 0;                      // none plays from here on
+    double pulsesDensity = -1.0;                        // the Density they are moving to, below 0 before the first
+    bool pulsesGliding = false;
+    double pulseCoef = 0.014;
 
     // Chamber 2: 8x8 Kronecker Nonlinear Shimmer & Doppler FDN
     std::array<internal::CubicDelayLine, kFdnLines> fdnDelay{};
@@ -99,7 +105,6 @@ struct Engine::Impl {
     double lfoStepSin = 0.0;
     std::array<internal::DualHannPitchShifter, 2> shimmerShift{};
     std::array<hba::dsp::SvfState, 2> shimmerLp{};
-    bool shimmerActive = false;
     std::size_t dvnStereoOffset = 2u;
     hba::dsp::PassiveEnergyTank energyTank{};
     double shimmerLpHz = 11500.0;
@@ -121,6 +126,7 @@ struct Engine::Impl {
     double smDecay = 2400.0;
     double smDecayTilt = 0.0;
     double smDiffusion = 0.78;
+    double smModDepth = 0.0;
     double smShimmer = 0.0;
     double smShimmerSpread = 0.35;
     double smDrive = 0.12;
@@ -136,6 +142,7 @@ struct Engine::Impl {
     double smOutGain = 1.0;
     double smCeiling = 0.944;
     double smChokeGate = 1.0; // 1 = open, 0 = shut
+    double thaw = 1.0;        // 1 = fed and decaying, 0 = held by Freeze
     bool smoothReady = false;
 
     // Cached sample-rate constants (computed in prepare)
@@ -167,7 +174,7 @@ struct Engine::Impl {
 
     // Dirty-check state for control-rate coefficient builders
     bool dvnValid = false;
-    double lastDvnShape = 0.0, lastDvnDensity = 0.0, lastDvnLen = 0.0, lastDvnDarkness = 0.0;
+    double lastDvnShape = 0.0, lastDvnLen = 0.0, lastDvnDarkness = 0.0;
     bool subCoefsValid = false;
     double lastSubLowCut = 0.0;
     bool toneValid = false;
@@ -180,10 +187,8 @@ struct Engine::Impl {
     ShimmerShift lastShiftMode = ShimmerShift::octUp;
     double lastShimSpread = 0.0;
     bool fdnCoefsValid = false;
-    bool lastFreeze = false;
     double lastFdnSize = 0.0, lastFdnDecay = 0.0, lastFdnDecayTilt = 0.0;
     bool fdnChokeValid = false;
-    bool lastChokeNow = false;
     double lastChokeSize = 0.0, lastChokeDoorSec = 0.0;
 
     // Activity & RMS monitors (mean-square tracked per sample, sqrt once per block)
@@ -205,11 +210,12 @@ struct Engine::Impl {
         sr = std::isfinite(sampleRate) ? std::max(sampleRate, 8000.0) : 48000.0;
         dt = 1.0 / sr;
         smoothFast = hba::dsp::onePoleCoef(0.012, dt);
-        subLockStep = 1.0 / std::max(1.0, 0.01 * sr);
+        switchStep = 1.0 / std::max(1.0, 0.01 * sr);
         smoothSlow = hba::dsp::onePoleCoef(0.035, dt);
         rmsCoef = hba::dsp::onePoleCoef(0.025, dt);
         dcCoef = std::exp(-hba::dsp::kTwoPi * 18.0 * dt);
         geomCoef = hba::dsp::onePoleCoef(0.035, dt * static_cast<double>(kControlInterval));
+        pulseCoef = hba::dsp::onePoleCoef(0.012, dt * static_cast<double>(kControlInterval));
         transientSplit.prepare(sr);
         // Pre-delay up to 260 ms
         for (auto& d : preDelay)
@@ -269,7 +275,6 @@ struct Engine::Impl {
             sh.reset();
         for (auto& lp : shimmerLp)
             lp.reset();
-        shimmerActive = false;
         energyTank.reset();
         tone.reset();
         limiter.reset();
@@ -317,6 +322,7 @@ struct Engine::Impl {
             lfoSin[i] = std::sin(angle);
         }
         smoothReady = false;
+        pulsesDensity = -1.0;
         for (auto& x : sources)
             x = 0.0;
         for (auto& x : sends)
@@ -325,19 +331,38 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sr);
     }
 
-    // Packs only active pulses into a contiguous array sorted by integer delay offset (streaming L2 cache hits).
-    void rebuildActiveDvnPulses(double shape, double density, double lenMs, double darkness) noexcept HBA_NONBLOCKING {
+    // Moves each pulse toward how much Density plays of it and says whether any moved. Each fades by itself over 12 ms:
+    // gliding Density instead would still bring them in whole, one after another.
+    bool glidePulses(double density) noexcept HBA_NONBLOCKING {
+        if (pulsesDensity == density && !pulsesGliding)
+            return false;
+        const bool settle = pulsesDensity < 0.0;
         const double active = dvnActivePulses(density);
+        pulsesDensity = density;
+        pulsesGliding = false;
+        pulsesPresent = 0;
+        for (std::size_t i = 0; i < kDvnPulseCount; ++i) {
+            const double to = std::clamp(active - static_cast<double>(i), 0.0, 1.0);
+            const double away = to - pulsePresence[i];
+            const bool gliding = !settle && std::abs(away) > 1.0e-5;
+            pulsePresence[i] = gliding ? pulsePresence[i] + pulseCoef * away : to;
+            pulsesGliding = pulsesGliding || gliding;
+            if (pulsePresence[i] > 0.0)
+                pulsesPresent = i + 1;
+        }
+        return true;
+    }
+
+    // Packs only active pulses into a contiguous array sorted by integer delay offset (streaming L2 cache hits).
+    void rebuildActiveDvnPulses(double shape, double lenMs, double darkness) noexcept HBA_NONBLOCKING {
         const double lenSamples = std::max(16.0, lenMs * 0.001 * sr);
         const double baseW = dvnPulseWidthSamples(darkness, sr);
         const std::size_t ringMask = dvnRing[0].mask();
 
         std::array<double, kDvnPulseCount> rawW{};
         double sumSq = 0.0;
-        const std::size_t limit =
-            std::min<std::size_t>(kDvnPulseCount, static_cast<std::size_t>(std::ceil(active)) + 1u);
-        for (std::size_t i = 0; i < limit; ++i) {
-            const double presence = std::clamp(active - static_cast<double>(i), 0.0, 1.0);
+        for (std::size_t i = 0; i < pulsesPresent; ++i) {
+            const double presence = pulsePresence[i];
             if (presence <= 1.0e-5)
                 continue;
             const double w = presence * dvnContour(kDvnTable[i].normTime, shape);
@@ -347,7 +372,7 @@ struct Engine::Impl {
         const double normGain = sumSq > 1.0e-8 ? (1.0 / std::sqrt(sumSq)) : 0.0;
 
         activePulseCount = 0;
-        for (std::size_t i = 0; i < limit; ++i) {
+        for (std::size_t i = 0; i < pulsesPresent; ++i) {
             if (rawW[i] <= 1.0e-5)
                 continue;
             const auto& pulse = kDvnTable[i];
@@ -458,6 +483,7 @@ struct Engine::Impl {
             smDecay = static_cast<double>(played[ParamId::decay]);
             smDecayTilt = static_cast<double>(played[ParamId::decayTilt]);
             smDiffusion = static_cast<double>(played[ParamId::diffusion]);
+            smModDepth = static_cast<double>(played[ParamId::modDepth]);
             smShimmer = static_cast<double>(played[ParamId::shimmer]);
             smShimmerSpread = static_cast<double>(played[ParamId::shimmerSpread]);
             smDrive = static_cast<double>(played[ParamId::drive]);
@@ -467,6 +493,7 @@ struct Engine::Impl {
             smWidth = static_cast<double>(played[ParamId::width]);
             smShield = static_cast<double>(played[ParamId::shield]);
             subLockRamp = played.flag(ParamId::subLock) ? 1.0 : 0.0;
+            thaw = played.flag(ParamId::freeze) ? 0.0 : 1.0;
             smDuck = static_cast<double>(played[ParamId::duck]);
             smDryG = targetDryG;
             smWetG = targetWetG;
@@ -492,12 +519,11 @@ struct Engine::Impl {
         // Detect active DVN length/darkness motion so settled presets take the 1-tap streaming fast path.
         dvnSweeping = std::abs(smDvnLength - targetDvnLenMs) > 0.08 ||
                       std::abs(smDarkness - static_cast<double>(played[ParamId::darkness])) > 0.002;
-        const double dvnDensity = static_cast<double>(played[ParamId::dvnDensity]);
-        if (!dvnValid || std::abs(smShape - lastDvnShape) > 1.0e-5 || std::abs(dvnDensity - lastDvnDensity) > 1.0e-5 ||
-            std::abs(smDvnLength - lastDvnLen) > 1.0e-4 || std::abs(smDarkness - lastDvnDarkness) > 1.0e-5) {
-            rebuildActiveDvnPulses(smShape, dvnDensity, smDvnLength, smDarkness);
+        if (glidePulses(static_cast<double>(played[ParamId::dvnDensity])) || !dvnValid ||
+            std::abs(smShape - lastDvnShape) > 1.0e-5 || std::abs(smDvnLength - lastDvnLen) > 1.0e-4 ||
+            std::abs(smDarkness - lastDvnDarkness) > 1.0e-5) {
+            rebuildActiveDvnPulses(smShape, smDvnLength, smDarkness);
             lastDvnShape = smShape;
-            lastDvnDensity = dvnDensity;
             lastDvnLen = smDvnLength;
             lastDvnDarkness = smDarkness;
             dvnValid = true;
@@ -577,38 +603,29 @@ struct Engine::Impl {
         }
 
         // Exact 1st-order Jot multiband absorption shelf + Choke drain per FDN line.
-        const bool freezeNow = played.flag(ParamId::freeze);
-        if (!fdnCoefsValid || geomMoved || freezeNow != lastFreeze || std::abs(smSize - lastFdnSize) > 1.0e-5 ||
+        if (!fdnCoefsValid || geomMoved || std::abs(smSize - lastFdnSize) > 1.0e-5 ||
             std::abs(smDecay - lastFdnDecay) > 1.0e-3 || std::abs(smDecayTilt - lastFdnDecayTilt) > 1.0e-5) {
             for (std::size_t line = 0; line < kFdnLines; ++line) {
                 const double delaySec = std::max(0.0025, smLineBaseMs[line] * smSize * 0.001);
-                fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);
+                fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, false, sr);
             }
-            lastFreeze = freezeNow;
             lastFdnSize = smSize;
             lastFdnDecay = smDecay;
             lastFdnDecayTilt = smDecayTilt;
             fdnCoefsValid = true;
         }
         const bool chokeNow = effectiveChokeNow(played);
-        if (!fdnChokeValid || chokeNow != lastChokeNow ||
-            (chokeNow && (geomMoved || std::abs(smSize - lastChokeSize) > 1.0e-5 ||
-                          std::abs(doorSec - lastChokeDoorSec) > 1.0e-5))) {
-            if (!chokeNow) {
-                for (auto& x : fdnChokeDrain)
-                    x = 1.0;
-            } else {
-                const double denom = std::max(0.015, doorSec * 2.0);
-                for (std::size_t line = 0; line < kFdnLines; ++line) {
-                    const double delaySec = std::max(0.0025, smLineBaseMs[line] * smSize * 0.001);
-                    fdnChokeDrain[line] = std::pow(0.0005, delaySec / denom);
-                }
+        if (chokeNow && (!fdnChokeValid || geomMoved || std::abs(smSize - lastChokeSize) > 1.0e-5 ||
+                         std::abs(doorSec - lastChokeDoorSec) > 1.0e-5)) {
+            const double denom = std::max(0.015, doorSec * 2.0);
+            for (std::size_t line = 0; line < kFdnLines; ++line) {
+                const double delaySec = std::max(0.0025, smLineBaseMs[line] * smSize * 0.001);
+                fdnChokeDrain[line] = std::pow(0.0005, delaySec / denom);
             }
-            lastChokeNow = chokeNow;
             lastChokeSize = smSize;
             lastChokeDoorSec = doorSec;
-            fdnChokeValid = true;
         }
+        fdnChokeValid = chokeNow; // worked out anew each time the door shuts
     }
 };
 
@@ -787,6 +804,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.smDecay += smoothFast * (static_cast<double>(p[ParamId::decay]) - d.smDecay);
         d.smDecayTilt += smoothFast * (static_cast<double>(p[ParamId::decayTilt]) - d.smDecayTilt);
         d.smDiffusion += smoothFast * (static_cast<double>(p[ParamId::diffusion]) - d.smDiffusion);
+        d.smModDepth += smoothFast * (static_cast<double>(p[ParamId::modDepth]) - d.smModDepth);
         d.smShimmer += smoothFast * (static_cast<double>(p[ParamId::shimmer]) - d.smShimmer);
         d.smShimmerSpread += smoothFast * (static_cast<double>(p[ParamId::shimmerSpread]) - d.smShimmerSpread);
         d.smDrive += smoothFast * (static_cast<double>(p[ParamId::drive]) - d.smDrive);
@@ -835,7 +853,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             for (auto& s : d.subSplit)
                 s.reset();
         d.subLockRamp =
-            subLock ? std::min(1.0, d.subLockRamp + d.subLockStep) : std::max(0.0, d.subLockRamp - d.subLockStep);
+            subLock ? std::min(1.0, d.subLockRamp + d.switchStep) : std::max(0.0, d.subLockRamp - d.switchStep);
         if (d.subLockRamp > 0.0) {
             d.subSplit[0].process(d.subCoefs, inL, subL, hiL);
             d.subSplit[1].process(d.subCoefs, inR, subR, hiR);
@@ -854,7 +872,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.transientSplit.process(hiL, hiR, d.smShield, 0.55, transL, transR, bodyL, bodyR);
 
         // Feed wet input (muted cleanly on Freeze so frozen cloud sustains purely)
-        const double feedScale = freeze ? 0.0 : doorGain;
+        d.thaw = freeze ? std::max(0.0, d.thaw - d.switchStep) : std::min(1.0, d.thaw + d.switchStep);
+        const double live = d.thaw * d.thaw * (3.0 - 2.0 * d.thaw);
+        const auto held = [live](double whenLive, double whenFrozen) {
+            return live * whenLive + (1.0 - live) * whenFrozen;
+        };
+        const double feedScale = live * doorGain;
         const double feedL = bodyL * feedScale;
         const double feedR = bodyR * feedScale;
 
@@ -904,7 +927,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         dvnR = d.dvnDiffuser[1][1].process(d.dvnDiffuser[1][0].process(dvnR, dvnDiffG1), dvnDiffG2);
 
         // === CHAMBER 2: 8x8 KRONECKER NONLINEAR SHIMMER & DOPPLER FDN ===
-        const double modDepthMs = static_cast<double>(p[ParamId::modDepth]) * 1.4 * std::min(1.5, d.smSize);
+        const double modDepthMs = d.smModDepth * 1.4 * std::min(1.5, d.smSize);
         const double stepC = d.lfoStepCos;
         const double stepS = d.lfoStepSin;
 
@@ -918,8 +941,10 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             const double delaySamples = delayMs * 0.001 * d.sr;
             double tap = d.fdnDelay[line].readBeforePush(delaySamples);
 
-            // Jot exact 1st-order multiband absorption shelf (handles RT60 + Decay Tilt passively) + Choke drain.
-            tap = d.fdnShelf[line].process(d.fdnShelfCoefs[line], tap) * d.fdnChokeDrain[line];
+            // Jot exact 1st-order multiband absorption shelf (handles RT60 + Decay Tilt passively) + Choke drain, which
+            // comes and goes with the door.
+            tap = held(d.fdnShelf[line].process(d.fdnShelfCoefs[line], tap), tap) *
+                  (1.0 - (1.0 - doorGain) * (1.0 - d.fdnChokeDrain[line]));
 
             // DC blocker prevents sub-Hz offset buildup under asymmetric nonlinear drive.
             const double dcOut = tap - d.fdnDcIn[line] + dcCoef * d.fdnDcOut[line];
@@ -932,17 +957,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double fdnBusL = 0.35355339059327373 * (lineOut[0] - lineOut[2] + lineOut[4] - lineOut[6]);
         const double fdnBusR = 0.35355339059327373 * (lineOut[1] + lineOut[3] - lineOut[5] - lineOut[7]);
 
+        // At Shimmer 0 the shifters still hear the tail, so turning it up never opens them on silence.
         double shimL = 0.0, shimR = 0.0;
         if (d.smShimmer > 1.0e-4) {
-            d.shimmerActive = true;
             shimL = d.shimmerLp[0].lowpass(d.shimmerLpC, d.shimmerShift[0].process(fdnBusL, d.shimRatioL));
             shimR = d.shimmerLp[1].lowpass(d.shimmerLpC, d.shimmerShift[1].process(fdnBusR, d.shimRatioR));
-        } else if (d.shimmerActive) {
-            d.shimmerActive = false;
-            d.shimmerShift[0].reset();
-            d.shimmerShift[1].reset();
-            d.shimmerLp[0].reset();
-            d.shimmerLp[1].reset();
+        } else {
+            d.shimmerShift[0].hear(fdnBusL);
+            d.shimmerShift[1].hear(fdnBusR);
         }
 
         // Exact norm-preserving 8x8 Kronecker Givens scattering matrix (precomputed at control tick).
@@ -950,13 +972,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.scatter.apply(scattered);
 
         // Passive energy-tank regulation keeps nonlinear shimmer + drive strictly bounded.
-        const double tankG = d.energyTank.regulate(scattered, freeze ? 0.32 : 0.65);
+        const double tankG = d.energyTank.regulate(scattered, held(0.65, 0.32));
 
         const double fdnInL = preL + kVelvetToFdn * dvnL;
         const double fdnInR = preR + kVelvetToFdn * dvnR;
         const double shim = d.smShimmer;
-        const double dryLoop = freeze ? 1.0 : std::sqrt(std::max(0.70, 1.0 - 0.30 * shim * shim));
-        const double shimLoop = (freeze ? 0.35 : 0.74) * shim;
+        const double dryLoop = held(std::sqrt(std::max(0.70, 1.0 - 0.30 * shim * shim)), 1.0);
+        const double shimLoop = held(0.74, 0.35) * shim;
         constexpr double kInj = 0.35355339059327373; // 1/sqrt(8)
         const std::array<double, kFdnLines> inj{
             kInj * fdnInL, kInj * fdnInR,  -kInj * fdnInL, kInj * fdnInR,
@@ -968,8 +990,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         for (std::size_t line = 0; line < kFdnLines; ++line) {
             double fb = (scattered[line] * dryLoop + shimLoop * shimInj[line]) * tankG;
-            if (!freeze)
-                fb = evalLoopDrive(fb, d.smDrive);
+            if (live > 0.0)
+                fb = held(evalLoopDrive(fb, d.smDrive), fb);
             d.fdnDelay[line].push(inj[line] + fb);
         }
 

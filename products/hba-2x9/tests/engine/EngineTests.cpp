@@ -13,7 +13,9 @@
 
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
+#include <hba/dsp/probe.h>
 #include <hba/dsp/random.h>
+#include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
@@ -1783,6 +1785,80 @@ TEST_CASE("Reverb Size is the measured RT60 in the mid band", "[engine][fx]") {
     }
 }
 
+TEST_CASE("The phaser's notches stand at the same frequencies at every session rate", "[engine][fx]") {
+    // The sweep held at its lowest, 200 Hz: its first three notches in the response to a quiet impulse.
+    const auto notches = [](double rate) {
+        vl::detail::StereoPhaser6 phaser;
+        phaser.prepare(rate);
+        std::vector<double> h(static_cast<std::size_t>(0.5 * rate));
+        for (std::size_t i = 0; i < h.size(); ++i) {
+            double left = i == 0 ? 1.0e-3 : 0.0, right = left;
+            phaser.process(left, right, 1.0, 0.02, -9.0);
+            h[i] = left;
+        }
+        std::array<double, 3> found{};
+        std::size_t count = 0;
+        double before = 1.0, here = 1.0;
+        for (double hz = 20.0; hz < 2000.0 && count < found.size(); hz *= 1.004) {
+            const double next = 1.0e3 * std::abs(hba::dsp::probe::spectrumAt(h.data(), h.size(), hz, rate));
+            if (here < before && here < next && here < 0.5)
+                found[count++] = hz / 1.004;
+            before = here;
+            here = next;
+        }
+        return found;
+    };
+    const auto reference = notches(48000.0);
+    for (double rate : {44100.0, 96000.0, 192000.0}) {
+        const auto measured = notches(rate);
+        for (std::size_t i = 0; i < reference.size(); ++i) {
+            CAPTURE(rate, i, measured[i], reference[i]);
+            CHECK(measured[i] == Catch::Approx(reference[i]).epsilon(0.02));
+        }
+    }
+}
+
+TEST_CASE("The delay's first echo is at its time after a reset and when it wakes", "[engine][fx]") {
+    constexpr double kRate = 48000.0;
+    constexpr double kWander = vl::detail::StereoDelay::kWowSec + vl::detail::StereoDelay::kFlutterSec;
+    struct Echo {
+        double seconds = 0.0, level = 0.0;
+    };
+    // The top of the left side's first echo of a 2 ms pulse, counted from the pulse's own.
+    const auto firstEcho = [](vl::detail::StereoDelay& delay, double seconds) {
+        constexpr int kPulse = 96;
+        Echo echo;
+        for (int i = 0; i < static_cast<int>(1.4 * seconds * kRate); ++i) {
+            const double in = i < kPulse ? 0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * i / kPulse) : 0.0;
+            double left = in, right = in;
+            delay.process(left, right, 1.0, seconds);
+            if (left - in > echo.level)
+                echo = {(i - kPulse / 2) / kRate, left - in};
+        }
+        return echo;
+    };
+    const auto run = [](vl::detail::StereoDelay& delay, double mix, double seconds, double length) {
+        for (int i = 0; i < static_cast<int>(length * kRate); ++i) {
+            double left = 0.0, right = 0.0;
+            delay.process(left, right, mix, seconds);
+        }
+    };
+    for (double seconds : {0.09, 0.18, 0.75}) {
+        vl::detail::StereoDelay delay;
+        delay.prepare(kRate);
+        const auto afterReset = firstEcho(delay, seconds);
+        run(delay, 1.0, seconds, 4.0);
+        const auto settled = firstEcho(delay, seconds);
+        run(delay, 0.0, 0.4, 12.0); // rung out and asleep, its time moved meanwhile
+        const auto woken = firstEcho(delay, seconds);
+        for (const Echo& echo : {afterReset, settled, woken}) {
+            CAPTURE(seconds, echo.seconds, echo.level, settled.level);
+            CHECK(echo.seconds == Catch::Approx(seconds).margin(kWander + 2.0 / kRate));
+            CHECK(echo.level == Catch::Approx(settled.level).epsilon(0.02));
+        }
+    }
+}
+
 namespace {
 
 constexpr double kLfoFs = 48000.0;
@@ -2484,6 +2560,71 @@ TEST_CASE("MPE: Mono and Legato hand a sounding voice between channels without a
     }
 }
 
+TEST_CASE("A voice carried on by a note of another velocity eases to it, and a fresh note starts at its own",
+          "[engine][velocity]") {
+    using vl::ParamId;
+    using vl::PlayMode;
+    const auto voice = [](PlayMode mode) {
+        auto play = std::make_unique<Played>(vl::ModMatrix{});
+        play->params[ParamId::playMode] = static_cast<float>(mode);
+        play->params[ParamId::glide] = 0.0f;
+        play->params[ParamId::ampRelease] = 0.03f;
+        play->engine.setPlayMode(mode);
+        return play;
+    };
+    // The largest step from one sample to the next about a second note, which Poly takes on the same key.
+    const auto stepAt = [&](PlayMode mode, float velocity) {
+        const auto play = voice(mode);
+        play->engine.noteOn(48, 1.0f);
+        const float before = play->run(12000).back();
+        play->engine.noteOn(mode == PlayMode::poly16 ? 48 : 50, velocity);
+        return largestMove(before, [&] {
+            const auto after = play->run(480);
+            return std::vector<double>(after.begin(), after.end());
+        }());
+    };
+    // How far the filter moves in one sample there, in octaves, its envelope at full depth.
+    const auto cutoffStepAt = [&](PlayMode mode, float velocity) {
+        const auto play = voice(mode);
+        play->params[ParamId::cutoff1] = 200.0f;
+        play->params[ParamId::filtEnvAmt] = 1.0f;
+        play->params[ParamId::filtSustain] = 0.6f;
+        play->engine.noteOn(48, 1.0f);
+        play->run(12000);
+        const auto octaves = [&] { return std::log2(static_cast<double>(play->engine.telemetry().effCutoff1)); };
+        const double before = octaves();
+        play->engine.noteOn(mode == PlayMode::poly16 ? 48 : 50, velocity);
+        std::vector<double> moves;
+        for (int i = 0; i < 480; ++i) {
+            play->run(1);
+            moves.push_back(octaves());
+        }
+        return largestMove(before, moves);
+    };
+    for (const auto mode : {PlayMode::legato, PlayMode::mono, PlayMode::poly16}) {
+        for (const float velocity : {0.3f, 0.6f}) {
+            CAPTURE(static_cast<int>(mode), velocity);
+            CHECK(stepAt(mode, velocity) < 1.2 * stepAt(mode, 1.0f));
+            CHECK(cutoffStepAt(mode, velocity) < cutoffStepAt(mode, 1.0f) + 0.02);
+        }
+        // A note once the last has died away: nothing of the last one's velocity is in it.
+        const auto afterA = [&](float last) {
+            const auto play = voice(mode);
+            play->engine.noteOn(48, last);
+            play->run(4800);
+            play->engine.noteOff(48);
+            play->run(48000);
+            play->engine.noteOn(48, 0.3f);
+            return play->run(480);
+        };
+        const auto loud = afterA(1.0f), same = afterA(0.3f);
+        double apart = 0.0;
+        for (std::size_t i = 0; i < loud.size(); ++i)
+            apart = std::max(apart, std::abs(static_cast<double>(loud[i] - same[i])));
+        CHECK(apart < 1.0e-6);
+    }
+}
+
 TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases to silence", "[engine][touch]") {
     Played play(vl::ModMatrix{});
     play.params[vl::ParamId::ampAttack] = 0.002f;
@@ -2757,4 +2898,89 @@ TEST_CASE("The cycle the editor draws of an oscillator is the one it plays", "[e
                             vl::OscMode::hyperPulse, vl::OscMode::grainComplex})
         for (float shape : {0.25f, 0.5f, 0.75f})
             check(mode, 0, 0.5f, shape, 33);
+}
+
+namespace {
+
+constexpr std::size_t kRecord = 32768;
+
+// The power in each bin of the last kRecord samples, through a window whose sidelobes are under -92 dB.
+std::vector<double> powerSpectrum(const std::vector<float>& x) {
+    const auto fft = std::make_unique<hba::dsp::RealFft<static_cast<int>(kRecord)>>();
+    fft->prepare(static_cast<int>(kRecord));
+    std::vector<float> re(kRecord), im(kRecord);
+    for (std::size_t i = 0; i < kRecord; ++i) {
+        const double t = hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kRecord);
+        const double window =
+            0.35875 - 0.48829 * std::cos(t) + 0.14128 * std::cos(2.0 * t) - 0.01168 * std::cos(3.0 * t);
+        re[i] = static_cast<float>(window * static_cast<double>(x[x.size() - kRecord + i]));
+    }
+    fft->transformComplex(re.data(), im.data(), false);
+    std::vector<double> power(kRecord / 2 + 1);
+    for (std::size_t k = 0; k < power.size(); ++k)
+        power[k] = std::norm(std::complex<double>(static_cast<double>(re[k]), static_cast<double>(im[k])));
+    return power;
+}
+
+} // namespace
+
+TEST_CASE("Hard sync's steps are band-limited on both sides, in the saw and the pulse", "[engine][oscillator]") {
+    // Osc 2 alone, synced to Osc 1. Osc 1's cycle is a whole number of the measured record's bins, so whatever lands
+    // between its harmonics is an alias.
+    constexpr double kHeardHz = 16000.0;
+    const auto aliasesDb = [](vl::OscMode mode, float morph, float shape, std::size_t bin, int note, double ratio) {
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
+        p[vl::ParamId::oscBalance] = 1.0f;
+        p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
+        p[vl::ParamId::osc2Mode] = static_cast<float>(mode);
+        p[vl::ParamId::osc2Wave] = 0.0f; // Classic VA's saw to pulse
+        p[vl::ParamId::osc2Semi] = 0.0f;
+        p[vl::ParamId::osc2Fine] = 0.0f;
+        p[vl::ParamId::wtMorph] = morph;
+        p[vl::ParamId::osc1Shape] = shape;
+        p[vl::ParamId::hyperDensity] = 1.0f;
+        p[vl::ParamId::hyperSpread] = 0.0f;
+        p[vl::ParamId::keyTrack] = 0.0f;
+        p[vl::ParamId::fmAmount] = 0.0f;
+        p[vl::ParamId::ringMod] = 0.0f;
+        p[vl::ParamId::syncAmount] = static_cast<float>(12.0 * std::log2(ratio) / 24.0);
+        p[vl::ParamId::refPitch] = static_cast<float>(440.0 * static_cast<double>(bin) * kTestRate /
+                                                      static_cast<double>(kRecord) / hzOf(note));
+        vl::Engine engine;
+        engine.prepare(kTestRate, 256, 2);
+        engine.setModMatrix(vl::ModMatrix{});
+        engine.noteOn(note, 1.0f);
+        std::vector<float> l(2u * kRecord), r(l.size());
+        for (std::size_t at = 0; at < l.size(); at += 256u)
+            engine.process(p, vl::Transport{}, l.data() + at, r.data() + at, 256);
+        double harmonics = 0.0, aliases = 0.0;
+        const auto power = powerSpectrum(l);
+        for (std::size_t k = 5; k < power.size(); ++k) {
+            if (std::min(k % bin, bin - k % bin) <= 4) // a harmonic, as wide as the window draws it
+                harmonics += power[k];
+            else if (static_cast<double>(k) * kTestRate / static_cast<double>(kRecord) < kHeardHz)
+                aliases += power[k];
+        }
+        return 10.0 * std::log10(aliases / harmonics);
+    };
+    struct Shape {
+        const char* name;
+        vl::OscMode mode;
+        float morph, shape;
+    };
+    for (const Shape& of : {Shape{"Classic VA saw", vl::OscMode::classicVa, 0.0f, 0.5f},
+                            Shape{"Classic VA pulse", vl::OscMode::classicVa, 1.0f, 0.3f},
+                            Shape{"Saw Stack", vl::OscMode::hyperSaw, 0.0f, 0.5f},
+                            Shape{"Saw Stack, half pulse", vl::OscMode::hyperSaw, 0.0f, 0.8f},
+                            Shape{"Pulse Stack", vl::OscMode::hyperPulse, 0.0f, 0.3f}}) {
+        for (double ratio : {1.05, 1.37, 1.75, 2.6}) {
+            CAPTURE(of.name, ratio);
+            const double at220 = aliasesDb(of.mode, of.morph, of.shape, 151u, 57, ratio);
+            const double at880 = aliasesDb(of.mode, of.morph, of.shape, 601u, 81, ratio);
+            CAPTURE(at220, at880);
+            CHECK(at220 < -60.0);
+            CHECK(at880 < -50.0);
+        }
+    }
 }

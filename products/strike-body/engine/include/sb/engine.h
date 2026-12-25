@@ -28,7 +28,7 @@ inline constexpr int kMaxVoices = 4;
 inline constexpr int kReleaseVoices = 2;
 inline constexpr double kStealFadeSeconds = 0.002;
 
-// Where the host's transport stands at the start of a block (the LFO's Sync mode follows it).
+// Where the host's transport stands at the start of a block (the LFO's Sync mode follows it while it plays).
 struct Transport {
     double bpm = 120.0;
     double ppq = 0.0;
@@ -256,9 +256,7 @@ class Engine {
     bool sampleUsesLfo_ = false;
 
     // The LFO's clocks, and its value now.
-    Transport transport_{};
-    double ownPpq_ = 0.0;
-    double ppqNow_ = 0.0;
+    double ppqNow_ = 0.0; // the song's place; with the song stopped it runs on from there
     long long freeSamples_ = 0;
     long long sinceHit_ = 0;
     double quartersSinceHit_ = 0.0;

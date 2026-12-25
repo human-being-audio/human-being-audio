@@ -110,7 +110,7 @@ export const practice = {
       ],
       [
         "products/tract-form/tests/engine/TruthTests.cpp",
-        679,
+        696,
         "Mono and legato restore the previous held member",
         "Returning to the held note",
       ],
@@ -192,7 +192,7 @@ export const practice = {
     sources: [
       [
         "products/lumenverb/engine/src/engine.cpp",
-        1007,
+        1029,
         "d.smDryG * dryL + d.smWetG * wetL",
         "Direct and wet signals",
       ],

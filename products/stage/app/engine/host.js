@@ -29,6 +29,10 @@ export async function loadScene(iframe, url) {
   const doc = win.document;
   const errors = win.stageErrors ?? [];   // collected from the page's first line on (main/scene-page.mjs)
   if (file === null) errors.push(`not a scene file: ${String(url).slice(0, 80)}`);
+  else if (!win.stageErrors) {
+    errors.push("the file is missing");
+    doc.documentElement.replaceChildren();   // the server's own "Not found"
+  }
 
   const manifest = JSON.parse(doc.getElementById("scene")?.textContent ?? "{}");
   const params = Object.fromEntries((manifest.params ?? []).map((p) => [p.name, p.default]));

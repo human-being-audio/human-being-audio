@@ -34,8 +34,10 @@ if(KD_BUILD_PLUGIN)
     add_executable(kd_plugin_tests Tests.cpp LibraryTests.cpp)
     hba_build_for_host_only(kd_plugin_tests)
     target_link_libraries(kd_plugin_tests PRIVATE Kindred hba_allocation_probe hba_plugin_host_testing Catch2::Catch2WithMain kd_warnings)
-    catch_discover_tests(kd_plugin_tests TEST_SPEC "~[timing]" DISCOVERY_MODE PRE_TEST)
+    catch_discover_tests(kd_plugin_tests TEST_SPEC "~[timing]~[files]" DISCOVERY_MODE PRE_TEST)
     catch_discover_tests(kd_plugin_tests TEST_SPEC "[timing]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
+    # A count of the export folder, which every test that prints writes to.
+    catch_discover_tests(kd_plugin_tests TEST_SPEC "[files]" DISCOVERY_MODE PRE_TEST PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(KD_BUILD_PLUGIN)

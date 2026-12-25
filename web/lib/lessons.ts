@@ -65,7 +65,7 @@ export const lessons = [
     catch:
       "If the vowel is hard to hear, try a brighter source. A pure sine gives a filter very little to pick out.",
     screenshot: 0,
-    line: 506,
+    line: 524,
     code: "const double sX = morphX.step(target(ParamId::morphX), controlCoef);",
     translation:
       "When you jump from left to right, the filter travels there in tiny steps. This is called smoothing. It helps prevent a click when a control changes suddenly. The movement you recorded still sets the rhythm.",
@@ -200,8 +200,8 @@ export const lessons = [
     catch:
       "If the tail is the right length but masks the keys from the start, bring Mix down. You can keep the long fade and make it quieter.",
     screenshot: 2,
-    line: 585,
-    code: "fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, freezeNow, sr);",
+    line: 610,
+    code: "fdnShelfCoefs[line] = JotShelfCoefs::make(delaySec, smDecay * 0.001, smDecayTilt, false, sr);",
     translation:
       "The room sends sound around a loop. A filter takes a little away each time. A longer Decay lets more sound survive each trip. Look for 0.001 in the code. It converts the control’s milliseconds into the seconds the filter needs.",
     prompt:

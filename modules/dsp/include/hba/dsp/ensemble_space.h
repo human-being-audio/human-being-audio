@@ -336,6 +336,23 @@ struct HadamardCrystalEcho {
         return std::min(requested, kMargin * (nearlyFull + toFull * (full - nearlyFull)));
     }
 
+    // How long the echo sounds once its input stops, to -60 dB: the tap's own repeats, or the cloud's where those die
+    // away more slowly, then the cloud ringing out alone. It is longest at the most Diffusion and the least Damp.
+    static double tailSeconds(double delaySeconds, double feedback, double diffusion,
+                              double damp) noexcept HBA_NONBLOCKING {
+        // What each repeat keeps of the last where the feedback is at the most that decays, for a note on the loop's
+        // slowest mode. Most notes die away several times sooner, but which do turns on the delay and the sample rate.
+        constexpr double kSlowest = 0.99;
+        const auto repeats = [](double kept) noexcept { return kept > 0.0 ? std::ceil(-3.0 / std::log10(kept)) : 0.0; };
+        const double depth = std::clamp(diffusion, 0.0, 1.0);
+        const double cloudSeconds = depth > 0.0 ? kDiffLens.back() / 48000.0 : 0.0;
+        const double direct = std::clamp(feedback, 0.0, 0.90);
+        const double cloud = std::min(kSlowest, direct / decayingFeedback(2.0, depth, damp));
+        return std::max(delaySeconds * (1.0 + repeats(direct)),
+                        (delaySeconds + cloudSeconds) * (1.0 + repeats(cloud))) +
+               cloudSeconds * repeats(0.62 * depth);
+    }
+
     void prepare(double sampleRate) {
         const double fs = std::clamp(std::isfinite(sampleRate) ? sampleRate : 48000.0, 8000.0, 768000.0);
         cachedSr = fs;

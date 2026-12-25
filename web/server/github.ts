@@ -1,5 +1,10 @@
 import { Context, Effect, Layer, Option, Result, Schema, Stream } from "effect";
-import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
+import {
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 
 import { api } from "../lib/releases.ts";
 import { githubConfig } from "./config.ts";
@@ -14,6 +19,14 @@ export class GithubError extends Schema.TaggedError<
     return this.cause instanceof Error
       ? this.cause.message
       : String(this.cause);
+  }
+
+  // GitHub answered that it has no such thing; any other failure is an outage.
+  get notFound(): boolean {
+    return (
+      HttpClientError.isHttpClientError(this.cause) &&
+      this.cause.response?.status === 404
+    );
   }
 }
 

@@ -18,7 +18,7 @@
     "spread": 0.35,
     "mix": 1.0,
     "focusLowHz": 35.0,
-    "focusHighHz": 280.0,
+    "focusHighHz": 400.0,
     "keyTilt": 0.0,
     "triggerSource": "Sidechain",
     "partMode": "Mid Only",

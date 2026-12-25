@@ -50,12 +50,6 @@ using Page = hba::kit::PageOf<Context>;
 
 std::string choiceText(const Context& ctx, ParamId id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
-std::string pct(double v) {
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(v * 100.0)));
-    return buf;
-}
-
 Target targetOf(const Context& ctx) { return static_cast<Target>(choiceOf(ctx, ParamId::target)); }
 
 // The row the Glide page's Reach and Shift handles stand on: the target's root in the octave above middle C.
@@ -220,19 +214,7 @@ std::unique_ptr<Page> glidePage(Context& ctx, std::shared_ptr<Pictured> pictured
             caps(canvas, ctx, "NO TARGET TONES YET: THE SIDECHAIN IS SILENT", graph.plotX() + graph.px(12.0f),
                  graph.plotY() + graph.plotH() * 0.5f, graph.px(12.0f), 0.55f, 9.0f);
     };
-    g.describe = [pictured](visage::Point u) {
-        const Pictures& now = pictured->now();
-        const double m = static_cast<double>(kMapAxis.value(u.x));
-        const auto& col = now.map[static_cast<std::size_t>(
-            std::clamp(static_cast<int>(std::lround(u.x * static_cast<float>(kMapPoints - 1))), 0, kMapPoints - 1))];
-        std::string out = noteText(m) + " plays";
-        for (int s = 0; s < col.count && s < 3; ++s) {
-            out += (s == 0 ? " " : ", ") + noteText(col.pitch[static_cast<std::size_t>(s)]);
-            if (col.count > 1)
-                out += " " + pct(col.share[static_cast<std::size_t>(s)]);
-        }
-        return out;
-    };
+    g.describe = [pictured](visage::Point u) { return playsText(pictured->now(), kMapAxis.value(u.x)); };
 
     p.valueAt(ParamId::morph, "MORPH", 0, 0);
     p.valueAt(ParamId::glide, "GLIDE", 1, 0);
@@ -681,7 +663,7 @@ std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured)
             const Pictures& now = pictured->now();
             const double last = now.echoSeconds * std::max(2, now.repeatCount + 1);
             float s = 0.5f;
-            while (static_cast<double>(s) < last && s < 64.0f)
+            while (static_cast<double>(s) < last)
                 s *= 2.0f;
             *span = s;
         }
@@ -772,8 +754,10 @@ std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured)
                                     "TILT AND PITCH");
 
         const float base = graph.toY(0.0f);
-        const float w = std::max(4.0f, graph.px(7.0f));
+        const float apart = graph.plotW() * ta.unit(static_cast<float>(now.echoSeconds));
+        const float w = std::clamp(0.7f * apart, 1.0f, std::max(4.0f, graph.px(7.0f)));
         const float presence = off ? 0.35f : 1.0f;
+        float tagsFrom = 0.0f; // where the last tag leaves room for the next
         for (int k = 0; k < now.repeatCount; ++k) {
             const auto& r = now.repeats[static_cast<std::size_t>(k)];
             const float x = graph.toX(ta.unit(static_cast<float>(r.seconds)));
@@ -782,9 +766,8 @@ std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured)
             const float yLoud = graph.toY(dbAxis.unit(static_cast<float>(r.louderDb)));
             canvas.setColor(hba::ui::colour::withAlpha(moveColour(), 0.85f * presence));
             canvas.rectangle(x - w * 0.5f, yLoud, w, std::max(1.0f, base - yLoud));
-            if (now.echoTilt != 0.0) {
-                const float yQuiet = graph.toY(
-                    dbAxis.unit(static_cast<float>(std::max(r.quieterDb, static_cast<double>(kRepeatFloorDb)))));
+            if (now.echoTilt != 0.0 && r.quieterDb >= static_cast<double>(kRepeatFloorDb)) {
+                const float yQuiet = graph.toY(dbAxis.unit(static_cast<float>(r.quieterDb)));
                 canvas.setColor(hba::ui::colour::withAlpha(targetColour(), 0.9f * presence));
                 canvas.rectangle(x - w * 0.5f - graph.px(2.0f), yQuiet - graph.px(1.0f), w + graph.px(4.0f),
                                  std::max(1.0f, graph.px(2.0f)));
@@ -797,9 +780,11 @@ std::unique_ptr<Page> echoPage(Context& ctx, std::shared_ptr<Pictured> pictured)
             }
             if (r.side != 0)
                 tag += std::string(tag.empty() ? "" : " ") + (r.side == 1 ? "L" : "R");
-            if (!tag.empty())
+            if (!tag.empty() && x >= tagsFrom) {
                 caps(canvas, ctx, tag, x - graph.px(20.0f), yLoud - graph.px(14.0f), graph.px(10.0f), 0.7f * presence,
                      7.6f, visage::Font::kCenter, graph.px(40.0f));
+                tagsFrom = x + graph.px(28.0f);
+            }
         }
         if (now.echoTilt != 0.0)
             caps(canvas, ctx,

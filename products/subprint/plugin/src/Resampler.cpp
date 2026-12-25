@@ -11,6 +11,14 @@
 
 namespace ln {
 
+namespace {
+// The rate and tempo a file is made at when the host runs at these.
+double fileRate(double sampleRate) noexcept {
+    return std::isfinite(sampleRate) ? std::clamp(sampleRate, 22050.0, 384000.0) : 48000.0;
+}
+double fileTempo(double bpm) noexcept { return std::isfinite(bpm) ? std::clamp(bpm, kMinBpm, kMaxBpm) : 172.0; }
+} // namespace
+
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Subprint", "Resamples"); }
 
 std::vector<float> renderResample(const ExportRequest& req, const RenderCancelFn& cancelled) {
@@ -35,9 +43,8 @@ Resampler::Resampler()
 
 void Resampler::start(const ExportRequest& request, const juce::String& presetName) {
     ExportRequest safeReq = request;
-    safeReq.sampleRate =
-        std::isfinite(safeReq.sampleRate) ? std::clamp(safeReq.sampleRate, 22050.0, 384000.0) : 48000.0;
-    safeReq.bpm = std::isfinite(safeReq.bpm) ? std::clamp(safeReq.bpm, kMinBpm, kMaxBpm) : 172.0;
+    safeReq.sampleRate = fileRate(safeReq.sampleRate);
+    safeReq.bpm = fileTempo(safeReq.bpm);
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())
@@ -51,6 +58,14 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
     macro1_ = safeReq.params[ParamId::macro1];
     wheel_ = safeReq.wheel;
     routes_ = safeReq.routes;
+    sampleRate_ = safeReq.sampleRate;
+    bpm_ = safeReq.bpm;
+}
+
+bool Resampler::playsAt(float macro1, float wheel, const ModRoutes& routes, double sampleRate,
+                        double bpm) const noexcept {
+    return macro1 == macro1_ && wheel == wheel_ && routes == routes_ && fileRate(sampleRate) == sampleRate_ &&
+           fileTempo(bpm) == bpm_;
 }
 
 } // namespace ln

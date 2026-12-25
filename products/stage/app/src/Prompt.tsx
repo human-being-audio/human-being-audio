@@ -1,13 +1,8 @@
 // The agent's two surfaces: the bar you type in, and the panel that shows what it made.
 import { useState, type ReactNode } from "react";
-import type { Item, Made, MadeFile } from "./stage.d";
-import type { Pad } from "./Rail";
+import type { Item } from "./stage.d";
+import type { Draft } from "./draft";
 import { OUTPUT } from "./Output";
-
-// The file the agent made, if it made one.
-export const fileOf = (made: Made | null | undefined): MadeFile | null => (made && !("error" in made) ? made : null);
-
-export type Draft = { request: string; events: { seconds: number; what: string }[]; made: Made | null; target: Pad | null };
 
 const Spark = () => (
   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">

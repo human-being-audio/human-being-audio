@@ -34,6 +34,11 @@ const STATUS: Record<
     form: true,
     title: "Check your email address",
   },
+  already: {
+    body: "We send an inbox one link a day, and today’s has already gone to this one. Open it and press Confirm to join with the address you gave first, or ask again tomorrow to use another.",
+    form: false,
+    title: "Today’s link is already sent",
+  },
   confirmed: {
     body: (
       <>

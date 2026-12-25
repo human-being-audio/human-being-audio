@@ -563,8 +563,7 @@ struct Browser::Files : juce::Timer {
         SoundKeys keys{};
         double bpm{};
         Params params{};
-        ModRoutes routes{};
-        ModCurves curves = defaultModCurves();
+        Modulation mod;
         std::array<DragPad, kPads> pads{};
         DragBeat beat;
         // The prints asked for; one asked for earlier that is still current is kept, and no other is made.
@@ -575,8 +574,7 @@ struct Browser::Files : juce::Timer {
         // Holds every source alive, so a source's address names it while this result lasts.
         KitAudio audio{};
         std::array<DragPad, kPads> inputs{};
-        ModRoutes routes{};
-        ModCurves curves = defaultModCurves();
+        Modulation mod;
         std::array<Path, kPads> pads{};
         DragBeat beatInput;
         Path beat;
@@ -587,7 +585,10 @@ struct Browser::Files : juce::Timer {
         Path parent;
         KitAudio audio{};
         SoundKeys keys{};
+        // The kit as set, for its file, and as it plays: the wheel on Macro 1, the routes at the depths the host holds.
         Preset preset;
+        Params params{};
+        Modulation mod;
         std::array<Text, kPads> names;
         double bpm{};
     };
@@ -661,7 +662,7 @@ struct Browser::Files : juce::Timer {
         if (revision != freshAt || done != freshDone) {
             const auto& now = job(b, revision);
             fresh = {};
-            if (done && done->routes == now.routes && done->curves == now.curves) {
+            if (done && done->mod == now.mod) {
                 for (Id i = 0; i < kPads; ++i)
                     fresh[i] = done->inputs[i] == now.pads[i] && done->pads[i] != Path();
                 fresh[kPads] = done->beatInput == now.beat && done->beat != Path();
@@ -697,8 +698,7 @@ struct Browser::Files : juce::Timer {
         }
         out->audio = job.audio;
         out->inputs = job.pads;
-        out->routes = job.routes;
-        out->curves = job.curves;
+        out->mod = job.mod;
         out->beatInput = job.beat;
         const auto prior = drags.latest();
         const auto cancel = [&] { return job.ticket != dragId.load(); };
@@ -713,8 +713,7 @@ struct Browser::Files : juce::Timer {
                 return {};
             if (!audio.source)
                 continue;
-            if (prior && prior->inputs[i] == job.pads[i] && prior->routes == job.routes &&
-                prior->curves == job.curves && prior->pads[i].existsAsFile()) {
+            if (prior && prior->inputs[i] == job.pads[i] && prior->mod == job.mod && prior->pads[i].existsAsFile()) {
                 out->pads[i] = prior->pads[i];
                 continue;
             }
@@ -722,27 +721,26 @@ struct Browser::Files : juce::Timer {
                 continue;
             const auto dir = folder(Text(static_cast<int>(i + 1)));
             const auto file = dir.getChildFile(job.pads[i].name + ".wav");
-            const auto print = renderPad(audio, job.params, i, {job.routes, job.curves}, closing);
+            const auto print = renderPad(audio, job.params, i, job.mod, closing);
             if (closing())
                 return {};
-            if (dir != Path() && kit::writeWav24(file, print, audio.rate))
+            if (dir != Path() && kit::writeWav(file, print, audio.rate))
                 out->pads[i] = file;
             else
                 out->failed[i] = true;
         }
         if (beats(job.audio, job.beat.beat)) {
-            if (prior && prior->beatInput == job.beat && prior->routes == job.routes && prior->curves == job.curves &&
-                prior->beat.existsAsFile())
+            if (prior && prior->beatInput == job.beat && prior->mod == job.mod && prior->beat.existsAsFile())
                 out->beat = prior->beat;
             else if (job.wanted[kBeatPrint]) {
                 const auto rate = rateOf(job.audio);
                 const auto dir = folder("beat");
                 const auto file = dir.getChildFile(job.beat.name + ".wav");
-                const auto print = renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat, job.bpm, rate,
-                                              {job.routes, job.curves}, closing);
+                const auto print =
+                    renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat, job.bpm, rate, job.mod, closing);
                 if (closing())
                     return {};
-                if (dir != Path() && kit::writeWav24(file, print, rate))
+                if (dir != Path() && kit::writeWav(file, print, rate))
                     out->beat = file;
                 else
                     out->failed[kBeatPrint] = true;
@@ -788,12 +786,11 @@ struct Browser::Files : juce::Timer {
         for (Id i = 0; i < kPads && out->error.isEmpty(); ++i) {
             if (!job.audio[i].source && !cancel())
                 continue;
-            const auto print = cancel() ? std::vector<float>{}
-                                        : renderPad(job.audio[i], job.preset.params, i,
-                                                    {job.preset.routes, job.preset.curves}, cancel);
+            const auto print =
+                cancel() ? std::vector<float>{} : renderPad(job.audio[i], job.params, i, job.mod, cancel);
             if (cancel())
                 out->error = "Export cancelled.";
-            else if (!kit::writeWav24(
+            else if (!kit::writeWav(
                          folder.getChildFile(kit::padFileName(i, job.preset.kit.labels, job.names[i]) + ".wav"), print,
                          rate))
                 out->error = "Could not write " + kit::padFileName(i, job.preset.kit.labels, job.names[i]) + ".wav.";
@@ -801,7 +798,7 @@ struct Browser::Files : juce::Timer {
                 ++exportDone;
         }
         if (out->error.isEmpty()) {
-            const auto midi = kit::beatMidi(job.preset.kit.beat, job.preset.params, job.preset.routes, job.bpm);
+            const auto midi = kit::beatMidi(job.preset.kit.beat, job.params, job.mod, job.bpm);
             const auto text = serialisePreset(job.preset);
             if (!folder.getChildFile(name + ".mid").replaceWithData(midi.data(), midi.size()) ||
                 !folder.getChildFile(name + ".json").replaceWithText(Text::fromUTF8(text.c_str())))
@@ -1054,6 +1051,13 @@ void Browser::refreshMap(const Text& id) {
     auto target = state.mapId == id ? state : Session{};
     target.mapId = id;
     start({}, target, ScanMode::open, {id, {}, {}});
+}
+void Browser::removeMap(const Text& id) {
+    try {
+        work->maps.remove(id);
+    } catch (const std::exception& e) {
+        warn(Text::fromUTF8(e.what()));
+    }
 }
 void Browser::rescan() {
     if (data && state.mapId.isNotEmpty())
@@ -1795,13 +1799,13 @@ void Browser::groove(std::size_t index) {
 Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
     DragJob job;
     const auto& k = b.host.kit.get();
-    const auto p = b.host.currentParams();
+    auto p = b.host.currentParams();
+    const float wheel = b.host.midiLearn().exportWheel(p[macroParam(0)]);
     const auto name = b.host.presets.currentName();
     job.audio = b.work->rendered;
     job.bpm = beatTempo(p, b.host.sampler);
     job.params = p;
-    job.routes = b.host.playedRoutes();
-    job.curves = b.host.curves.all();
+    job.mod = {b.host.playedRoutes(), b.host.curves.all(), wheel};
     for (Id i = 0; i < kPads; ++i) {
         const auto* s = b.padSource(i);
         if (s)
@@ -1824,7 +1828,8 @@ Browser::Files::DragJob Browser::Files::ask(const Browser& b) {
 }
 std::uint64_t Browser::printRevision() const {
     hba::core::Fnv1a key;
-    const auto params = host.currentParams();
+    auto params = host.currentParams();
+    key(std::bit_cast<std::uint32_t>(host.midiLearn().exportWheel(params[macroParam(0)])));
     for (const float v : params.values)
         key(std::bit_cast<std::uint32_t>(v));
     key(std::bit_cast<std::uint64_t>(beatTempo(params, host.sampler)));
@@ -1879,8 +1884,10 @@ Path Browser::patternFile() const {
     const auto& k = host.kit.get();
     if (!kit::beatNotes(k.beat))
         return {};
-    const auto p = host.currentParams();
-    const auto bytes = kit::beatMidi(k.beat, p, host.playedRoutes(), beatTempo(p, host.sampler));
+    auto p = host.currentParams();
+    const float wheel = host.midiLearn().exportWheel(p[macroParam(0)]);
+    const auto bytes =
+        kit::beatMidi(k.beat, p, {host.playedRoutes(), host.curves.all(), wheel}, beatTempo(p, host.sampler));
     const auto kitName = host.presets.currentName();
     const auto name = juce::File::createLegalFileName(
         (kitName.empty() ? Text("Kindred") : Text::fromUTF8(kitName.c_str())) + " beat.mid");
@@ -1909,12 +1916,21 @@ void Browser::exportKit(const Path& parent) {
     preset.category = "Kits";
     for (auto& pad : preset.kit.pads)
         pad.locked = false;
+    auto params = preset.params;
+    const float wheel = host.midiLearn().exportWheel(params[macroParam(0)]);
     files->exportAsked = ++files->exportId;
     files->exportCancelled = false;
     files->exportDone = 0;
     files->exportCount = 0;
-    files->exporter.request(
-        {files->exportAsked, parent, work->rendered, keys, preset, names, beatTempo(preset.params, host.sampler)});
+    files->exporter.request({files->exportAsked,
+                             parent,
+                             work->rendered,
+                             keys,
+                             preset,
+                             params,
+                             {host.playedRoutes(), preset.curves, wheel},
+                             names,
+                             beatTempo(params, host.sampler)});
 }
 Browser::ExportState Browser::exportState() const {
     ExportState out;

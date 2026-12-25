@@ -96,6 +96,16 @@ template <int NumChannels, int QueueSize, int HistorySize, int FftOrder, int Spe
         take(scope.startIndex2, scope.blockSize2);
     }
 
+    // UI thread: forgets everything heard so far. While nothing drains it the queue keeps the oldest samples it was
+    // given, so an editor that opens starts from here rather than from the sound of when the last one closed.
+    void discard() noexcept {
+        queue_.read(queue_.getNumReady());
+        for (auto& ch : history_)
+            std::ranges::fill(ch, 0.0f);
+        spectrum_.reset();
+        peakLeftDb_ = peakRightDb_ = kFloorDb;
+    }
+
     float history(int channel, int samplesAgo) const noexcept {
         const int idx = (historyWrite_ - 1 - samplesAgo) & (kHistorySize - 1);
         return history_[static_cast<std::size_t>(channel)][static_cast<std::size_t>(idx)];

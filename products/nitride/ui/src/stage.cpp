@@ -1243,12 +1243,13 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         const float ph = h - topH - ctx_.px(16.0f);
         const float midX = px0 + pw * 0.5f;
         const float midY = py0 + ph * 0.5f;
+        const float unit = ph * 0.45f; // full scale, with room above it for what a shaper adds
 
         hline(canvas, px0, midY, pw, ctx_.px(0.8f), t.inkA(0.08f));
         vline(canvas, midX, py0, ph, ctx_.px(0.8f), t.inkA(0.08f));
         // Unity diagonal reference y = x
         canvas.setColor(t.inkA(0.11f));
-        canvas.segment(px0, py0 + ph, px0 + pw, py0, ctx_.px(0.9f), false);
+        canvas.segment(px0, midY + unit, px0 + pw, midY - unit, ctx_.px(0.9f), false);
 
         // Exact shaper transfer curve evalShaperTransfer
         constexpr int kSteps = 64;
@@ -1260,7 +1261,7 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             const double xIn = -1.0 + 2.0 * static_cast<double>(u);
             const double yOut = std::clamp(evalShaperTransfer(mode, static_cast<double>(drive), xIn), -1.05, 1.05);
             const float x = px0 + u * pw;
-            const float y = midY - static_cast<float>(yOut) * (ph * 0.45f);
+            const float y = midY - static_cast<float>(yOut) * unit;
             if (i > 0)
                 canvas.segment(prevX, prevY, x, y, ctx_.px(1.8f), true);
             prevX = x;

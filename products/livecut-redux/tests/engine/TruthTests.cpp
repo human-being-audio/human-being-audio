@@ -12,6 +12,7 @@
 
 #include <hba/core/test/sweep.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -511,6 +512,79 @@ TEST_CASE("Blocks land on the host's units through a tempo step and a tempo ramp
         REQUIRE(rig.cutter->error() == Cutter::Error::none);
         checkBlocksOnHostGrid(rig, rig.phrases());
     }
+}
+
+TEST_CASE("A Grid change inside a phrase moves neither its modulation nor its picture", "[truth]") {
+    // Eighths to sixteenths, sixteenths to eighths and eighths to triplets, for a phrase begun on its bar line and one
+    // begun a beat into it.
+    const auto [before, after] = GENERATE(table<int, int>({{1, 3}, {3, 1}, {1, 2}}));
+    const auto from = GENERATE(0.0, 1.0);
+    CAPTURE(lc::kGridUnits[static_cast<std::size_t>(before)], lc::kGridUnits[static_cast<std::size_t>(after)], from);
+    constexpr double bpm = 120.0;
+    constexpr int kBlock = 64;
+    auto patch = plainPatch(0, before, 5);
+    patch.params.set(P::phraseMin, 4.0f);
+    patch.params.set(P::phraseMax, 4.0f);
+    patch.params.set(P::mod1Rate, 3.0f); // four bars a cycle
+    patch.routes = {};
+    patch.routes[0] = lc::makeRoute(lc::ModSource::phrase, P::rollCurve, 1.0f);
+    patch.routes[1] = lc::makeRoute(lc::ModSource::mod1, P::ampMin, -1.0f);
+    auto changed = patch;
+    changed.params.set(P::grid, static_cast<float>(after));
+
+    // The phrase counted in beats, which no Grid changes.
+    PhraseOrigin inBeats;
+    inBeats.startUnits = from;
+    inBeats.unitsPerBar = 4;
+    inBeats.beatsPerBar = 4.0;
+    inBeats.bpm = bpm;
+    inBeats.bars = 4;
+
+    TruthRig rig(patch);
+    const auto& cutter = *rig.cutter;
+    std::uint32_t serial = 0;
+    int planned = 0;
+    const auto frames = static_cast<std::int64_t>((16.0 - from) / beatsPerFrame(bpm)) - kBlock;
+    for (std::int64_t done = 0; done < frames; done += kBlock) {
+        const auto beat = from + static_cast<double>(done) * beatsPerFrame(bpm);
+        if (beat >= 2.0)
+            rig.runtime->setParams(changed.params);
+        rig.block(beat, bpm, kBlock);
+        const auto units = static_cast<double>(cutter.activeUnitsPerBar());
+        if (cutter.reportSerial() == serial || cutter.blockStartUnits() < units)
+            continue;
+        serial = cutter.reportSerial();
+        ++planned;
+        const auto starts = cutter.blockStartUnits() * 4.0 / units;
+        INFO("the block on beat " << starts);
+        const BlockSources sources{rig.runtime->params(), rig.runtime->routes(), rig.runtime->curves(),
+                                   rig.runtime->sources()};
+        const auto expected = blockParamsAt(sources, blockPoint(inBeats, starts));
+        const auto read = rig.runtime->played();
+        CHECK(read[P::rollCurve] == Catch::Approx(expected[P::rollCurve]).margin(1.0e-5));
+        CHECK(read[P::ampMin] == Catch::Approx(expected[P::ampMin]).margin(1.0e-5));
+        CHECK(rig.runtime->sources()[static_cast<std::size_t>(lc::ModSource::phrase)] ==
+              Catch::Approx((beat - from) / (16.0 - from)).margin(1.0e-4));
+
+        lc::PhraseReport report;
+        cutter.reportPhrase(report);
+        CHECK(report.unitsPerBar == units);
+        CHECK(report.startUnits == Catch::Approx(from / 4.0 * units));
+        CHECK(report.cuts[0].source == Catch::Approx(from / 4.0 * units));
+        auto at = from / 4.0 * units;
+        for (std::size_t b = 0; b < report.blockCount; ++b) {
+            const auto& block = report.blocks[b];
+            CHECK(block.start == Catch::Approx(at));
+            for (int c = 0; c < block.cutCount; ++c) {
+                const auto& cut = report.cuts[static_cast<std::size_t>(block.firstCut + c)];
+                CHECK(cut.start == Catch::Approx(at));
+                at += static_cast<double>(cut.units);
+            }
+            CHECK(block.end == Catch::Approx(at));
+        }
+        CHECK(cutter.blockEndUnits() == Catch::Approx(at));
+    }
+    CHECK(planned >= 3);
 }
 
 TEST_CASE("Every cut lands within half a frame of its host position through a tempo ramp", "[truth]") {

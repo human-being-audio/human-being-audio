@@ -21,7 +21,7 @@
         "stutter": 0.93,
         "stutterArea": 0.89,
         "repeatsMin": 2,
-        "repeatsMax": 5,
+        "repeatsMax": 4,
         "quantize": "Beat",
         "straight": true,
         "mix": 1.0,

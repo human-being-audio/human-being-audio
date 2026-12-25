@@ -12,6 +12,7 @@
 #include "ss/dsp_law.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
@@ -105,6 +106,7 @@ struct CymbalPlate {
         double betaDecMul = 0.9999;
         double strikeDecMul = 0.9999;
         double microLpG = 0.4;
+        double noise = 1.0;
         double hpG = 0.025;
         double pingImpDecMul = 0.98;
         double pingRingDecMul = 0.998;
@@ -266,6 +268,7 @@ struct CymbalPlate {
         bc.open01 = open01;
         bc.shimmerLevel = shimmerLevel;
         bc.microLpG = 1.0 - std::exp(-law::kTwoPi * 4400.0 * invFs);
+        bc.noise = hba::dsp::noiseRateScale(safeFs);
         bc.hpG = 1.0 - std::exp(-law::kTwoPi * law::kPlateHighpassHz * invFs);
 
         // Crash bloom rise time: fast snap on hats & ride bows, organic bloom on edge crashes & wire brushes!
@@ -413,8 +416,8 @@ struct CymbalPlate {
         }
 
         // 1. Chaotic Cross-FM Bronze Oscillator Core (pure phase-correlated Bessel chaos, zero static!)
-        const double wL = nextWhite();
-        const double wR = nextWhite();
+        const double wL = nextWhite() * bc.noise;
+        const double wR = nextWhite() * bc.noise;
         microLpL += bc.microLpG * (wL - microLpL);
         microLpR += bc.microLpG * (wR - microLpR);
 

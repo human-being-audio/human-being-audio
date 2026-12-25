@@ -88,14 +88,20 @@ class GrainShifter {
     void reset() noexcept HBA_NONBLOCKING {
         ring_.reset();
         grains_.phase = 0.0;
+        rising_ = true;
     }
     double meanDelaySamples() const noexcept HBA_NONBLOCKING { return kMinDelaySamples + 0.5 * grain_; }
 
     double process(double x, double ratio) noexcept HBA_NONBLOCKING {
         ring_.push(x);
         const double slope = 1.0 - ratio; // delay change per sample
+        // As the pitch turns through zero the grains run back the way they came, from the delays they are at.
+        if ((slope >= 0.0) != rising_) {
+            rising_ = slope >= 0.0;
+            grains_.phase = grains_.phase > 0.0 ? 1.0 - grains_.phase : 0.0;
+        }
         grains_.advance(std::abs(slope) / grain_);
-        const auto delayAt = [&](double ph) { return kMinDelaySamples + grain_ * (slope >= 0.0 ? ph : 1.0 - ph); };
+        const auto delayAt = [&](double ph) { return kMinDelaySamples + grain_ * (rising_ ? ph : 1.0 - ph); };
         const double a = grains_.phase;
         const double b = grains_.second();
         return GrainPair::window(a) * ring_.read(delayAt(a)) + GrainPair::window(b) * ring_.read(delayAt(b));
@@ -106,6 +112,7 @@ class GrainShifter {
     double grain_ = 2208.0;
     HermiteDelayRing ring_{};
     GrainPair grains_{};
+    bool rising_ = true;
 };
 
 // The reverse heads: a grain pair per head reads the tape backwards over that head's own echo time, so its
@@ -184,10 +191,6 @@ class Diffuser {
     double length_ = 0.0, lengthCoef_ = 0.001;
 };
 
-// White noise of one peak spreads its power up to half the sample rate, so what a filter keeps of it falls as the rate
-// rises: this holds it where it is at 48 kHz.
-inline double noiseRateGain(double sampleRate) noexcept HBA_NONBLOCKING { return std::sqrt(sampleRate / 48000.0); }
-
 // A spring tank after Valimaki, Parker and Abel (2010): a delay for the wave's transit and a cascade of stretched
 // allpasses whose group delay falls with frequency (the descending "drip" of a struck spring), in a loop whose
 // gain sets the decay, between steep low-passes at the spring's cutoff. Inside the loop only a gentle damping
@@ -215,7 +218,7 @@ class SpringTank {
         dampCoef_ = std::exp(-hba::dsp::kTwoPi * kDampHz / sampleRate);
         hpCoef_ = std::exp(-hba::dsp::kTwoPi * 140.0 / sampleRate);
         burstCoef_ = std::exp(-1.0 / (0.014 * sampleRate));
-        noiseGain_ = noiseRateGain(sampleRate);
+        noiseGain_ = hba::dsp::noiseRateScale(sampleRate);
         reset();
     }
 

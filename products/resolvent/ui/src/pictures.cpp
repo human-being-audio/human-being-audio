@@ -11,6 +11,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
+#include <numeric>
 
 namespace cn::ui {
 
@@ -30,6 +31,12 @@ std::string hzText(double hz) {
         std::snprintf(buf, sizeof buf, "%.2f kHz", hz / 1000.0);
     else
         std::snprintf(buf, sizeof buf, "%.0f Hz", hz);
+    return buf;
+}
+
+std::string pct(double v) {
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(v * 100.0)));
     return buf;
 }
 
@@ -99,6 +106,23 @@ std::string notesLine(const Context& ctx) {
     for (int step = 0; step < 12; ++step)
         if (((set >> step) & 1u) != 0u)
             out += " " + pitchClassText(root + step);
+    return out;
+}
+
+std::string playsText(const Pictures& p, float pitch) {
+    const auto& col = p.map[static_cast<std::size_t>(std::clamp(
+        static_cast<int>(std::lround(kMapAxis.unit(pitch) * static_cast<float>(kMapPoints - 1))), 0, kMapPoints - 1))];
+    std::array<std::size_t, law::kMaxShares> order{};
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.begin() + col.count,
+                     [&](std::size_t a, std::size_t b) { return col.share[a] > col.share[b]; });
+    std::string out = noteText(static_cast<double>(pitch)) + " plays";
+    for (int i = 0; i < col.count && i < 3; ++i) {
+        const std::size_t s = order[static_cast<std::size_t>(i)];
+        out += (i == 0 ? " " : ", ") + noteText(col.pitch[s]);
+        if (col.count > 1)
+            out += " " + pct(col.share[s]);
+    }
     return out;
 }
 

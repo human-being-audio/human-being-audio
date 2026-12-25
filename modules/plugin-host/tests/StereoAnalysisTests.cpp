@@ -285,3 +285,52 @@ TEST_CASE("One infinite peak in the report leaves the meter it reads", "[analysi
     channel.update(visuals, 6.0f);
     CHECK(visuals.peakDbLeft == Catch::Approx(db(0.5f)).margin(0.001));
 }
+
+TEST_CASE("An editor that opens on silence shows silence, whatever played while none was open", "[analysis]") {
+    std::vector<float> loud(4096), silence(4096, 0.0f);
+    for (std::size_t i = 0; i < loud.size(); ++i)
+        loud[i] = 0.9f * static_cast<float>(std::sin(2.0 * std::numbers::pi * static_cast<double>(i) / 64.0));
+    const auto playUnread = [&](auto& channel) {
+        // An editor that has closed, then more than the queue holds with none to read it, then silence.
+        channel.push(loud.data(), loud.data(), loud.data(), loud.data(), 4096);
+        channel.setTelemetry(peaks(0.9f, 0.9f, 0.9f, 0.9f));
+        for (int block = 0; block < 16; ++block) {
+            channel.push(loud.data(), loud.data(), loud.data(), loud.data(), 4096);
+            channel.setTelemetry(peaks(0.9f, 0.9f, 0.9f, 0.9f));
+        }
+        channel.push(silence.data(), silence.data(), silence.data(), silence.data(), 4096);
+        channel.setTelemetry(peaks(0.0f, 0.0f, 0.0f, 0.0f));
+    };
+    {
+        using Channel = hba::host::StereoAnalysisChannel<SpectrumVisuals, hba::host::SpectrumOf::output>;
+        const auto channel = std::make_unique<Channel>();
+        SpectrumVisuals closed, opened;
+        channel->push(loud.data(), loud.data(), loud.data(), loud.data(), 4096);
+        channel->update(closed, 0.0f);
+        REQUIRE(closed.peakDbLeft > -1.0f);
+        playUnread(*channel);
+        channel->discard();
+        channel->update(opened, 0.0f);
+        CHECK(opened.peakDbLeft == -100.0f);
+        CHECK(opened.peakDbRight == -100.0f);
+        CHECK(opened.inPeakDbLeft == -100.0f);
+        CHECK(*std::ranges::max_element(opened.spectrumDb) == -100.0f);
+        // What plays from here on is shown.
+        channel->push(loud.data(), loud.data(), loud.data(), loud.data(), 4096);
+        channel->update(opened, 0.0f);
+        CHECK(opened.peakDbLeft > -1.0f);
+        CHECK(*std::ranges::max_element(opened.spectrumDb) > -3.0f);
+    }
+    {
+        using Channel =
+            hba::host::StereoAnalysisChannel<MeterVisuals, hba::host::SpectrumOf::none, hba::host::MeterSource::none,
+                                             hba::host::MeterSource::telemetry>;
+        const auto channel = std::make_unique<Channel>();
+        MeterVisuals opened;
+        playUnread(*channel);
+        channel->discard();
+        channel->update(opened, 0.0f);
+        CHECK(opened.peakDbLeft == -100.0f);
+        CHECK(opened.peakDbRight == -100.0f);
+    }
+}

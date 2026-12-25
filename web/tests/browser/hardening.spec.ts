@@ -2,11 +2,13 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PRODUCT_SLUGS, PRODUCTS_BY_SLUG, STUDIO } from "../../lib/catalog.ts";
+import type { ProductSlug } from "../../lib/catalog.ts";
 import { readProductChangelog } from "../../lib/changelog-fs.ts";
 import { changelogPath, releasedNotes } from "../../lib/changelog.ts";
 import { LISTED_GUIDE } from "../../lib/guide.ts";
 import { UPDATED } from "../../lib/legal.ts";
 import { MEDIA_CACHE_CONTROL } from "../../lib/media-cache.ts";
+import { FACTORY_PRESETS } from "../../lib/presets.ts";
 import { PORTAL } from "../../lib/store.ts";
 import { organizationSameAs, pluginPath } from "../../lib/structured-data.ts";
 import {
@@ -23,6 +25,17 @@ interface ViolationRecord {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+// Every preset of the plug-in's bank stands on the open page, under its category.
+const showsItsBank = async (page: Page, slug: ProductSlug): Promise<void> => {
+  const { categories } = FACTORY_PRESETS[slug];
+  const section = page.locator("#presets");
+  await expect(section).toBeVisible();
+  await expect(section.locator(".preset-group")).toHaveCount(categories.length);
+  await expect(section.locator(".preset-group__list li")).toHaveCount(
+    categories.flatMap(({ presets }) => presets).length
+  );
+};
 
 const readCspViolations = async (page: Page): Promise<ViolationRecord[]> =>
   await page.evaluate((): ViolationRecord[] => {
@@ -310,12 +323,7 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   ).toHaveAttribute("href", "/plugins/lumenverb/changelog");
 
   // Factory preset list renders grouped by category and matches the hero Sounds link.
-  const presetsSection = page.locator("#presets");
-  await expect(presetsSection).toBeVisible();
-  await expect(presetsSection.locator(".preset-group")).toHaveCount(6);
-  await expect(presetsSection.locator(".preset-group__list li")).toHaveCount(
-    36
-  );
+  await showsItsBank(page, "lumenverb");
 
   // macOS install notes document Customize format choices and exact uninstall bundle paths.
   await page
@@ -337,13 +345,10 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await expect(page.locator("#pages")).toBeVisible();
   await fitsTheScreen(page);
 
-  // Peak Mantle's product page, 34-preset bank and full written manual render cleanly.
+  // Peak Mantle's product page, bank and full written manual render cleanly.
   await page.goto("/plugins/peak-mantle");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
-  const crestPresets = page.locator("#presets");
-  await expect(crestPresets).toBeVisible();
-  await expect(crestPresets.locator(".preset-group")).toHaveCount(6);
-  await expect(crestPresets.locator(".preset-group__list li")).toHaveCount(34);
+  await showsItsBank(page, "peak-mantle");
   await fitsTheScreen(page);
 
   await page.goto("/plugins/peak-mantle/manual");
@@ -354,15 +359,10 @@ test("paid plug-in pages before their release show no Buy, and their presets and
   await expect(page.locator("#pages")).toBeVisible();
   await fitsTheScreen(page);
 
-  // Hitglide's product page, 36-preset bank and full written manual render cleanly.
+  // Hitglide's product page, bank and full written manual render cleanly.
   await page.goto("/plugins/hitglide");
   await expect(page.locator('[data-track="buy"]')).toHaveCount(0);
-  const hitglidePresets = page.locator("#presets");
-  await expect(hitglidePresets).toBeVisible();
-  await expect(hitglidePresets.locator(".preset-group")).toHaveCount(7);
-  await expect(hitglidePresets.locator(".preset-group__list li")).toHaveCount(
-    36
-  );
+  await showsItsBank(page, "hitglide");
   await fitsTheScreen(page);
 
   await page.goto("/plugins/hitglide/manual");

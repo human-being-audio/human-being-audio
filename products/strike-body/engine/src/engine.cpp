@@ -4,6 +4,7 @@
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <cmath>
@@ -65,7 +66,7 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
     room_.prepare(sampleRate_);
 
     // Constants that would otherwise count samples: each keeps its time (or level per hertz) at any rate.
-    noiseScale_ = noiseRateScale(sampleRate_);
+    noiseScale_ = hba::dsp::noiseRateScale(sampleRate_);
     wireLowpassL_ = wireLowpassR_ = WireLowpass(sampleRate_);
     tensionInterval_ = std::max(1, static_cast<int>(std::lround(8.0 * sampleRate_ / 48000.0)));
     clickBurstSamples_ = kClickBurstSeconds * sampleRate_;
@@ -80,7 +81,6 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 void Engine::reset() noexcept HBA_NONBLOCKING {
     silence();
     triggerSeq_ = 0;
-    ownPpq_ = 0.0;
     ppqNow_ = 0.0;
     freeSamples_ = 0;
     sinceHit_ = 0;
@@ -319,19 +319,15 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) noexce
 }
 
 void Engine::process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING {
-    Transport own;
-    own.ppq = ownPpq_;
-    process(params, own, outL, outR, numSamples);
-    if (numSamples > 0)
-        ownPpq_ += static_cast<double>(numSamples) * own.bpm / 60.0 / sampleRate_;
+    process(params, Transport{}, outL, outR, numSamples);
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* outL, float* outR,
                      int numSamples) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals flushDenormals;
     cachedParams_ = params;
-    transport_ = transport;
-    ppqNow_ = transport.ppq;
+    if (transport.playing)
+        ppqNow_ = transport.ppq;
     lfoCfg_[0] = lfoConfig(params);
     for (int k = 0; k < kMacroCount; ++k)
         macroValues_[src(macroSource(k))] = std::clamp(static_cast<double>(params.real(macroParam(k))), 0.0, 1.0);
@@ -341,8 +337,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
     const double sr = sampleRate_;
     const double invSr = 1.0 / sr;
-    const double qps = std::max(1.0, transport_.bpm) / 60.0 / sr;
-    lfoValue_ = lfoAt(transport_.ppq);
+    const double qps = std::max(1.0, transport.bpm) / 60.0 / sr;
+    lfoValue_ = lfoAt(ppqNow_);
     const bool wasBypassed = std::exchange(bypassed_, params.flag(ParamId::bypass));
     if (bypassed_) {
         if (!wasBypassed)
@@ -355,7 +351,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         sinceHit_ += numSamples;
         quartersSinceHit_ += static_cast<double>(numSamples) * qps;
         publishSinceHit();
-        ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * qps;
+        ppqNow_ += static_cast<double>(numSamples) * qps;
         return;
     }
 
@@ -472,7 +468,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
 
     for (int i = 0; i < numSamples; ++i) {
         if (sampleUsesLfo_)
-            lfoValue_ = lfoAt(transport_.ppq + static_cast<double>(i) * qps);
+            lfoValue_ = lfoAt(ppqNow_ + static_cast<double>(i) * qps);
         double rawBodyL = 0.0, rawBodyR = 0.0;
         double rawShellL = 0.0, rawShellR = 0.0;
         double rawWireL = 0.0, rawWireR = 0.0;
@@ -882,7 +878,7 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         blockPeakL = std::max(blockPeakL, std::abs(fL));
         blockPeakR = std::max(blockPeakR, std::abs(fR));
     }
-    ppqNow_ = transport_.ppq + static_cast<double>(numSamples) * qps;
+    ppqNow_ += static_cast<double>(numSamples) * qps;
 
     // Live 24-mode energy (the loudest voice per mode)
     for (auto& x : telemetry_.modeEnergy)

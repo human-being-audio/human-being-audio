@@ -17,6 +17,7 @@
 
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_template_test_macros.hpp>
@@ -384,6 +385,73 @@ TEST_CASE("A step due before the song starts plays as it starts", "[engine][groo
         for (int i = 1; i < 4; ++i)
             CHECK(std::abs(hits[static_cast<std::size_t>(i)].sample - (i * 6000 - 1440)) <= 1);
     }
+}
+
+TEST_CASE("The groove waits out a count-in, and beat 0 plays its first step once", "[engine][groove]") {
+    ss::GroovePattern pattern{};
+    pattern.lanes[0][0].active = true;
+    pattern.lanes[1] = hatsAt(-30).lanes[0];
+    Song song;
+    for (double from : {-4.0, -1.5, -0.3}) {
+        CAPTURE(from);
+        song.from = from;
+        std::array<std::vector<double>, 2> beats;
+        for (const auto& hit : playSong(pattern, song, (0.45 - from) * 0.5))
+            beats[static_cast<std::size_t>(hit.trigger.lane)].push_back(hit.beat);
+        REQUIRE(beats[0].size() == 1);
+        CHECK(beats[0][0] == Catch::Approx(0.0).margin(1.0e-4));
+        // Steps set 30 ms early: the first has its lead here, where a song that starts on beat 0 has none.
+        REQUIRE(beats[1].size() == 3);
+        for (std::size_t i = 0; i < 3; ++i)
+            CHECK(beats[1][i] == Catch::Approx(0.25 * static_cast<double>(i) - 0.06).margin(1.0e-4));
+    }
+
+    // Back to a count-in from the middle of a song, and stopped there with Latch on, which plays on from step 1.
+    ss::dsp::GrooveRuntime groove;
+    groove.reset();
+    std::vector<double> beats;
+    beats.reserve(64);
+    const auto play = [&](double from, double to, bool playing) {
+        for (int n = 0; n < static_cast<int>((to - from) * 24000.0); ++n) {
+            const double beat = from + n / 24000.0;
+            groove.tickSample(48000.0, 120.0, beat, playing, true, pattern, 2, 0.0, 0.0, {16, 16, 16, 16}, true,
+                              [&](const ss::dsp::GrooveTrigger& hit) {
+                                  if (hit.lane == 0)
+                                      beats.push_back(beat);
+                              });
+        }
+    };
+    play(8.0, 9.0, true);
+    CHECK(beats == std::vector{8.0});
+    beats.clear();
+    play(-4.0, -2.0, true);
+    CHECK(beats.empty());
+    CHECK(groove.activeDisplayStep[0] == -1);
+    play(0.0, 1.0, false);
+    CHECK(beats == std::vector{0.0});
+}
+
+TEST_CASE("A host's loop one step long plays that step on every pass", "[engine][groove]") {
+    const int timing = GENERATE(0, -20, 20);
+    Song song;
+    for (int rate : {0, 1, 2, 3, 4, 5})
+        for (double from : {0.0, 7.0}) // the loop's step
+            for (bool reports : {true, false}) {
+                CAPTURE(timing, rate, from, reports);
+                const double step = ss::kGrooveRateQuarters[static_cast<std::size_t>(rate)];
+                song.rate = rate;
+                song.from = song.loopStart = from * step;
+                song.loopEnd = (from + 1.0) * step;
+                song.reportsLoop = reports;
+                const double pass = step * 0.5; // seconds
+                const auto hits = playSong(hatsAt(timing), song, 16.0 * pass - 0.025);
+                REQUIRE(hits.size() == 16);
+                for (std::size_t i = 1; i < 16; ++i) {
+                    CAPTURE(i);
+                    const double due = static_cast<double>(i) * pass + timing * 0.001;
+                    CHECK(hits[i].sample / 48000.0 == Catch::Approx(due).margin(0.0001));
+                }
+            }
 }
 
 TEST_CASE("A groove played early keeps every step of a host's loop, once a pass", "[engine][groove]") {
@@ -997,6 +1065,64 @@ TEST_CASE("The Overhead Room decays the same at every sample rate and never stop
         for (std::size_t i = 0; i < levels.size(); ++i) {
             CAPTURE(sr, i, levels[i], reference[i]);
             CHECK(std::abs(levels[i] - reference[i]) < 3.0);
+        }
+    }
+}
+
+TEST_CASE("Every noise layer is as loud at each sample rate", "[engine][truth][noise]") {
+    using ss::ParamId;
+    struct Layer {
+        const char* name;
+        int note;
+        std::vector<std::pair<ParamId, float>> set;
+    };
+    std::vector<Layer> layers{
+        {"air", 42, {{ParamId::airLevel, 1.0f}}},
+        {"dark air", 42, {{ParamId::airLevel, 1.0f}, {ParamId::airColor, -1.0f}}},
+        {"pedal chick", 44, {}},
+        {"brush", 42, {{ParamId::stickLevel, 1.0f}, {ParamId::stickType, 2.0f}}},
+        {"plate", 51, {{ParamId::plateLevel, 1.0f}}},
+    };
+    for (const auto* name : {"shaker 1", "shaker 2", "shaker 3", "shaker 4", "shaker 5", "shaker 6"})
+        layers.push_back(
+            {name, 70, {{ParamId::shakerLevel, 1.0f}, {ParamId::shakerModel, static_cast<float>(layers.size() - 5)}}});
+    // The layer alone from 1 to 8 kHz, over ten hits a tenth of a second apart.
+    const auto level = [](const Layer& layer, double sr) {
+        ss::Params p;
+        for (const auto silent : {ParamId::metalLevel, ParamId::plateLevel, ParamId::shakerLevel, ParamId::stickLevel,
+                                  ParamId::airLevel, ParamId::drive, ParamId::crunch, ParamId::transPunch,
+                                  ParamId::roomMix, ParamId::limit, ParamId::grooveMode})
+            p[silent] = 0.0f;
+        for (const auto& [id, value] : layer.set)
+            p[id] = value;
+        ss::Engine engine;
+        engine.prepare(sr, 240);
+        engine.syncParams(p);
+        const auto low = hba::dsp::SvfCoefs::make(1000.0, 0.7071, sr),
+                   high = hba::dsp::SvfCoefs::make(8000.0, 0.7071, sr);
+        std::array<hba::dsp::SvfState, 4> band{};
+        const int hit = static_cast<int>(0.1 * sr);
+        double energy = 0.0;
+        for (int at = 0; at < 10 * hit; at += 240) {
+            if (at % hit < 240)
+                engine.noteOn(layer.note, 0.9f);
+            std::array<float, 240> l{}, r{};
+            engine.process(p, {}, {}, l.data(), r.data(), 240);
+            for (std::size_t i = 0; i < l.size(); ++i) {
+                const double y = band[1].highpass(low, band[0].highpass(low, 0.5 * (l[i] + r[i])));
+                const double x = band[3].lowpass(high, band[2].lowpass(high, y));
+                energy += x * x / sr;
+            }
+        }
+        return 10.0 * std::log10(energy + 1.0e-20);
+    };
+    for (const auto& layer : layers) {
+        const double reference = level(layer, 48000.0);
+        REQUIRE(reference > -90.0);
+        for (const double sr : {44100.0, 96000.0, 192000.0}) {
+            const double here = level(layer, sr);
+            INFO(layer.name << ": " << reference << " dB at 48 kHz, " << here << " at " << sr);
+            CHECK(std::abs(here - reference) < 2.0);
         }
     }
 }

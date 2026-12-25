@@ -33,8 +33,8 @@ inline constexpr float kMapHigh = 84.0f;
 inline constexpr int kMapPoints = 193;
 inline constexpr hba::kit::Axis kMapAxis{kMapLow, kMapHigh};
 
-// The echo picture: repeats down to -48 dB, as many as fit in its span.
-inline constexpr int kMaxRepeats = 16;
+// The echo picture: every repeat down to -48 dB, which at Feedback's 0.90 and full Ping-Pong is 56 of them.
+inline constexpr int kMaxRepeats = 56;
 inline constexpr float kRepeatFloorDb = -48.0f;
 
 // A centred sound of unit level through the echo (engine.cpp, echoSample): Ping-Pong sends the mono sum (L + R) /
@@ -56,6 +56,7 @@ using Curve = std::array<float, kCurvePoints>;
 float gridHz(int index);
 float mapPitch(int index);
 std::string hzText(double hz);
+std::string pct(double v);
 std::string noteText(double midi);
 std::string pitchClassText(int pitchClass);
 float spectrumAt(const std::array<float, Visuals::kSpectrumBands>& bands, float hz);
@@ -123,6 +124,9 @@ struct Pictures {
     double tilt = 0.0;
     Curve tiltDb{};
 };
+
+// Where `pitch` plays, in words: "C3 plays C3 49%, B2 20%, C#3 16%", the three largest shares, the largest first.
+std::string playsText(const Pictures& p, float pitch);
 
 // The player's hand on the target, from the Field's lanes and the keys. It starts from the target as it plays (a chord
 // MIDI Notes kept included, which the engine lets go of once the target is set by hand) and writes Root, Notes, Custom

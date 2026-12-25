@@ -134,8 +134,9 @@ struct VactrolLpg {
         const double next1 = 2.0 * v1 - ic1;
         const double next2 = 2.0 * v2 - ic2;
         if (nonlinear) {
-            ic1 = 4.0 * std::tanh(0.25 * next1);
-            ic2 = 4.0 * std::tanh(0.25 * next2);
+            const double rail = law::stateRail(4.0, safeFs);
+            ic1 = rail * std::tanh(next1 / rail);
+            ic2 = rail * std::tanh(next2 / rail);
         } else {
             ic1 = next1;
             ic2 = next2;

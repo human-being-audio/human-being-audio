@@ -196,7 +196,7 @@ class Field final : public visage::Frame, public Live {
                 } else {
                     splat(c, rowF, sub * sub);
                     for (double sign : {1.0, -1.0}) {
-                        const double hz = std::max(1.0, line.hz + sign * shift);
+                        const double hz = std::max(1.0, manifold::shiftedHz(line.hz, sign * shift));
                         const double b = line.level * path.body * gate * std::sqrt(0.5);
                         splat(c, at(hzToMidi(hz)), b * b);
                     }
@@ -493,7 +493,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
                         continue;
                     const unsigned col = voiceColour(static_cast<int>(i));
                     const float radius = ctx_.px(3.5f + 4.5f * v.memberPressure[i]);
-                    const float y = std::clamp(static_cast<float>(1.0 - (v.voicePitches[i] - axes.lo) / span) * h,
+                    const float y = std::clamp(static_cast<float>(1.0 - (v.memberHeard[i] - axes.lo) / span) * h,
                                                radius, std::max(radius, h - radius));
                     const float dy = ctx_.px(21.0f) * v.memberSlide[i];
                     canvas.setColor(hba::ui::colour::withAlpha(col, 0.32f));
@@ -786,7 +786,7 @@ class Overlay final : public visage::Frame, public Live, public hba::ui::Paramet
         for (std::size_t i = 0; i < eval.pitches.size(); ++i) {
             if (v.memberPerformance && v.memberChannels[i] == 0)
                 continue;
-            const double midi = v.memberPerformance ? v.voicePitches[i] : eval.pitches[i];
+            const double midi = v.memberPerformance ? v.memberHeard[i] : eval.pitches[i];
             if (!chord.empty())
                 chord += "  ";
             chord += hba::core::midiNoteName(static_cast<int>(std::lround(midi)), false);

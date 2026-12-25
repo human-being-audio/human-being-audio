@@ -80,8 +80,30 @@ struct Engine::Impl {
     hba::dsp::Limiter limiter{};
 
     hba::dsp::Smoother morphX{}, morphY{}, morphZ{}, freq{}, res{}, transform{}, drive{}, asym{}, spread{}, mix{},
-        subLock{}, subSplitHz{}, fitCos{}, fitSin{}, inputGain{}, outputGain{}, limitAmt{}, ceiling{}, fmAmount{},
-        envSensGain{};
+        subLock{}, subSplitHz{}, inputGain{}, outputGain{}, limitAmt{}, ceiling{}, fmAmount{}, envSensGain{};
+
+    // Fit's angle, turning to a new one by the shorter arc: along the chord a half turn would cross the centre and flip
+    // the sign in one sample.
+    struct Turn {
+        double cosine = 1.0, sine = 0.0;
+        bool primed = false;
+        void reset() noexcept HBA_NONBLOCKING { primed = false; }
+        void step(double targetCos, double targetSin, double coef) noexcept HBA_NONBLOCKING {
+            const double along = cosine * targetCos + sine * targetSin;
+            const double across = cosine * targetSin - sine * targetCos;
+            if (!primed || (along > 0.0 && std::abs(across) < 1.0e-9)) {
+                cosine = targetCos;
+                sine = targetSin;
+                primed = true;
+                return;
+            }
+            const double turn = coef * std::atan2(across, along);
+            const double c = std::cos(turn), s = std::sin(turn), from = cosine;
+            cosine = from * c - sine * s;
+            sine = sine * c + from * s;
+        }
+    };
+    Turn fitTurn{};
 
     // Per-stage log-polar smoothers (L & R) for click-free Cube morphing.
     struct SmoothStage {
@@ -247,10 +269,10 @@ struct Engine::Impl {
 
     void reset() noexcept HBA_NONBLOCKING {
         clearAudio();
-        for (auto* s : {&morphX,    &morphY,     &morphZ,   &freq,    &res,        &transform,  &drive,
-                        &asym,      &spread,     &mix,      &subLock, &subSplitHz, &fitCos,     &fitSin,
-                        &inputGain, &outputGain, &limitAmt, &ceiling, &fmAmount,   &envSensGain})
+        for (auto* s : {&morphX, &morphY, &morphZ, &freq, &res, &transform, &drive, &asym, &spread, &mix, &subLock,
+                        &subSplitHz, &inputGain, &outputGain, &limitAmt, &ceiling, &fmAmount, &envSensGain})
             s->reset();
+        fitTurn.reset();
         noteCount = 0;
         activeNote = -1;
         glideSt = 0.0;
@@ -316,13 +338,6 @@ struct Engine::Impl {
             activeNote = noteStack[static_cast<std::size_t>(noteCount - 1)];
         else if (before > 0)
             releaseNotePpq = noteQuarters(); // the last key let go: an Envelope modulator releases from here
-    }
-
-    // Fit's smoothed cos/sin pair brought back onto the circle: a pair that crosses the centre on a half turn plays
-    // 0 degrees there.
-    static std::array<double, 2> fitOnCircle(double c, double s) noexcept HBA_NONBLOCKING {
-        const double norm = std::hypot(c, s);
-        return norm > 1.0e-5 ? std::array{c / norm, s / norm} : std::array{1.0, 0.0};
     }
 
     static double pushDelay2(std::array<double, 2>& d, double x) noexcept HBA_NONBLOCKING {
@@ -428,7 +443,8 @@ struct Engine::Impl {
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
 
-        const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
+        const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 400.0) : Transport{}.bpm;
+        const double transportPpq = std::isfinite(transport.ppq) ? transport.ppq : freePpq;
         setTempo(bpm / (60.0 * sampleRate));
 
         const int cubeIdx = params.choice(ParamId::cube);
@@ -465,7 +481,7 @@ struct Engine::Impl {
                 (topology != activeTopology || drivePos != activeDrivePos || stereoMode != activeStereoMode))
                 beginModeFade(topology, drivePos, stereoMode);
 
-            const double ppq = transport.playing ? transport.ppq + quartersPerSample * n : freePpq;
+            const double ppq = transport.playing ? transportPpq + quartersPerSample * n : freePpq;
             if (!transport.playing)
                 freePpq += quartersPerSample;
             else
@@ -484,10 +500,12 @@ struct Engine::Impl {
                 controlTick(params, clock);
             }
 
-            const double rawInL = static_cast<double>(left[n]);
-            const double rawInR = static_cast<double>(right[n]);
-            const double scL = (scLeft != nullptr) ? static_cast<double>(scLeft[n]) : rawInL;
-            const double scR = (scRight != nullptr) ? static_cast<double>(scRight[n]) : rawInR;
+            // A sample that is not a number would stay in the follower and every filter's state: it plays as silence.
+            const auto finite = [](float x) noexcept { return std::isfinite(x) ? static_cast<double>(x) : 0.0; };
+            const double rawInL = finite(left[n]);
+            const double rawInR = finite(right[n]);
+            const double scL = (scLeft != nullptr) ? finite(scLeft[n]) : rawInL;
+            const double scR = (scRight != nullptr) ? finite(scRight[n]) : rawInR;
 
             const double sInGain = inputGain.step(targetInGain, controlCoef);
             const double sEnvSens = envSensGain.step(targetEnvSensGain, controlCoef);
@@ -499,8 +517,8 @@ struct Engine::Impl {
             const double envTarget = std::clamp(detSat, 0.0, 1.0);
             envState += (envTarget > envState ? envAtkCoef : envRelCoef) * (envTarget - envState);
 
-            const auto [cFit, sFit] =
-                fitOnCircle(fitCos.step(targetFitCos, controlCoef), fitSin.step(targetFitSin, controlCoef));
+            fitTurn.step(targetFitCos, targetFitSin, controlCoef);
+            const double cFit = fitTurn.cosine, sFit = fitTurn.sine;
 
             const auto target = [this](ParamId id) noexcept HBA_NONBLOCKING { return static_cast<double>(played[id]); };
             const double sX = morphX.step(target(ParamId::morphX), controlCoef);
@@ -756,9 +774,9 @@ struct Engine::Impl {
         put(ParamId::envSens, hba::dsp::gainToDb(std::max(envSensGain.value(), 1.0e-6)));
         // Fit is the angle of the pair that plays, wrapped as the parameter wraps, onto [0, 360): an angle a hair
         // under 360 that rounds to it reads as 0.
-        const auto [cFit, sFit] = fitOnCircle(fitCos.value(), fitSin.value());
         const auto& fitInfo = modDestInfo(*modDestFor(ParamId::fit));
-        const double fit = hba::core::displayValue(fitInfo, std::atan2(sFit, cFit) * (180.0 / hba::dsp::kPi));
+        const double fit =
+            hba::core::displayValue(fitInfo, std::atan2(fitTurn.sine, fitTurn.cosine) * (180.0 / hba::dsp::kPi));
         put(ParamId::fit, static_cast<float>(fit) < static_cast<float>(fitInfo.max) ? fit : fitInfo.min);
         for (std::size_t s = 0; s < t.source.size(); ++s)
             t.source[s] = static_cast<float>(sources[s]);

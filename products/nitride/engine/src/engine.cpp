@@ -16,6 +16,8 @@
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/pitch.h>
+#include <hba/dsp/random.h>
+#include <hba/dsp/svf.h>
 #include <hba/dsp/voice_allocator.h>
 
 #include <algorithm>
@@ -61,39 +63,57 @@ inline AdsrCoefs makeAdsrCoefs(double sr, double atkMs, double decMs, double sus
 // and a release that lets go at -80 dB.
 inline constexpr hba::dsp::AdsrShape kEnvShape{.attackAim = 1.25, .snapToSustain = true, .freeLevel = 1.0e-4};
 
+// What each Strike mode takes of the white noise, so that the factory presets sit at the level they are voiced for.
+constexpr double strikeNoiseLevel(StrikeMode mode) noexcept {
+    switch (mode) {
+    case StrikeMode::mallet:
+        return 0.86;
+    case StrikeMode::pluck:
+        return 0.76;
+    case StrikeMode::breath:
+        return 1.64;
+    case StrikeMode::bow:
+        return 1.06;
+    case StrikeMode::lfsrAir:
+        return 0.95;
+    case StrikeMode::tine:
+    case StrikeMode::count:
+        break;
+    }
+    return 0.0;
+}
+
 struct StrikeCoefs {
     double tone = 0.5;
     double envDecay = 0.999;
-    double airLpA = 0.9;
-    double pluckLpA = 0.9;
-    double breathAttack = 0.002;
-    double breathF = 0.2;
-    double bowAttack = 0.001;
-    double bowF = 0.2;
+    double attack = 0.002;
+    double noise = 1.0; // the white noise's level: the same power per hertz at every rate
+    double lpA = 0.9;
+    hba::dsp::SvfCoefs band{};
 };
 
 StrikeCoefs makeStrikeCoefs(StrikeMode mode, double sr, double tone01, double decayMs) noexcept HBA_NONBLOCKING {
     const double fs = std::max(8000.0, sr);
     StrikeCoefs c{};
     c.tone = std::clamp(tone01, 0.0, 1.0);
+    c.noise = strikeNoiseLevel(mode) * hba::dsp::noiseRateScale(fs);
+    const auto lowpassPole = [fs](double hz) noexcept HBA_NONBLOCKING {
+        return std::exp(-kTwoPi * std::min(hz, 0.42 * fs) / fs);
+    };
     if (mode == StrikeMode::lfsrAir) {
-        const double fc = 350.0 * std::exp2(5.5 * c.tone);
-        c.airLpA = std::exp(-kTwoPi * std::min(fc, 0.42 * fs) / fs);
+        c.lpA = lowpassPole(350.0 * std::exp2(5.5 * c.tone));
         return c;
     }
     const double decSec = std::max(0.004, decayMs * 0.001);
     c.envDecay = std::exp(-5.5 / (decSec * fs));
     if (mode == StrikeMode::pluck) {
-        const double fc = 900.0 * std::exp2(4.2 * c.tone);
-        c.pluckLpA = std::exp(-kTwoPi * std::min(fc, 0.42 * fs) / fs);
+        c.lpA = lowpassPole(900.0 * std::exp2(4.2 * c.tone));
     } else if (mode == StrikeMode::breath) {
-        c.breathAttack = 1.0 - std::exp(-1.0 / (0.008 * fs));
-        const double fc = 800.0 * std::exp2(3.6 * c.tone);
-        c.breathF = std::min(0.65, 2.0 * std::sin(kPi * std::min(fc, 0.40 * fs) / fs));
+        c.attack = 1.0 - std::exp(-1.0 / (0.008 * fs));
+        c.band = hba::dsp::SvfCoefs::make(800.0 * std::exp2(3.6 * c.tone), 1.0 / 0.35, fs);
     } else if (mode == StrikeMode::bow) {
-        c.bowAttack = 1.0 - std::exp(-1.0 / (0.025 * fs));
-        const double fc = 1200.0 * std::exp2(3.0 * c.tone);
-        c.bowF = std::min(0.65, 2.0 * std::sin(kPi * std::min(fc, 0.40 * fs) / fs));
+        c.attack = 1.0 - std::exp(-1.0 / (0.025 * fs));
+        c.band = hba::dsp::SvfCoefs::make(1200.0 * std::exp2(3.0 * c.tone), 1.0 / 0.55, fs);
     }
     return c;
 }
@@ -107,15 +127,15 @@ double echoDelaySeconds(bool sync, int div, double timeMs, double bpm) noexcept 
 // The first voice's Strike noise: what a single note plays and the Strike picture draws.
 inline constexpr std::uint32_t kStrikeSeed = 0x13579Bu;
 
-// Micro-transient Strike Exciter + Galois LFSR (poly 0x840000) colored air generator.
+// Micro-transient Strike Exciter over white noise.
 struct StrikeExciter {
-    std::uint32_t lfsr = 0x5A3C91u;
+    hba::dsp::XorShift32 rng{0x5A3C91u};
     double env = 0.0;
     double attackEnv = 0.0;
     double phase1 = 0.0;
     double phase2 = 0.0;
     double lpState = 0.0;
-    double bpState = 0.0;
+    hba::dsp::SvfState band{};
     // Mallet's and Tine's two partials for this base-rate sample: their gain, mix and frequencies. tone() plays them.
     double toneGain = 0.0;
     double toneMix = 0.5;
@@ -123,13 +143,13 @@ struct StrikeExciter {
     double toneHz2 = 0.0;
 
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
-        lfsr = (seed & 0x7FFFFFu) | 1u;
+        rng.seed(seed);
         env = 0.0;
         attackEnv = 0.0;
         phase1 = 0.0;
         phase2 = 0.0;
         lpState = 0.0;
-        bpState = 0.0;
+        band.reset();
         toneGain = 0.0;
     }
 
@@ -138,18 +158,6 @@ struct StrikeExciter {
         attackEnv = 0.0;
         phase1 = 0.0;
         phase2 = 0.0;
-    }
-
-    double nextLfsr() noexcept HBA_NONBLOCKING {
-        const std::uint32_t lsb = lfsr & 1u;
-        lfsr >>= 1u;
-        if (lsb)
-            lfsr ^= 0x840000u;
-        if (lfsr == 0u)
-            lfsr = 1u;
-        // Convert 24-bit Galois register to smooth bipolar white sample in [-1, 1].
-        const std::int32_t signedVal = static_cast<std::int32_t>(lfsr << 8) >> 8;
-        return static_cast<double>(signedVal) * (1.0 / 8388608.0);
     }
 
     // Once a base-rate sample: the burst's envelope and its noise. The pitched partials are tone()'s, read at the
@@ -162,8 +170,8 @@ struct StrikeExciter {
         toneGain = 0.0;
 
         if (mode == StrikeMode::lfsrAir) {
-            const double noise = nextLfsr();
-            lpState = (1.0 - c.airLpA) * noise + c.airLpA * lpState;
+            const double noise = rng.nextBipolar() * c.noise;
+            lpState = (1.0 - c.lpA) * noise + c.lpA * lpState;
             const double hp = noise - lpState;
             return (lpState * (1.0 - c.tone) + hp * (0.65 + 0.35 * c.tone)) * 0.42 * velScale;
         }
@@ -171,7 +179,7 @@ struct StrikeExciter {
         if (env <= 1.0e-5)
             return 0.0;
 
-        const double noise = nextLfsr();
+        const double noise = rng.nextBipolar() * c.noise;
         env *= c.envDecay;
         if (env < 1.0e-5)
             env = 0.0;
@@ -192,22 +200,13 @@ struct StrikeExciter {
             return 0.0;
         }
         case StrikeMode::pluck: {
-            lpState = (1.0 - c.pluckLpA) * noise + c.pluckLpA * lpState;
+            lpState = (1.0 - c.lpA) * noise + c.lpA * lpState;
             return lpState * env * 1.15 * velScale;
         }
-        case StrikeMode::breath: {
-            attackEnv += (1.0 - attackEnv) * c.breathAttack;
-            lpState += c.breathF * bpState;
-            const double hp = noise - lpState - 0.35 * bpState;
-            bpState += c.breathF * hp;
-            return bpState * env * attackEnv * 0.95 * velScale;
-        }
+        case StrikeMode::breath:
         case StrikeMode::bow: {
-            attackEnv += (1.0 - attackEnv) * c.bowAttack;
-            lpState += c.bowF * bpState;
-            const double hp = noise - lpState - 0.55 * bpState;
-            bpState += c.bowF * hp;
-            return bpState * env * attackEnv * 0.75 * velScale;
+            attackEnv += (1.0 - attackEnv) * c.attack;
+            return band.bandpass(c.band, noise) * env * attackEnv * velScale;
         }
         case StrikeMode::lfsrAir:
         case StrikeMode::count:
@@ -1012,7 +1011,7 @@ struct Engine::Impl {
             const double chorusRate = std::clamp(mv(ParamId::chorusRate), 0.05, 5.0);
             const double phaserMix = std::clamp(mv(ParamId::phaserMix), 0.0, 1.0);
             const double phaserRate = std::clamp(mv(ParamId::phaserRate), 0.02, 8.0);
-            const double phaserFb = std::clamp(mv(ParamId::phaserFeedback), -0.85, 0.85);
+            const double phaserFb = std::clamp(mv(ParamId::phaserFeedback), -0.82, 0.82);
             const double echoMix = std::clamp(mv(ParamId::echoMix), 0.0, 1.0);
             const double echoDiff = std::clamp(mv(ParamId::echoDiffusion), 0.0, 1.0);
             const double echoDamp = std::clamp(mv(ParamId::echoDamp), 0.0, 1.0);
@@ -1495,16 +1494,12 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double relSec = std::clamp(static_cast<double>(high[ParamId::ampRelease]), 10.0, 10000.0) * 0.001;
     double echoTail = 0.0;
     if (high[ParamId::echoMix] > 0.01f) {
-        // The echo takes the most feedback where Diffusion is lowest and Damp highest.
-        const double fb = HadamardCrystalEcho::decayingFeedback(
-            std::clamp(static_cast<double>(high[ParamId::echoFeedback]), 0.0, 0.90),
-            static_cast<double>(low[ParamId::echoDiffusion]), static_cast<double>(high[ParamId::echoDamp]));
         const double delaySec =
             echoDelaySeconds(params.on(ParamId::echoSync), params.choice(ParamId::echoDiv), high[ParamId::echoTime],
                              impl_->lastBpm.load(std::memory_order_relaxed));
-        // The first repeat comes back whole; each one after it is down by the feedback, to -60 dB.
-        const double repeats = fb > 0.0 ? 1.0 + std::ceil(-3.0 / std::log10(fb)) : 1.0;
-        echoTail = delaySec * repeats;
+        echoTail = HadamardCrystalEcho::tailSeconds(delaySec, static_cast<double>(high[ParamId::echoFeedback]),
+                                                    static_cast<double>(high[ParamId::echoDiffusion]),
+                                                    static_cast<double>(low[ParamId::echoDamp]));
     }
     return relSec + echoTail + 0.05;
 }

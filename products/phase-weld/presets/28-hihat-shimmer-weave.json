@@ -17,7 +17,7 @@
     "releaseMs": 55.0,
     "spread": 0.2,
     "mix": 1.0,
-    "focusLowHz": 2400.0,
+    "focusLowHz": 2000.0,
     "focusHighHz": 19000.0,
     "keyTilt": 3.5,
     "triggerSource": "Sidechain",

@@ -246,8 +246,12 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         });
 
     midi.clear();
-    if (processed)
-        telemetry.publish(engine_.telemetry());
+    if (processed) {
+        auto report = engine_.telemetry();
+        if (bypassed()) // the voices as they play on, the meter as it is heard
+            report.peakL = report.peakR = report.limiterGrDb = 0.0f;
+        telemetry.publish(report);
+    }
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor(*this); }

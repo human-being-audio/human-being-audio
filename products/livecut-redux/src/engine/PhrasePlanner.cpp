@@ -235,6 +235,42 @@ void startPhraseReport(lc::PhraseReport& report, std::int64_t bar, int bars, int
     report.cutCount = 0;
 }
 
+void changeReportGrid(lc::PhraseReport& report, int unitsPerBar, double line) noexcept HBA_NONBLOCKING {
+    const auto from = static_cast<double>(std::max(report.unitsPerBar, std::uint16_t{1}));
+    const auto moved = [&](float units) noexcept HBA_NONBLOCKING {
+        return static_cast<float>(static_cast<double>(units) * unitsPerBar / from);
+    };
+    report.unitsPerBar = static_cast<std::uint16_t>(std::clamp(unitsPerBar, 0, 0xffff));
+    report.startUnits = moved(report.startUnits);
+    for (std::size_t c = 0; c < report.cutCount; ++c) {
+        auto& cut = report.cuts[c];
+        cut.start = moved(cut.start);
+        cut.units = moved(cut.units);
+        cut.source = moved(cut.source);
+    }
+    for (std::size_t b = 0; b < report.blockCount; ++b) {
+        auto& block = report.blocks[b];
+        block.start = moved(block.start);
+        block.end = moved(block.end);
+    }
+    // Blocks follow one another, so only the last can reach past the line.
+    const auto end = static_cast<float>(line);
+    if (report.blockCount == 0 || report.blocks[report.blockCount - 1u].end <= end)
+        return;
+    auto& last = report.blocks[report.blockCount - 1u];
+    last.end = end;
+    while (last.cutCount > 0 && report.cuts[report.cutCount - 1u].start >= end) {
+        --last.cutCount;
+        --report.cutCount;
+    }
+    if (last.cutCount > 0) {
+        auto& cut = report.cuts[report.cutCount - 1u];
+        cut.units = std::min(cut.units, end - cut.start);
+    } else {
+        --report.blockCount;
+    }
+}
+
 ReportPlace appendBlockReport(lc::PhraseReport& report, double start, const PlannedBlock& plan,
                               std::span<const Cut> cuts, FractureProcedure family, const FractureParameters::Tape& tape,
                               std::uint64_t firstOrdinal, double loopSource, bool planned) noexcept HBA_NONBLOCKING {

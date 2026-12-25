@@ -47,6 +47,7 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 #include <hba/host/offline_export.h>
 #include <hba/host/playback_modes.h>
 #include <hba/host/render_quality_probe.h>
+#include <hba/host/wheel_export_probe.h>
 #include <hba/core/wav.h>
 #include <hba/core/preset_json.h>
 #include <functional>
@@ -371,6 +372,52 @@ TEST_CASE("A damaged map whose folders are lost with it says to map them again a
     CHECK_FALSE(model.scan().rebuild);
     CHECK(model.scan().notice.find("Map a Folder") != std::string::npos);
     CHECK(model.maps().size() == 1);
+}
+
+TEST_CASE("A map that goes while the maps are listed is left out of the list", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    b.createMap("Drums", {fixture.dir});
+    ready(b);
+    const auto catalog = b.maps().baseDirectory().getChildFile("catalog");
+    // A link to nothing is found in the folder and can't be read, as a map another instance forgets in between.
+    if (!catalog.getChildFile("nowhere").createSymbolicLink(
+            catalog.getChildFile(juce::String::repeatedString("0", 32) + ".map"), false))
+        SKIP("this system makes no links");
+    std::vector<kd::ui::MapEntry> maps;
+    REQUIRE_NOTHROW(maps = model.maps());
+    REQUIRE(maps.size() == 1);
+    CHECK(maps.front().name == "Drums");
+}
+
+TEST_CASE("A map that can't be forgotten stays in the list and says why", "[maps]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    b.createMap("Drums", {fixture.dir});
+    ready(b);
+    const auto id = b.session().mapId;
+    const auto catalog = b.maps().baseDirectory().getChildFile("catalog");
+    // Windows keeps a read-only file, and the others a file in a read-only folder.
+    const auto keep = [&](bool on) {
+        for (const auto& path : {catalog.getChildFile(id + ".map"), catalog})
+            REQUIRE(path.setReadOnly(on));
+    };
+    keep(true);
+    CHECK_NOTHROW(model.removeMap(id.toStdString()));
+    keep(false);
+    CHECK(model.scan().notice.find("Could not forget this map") != std::string::npos);
+    CHECK(model.scan().notice.find(catalog.getFullPathName().toStdString()) != std::string::npos);
+    CHECK(model.maps().size() == 1);
+    model.dismissNotice();
+    model.removeMap(id.toStdString());
+    CHECK(model.scan().notice == "");
+    CHECK(model.maps().empty());
 }
 
 TEST_CASE("The host tail covers the last audible frame of a maximum-length audition", "[tail]") {
@@ -1627,7 +1674,8 @@ TEST_CASE("A pin's neighbours reach the editor under a new browse revision, and 
 }
 
 TEST_CASE("A still editor allocates and writes nothing, a print renders only when asked for, automation renders "
-          "nothing, the beat's print follows the host's tempo and each instance prints in its own folder") {
+          "nothing, the beat's print follows the host's tempo and each instance prints in its own folder",
+          "[files]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder fixture;
     kd::Processor p(fixture.root.getChildFile("cache"));
@@ -1779,6 +1827,163 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     CHECK(instanceOf(c.padFile(0)).getParentDirectory() == exports.getChildFile("Drag"));
     CHECK(c.padFile(0).existsAsFile());
     CHECK(b.padFile(0).existsAsFile());
+}
+
+namespace {
+// One of the kit's prints, as hba::host::probeWheelExport drives an instrument and the file it makes.
+struct PrintBounce {
+    enum class State { idle, rendering, ready };
+    struct Print {
+        const kd::Browser& browser;
+        kd::Id what;
+        juce::File file() const { return what == kd::Browser::kBeatPrint ? browser.beatFile() : browser.padFile(what); }
+    };
+    kd::Processor& processor;
+    kd::PluginModel& model;
+    Print bouncer;
+
+    operator hba::kit::Model&() { return model; }
+    int getTotalNumOutputChannels() const { return processor.getTotalNumOutputChannels(); }
+    void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) { processor.processBlock(audio, midi); }
+    void prepareWavBounce(bool) { processor.browser().askPrint(bouncer.what); }
+    State bounceState() const {
+        const auto print = bouncer.browser.print(bouncer.what);
+        return print == kd::Browser::Print::working ? State::rendering
+               : print == kd::Browser::Print::ready ? State::ready
+                                                    : State::idle;
+    }
+};
+// A kit of one sound, on pad 1, and a beat of it with steps that Swing moves.
+void playPadOne(kd::Browser& b, kd::PluginModel& model, const juce::File& sounds) {
+    b.open(sounds);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    auto pattern = model.pattern();
+    for (const std::size_t step : {0u, 3u, 9u})
+        pattern.variations[0][0][step] = 100;
+    model.setPattern(pattern);
+    ready(b);
+}
+juce::MemoryBlock contents(const juce::File& file) {
+    juce::MemoryBlock bytes;
+    REQUIRE(file.loadFileAsData(bytes));
+    return bytes;
+}
+} // namespace
+
+TEST_CASE("A pad's print and the beat's play the mod wheel where the player has it", "[wheel][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 256);
+    kd::PluginModel model(p);
+    playPadOne(p.browser(), model, fixture.dir);
+    const auto wrong = [&](kd::Id what, kd::ParamId first) {
+        PrintBounce print{p, model, {p.browser(), what}};
+        const std::vector<int> moved{static_cast<int>(first), static_cast<int>(kd::padParam(0, kd::PadField::level))};
+        std::string faults;
+        for (const auto& fault :
+             hba::host::probeWheelExport(print, print, static_cast<int>(kd::ModSource::wheel), moved))
+            faults += "\n  " + fault;
+        return faults;
+    };
+    CHECK(wrong(0, kd::padParam(0, kd::PadField::start)) == "");
+    CHECK(wrong(kd::Browser::kBeatPrint, kd::ParamId::swing) == "");
+}
+
+TEST_CASE("An exported kit plays the wheel and the Route Depths the host holds, and its kit file keeps the kit as set",
+          "[wheel][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 256);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    playPadOne(b, model, fixture.dir);
+    const auto level = kd::padParam(0, kd::PadField::level);
+    auto params = p.currentParams();
+    params[kd::macroParam(1)] = 1;
+    p.setParams(params);
+    kd::ModRoutes routes{};
+    routes[0] = kd::Matrix::route(kd::ModSource::macro1, kd::ParamId::swing, .6f);
+    routes[1] = kd::Matrix::route(kd::ModSource::macro2, level, -.125f);
+    p.setRoutes(routes);
+    p.midiLearn().depths.assign(0, hba::core::depthTarget(1, routes[1]), "Macro 2 to Level", routes[1].amount);
+    hba::host::setParameter(p, hba::host::depthId(0), -.5f);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 127), 0);
+    p.processBlock(audio, midi);
+
+    b.exportKit(fixture.root.getChildFile("exports"));
+    b.askPrint(0);
+    REQUIRE(untilWorkers([&] { return !b.exportState().running && b.print(0) == kd::Browser::Print::ready; }));
+    const auto done = b.exportState();
+    REQUIRE(done.error == "");
+    const auto one = [&](const char* pattern) {
+        const auto found = done.folder.findChildFiles(juce::File::findFiles, false, pattern);
+        REQUIRE(found.size() == 1);
+        return found.getFirst();
+    };
+    CHECK(bool(contents(one("01 *.wav")) == contents(b.padFile(0))));
+    const auto swung = contents(b.patternFile());
+    CHECK(bool(contents(one("*.mid")) == swung));
+
+    // The beat's notes swing as they do with Swing set to what the wheel makes of it.
+    p.setRoutes({});
+    auto set = params;
+    set[kd::ParamId::swing] = .6f;
+    p.setParams(set);
+    CHECK(bool(contents(b.patternFile()) == swung));
+
+    const auto kit = kd::parsePreset(one("*.json").loadFileAsString().toStdString());
+    REQUIRE(kit);
+    CHECK(kit->routes == routes);
+    CHECK(kit->params[kd::macroParam(0)] == params[kd::macroParam(0)]);
+}
+
+TEST_CASE("A sound played above full scale leaves in the print and the kit's folder unclipped", "[export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    // Kindred matches a sound's loudness as it loads, which leaves a short hit its high peak.
+    for (const auto& file : fixture.dir.findChildFiles(juce::File::findFiles, false, "*.wav")) {
+        const auto path = file.getFullPathName().toStdString();
+        auto wav = hba::core::readWav(path);
+        REQUIRE(wav);
+        for (std::size_t n = 0; n < wav->interleaved.size(); ++n)
+            wav->interleaved[n] *= std::exp(static_cast<float>(n) * -.004f);
+        REQUIRE(hba::core::writeWavFloat(path, wav->interleaved, wav->channels, wav->sampleRate));
+    }
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 256);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    playPadOne(b, model, fixture.dir);
+    auto params = p.currentParams();
+    params[kd::padParam(0, kd::PadField::level)] = params[kd::ParamId::bodyLevel] = kd::kLevelMaxDb;
+    p.setParams(params);
+    const auto played = kd::renderPad(b.renderedPad(0), params, 0, {p.playedRoutes(), p.curves.all()});
+    const auto peak = [](const std::vector<float>& audio) {
+        float out = 0;
+        for (const float v : audio)
+            out = std::max(out, std::abs(v));
+        return out;
+    };
+    REQUIRE(peak(played) > 1.2f);
+    b.exportKit(fixture.root.getChildFile("exports"));
+    b.askPrint(0);
+    REQUIRE(untilWorkers([&] { return !b.exportState().running && b.print(0) == kd::Browser::Print::ready; }));
+    const auto kept = b.exportState().folder.findChildFiles(juce::File::findFiles, false, "01 *.wav");
+    REQUIRE(kept.size() == 1);
+    for (const auto& file : {b.padFile(0), kept.getFirst()}) {
+        const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
+        REQUIRE(wav);
+        CHECK(wav->sampleRate == 48000);
+        CHECK(peak(wav->interleaved) == peak(played));
+        CHECK(bool(wav->interleaved == played));
+    }
 }
 
 TEST_CASE("An armed pattern stays armed through a recall, the editor's first open and a kit emptied, and plays with "

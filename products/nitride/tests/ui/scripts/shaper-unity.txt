@@ -1,0 +1,5 @@
+# Clean plays its input, so the card's curve lies on its unity line and leaves the plot's corner beyond it empty.
+param driveMode 0
+tick 12
+expect contrast.738.325.10.8 180 60
+expect contrast.740.322.8.4 0 3

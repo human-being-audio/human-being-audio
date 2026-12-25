@@ -4,6 +4,7 @@
 
 #include <hba/dsp/nonblocking.h>
 
+#include <cmath>
 #include <cstdint>
 
 namespace hba::dsp {
@@ -54,5 +55,9 @@ class XorShift32 {
   private:
     std::uint32_t state_;
 };
+
+// One random number a sample spreads the same power up to half the rate, so its level per hertz falls as the rate
+// rises. This holds it where it stands at 48 kHz.
+inline double noiseRateScale(double sampleRate) noexcept HBA_NONBLOCKING { return std::sqrt(sampleRate / 48000.0); }
 
 } // namespace hba::dsp

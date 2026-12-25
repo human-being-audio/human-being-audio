@@ -1326,18 +1326,13 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     const double release = maximum(ParamId::ampRelease) * 0.001 * (4.0 / 3.0);
     double tail = release + 0.05;
     if (maximum(ParamId::echoMix) > 0.0) {
-        // The echo takes the most feedback where Diffusion is lowest and Damp highest.
-        const double fb =
-            HadamardCrystalEcho::decayingFeedback(std::clamp(maximum(ParamId::echoFeedback), 0.0, 0.90),
-                                                  extreme(ParamId::echoDiffusion, false), maximum(ParamId::echoDamp));
         const double bpm = impl_->lastBpm.load(std::memory_order_relaxed);
         const int echoDiv = params.choice(ParamId::echoDiv);
         const double delaySec = params.on(ParamId::echoSync)
                                     ? (kEchoDivQuarters[static_cast<std::size_t>(echoDiv)] * (60.0 / bpm))
                                     : (maximum(ParamId::echoTime) * 0.001);
-        // First tap has unity gain. Allow subsequent taps down to -60 dB.
-        const double repeats = fb > 0. ? 1. + std::ceil(-3.0 / std::log10(fb)) : 1.;
-        tail += delaySec * repeats;
+        tail += HadamardCrystalEcho::tailSeconds(delaySec, maximum(ParamId::echoFeedback),
+                                                 maximum(ParamId::echoDiffusion), extreme(ParamId::echoDamp, false));
     }
     return tail;
 }

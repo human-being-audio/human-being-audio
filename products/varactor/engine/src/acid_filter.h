@@ -95,6 +95,7 @@ struct AcidFilter {
         const double r = std::clamp(res, 0.0, 1.0);
         const double d = (nonlinear && model != AcidModel::bypass) ? std::clamp(drive, 0.0, 1.0) : 0.0;
 
+        const double rail = law::stateRail(5.0, safeFs);
         double out = in;
 
         switch (model) {
@@ -129,11 +130,11 @@ struct AcidFilter {
             const double y4 = G * y3 + S4;
             const double yHpLp = Ghp * y4 + Shp;
 
-            s1 = nonlinear ? softRail(2.0 * y1 - s1, 5.0) : (2.0 * y1 - s1);
-            s2 = nonlinear ? softRail(2.0 * y2 - s2, 5.0) : (2.0 * y2 - s2);
-            s3 = nonlinear ? softRail(2.0 * y3 - s3, 5.0) : (2.0 * y3 - s3);
-            s4 = nonlinear ? softRail(2.0 * y4 - s4, 5.0) : (2.0 * y4 - s4);
-            sHp = nonlinear ? softRail(2.0 * yHpLp - sHp, 5.0) : (2.0 * yHpLp - sHp);
+            s1 = nonlinear ? softRail(2.0 * y1 - s1, rail) : (2.0 * y1 - s1);
+            s2 = nonlinear ? softRail(2.0 * y2 - s2, rail) : (2.0 * y2 - s2);
+            s3 = nonlinear ? softRail(2.0 * y3 - s3, rail) : (2.0 * y3 - s3);
+            s4 = nonlinear ? softRail(2.0 * y4 - s4, rail) : (2.0 * y4 - s4);
+            sHp = nonlinear ? softRail(2.0 * yHpLp - sHp, rail) : (2.0 * yHpLp - sHp);
 
             out = y4;
             break;
@@ -159,10 +160,10 @@ struct AcidFilter {
             const double y3 = G * y2 + S3;
             const double y4 = G * y3 + S4;
 
-            s1 = nonlinear ? softRail(2.0 * y1 - s1, 5.0) : (2.0 * y1 - s1);
-            s2 = nonlinear ? softRail(2.0 * y2 - s2, 5.0) : (2.0 * y2 - s2);
-            s3 = nonlinear ? softRail(2.0 * y3 - s3, 5.0) : (2.0 * y3 - s3);
-            s4 = nonlinear ? softRail(2.0 * y4 - s4, 5.0) : (2.0 * y4 - s4);
+            s1 = nonlinear ? softRail(2.0 * y1 - s1, rail) : (2.0 * y1 - s1);
+            s2 = nonlinear ? softRail(2.0 * y2 - s2, rail) : (2.0 * y2 - s2);
+            s3 = nonlinear ? softRail(2.0 * y3 - s3, rail) : (2.0 * y3 - s3);
+            s4 = nonlinear ? softRail(2.0 * y4 - s4, rail) : (2.0 * y4 - s4);
 
             out = y4;
             break;
@@ -187,10 +188,10 @@ struct AcidFilter {
             const double y3 = G * y2 + S3;
             const double y4 = G * y3 + S4;
 
-            s1 = nonlinear ? softRail(2.0 * y1 - s1, 5.0) : (2.0 * y1 - s1);
-            s2 = nonlinear ? softRail(2.0 * y2 - s2, 5.0) : (2.0 * y2 - s2);
-            s3 = nonlinear ? softRail(2.0 * y3 - s3, 5.0) : (2.0 * y3 - s3);
-            s4 = nonlinear ? softRail(2.0 * y4 - s4, 5.0) : (2.0 * y4 - s4);
+            s1 = nonlinear ? softRail(2.0 * y1 - s1, rail) : (2.0 * y1 - s1);
+            s2 = nonlinear ? softRail(2.0 * y2 - s2, rail) : (2.0 * y2 - s2);
+            s3 = nonlinear ? softRail(2.0 * y3 - s3, rail) : (2.0 * y3 - s3);
+            s4 = nonlinear ? softRail(2.0 * y4 - s4, rail) : (2.0 * y4 - s4);
 
             out = 1.65 * (y1 - y3);
             break;
@@ -208,8 +209,8 @@ struct AcidFilter {
             const double v1 = a1 * ic1 + a2 * v3;
             const double v2 = ic2 + a2 * ic1 + a3 * v3;
 
-            ic1 = nonlinear ? softRail(2.0 * v1 - ic1, 5.0) : (2.0 * v1 - ic1);
-            ic2 = nonlinear ? softRail(2.0 * v2 - ic2, 5.0) : (2.0 * v2 - ic2);
+            ic1 = nonlinear ? softRail(2.0 * v1 - ic1, rail) : (2.0 * v1 - ic1);
+            ic2 = nonlinear ? softRail(2.0 * v2 - ic2, rail) : (2.0 * v2 - ic2);
 
             if (model == AcidModel::liquid12) {
                 out = v2;

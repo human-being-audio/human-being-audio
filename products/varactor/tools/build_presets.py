@@ -1149,7 +1149,6 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
         },
         [
             rt("Mod 1", "acidCutoff", 0.26),
-            rt("Mod 2", "foldAmount", 0.22),
             rt("Pressure", "foldAmount", 0.24),
             rt("Slide", "foldSym", 0.21),
         ],
@@ -1808,7 +1807,6 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
         },
         [
             rt("Mod 1", "acidCutoff", 0.26),
-            rt("Mod 2", "foldAmount", 0.20),
             rt("Pressure", "fmIndex", 0.16),
             rt("Slide", "foldAmount", 0.18),
         ],
@@ -2192,7 +2190,6 @@ PRESET_SPECS: list[tuple[str, str, str, dict, list[dict], list[dict] | None]] = 
         },
         [
             rt("Mod 1", "acidCutoff", 0.26),
-            rt("Mod 3", "lpgCutoff", 0.22),
             rt("Pressure", "fmIndex", 0.16),
             rt("Slide", "foldAmount", 0.18),
         ],

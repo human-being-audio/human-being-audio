@@ -21,7 +21,7 @@ import {
 } from "../../../lib/structured-data.ts";
 import JsonLd from "../../json-ld.tsx";
 import { Film, Loop } from "../player.tsx";
-import PoleFieldGuide from "../pole-field/pole-field-guide.tsx";
+import PoleFieldGuide from "../pole-field/lazy-guide.tsx";
 
 import "../learn.css";
 
@@ -268,7 +268,7 @@ const Page = async (props: PageProps) => {
             Try these simplified browser models one at a time. The four-bar
             examples above come from the plug-in itself.
           </p>
-          <PoleFieldGuide />
+          <PoleFieldGuide repository={STUDIO.repository} />
         </section>
       )}
       <footer className="guide-end">

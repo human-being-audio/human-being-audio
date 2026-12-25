@@ -160,7 +160,7 @@
     caret-color: var(--signup-focus);
 
     &::placeholder {
-      color: color-mix(in oklab, var(--ink-2) 68%, transparent);
+      color: var(--ink-2);
       opacity: 1;
     }
 

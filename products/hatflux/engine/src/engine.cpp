@@ -11,6 +11,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
+#include <hba/dsp/random.h>
 
 #include <algorithm>
 #include <array>
@@ -121,6 +122,7 @@ struct Voice {
     double mutedSec = 0.0;
     double airLp = 0.0;
     double airPrev = 0.0;
+    double chickHp = 0.0;
     bool plateDirty = true;
     bool plateSounds = false;
 
@@ -140,6 +142,7 @@ struct Voice {
         chickEnv = 0.0;
         airLp = 0.0;
         airPrev = 0.0;
+        chickHp = 0.0;
         plateDirty = true;
         rng = seed ? seed : 0x4129b7d3u;
         decimation.reset();
@@ -432,6 +435,7 @@ struct Engine::Impl {
         v.chickEnv = (role == VoiceRole::pedalChick) ? static_cast<double>(v.velocity) : 0.0;
         v.airLp = 0.0;
         v.airPrev = 0.0;
+        v.chickHp = 0.0;
         v.plateDirty = true;
 
         // Distinct subtle stereo seating per kit voice role (scaled by panSpread)
@@ -756,6 +760,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
     const double sr = d.sampleRate;
     const double invSr = 1.0 / sr;
+    const double noiseScale = hba::dsp::noiseRateScale(sr);
+    // The pedal chick's noise is its own one-sample difference at 48 kHz: this pole keeps that high-pass where it is.
+    const double chickPole = (sr - 48000.0) / (sr + 48000.0);
     const double safeBpm = std::clamp(transport.bpm, kMinBpm, kMaxBpm);
     const double ppqPerSample = (safeBpm / 60.0) * invSr;
 
@@ -1034,13 +1041,14 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             const double stickSig = v.stick.tick(sr, stickType, std::clamp(stickHard * velBright, 0.0, 1.0));
 
             // 2. Sculpted high-frequency Air / Sizzle + Pedal Chick air-cushion puff
-            const double white = v.nextWhite();
+            const double white = v.nextWhite() * noiseScale;
             const double airCut = std::clamp(4500.0 * std::exp2(airColor * 1.7), 900.0, sr * 0.42);
             const double airG = 1.0 - std::exp(-law::kTwoPi * airCut * invSr);
             v.airLp += airG * (white - v.airLp);
             const double airShaped =
                 (airColor >= 0.0) ? (white - v.airLp * (0.82 - 0.35 * airColor)) : (v.airLp * 1.35);
-            const double chickPuff = (v.chickEnv > 1.0e-4) ? ((white - v.airPrev) * v.chickEnv * 0.85) : 0.0;
+            v.chickHp = (1.0 + chickPole) * (white - v.airPrev) + chickPole * v.chickHp;
+            const double chickPuff = (v.chickEnv > 1.0e-4) ? (v.chickHp * v.chickEnv * 0.85) : 0.0;
             v.airPrev = white;
 
             // 3. Oversampled 6-Oscillator Schmitt-Trigger Metallic Matrix (1x / 2x / 4x!)

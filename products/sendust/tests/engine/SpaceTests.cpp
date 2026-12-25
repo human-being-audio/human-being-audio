@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// The motor, varispeed, reverse heads, loop shift, smear, spring, kick and throw, each measured.
+// The motor, varispeed, reverse heads, loop shift, smear, spring, kick and throw, each measured, and what a control
+// moved while the echoes play adds above them.
 #include "rm/engine.h"
 #include "rm/tape.h"
 #include "space.h"
 #include "tape_head.h"
 
+#include <hba/core/test/click.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/svf.h>
 
@@ -123,6 +125,25 @@ double frequency(const std::vector<float>& x, int start, int end) {
         }
     }
     return count > 1 ? (count - 1) * kSr / static_cast<double>(last - first) : 0.0;
+}
+
+// What the echoes of a steady 110 Hz sine play above 5.5 kHz while `from` turns into `to` over `seconds`, in dBFS.
+double moveDb(const rm::Params& from, const rm::Params& to, double seconds) {
+    rm::Engine eng;
+    eng.prepare(kSr, 64);
+    const auto move = [&](int pos, rm::Params& q) {
+        const double t = (pos - ms(900.0)) / kSr;
+        const auto moved = static_cast<float>(t < 0.0 ? 0.0 : std::min(1.0, t / std::max(seconds, 1.0e-9)));
+        for (std::size_t i = 0; i < q.values.size(); ++i)
+            q.values[i] = from.values[i] + moved * (to.values[i] - from.values[i]);
+    };
+    const auto sine = [](int i) {
+        const double fadeIn = std::min(1.0, i / (0.05 * kSr));
+        return static_cast<float>(0.25 * fadeIn * std::sin(2.0 * kPi * 110.0 * i / kSr));
+    };
+    const Render out = render(eng, from, ms(1400.0 + 1000.0 * seconds), sine, move, 64);
+    const auto start = static_cast<std::size_t>(ms(850.0));
+    return std::max(hba::core::test::peakAboveDb(out.l, kSr, start), hba::core::test::peakAboveDb(out.r, kSr, start));
 }
 
 float burst(int i, double hz, int length, int fade) {
@@ -248,6 +269,66 @@ TEST_CASE("Loop Shift +12 st puts the second repeat an octave above the first, s
     const double c2 = centroid(out, lat + ms(550.0), lat + ms(800.0));
     INFO("repeats " << (c2 - c1) / kSr * 1000.0 << " ms apart");
     CHECK((c2 - c1) / kSr * 1000.0 == Catch::Approx(300.0).margin(4.0));
+}
+
+TEST_CASE("Loop Shift turns through zero without a click", "[engine][space]") {
+    rm::Params from = cleanEcho(120.0);
+    from[rm::ParamId::feedback] = 0.7f;
+    rm::Params to = from;
+    double seconds = 0.0;
+    SECTION("stepped a semitone either side") {
+        from[rm::ParamId::shift] = -1.0f;
+        to[rm::ParamId::shift] = 1.0f;
+    }
+    SECTION("drawn across, within what keeps the repeats themselves below 5.5 kHz") {
+        from[rm::ParamId::shift] = 3.0f;
+        to[rm::ParamId::shift] = -3.0f;
+        seconds = 0.2;
+    }
+    CHECK(moveDb(from, to, seconds) < -65.0);
+}
+
+TEST_CASE("The tone, spring, dub filter and anchor controls move without a click", "[engine][space]") {
+    rm::Params p = cleanEcho(120.0);
+    p[rm::ParamId::feedback] = 0.7f;
+    p[rm::ParamId::spring] = 0.5f;
+    p[rm::ParamId::subLock] = 1.0f;
+    p[rm::ParamId::head2Level] = 0.65f;
+    p[rm::ParamId::routing] = static_cast<float>(rm::DubRouting::kronecker);
+    struct Control {
+        rm::ParamId id;
+        double limitDb; // between what a step in it plays and what its glide does
+    };
+    using enum rm::ParamId;
+    for (const auto& [id, limitDb] : {Control{tilt, -45.0}, Control{headBump, -80.0}, Control{gapLoss, -75.0},
+                                      Control{springDecay, -45.0}, Control{dubCutoff, -70.0}, Control{dubRes, -90.0},
+                                      Control{dubHpf, -75.0}, Control{subAnchor, -65.0}, Control{crossFeed, -50.0}}) {
+        rm::Params low = p, high = p;
+        low[id] = rm::spec(id).min;
+        high[id] = rm::spec(id).max;
+        const double up = moveDb(low, high, 0.0), down = moveDb(high, low, 0.0);
+        INFO(rm::spec(id).key << " up " << up << " dB, down " << down << " dB");
+        CHECK(std::max(up, down) < limitDb);
+    }
+}
+
+TEST_CASE("Freeze takes hold and lets go without a click", "[engine][space]") {
+    rm::Params open = cleanEcho(120.0);
+    open[rm::ParamId::feedback] = 0.3f;
+    rm::Params frozen = open;
+    frozen[rm::ParamId::freeze] = 1.0f;
+    CHECK(moveDb(open, frozen, 0.0) < -65.0);
+    CHECK(moveDb(frozen, open, 0.0) < -65.0);
+}
+
+TEST_CASE("A tape frozen from the start takes nothing in", "[engine][space]") {
+    rm::Engine eng;
+    eng.prepare(kSr, 256);
+    rm::Params p = cleanEcho(120.0);
+    p[rm::ParamId::freeze] = 1.0f;
+    const auto tone = [](int i) { return static_cast<float>(0.25 * std::cos(2.0 * kPi * 110.0 * i / kSr)); };
+    const Render out = render(eng, p, ms(400.0), tone);
+    CHECK(peak(out.l, 0, ms(400.0)) < 1.0e-6);
 }
 
 TEST_CASE("Smear blurs each repeat toward a wash at the same level", "[engine][space]") {

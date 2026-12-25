@@ -57,7 +57,8 @@ class RuntimeSoftClipAdaa2 {
 
     double process(double x0, double knee) noexcept HBA_NONBLOCKING {
         const double k = std::clamp(knee, 0.05, 0.995);
-        if (std::abs(k - lastKnee_) > 1.0e-5) {
+        // However little the knee moved: the differences below divide whatever the two knees disagree by.
+        if (k != lastKnee_) {
             lastKnee_ = k;
             f2_1_ = ad2(x1_, k);
             const double diff = x1_ - x2_;
@@ -313,6 +314,7 @@ class ClipStage {
         if (first || cfg.postTiltDb != cfg_.postTiltDb)
             to_.tilt = law::TiltCoefs::make(std::abs(cfg.postTiltDb) > 1.0e-4 ? cfg.postTiltDb : 0.0, sampleRate_);
         to_.mix = cfg.mix01 > 1.0e-6 ? std::min(cfg.mix01, 1.0) : 0.0;
+        to_.knee = cfg.knee01;
         cfg_ = cfg;
         configured_ = true;
         gliding_ = !(now_ == to_);
@@ -411,8 +413,8 @@ class ClipStage {
             if (cfg_.mode == ClipMode::perceptual) {
                 processPerceptualDirect(regL, regR, wetL, wetR);
             } else {
-                wetL = law::evalClipTransferLinear(rawL, cfg_.mode, now_.drive, now_.thresh, invThresh_, cfg_.knee01);
-                wetR = law::evalClipTransferLinear(rawR, cfg_.mode, now_.drive, now_.thresh, invThresh_, cfg_.knee01);
+                wetL = law::evalClipTransferLinear(rawL, cfg_.mode, now_.drive, now_.thresh, invThresh_, now_.knee);
+                wetR = law::evalClipTransferLinear(rawR, cfg_.mode, now_.drive, now_.thresh, invThresh_, now_.knee);
                 if (cfg_.mode == ClipMode::warm) {
                     wetL = dcL_.process(wetL);
                     wetR = dcR_.process(wetR);
@@ -482,10 +484,11 @@ class ClipStage {
         double drive = 1.0;
         double thresh = 0.89125;
         double mix = 1.0;
+        double knee = 0.35;
         law::TiltCoefs tilt{};
 
         bool operator==(const Gains& o) const noexcept HBA_NONBLOCKING {
-            return drive == o.drive && thresh == o.thresh && mix == o.mix && tilt.g == o.tilt.g &&
+            return drive == o.drive && thresh == o.thresh && mix == o.mix && knee == o.knee && tilt.g == o.tilt.g &&
                    tilt.lowGain == o.tilt.lowGain && tilt.highGain == o.tilt.highGain;
         }
     };
@@ -511,6 +514,7 @@ class ClipStage {
         };
         step(now_.drive, to_.drive);
         step(now_.thresh, to_.thresh);
+        step(now_.knee, to_.knee);
         step(now_.tilt.g, to_.tilt.g);
         step(now_.tilt.lowGain, to_.tilt.lowGain);
         step(now_.tilt.highGain, to_.tilt.highGain);
@@ -721,7 +725,7 @@ class ClipStage {
             combL += regL[r] * directEnv_[r];
             combR += regR[r] * directEnv_[r];
         }
-        const double kPos = 0.96 - 0.30 * cfg_.knee01;
+        const double kPos = 0.96 - 0.30 * now_.knee;
         outL = hba::dsp::softClip(combL * invThresh_, kPos, 1.0) * now_.thresh;
         outR = hba::dsp::softClip(combR * invThresh_, kPos, 1.0) * now_.thresh;
     }
@@ -731,19 +735,19 @@ class ClipStage {
         case ClipMode::hard:
             return isLeft ? hardAdaaL_.process(u) : hardAdaaR_.process(u);
         case ClipMode::soft: {
-            const double kPos = 0.95 - 0.60 * cfg_.knee01;
+            const double kPos = 0.95 - 0.60 * now_.knee;
             return isLeft ? softAdaaL_.process(u, kPos) : softAdaaR_.process(u, kPos);
         }
         case ClipMode::warm: {
             // Unity-slope C^2 asymmetric ADAA2 blend strictly bounded in (-1, +1) with zero post-ADAA2 clamp.
-            const double kPos = 0.72 - 0.32 * cfg_.knee01;
-            const double w = 0.35 + 0.55 * cfg_.knee01;
+            const double kPos = 0.72 - 0.32 * now_.knee;
+            const double w = 0.35 + 0.55 * now_.knee;
             const double asym = isLeft ? warmAdaaL_.process(u) : warmAdaaR_.process(u);
             const double soft = isLeft ? softAdaaL_.process(u, kPos) : softAdaaR_.process(u, kPos);
             return (1.0 - w) * soft + w * asym;
         }
         case ClipMode::perceptual: {
-            const double kPos = 0.96 - 0.30 * cfg_.knee01;
+            const double kPos = 0.96 - 0.30 * now_.knee;
             return isLeft ? percAdaaL_.process(u, kPos) : percAdaaR_.process(u, kPos);
         }
         }

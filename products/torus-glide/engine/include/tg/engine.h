@@ -124,7 +124,7 @@ class Engine {
     int latencySamples() const noexcept HBA_NONBLOCKING;
     int oversamplingFactor() const noexcept HBA_NONBLOCKING { return oversamplingFactor_; }
 
-    // Main zero-allocation real-time audio + optional MPE MIDI output block.
+    // Main zero-allocation real-time audio + optional MPE MIDI output block. Bypassed, the engine plays on unheard.
     void process(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
                  OutMidiBuffer* mpeOut = nullptr) noexcept HBA_NONBLOCKING;
     // Clears meter/sounding telemetry and emits MPE all-notes-off if any MPE voice is still active.
@@ -209,6 +209,9 @@ class Engine {
     void emitMpeAllNotesOff(OutMidiBuffer& out, int offset) noexcept HBA_NONBLOCKING;
     void updateMpeVoices(OutMidiBuffer& out, int offset, const std::array<double, kVoiceCount>& pitches, bool sounding,
                          int rangeSt, double filterNorm) noexcept HBA_NONBLOCKING;
+    void render(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
+                OutMidiBuffer* mpeOut) noexcept HBA_NONBLOCKING;
+    void clearHalo() noexcept HBA_NONBLOCKING;
     void openGate() noexcept HBA_NONBLOCKING;
     void openNoteClock() noexcept HBA_NONBLOCKING;
     void primeControl(const Params& params) noexcept HBA_NONBLOCKING;
@@ -308,7 +311,7 @@ class Engine {
     std::array<double, kSpaceBufSize> spaceBufL_{};
     std::array<double, kSpaceBufSize> spaceBufR_{};
     int spaceWritePos_ = 0;
-    int silentTailSamples_ = 0;
+    int silentTailSamples_ = 0, tailDrainSamples_ = 0;
     double spaceLfo1_ = 0.0;
     double spaceLfo2_ = 0.33;
     double spaceLfo3_ = 0.67;
@@ -320,6 +323,7 @@ class Engine {
     std::array<double, kFdnLines> fdnLp_{};
     std::array<double, kFdnLines> fdnHp_{};
     std::array<double, kFdnLines> fdnLfo_{0.0, 0.25, 0.50, 0.75};
+    bool haloHolds_ = false; // the lines have been written since they were last cleared
 
     hba::dsp::DcBlocker dcL_, dcR_;
     hba::dsp::Limiter limiter_;

@@ -215,7 +215,7 @@ void Cutter::resetRendering() noexcept HBA_NONBLOCKING {
     restartPending = false;
     phraseCompletionNotified = false;
     havePosition = false;
-    emittedBar = false;
+    emittedBar = barLinePassed = false;
     queueHead = queued = 0;
     hasActivePlan = false;
     processingError = Error::none;
@@ -532,8 +532,8 @@ bool Cutter::ingestInputFrame(std::int64_t frame, StereoFrame raw) noexcept HBA_
 }
 
 void Cutter::beginRenderContext(const Timing& timing, const Position& position, std::int64_t firstFrame,
-                                int sampleOffset, Observer* observer,
-                                std::optional<double> beatsToLoopEnd) noexcept HBA_NONBLOCKING {
+                                int sampleOffset, Observer* observer, std::optional<double> beatsToLoopEnd,
+                                double step) noexcept HBA_NONBLOCKING {
     loopEndKnown = false;
     if (renderContextActive || firstFrame < 0 || firstFrame > nextInputFrame())
     {
@@ -572,8 +572,10 @@ void Cutter::beginRenderContext(const Timing& timing, const Position& position, 
     {
         const auto drift = static_cast<double> (bar - expectedBar) * timing.beatsPerBar + (beats - expectedBeatsIntoBar);
 
-        if (std::abs (drift) > jumpToleranceBeats)
+        if (std::abs(drift - step) > jumpToleranceBeats)
             resetRendering();
+        else
+            barLinePassed = bar > expectedBar;
     }
 
     // A queued onset off the straight grid belongs to its original meter, including when the
@@ -737,7 +739,10 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
 
     breakFeel.process({dryLeft, dryRight}, frame, beats, FeelGrid::stepsIn(timing.beatsPerBar));
 
-    const auto newBar = unitsIntoBar < halfSample && (! emittedBar || lastEmittedBar != bar);
+    // The host's place can move over the line itself, between two contexts.
+    const auto atBarLine = unitsIntoBar < halfSample || barLinePassed;
+    barLinePassed = false;
+    const auto newBar = atBarLine && (!emittedBar || lastEmittedBar != bar);
     const auto phraseEnding = cutting && (static_cast<double> (bar - phraseBar) * unitsPerBar + unitsIntoBar >= phraseBars * unitsPerBar - halfSample - tieUnits);
     if (phraseEnding && ! phraseCompletionNotified)
     {
@@ -808,10 +813,9 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
             startPhrase(bar, static_cast<int>(beatUnitInt), timing, onBarLine);
             if (observer != nullptr)
                 observer->phraseStarted(sampleOffset, onBarLine);
-        } else if (gridChange && unitsIntoBar < halfSample) {
-            applyStructuralChanges(true);
+        } else if (gridChange && atBarLine) {
+            changeGrid(barsIntoPhrase);
             layGrid(bar, beats, timing);
-            blockEnd = barsIntoPhrase * unitsPerBar;
             planBlock (timing);
         } else if (blockDue()) {
             planBlock (timing);
@@ -1070,6 +1074,17 @@ void Cutter::applyStructuralChanges(bool allowGridChange) noexcept HBA_NONBLOCKI
         performing = performanceParams.enabled;
         performanceReader->reset();
     }
+}
+
+// The next block starts on this bar line in the new units, and what the phrase has counted so far moves into them.
+void Cutter::changeGrid(int barsIntoPhrase) noexcept HBA_NONBLOCKING {
+    const auto from = static_cast<double>(unitsPerBar);
+    applyStructuralChanges(true);
+    phraseStartUnits = phraseStartUnits * unitsPerBar / from;
+    loopSourceUnits = loopSourceUnits * unitsPerBar / from;
+    hold.passUnits = hold.passUnits * unitsPerBar / from;
+    blockEnd = barsIntoPhrase * unitsPerBar;
+    changeReportGrid(*phraseLog, unitsPerBar, blockEnd);
 }
 
 Cutter::BlockPlanPoint Cutter::planPoint(double startUnits, const Timing& timing) const noexcept HBA_NONBLOCKING {

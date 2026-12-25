@@ -9,7 +9,7 @@ add_executable(cr-engine-tests
     engine/EngineTests.cpp
     engine/TruthTests.cpp)
 hba_build_for_host_only(cr-engine-tests)
-target_link_libraries(cr-engine-tests PRIVATE cr_engine_internal Catch2::Catch2WithMain cr_warnings)
+target_link_libraries(cr-engine-tests PRIVATE cr_engine_internal hba_core_testing Catch2::Catch2WithMain cr_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(cr-engine-tests)
 else()

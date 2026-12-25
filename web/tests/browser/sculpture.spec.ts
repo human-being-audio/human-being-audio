@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
+import { relatedProducts } from "../../lib/collections.ts";
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
@@ -80,9 +82,14 @@ test("with reduced motion, every page's own sculpture stands on its stage", asyn
     .toEqual({ asked: "monoliths", standing: ["monoliths"] });
 
   // The next page's form loads after the camera has come to rest.
-  await page.locator('a[href="/plugins/sendust"]').first().click();
-  await expect(page).toHaveURL(/\/plugins\/sendust$/u);
+  const [next] = relatedProducts("livecut-redux");
+  if (next === undefined) {
+    throw new Error("Livecut Redux's page has no related plug-in to go to");
+  }
+  const { form, slug } = next.product;
+  await page.locator(`.related a[href="/plugins/${slug}"]`).first().click();
+  await expect(page).toHaveURL(new RegExp(`/plugins/${slug}$`, "u"));
   await expect
     .poll(async () => await readStage(page), { timeout: 60_000 })
-    .toEqual({ asked: "spools", standing: ["spools"] });
+    .toEqual({ asked: form, standing: [form] });
 });

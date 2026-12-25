@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Claude, Library, Made, Showing, StageSet } from "./stage.d";
+import type { Claude, Library, Showing, StageSet } from "./stage.d";
 import { useHub } from "./useHub";
 import { OUTPUT, Output, type Audition, type OutputHandle } from "./Output";
 import { Rail, noteName, type Pad } from "./Rail";
 import { Knobs } from "./Knobs";
-import { Making, Prompt, fileOf, type Draft } from "./Prompt";
+import { fileOf, runDraft, type Draft } from "./draft";
+import { Making, Prompt } from "./Prompt";
 import { LibraryView } from "./LibraryView";
 import { ExportSheet } from "./ExportSheet";
 import { SetMenu } from "./SetMenu";
@@ -61,13 +62,14 @@ export function App() {
   // What is picked decides what the agent makes.
   const make = async (request: string) => {
     const [first, second] = picked;
-    const job = first && second ? { pair: [first.url, second.url] as [string, string] } : first ? { change: first.url } : {};
-    setDraft({ request, events: [], made: null, target: first && !second ? first : null });
-    const stop = window.stage.onAgentEvent((event) => setDraft((now) => now && { ...now, events: [...now.events, event] }));
-    const result: Made = await window.stage.call("agent:make", { request, ...job });
-    stop();
-    setDraft((now) => now && { ...now, made: result });
+    const work = first && second ? { pair: [first.url, second.url] as [string, string] } : first ? { change: first.url } : {};
+    await runDraft(window.stage, setDraft, request, work, first && !second ? first : null);
     window.stage.call("library:list").then(setLibrary);
+  };
+  // Leaving a set leaves what was being made for it, so nothing is written, or billed, that nobody will see.
+  const change = (next: StageSet) => {
+    if (next.file !== set.file) { window.stage.call("agent:stop"); setPicked([]); setDraft(null); setLayer(0); setView("stage"); }
+    refresh(next);
   };
   const keep = async () => {
     if (!made) return;
@@ -95,7 +97,7 @@ export function App() {
   return (
     <div className="app">
       <header className="bar">
-        <SetMenu set={set} onChange={(next) => { if (next.file !== set.file) { setPicked([]); setDraft(null); setLayer(0); setView("stage"); } refresh(next); }} />
+        <SetMenu set={set} onChange={change} />
         <div className="transport">
           <span className={transport.connected ? "link on" : "link"}><i />{transport.connected ? "Connected" : "No plugin"}</span>
           {transport.connected && <span>{transport.bpm} bpm</span>}

@@ -404,10 +404,7 @@ inline std::complex<double> wireResponse(double hz, WireColor color, double tone
             wireHighpassGain(color) * hba::dsp::response::svfHp(hz, hpFc, 0.707, sampleRate));
 }
 
-// White noise of a fixed level per sample spreads its power to Nyquist, so it would get 3 dB quieter in the
-// audible band each time the rate doubles. Scaled by this it keeps its level per hertz, as at 48 kHz.
-inline double noiseRateScale(double sampleRate) noexcept HBA_NONBLOCKING { return std::sqrt(sampleRate / 48000.0); }
-// That noise per sample at 48 kHz: uniform on [-1, 1), so its variance is 1/3.
+// The noise per sample at 48 kHz (hba::dsp::noiseRateScale holds it there): uniform on [-1, 1), so its variance is 1/3.
 inline constexpr double kNoiseVariance = 1.0 / 3.0;
 
 // The lines' lengths, in samples at 48 kHz (8.3, 13.7, 21.1 and 31.9 ms).

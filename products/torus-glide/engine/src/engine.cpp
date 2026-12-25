@@ -15,6 +15,8 @@ namespace tg {
 
 namespace {
 constexpr double kFdnModulationMs = 0.42;
+// Space at or under this leaves the chorus and the halo out of the mix.
+constexpr double kSpaceOff = 0.005;
 } // namespace
 
 void FilterChannel::reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
@@ -167,20 +169,17 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
     spaceLfo2_ = 0.33;
     spaceLfo3_ = 0.67;
 
+    clearHalo();
     for (int j = 0; j < kFdnLines; ++j) {
         const auto ji = static_cast<std::size_t>(j);
-        for (double& sample : fdnBuf_[ji])
-            sample = 0.0;
         fdnPos_[ji] = 0;
-        fdnLp_[ji] = 0.0;
-        fdnHp_[ji] = 0.0;
         fdnLfo_[ji] = static_cast<double>(j) * 0.25;
     }
 
     dcL_.reset();
     dcR_.reset();
     limiter_.reset();
-    silentTailSamples_ = 0;
+    silentTailSamples_ = tailDrainSamples_ = 0;
 
     mpeConfigured_ = false;
     mpeThrottleCounter_ = 0;
@@ -189,6 +188,18 @@ void Engine::reset() noexcept HBA_NONBLOCKING {
         mv = {.active = mv.active, .pitch = {.note = mv.pitch.note}};
     mpeOffsOwed_ = true;
     telemetry_ = {};
+}
+
+// What the lines hold would play when Space brings the halo back, however much later.
+void Engine::clearHalo() noexcept HBA_NONBLOCKING {
+    if (!haloHolds_)
+        return;
+    for (auto& line : fdnBuf_)
+        for (double& sample : line)
+            sample = 0.0;
+    fdnLp_ = {};
+    fdnHp_ = {};
+    haloHolds_ = false;
 }
 
 int Engine::latencySamples() const noexcept HBA_NONBLOCKING {
@@ -238,14 +249,17 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
     if (numSamples <= 0 || outL == nullptr || outR == nullptr)
         return;
 
-    if (params.flag(ParamId::bypass)) {
-        for (int i = 0; i < numSamples; ++i) {
-            outL[i] = 0.0f;
-            outR[i] = 0.0f;
-        }
+    const bool bypassed = params.flag(ParamId::bypass);
+    render(params, transport, outL, outR, numSamples, bypassed ? nullptr : mpeOut);
+    if (bypassed) {
+        for (int i = 0; i < numSamples; ++i)
+            outL[i] = outR[i] = 0.0f;
         flushBypass(mpeOut);
-        return;
     }
+}
+
+void Engine::render(const Params& params, const Transport& transport, float* outL, float* outR, int numSamples,
+                    OutMidiBuffer* mpeOut) noexcept HBA_NONBLOCKING {
     if (mpeOffsOwed_ && mpeOut != nullptr) {
         emitMpeAllNotesOff(*mpeOut, 0);
         mpeOffsOwed_ = false;
@@ -509,6 +523,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             curBellWidth = static_cast<double>(played[ParamId::bellWidth]);
             curDrive = driveSmooth_.step(static_cast<double>(played[ParamId::drive]), ctrlCoef12ms);
             curSpace = spaceSmooth_.step(static_cast<double>(played[ParamId::space]), ctrlCoef15ms);
+            if (curSpace <= kSpaceOff)
+                clearHalo();
             curBellCenter = bellCenterSmooth_.step(static_cast<double>(played[ParamId::bellCenter]), ctrlCoef12ms);
             curBellLog2 = std::log2(curBellCenter);
             curFilterHz = filterSmooth_.step(static_cast<double>(played[ParamId::filterHz]), ctrlCoef10ms);
@@ -618,17 +634,19 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
         }
         const double detuneRatio = cachedDetuneRatio;
 
-        // Drain FDN reverb + chorus + oversampler + limiter lookahead buffers before sleeping
-        const int tailDrainLimit = latencySamples() + static_cast<int>(spaceDrainSeconds(curSpace) * sr);
+        // Drain FDN reverb + chorus + oversampler + limiter lookahead buffers before sleeping, for the most Space the
+        // tail has had: the lines ring on when it is turned down.
         if (envLevel_ < kSilentEnvelope && !anyGate) {
-            if (silentTailSamples_ >= tailDrainLimit) {
+            tailDrainSamples_ =
+                std::max(tailDrainSamples_, latencySamples() + static_cast<int>(spaceDrainSeconds(curSpace) * sr));
+            if (silentTailSamples_ >= tailDrainSamples_) {
                 outL[i] = 0.0f;
                 outR[i] = 0.0f;
                 continue;
             }
             ++silentTailSamples_;
         } else {
-            silentTailSamples_ = 0;
+            silentTailSamples_ = tailDrainSamples_ = 0;
         }
 
         double sumBodyL = 0.0;
@@ -725,7 +743,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             spaceLfo2_ = hba::dsp::frac(spaceLfo2_ + 0.47 * invSr);
             spaceLfo3_ = hba::dsp::frac(spaceLfo3_ + 0.73 * invSr);
 
-            if (curSpace > 0.005) {
+            if (curSpace > kSpaceOff) {
+                haloHolds_ = true;
                 const auto readDelay = [&](const std::array<double, kSpaceBufSize>& buf,
                                            double delaySamples) noexcept HBA_NONBLOCKING {
                     const double d = std::clamp(delaySamples, 2.0, static_cast<double>(kSpaceBufSize - 4));

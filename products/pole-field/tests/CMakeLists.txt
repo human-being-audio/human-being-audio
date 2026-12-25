@@ -18,7 +18,7 @@ add_executable(pf-engine-tests
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/CurveTests.cpp"
     "${PROJECT_SOURCE_DIR}/../../modules/dsp/tests/DspModulesTests.cpp")
 hba_build_for_host_only(pf-engine-tests)
-target_link_libraries(pf-engine-tests PRIVATE pf_engine_internal Catch2::Catch2WithMain pf_warnings)
+target_link_libraries(pf-engine-tests PRIVATE pf_engine_internal hba_core_testing Catch2::Catch2WithMain pf_warnings)
 target_compile_definitions(pf-engine-tests PRIVATE PF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 if(HBA_RTSAN)
     hba_realtime_suite(pf-engine-tests)

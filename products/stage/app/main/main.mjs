@@ -19,6 +19,7 @@ import { openLibrary } from "./library.mjs";
 import { createChecker, createCutChecker } from "./check.mjs";
 import { openClaude } from "./claude.mjs";
 import { explain, writeFile, SCENE_JOB, CUT_JOB } from "./agent.mjs";
+import { openJobs } from "./job.mjs";
 import { exportTake } from "./export.mjs";
 import { OUTPUT, registerOrigins, serveOrigins } from "./serve.mjs";
 import { APP_PAGE, fromAppPage, isAppPage } from "./app-page.mjs";
@@ -83,7 +84,7 @@ app.whenReady().then(async () => {
     return true;
   });
   const claude = openClaude(app.getPath("userData"), safeStorage);
-  let job = null;   // the agent's job in progress, to stop it by
+  const jobs = openJobs();
 
   const window = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1180, minHeight: 760, backgroundColor: "#0f0e14", titleBarStyle: "hiddenInset", show: process.env.STAGE_HIDDEN !== "1",
@@ -121,8 +122,7 @@ app.whenReady().then(async () => {
     },
     // The agent. What is selected decides what it writes: nothing, a new scene; one scene, a
     // change to it; two scenes, a Cut between them.
-    async "agent:make"({ request, change, pair }, sender) {
-      if (job) return { error: "Stage is already making something." };
+    "agent:make": ({ request, change, pair }, sender) => jobs.start(async (signal) => {
       if (!(await claude.state()).source) return { error: "Stage needs a sign-in before it can make things. Open the model menu beside the prompt." };
       const kind = pair ? "cuts" : "scenes";
       const stem = `${request.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28)}-${Date.now().toString(36).slice(-4)}`;
@@ -134,13 +134,13 @@ app.whenReady().then(async () => {
         await fs.writeFile(library.file(".drafts", "pair.json"), JSON.stringify({ cutBeats: 2, scenes: { 60: pair[0], 62: pair[1] }, clip: [[60, 0, 6], [62, 4, 12]] }));
         check = createCutChecker(OUTPUT, library.address(".drafts", "pair.json"));
       }
-      const mine = (job = new AbortController());
       try {
+        signal.throwIfAborted();
         const result = await writeFile({
-          client: await claude.client(), model: await claude.model(), request, file, url, check, signal: mine.signal, field: pair ? "wgsl" : "html",
+          client: await claude.client(), model: await claude.model(), request, file, url, check, signal, field: pair ? "wgsl" : "html",
           instructions: (await fs.readFile(path.join(ROOT, "skill", pair ? "CUT.md" : "SCENE.md"), "utf8")) + (pair ? CUT_JOB : SCENE_JOB),
           existing: change && (await fs.readFile(library.resolve(change), "utf8")),
-          onEvent: (event) => sender.isDestroyed() || sender.send("agent:event", event),
+          onEvent: (event) => signal.aborted || sender.isDestroyed() || sender.send("agent:event", event),
         });
         // Nothing was ever saved, so there is nothing to keep: say why.
         if (!result.attempts.length) return { error: result.note ?? "Claude replied without making anything." };
@@ -149,13 +149,12 @@ app.whenReady().then(async () => {
         return { url, kind, passed: result.passed, said: result.said, note: result.note, seconds: result.seconds, saves: result.attempts.length, checks: result.checks };
       } catch (error) {
         await fs.rm(file, { force: true });
-        return { error: explain(error, mine.signal.aborted) };
+        return { error: explain(error, signal.aborted) };
       } finally {
-        job = null;
         check.dispose();   // its hidden window; the next job opens a fresh one
       }
-    },
-    "agent:stop": () => job?.abort(),
+    }) ?? { error: "Stage is already making something." },
+    "agent:stop": () => jobs.stop(),
     // Which model writes, and the sign-in. No answer ever holds the key itself.
     "claude:get": () => claude.state(),
     "claude:model": ({ id }) => claude.choose(id),

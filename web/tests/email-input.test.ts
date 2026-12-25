@@ -194,6 +194,10 @@ void test("parseSubscribeReply accepts only the wire shapes POST /api/email/subs
     parseSubscribeReply({ message: "Try again.", status: "failed" }),
     { message: "Try again.", status: "failed" }
   );
+  assert.deepEqual(
+    parseSubscribeReply({ message: "Sent earlier.", status: "already" }),
+    { message: "Sent earlier.", status: "already" }
+  );
 
   for (const invalid of [
     null,
@@ -205,6 +209,7 @@ void test("parseSubscribeReply accepts only the wire shapes POST /api/email/subs
     { issue: "unknown", message: "Bad", status: "address" },
     { issue: "empty", message: "", status: "address" },
     { message: "", status: "failed" },
+    { status: "already" },
   ]) {
     assert.equal(parseSubscribeReply(invalid), null, JSON.stringify(invalid));
   }

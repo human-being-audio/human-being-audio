@@ -2686,6 +2686,51 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         if gaps:
             self.fail("\n".join(gaps))
 
+    def test_factory_routes_use_modulators_that_run(self):
+        hits = repo_rules.idle_modulator_routes(repo_rules.preset_products())
+        if hits:
+            self.fail(
+                "A Motion modulator that is off sends nothing, so the route does nothing and a macro that opens the "
+                "modulator does nothing either. Turn the modulator on, at zero depth where a macro opens it, or drop "
+                "the route, in the script that builds the preset too:\n" + "\n".join(hits)
+            )
+
+    def test_a_route_from_through_or_into_an_idle_modulator_is_named(self):
+        table = {
+            "parameters": [
+                {"id": "mod1On", "kind": "toggle", "default": "On"},
+                {"id": "mod2On", "kind": "toggle", "default": "Off"},
+                {"id": "mod1Depth", "kind": "continuous", "default": "100%"},
+            ]
+        }
+        routes = [
+            {"source": "Mod 1", "dest": "cutoff"},
+            {"source": "Mod 2", "dest": "cutoff"},
+            {"source": "Velocity", "dest": "mix", "via": "Mod 2"},
+            {"source": "Macro 1", "dest": "mod1Depth"},
+            {"source": "Mod Env", "dest": "cutoff"},
+            {"source": "ModWheel", "dest": "cutoff"},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(
+                root,
+                {
+                    "products/a/docs/parameters.json": json.dumps(table),
+                    "products/a/presets/default.json": json.dumps({"params": {}, "modMatrix": routes}),
+                    "products/a/presets/off.json": json.dumps({"mod1On": False, "mod2On": True, "modMatrix": routes}),
+                },
+            )
+            self.assertEqual(
+                repo_rules.idle_modulator_routes(("a",), root),
+                [
+                    "products/a/presets/default.json: Mod 2 to cutoff, but mod2On is off",
+                    "products/a/presets/default.json: Velocity to mix, but mod2On is off",
+                    "products/a/presets/off.json: Mod 1 to cutoff, but mod1On is off",
+                    "products/a/presets/off.json: Macro 1 to mod1Depth, but mod1On is off",
+                ],
+            )
+
     def test_assign_macros_tables_match_presets(self):
         failures = repo_rules.assign_macros_failures(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if failures:

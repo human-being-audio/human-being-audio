@@ -550,6 +550,7 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     p.valueAt(ParamId::filt1Cutoff, "F1 CUTOFF", 0, 0);
     p.valueAt(ParamId::filt1Res, "F1 RES", 1, 0);
     auto& shp1Tape = p.valueAt(ParamId::filt1Shape, "SINE FB", 0, 1);
+    shp1Tape.setRelevant([&ctx] { return filterHasShape(filt1ModelAt(choiceOf(ctx, ParamId::filt1Model))); });
     p.valueAt(ParamId::filt1EnvAmt, "F1 ENV AMT", 1, 1);
     p.valueAt(ParamId::focus, "FOCUS", 0, 2);
     p.valueAt(ParamId::filt1KeyTrack, "F1 KEY TRK", 1, 2);
@@ -664,7 +665,7 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     p.valueAt(ParamId::filt2Cutoff, "F2 CUTOFF", 0, 0).setRelevant(f2On);
     p.valueAt(ParamId::filt2Res, "F2 RES", 1, 0).setRelevant(f2On);
     auto& shp2Tape = p.valueAt(ParamId::filt2Shape, "SHAPE", 0, 1);
-    shp2Tape.setRelevant(f2On);
+    shp2Tape.setRelevant([&ctx] { return filterHasShape(filt2ModelAt(choiceOf(ctx, ParamId::filt2Model))); });
     p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1).setRelevant(f2On);
     p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2).setRelevant(f2On);
     p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant(f2On);

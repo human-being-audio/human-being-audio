@@ -6,7 +6,7 @@ import { ON_RENDER } from "./kit.ts";
 const manual: ProductManual = {
   intro: [
     "Sendust is a tape echo you play. A Jiles–Atherton hysteresis tape head, biased so a quiet echo returns at exactly the Feedback you set, records onto a four-head tape loop with wow, flutter, an in-loop dub filter and Single, Ping-Pong, Multi-Tap or Kronecker 4×4 feedback, held in bounds up to 115% by a passive energy tank.",
-    "Around the loop sit a dispersive spring tank, Smear that blurs each repeat toward reverb, Loop Shift that pitches every repeat up or down, Varispeed that bends the whole tape through an inertial motor, and reversed heads. Turn on Tape Bus to run the head on dry tracks, or keep the low end mono with the LR4 Sub Anchor.",
+    "Around the loop sit a dispersive spring tank, Smear that blurs each repeat toward reverb, Loop Shift that pitches every repeat up or down, Varispeed that bends the whole tape through an inertial motor, and reversed heads. Turn on Tape Bus to run the head on dry tracks. The LR4 Sub Anchor keeps the low end out of the echoes and, with Tape Bus on, mono.",
   ],
   quickStart: [
     "Insert Sendust on a track or Send bus. It plays stereo to stereo, mono to mono, or a mono track onto a stereo output, with an optional stereo sidechain input. On a Send track, set Mix to 100% and switch on Lock Mix on the Output page so changing presets keeps the return purely wet.",
@@ -23,7 +23,7 @@ const manual: ProductManual = {
       setup:
         "Insert Sendust on a short organ chord. Leave a bar of space after each stab. Keep Lock Mix off so the preset sets the balance.",
       steps: [
-        "Listen for four backwards swells at uneven intervals and a higher voice as the loop feeds back.",
+        "Listen for three backwards swells at uneven intervals and a higher voice as the loop feeds back.",
         "Raise Hymnal halfway. The spring fills the gaps and the stereo image narrows. Go further to soften the octave climb.",
         "Return Hymnal to zero, then raise Ground. Each repeat lands closer to the original chord and the higher voices die away.",
       ],
@@ -95,7 +95,7 @@ const manual: ProductManual = {
       body: [
         "Dub Loop governs regeneration, feedback topology, in-loop filtering and MIDI playability. ROUTING chooses Single, Ping-Pong, Multi-Tap or Kronecker (an orthogonal 4×4 Givens scattering matrix across all four playback heads).",
         "FEEDBACK is the level a quiet repeat returns at, measured through the tape head, up to 115%. In every routing it is the gain of the loop's strongest mode (its most, where heads pressed against the tape's end leave their pattern's spacing), so with RESONANCE at 0 nothing grows below 100% wherever the heads sit. The resonance's peak lifts the loop above FEEDBACK, and the loop can grow from where FEEDBACK times the peak reaches 100%: 93% at the default 18% RESONANCE, 74% at 30% and 18% at 90%. Single and Ping-Pong grow right there. Multi-Tap's and Kronecker's heads meet the resonance apart in phase and hold on past it, by up to about half again the FEEDBACK with Kronecker's Golden pattern. The Echo Field's bloom starts at the lowest FEEDBACK where the loop can grow, so with several heads a loop drawn in it can still fall away; while it blooms the passive energy tank shown at the bottom right of the filter plot keeps it bounded. Shape every repeat with the resonant DUB CUTOFF / RESONANCE low-pass and LOOP HPF.",
-        "Turn on Gated send so only Throw opens the echo’s input, Sound-on-Sound Freeze to hold the tape loop indefinitely, or Tape Brake to spin the motor down. MIDI DOOR plays Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from notes.",
+        "Turn on Gated send to keep the echo’s input shut until you press Throw or hold a MIDI note, Sound-on-Sound Freeze to hold the tape loop indefinitely, or Tape Brake to spin the motor down. MIDI DOOR plays Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from notes.",
       ],
       sections: ["Dub Loop"],
     },
@@ -112,7 +112,7 @@ const manual: ProductManual = {
       title: "Tone",
       body: [
         "Tone shapes the wet echo colour and mix guardrails. The centre plot draws the exact Head Bump + Gap Loss + 1 kHz Tilt response tested against sine probes within 0.05 dB, along with the shaded SUB ANCHOR zone and live spectrum overlay when audio plays.",
-        "With Mono Sub Anchor (LR4) enabled, energy below SUB ANCHOR stays strictly mono and out of the echo feedback loop. TILT pivots tonal balance around 1 kHz, WIDTH scales wet stereo spread from mono to 200%, TAPE WEAR introduces oxide dropouts, high-frequency darkening and subtle tape hiss, and SHIELD pulls sharp drum attacks out of the delay send with zero dry bleed.",
+        "With Mono Sub Anchor (LR4) enabled, energy below SUB ANCHOR stays out of the echoes and the feedback loop. With Tape Bus on, those lows also pass the tape by and play in mono; with it off, the dry lows play as they came in. TILT pivots tonal balance around 1 kHz, WIDTH scales wet stereo spread from mono to 200%, TAPE WEAR introduces oxide dropouts, high-frequency darkening and subtle tape hiss, and SHIELD pulls sharp drum attacks out of the delay send with zero dry bleed.",
       ],
       sections: ["Tone"],
     },

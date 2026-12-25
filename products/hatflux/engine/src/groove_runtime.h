@@ -123,20 +123,22 @@ struct GrooveRuntime {
         const double samplesPerStep = safeFs / std::max(0.1, stepsPerSec);
 
         double phaseSteps = 0.0;
-        if (hostPlaying && samplePpq >= 0.0) {
+        if (hostPlaying) {
             phaseSteps = samplePpq / stepQuarters;
-            freePhaseSteps = phaseSteps;
+            freePhaseSteps = std::max(phaseSteps, 0.0); // stopped in a count-in, Latch starts from the first step
         } else {
             phaseSteps = freePhaseSteps;
             freePhaseSteps += stepsPerSec / safeFs;
         }
 
-        // Swing holds back the odd steps, so an even one lasts longer.
+        // Swing holds back the odd steps, so an even one lasts longer. Below 0 the host counts in, and nothing plays
+        // but what the first steps play early.
         const double reachedPlace = phaseSteps + kPlaceEps;
         const int pair = 2 * static_cast<int>(std::floor(reachedPlace * 0.5));
         const int songStep = reachedPlace < grooveStepPlace(pair + 1, swing01) ? pair : pair + 1;
 
-        const bool hasEnd = hostPlaying && samplePpq < loopEnd;
+        const bool saysEnd = loopStart != 0.0 || loopEnd != 0.0;
+        const bool hasEnd = hostPlaying && saysEnd && samplePpq < loopEnd;
         const double loopFrom = loopStart / stepQuarters;
         const double loopTo = loopEnd / stepQuarters;
         int loopStep = static_cast<int>(std::floor(loopFrom));
@@ -153,8 +155,9 @@ struct GrooveRuntime {
             const bool whole = !newRate && std::abs(back - backSteps) * stepQuarters <= kBlockOverrunBeats;
             for (std::size_t lane = 0; lane < ahead.size(); ++lane) {
                 const int wouldBeNext = lastStepIdx[lane] + 1 - backSteps;
-                if (songStep != lastStepIdx[lane])
-                    lastStepIdx[lane] = songStep - 1;
+                // A loop one step long comes back to the place of the step that has just played.
+                if (songStep != lastStepIdx[lane] || (whole && backSteps > 0))
+                    lastStepIdx[lane] = std::max(songStep, 0) - 1;
                 const int next = lastStepIdx[lane] + 1;
                 if (aheadOfLoop[lane] != 0 && !newRate)
                     ahead[lane] = countedFrom(aheadOfLoop[lane], next - loopStep);
@@ -174,7 +177,7 @@ struct GrooveRuntime {
             const auto stepAt = [&](int step) noexcept HBA_NONBLOCKING -> const GrooveStep& {
                 return pat.lanes[ul][static_cast<std::size_t>(((step % len) + len) % len)];
             };
-            activeDisplayStep[ul] = ((songStep % len) + len) % len;
+            activeDisplayStep[ul] = songStep < 0 ? -1 : songStep % len;
 
             const auto strike = [&](const GrooveStep& st, const GrooveStepPlay& play,
                                     int delay) noexcept HBA_NONBLOCKING {

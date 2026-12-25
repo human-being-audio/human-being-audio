@@ -738,6 +738,66 @@ TEST_CASE("A resampled file of an earlier Route Depth is not dragged out", "[plu
     file.deleteFile();
 }
 
+TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged out", "[plugin][export]") {
+    struct Host final : juce::AudioPlayHead {
+        double bpm = 172.0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(bpm);
+            info.setPpqPosition(0.0);
+            return info;
+        }
+    } host;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.setPlayHead(&host);
+    double rate = 48000.0;
+    proc.prepareToPlay(rate, 512);
+    ln::PluginModel model(proc);
+    model.set(ln::ParamId::printBars, 0.0f);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    const auto play = [&] {
+        juce::AudioBuffer<float> audio(2, 512);
+        juce::MidiBuffer midi;
+        proc.processBlock(audio, midi);
+        model.refreshVisuals();
+    };
+    // The file made now, one bar long at the host's tempo and rate.
+    const auto offered = [&] {
+        CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+        model.resample();
+        REQUIRE(
+            hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+        const auto file = proc.resampler.file();
+        const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
+        file.deleteFile();
+        REQUIRE(wav);
+        const double seconds = 240.0 / std::min(host.bpm, ln::kMaxBpm);
+        CHECK(std::abs(static_cast<double>(wav->interleaved.size() / 2) - seconds * rate) <= 1.0);
+        // The host plays on, and starts again at the same rate: the file is still this sound.
+        play();
+        proc.prepareToPlay(rate, 512);
+        play();
+        CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+    };
+    play();
+    offered();
+    host.bpm = 140.0;
+    play();
+    offered();
+    rate = 96000.0;
+    proc.prepareToPlay(rate, 512);
+    play();
+    offered();
+    // Both past the fastest tempo a file is made at, so they make the same file.
+    host.bpm = 500.0;
+    play();
+    offered();
+    host.bpm = 600.0;
+    play();
+    CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+}
+
 TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plugin][export]") {
     using P = ln::ParamId;
     const juce::ScopedJuceInitialiser_GUI gui;

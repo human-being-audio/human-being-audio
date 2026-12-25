@@ -7,7 +7,7 @@ const manual: ProductManual = {
   ],
   quickStart: [
     "Choose Night Ferry and hold a low F.",
-    "Drag sideways to change Shear and upwards to separate the bands. Watch the Timing display as you listen.",
+    "Drag sideways to change Shear. Drag down to pull the bands together and back up to separate them. Watch the Timing display as you listen.",
     "Try the same note in mono. Follow the strongest change in the upper harmonics.",
   ],
   examples: [
@@ -18,7 +18,7 @@ const manual: ProductManual = {
       steps: [
         "Start with the band rates together and reduce Shear. Listen for a single pulse.",
         "Keep harmonics 3–7 slow, move 8–20 a little faster and let 21–128 flicker above them.",
-        "Increase Split until you hear the three speeds. Back off Shear if the middle disappears under the vocal.",
+        "Lower Split, then raise it until you hear the three speeds. Back off Shear if the middle disappears under the vocal.",
       ],
       listen:
         "Mute the vocal and check in mono. The first two harmonics should hold the centre through the dips above them.",

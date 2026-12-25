@@ -2363,6 +2363,12 @@
     color: var(--screen-dim);
   }
 
+  /* The selected row is lighter than the rest, too light for --screen-dim. */
+  .showcase__track[aria-current="true"]
+    :is(.showcase__track-sub, .showcase__track-dur) {
+    color: color-mix(in oklab, var(--screen-ink) 45%, var(--screen-dim));
+  }
+
   /* Compositor-only 3-bar active EQ indicator (opt-in motion via prefers-reduced-motion: no-preference) */
   .showcase__eq {
     display: inline-flex;

@@ -5,6 +5,7 @@
 #include "PadKeys.h"
 #include <lc/params.h>
 #include <lc/slice_envelope.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -22,6 +23,8 @@ class PhrasePads {
     void finishBar() noexcept HBA_NONBLOCKING;
     void configure(const lc::Params& p) noexcept HBA_NONBLOCKING;
     void reset(std::int64_t frame) noexcept HBA_NONBLOCKING;
+    // The place moves by `beats` though the host plays on (Cutter::beginRenderContext's step).
+    void moveBy(double beats) noexcept HBA_NONBLOCKING { repeats = std::max(0., repeats - beats); }
     void render(const Cutter& source, StereoFrame dry, std::int64_t frame, double beat, double step, double meter,
                 const PadInput& key) noexcept HBA_NONBLOCKING;
     void joinOutput(float& left, float& right) noexcept HBA_NONBLOCKING;
@@ -53,6 +56,7 @@ class PhrasePads {
     lc::SliceCurve curve = lc::SliceCurve::smooth;
     bool join = false, wasEditing = false, naturalAttack = false, outputValid = false;
     double lastRead = 0;
+    double repeats = 0; // beats to go until the place is past where it has been: the steps there have had their clock
     unsigned lastStrike = 0;
     double pitch = 1, speed = 1, stretch = 1;
     float strength = 1, queuedVelocity = 1, accent = 1, ramp = 0, depth = 1, gate = 1, decay = 0;

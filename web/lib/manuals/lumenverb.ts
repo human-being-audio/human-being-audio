@@ -56,7 +56,7 @@ const manual: ProductManual = {
     {
       title: "Envelope",
       body: [
-        "Envelope shapes the Dark Velvet Noise (DVN) chamber, Pre-Delay, the DVN ↔ FDN balance and the acoustic Choke door. Up to 128 stratified boxcar pulses sum through a drift-free integer prefix-sum ring and a two-stage stereo micro-diffuser. SHAPE morphs the contour continuously from −100% (tight exponential decay), through 0% (flat plate), to +100% (reverse suction swell that peaks at the end of the window).",
+        "Envelope shapes the Dark Velvet Noise (DVN) chamber, Pre-Delay, the DVN ↔ FDN balance and the acoustic Choke door. Up to 128 stratified boxcar pulses sum through a drift-free integer prefix-sum ring and a two-stage stereo micro-diffuser. SHAPE morphs the contour continuously from −100% (tight exponential decay), through 0% (a gentler fall of 18 dB across the window), to +100% (reverse suction swell that peaks at the end of the window).",
         "DARKNESS widens each boxcar pulse from 1 sample (flat bright spectrum) to a soft sinc rolloff independent of sample rate; switch the centre graph from Contour to Darkness to inspect the exact boxcar rolloff curve and drag Darkness against Density. Turn on Sync window to tempo or Sync pre-delay to lock WINDOW and PRE-DELAY to musical beat divisions of the host tempo (the millisecond tapes recede while synced).",
         "Choke shuts the chamber’s acoustic door over DOOR milliseconds with a smooth raised-cosine curve and rapidly drains the FDN loop so tails stop on a dime without clicking. MIDI DOOR lets MIDI notes drive that door directly: Off leaves Choke manual, Gate keeps the chamber shut until you hold a note, and Choke closes and drains the chamber while a note is held.",
       ],
@@ -92,7 +92,7 @@ const manual: ProductManual = {
       body: [
         "Output combines level staging, equal-power dry/wet MIX, sidechain ducking, peak limiting and MIDI Key glide. Lock Mix (Send mode) preserves your Mix setting whenever you browse or load presets — ideal when Lumenverb sits 100% wet on an auxiliary return. INPUT trims level before the guardrails and chambers; OUTPUT trims the blended signal before the limiter.",
         "The envelope follower listens to either the main Input or the host Sidechain bus (falling back to Input while sidechain is disconnected) with configurable SENS, ATTACK and RELEASE. Raise DUCK to carve the wet tail automatically under kicks, snares or vocals; the centre LEVELS display shows IN/OUT sample peaks from −60 to +6 dBFS, live DUCK attenuation, limiter gain reduction (GR) and reported latency.",
-        "With Limit on, a constant-latency look-ahead peak limiter holds output peaks at CEILING; with Limit off, a soft-clip safety ceiling from +6 dBFS remains. Lumenverb reports the limiter’s look-ahead latency to your host and delays the dry bypass path to match. It also reports its full decay tail length from current settings and modulation bounds (reporting an infinite tail when Freeze is active).",
+        "With Limit on, a constant-latency look-ahead peak limiter holds output peaks at CEILING; with Limit off, nothing caps the output. Lumenverb reports the limiter’s look-ahead latency to your host and delays the dry bypass path to match. It also reports its full decay tail length from current settings and modulation bounds (reporting an infinite tail when Freeze is active).",
       ],
       sections: ["Output"],
     },

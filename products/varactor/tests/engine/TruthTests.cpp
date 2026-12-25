@@ -9,10 +9,15 @@
 #include "vr/engine.h"
 #include "vr/preset.h"
 
+#include "acid_filter.h"
+#include "oscillator.h"
 #include "sequencer_runtime.h"
+#include "vactrol_lpg.h"
 
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/stft.h>
+#include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -1519,8 +1524,9 @@ TEST_CASE("A held Para chord keeps its level when one of its keys is let go", "[
         for (double from : {1.2, 1.3, 1.5, 2.0, 2.8}) {
             CAPTURE(note, from);
             const double change = decibels(keyLevel(left, note, from) / keyLevel(kept, note, from));
+            // The gate they share saturates a little less with one key fewer: 0.13 dB at the default Quality.
             if (note != released)
-                CHECK(std::abs(change) < 0.1);
+                CHECK(std::abs(change) < 0.15);
             else if (from > 2.5)
                 CHECK(change < -50.0);
         }
@@ -1725,6 +1731,141 @@ TEST_CASE("A modulated sequencer setting plays from the first sample after a res
                                       << (afterReset ? " after a reset" : " on a new engine"));
                     CHECK(apart < 1.0e-6f);
                 }
+            }
+        }
+    }
+}
+
+TEST_CASE("The noise burst is as loud at each sample rate and Quality", "[engine][truth][noise]") {
+    using vr::ParamId;
+    // From 2 to 6 kHz, over the low sine it rides on.
+    const auto level = [](double sr, int oversampling, float noise) {
+        vr::Params p;
+        p[ParamId::oscShape] = 0.0f;
+        p[ParamId::fmIndex] = 0.0f;
+        p[ParamId::modLevel] = 0.0f;
+        p[ParamId::foldAmount] = 0.0f;
+        p[ParamId::foldMix] = 0.0f;
+        p[ParamId::overdrive] = 0.0f;
+        p[ParamId::acidMix] = 0.0f;
+        p[ParamId::chorusMix] = 0.0f;
+        p[ParamId::delayMix] = 0.0f;
+        p[ParamId::spaceMix] = 0.0f;
+        p[ParamId::seqMode] = 0.0f;
+        p[ParamId::ampSustain] = 1.0f;
+        p[ParamId::noiseLevel] = noise;
+        vr::Engine engine;
+        engine.prepare(sr, 256);
+        engine.setOversamplingOverride(oversampling);
+        engine.syncParams(p);
+        engine.noteOn(24, 0.8f);
+        const auto low = hba::dsp::SvfCoefs::make(2000.0, 0.7071, sr),
+                   high = hba::dsp::SvfCoefs::make(6000.0, 0.7071, sr);
+        std::array<hba::dsp::SvfState, 4> band{};
+        double energy = 0.0;
+        for (int at = 0; at < static_cast<int>(sr); at += 256) {
+            std::array<float, 256> l{}, r{};
+            engine.process(p, {}, {}, l.data(), r.data(), 256);
+            for (const float in : l) {
+                const double y = band[1].highpass(low, band[0].highpass(low, in));
+                const double x = band[3].lowpass(high, band[2].lowpass(high, y));
+                energy += x * x / sr;
+            }
+        }
+        return 10.0 * std::log10(energy + 1.0e-20);
+    };
+    const double reference = level(48000.0, 2, 0.4f);
+    REQUIRE(reference > level(48000.0, 2, 0.0f) + 10.0);
+    for (const double sr : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (const int oversampling : {1, 2, 4}) {
+            const double here = level(sr, oversampling, 0.4f);
+            INFO(reference << " dB at 48 kHz and 2x, " << here << " at " << sr << " and " << oversampling << "x");
+            CHECK(std::abs(here - reference) < 1.0);
+        }
+}
+
+TEST_CASE("A hot resonance rings as loud at each sample rate and Quality", "[engine][truth][acid][lpg]") {
+    // The level of a loud 110 Hz saw, of harmonics up to 4.4 kHz, through a resonant filter.
+    const auto level = [](double rate, const auto& filter) {
+        const int settle = static_cast<int>(0.05 * rate), count = static_cast<int>(0.2 * rate);
+        double energy = 0.0;
+        for (int i = 0; i < settle + count; ++i) {
+            double in = 0.0;
+            for (int k = 1; k <= 40; ++k)
+                in += std::sin(2.0 * std::numbers::pi * 110.0 * k * i / rate) / k;
+            const double out = filter(0.9 * in, rate);
+            if (i >= settle)
+                energy += out * out;
+        }
+        return 10.0 * std::log10(energy / count);
+    };
+    const auto check = [&](const auto& makeFilter) {
+        const double reference = level(96000.0, makeFilter());
+        for (const double rate : {48000.0, 88200.0, 176400.0, 192000.0, 384000.0}) {
+            const double here = level(rate, makeFilter());
+            INFO(reference << " dB at 96 kHz, " << here << " at " << rate);
+            CHECK(std::abs(here - reference) < 0.25);
+        }
+    };
+    for (const auto model : {vr::AcidModel::acid18, vr::AcidModel::nord24, vr::AcidModel::acidBp,
+                             vr::AcidModel::liquid12, vr::AcidModel::notchMorph}) {
+        INFO("Acid model " << static_cast<int>(model));
+        check([&] {
+            return [filter = std::make_shared<vr::dsp::AcidFilter>(), model](double in, double rate) {
+                return filter->process(in, model, 880.0, 0.9, 0.0, rate);
+            };
+        });
+    }
+    INFO("gate");
+    check([] {
+        return [gate = std::make_shared<vr::dsp::VactrolLpg>()](double in, double rate) {
+            return gate->processAudio(in, vr::LpgMode::lp, 880.0, 0.9, 0.3, rate);
+        };
+    });
+}
+
+TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[engine][truth][oscillator]") {
+    // The modulator's cycle is a whole number of the record's bins, so whatever lands between its harmonics is an
+    // alias.
+    constexpr std::size_t kRecord = 32768;
+    constexpr double kRate = 96000.0, kHeardHz = 16000.0;
+    const auto fft = std::make_unique<hba::dsp::RealFft<static_cast<int>(kRecord)>>();
+    fft->prepare(static_cast<int>(kRecord));
+    const auto aliasesDb = [&](vr::OscShape shape, double symmetry, std::size_t bin, double ratio) {
+        vr::dsp::ComplexOscLayer layer;
+        layer.reset();
+        const double hz = static_cast<double>(bin) * kRate / static_cast<double>(kRecord);
+        const auto next = [&] {
+            return layer.tick(hz, hz, kRate, shape, vr::XModMode::sync, symmetry, std::log2(ratio) / 3.0, 0.0, 0.0)
+                .mainSig;
+        };
+        for (std::size_t i = 0; i < 4096; ++i)
+            next();
+        std::vector<float> re(kRecord), im(kRecord);
+        for (std::size_t i = 0; i < kRecord; ++i) {
+            const double t = vr::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kRecord);
+            const double window =
+                0.35875 - 0.48829 * std::cos(t) + 0.14128 * std::cos(2.0 * t) - 0.01168 * std::cos(3.0 * t);
+            re[i] = static_cast<float>(window * next());
+        }
+        fft->transformComplex(re.data(), im.data(), false);
+        double harmonics = 0.0, aliases = 0.0;
+        for (std::size_t k = 5; k <= kRecord / 2; ++k) {
+            const double power =
+                std::norm(std::complex<double>(static_cast<double>(re[k]), static_cast<double>(im[k])));
+            if (std::min(k % bin, bin - k % bin) <= 4) // a harmonic, as wide as the window draws it
+                harmonics += power;
+            else if (static_cast<double>(k) * kRate / static_cast<double>(kRecord) < kHeardHz)
+                aliases += power;
+        }
+        return 10.0 * std::log10(aliases / harmonics);
+    };
+    for (const auto shape : {vr::OscShape::sine, vr::OscShape::triangle, vr::OscShape::saw, vr::OscShape::pulse}) {
+        for (const double symmetry : {0.3, 0.5}) {
+            for (const double ratio : {1.05, 1.37, 2.6}) {
+                CAPTURE(static_cast<int>(shape), symmetry, ratio);
+                CHECK(aliasesDb(shape, symmetry, 75u, ratio) < -62.0);
+                CHECK(aliasesDb(shape, symmetry, 301u, ratio) < -50.0);
             }
         }
     }

@@ -230,6 +230,49 @@ TEST_CASE ("Continuous host PPQ preserves the input epoch through a meter-only c
     CHECK (resources.inputEpoch == originalEpoch);
 }
 
+TEST_CASE("A tempo that moves inside a block, or under Input Offset, keeps the input epoch, and a jump starts one",
+          "[processor][recut][contexts]") {
+    using P = lc::ParamId;
+    constexpr double rate = 48000.0;
+    constexpr double before = 120.0;
+    const auto frames = GENERATE(64, 512, 2048);
+    const auto offset = GENERATE(0, 24000, -24000);
+    CAPTURE(frames, offset);
+    // Whether the block after one that started on beat 9 at 120 bpm, from `beats` past that, opens a new epoch.
+    const auto jumps = [&](double beats, double bpm, int nextOffset) {
+        // A quarter of a megabyte, and every call of this has its own: on the stack they overflow Windows' 1 MB.
+        const auto resources = std::make_unique<livecut::StreamResources>(rate, livecut::ProcessingMode::live);
+        std::uint64_t epochs = 1;
+        const auto play = [&](double ppq, double tempo, int samples) {
+            livecut::RenderContext context;
+            context.running = true;
+            context.timing = {tempo, 4.0};
+            context.ppq = ppq;
+            context.position = {static_cast<std::int64_t>(std::floor(ppq / 4.0)), ppq - 4.0 * std::floor(ppq / 4.0)};
+            context.inputs.params.set(P::syncSamples, static_cast<float>(samples));
+            REQUIRE(resources->appendContext(context, frames, epochs));
+            auto ingested = true;
+            for (int i = 0; i < frames; ++i)
+                ingested &= resources->detector.process(resources->inputFrame++, 0.0f, 0.0f);
+            REQUIRE(ingested);
+            return resources->inputEpoch;
+        };
+        const auto first = play(9.0, before, offset);
+        return play(9.0 + beats, bpm, nextOffset) != first;
+    };
+    const auto length = frames / rate / 60.0; // the block's beats at 1 bpm
+    CHECK_FALSE(jumps(length * before, before, offset));
+    for (const auto bpm : {121.0, 100.0, 140.0, 180.0}) {
+        CAPTURE(bpm);
+        CHECK_FALSE(jumps(length * before, bpm, offset));               // on the block's last frame
+        CHECK_FALSE(jumps(length * 0.5 * (before + bpm), bpm, offset)); // half way through it
+        CHECK_FALSE(jumps(length * bpm, bpm, offset));                  // on its second
+        CHECK(jumps(length * before - 1.0 / 32.0, bpm, offset));        // round a loop a 128th note long
+        CHECK(jumps(length * before + 0.25, bpm, offset));              // a 16th further on
+    }
+    CHECK(jumps(length * before, before, offset > 0 ? offset - 100 : offset + 100)); // Input Offset itself moved
+}
+
 TEST_CASE("Studio stream keeps transport per callback and settings only when they change",
           "[processor][recut][contexts][memory]") {
     livecut::StreamResources studio(48000.0, livecut::ProcessingMode::studio);

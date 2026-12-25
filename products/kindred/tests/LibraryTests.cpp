@@ -5,7 +5,9 @@
 #include <hba/core/wav.h>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
+#include <filesystem>
 #include <memory>
+#include <system_error>
 
 namespace {
 struct Kit {
@@ -303,6 +305,53 @@ TEST_CASE("A new map holds what its folder holds now, and the saved list only wh
     const auto away = maps.build({{}, "Away", {kit.wav}}, {}, {});
     REQUIRE(away);
     CHECK(held(*away) == "Kick.wav Tom.wav");
+}
+
+TEST_CASE("A folder inside that can't be read is named in the map and the rest is mapped", "[maps]") {
+    namespace fs = std::filesystem;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Kit kit;
+    const kd::Maps maps(kit.cache);
+    kit.sound("Kick.wav", 100);
+    kit.sound("Open/Clap.wav", 401);
+    kit.sound("Open/Locked/Tom.wav", 901);
+    struct Lock {
+        fs::path folder;
+        explicit Lock(const juce::File& f) : folder(f.getFullPathName().toStdString()) { set(fs::perms::none); }
+        ~Lock() { set(fs::perms::owner_all); }
+        void set(fs::perms to) const {
+            std::error_code ignored;
+            fs::permissions(folder, to, ignored);
+        }
+        bool holds() const {
+            std::error_code refused;
+            const fs::directory_iterator listing(folder, refused);
+            return static_cast<bool>(refused);
+        }
+    };
+    juce::String id;
+    {
+        const Lock lock(kit.wav.getChildFile("Open/Locked"));
+        if (!lock.holds())
+            SKIP("this system reads every folder");
+        std::shared_ptr<kd::Library> lib;
+        REQUIRE_NOTHROW(lib = maps.build({{}, "Drums", {kit.wav}}, {}, {}));
+        REQUIRE(lib);
+        CHECK(lib->sounds.size() == 2);
+        CHECK(lib->failures == 1);
+        REQUIRE(lib->issues.size() == 1);
+        CHECK(lib->issues.front() == juce::String::fromUTF8("Open/Locked  —  This folder can't be read."));
+        id = lib->mapId;
+        CHECK(maps.open(id)->issues == lib->issues);
+    }
+    const auto again = maps.build(maps.info(id), {}, {}, kd::Update::refresh);
+    REQUIRE(again);
+    CHECK(again->sounds.size() == 3);
+    CHECK(again->failures == 0);
+    // The chosen folder itself refused is no map of nothing: the one there was stays.
+    const Lock lock(kit.wav);
+    CHECK_THROWS(maps.build(maps.info(id), {}, {}, kd::Update::refresh));
+    CHECK(maps.open(id)->sounds.size() == 3);
 }
 
 TEST_CASE("Maps made from folders of one name are told apart by the folder above, then by a number", "[maps]") {

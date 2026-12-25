@@ -19,7 +19,7 @@
         "seed": 456,
         "grid": "16",
         "loopLength": "1/2 bar",
-        "loopDepth": 4,
+        "loopDepth": 3,
         "quantize": "Beat",
         "straight": true,
         "subAnchor": 0,

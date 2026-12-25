@@ -40,12 +40,12 @@ type Calls = {
   reveal: [{ file: string }, void];
 };
 
+// The page's side of preload.cjs.
+export type Bridge = {
+  call<Name extends keyof Calls>(name: Name, ...payload: Calls[Name][0] extends undefined ? [] : [Calls[Name][0]]): Promise<Calls[Name][1]>;
+  onLine(handler: (line: string) => void): () => void;
+  onAgentEvent(handler: (event: { seconds: number; what: string }) => void): () => void;
+};
 declare global {
-  interface Window {
-    stage: {
-      call<Name extends keyof Calls>(name: Name, ...payload: Calls[Name][0] extends undefined ? [] : [Calls[Name][0]]): Promise<Calls[Name][1]>;
-      onLine(handler: (line: string) => void): () => void;
-      onAgentEvent(handler: (event: { seconds: number; what: string }) => void): () => void;
-    };
-  }
+  interface Window { stage: Bridge }
 }

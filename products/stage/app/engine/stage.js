@@ -8,7 +8,8 @@
 // The compositor. Each scene is a same-origin iframe inside <canvas content="drawable">.
 // On every paint, HTML-in-Canvas draws each scene's snapshot into its own WebGPU texture,
 // one WGSL pass layers and filters them, and the result goes to the screen.
-import { loadScene, drive } from "./host.js";
+import { drive } from "./host.js";
+import { problems, sceneOrEmpty, shaderOrBuiltIn } from "./load.js";
 import { frameAt, frameAtTime } from "./take.js";
 import { connectHub, deliver, alive, nowMicros, trackFrame, applyKnobs } from "./link.js";
 import { layerAt } from "./arrangement.js";
@@ -47,7 +48,7 @@ report.api = {
 
 const adapter = await navigator.gpu.requestAdapter();
 const device = await adapter.requestDevice();
-device.addEventListener("uncapturederror", (e) => report.errors.push(String(e.error.message)));
+device.addEventListener("uncapturederror", ({ error: { message } }) => report.errors.includes(message) || report.errors.push(message));   // it can come every frame
 const context = canvas.getContext("webgpu");
 const presentFormat = navigator.gpu.getPreferredCanvasFormat();
 context.configure({ device, format: presentFormat, alphaMode: "opaque" });
@@ -59,7 +60,7 @@ for (const url of urls) {
   iframe.setAttribute("drawable", "");
   iframe.style.cssText = `width:${LAYOUT_W}px;height:${LAYOUT_H}px;border:0;display:block;background:transparent`;
   canvas.append(iframe);
-  scenes.push(await loadScene(iframe, url));
+  scenes.push(await sceneOrEmpty(iframe, url, report.errors));
 }
 
 // ---- GPU resources ----
@@ -82,8 +83,8 @@ const targets = [texture(TARGET_USAGE), texture(TARGET_USAGE)];
 const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 const uniforms = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
-const lookSource = await (await fetch(set?.look ?? "look.wgsl")).text();
-const cutSource = await (await fetch(query.get("cut") ?? set?.cut ?? "cut.wgsl")).text();   // ?cut= plays another Cut
+const lookSource = await shaderOrBuiltIn(set?.look, "look.wgsl", report.errors);
+const cutSource = await shaderOrBuiltIn(query.get("cut") ?? set?.cut, "cut.wgsl", report.errors);   // ?cut= plays another Cut
 const shader = device.createShaderModule({
   code: /* wgsl */ `
 struct Uniforms {
@@ -283,17 +284,19 @@ const linePort = app && (await new Promise((resolve) => {
   app.postMessage({ type: "port?" }, "*");
 }));
 const hub = linePort ? connectHub({ onLine: (handler) => { linePort.onmessage = (event) => handler(event.data); } }) : null;
-// What each layer is showing, and the knobs its scene declares, for the app's rail and knob strip.
+// What each layer is showing, and the knobs its scene declares, for the app's rail and knob strip, and what is wrong
+// with the picture.
 let lastState = "";
 function reportState(next) {
   const layers = arrangedLayers.map((layer) => {
     const playing = layer.state?.to && layer.sceneForNote.get(layer.state.to.note);
     return { from: layer.state?.from?.note ?? null, to: layer.state?.to?.note ?? null, knobs: (playing?.manifest.params ?? []).slice(0, 8).map((p) => p.name) };
   });
-  const state = JSON.stringify([layers, next.hears]);
+  const errors = problems(report.errors, scenes);
+  const state = JSON.stringify([layers, next.hears, errors]);
   if (state === lastState) return;
   lastState = state;
-  app.postMessage({ type: "state", layers, hears: next.hears }, "*");
+  app.postMessage({ type: "state", layers, hears: next.hears, errors }, "*");
 }
 let liveFrames = 0;
 let startBeat = null;

@@ -543,9 +543,7 @@ inline double filterSeconds(const hba::dsp::FilterSpec& spec, const hba::dsp::Fi
     case FilterModel::combPos:
     case FilterModel::combNeg: {
         const bool negative = spec.model == FilterModel::combNeg;
-        const double fed = std::abs(hba::dsp::CombTuning::feedback(c.feedback, negative));
-        const double trip = hba::dsp::CombTuning::make(sr).delayFor(c.hz, negative) / sr;
-        return ring(trip / -std::log(fed), 2.0, 1);
+        return ring(hba::dsp::CombTuning::make(sr).ringTau(c.hz, c.feedback, negative), 2.0, 1);
     }
     case FilterModel::freqShift: {
         // The Hilbert pair in its loop holds the lowest notes for up to 10 ms.

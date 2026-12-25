@@ -668,3 +668,26 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         {static_cast<int>(vt::ParamId::filtCutoff), static_cast<int>(vt::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
 }
+
+TEST_CASE("Vitrelith's meters rest while the host bypasses it, and its voices play on", "[plugin][bypass]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    hba::host::setParameter(p, "outputGain", vt::spec(vt::ParamId::outputGain).max);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (const int note : {36, 48, 55})
+        midi.addEvent(juce::MidiMessage::noteOn(1, note, 1.0f), 0);
+    for (int block = 0; block < 8; ++block)
+        p.processBlock(audio, midi);
+    const auto heard = p.telemetry.read();
+    REQUIRE(heard.peakL > 0.01f);
+    REQUIRE(heard.peakR > 0.01f);
+    REQUIRE(heard.limiterGrDb < 0.0f);
+    REQUIRE(heard.activeVoices == 3);
+    p.processBlockBypassed(audio, midi);
+    const auto passed = p.telemetry.read();
+    CHECK(passed.peakL == 0.0f);
+    CHECK(passed.peakR == 0.0f);
+    CHECK(passed.limiterGrDb == 0.0f);
+    CHECK(passed.activeVoices == 3);
+}

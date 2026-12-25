@@ -333,6 +333,7 @@ struct EspWetDriveLaw {
     double pre = 1.0;
     double comp = 1.0;
     double asym = 0.10;
+    double blend = 0.0; // how much of the saturator is heard: all of it from 5 % of Drive, none at 0
 
     static EspWetDriveLaw make(double drive01) noexcept HBA_NONBLOCKING {
         const double d = std::clamp(drive01, 0.0, 1.0);
@@ -344,13 +345,17 @@ struct EspWetDriveLaw {
         out.pre = 1.0 + 7.5 * d * d;
         out.comp = std::tanh(0.18) / std::max(1.0e-6, std::tanh(0.18 * out.pre));
         out.asym = 0.04 + 0.20 * d;
+        const double rise = std::min(1.0, d / 0.05);
+        out.blend = rise * rise * (3.0 - 2.0 * rise);
         return out;
     }
 
+    double blended(double dry, double saturated) const noexcept HBA_NONBLOCKING {
+        return dry + blend * (saturated - dry);
+    }
+
     double transfer(double x) const noexcept HBA_NONBLOCKING {
-        if (pre <= 1.0001)
-            return x;
-        return hba::dsp::EspBusSaturator::transfer(x * pre, 1.0, asym) * comp;
+        return blended(x, hba::dsp::EspBusSaturator::transfer(x * pre, 1.0, asym) * comp);
     }
 };
 

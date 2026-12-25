@@ -56,7 +56,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // The tempo the engine last played at: what a synced echo's picture is drawn at.
     double tempo() const {
         const double bpm = static_cast<double>(visuals().bpm);
-        return (bpm > 20.0 && bpm < 400.0) ? bpm : 120.0;
+        return (bpm >= 20.0 && bpm <= 400.0) ? bpm : 120.0;
     }
     double filterRate() const { return sampleRate() * static_cast<double>(oversampling()); }
 

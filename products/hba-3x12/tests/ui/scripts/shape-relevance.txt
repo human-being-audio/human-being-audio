@@ -1,0 +1,29 @@
+# Shape shows as playing on the filters it changes and dims, still set, on those that ignore it.
+focus 2
+param filt1Model 0
+tick 30
+expect contrast.924.556.40.20 215 40
+param filt1Model 8
+tick 30
+expect contrast.924.556.40.20 70 40
+param filt1Model 9
+tick 30
+expect contrast.924.556.40.20 70 40
+expect filt1Shape 0.35 0.001
+param filt1Model 6
+tick 30
+expect contrast.924.556.40.20 215 40
+# Filter 2's list starts with Bypass.
+focus 4
+param filt2Model 7
+tick 30
+expect contrast.924.556.40.20 215 40
+param filt2Model 9
+tick 30
+expect contrast.924.556.40.20 70 40
+param filt2Model 10
+tick 30
+expect contrast.924.556.40.20 70 40
+param filt2Model 0
+tick 30
+expect contrast.924.556.40.20 70 40

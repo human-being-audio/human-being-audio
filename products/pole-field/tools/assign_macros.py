@@ -419,7 +419,7 @@ MACROS = {
         m("Width", spread=1.0),
     ],
     "env-chew-wah.json": [
-        m("Croak", morphX=(1.0, EARLY), morphY=-1.0, transform=-0.49, mod1Depth=(0.69, LATE)),
+        m("Croak", morphX=(1.0, EARLY), morphY=-1.0, transform=-0.49, envSens=(0.4, LATE)),
         m("Razor", morphY=1.0, morphZ=1.0),
         m("Quack", transform=0.8),
         m("Lift", freq=0.125),
@@ -459,7 +459,7 @@ MACROS = {
         m("Width", spread=1.0, mix=-0.3),
     ],
     "sidechain-pump-jaw.json": [
-        m("Pump", morphX=(1.0, EARLY), morphZ=-1.0, mod1Depth=(0.69, LATE)),
+        m("Pump", morphX=(1.0, EARLY), morphZ=-1.0, envSens=(0.4, LATE)),
         m("Round", morphX=1.0, morphY=1.0),
         m("Edge", transform=0.8),
         m("Lift", freq=0.125),

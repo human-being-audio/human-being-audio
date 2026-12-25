@@ -62,3 +62,58 @@ TEST_CASE("Free pads swing as far as Swing goes, and Scatter keeps every step in
         }
     }
 }
+
+TEST_CASE("A place that moves over a step though the host plays on clocks each step once, and the bar", "[pads]") {
+    // By an eighth of a beat, back or on, just past or just before a step inside the bar or the next bar's line.
+    const auto by = GENERATE(-.125, .125);
+    const auto line = GENERATE(1.25, 4.0);
+    CAPTURE(by, line);
+    auto cutter = std::make_unique<Cutter>();
+    cutter->prepare(48000);
+    auto pads = std::make_unique<PhrasePads>();
+    pads->prepare(48000);
+    auto p = lc::Params::defaults();
+    p.set(P::padMode, 1);
+    p.set(P::padLaunch, 3); // on the bar
+    pads->configure(p);
+    constexpr double step = 1.0 / beatFrames;
+    const auto moveAt = line + (by < 0 ? .02 : -.02);
+    std::vector<int> cursors;
+    auto beat = 0.0;
+    auto moved = false, launched = true;
+    for (int frame = 0; frame < 2 * barFrames; ++frame, beat += step) {
+        if (!moved && beat >= moveAt) {
+            moved = true;
+            beat += by;
+            pads->moveBy(by);
+        }
+        const auto into = beat - 4.0 * std::floor((beat + .5 * step) / 4.0);
+        // A second pad pressed before the first bar's end waits for the line.
+        const PadInput key{.pad = beat > 3.8 ? 1 : -1, .strike = 1, .held = true};
+        pads->render(*cutter, {}, frame, into, step, 4, key);
+        if (pads->cursor >= 0 && (cursors.empty() || cursors.back() != pads->cursor))
+            cursors.push_back(pads->cursor);
+        if (beat > 4.2)
+            launched &= pads->active == 1;
+    }
+    CHECK(launched);
+    REQUIRE(cursors.size() >= 15);
+    for (std::size_t i = 0; i < cursors.size(); ++i)
+        CHECK(cursors[i] == static_cast<int>(i % 16));
+}
+
+TEST_CASE("Pads turned on after the place moved back start on the next step", "[pads]") {
+    auto cutter = std::make_unique<Cutter>();
+    cutter->prepare(48000);
+    auto pads = std::make_unique<PhrasePads>();
+    pads->prepare(48000);
+    auto p = lc::Params::defaults();
+    pads->configure(p);
+    pads->moveBy(-.5);
+    p.set(P::padMode, 1);
+    pads->configure(p);
+    pads->render(*cutter, {}, 0, 0.0, 1.0 / beatFrames, 4, {});
+    CHECK(pads->cursor == 0);
+    pads->render(*cutter, {}, 1, .25, 1.0 / beatFrames, 4, {});
+    CHECK(pads->cursor == 1);
+}

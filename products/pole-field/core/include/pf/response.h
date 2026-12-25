@@ -144,7 +144,7 @@ Complex lr4Allpass(double hz, double split, double rate) noexcept;
 Complex rotatorReference(double hz, double rate) noexcept;
 Complex rotatorQuadrature(double hz, double rate) noexcept;
 Complex rotatorResponse(double hz, double rate, double fitDegrees) noexcept;
-// The sub's phase against the body below the split, in degrees: what Fit turns (-Fit, within the rotator's 0.15 deg
+// The sub's phase against the body below the split, in degrees: what Fit turns (+Fit, within the rotator's 0.15 deg
 // from 20 to 400 Hz).
 double subPhaseLead(double hz, double rate, double fitDegrees) noexcept;
 

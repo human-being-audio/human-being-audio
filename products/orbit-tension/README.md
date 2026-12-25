@@ -8,7 +8,7 @@ Four parallel or cascaded effect nodes wire together through four DP/4-style rou
 
 - **Eight hardware-derived node engines, any slot (A, B, C, or D):**
   - `Phaser-DDL` — 4-, 6-, 8-, or 12-stage asymmetric ZDF allpass cascade with re-entrant 3:2 stereo feedback delay.
-  - `Doppler` — 3D binaural acoustic orbit (up to 32 m max distance) with counter-rotating Horn+Rotor feedback and Sample-and-Hold 3D coordinate stepping on negative feedback.
+  - `Doppler` — 3D binaural acoustic orbit (out to about 26 m) with counter-rotating Horn+Rotor feedback and Sample-and-Hold 3D coordinate stepping on negative feedback.
   - `Van der Pol` — envelope-tracked bounded discrete relaxation oscillator-filter that entrains to incoming audio for liquid neuro snarl and formant growl.
   - `Cavity` — tunable three-band resonant enclosure (`264 / 736 / 6332 Hz` ratios) with 3-wall stereo reflections and transient scale bend for dub horns, club boxes, and metallic hits.
   - `Octa-Chorus` — eight staggered stereo-modulated delay voices spanning jet-flange to symphonic quadrature chorus.

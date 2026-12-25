@@ -3,6 +3,7 @@
 #include "test_signal.h"
 
 #include <hba/core/preset_canon.h>
+#include <hba/core/test/click.h>
 #include <hba/core/test/sweep.h>
 
 #include <hba/dsp/control.h>
@@ -1045,7 +1046,7 @@ TEST_CASE("Orbit Tension's reported tail covers every post filter's own ring", "
     params.set(co::ParamId::nodeALevel, 0.0f);
     params.set(co::ParamId::nodeBLevel, 0.0f);
     params.set(co::ParamId::filterModel, static_cast<float>(model));
-    for (const float hz : {20.0f, 250.0f})
+    for (const float hz : {20.0f, 250.0f, 2000.0f})
         for (const float res : {0.5f, 0.75f, 0.98f}) {
             params.set(co::ParamId::filterCutoff, hz);
             params.set(co::ParamId::filterRes, res);
@@ -1107,5 +1108,96 @@ TEST_CASE("Orbit Tension's synced rates and delays follow the tempo from 20 to 4
         INFO(bpm << " BPM");
         const double orbit = co::syncedRateHz(0.5, bpm, 0.0) * 0.25;
         CHECK(rig.engine.telemetry().nodePhase[0] == Catch::Approx(orbit - std::floor(orbit)).margin(0.01));
+    }
+}
+
+TEST_CASE("Orbit Tension plays the same whatever the host's block size", "[engine]") {
+    // A dense stream of controllers splits a host's block at every event.
+    std::vector<std::filesystem::path> files;
+    for (const auto& entry : std::filesystem::directory_iterator(CO_PRESET_DIR))
+        if (entry.path().extension() == ".json")
+            files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    REQUIRE(!files.empty());
+    constexpr double kSr = 48000.0;
+    constexpr double kBpm = 128.0;
+    constexpr int kFrames = 24000;
+    const auto render = [&](const co::Preset& preset, std::initializer_list<int> blocks) {
+        co::Engine engine;
+        engine.prepare(kSr, 512);
+        engine.setRoutes(preset.routes);
+        engine.setModCurves(preset.curves);
+        std::vector<float> l(kFrames), r(kFrames);
+        for (int i = 0; i < kFrames; ++i) {
+            const double t = i / kSr;
+            l[static_cast<std::size_t>(i)] = static_cast<float>(0.25 * std::sin(hba::dsp::kTwoPi * 110.0 * t));
+            r[static_cast<std::size_t>(i)] = static_cast<float>(0.25 * std::sin(hba::dsp::kTwoPi * 146.83 * t));
+        }
+        auto next = blocks.begin();
+        for (int at = 0; at < kFrames;) {
+            const int count = std::min(*next, kFrames - at);
+            if (++next == blocks.end())
+                next = blocks.begin();
+            engine.process(preset.params, co::Transport{kBpm, at / kSr * kBpm / 60.0, true}, l.data() + at,
+                           r.data() + at, count);
+            at += count;
+        }
+        l.insert(l.end(), r.begin(), r.end());
+        return l;
+    };
+    for (std::size_t i = 0; i < files.size(); i += 10) {
+        std::string error;
+        const auto preset = co::parsePreset(hba::core::readPresetText(files[i].string()), &error);
+        CAPTURE(files[i].filename().string(), error);
+        REQUIRE(preset.has_value());
+        const auto whole = render(*preset, {64});
+        const auto split = render(*preset, {1, 3, 7, 64, 5, 2});
+        double apart = 0.0;
+        for (std::size_t k = 0; k < whole.size(); ++k)
+            apart = std::max(apart, std::abs(static_cast<double>(whole[k]) - static_cast<double>(split[k])));
+        CHECK(apart < 1.0e-3);
+    }
+}
+
+TEST_CASE("Orbit Tension's controls move without a click", "[engine]") {
+    struct Move {
+        const char* name;
+        co::NodeEngine engine;
+        co::ParamId id;
+        float from, to;
+        double limitDb;
+    };
+    using co::NodeEngine;
+    using co::ParamId;
+    const Move moves[] = {
+        {"Doppler Rate, synced", NodeEngine::doppler, ParamId::nodeARate, 0.0f, 1.0f, -50.0},
+        {"Doppler Rate, synced, back", NodeEngine::doppler, ParamId::nodeARate, 1.0f, 0.0f, -50.0},
+        {"Doppler Feedback, the rotor coming in", NodeEngine::doppler, ParamId::nodeAFeedback, 0.05f, 0.15f, -90.0},
+        {"Drive leaving 0", NodeEngine::octaChorus, ParamId::drive, 0.0f, 0.01f, -60.0},
+        {"Drive back to 0", NodeEngine::octaChorus, ParamId::drive, 0.01f, 0.0f, -60.0},
+        {"Phaser Spread", NodeEngine::phaserDdl, ParamId::nodeASpread, 0.0f, 1.0f, -50.0},
+        {"Phaser Spread, back", NodeEngine::phaserDdl, ParamId::nodeASpread, 1.0f, 0.0f, -50.0},
+        {"Halo Spread", NodeEngine::nonLinHalo, ParamId::nodeASpread, 0.0f, 1.0f, -55.0},
+        {"Halo Spread, back", NodeEngine::nonLinHalo, ParamId::nodeASpread, 1.0f, 0.0f, -55.0},
+    };
+    constexpr double kSr = 48000.0;
+    constexpr std::size_t kBlock = 64, kFrames = 72000 / kBlock * kBlock, kMove = 48000;
+    for (const Move& move : moves) {
+        NodeRig rig(move.engine);
+        rig.params.set(ParamId::tempoSync, 1.0f);
+        std::vector<float> l(kFrames), r(kFrames);
+        for (std::size_t i = 0; i < kFrames; ++i) {
+            const double t = static_cast<double>(i) / kSr;
+            const double rise = std::min(1.0, t / 0.1);
+            l[i] = static_cast<float>(0.25 * rise * std::sin(hba::dsp::kTwoPi * 110.0 * t));
+            r[i] = static_cast<float>(0.25 * rise * std::sin(hba::dsp::kTwoPi * 146.83 * t));
+        }
+        for (std::size_t at = 0; at < kFrames; at += kBlock) {
+            rig.params.set(move.id, at < kMove ? move.from : move.to);
+            rig.engine.process(rig.params, co::Transport{}, l.data() + at, r.data() + at, static_cast<int>(kBlock));
+        }
+        CAPTURE(move.name);
+        CHECK(hba::core::test::peakAboveDb(l, kSr, kMove) < move.limitDb);
+        CHECK(hba::core::test::peakAboveDb(r, kSr, kMove) < move.limitDb);
     }
 }

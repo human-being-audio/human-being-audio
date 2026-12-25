@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "capture_ring.h"
 #include "rc/engine.h"
+#include "transient_kit.h"
 
 #include <hba/dsp/ballistic.h>
 #include <hba/dsp/biquad.h>
+#include <hba/dsp/svf.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -213,6 +216,33 @@ TEST_CASE("Engine: sample-rate invariance across 44.1, 48, and 96 kHz", "[engine
     }
 }
 
+TEST_CASE("Engine: the kit's snare keeps its wires' share of the hit at every sample rate", "[engine]") {
+    // The wires around 2650 Hz over the shell below 400 Hz, in the hit as the engine reports its picture.
+    const auto share = [](double sr) {
+        rc::TransientKit kit;
+        kit.prepare(sr);
+        const auto wires = hba::dsp::SvfCoefs::make(2650.0, 1.0, sr),
+                   shell = hba::dsp::SvfCoefs::make(400.0, 0.7071, sr);
+        std::array<hba::dsp::SvfState, 4> state{};
+        double high = 0.0, low = 0.0;
+        for (int i = 0; i < kit.length(); ++i) {
+            double l = 0.0, r = 0.0;
+            kit.readHermite(static_cast<int>(rc::KitHit::snare), i, l, r);
+            const double w = state[1].bandpass(wires, state[0].bandpass(wires, 0.5 * (l - r)));
+            const double s = state[3].lowpass(shell, state[2].lowpass(shell, 0.5 * (l + r)));
+            high += w * w;
+            low += s * s;
+        }
+        return 10.0 * std::log10(high / low);
+    };
+    const double reference = share(48000.0);
+    for (const double sr : {44100.0, 96000.0, 192000.0}) {
+        const double here = share(sr);
+        INFO(reference << " dB at 48 kHz, " << here << " at " << sr);
+        CHECK(std::abs(here - reference) < 1.5);
+    }
+}
+
 TEST_CASE("Engine: all 6 internal kits, all 5 shapes, Reverse, Freeze, and MIDI sustain produce finite audio",
           "[engine]") {
     rc::Engine eng;
@@ -398,6 +428,49 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
     const double ringMeasured = static_cast<double>(rLastAbove) / kSr;
     INFO("ring measured tail = " << ringMeasured << " s, reported = " << ringTail << " s");
     CHECK(ringTail >= ringMeasured);
+}
+
+TEST_CASE("A sample that is not a number plays as silence, from the input or the sidechain", "[engine]") {
+    constexpr int kBlock = 64;
+    constexpr int kFrames = 48000;
+    struct Take {
+        std::vector<float> heard;
+        float envelope = 0.0f;
+        bool captured = false;
+    };
+    // Broken beats into both, with `x` in place of one sample of the input or the sidechain, on a hit.
+    const auto playWith = [](float x, bool sidechain) {
+        rc::Engine engine;
+        engine.prepare(kSr, kBlock);
+        auto params = rc::Params::defaults();
+        params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::audio);
+        params[rc::ParamId::source] = static_cast<float>(rc::SourceMode::live);
+        params[rc::ParamId::envSource] =
+            static_cast<float>(sidechain ? rc::EnvSource::sidechain : rc::EnvSource::input);
+        engine.setRoutes({{{rc::ModSource::env, *rc::modDestFor(rc::ParamId::filterCutoff), 0.5f}}});
+        std::vector<float> left(kFrames), right(kFrames);
+        fillBreakPulse(left, right, kSr, 140.0);
+        auto scLeft = left, scRight = right;
+        (sidechain ? scLeft : left)[20800] = x;
+        for (int at = 0; at < kFrames; at += kBlock)
+            engine.process(params, {140.0, at * 140.0 / 60.0 / kSr, true}, left.data() + at, right.data() + at, kBlock,
+                           scLeft.data() + at, scRight.data() + at);
+        return Take{std::move(left), engine.telemetry().envLevel, engine.telemetry().capturedLive};
+    };
+    for (const bool sidechain : {false, true}) {
+        const Take silent = playWith(0.0f, sidechain);
+        REQUIRE(silent.captured);
+        REQUIRE(silent.envelope > 0.0f);
+        for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+            const Take take = playWith(bad, sidechain);
+            INFO(bad << " in the " << (sidechain ? "sidechain" : "input"));
+            CHECK(take.envelope == silent.envelope);
+            std::size_t apart = 0;
+            for (std::size_t i = 0; i < take.heard.size(); ++i)
+                apart += take.heard[i] == silent.heard[i] ? 0u : 1u;
+            CHECK(apart == 0);
+        }
+    }
 }
 
 TEST_CASE("Engine: live audio capture ring latches incoming breakbeat and respects Freeze", "[engine]") {

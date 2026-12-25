@@ -161,9 +161,7 @@ void PluginProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffer, juc
     // The meter shows what passes and nothing reduces it; the engine shows at rest. What the effect played before
     // the bypass is dropped once, so the peaks of every bypassed block wait for the editor as played ones do.
     if (!meteringBypass_) {
-        meterPeakL_.takePeak();
-        meterPeakR_.takePeak();
-        meterGrDb_.takePeak();
+        discardMeterPeaks();
         meteringBypass_ = true;
     }
     meterPeakL_.publishPeak(passing.left);

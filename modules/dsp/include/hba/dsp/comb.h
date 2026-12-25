@@ -87,6 +87,15 @@ struct CombTuning {
     static double feedback(double res01, bool negative) noexcept HBA_NONBLOCKING {
         return (negative ? -1.0 : 1.0) * (kFeedbackFloor + kFeedbackSpan * std::clamp(res01, 0.0, 1.0));
     }
+
+    // The slowest time constant the loop decays with, in seconds. The teeth lose the feedback once a trip. What the
+    // DC blocker holds of an offset is slower at a high Tune: inverted feedback moves its pole from 1 - e to
+    // 1 - e / (1 + |feedback|).
+    double ringTau(double freqHz, double res01, bool negative) const noexcept HBA_NONBLOCKING {
+        const double fed = feedback(res01, negative);
+        const double teeth = delayFor(freqHz, negative) / sampleRate / -std::log(std::abs(fed));
+        return std::max(teeth, (1.0 - fed) / (kTwoPi * kDcHz));
+    }
 };
 
 // The four taps' weights of the Hermite (Catmull-Rom) interpolator at fraction t: the samples d0 - 1, d0,

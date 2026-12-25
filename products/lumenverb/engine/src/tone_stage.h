@@ -265,8 +265,11 @@ class DualHannPitchShifter {
         phase_ = initPhase_;
     }
 
+    // Takes `x` in without playing: a shifter that nothing hears yet stays full.
+    void hear(double x) noexcept HBA_NONBLOCKING { delay_.push(x); }
+
     double process(double x, double ratio) noexcept HBA_NONBLOCKING {
-        delay_.push(x);
+        hear(x);
         const double r = std::clamp(ratio, 0.25, 4.0);
         phase_ += (1.0 - r) / windowSamples_;
         phase_ -= std::floor(phase_);

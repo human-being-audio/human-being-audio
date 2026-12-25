@@ -33,6 +33,7 @@ class Browser final : private juce::Timer {
     void createMap(juce::String name, std::vector<juce::File> roots);
     void openMap(const juce::String& id);
     void refreshMap(const juce::String& id);
+    void removeMap(const juce::String& id);
     void rescan();
     void cancel();
     void pin(Id sound, bool play = true);
@@ -114,8 +115,8 @@ class Browser final : private juce::Timer {
         juce::File folder;
         juce::String error;
     };
-    // A new folder in `parent`, named for the kit: "NN Role - Sound.wav" at 24 bits for every pad with a sound,
-    // the beat's chain as "<kit>.mid" and the kit file. Never writes over a file.
+    // A new folder in `parent`, named for the kit: "NN Role - Sound.wav" for every pad with a sound and the beat's
+    // chain as "<kit>.mid", as the kit plays now, and the kit file, as it is set. Never writes over a file.
     void exportKit(const juce::File& parent);
     ExportState exportState() const;
     // The prints a drag hands a host, each pad's sound and one pass of the beat's chain as the kit plays it (without
@@ -132,8 +133,8 @@ class Browser final : private juce::Timer {
     bool hasPattern() const;
     // The pattern as MIDI, written when it is dragged and again only when its notes, swing, tempo or name change.
     juce::File patternFile() const;
-    // Changes with anything a print or an export reads (parameters, matrix, Motion, the kit, its sounds and name),
-    // and costs a read of each: what the editor keys its work on.
+    // Changes with anything a print or an export reads (parameters, the wheel, matrix, Motion, the kit, its sounds and
+    // name), and costs a read of each: what the editor keys its work on.
     std::uint64_t printRevision() const;
     // Stars, the family filter and the results list. The map, the count, keyboard steps and the list show what the
     // search, the families and the starred filter all let through; Nearby's own search sees only the search.

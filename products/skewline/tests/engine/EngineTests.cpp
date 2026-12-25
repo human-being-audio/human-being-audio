@@ -506,6 +506,56 @@ TEST_CASE("Worker publication and editor recapture stay safe across concurrent r
     }
 }
 
+TEST_CASE("Recapture while the capture rolls keeps every window on the beat", "[engine]") {
+    Session s;
+    constexpr int n = Session::length, press = n + 8000;
+    s.engine.setWorkerMode(true);
+    s.params[P::captureLen] = 0.f;
+    std::fill(s.left.begin(), s.left.end(), .4f);
+    auto job = preparedJob(65536);
+    int windows = 0;
+    for (int pos = 0; pos < 4 * n; pos += Session::block) {
+        if (pos == press)
+            s.engine.triggerRecapture();
+        s.run(pos, pos + Session::block);
+        if (!s.engine.fetchTransformJob(job))
+            continue;
+        CHECK((pos + Session::block) % n == 0);
+        if (++windows == 2) {
+            CHECK(job.inL[press - n - 1] == 0.f);
+            CHECK(job.inL[press - n] == .4f);
+        }
+    }
+    CHECK(windows == 4);
+}
+
+TEST_CASE("A scrub settling on zero from below never reads past the capture", "[engine]") {
+    Session s;
+    constexpr int n = Session::length;
+    for (const P off : {P::crestSafe, P::limit})
+        s.params[off] = 0.f;
+    s.params[P::scrub] = -.4f;
+    std::vector<float> left(Session::block), right(Session::block);
+    const auto play = [&](int frames, float level) {
+        float peak = 0.f;
+        for (int pos = 0; pos < frames; pos += Session::block) {
+            std::fill(left.begin(), left.end(), level);
+            std::fill(right.begin(), right.end(), level);
+            s.engine.process(s.params, {120., 0., false}, left.data(), right.data(), Session::block);
+            peak = std::max(peak, s.engine.telemetry().outPeakL);
+        }
+        return peak;
+    };
+    // Two loud windows of one second leave both playback buffers loud past the half second that follows.
+    s.params[P::captureLen] = 6.f;
+    play(6 * n, .4f);
+    s.params[P::captureLen] = 5.f;
+    play(4 * n, .1f);
+    s.params[P::freeze] = 1.f;
+    s.params[P::scrub] = 0.f;
+    CHECK(play(4 * n, 0.f) < .11f);
+}
+
 TEST_CASE("Host meter and PPQ set capture phase and oversized requests use musical subdivisions", "[engine]") {
     CHECK(sk::Engine::captureSamplesFor(2, 120, 48000, 0, 262144, 3.) == 72000);
     CHECK(sk::Engine::captureSamplesFor(4, 174, 48000, 0, 262144) == 66207);
@@ -595,6 +645,44 @@ TEST_CASE("Motion sends use previous lane values, release runs on, via and sidec
     s.engine.process(s.params, {120., .4, true}, s.left.data(), s.right.data(), 4096, sc.data(), sc.data());
     CHECK(std::isfinite(t.envLevel));
     CHECK(t.envLevel > .1f);
+}
+
+TEST_CASE("A free lane keeps its place when its rate moves", "[engine]") {
+    Session s;
+    s.params[P::motion] = 1.f;
+    s.params[P::mod1Mode] = 3.f;
+    s.params[P::mod1Hz] = 1.f;
+    const auto& value = s.engine.telemetry().modValue[0];
+    std::vector<float> left(Session::block), right(Session::block);
+    float last = 0.f, jump = 0.f;
+    for (int pos = 0; pos < 3 * 48000; pos += Session::block) {
+        // Two and a half cycles in, 1.1 Hz counted from the start would be a quarter of a cycle further on.
+        if (pos >= 120000)
+            s.params[P::mod1Hz] = 1.1f;
+        s.engine.process(s.params, {120., 0., false}, left.data(), right.data(), Session::block);
+        jump = std::max(jump, std::fabs(value - last));
+        last = value;
+    }
+    CHECK(jump < .02f);
+}
+
+TEST_CASE("The follower falls 90% in its Release however loud the input", "[engine]") {
+    for (const float sens : {6.f, 24.f}) {
+        CAPTURE(sens);
+        Session s;
+        s.params[P::envSens] = sens;
+        s.params[P::envRelease] = 260.f;
+        std::fill_n(s.left.begin(), 48000, 1.f);
+        s.run(0, 48000);
+        CHECK(s.engine.telemetry().envLevel > .999f);
+        int pos = 48000;
+        while (s.engine.telemetry().envLevel > .1f) {
+            REQUIRE(pos < 96000);
+            s.run(pos, pos + Session::block);
+            pos += Session::block;
+        }
+        CHECK(std::fabs((pos - 48000) / 48. - 260.) < 3.);
+    }
 }
 
 TEST_CASE("The protected mid nulls at identity and recapture fades from the current readhead", "[engine]") {

@@ -2419,6 +2419,29 @@ def preset_builder_failures(slugs: Iterable[str], root: Path = ROOT) -> list[str
     return failures
 
 
+_MODULATOR = re.compile(r"mod ?(\d+)", re.IGNORECASE)
+
+
+def idle_modulator_routes(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Factory routes from, scaled by or into a Motion modulator that the preset leaves off."""
+    hits: list[str] = []
+    for slug in slugs:
+        table = json.loads((root / f"products/{slug}/docs/parameters.json").read_text(encoding="utf-8"))
+        switches = {p["id"]: p["default"] != "Off" for p in table["parameters"] if p["kind"] == "toggle"}
+        for path in sorted((root / f"products/{slug}/presets").glob("*.json")):
+            preset = json.loads(path.read_text(encoding="utf-8"))
+            values = preset.get("params", preset)
+            for route in preset.get("modMatrix") or ():
+                for end in ("source", "via", "dest"):
+                    named = _MODULATOR.match(str(route.get(end, "")))
+                    switch = f"mod{named[1]}On" if named else ""
+                    if switch in switches and values.get(switch, switches[switch]) in (False, "Off"):
+                        name = path.relative_to(root).as_posix()
+                        hits.append(f"{name}: {route['source']} to {route['dest']}, but {switch} is off")
+                        break
+    return hits
+
+
 def windows_crt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Flag getenv/sscanf calls in C/C++ unless guarded off Windows (_WIN32)."""
     hits: list[str] = []

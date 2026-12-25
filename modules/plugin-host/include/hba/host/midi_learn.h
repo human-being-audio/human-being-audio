@@ -49,7 +49,7 @@ class MidiLearn : private juce::Timer {
               std::vector<hba::core::MidiLearn::Refused> refused = {})
         : depths(processor), parameters_(processor.getParameters()),
           table_(keysOf(parameters_), std::move(own), refusalsOf(parameters_, std::move(refused))),
-          ranged_(rangedOf(parameters_)), steps_(stepsOf(parameters_)),
+          ranged_(rangedOf(parameters_)), steps_(stepsOf(parameters_)), whole_(wholeOf(ranged_)),
           pending_(static_cast<std::size_t>(parameters_.size()), 0.0f),
           moves_(std::make_unique<std::atomic<Move>[]>(static_cast<std::size_t>(parameters_.size()))) {
         startTimerHz(30);
@@ -164,7 +164,7 @@ class MidiLearn : private juce::Timer {
             const auto* parameter = parameters_[param];
             const float current = seen ? pending_[at] : parameter->getValue();
             float value = 0.0f;
-            if (!move.resolve(current, steps_[at], value))
+            if (!resolve(move, at, current, value))
                 continue;
             if (!seen && touched < static_cast<int>(touched_.size()))
                 touched_[static_cast<std::size_t>(touched++)] = param;
@@ -279,6 +279,28 @@ class MidiLearn : private juce::Timer {
         return ranged;
     }
 
+    // Audio thread. Where `move` puts the parameter `at`, now at `current`; false when it stays. On a skewed range of
+    // whole numbers (partials, 1 to 256) several controller steps share one number at the low end: an encoder still
+    // moves by at least one, and a fader has met the parameter once it has stood on its number.
+    bool resolve(const hba::core::MidiLearn::Move& move, std::size_t at, float current, float& value) const noexcept {
+        using Mode = hba::core::MidiLearn::Mode;
+        const bool moved = move.resolve(current, steps_[at], value);
+        if (!whole_[at] || move.mode == Mode::absolute)
+            return moved;
+        const auto& parameter = *ranged_[at];
+        const auto numberAt = [&](float normalised) { return std::round(parameter.convertFrom0to1(normalised)); };
+        const float now = numberAt(current);
+        if (move.mode == Mode::pickup)
+            return moved || numberAt(value) == now ||
+                   (move.previous >= 0 && numberAt(static_cast<float>(move.previous) / 127.0f) == now);
+        if (moved && numberAt(value) == now) {
+            const auto& range = parameter.getNormalisableRange();
+            value =
+                parameter.convertTo0to1(std::clamp(now + (move.detents() < 0 ? -1.0f : 1.0f), range.start, range.end));
+        }
+        return moved;
+    }
+
     // The values a controller steps each parameter through: a choice's or a toggle's own; for one of whole numbers
     // (voices, octaves, semitones), which JUCE counts as continuous, each number; 128 for the rest.
     static std::vector<int> stepsOf(const juce::Array<juce::AudioProcessorParameter*>& parameters) {
@@ -286,22 +308,33 @@ class MidiLearn : private juce::Timer {
         steps.reserve(static_cast<std::size_t>(parameters.size()));
         for (const auto* p : parameters) {
             const auto* ranged = dynamic_cast<const juce::RangedAudioParameter*>(p);
-            steps.push_back(p->isDiscrete() ? p->getNumSteps() : ranged != nullptr ? wholeNumbers(*ranged) : 128);
+            steps.push_back(p->isDiscrete()                              ? p->getNumSteps()
+                            : ranged != nullptr && wholeNumbers(*ranged) ? std::min(numbersIn(*ranged), 128)
+                                                                         : 128);
         }
         return steps;
     }
-    static int wholeNumbers(const juce::RangedAudioParameter& parameter) {
+    static int numbersIn(const juce::RangedAudioParameter& parameter) {
         const auto& range = parameter.getNormalisableRange();
-        const float span = range.end - range.start;
-        if (span < 1.0f || span > 127.0f)
-            return 128;
+        return static_cast<int>(std::lround(range.end - range.start)) + 1;
+    }
+    static bool wholeNumbers(const juce::RangedAudioParameter& parameter) {
+        if (parameter.isDiscrete() || numbersIn(parameter) < 2)
+            return false;
         constexpr int kLooks = 97; // at places no step of a continuous range falls on every time
         for (int i = 0; i < kLooks; ++i) {
             const float value = parameter.convertFrom0to1((static_cast<float>(i) + 0.37f) / static_cast<float>(kLooks));
             if (value != std::round(value))
-                return 128;
+                return false;
         }
-        return static_cast<int>(std::lround(span)) + 1;
+        return true;
+    }
+    static std::vector<std::uint8_t> wholeOf(const std::vector<juce::RangedAudioParameter*>& ranged) {
+        std::vector<std::uint8_t> whole;
+        whole.reserve(ranged.size());
+        for (const auto* p : ranged)
+            whole.push_back(p != nullptr && wholeNumbers(*p) ? 1 : 0);
+        return whole;
     }
 
     juce::Array<juce::AudioProcessorParameter*> parameters_;
@@ -311,6 +344,7 @@ class MidiLearn : private juce::Timer {
     bool mpe_ = false;
     std::vector<juce::RangedAudioParameter*> ranged_;
     std::vector<int> steps_;
+    std::vector<std::uint8_t> whole_; // which hold whole numbers alone
     std::vector<float> pending_;
     std::array<int, hba::core::MidiLearn::kControllers> touched_{};
     // A host can copy APVTS before delivery, then ask for the session during or after it.

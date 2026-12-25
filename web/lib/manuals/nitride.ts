@@ -74,7 +74,7 @@ const manual: ProductManual = {
       title: "Osc B (Thru-Zero FM, Ring Mod & Strike)",
       body: [
         "Oscillator B supplies Sine, Triangle, Saw, Pulse, Soft Bell, Formant, Feedback, or Super 3 waveforms tuned either in musical harmonic ratios (0.5× to 8×) or free semitones plus fine detune. Its output drives pitch-stable thru-zero linear FM on Oscillator A, balanced ring modulation, and direct mix.",
-        "STRIKE adds a velocity-scaled onset exciter (Tine, Mallet, Pluck, Breath, Bow, or LFSR Air) with independent Tone and Decay controls for realistic mechanical hammer attacks, mallet strikes, or airy chiff.",
+        "STRIKE adds a velocity-scaled onset exciter (Tine, Mallet, Pluck, Breath, Bow, or LFSR Air) with independent Tone and Decay controls for realistic mechanical hammer attacks, mallet strikes, or airy chiff. LFSR Air sustains and ignores Decay.",
       ],
       sections: ["Oscillators"],
     },
@@ -107,7 +107,7 @@ const manual: ProductManual = {
       title: "Motion and the Matrix",
       body: [
         "Four Motion lanes (Mod 1 to Mod 4) offer stock waveforms, drawable Bezier curves, tempo-synced or free timing, Follow ratio linking, and a shared shape library.",
-        "The 48-slot modulation matrix routes Mod 1–4, Filter Env, Mod Env, Velocity, Key, Pitch Bend, Mod Wheel, Aftertouch, MPE Slide, and all eight macros to any continuous destination, each with its own response curve and optional via scaling source.",
+        "The 48-slot modulation matrix routes Mod 1–4, Filter Env, Mod Env, Velocity, Key, Pitch Bend, Mod Wheel, Aftertouch, MPE Slide, Voice Rnd (a value of its own for each voice), and all eight macros to any continuous destination, each with its own response curve and optional via scaling source.",
       ],
       sections: ["Motion", "Mod 1", "Mod 2", "Mod 3", "Mod 4"],
     },

@@ -146,6 +146,7 @@ struct Engine::Impl {
 
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
+    hba::core::ModPlayback<Motion> modPlayback{};
     Params played = Params::defaults();
     ModSourceValues sources{};
     std::array<float, kModSlotCount> routeSend{};
@@ -243,6 +244,7 @@ struct Engine::Impl {
         pressure = 0.0;
         freePpq = 0.0;
         freeSamples = 0;
+        modPlayback = {};
         notePpq = 0.;
         recapture.store(false, std::memory_order_relaxed);
         noteSamples = 0;
@@ -374,10 +376,11 @@ struct Engine::Impl {
     static std::array<double, 2> readHead(const StereoBuffer& buffer, int position, int length,
                                           double scrub) noexcept HBA_NONBLOCKING {
         double read = position + scrub * 0.5 * length;
+        if (read < 0.)
+            read += length;
+        // Just below zero, the sum rounds up to the whole length.
         if (read >= length)
             read -= length;
-        else if (read < 0.)
-            read += length;
         const auto i0 = static_cast<std::size_t>(read);
         const auto i1 = i0 + 1 == static_cast<std::size_t>(length) ? 0 : i0 + 1;
         const double frac = read - static_cast<double>(i0);
@@ -464,7 +467,7 @@ struct Engine::Impl {
             .seed = static_cast<std::uint32_t>(params[ParamId::seed]),
         };
         double motionPlayed = params[ParamId::motion];
-        const auto cfgs = runModulators(params, routes, curves, clock, sources, motionPlayed);
+        const auto cfgs = runModulators(params, routes, curves, clock, sources, motionPlayed, modPlayback);
         const auto sums = Matrix::sums(routes, sources, routeSend);
         played = Matrix::apply(params, sums);
         played[ParamId::motion] = static_cast<float>(motionPlayed);
@@ -523,7 +526,9 @@ struct Engine::Impl {
         const double past = kept.value_or(ahead / quartersPerSample);
         const double late = choice < 5 && !seek && std::fabs(past) > 1. ? past : 0.;
         if (!sameWindow || seek || recaptureNow || (wasFrozen && !frozen)) {
-            beginCapture(length, transportPpq, barStart, quartersPerSample, anchored && choice < 5 && !recaptureNow);
+            // A frozen take is a phrase of its own from the press. A rolling one stays on the bar.
+            beginCapture(length, transportPpq, barStart, quartersPerSample,
+                         anchored && choice < 5 && !(recaptureNow && frozen));
             windowChoice = choice;
             padding = mode;
             meter = transport.barQuarters;
@@ -622,7 +627,8 @@ struct Engine::Impl {
             };
             const double detL = detectorInput(scLeft, capInL);
             const double detR = detectorInput(scRight, capInR);
-            const double det = std::max(std::fabs(detL), std::fabs(detR)) * sensLin;
+            // Env stops at 1, so a detector past it would only delay the release.
+            const double det = std::min(1., std::max(std::fabs(detL), std::fabs(detR)) * sensLin);
             const double ec = det > envState ? envAtkCoef : envRelCoef;
             envState += ec * (det - envState);
 

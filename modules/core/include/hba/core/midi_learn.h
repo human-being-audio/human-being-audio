@@ -77,14 +77,18 @@ class MidiLearn {
                 return previous >= 0 && std::min(before, normalised) <= current + halfStep &&
                        std::max(before, normalised) >= current - halfStep;
             }
-            int delta = value;
-            if (mode == Mode::binaryOffset)
-                delta -= 64;
-            else if (value >= 64)
-                delta = mode == Mode::signedBit ? 64 - value : value - 128;
-            normalised = std::clamp(current + static_cast<float>(delta) / static_cast<float>(std::max(2, steps) - 1),
+            const int moved = detents();
+            normalised = std::clamp(current + static_cast<float>(moved) / static_cast<float>(std::max(2, steps) - 1),
                                     0.0f, 1.0f);
-            return delta != 0;
+            return moved != 0;
+        }
+        // How many detents an encoder turned, down below 0; only for a relative mode.
+        int detents() const noexcept HBA_NONBLOCKING {
+            if (mode == Mode::binaryOffset)
+                return value - 64;
+            if (value < 64)
+                return value;
+            return mode == Mode::signedBit ? 64 - value : value - 128;
         }
     };
 

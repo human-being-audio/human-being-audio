@@ -20,6 +20,7 @@ bool inHistory(ParamId) { return true; }
 } // namespace
 
 PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory, kRenamedFavourites) {
+    processor.discardMeterPeaks();
     refreshVisuals();
 }
 

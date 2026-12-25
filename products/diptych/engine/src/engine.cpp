@@ -793,10 +793,9 @@ Ring filterRing(const hba::dsp::FilterSpec& spec, const hba::dsp::FilterRate& ra
     case FilterModel::combPos:
     case FilterModel::combNeg: {
         const bool negative = spec.model == FilterModel::combNeg;
-        const double fb = std::abs(hba::dsp::CombTuning::feedback(c.feedback, negative));
-        const double trip = hba::dsp::CombTuning::make(sr).delayFor(c.hz, negative) / sr;
         // The loop's guard holds it within 3.2, of which the comb gives 0.62.
-        return {trip / -std::log(fb), hba::dsp::CombTuning::kOutputGain * 3.2, 1, false};
+        return {hba::dsp::CombTuning::make(sr).ringTau(c.hz, c.feedback, negative),
+                hba::dsp::CombTuning::kOutputGain * 3.2, 1, false};
     }
     case FilterModel::freqShift: {
         // Under the Hilbert pair's band (40 Hz) its two paths leave quadrature and a turn can give up to sqrt 2 of

@@ -641,6 +641,8 @@ TEST_CASE("Diptych's reported tail covers a resonant burst's decay to -90 dBFS w
         Case{"Kymogram Dual Resonator at minimum bandwidth", instrument(14), 79.0},
         Case{"Comb+ on its lowest tooth, full feedback", alone(FilterModel::combPos, 20.0f, 1.0f), 20.0},
         Case{"Comb- on its lowest tooth, full feedback", alone(FilterModel::combNeg, 20.0f, 1.0f), 20.0},
+        Case{"Comb- tuned high, full feedback, its DC blocker the slowest", alone(FilterModel::combNeg, 2000.0f, 1.0f),
+             10.0},
         Case{"LP 12 at 20 Hz, full resonance", alone(FilterModel::lp12, 20.0f, 1.0f), 20.0},
         Case{"BP 24 at 20 Hz, full resonance", alone(FilterModel::bp24, 20.0f, 1.0f), 20.0},
         Case{"Peak at 20 Hz, full resonance", alone(FilterModel::peak, 20.0f, 1.0f), 20.0},

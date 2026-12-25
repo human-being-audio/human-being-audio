@@ -125,6 +125,10 @@ std::uint8_t captureProcedure(Procedure, FractureProcedure, const Performance&) 
 void startPhraseReport(lc::PhraseReport&, std::int64_t bar, int bars, int unitsPerBar, double beatsPerBar,
                        double startUnits, Procedure, FractureProcedure, const Performance&) noexcept HBA_NONBLOCKING;
 
+// The phrase so far counted in a new Grid's units, from the bar line it lands on, `line` of those units in: a block
+// still playing there ends on it.
+void changeReportGrid(lc::PhraseReport&, int unitsPerBar, double line) noexcept HBA_NONBLOCKING;
+
 // Appends a planned block (`cuts` as they play, `start` units into the phrase) to `report`, as far as it fits.
 // `loopSource`: Loops, where its replays read (units into the phrase). Returns the block's index in the report and
 // its first cut's, or -1 when it did not fit.

@@ -230,7 +230,7 @@ TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plu
         req.params[hl::ParamId::echoMix] = 0.6f;
         req.params[hl::ParamId::echoSync] = 1.0f;
         req.params[hl::ParamId::echoDiv] = static_cast<float>(hl::choices::echoDiv.size() - 1u);
-        req.params[hl::ParamId::echoFeedback] = 0.92f;
+        req.params[hl::ParamId::echoFeedback] = 0.90f;
         const auto audio = hl::renderBounce(req, never);
         const int n = frames(audio);
         REQUIRE(n == kHoldFrames + 8 * 48000);
@@ -491,6 +491,39 @@ TEST_CASE("Nitride HostPrograms, Undo/Redo, A/B, and state-load reset/defaults w
     CHECK(p.currentParams()[hl::ParamId::oscBFmAmt] == Catch::Approx(0.77f).margin(0.01f));
     CHECK(p.currentParams()[hl::ParamId::filt1Cutoff] ==
           Catch::Approx(hl::spec(hl::ParamId::filt1Cutoff).def).margin(2.0f));
+}
+
+TEST_CASE("A session with Echo or Phaser Feedback past its end loads at the end", "[plugin][state]") {
+    GuiSession s;
+    juce::ValueTree saved("Nitride");
+    for (const auto& [id, value] : {std::pair{"echoFeedback", 0.92f}, std::pair{"phaserFeedback", 0.85f}}) {
+        juce::ValueTree param("PARAM");
+        param.setProperty("id", id, nullptr);
+        param.setProperty("value", value, nullptr);
+        saved.appendChild(param, nullptr);
+    }
+    juce::MemoryBlock bytes;
+    if (const auto xml = saved.createXml())
+        juce::AudioProcessor::copyXmlToBinary(*xml, bytes);
+    s.proc->setStateInformation(bytes.getData(), static_cast<int>(bytes.getSize()));
+    CHECK(s.proc->currentParams()[hl::ParamId::echoFeedback] == Catch::Approx(0.90f));
+    CHECK(s.proc->currentParams()[hl::ParamId::phaserFeedback] == Catch::Approx(0.82f));
+}
+
+TEST_CASE("A synced echo is drawn at every tempo the engine plays, the slowest and the fastest included", "[plugin]") {
+    GuiSession s;
+    hl::PluginModel m(*s.proc);
+    SongTempo song;
+    s.proc->setPlayHead(&song);
+    juce::AudioBuffer<float> audio(2, 256);
+    juce::MidiBuffer midi;
+    for (const double bpm : {20.0, 174.0, 400.0}) {
+        song.bpm = bpm;
+        s.proc->processBlock(audio, midi);
+        m.refreshVisuals();
+        CHECK(m.tempo() == bpm);
+    }
+    s.proc->setPlayHead(nullptr);
 }
 
 TEST_CASE("Two controls moved at once, as two fingers move them, are one undo step", "[plugin][undo]") {

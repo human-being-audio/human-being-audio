@@ -404,7 +404,7 @@
         "mod1Feel": "Straight",
         "mod1Speed": 1.0,
         "mod1Swing": 0.5,
-        "mod2On": false,
+        "mod2On": true,
         "mod2Rate": "1 bar",
         "mod2Phase": 90.0,
         "mod2Depth": 0.0,

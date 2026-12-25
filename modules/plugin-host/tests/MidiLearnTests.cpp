@@ -739,3 +739,64 @@ TEST_CASE("A learned whole-number control steps by one with an encoder and follo
     INFO("fader positions the control did not follow:" << lost);
     CHECK(lost.empty());
 }
+
+TEST_CASE("Every whole-number control climbs its whole range with an encoder and a pickup fader, however it is skewed",
+          "[midi-learn]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto processor = plugin();
+    auto& table = learnOf(*processor).table();
+    const int cc = freeController(table);
+    std::string stuck;
+    int checked = 0;
+    for (int param = 0; param < table.paramCount(); ++param) {
+        auto* parameter = dynamic_cast<juce::AudioParameterFloat*>(processor->getParameters()[param]);
+        if (parameter == nullptr || !table.learnableParam(param) ||
+            parameter->range.end - parameter->range.start < 2.0f)
+            continue;
+        bool whole = true;
+        for (int i = 1; i < 64 && whole; ++i) {
+            const float value = parameter->convertFrom0to1(static_cast<float>(i) / 64.7f);
+            whole = value == std::round(value);
+        }
+        if (!whole)
+            continue;
+        ++checked;
+        const auto now = [&] { return parameter->get(); };
+        const auto name = std::string(table.key(param));
+
+        REQUIRE(table.assign(cc, param, MidiLearn::Mode::twosComplement));
+        parameter->setValueNotifyingHost(0.0f);
+        for (int tick = 0; tick < 127; ++tick) {
+            const float before = now();
+            play(*processor, {{cc, 1}});
+            if (before < parameter->range.end && !(now() >= before + 1.0f)) {
+                stuck += "\n  " + name + ": an encoder turned up stays at " + std::to_string(before);
+                break;
+            }
+        }
+        for (int tick = 0; tick < 127; ++tick) {
+            const float before = now();
+            play(*processor, {{cc, 127}});
+            if (before > parameter->range.start && !(now() <= before - 1.0f)) {
+                stuck += "\n  " + name + ": an encoder turned down stays at " + std::to_string(before);
+                break;
+            }
+        }
+
+        table.setMode(cc, MidiLearn::Mode::pickup);
+        parameter->setValueNotifyingHost(0.0f);
+        for (int value = 0; value < 128; ++value) {
+            play(*processor, {{cc, value}});
+            if (const float under = parameter->convertFrom0to1(static_cast<float>(value) / 127.0f); now() != under) {
+                stuck += "\n  " + name + ": a pickup fader at " + std::to_string(value) + " leaves it at " +
+                         std::to_string(now()) + ", not " + std::to_string(under);
+                break;
+            }
+        }
+        table.forget(param);
+    }
+    if (checked == 0)
+        SKIP("no whole-number control a controller may move");
+    INFO("controls a learned controller loses:" << stuck);
+    CHECK(stuck.empty());
+}

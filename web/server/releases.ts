@@ -26,8 +26,8 @@ import type {
 } from "../lib/releases.ts";
 import { isStoreDownload } from "../lib/store.ts";
 import { siteConfig } from "./config.ts";
-import { Github } from "./github.ts";
-import type { GithubError, GithubRelease, ReleaseFiles } from "./github.ts";
+import { Github, GithubError } from "./github.ts";
+import type { GithubRelease, ReleaseFiles } from "./github.ts";
 import { ReleaseManifest } from "./release-manifest.ts";
 
 export class ReleaseError extends Schema.TaggedError<
@@ -315,45 +315,50 @@ const isLiveVercelRevalidation = siteConfig.pipe(
   Effect.orElseSucceed(() => false)
 );
 
-// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
-// GitHub could be read at all. During live Vercel ISR revalidation, a GitHub outage or rate limit
-// dies (Effect.orDie) so Vercel keeps serving the last good cached page rather than overwriting it
-// with an "unavailable" banner. During cold builds, local dev and tests, failures degrade cleanly.
-const forPage = <Slug extends string>(
-  catalog: Effect.Effect<ReleaseCatalog<Slug>, GithubError, Github>
-): Effect.Effect<PageReleases<Slug>, never, Github> =>
-  Effect.gen(function* () {
-    const keepCached = yield* isLiveVercelRevalidation;
-    return yield* catalog.pipe(
-      Effect.tap(({ errors }) =>
-        Effect.forEach(errors.values(), ({ cause, message }) =>
-          Effect.logError(message, cause)
-        )
-      ),
-      Effect.map(({ errors, releases }) => ({
-        errors,
-        releases,
-        unavailable: false,
-      })),
-      Effect.catchTag("GithubError", (error) =>
+// What a page shows when GitHub can't be read. During live Vercel ISR revalidation an outage or rate
+// limit dies, so Vercel keeps serving the last good cached page rather than overwriting it with
+// `fallback`. During cold builds, local dev and tests the page shows `fallback`.
+const orKeepCached =
+  <A>(what: string, fallback: A) =>
+  (error: GithubError): Effect.Effect<A> =>
+    isLiveVercelRevalidation.pipe(
+      Effect.flatMap((keepCached) =>
         keepCached
           ? Effect.logError(
-              "GitHub's release list could not be read; keeping cached snapshot",
+              `${what} could not be read; keeping cached snapshot`,
               error
             ).pipe(Effect.andThen(Effect.die(error)))
-          : Effect.logError(
-              "GitHub's release list could not be read",
-              error
-            ).pipe(
-              Effect.as({
-                errors: new Map<Slug, Error>(),
-                releases: [],
-                unavailable: true,
-              })
+          : Effect.logError(`${what} could not be read`, error).pipe(
+              Effect.as(fallback)
             )
       )
     );
-  });
+
+// The catalogue as a page renders it: the releases, which products failed to resolve, and whether
+// GitHub could be read at all.
+const forPage = <Slug extends string>(
+  catalog: Effect.Effect<ReleaseCatalog<Slug>, GithubError, Github>
+): Effect.Effect<PageReleases<Slug>, never, Github> =>
+  catalog.pipe(
+    Effect.tap(({ errors }) =>
+      Effect.forEach(errors.values(), ({ cause, message }) =>
+        Effect.logError(message, cause)
+      )
+    ),
+    Effect.map(({ errors, releases }) => ({
+      errors,
+      releases,
+      unavailable: false,
+    })),
+    Effect.catchTag(
+      "GithubError",
+      orKeepCached<PageReleases<Slug>>("GitHub's releases", {
+        errors: new Map(),
+        releases: [],
+        unavailable: true,
+      })
+    )
+  );
 
 export const readReleasesForPage = forPage(readCatalog);
 
@@ -389,10 +394,19 @@ export const readReleasesForSitemap = Effect.gen(function* () {
 
 export const readExperimentsForPage = forPage(readExperiments);
 
+// One product's release for its own pages, which offer nothing else: a record GitHub couldn't serve
+// is an outage here, where the catalogue's pages flag the product and keep the rest.
 export const readProductReleaseForPage = Effect.fn("readProductReleaseForPage")(
   function* (slug: ProductSlug) {
     const { errors, releases, unavailable } = yield* forPage(
-      readLatest(LISTED, slug)
+      readLatest(LISTED, slug).pipe(
+        Effect.tap((catalog) => {
+          const cause = catalog.errors.get(slug)?.cause;
+          return cause instanceof GithubError && !cause.notFound
+            ? Effect.fail(cause)
+            : Effect.void;
+        })
+      )
     );
     return {
       release: releases.at(0),
@@ -410,7 +424,6 @@ export interface ReleaseHistoryEntry {
 // Returns an empty map if GitHub cannot be read so changelog pages always render cleanly.
 export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
   function* (slug: ProductSlug) {
-    const keepCached = yield* isLiveVercelRevalidation;
     const github = yield* Github;
     return yield* Stream.runCollect(github.publishedReleases).pipe(
       Effect.map((listed) => {
@@ -436,36 +449,39 @@ export const readProductReleaseHistory = Effect.fn("readProductReleaseHistory")(
         }
         return byVersion;
       }),
-      Effect.catchTag("GithubError", (error) =>
-        keepCached
-          ? Effect.logError(
-              `GitHub's release history for ${slug} could not be read; keeping cached snapshot`,
-              error
-            ).pipe(Effect.andThen(Effect.die(error)))
-          : Effect.logError(
-              `GitHub's release history for ${slug} could not be read`,
-              error
-            ).pipe(Effect.as(new Map<string, ReleaseHistoryEntry>()))
+      Effect.catchTag(
+        "GithubError",
+        orKeepCached<Map<string, ReleaseHistoryEntry>>(
+          `GitHub's release history for ${slug}`,
+          new Map()
+        )
       )
     );
   }
 );
 
-// Each archived product's free release as /archive renders it: null where there is none yet or
-// it could not be read, logged, and answered on the page with the final release's link.
+// Each archived product's free release as /archive renders it: null where there is none yet or its
+// record is not one the site can offer, logged, and answered on the page with the final release's
+// link.
 export const readFinalReleasesForPage = Effect.fn("readFinalReleasesForPage")(
   function* (products: readonly ArchivedProduct[]) {
     return yield* Effect.forEach(
       products,
-      (product) =>
-        readFinalRelease(product).pipe(
+      (product) => {
+        const tag = freeReleaseTag(product.finalRelease);
+        return readFinalRelease(product).pipe(
+          Effect.catchIf(
+            (error): error is GithubError =>
+              error instanceof GithubError && !error.notFound,
+            orKeepCached(`Release ${tag}`, null)
+          ),
           Effect.catch((error) =>
-            Effect.logError(
-              `Unavailable release ${freeReleaseTag(product.finalRelease)}`,
-              error
-            ).pipe(Effect.as(null))
+            Effect.logError(`Unavailable release ${tag}`, error).pipe(
+              Effect.as(null)
+            )
           )
-        ),
+        );
+      },
       { concurrency: CONCURRENCY }
     );
   }

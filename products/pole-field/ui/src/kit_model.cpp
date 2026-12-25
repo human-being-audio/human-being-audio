@@ -105,7 +105,12 @@ std::uint64_t Model::imprintKey() const {
     return h.value();
 }
 
-// The rest's key, and the Imprint corners: a picture redraws when either moves what it shows.
-float Model::wiredKey() const { return static_cast<float>((restHash() ^ (imprintKey() * 31ull)) % 1000003ull); }
+// The rest's key, the Imprint corners, and the rates the filters run at: a picture redraws when any moves what it
+// shows.
+float Model::wiredKey() const {
+    hba::core::Fnv1a key;
+    key(restHash())(imprintKey())(sampleRate())(oversampling());
+    return static_cast<float>(key.value() % 1000003ull); // small enough for a picture to add a half of its own
+}
 
 } // namespace pf::ui
