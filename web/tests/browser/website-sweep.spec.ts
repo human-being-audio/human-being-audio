@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { LISTED_COURSE } from "../../lib/blind-corner.ts";
+import { PIPELINE_STEPS } from "../../lib/breakbone-paper.ts";
 import {
   isProductSlug,
   PRODUCTS,
@@ -25,7 +26,7 @@ import {
   pluginPath,
   softwareId,
 } from "../../lib/structured-data.ts";
-import { fitsTheScreen, runSequentially } from "./helpers.ts";
+import { contrastOf, fitsTheScreen, runSequentially } from "./helpers.ts";
 
 const INDEXABLE_ROUTES = [
   "/",
@@ -61,29 +62,6 @@ const parseJsonLd = (rawScripts: string[]): Record<string, unknown>[] => {
     }
   }
   return records;
-};
-
-const channelLuminance = (channel: number): number => {
-  const s = channel / 255;
-  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-};
-
-const relativeLuminance = ([r, g, b]: readonly [
-  number,
-  number,
-  number,
-]): number =>
-  0.2126 * channelLuminance(r) +
-  0.7152 * channelLuminance(g) +
-  0.0722 * channelLuminance(b);
-
-const contrastRatio = (
-  fg: readonly [number, number, number],
-  bg: readonly [number, number, number]
-): number => {
-  const l1 = relativeLuminance(fg);
-  const l2 = relativeLuminance(bg);
-  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
 };
 
 test("every indexable route has og:image, twitter:image, short snippets, icons, manifest and CSP reporting", async ({
@@ -440,45 +418,114 @@ const CYAN =
   ) ?? PRODUCTS_BY_SLUG.afterbar;
 
 test("selected accent chips meet WCAG AA 4.5:1 contrast in light mode", async ({
-  browser,
+  page,
 }) => {
-  const context = await browser.newContext({ colorScheme: "light" });
-  try {
-    const page = await context.newPage();
-    await page.goto(pluginPath(CYAN.slug));
-    const pair = await page
-      .locator(".requirements__tabs .chip")
-      .first()
-      .evaluate((element) => {
-        const cs = getComputedStyle(element);
-        const canvas = document.createElement("canvas");
-        canvas.width = 1;
-        canvas.height = 1;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) {
-          return null;
-        }
-        const readRgb = (color: string): [number, number, number] => {
-          ctx.clearRect(0, 0, 1, 1);
-          ctx.fillStyle = color;
-          ctx.fillRect(0, 0, 1, 1);
-          const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
-          return [r, g, b];
-        };
-        return {
-          bg: readRgb(cs.backgroundColor),
-          fg: readRgb(cs.color),
-        };
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(pluginPath(CYAN.slug));
+  expect(
+    await contrastOf(page.locator(".requirements__tabs .chip").first()),
+    `light-mode selected chip contrast on ${CYAN.slug} (hue ${String(CYAN.hue)})`
+  ).toBeGreaterThanOrEqual(4.5);
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the showcase deck's selected clip reads at 4.5:1 in every plug-in's hue, ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.goto(pluginPath("livecut-redux"));
+    // A row's colours fade to a new hue: measure where they end.
+    await page.addStyleTag({ content: "* { transition: none !important }" });
+    const deck = page.locator(".showcase");
+    const selected = deck.locator('.showcase__track[aria-current="true"]');
+    await expect(selected).toHaveCount(1);
+    await runSequentially(
+      [...new Set(PRODUCTS.map(({ hue }) => hue))],
+      async (hue) => {
+        await deck.evaluate((element, value) => {
+          element.style.setProperty("--hue", String(value));
+        }, hue);
+        await runSequentially(
+          [
+            ".showcase__track-title",
+            ".showcase__track-sub",
+            ".showcase__track-dur",
+          ],
+          async (text) => {
+            expect(
+              await contrastOf(selected.locator(text)),
+              `${text} in hue ${hue}`
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        );
+      }
+    );
+  });
+
+  test(`the Breakbone paper's stem tags read at 4.5:1, ${colorScheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await page.goto("/research/breakbone");
+    const readable = async (where: string): Promise<void> => {
+      const tags = page.locator(`${where} .codex-stem-tag`);
+      await expect(tags).toHaveCount(8);
+      await runSequentially(await tags.all(), async (tag) => {
+        expect(
+          await contrastOf(tag),
+          `${(await tag.textContent()) ?? ""} in ${where}`
+        ).toBeGreaterThanOrEqual(4.5);
       });
-    expect(pair).not.toBeNull();
-    const ratio = pair ? contrastRatio(pair.fg, pair.bg) : 0;
-    expect(
-      ratio,
-      `light-mode selected chip contrast on ${CYAN.slug} (hue ${String(CYAN.hue)})`
-    ).toBeGreaterThanOrEqual(4.5);
-  } finally {
-    await context.close();
-  }
+    };
+    await readable(".codex-stems-grid");
+    await page.getByRole("button", { name: /8 s Long-Form/u }).click();
+    await readable(".codex-compare-grid");
+  });
+}
+
+test("the Breakbone pipeline is one tab stop, and arrows, Home and End move through its stages", async ({
+  page,
+}) => {
+  await page.goto("/research/breakbone");
+  const list = page.getByRole("tablist", { name: "Breakbone pipeline stages" });
+  const tabs = list.getByRole("tab");
+  const count = PIPELINE_STEPS.length;
+  await expect(tabs).toHaveCount(count);
+  const isAt = async (index: number): Promise<void> => {
+    const tab = tabs.nth(index);
+    await expect(tab).toBeFocused();
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(list.locator('[tabindex="0"]')).toHaveCount(1);
+    await expect(tab).toHaveAttribute("tabindex", "0");
+    await expect(
+      page.getByRole("tabpanel", { name: PIPELINE_STEPS[index]?.title })
+    ).toContainText(PIPELINE_STEPS[index]?.detail ?? "");
+  };
+  // Every tab names a panel that is on the page.
+  await runSequentially(await tabs.all(), async (tab) => {
+    const panel = (await tab.getAttribute("aria-controls")) ?? "";
+    await expect(page.locator(`#${panel}`)).toHaveCount(1);
+  });
+  await tabs.first().focus();
+  await isAt(0);
+  await runSequentially(
+    [
+      ["ArrowRight", 1],
+      ["ArrowLeft", 0],
+      ["ArrowLeft", count - 1],
+      ["ArrowRight", 0],
+      ["End", count - 1],
+      ["Home", 0],
+    ] as const,
+    async ([key, index]) => {
+      await page.keyboard.press(key);
+      await isAt(index);
+    }
+  );
+  await tabs.nth(2).click();
+  await isAt(2);
+  await page.keyboard.press("Tab");
+  await expect(list.locator(":focus")).toHaveCount(0);
 });
 
 test("a plugin page names its canonical address and the sitemap exposes video and image extensions", async ({

@@ -1169,6 +1169,113 @@ void test("live Vercel ISR fails revalidation on a GitHub 403 so the cached page
   });
 });
 
+void test("live Vercel ISR keeps the cached /archive when GitHub can't be read, and a 404 still means no free release yet", async () => {
+  const live = { VERCEL: "1" };
+  const limited = githubAnswering(rateLimited, live);
+  await assert.rejects(
+    runWith(limited.layer, readFinalReleasesForPage(ARCHIVE)),
+    (error) => /403/u.test(causes(error)),
+    "a page without its downloads must not replace the cached one"
+  );
+  assert.ok(
+    limited.logs.some((entry) => entry.text.includes("keeping cached snapshot"))
+  );
+
+  const { record, row } = releaseOf(
+    "retired-thing",
+    "Retired Thing",
+    "2.2.2",
+    "archive/retired-thing/v2.2.2"
+  );
+  const [archived] = ARCHIVE;
+  assert.ok(archived !== undefined);
+  const github = githubAnswering((url) => {
+    if (url.endsWith("/releases/tags/archive/retired-thing/v2.2.2")) {
+      return { ...row, target_commitish: "main" };
+    }
+    return isApi(url) ? undefined : record;
+  }, live);
+  const [free, missing] = await runWith(
+    github.layer,
+    readFinalReleasesForPage([ARCHIVED, archived])
+  );
+  assert.equal(free?.version, "2.2.2");
+  assert.equal(missing, null);
+
+  // The release is there, but the file host behind it is down.
+  const halfDown = githubAnswering(
+    (url) =>
+      isApi(url)
+        ? { ...row, target_commitish: "main" }
+        : new Response("Unavailable", { status: 503 }),
+    live
+  );
+  await assert.rejects(
+    runWith(
+      halfDown.layer,
+      readFinalReleasesForPage([ARCHIVED]).pipe(after("8 seconds"))
+    ),
+    (error) => /503/u.test(causes(error))
+  );
+});
+
+void test("live Vercel ISR keeps a product's cached page when its release.json can't be fetched, and only that page", async () => {
+  const live = { VERCEL: "1" };
+  const { record, row } = fixture("pole-field", "1.0.0");
+  const answers: Record<string, Parameters<typeof githubAnswering>[0]> = {
+    "answers 503": (url) =>
+      isApi(url) ? [row] : new Response("Unavailable", { status: 503 }),
+    stalls: async (url, { signal }) => {
+      if (isApi(url)) {
+        return [row];
+      }
+      await once(signal, "abort");
+      throw signal.reason;
+    },
+  };
+  await Promise.all(
+    Object.entries(answers).map(async ([name, answer]) => {
+      const github = githubAnswering(answer, live);
+      await assert.rejects(
+        runWith(
+          github.layer,
+          readProductReleaseForPage("pole-field").pipe(after("8 seconds"))
+        ),
+        (error) => causes(error).includes("GithubError"),
+        name
+      );
+      assert.ok(
+        github.logs.some((entry) =>
+          entry.text.includes("keeping cached snapshot")
+        ),
+        name
+      );
+      // Every product is on the home page: one product's file holds back none of the others.
+      const home = await runWith(
+        githubAnswering(answer, live).layer,
+        readReleasesForPage.pipe(after("8 seconds"))
+      );
+      assert.equal(home.unavailable, false, name);
+      assert.deepEqual([...home.errors.keys()], ["pole-field"], name);
+    })
+  );
+
+  // A record GitHub does serve, but that says something else, is the release's own fault.
+  const invalid = githubAnswering(
+    (url) => (isApi(url) ? [row] : { ...record, version: "9.9.9" }),
+    live
+  );
+  assert.deepEqual(
+    await runWith(invalid.layer, readProductReleaseForPage("pole-field")),
+    { release: undefined, unavailable: true }
+  );
+  const gone = githubAnswering((url) => (isApi(url) ? [row] : undefined), live);
+  assert.deepEqual(
+    await runWith(gone.layer, readProductReleaseForPage("pole-field")),
+    { release: undefined, unavailable: true }
+  );
+});
+
 void test("a record that names no installer for a platform withholds only its product, and says which", async () => {
   const broken = fixture();
   const sound = fixture("pole-field", "1.0.0");

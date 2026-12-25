@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { Repository } from "./components/guide-primitives.tsx";
 import Lab1UnitCircle from "./components/lab1-unit-circle.tsx";
 import Lab2MorphStability from "./components/lab2-morph-stability.tsx";
 import Lab3MorphCube from "./components/lab3-morph-cube.tsx";
@@ -44,28 +45,30 @@ const Experiment = ({ children, title, onClose, error }: ExperimentProps) => (
   </details>
 );
 
-const PoleFieldGuide = () => {
+const PoleFieldGuide = ({ repository }: { readonly repository: string }) => {
   const { stopAllAudio, audioError, ...audio } = usePoleFieldAudio();
 
   const panel = { onClose: stopAllAudio, error: audioError };
   return (
-    <div className="pf-experiments">
-      <Experiment title="Move the filter" {...panel}>
-        <Lab3MorphCube {...audio} />
-      </Experiment>
-      <Experiment title="Borrow a sound" {...panel}>
-        <Lab5BurgImprint {...audio} />
-      </Experiment>
-      <Experiment title="Shape one peak" {...panel}>
-        <Lab1UnitCircle {...audio} />
-      </Experiment>
-      <Experiment title="Follow the sweep" {...panel}>
-        <Lab2MorphStability />
-      </Experiment>
-      <Experiment title="Clean up distortion" {...panel}>
-        <Lab4AdaaDrive {...audio} />
-      </Experiment>
-    </div>
+    <Repository value={repository}>
+      <div className="pf-experiments">
+        <Experiment title="Move the filter" {...panel}>
+          <Lab3MorphCube {...audio} />
+        </Experiment>
+        <Experiment title="Borrow a sound" {...panel}>
+          <Lab5BurgImprint {...audio} />
+        </Experiment>
+        <Experiment title="Shape one peak" {...panel}>
+          <Lab1UnitCircle {...audio} />
+        </Experiment>
+        <Experiment title="Follow the sweep" {...panel}>
+          <Lab2MorphStability />
+        </Experiment>
+        <Experiment title="Clean up distortion" {...panel}>
+          <Lab4AdaaDrive {...audio} />
+        </Experiment>
+      </div>
+    </Repository>
   );
 };
 

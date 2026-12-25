@@ -65,7 +65,7 @@ const manual: ProductManual = {
       body: [
         "Chirp changes how the frequencies in a sound line up in time. Order selects 4, 8, 12 or 16 allpass sections. Each delays some frequencies more than others while preserving their individual levels. This can change the height and shape of a transient before it reaches the compressor and clipper.",
         "Drag the Focus handle on the Group Delay graph sideways for FOCUS (80 Hz to 6 kHz) and up and down for DISPERSION (0% to 100%). Drag the vertical Sub Anchor line sideways to move the strongest delays away from the bass. At 100 Hz, the lowest section is centred at 145 Hz or higher. Some phase shift still reaches below that point.",
-        "SPREAD widens the frequency span across the allpass poles. CHIRP DIRECTION switches between Down (matched stereo allpass dispersion) and Split (opposing pole offsets across left and right for subtle phase-decorrelated width).",
+        "SPREAD widens the frequency span across the allpass poles. CHIRP DIRECTION switches between Down and Split, which makes neighbouring allpass sections ring sharper and broader in turn. Both treat left and right alike.",
       ],
       sections: ["Chirp"],
     },
@@ -100,7 +100,7 @@ const manual: ProductManual = {
       title: "Output",
       body: [
         "Output gathers INPUT and OUTPUT gain staging, dry/wet parallel MIX with session-level Lock Mix, LUFS-matched Auto-Gain, sample-aligned Delta audition, the envelope follower and MIDI Key GLIDE.",
-        "Turn on Auto-Gain to match momentary BS.1770-4 output loudness back to the post-Input reference so louder processing never tricks your ears during A/B comparisons. Turn on Delta to hear only the difference between Peak Mantle’s processed signal and its latency-matched input — ideal for judging exactly what Chirp, OTT and Bark clipping are touching.",
+        "Turn on Auto-Gain to match momentary BS.1770-4 output loudness to the loudness of the input, measured before INPUT gain, so louder processing never tricks your ears during A/B comparisons. Turn on Delta to hear only the difference between Peak Mantle’s processed signal and its latency-matched input — ideal for judging exactly what Chirp, OTT and Bark clipping are touching.",
         "Lock Mix preserves your dry/wet parallel blend whenever you load or browse presets. Follower Source switches the Env modulator between Input and the external Sidechain bus.",
       ],
       sections: ["Output"],

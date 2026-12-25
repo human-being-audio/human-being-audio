@@ -18,7 +18,7 @@ Hatflux completes the Human Being Audio drum synthesis trinity alongside **Kick 
 
 Turn on **MPE** beside PLAY on the bronze plate and enable MPE in the host. The switch starts off and follows the session across preset changes. The lower zone uses channels 2–16 for individual hits. Channel 1 keeps the shared controls and starts Top-Loop. With MPE off, normal GM kit playing and the single-key loop trigger work across channels.
 
-Try the two sounds in **MPE Kits** with Groove Lock off.
+Try the two sounds in **MPE Kits** with LOCK off on the micro-groove strip.
 
 - **MPE Palm Catch** plays the kit alone. Hold MIDI note 51 for a ride. Bend up two semitones, press firmly halfway through its decay and relax. The lost energy stays gone. Strike 51 again with slide already low, then high, to hear contact move from the bell toward the rim. Next hold 46 on a different finger while you catch the ride.
 - **MPE Skipping Wire** puts a sparse swung hat and a shorter shaker cycle under the hands. Start the transport at bar one. Alternate metal hits 56 and 61 on the backbeat. Sweep slide down on the second hit. Play 70 between them and slide up to pack more grains into the shaker throw. Member hits also play over Latch and leave its timing alone.

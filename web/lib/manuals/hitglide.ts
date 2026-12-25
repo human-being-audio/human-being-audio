@@ -246,9 +246,9 @@ const manual: ProductManual = {
     "mod{n}Hz":
       "Free-running oscillator frequency for Motion modulator {n} when Mode is Free or Free R, from 0.05 to 20.0 Hz.",
     "mod{n}Sustain":
-      "Sustain level of Motion modulator {n} when Shape is ADSR, from 0% to 100%.",
+      "In Envelope mode, how far through its shape Motion modulator {n} holds while a MIDI note is held, from 0% to 100%.",
     "mod{n}Loop":
-      "Loops the ADSR contour of Motion modulator {n} while a MIDI note is held.",
+      "In Envelope mode, repeats the shape of Motion modulator {n} up to its Sustain point while a MIDI note is held. Set Sustain below 100% to hear it.",
     "mod{n}Feel":
       "Rhythmic subdivision multiplier for synced Motion modulator {n}: Straight, Dotted or Triplet.",
     "mod{n}Swing":

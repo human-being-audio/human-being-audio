@@ -1,14 +1,15 @@
 "use client";
 
-// studio.json directly, not lib/catalog.ts: the catalogue's product copy stays on the server.
-import studio from "../../../../../studio.json" with { type: "json" };
+import { createContext, use } from "react";
+
 import type {
   AudioLabId,
   AudioSourceKind,
   SharedLabProps,
 } from "./use-pole-field-audio.ts";
 
-export const REPO = studio.repository;
+// The studio's repository on GitHub, which the page reads from the catalogue on the server.
+export const Repository = createContext("");
 
 export interface LatticeRecipe {
   name: string;
@@ -102,7 +103,7 @@ const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
 const auto pf = interpolate(&Section::poleHz);
 const auto pq = interpolate(&Section::poleQ);`;
 
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:606-612
+export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:624-630
 double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
 subSplit[0].process(splitCoefs, inL, loL, hiL);
 subSplit[1].process(splitCoefs, inR, loR, hiR);
@@ -248,7 +249,7 @@ export const CodeExcerpt = ({
   explanation,
   prompt,
 }: CodeExcerptProps) => {
-  const href = `${REPO}/blob/main/${file}#L${lines.replaceAll("-", "-L")}`;
+  const href = `${use(Repository)}/blob/main/${file}#L${lines.replaceAll("-", "-L")}`;
   return (
     <details className="pf-source">
       <summary>View the source</summary>

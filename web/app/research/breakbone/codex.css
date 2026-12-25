@@ -1152,7 +1152,8 @@
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 600;
-    color: var(--stem-color);
+    /* The stem's colour alone is too close to the wash of itself beneath it. */
+    color: color-mix(in oklab, var(--stem-color) 40%, var(--codex-ink));
   }
 
   .codex-stem-card__role {

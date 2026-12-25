@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import type { KeyboardEvent } from "react";
+import { useRef, useState } from "react";
 
 import { PIPELINE_STEPS } from "../../../lib/breakbone-paper.ts";
 
@@ -56,14 +57,49 @@ const DIAGRAM_NODES: readonly NodeSpec[] = [
   },
 ] as const;
 
+const PANEL_ID = "pipeline-panel";
+const LAST_STEP = PIPELINE_STEPS.length - 1;
+
+// Where a key moves the tabs' focus, wrapping at the ends, or null for a key that isn't theirs.
+const stepForKey = (key: string, from: number): number | null => {
+  switch (key) {
+    case "ArrowLeft": {
+      return from === 0 ? LAST_STEP : from - 1;
+    }
+    case "ArrowRight": {
+      return from === LAST_STEP ? 0 : from + 1;
+    }
+    case "Home": {
+      return 0;
+    }
+    case "End": {
+      return LAST_STEP;
+    }
+    default: {
+      return null;
+    }
+  }
+};
+
 export const ArchitectureStepper = () => {
   const [active, setActive] = useState(0);
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const current = PIPELINE_STEPS[active] ?? PIPELINE_STEPS[0];
 
   const stepBy = (delta: number) => {
     setActive(
       (prev) => (prev + delta + PIPELINE_STEPS.length) % PIPELINE_STEPS.length
     );
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const next = stepForKey(event.key, active);
+    if (next === null || event.altKey || event.ctrlKey || event.metaKey) {
+      return;
+    }
+    event.preventDefault();
+    setActive(next);
+    tabs.current[next]?.focus();
   };
 
   return (
@@ -75,7 +111,7 @@ export const ArchitectureStepper = () => {
       >
         {PIPELINE_STEPS.map((step, index) => (
           <button
-            aria-controls={`pipeline-panel-${step.id}`}
+            aria-controls={PANEL_ID}
             aria-selected={index === active}
             className="codex-step-btn"
             id={`pipeline-tab-${step.id}`}
@@ -83,7 +119,12 @@ export const ArchitectureStepper = () => {
             onClick={() => {
               setActive(index);
             }}
+            onKeyDown={handleKeyDown}
+            ref={(tab) => {
+              tabs.current[index] = tab;
+            }}
             role="tab"
+            tabIndex={index === active ? 0 : -1}
             type="button"
           >
             <span>{step.roman}.</span>
@@ -249,7 +290,7 @@ export const ArchitectureStepper = () => {
       <div
         aria-labelledby={`pipeline-tab-${current.id}`}
         className="codex-stepper__panel"
-        id={`pipeline-panel-${current.id}`}
+        id={PANEL_ID}
         role="tabpanel"
       >
         <div>

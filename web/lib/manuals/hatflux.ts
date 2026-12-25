@@ -6,7 +6,7 @@ const manual: ProductManual = {
     "Hatflux puts a moving metal surface under your fingers. Strike it, move the contact point and stop the vibration with pressure. Four lanes carry a groove underneath.",
   ],
   quickStart: [
-    "Load MPE Palm Catch with Groove Lock off.",
+    "Turn LOCK off on the micro-groove strip and load MPE Palm Catch.",
     "Trigger 42 and 46 in turn, then 51 for a longer ring. Shorten the plate decay to fit the space between hits.",
     "Enable MPE beside PLAY and in the host. Hold 51 and squeeze halfway through the tail.",
   ],
@@ -27,7 +27,8 @@ const manual: ProductManual = {
     {
       title: "Make a top loop turn around",
       preset: "MPE Skipping Wire",
-      setup: "Turn Groove Lock off and start the transport on bar one.",
+      setup:
+        "Turn LOCK off on the micro-groove strip before you load the preset, then start the transport on bar one.",
       steps: [
         "Count how often the shaker comes back against the hat. Set both lane lengths equal for comparison, then shorten the shaker by one step.",
         "Alternate 56 and 61 over the backbeat and slide down on the second strike.",

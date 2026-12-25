@@ -77,17 +77,18 @@ void test('no "use client" file loads Effect, nor anything it imports', () => {
   );
 });
 
-void test('no "use client" file loads the product catalogue, nor anything it imports', () => {
+void test('no "use client" file loads the product catalogue or studio.json, nor anything it imports', () => {
   const loads = importClosure(sources(".").filter(isClient))
     .filter(
       ({ specifier, typeOnly }) =>
-        !typeOnly && path.basename(specifier) === "catalog.ts"
+        !typeOnly &&
+        ["catalog.ts", "studio.json"].includes(path.basename(specifier))
     )
     .map(({ file, specifier }) => `${fromWeb(file)}: ${specifier}`);
   assert.deepEqual(
     loads,
     [],
-    "lib/catalog.ts holds every product's copy, unlisted ones included, and the browser would download all of it: pass the values down as props, or keep what the browser needs in a file that doesn't import it (lib/arrangement.ts)"
+    "studio.json and lib/catalog.ts hold every product, unlisted ones included, and the browser would download all of it: pass the values down as props, or keep what the browser needs in a file that doesn't import it (lib/arrangement.ts)"
   );
 });
 

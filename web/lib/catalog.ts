@@ -372,11 +372,11 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Dual filters, Bode FreqShift & 16-mode saturation",
-        "Route Post-Pole-1 asymmetric ladder, 5-pole Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 pedal drives, and the Bit/Rate and key-tracked Key Crush rate reducers.",
+        "Route Post-Pole-1 asymmetric ladder, five-band Staggered Filter, elliptic Hilbert FreqShift and continuous VariSlope in Serial 4, Serial 6, Parallel or Split with nine ADAA2 shapers, five ADAA2 pedal drives, and the Bit/Rate and key-tracked Key Crush rate reducers.",
       ],
       [
         "Visual 32-slot Mod Matrix, 12-pole Phaser & Tape Delay",
-        "Patch 17 modulation sources, eight macros among them, to 51 destinations in a 32-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
+        "Patch 18 modulation sources, eight macros among them, to 51 destinations in a 32-slot matrix beside drawable LFO shapes from 32 bars to 1/32 with swing and a stepped Speed that stays in sync, each route with its own response curve, then finish through 8-mode Character, 12-pole Phaser, Chorus, Tape Doppler Delay, Hadamard FDN Reverb and look-ahead safety limiting.",
       ],
     ],
     credits:
@@ -538,7 +538,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Tape Bus mode, Sub Anchor & playable MIDI Door",
-        "Run the WDF head directly on dry buses with Tape Bus mode, keep low end strictly mono and clear of echo mud with an LR4 Mono Sub Anchor, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from MIDI clips.",
+        "Run the WDF head directly on dry buses with Tape Bus mode, keep the low end clear of echo mud with an LR4 Sub Anchor that also holds it mono while Tape Bus is on, protect drum attacks with pure-wet Transient Shield, and trigger Send Throw, Freeze, Choke, Brake, Spring Kick or Reverse from MIDI clips.",
       ],
     ],
     credits:
@@ -638,7 +638,7 @@ const PRODUCT_DETAILS = {
       ],
       [
         "Playable prism stage & three-stage Stereo Space",
-        "Drag directly across the 3D Wavetable Crystal Ribbon, audition chords live with Play M7 and Hold, drag dual filter pole orbs over a live 48-band spectrum, drag WAV stems into your DAW, and polish with Symphonic Ensemble, 6-stage Stereo Phaser and 8-tap Hadamard Crystal Echo.",
+        "Drag directly across the 3D Wavetable Crystal Ribbon, audition chords live with Play Maj7 and Hold, drag dual filter pole orbs over a live 48-band spectrum, drag WAV stems into your DAW, and polish with Symphonic Ensemble, 6-stage Stereo Phaser and 8-tap Hadamard Crystal Echo.",
       ],
     ],
     credits:

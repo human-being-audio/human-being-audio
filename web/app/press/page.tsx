@@ -35,9 +35,6 @@ export const metadata: Metadata = {
   title: "Press",
 };
 
-// Release dates come from the release feed, so the kit refreshes with it.
-export const revalidate = 3600;
-
 const DateText = ({ date }: { date: string }) => (
   <time dateTime={date}>{formatDate(date)}</time>
 );

@@ -48,7 +48,7 @@ const manual: ProductManual = {
     },
   ],
   layout: [
-    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note and Random, and the matrix. Kick Stencil opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
+    "The window is the studio’s: the top bar, the stage, the deck of pages and the macro bar. The stage draws the hit as frequency over time, measured from the engine’s own render under the lines its formulas draw. Sub-Link is on its right. Along its bottom are the stations, in the order a kick is made: Play, Core, Impact, Shape, Master and Compose. Click a station to open its page in the deck. The source strip there holds Env 1, Env 2, LFO, Velocity, Note, Random and Wheel, and the matrix. Kick Stencil opens at 1280 × 800, or smaller where the screen needs it (80 % on a 1366 × 768 laptop); the size at the top bar’s right end opens a menu from 70 % to 200 %, and the session keeps the size.",
     "With no routes, velocity changes only a hit’s level. The default routes add more: Velocity lowers Force, Beater tone and Noise tone for softer hits, so a soft hit is struck more gently, not just played quieter. A full-velocity hit plays the values as set.",
   ],
   pages: [
@@ -112,7 +112,7 @@ const manual: ProductManual = {
       title: "Modulators and the matrix",
       body: [
         "Env 1 and Env 2 are drawn curves that play once from each hit over their time, with the curve editor and shape strip. The LFO has a tempo rate from 8 bars to 1/32 (or Hz in the Free modes), four modes and a shape; drawing on it switches its shape to Custom. Each has a depth.",
-        "The matrix holds sixteen routes. Its sources are Env 1, Env 2, the LFO, Velocity, Note, Random (drawn once per hit) and the eight macros; its destinations are Kick Stencil’s continuous values, grouped as Core, Impact, Shape and Master.",
+        "The matrix holds sixteen routes. Its sources are Env 1, Env 2, the LFO, Velocity, Note, Random (drawn once per hit), Wheel (CC1) and the eight macros; its destinations are Kick Stencil’s continuous values, grouped as Core, Impact, Shape and Master.",
       ],
       sections: ["Env 1", "Env 2", "LFO"],
     },

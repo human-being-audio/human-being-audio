@@ -83,6 +83,7 @@ export const verifyToken = (
 
 export const SIGNUP_STATUSES = [
   "sent",
+  "already",
   "confirmed",
   "expired",
   "invalid",
@@ -140,9 +141,14 @@ export interface Mail {
 export interface Confirmation {
   readonly to: string;
   readonly mail: Mail;
-  // Resend sends one mail a key: asking twice on one day makes the same mail and the same key.
+  // Resend sends one mail a key, and an inbox has one key a day: asking twice for one address
+  // makes the same mail, and asking under another plus-tag makes a mail Resend refuses.
   readonly idempotencyKey: string;
 }
+
+// An address without its plus-tag: mail to a+one@ and a+two@ lands in the inbox of a@.
+const inboxOf = (email: string): string =>
+  email.replace(/(?<=.)\+[^@]*(?=@)/u, "");
 
 // The confirmation of a signup on the site: the only mail the site sends by itself.
 export const confirmation = (
@@ -160,7 +166,7 @@ export const confirmation = (
     `Questions: ${SUPPORT_EMAIL}`,
   ];
   return {
-    idempotencyKey: `confirm/${createHash("sha256").update(email).digest("hex")}/${Math.floor(now / DAY_MS)}`,
+    idempotencyKey: `confirm/${createHash("sha256").update(inboxOf(email)).digest("hex")}/${Math.floor(now / DAY_MS)}`,
     mail: {
       html: lines
         .map((line) =>

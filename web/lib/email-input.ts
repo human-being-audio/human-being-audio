@@ -5,6 +5,7 @@ export const EMAIL_MAX_LENGTH = 254;
 export const EMAIL_LOCAL_MAX_LENGTH = 64;
 export const EMAIL_PLACEHOLDER = "you@example.com";
 
+export const SUBSCRIBE_ALREADY_MESSAGE = "This inbox already has today’s link.";
 export const SUBSCRIBE_FAILED_MESSAGE = "Couldn’t send right now. Try again.";
 
 export const EMAIL_ISSUES = [
@@ -348,6 +349,8 @@ export type SubscribeReply =
       readonly issue: EmailIssue;
       readonly message: string;
     }
+  // Today's confirmation went to this inbox under another form of the address: none was sent.
+  | { readonly status: "already"; readonly message: string }
   | { readonly status: "failed"; readonly message: string };
 
 const isEmailIssue = (value: unknown): value is EmailIssue =>
@@ -364,11 +367,11 @@ export const parseSubscribeReply = (input: unknown): SubscribeReply | null => {
   }
   const message: unknown = Reflect.get(input, "message");
   if (
-    status === "failed" &&
+    (status === "already" || status === "failed") &&
     typeof message === "string" &&
     message.length > 0
   ) {
-    return { message, status: "failed" };
+    return { message, status };
   }
   const issue: unknown = Reflect.get(input, "issue");
   if (

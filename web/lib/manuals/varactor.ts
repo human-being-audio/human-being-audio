@@ -6,16 +6,16 @@ const manual: ProductManual = {
     "Varactor folds an oscillator into brighter shapes, then lets a light-sensitive gate round off each note. A second rhythm can change the sound underneath a repeating pitch sequence.",
   ],
   quickStart: [
-    "Choose Berlin Warehouse 16 and start the host clock.",
+    "Choose Berlin Warehouse 16, start the host clock and hold a key. The pattern plays for as long as you hold it.",
     "Reduce the lock depth to hear the repeating pitches alone. Bring the depth back while the sequence runs.",
-    "Stop the pattern and try Vactrol Bongo Poly from the keyboard.",
+    "Let go to stop the pattern. Load Vactrol Bongo Poly and set Seq Mode to Off to play it from the keyboard.",
   ],
   examples: [
     {
       title: "Move an accent through sixteen notes",
       preset: "Berlin Warehouse 16",
       setup:
-        "Loop sixteen bars against a straight kick. Keep the first downbeat easy to recognise.",
+        "Loop sixteen bars against a straight kick and hold one key throughout. Keep the first downbeat easy to recognise.",
       steps: [
         "Set pitch and lock lengths to 16 and listen for the brightest step.",
         "Change the lock length to 15. Follow the accent across the next four bars.",
@@ -29,7 +29,7 @@ const manual: ProductManual = {
       title: "Play a double hit with one envelope",
       preset: "Vactrol Bongo Poly",
       setup:
-        "Play two close notes followed by a long rest. Repeat at the same velocity.",
+        "Set Seq Mode to Off. Play two close notes followed by a long rest. Repeat at the same velocity.",
       steps: [
         "Start with little fold. Increase gate decay until the second strike arrives while the lamp is still lit.",
         "Play the notes further apart and compare the second attack. Restore the short gap.",

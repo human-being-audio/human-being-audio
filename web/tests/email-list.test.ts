@@ -11,6 +11,7 @@ import * as digestRoute from "../app/api/email/digest/route.ts";
 import { PRODUCT_SLUGS } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import { UNSUBSCRIBE } from "../lib/digest.ts";
+import { SUBSCRIBE_ALREADY_MESSAGE } from "../lib/email-input.ts";
 import type { BuyerOrder } from "../lib/email-list.ts";
 import {
   isSignupStatus,
@@ -676,6 +677,95 @@ void test("the confirmation mail links to the confirm page with a working token,
   });
   assert.ok(text(body, "html").includes(`href="${link}"`));
   await sendsNoBroadcast(list.calls);
+});
+
+// Resend's idempotency keys, as its documentation has them: a key's first mail is sent, the same
+// mail again is answered as sent, and a different one is refused.
+const resendWithKeys = () => {
+  const sent = new Map<string, string>();
+  const list = listOn(async (request) => {
+    const key = request.headers.get("idempotency-key") ?? "";
+    const body = await request.clone().text();
+    const first = sent.get(key);
+    if (first !== undefined && first !== body) {
+      return Response.json(
+        {
+          message:
+            "This idempotency key has been used with this HTTP method and endpoint within the last 24 hours, but the request body was modified and doesn't match the original request.",
+          name: "invalid_idempotent_request",
+          statusCode: 409,
+        },
+        { status: 409 }
+      );
+    }
+    sent.set(key, body);
+    return Response.json({ id: "mail-1" });
+  });
+  return { ...list, sent };
+};
+
+void test("one inbox gets one confirmation a day whatever plus-tag it is asked under, and a second tag is told so", async () => {
+  const list = resendWithKeys();
+  const asks = async (email: string, time: number, json = false) =>
+    await runWith(
+      list.layer,
+      signup(
+        { email, website: "" },
+        json ? { accept: "application/json" } : undefined
+      ).pipe(at(time))
+    );
+  assert.equal(landing(await asks("A+one@Example.test", NOW)), "?status=sent");
+  assert.deepEqual(
+    [...list.sent.values()].map((body) => field(JSON.parse(body), "to")),
+    [["a+one@example.test"]],
+    "the mail goes to the address as typed"
+  );
+  assert.equal(landing(await asks("a+one@example.test", NOW)), "?status=sent");
+  assert.equal(list.counted.length, 2);
+
+  const tags = Array.from({ length: 50 }, (_, index) => `a+${index}`);
+  const answers = await Promise.all(
+    ["a", ...tags].map(async (name) =>
+      landing(await asks(`${name}@example.test`, NOW))
+    )
+  );
+  assert.deepEqual([...new Set(answers)], ["?status=already"]);
+  assert.equal(list.sent.size, 1, "51 more spellings of the address, no mail");
+  assert.equal(list.counted.length, 2, "nothing sent, nothing counted");
+  assert.equal(list.logs.length, 0, "no fault of ours or Resend's");
+
+  const reply = await asks("a+two@example.test", NOW, true);
+  assert.equal(reply.status, 429);
+  assert.deepEqual(await reply.json(), {
+    message: SUBSCRIBE_ALREADY_MESSAGE,
+    status: "already",
+  });
+
+  assert.equal(landing(await asks("b@example.test", NOW)), "?status=sent");
+  assert.equal(landing(await asks("a@elsewhere.test", NOW)), "?status=sent");
+  assert.equal(landing(await asks("+a@example.test", NOW)), "?status=sent");
+  assert.equal(landing(await asks("+b@example.test", NOW)), "?status=sent");
+  assert.equal(
+    landing(await asks("a+two@example.test", NOW + DAY)),
+    "?status=sent"
+  );
+  assert.equal(list.sent.size, 6);
+});
+
+void test("a second press while the first mail is still being sent hears it was sent", async () => {
+  const list = listOn(() =>
+    Response.json(
+      {
+        message:
+          "There is another request in progress with the same idempotency key.",
+        name: "concurrent_idempotent_requests",
+        statusCode: 409,
+      },
+      { status: 409 }
+    )
+  );
+  const response = await runWith(list.layer, ask());
+  assert.equal(landing(response), "?status=sent");
 });
 
 void test("the scheduled routes keep Vercel's settings: always run, and the daily one may take five minutes", () => {

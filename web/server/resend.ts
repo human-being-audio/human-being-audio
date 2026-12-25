@@ -80,12 +80,13 @@ const Created = Schema.Struct({ id: Schema.optional(Schema.String) });
 export class Resend extends Context.Service<
   Resend,
   {
-    // A mail to one address. Resend sends one mail a key, however often it is asked.
+    // A mail to one address. Resend sends one mail a key, however often it is asked: false when the
+    // key's mail was a different one, so this one wasn't sent.
     readonly sendEmail: (
       to: string,
       mail: Mail,
       idempotencyKey: string
-    ) => Effect.Effect<void, ResendError>;
+    ) => Effect.Effect<boolean, ResendError>;
     // Puts an address on the list's segment, creating the contact if Resend has none.
     // `resubscribe` is for an address confirmed on the site; a buyer's checkbox never undoes an
     // unsubscribe. True when the call put the address on the list, false when it was there and
@@ -249,7 +250,7 @@ export const ResendLive = Layer.effect(
         mail: Mail,
         idempotencyKey: string
       ) {
-        yield* answer(
+        return yield* answer(
           "email",
           json(
             "POST",
@@ -264,10 +265,13 @@ export const ResendLive = Layer.effect(
             { "Idempotency-Key": idempotencyKey }
           )
         ).pipe(
-          // 409: the same mail is still being sent.
+          Effect.as(true),
+          // 409: the key's mail is still being sent, or was not this one.
           Effect.catchIf(
-            (error) => error._tag === "ResendRefused" && error.status === 409,
-            () => Effect.void
+            (error): error is ResendRefused =>
+              error._tag === "ResendRefused" && error.status === 409,
+            ({ detail }) =>
+              Effect.succeed(detail.includes("concurrent_idempotent_requests"))
           )
         );
       }),
