@@ -5,7 +5,9 @@
 #include <hba/core/mutate.h>
 #include <hba/kit/deck.h>
 #include <hba/kit/deck_editor.h>
+#include <hba/kit/motion_pages.h>
 #include <hba/kit/page.h>
+#include <hba/kit/station_tabs.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -503,4 +505,97 @@ TEST_CASE("What a narrow top bar has no room for is in More, Mutate's steps too"
         CHECK(std::count(marked.begin(), marked.end(), step) == 1);
         editor.shell.dismiss();
     }
+}
+
+TEST_CASE("The stations' tabs share a narrow window's width, each a finger wide while it can be",
+          "[kit][narrow][touch]") {
+    constexpr float kFinger = hba::ui::TouchRouter::kSquare;
+    constexpr float kRounding = 0.01f; // of places worked out in design pixels
+    ValuesModel model;
+    Context context(model);
+    for (const float scale : {0.8f, 1.0f, 1.25f, 2.0f})
+        for (const int count : {4, 5, 7}) {
+            context.scale = scale;
+            std::vector<std::unique_ptr<hba::kit::Hotspot>> owned;
+            std::vector<hba::kit::Hotspot*> tabs;
+            for (int i = 0; i < count; ++i)
+                tabs.push_back(owned
+                                   .emplace_back(std::make_unique<hba::kit::Hotspot>(
+                                       context, [] { return std::string("Station"); }, [] {}))
+                                   .get());
+            hba::kit::StationTabs row(context, {});
+            const float height = row.height();
+            for (float width = 300.0f; width < 700.0f; width += 7.0f) {
+                INFO(count << " tabs in " << width << " at " << scale);
+                row.place({0.0f, 48.0f, width, height}, tabs);
+                const float margin = tabs.front()->x();
+                CHECK(margin >= -kRounding);
+                CHECK(margin <= context.px(16.0f) + kRounding);
+                CHECK(std::abs(width - tabs.back()->right() - margin) < kRounding);
+                for (std::size_t i = 0; i < tabs.size(); ++i) {
+                    CHECK(tabs[i]->width() >= std::min(kFinger, width / static_cast<float>(count)) - kRounding);
+                    CHECK(tabs[i]->height() >= kFinger - kRounding);
+                    CHECK(tabs[i]->y() >= 48.0f - kRounding);
+                    CHECK(tabs[i]->bottom() <= 48.0f + height + kRounding);
+                    if (i > 0)
+                        CHECK(std::abs(tabs[i]->x() - tabs[i - 1]->right()) < kRounding);
+                }
+            }
+        }
+}
+
+TEST_CASE("The open station's tab is lit where a finger presses it, and no other", "[kit][narrow]") {
+    constexpr int kWidth = 360, kOpen = 2;
+    constexpr float kSpace = 6.0f;
+    ValuesModel model;
+    Context context(model);
+    hba::kit::StationTabs drawn(context, {.tabs = kSpace});
+    const int height = static_cast<int>(drawn.height());
+    hba::kit::Shell shell(context, static_cast<float>(kWidth), static_cast<float>(height));
+    std::vector<std::unique_ptr<hba::kit::Hotspot>> owned;
+    std::vector<hba::kit::Hotspot*> tabs;
+    visage::Frame row;
+    for (int i = 0; i < 5; ++i) {
+        owned.push_back(std::make_unique<hba::kit::Hotspot>(context, [] { return std::string("Station"); }, [] {}));
+        tabs.push_back(owned.back().get());
+        row.addChild(tabs.back());
+    }
+    row.onDraw() = [&](visage::Canvas& canvas) {
+        canvas.setColor(0xff000000u);
+        canvas.fill(0.0f, 0.0f, row.width(), row.height());
+        for (std::size_t i = 0; i < tabs.size(); ++i)
+            drawn.draw(canvas, i,
+                       {.name = "Filter",
+                        .brief = "Serial",
+                        .light = 0xffff0000u,
+                        .open = i == static_cast<std::size_t>(kOpen)});
+    };
+    shell.place(&row, {0.0f, 0.0f, static_cast<float>(kWidth), static_cast<float>(height)});
+    shell.finish();
+    shell.openOffscreen(kWidth, height);
+    drawn.place({0.0f, 0.0f, row.width(), row.height()}, tabs);
+    const auto picture = shell.screenshot();
+    const auto& open = *tabs[static_cast<std::size_t>(kOpen)];
+    int left = kWidth, right = -1;
+    for (int y = 0; y < picture.height(); ++y)
+        for (int x = 0; x < picture.width(); ++x) {
+            const auto* pixel = picture.data() + 4 * (y * picture.width() + x);
+            if (pixel[0] < 20 || pixel[1] > 0) // the words are ink, which has green
+                continue;
+            left = std::min(left, x);
+            right = std::max(right, x);
+        }
+    CHECK(std::abs(static_cast<float>(left) - (open.x() + 0.5f * kSpace)) <= 1.0f);
+    CHECK(std::abs(static_cast<float>(right + 1) - (open.right() - 0.5f * kSpace)) <= 1.0f);
+    shell.release();
+}
+
+TEST_CASE("The keyboard comes to the matrix page's own tabs before anything on it", "[kit][narrow]") {
+    ValuesModel model;
+    PageContext context(model);
+    const auto page = hba::kit::makeMatrixPage(context, 0, [](hba::kit::Page& at) {
+        at.setNarrowTabs({"MOD 1", "MATRIX"}, [] { return 1; }, [](int) {}, "Motion");
+    });
+    REQUIRE(page->children().size() > 1);
+    CHECK(page->children().front()->name() == "Motion");
 }

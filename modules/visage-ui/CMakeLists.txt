@@ -54,6 +54,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/mod.h
         include/hba/kit/model.h
         include/hba/kit/motion.h
+        include/hba/kit/motion_pages.h
         include/hba/kit/narrow.h
         include/hba/kit/page.h
         include/hba/kit/pads.h
@@ -64,6 +65,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/snapshot_gestures.h
         include/hba/kit/snapshot_main.h
         include/hba/kit/snapshot_spectrum.h
+        include/hba/kit/station_tabs.h
         include/hba/kit/studio_context.h
         include/hba/kit/text.h
         include/hba/kit/tip.h
@@ -91,6 +93,7 @@ if(NOT TARGET hba_studio_kit)
         src/kit/shapes.cpp
         src/kit/shell.cpp
         src/kit/snapshot_main.cpp
+        src/kit/station_tabs.cpp
         src/kit/text.cpp
         src/kit/tip.cpp
         src/kit/top_bar.cpp

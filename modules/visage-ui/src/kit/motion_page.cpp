@@ -3,12 +3,15 @@
 // phase, its swing (its sustain when it is an envelope) and depth, in the right-hand column's first three
 // rows, with the shape strip under them. Which of a pair is showing follows the modulator's mode.
 #include <hba/kit/motion.h>
+#include <hba/kit/motion_pages.h>
 #include <hba/kit/page.h>
 #include <hba/ui/touch_router.h>
 
 #include <hba/dsp/lane_math.h>
 
 #include <algorithm>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -140,6 +143,16 @@ MatrixParts addMatrix(Page& page, float responsesY) {
     };
     page.group("Motion"); // what a product adds beside it
     return {editor, &responses};
+}
+
+std::unique_ptr<Page> makeMatrixPage(Context& context, int motion, const std::function<void(Page&)>& addTabs) {
+    auto page = std::make_unique<Page>(context, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
+    addTabs(*page);
+    page->group("Routes");
+    page->group("Motion");
+    page->value(motion, "MOTION", kLeftX, 110.0f, 200.0f);
+    addMatrix(*page, 176.0f);
+    return page;
 }
 
 } // namespace hba::kit

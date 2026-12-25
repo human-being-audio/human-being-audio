@@ -1840,9 +1840,7 @@ class StagePanel final : public Panel, public hba::kit::NarrowStage {
             return std::nullopt;
         }
     }
-    float sourcesHeight(float width) override {
-        return std::max(px(26.0f), hba::ui::TouchRouter::kSquare) * static_cast<float>(sources_.rowsIn(width));
-    }
+    float sourcesHeight(float width) override { return sources_.narrowHeight(width); }
     void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds> picture,
                      std::optional<visage::Bounds> sources) override {
         const auto place = [](visage::Frame& frame, const visage::Bounds& at) {

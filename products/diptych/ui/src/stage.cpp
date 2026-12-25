@@ -14,6 +14,7 @@
 #include <hba/kit/mod.h>
 #include <hba/kit/narrow.h>
 #include <hba/kit/page.h>
+#include <hba/kit/station_tabs.h>
 #include <hba/ui/touch_router.h>
 
 #include <algorithm>
@@ -39,7 +40,6 @@ constexpr float kTopBarH = 56.0f, kRowY = 25.0f, kHeroY = 50.0f, kHeroH = 246.0f
 constexpr float kResponseX = kMarginX, kResponseW = 836.0f;
 constexpr float kPanelGap = 16.0f, kCircuitW = kStageW - kResponseW - kPanelGap;
 constexpr float kMiniY = 312.0f, kMiniH = 36.0f, kStationLine = 360.0f;
-constexpr float kTabsMargin = 4.0f; // over and under a narrow window's tabs
 constexpr float kSelectorsW = 478.0f, kSourcesW = 660.0f;
 
 struct Station {
@@ -522,22 +522,12 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         showParts();
     }
 
-    float stationsHeight() const override {
-        return std::max(px(48.0f), hba::ui::TouchRouter::kSquare) + 2.0f * px(kTabsMargin);
-    }
+    float stationsHeight() const override { return tabs_.height(); }
     std::optional<hba::kit::NarrowPicture> narrowPicture(float) const override { return std::nullopt; }
-    float sourcesHeight(float width) override {
-        return std::max(px(26.0f), hba::ui::TouchRouter::kSquare) * static_cast<float>(sources_->rowsIn(width));
-    }
+    float sourcesHeight(float width) override { return sources_->narrowHeight(width); }
     void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds>,
                      std::optional<visage::Bounds> sources) override {
-        constexpr float kMargin = 16.0f;
-        at_ = {.tabsX = kMargin, .tabsW = stations.width() / context_.scale - 2.0f * kMargin, .minis = false};
-        at_.line = stations.y() / context_.scale + kTabsMargin;
-        at_.foot = stations.bottom() / context_.scale - kTabsMargin;
-        for (int i = 0; i < kStationCount; ++i)
-            stations_[static_cast<std::size_t>(i)]->setBounds(stationX(i) - stationW() * 0.5f, px(at_.line), stationW(),
-                                                              px(at_.foot - at_.line));
+        tabs_.place(stations, stations_);
         sourcesPlaced_ = sources.has_value();
         if (sources)
             sources_->setBounds(sources->x(), sources->y(), sources->width(), sources->height());
@@ -614,7 +604,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         float row = kRowY; // the middle of the filters' buttons and the sources
         float hero = kHeroY, heroH = kHeroH, responseW = kResponseW, circuitX = kResponseX + kResponseW + kPanelGap,
               circuitW = kCircuitW;
-        float tabsX = kMarginX, tabsW = kStageW, line = kStationLine, foot = kStationLine + 44.0f;
+        float line = kStationLine, foot = kStationLine + 44.0f;
         bool minis = true; // the stations' pictures, over their line
     };
     float finger() const { return hba::ui::TouchRouter::kSquare / context_.scale; }
@@ -654,9 +644,9 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     }
 
     float stationX(int i) const {
-        return px(at_.tabsX + at_.tabsW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
+        return px(kMarginX + kStageW * (static_cast<float>(i) + 0.5f) / static_cast<float>(kStationCount));
     }
-    float stationW() const { return px(at_.tabsW / static_cast<float>(kStationCount)); }
+    float stationW() const { return px(kStageW / static_cast<float>(kStationCount)); }
     int stationAt(float x, float y) const {
         const auto it = std::ranges::find_if(stations_, [x, y](const Hotspot* spot) {
             return x >= spot->x() && x < spot->right() && y >= spot->y() && y < spot->bottom();
@@ -760,27 +750,14 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         }
     }
 
-    // A narrow window's tabs: each its name and what it is set to, the open one lit.
     void drawTabs(visage::Canvas& canvas) {
-        const auto& t = context_.theme;
-        const float w = stationW() - px(4.0f), top = px(at_.line), h = px(at_.foot - at_.line);
-        for (int i = 0; i < kStationCount; ++i) {
-            const auto& st = kStations[static_cast<std::size_t>(i)];
-            const bool on = context_.focus == st.focus;
-            const unsigned light = st.focus == Focus::filter2 ? filterColour(1) : t.accent;
-            const float x = stationX(i) - 0.5f * w, middle = top + 0.5f * h;
-            if (on) {
-                canvas.setColor(hba::ui::colour::withAlpha(light, 0.12f));
-                canvas.roundedRectangle(x, top, w, h, px(5.0f));
-                canvas.setColor(light);
-                canvas.rectangle(x + px(6.0f), top + h - px(2.0f), w - px(12.0f), px(2.0f));
-            }
-            const auto line = [&](const std::string& words, float y, float size, float alpha, Weight weight) {
-                text(canvas, context_, hba::kit::fitText(context_, words, w - px(8.0f), size, weight), x + px(4.0f), y,
-                     w - px(8.0f), px(size + 5.0f), size, alpha, weight, visage::Font::kCenter);
-            };
-            line(st.name, middle - px(16.0f), 11.2f, on ? 0.98f : 0.68f, on ? Weight::semibold : Weight::medium);
-            line(stationBrief(context_, st.focus), middle + px(0.5f), 9.5f, on ? 0.76f : 0.46f, Weight::regular);
+        for (std::size_t i = 0; i < kStations.size(); ++i) {
+            const auto& [name, focus] = kStations[i];
+            tabs_.draw(canvas, i,
+                       {.name = name,
+                        .brief = stationBrief(context_, focus),
+                        .light = focus == Focus::filter2 ? filterColour(1) : context_.theme.accent,
+                        .open = context_.focus == focus});
         }
     }
 
@@ -794,6 +771,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     hba::kit::Toggle* link_ = nullptr;
     hba::kit::SourceStrip* sources_ = nullptr;
     std::vector<Hotspot*> stations_;
+    hba::kit::StationTabs tabs_{context_, {.tabs = 4.0f, .words = 4.0f}};
     Places at_{};
     bool sourcesPlaced_ = false;
     float syncedKey_ = -1.0f;
