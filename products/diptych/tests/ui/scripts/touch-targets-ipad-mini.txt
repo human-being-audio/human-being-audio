@@ -1,7 +1,7 @@
-# Every control in a finger's square of 44 points at the scale an iPad mini shows the design in landscape, the smallest
-# that shows it on its side.
+# Every control in a finger's square of 44 points at the scale an iPad mini on its side shows the design over a bar of
+# its app's, the smallest that shows it whole there.
 touch on
-size 88.5
+size 84
 tick 10
 focus 0
 tick 16

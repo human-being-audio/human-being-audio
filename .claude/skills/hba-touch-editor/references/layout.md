@@ -24,8 +24,9 @@ upright, beside them on its side.
 | iPhone Duo open, upright | 669 across | `window 669 568` |
 | iPhone Duo open, on its side | 951 across, the deck away | `size 74.3` |
 
-An effect has no keys, so its editor has the screen to itself: an iPhone upright is `window 402 720`, and an open Duo on
-its side, too small for the design with its deck, is `window 699 575`.
+An effect has no keys. Its app may dock a bar instead, which takes far less: an iPad mini on its side is then `size 84`,
+an iPhone upright `window 402 720`, one on its side `window 591 375` to `window 674 381`, and an open Duo on its side,
+too small for the design with its deck, `window 699 575`.
 
 `touch on` comes first: without it, a narrow window shows the desktop's design. A page slides into place as it opens, so
 wait 16 ticks after `focus` before measuring.

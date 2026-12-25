@@ -136,8 +136,11 @@ inline LeafPlan planLeaves(const LeafRoom& room, const std::vector<LeafGroup>& g
     return finish(std::move(plan), room.tabs);
 }
 
-// `room` shared among rows: what each needs, then the rest evenly as far as each can use it.
+// `room` shared among rows: what each needs, then the rest evenly as far as each can use it. A row alone takes no more
+// than there is: a list shows fewer lines, not one cut by the window's edge.
 inline std::vector<float> shareHeight(const std::vector<Span>& rows, float room) {
+    if (rows.size() == 1)
+        return {std::max(0.0f, std::min(room, rows.front().most))};
     std::vector<float> heights;
     heights.reserve(rows.size());
     for (const Span& row : rows) {

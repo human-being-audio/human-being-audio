@@ -153,4 +153,7 @@ TEST_CASE("The rows share a leaf's room as far as each can use it", "[leaves]") 
     CHECK(shareHeight(rows, 1000.0f) == std::vector<float>{48.0f, 300.0f, 60.0f});
     // Too little room is the plan's fault, never hidden by squeezing a row.
     CHECK(shareHeight(rows, 100.0f) == std::vector<float>{48.0f, 80.0f, 48.0f});
+    // A list alone on its leaf ends where the window does.
+    CHECK(shareHeight({{184.0f, 800.0f}}, 179.0f) == std::vector<float>{179.0f});
+    CHECK(shareHeight({{184.0f, 800.0f}}, 400.0f) == std::vector<float>{400.0f});
 }
