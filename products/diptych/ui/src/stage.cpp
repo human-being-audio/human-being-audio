@@ -122,6 +122,7 @@ class ResponsePicture {
     ResponsePicture(Context& ctx, std::shared_ptr<Pictured> pictured) : ctx_(ctx), pictured_(std::move(pictured)) {}
 
     void attach(Graph& g) {
+        g.plotOnly = true;
         g.setInsets(34.0f, 30.0f, 12.0f, 20.0f);
         for (int f = 0; f < kFilterCount; ++f)
             g.addHandle(filterHandle(ctx_, pictured_, f));

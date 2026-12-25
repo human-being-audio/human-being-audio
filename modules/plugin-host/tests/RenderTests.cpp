@@ -17,6 +17,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -181,7 +182,7 @@ enum class Bypass { parameter, block };
 // that feeds itself back in every program never has to fall silent.
 class Take {
   public:
-    explicit Take(Bypass way) : way_(way), processor_(createPluginFilter()) {
+    explicit Take(Bypass way, bool rolling = false) : way_(way), transport_(rolling), processor_(createPluginFilter()) {
         instrument_ = processor_->getMainBusNumInputChannels() == 0;
         processor_->enableAllBuses();
         for (int program = 0; !fallsSilent() && program < processor_->getNumPrograms(); ++program)
@@ -241,6 +242,23 @@ class Take {
         playBlock(*processor_, empty, midi_, bypassed_);
         midi_.clear();
     }
+    // Plays noise in every input for `seconds`, the first block holding a NaN and an infinity on each side as a plug-in
+    // that failed ahead of this one would send. Returns the loudest sample heard, or nothing once one is not finite.
+    std::optional<float> playThroughBadSamples(double seconds) {
+        float peak = 0.0f;
+        bad_ = true;
+        for (int left = blocksOf(seconds); left > 0; --left) {
+            playNext(true);
+            for (int ch = 0; ch < processor_->getTotalNumOutputChannels(); ++ch)
+                for (int i = 0; i < kMaxBlock; ++i) {
+                    const float sample = audio_.getSample(ch, i);
+                    if (!std::isfinite(sample))
+                        return std::nullopt;
+                    peak = std::max(peak, std::abs(sample));
+                }
+        }
+        return peak;
+    }
     // Plays beside `other` for `seconds` and returns the loudest difference between them.
     float playBeside(Take& other, double seconds) {
         float apart = 0.0f;
@@ -272,14 +290,19 @@ class Take {
         for (int ch = 0; fed && ch < processor_->getTotalNumInputChannels(); ++ch)
             for (int i = 0; i < kMaxBlock; ++i)
                 audio_.setSample(ch, i, 0.5f * (noise_.nextFloat() - 0.5f));
+        for (int ch = 0; bad_ && ch < processor_->getTotalNumInputChannels(); ++ch) {
+            audio_.setSample(ch, kMaxBlock / 4, std::numeric_limits<float>::quiet_NaN());
+            audio_.setSample(ch, kMaxBlock / 2, std::numeric_limits<float>::infinity());
+        }
+        bad_ = false;
         playBlock(*processor_, audio_, midi_, bypassed_);
         transport_.advance(kMaxBlock);
         midi_.clear();
     }
 
     Bypass way_;
-    bool bypassed_ = false, instrument_ = true;
-    Transport transport_{false};
+    bool bypassed_ = false, instrument_ = true, bad_ = false;
+    Transport transport_;
     std::unique_ptr<juce::AudioProcessor> processor_;
     juce::AudioBuffer<float> audio_;
     juce::MidiBuffer midi_;
@@ -405,6 +428,31 @@ TEST_CASE("Nothing let go in a bypass, or held at a reset, sounds on", "[render]
     }
     INFO(name << " is heard where it should be silent, or silent where it should be heard:" << heard);
     CHECK(heard.empty());
+}
+
+TEST_CASE("A NaN or an infinity in the input is gone from the output, and every program plays on", "[render][input]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Take take(Bypass::block, true);
+    if (take.plugin().getTotalNumInputChannels() == 0)
+        SKIP("the plug-in takes no audio in");
+    std::string faults;
+    for (int program = 0; program < std::max(1, take.plugin().getNumPrograms()); ++program) {
+        take.plugin().setCurrentProgram(program);
+        take.press();
+        const float before = take.play(kHeldSeconds, true);
+        const auto through = take.playThroughBadSamples(kListenSeconds);
+        const float after = take.play(kListenSeconds, true);
+        take.letGo();
+        if (through && std::isfinite(after) && !(before > kSilence && after < 0.05f * before))
+            continue;
+        faults += "\n  program " + std::to_string(program) + " (" +
+                  take.plugin().getProgramName(program).toStdString() + "): " +
+                  (through ? std::to_string(before) + " before, " + std::to_string(after) + " after"
+                           : std::string("a sample that is not finite comes out"));
+        break;
+    }
+    INFO("one NaN and one infinity in each input:" << faults);
+    CHECK(faults.empty());
 }
 
 TEST_CASE("Notes and controllers in a block of no samples play as at the start of the next", "[render][midi]") {

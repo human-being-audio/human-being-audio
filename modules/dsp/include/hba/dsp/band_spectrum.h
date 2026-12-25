@@ -96,6 +96,9 @@ template <int FftOrder, int Bands> class BandSpectrum {
         }
     }
 
+    // Forgets what the bands are falling from.
+    void reset() noexcept { spectrum_.fill(kFloorDb); }
+
   private:
     RealFft<kFftSize> fft_;
     std::vector<float> window_, timeL_, timeR_, scratchRe_, scratchIm_, reL_, imL_, reR_, imR_;

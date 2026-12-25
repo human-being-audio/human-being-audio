@@ -19,6 +19,9 @@ class Analysis {
     void setTelemetry(const TelemetrySnapshot& tel) noexcept;
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
 
+    // Editor thread, as an editor opens: what was heard with none open is not shown.
+    void discard() noexcept { core_.discard(); }
+
     bool hasLiveTelemetry() const noexcept { return live_.load(std::memory_order_acquire); }
     void update(ui::Visuals& visuals, float secondsSinceLastUpdate);
 

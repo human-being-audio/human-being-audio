@@ -18,7 +18,10 @@ bool inHistory(ParamId id) noexcept {
 }
 } // namespace
 
-PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory) { refreshVisuals(); }
+PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, inHistory) {
+    processor.discardMeterPeaks();
+    refreshVisuals();
+}
 
 PluginModel::~PluginModel() = default;
 

@@ -422,24 +422,6 @@ template <typename Traits> struct PresetCodec {
 
     template <typename Names> static std::string serialiseNames(const Names& names) { return writeNames(names).dump(); }
 
-    // A list of curves over `curves` (an unreadable one keeps its own); nullopt if the text is not a list.
-    template <typename Curves> static std::optional<Curves> parseCurves(std::string_view json, Curves curves) {
-        const Json list = Json::parse(json, nullptr, false);
-        if (!list.is_array())
-            return std::nullopt;
-        for (std::size_t i = 0; i < std::min(list.size(), curves.size()); ++i)
-            if (const auto curve = readCurveJson(list[i]))
-                curves[i] = *curve;
-        return curves;
-    }
-
-    template <typename Curves> static std::string serialiseCurves(const Curves& curves) {
-        Json list = Json::array();
-        for (const auto& curve : curves)
-            list.push_back(writeCurve(curve));
-        return list.dump();
-    }
-
     // Schema layout ("schemaVersion", "product", "name", "category", "params", "macroNames", "modMatrix", "curves").
     template <typename Preset> static int schemaVersion(const Preset& preset) {
         if constexpr (requires { Traits::schemaVersion(preset); })

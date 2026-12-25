@@ -14,6 +14,7 @@ namespace {
 struct Master {
     double centsPerKey = 100.0;
     double key0Hz = 0.0;
+    const char* name = "";
 
     hba::host::MtsProvider provider() noexcept {
         return {this,
@@ -24,7 +25,7 @@ struct Master {
                     return note == 0 ? master.key0Hz : 440.0 * std::exp2((note - 69) * master.centsPerKey / 1200.0);
                 },
                 [](void*, MTSClient*, char, signed char) noexcept { return false; },
-                [](void*, MTSClient*) noexcept { return ""; },
+                [](void* user, MTSClient*) noexcept { return static_cast<const Master*>(user)->name; },
                 nullptr};
     }
 };
@@ -60,5 +61,18 @@ TEST_CASE("A master's scale is told once, however far past hearing it runs", "[t
     master.centsPerKey = 171.43; // a retune is still told
     CHECK(play(1) >= 1);
     CHECK(play(20) == 0);
+    tuning.setMtsProvider(hba::host::MtsProvider::live());
+}
+
+TEST_CASE("A master's long scale name is shortened between characters, never inside one", "[tuning]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    juce::ValueTree state("State");
+    hba::host::TuningHost tuning(state);
+    // The 27th byte falls inside the é, which takes two.
+    Master master{.name = "Quarter-comma mean tones, \xc3\xa9gal"};
+    tuning.setMtsProvider(master.provider());
+    CHECK(tuning.mtsScaleName() == "Quarter-comma mean tones, \xe2\x80\xa6");
+    master.name = "Bohlen-Pierce";
+    CHECK(tuning.mtsScaleName() == "Bohlen-Pierce");
     tuning.setMtsProvider(hba::host::MtsProvider::live());
 }

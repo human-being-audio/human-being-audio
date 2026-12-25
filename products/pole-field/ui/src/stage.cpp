@@ -314,9 +314,7 @@ class ResponsePicture {
         g.watch = [this] {
             return ctx_.model.wiredKey() + 3.0f * static_cast<float>(choiceOf(ctx_, ParamId::cube)) +
                    (flagOf(ctx_, ParamId::subLock) ? 0.5f : 0.0f) +
-                   static_cast<float>(ctx_.model.imprintKey() % 1000003ull) +
-                   static_cast<float>(ctx_.model.sampleRate()) * 0.001f +
-                   static_cast<float>(ctx_.model.oversampling()) * 7.0f;
+                   static_cast<float>(ctx_.model.imprintKey() % 1000003ull);
         };
         g.onPaint = [this](visage::Canvas& canvas, Graph& graph) { paint(canvas, graph); };
         g.describe = [this](visage::Point unit) {

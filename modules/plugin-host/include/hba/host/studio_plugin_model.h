@@ -90,6 +90,8 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
             this->params_[i] = processor.state.getParameter(hba::host::toJuce(spec(static_cast<Id>(i)).key));
             jassert(this->params_[i] != nullptr);
         }
+        if constexpr (requires { processor_.analysis.discard(); })
+            processor_.analysis.discard();
     }
 
     float get(Id id) const override {

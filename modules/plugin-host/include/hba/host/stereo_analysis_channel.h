@@ -86,6 +86,18 @@ class StereoAnalysisChannel {
     void setSampleRate(double sampleRate) noexcept { sampleRate_.store(sampleRate, std::memory_order_relaxed); }
     void setLatency(int samples) noexcept { latency_.store(samples, std::memory_order_relaxed); }
 
+    // Editor thread, as an editor opens: what was heard with none open is not shown (StudioModelCore calls it).
+    void discard() noexcept {
+        if constexpr (kInputAnalyzed)
+            in_.discard();
+        if constexpr (kOutputAnalyzed)
+            out_.discard();
+        takePeaks(reportedIn_);
+        takePeaks(reportedOut_);
+        drainedIn_ = drainedOut_ = {};
+        inMeter_ = outMeter_ = {};
+    }
+
     // Editor thread.
     void update(Visuals& visuals, float secondsSinceLastUpdate) {
         const float seconds = secondsSinceLastUpdate;

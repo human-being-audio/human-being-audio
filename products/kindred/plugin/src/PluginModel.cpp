@@ -91,6 +91,9 @@ const char* stageName(Stage stage) {
 
 PluginModel::PluginModel(Processor& processor)
     : StudioPluginModel(processor, [](ParamId) { return true; }), browser_(processor.browser()) {
+    // What was played with no editor open is not shown.
+    processor.meterLeft.takePeak();
+    processor.meterRight.takePeak();
     grooves_.reserve(kGrooves.size());
     for (const auto& g : kGrooves) {
         ui::Groove groove;

@@ -428,7 +428,8 @@ struct Engine::Impl {
         if (numSamples <= 0 || left == nullptr || right == nullptr)
             return;
 
-        const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
+        const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 400.0) : Transport{}.bpm;
+        const double transportPpq = std::isfinite(transport.ppq) ? transport.ppq : freePpq;
         setTempo(bpm / (60.0 * sampleRate));
 
         const int cubeIdx = params.choice(ParamId::cube);
@@ -465,7 +466,7 @@ struct Engine::Impl {
                 (topology != activeTopology || drivePos != activeDrivePos || stereoMode != activeStereoMode))
                 beginModeFade(topology, drivePos, stereoMode);
 
-            const double ppq = transport.playing ? transport.ppq + quartersPerSample * n : freePpq;
+            const double ppq = transport.playing ? transportPpq + quartersPerSample * n : freePpq;
             if (!transport.playing)
                 freePpq += quartersPerSample;
             else
@@ -484,10 +485,12 @@ struct Engine::Impl {
                 controlTick(params, clock);
             }
 
-            const double rawInL = static_cast<double>(left[n]);
-            const double rawInR = static_cast<double>(right[n]);
-            const double scL = (scLeft != nullptr) ? static_cast<double>(scLeft[n]) : rawInL;
-            const double scR = (scRight != nullptr) ? static_cast<double>(scRight[n]) : rawInR;
+            // A sample that is not a number would stay in the follower and every filter's state: it plays as silence.
+            const auto finite = [](float x) noexcept { return std::isfinite(x) ? static_cast<double>(x) : 0.0; };
+            const double rawInL = finite(left[n]);
+            const double rawInR = finite(right[n]);
+            const double scL = (scLeft != nullptr) ? finite(scLeft[n]) : rawInL;
+            const double scR = (scRight != nullptr) ? finite(scRight[n]) : rawInR;
 
             const double sInGain = inputGain.step(targetInGain, controlCoef);
             const double sEnvSens = envSensGain.step(targetEnvSensGain, controlCoef);

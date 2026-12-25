@@ -187,7 +187,7 @@ class TuningHost final : private juce::ValueTree::Listener, private RealtimeAsyn
             return {};
         std::string s(raw);
         if (s.size() > 28u)
-            s = s.substr(0, 27u) + "\xe2\x80\xa6";
+            s = std::string(hba::core::scala_detail::utf8Prefix(s, 27u)) + "\xe2\x80\xa6";
         return s;
     }
 

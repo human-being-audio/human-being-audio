@@ -60,6 +60,12 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         peakR = std::max(peakR, meterPeakR_.takePeak());
         grDb = std::max(grDb, meterGrDb_.takePeak());
     }
+    // What was played with no editor open, or before a bypass, is not shown.
+    void discardMeterPeaks() noexcept {
+        meterPeakL_.takePeak();
+        meterPeakR_.takePeak();
+        meterGrDb_.takePeak();
+    }
     bool hasLiveTelemetry() const noexcept { return liveTelemetry_.load(std::memory_order_acquire); }
 
     struct HistorySnapshot {

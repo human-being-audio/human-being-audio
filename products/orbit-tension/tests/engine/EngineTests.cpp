@@ -1045,7 +1045,7 @@ TEST_CASE("Orbit Tension's reported tail covers every post filter's own ring", "
     params.set(co::ParamId::nodeALevel, 0.0f);
     params.set(co::ParamId::nodeBLevel, 0.0f);
     params.set(co::ParamId::filterModel, static_cast<float>(model));
-    for (const float hz : {20.0f, 250.0f})
+    for (const float hz : {20.0f, 250.0f, 2000.0f})
         for (const float res : {0.5f, 0.75f, 0.98f}) {
             params.set(co::ParamId::filterCutoff, hz);
             params.set(co::ParamId::filterRes, res);
