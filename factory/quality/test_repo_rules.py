@@ -2699,6 +2699,37 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ["products/bad/tools/assign_macros.py --check failed: one | two | three"],
             )
 
+    def test_a_builder_that_writes_another_bank_or_fails_is_named(self):
+        builder = (
+            "import pathlib\n"
+            "PRESETS_DIR = pathlib.Path()\n"
+            "def main():\n"
+            "    for name in ('same', 'changed', 'extra'):\n"
+            "        (PRESETS_DIR / f'{name}.json').write_text(name)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(
+                root,
+                {
+                    "products/a/tools/build_presets.py": builder,
+                    "products/a/presets/same.json": "same",
+                    "products/a/presets/changed.json": "edited by hand",
+                    "products/a/presets/shipped.json": "never built",
+                    "products/b/tools/build_presets.py": "raise SystemExit('no recipe')\n",
+                    "products/b/presets/one.json": "{}",
+                },
+            )
+            self.assertEqual(
+                repo_rules.preset_builder_failures(("a", "b"), root),
+                [
+                    "products/a/presets/changed.json: built differently",
+                    "products/a/presets/extra.json: built differently",
+                    "products/a/presets/shipped.json: not built",
+                    "b: no recipe",
+                ],
+            )
+
     def test_preset_builders_write_the_shipped_bank(self):
         failures = repo_rules.preset_builder_failures(("hatflux", "varactor"))
         if failures:

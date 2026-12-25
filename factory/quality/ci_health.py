@@ -76,6 +76,7 @@ class CacheRecord(TypedDict):
     key: str
     ref: str
     created_at: str
+    last_accessed_at: str
     size_in_bytes: int
 
 
@@ -202,8 +203,9 @@ PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
 # Keys named by a hash of their inputs (hashFiles, setup-node's hash of the lockfile, or apt-install.sh --cache-key).
 # A newer entry of a family on the same ref was saved from newer inputs: setup-node and the pluginval, clap-validator,
 # ccache-tool and Ubuntu package steps have no restore keys, and the CPM cache's restore key is its family, which picks
-# the newest. Only a branch that predates the change still asks for the older entry, by its exact key, and without it
-# that run fills the cache again. A family is everything before the hash, so another OS, architecture or runner image
+# the newest. A build of an older tree on main (the nightly bundle, a pinned release) saves an entry newer than the one
+# main's own builds still restore by its exact key, so dead_caches keeps an entry restored since. A branch that predates
+# a change fills the cache again. A family is everything before the hash, so another OS, architecture or runner image
 # is another family, except for the Ubuntu packages, whose hash holds the image's version.
 CONTENT_HASHED = re.compile(
     r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
@@ -631,7 +633,8 @@ def allowance_lines(rows: Sequence[AllowanceSlackRow], threshold: float = ALLOWA
 
 
 def dead_caches(caches: Sequence[CacheRecord], open_prs: Collection[int]) -> list[tuple[CacheRecord, str]]:
-    """The cache entries nothing can restore again, each with the reason."""
+    """The cache entries nothing will restore again, each with the reason. The sweep follows main's builds, so an entry
+    they still use was restored after the one that seems to supersede it was saved."""
     dead: list[tuple[CacheRecord, str]] = []
     newest: dict[tuple[str, str], list[CacheRecord]] = {}
     for cache in caches:
@@ -645,7 +648,11 @@ def dead_caches(caches: Sequence[CacheRecord], open_prs: Collection[int]) -> lis
             newest.setdefault(slot, []).append(cache)
     for (ref, family), entries in newest.items():
         entries.sort(key=lambda c: c["created_at"], reverse=True)
-        dead += [(c, f"superseded by a newer {safe(family)} entry on {safe(ref)}") for c in entries[1:]]
+        dead += [
+            (c, f"superseded by a newer {safe(family)} entry on {safe(ref)}")
+            for c in entries[1:]
+            if c["last_accessed_at"] <= entries[0]["created_at"]
+        ]
     return dead
 
 
@@ -754,6 +761,7 @@ def _as_cache(raw: Mapping[str, object]) -> CacheRecord:
         "key": str(raw.get("key", "")),
         "ref": str(raw.get("ref", "")),
         "created_at": str(raw.get("created_at", "")),
+        "last_accessed_at": str(raw.get("last_accessed_at", "")),
         "size_in_bytes": _opt_int(raw, "size_in_bytes"),
     }
 

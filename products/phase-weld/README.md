@@ -2,7 +2,7 @@
 
 **Cross-Track Acoustic Force-Field: 24-Band Bark Stereo-Azimuth Spectral Parting, 0° Adaptive Kick–Sub Phase Lock & Sympathetic Magnet for Human Being Audio.**
 
-Phase Weld is a real-time stereo Audio FX plugin with an active stereo/mono sidechain bus and a 4-bus lock-free in-process Peer Field Bus (VST3, AU, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`). Instead of ducking and pumping competing tracks, Phase Weld lets them physically part around each other in 3D acoustic space, lock Kick & Sub to 0° phase at unity magnitude, or attract harmonically in sympathetic resonance.
+Phase Weld is a real-time stereo Audio FX plugin with an active stereo/mono sidechain bus and a 4-bus lock-free in-process Peer Field Bus (VST3, AU, CLAP, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`). Instead of ducking and pumping competing tracks, Phase Weld lets them physically part around each other in 3D acoustic space, lock Kick & Sub to 0° phase at unity magnitude, or attract harmonically in sympathetic resonance.
 
 ![Phase Weld Interface](press/screenshots/phase-weld-interface.png)
 
@@ -44,7 +44,7 @@ cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset engine
 ctest --preset engine --output-on-failure
 
-# Full plugin build (VST3, AU, Standalone, UI snapshot/scripts, plugin tests)
+# Full plugin build (VST3, AU, CLAP, Standalone, UI snapshot/scripts, plugin tests)
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev --output-on-failure

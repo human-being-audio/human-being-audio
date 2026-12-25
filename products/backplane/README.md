@@ -2,7 +2,7 @@
 
 **Phase-Coherent 3-Way STN + Multiband Modular FX Workstation & Drawable Poly-ADAA2 LUT Lab for Human Being Audio.**
 
-Backplane is a real-time stereo Audio FX plugin (VST3, AU, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`) that splits any signal into three phase-coherent structural lanes (`STN`, `3-Band`, `M/S + Sub`, or `Parallel`), routes each lane through two oversampled modular FX slots, and finishes through a calibrated master bus and 4× true-peak limiter.
+Backplane is a real-time stereo Audio FX plugin (VST3, AU, CLAP, Standalone — JUCE 9 + Visage 1.0 on `hba_studio_kit`) that splits any signal into three phase-coherent structural lanes (`STN`, `3-Band`, `M/S + Sub`, or `Parallel`), routes each lane through two oversampled modular FX slots, and finishes through a calibrated master bus and 4× true-peak limiter.
 
 ![Backplane Interface](press/screenshots/backplane-interface.png)
 
@@ -64,7 +64,7 @@ cmake --preset engine -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset engine
 ctest --preset engine --output-on-failure
 
-# Full plugin build (VST3, AU, Standalone, UI snapshot/scripts, plugin tests)
+# Full plugin build (VST3, AU, CLAP, Standalone, UI snapshot/scripts, plugin tests)
 cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev --output-on-failure

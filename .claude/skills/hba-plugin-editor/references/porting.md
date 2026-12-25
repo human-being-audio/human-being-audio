@@ -27,10 +27,9 @@ four built-in "macros" become ordinary performance parameters that preset macros
 
 ## 1. Engine and core first (so the editor has something true to draw)
 
-- **Host parameters**: the eight macros are parameters 0–7. Ableton Live shows an empty device panel when a
-  plug-in has more than 64 automatable parameters, so keep at most 64 automatable: mark setup choices
-  (oversampling, bend range, octave, LFO destinations…) non-automatable. Whole banks of eight for Push.
-  `static_assert` both in core.
+- **Host parameters**: the eight macros are parameters 0–7, in whole banks of eight for Push, with a
+  `static_assert` in core. Every musical control is automatable; name the settings that aren't in the table's
+  `hostTable` call, and mark the ones a controller bank should show `featured` (`docs/Host-Automation.md`).
 - **Parameter conventions the kit reads** (get them right in the product's table, not in the product's model):
   - `ParamInfo::skew`: real = min + span·norm^skew, and 0 means logarithmic (`hba::core::param_math`). JUCE's
     `NormalisableRange` skew is the inverse (norm = lin^skew): never copy a JUCE skew factor directly into
