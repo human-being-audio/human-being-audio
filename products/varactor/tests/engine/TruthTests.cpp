@@ -9,10 +9,12 @@
 #include "vr/engine.h"
 #include "vr/preset.h"
 
+#include "oscillator.h"
 #include "sequencer_runtime.h"
 
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/stft.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -1725,6 +1727,53 @@ TEST_CASE("A modulated sequencer setting plays from the first sample after a res
                                       << (afterReset ? " after a reset" : " on a new engine"));
                     CHECK(apart < 1.0e-6f);
                 }
+            }
+        }
+    }
+}
+
+TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[engine][truth][oscillator]") {
+    // The modulator's cycle is a whole number of the record's bins, so whatever lands between its harmonics is an
+    // alias.
+    constexpr std::size_t kRecord = 32768;
+    constexpr double kRate = 96000.0, kHeardHz = 16000.0;
+    const auto fft = std::make_unique<hba::dsp::RealFft<static_cast<int>(kRecord)>>();
+    fft->prepare(static_cast<int>(kRecord));
+    const auto aliasesDb = [&](vr::OscShape shape, double symmetry, std::size_t bin, double ratio) {
+        vr::dsp::ComplexOscLayer layer;
+        layer.reset();
+        const double hz = static_cast<double>(bin) * kRate / static_cast<double>(kRecord);
+        const auto next = [&] {
+            return layer.tick(hz, hz, kRate, shape, vr::XModMode::sync, symmetry, std::log2(ratio) / 3.0, 0.0, 0.0)
+                .mainSig;
+        };
+        for (std::size_t i = 0; i < 4096; ++i)
+            next();
+        std::vector<float> re(kRecord), im(kRecord);
+        for (std::size_t i = 0; i < kRecord; ++i) {
+            const double t = vr::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(kRecord);
+            const double window =
+                0.35875 - 0.48829 * std::cos(t) + 0.14128 * std::cos(2.0 * t) - 0.01168 * std::cos(3.0 * t);
+            re[i] = static_cast<float>(window * next());
+        }
+        fft->transformComplex(re.data(), im.data(), false);
+        double harmonics = 0.0, aliases = 0.0;
+        for (std::size_t k = 5; k <= kRecord / 2; ++k) {
+            const double power =
+                std::norm(std::complex<double>(static_cast<double>(re[k]), static_cast<double>(im[k])));
+            if (std::min(k % bin, bin - k % bin) <= 4) // a harmonic, as wide as the window draws it
+                harmonics += power;
+            else if (static_cast<double>(k) * kRate / static_cast<double>(kRecord) < kHeardHz)
+                aliases += power;
+        }
+        return 10.0 * std::log10(aliases / harmonics);
+    };
+    for (const auto shape : {vr::OscShape::sine, vr::OscShape::triangle, vr::OscShape::saw, vr::OscShape::pulse}) {
+        for (const double symmetry : {0.3, 0.5}) {
+            for (const double ratio : {1.05, 1.37, 2.6}) {
+                CAPTURE(static_cast<int>(shape), symmetry, ratio);
+                CHECK(aliasesDb(shape, symmetry, 75u, ratio) < -62.0);
+                CHECK(aliasesDb(shape, symmetry, 301u, ratio) < -50.0);
             }
         }
     }
