@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "Shots.h"
 #include "Account.h"
+#include "InstrumentSound.h"
 #include "Roll.h"
 #include <catch2/catch_test_macros.hpp>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -109,6 +110,26 @@ Hits sent(const Clip& clip, drums::Kit kit) {
     std::sort(out.begin(), out.end());
     return out;
 }
+// Whether a mouse drag on the button reaches what it exports, which this keeps from starting a drag of the desktop's.
+bool dragsOut(juce::Component& root, const juce::String& id) {
+    auto& button = dynamic_cast<ExportButton&>(*test::byId(root, id));
+    int count = 0;
+    auto write = std::exchange(button.drag, [&] { ++count; });
+    const auto from = button.getLocalBounds().getCentre().toFloat();
+    auto event = [&](juce::Point<float> at) {
+        using Mouse = juce::MouseInputSource;
+        const auto now = juce::Time::getCurrentTime();
+        return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at,
+                                juce::ModifierKeys::leftButtonModifier, Mouse::defaultPressure,
+                                Mouse::defaultOrientation, Mouse::defaultRotation, Mouse::defaultTiltX,
+                                Mouse::defaultTiltY, &button, &button, now, from, now, 1, at != from);
+    };
+    button.mouseDown(event(from));
+    button.mouseDrag(event(from.translated(20, 12)));
+    button.mouseUp(event(from.translated(20, 12)));
+    button.drag = std::move(write);
+    return count == 1;
+}
 void dropDrumPhrase(juce::Component& editor) {
     static juce::TemporaryFile midi(".mid");
     Clip c{{120, 4, 4}, 1, {{0, 36, 120, 100}, {960, 38, 120, 100}, {1920, 36, 120, 100}, {2880, 38, 120, 100}}};
@@ -184,6 +205,79 @@ TEST_CASE("A drum part on Addictive Drums 2 sends its keys on MIDI out, clip dra
     CHECK(dynamic_cast<juce::TextButton&>(*test::byId(ed, "Band MIDI"))
               .getTooltip()
               .contains("Drums on Addictive Drums 2 keys"));
+}
+
+TEST_CASE("A take written with hits the kit has no key for drags out, saves and plays on MIDI out", "[kit][drag]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = drumSong();
+    song.mode = Mode::part;
+    song.bars = 1;
+    song.lane().kit = drums::Map{ad2};
+    Session s(song);
+    auto& ed = *s.window;
+    s.p.account->connect("offline", false).get();
+    s.p.services.request = [](auto&, auto&, std::stop_token) -> std::string {
+        return R"({"status":"completed","usage":{"input_tokens":20,"output_tokens":44},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[{\"track\":1,\"title\":\"Shaken\",\"idea\":\"Carry\",\"bars\":[[0,36,120,110,0,54,60,80,480,70,60,70,960,38,120,105,1440,55,240,90]]}]}"}]}]})";
+    };
+    control<juce::ComboBox>(ed, "MIDI out").setSelectedId(2, juce::sendNotificationSync);
+    control(ed, "Generate").onClick();
+    untilUI([&] { return !s.p.book.get().lane().takes.empty(); });
+    untilUI([&] { return !s.p.running; });
+    const auto made = s.p.book.get();
+    const auto& take = *made.lane().takes.front().clip;
+    REQUIRE(hits(take.notes) == Hits{{0, 36}, {0, 54}, {480, 70}, {960, 38}, {1440, 55}});
+    CHECK(made.send == Send::focus);
+    const auto file = hits(readMidi(laneMidi(made.lane(), take), {}).notes);
+    CHECK(file == Hits{{0, 36}, {0, 49}, {480, 49}, {960, 38}, {1440, 77}});
+    CHECK(dragsOut(ed, "1 Take 1"));
+    CHECK(control(ed, "Export").isEnabled());
+    CHECK(control(ed, "Check keys").getTooltip().contains("Tambourine plays as Closed hat"));
+}
+
+TEST_CASE("Every clip drags out and saves while a request runs, and choosing another waits", "[kit][drag]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto song = exampleSong();
+    song.focus = 1;
+    Session s(song);
+    auto& ed = *s.window;
+    s.p.account->connect("offline", false).get();
+    s.p.services.request = [](auto&, auto&, std::stop_token stop) -> std::string {
+        while (!stop.stop_requested())
+            juce::Thread::sleep(2);
+        throw std::runtime_error("Stopped");
+    };
+    std::vector<juce::String> clips;
+    for (int i = 0; i < song.count(); ++i)
+        for (int slot = 0; slot < std::min(6, 2 + int(song.lanes[size_t(i)].takes.size())); ++slot)
+            if (song.lanes[size_t(i)].at(slot))
+                clips.push_back(juce::String(i + 1) + (slot == 0   ? " A"
+                                                       : slot == 1 ? " B"
+                                                                   : " Take " + juce::String(slot - 1)));
+    REQUIRE(clips.size() > 6);
+    auto allDrag = [&] {
+        for (const auto& id : clips) {
+            INFO(id);
+            CHECK(dragsOut(ed, id));
+        }
+        for (const auto* id : {"Export", "Band MIDI"}) {
+            INFO(id);
+            CHECK(dragsOut(ed, id));
+        }
+    };
+    allDrag();
+    control(ed, "Generate").onClick();
+    untilUI([&] { return bool(s.p.running); });
+    untilUI([&] { return !test::byId(ed, "Undo")->isEnabled(); });
+    const auto before = s.p.book.get();
+    allDrag();
+    control(ed, "1 A").onClick();
+    CHECK(s.p.book.get() == before);
+    CHECK(s.p.running);
+    CHECK(ed.getDescription().contains("request"));
+    CHECK_FALSE(test::byId(ed, "Clear")->isEnabled());
+    REQUIRE(ed.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));
+    untilUI([&] { return !s.p.running; });
+    allDrag();
 }
 
 TEST_CASE("A selected hit names the key it is sent on", "[kit][roll]") {

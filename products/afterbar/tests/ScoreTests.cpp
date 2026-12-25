@@ -293,22 +293,60 @@ TEST_CASE("A drum destination is shared by MIDI out, single clip, band and full 
     CHECK(readMidi(laneMidi(lane, *lane.a), {}).notes == hits.notes);
 }
 
-TEST_CASE("Unassigned hits and overlapping mapped notes cannot produce a corrupt file or stuck note", "[drum-map]") {
+TEST_CASE("Every GM hit leaves a drum part on every kit, on a key that kit plays", "[drum-map][drag]") {
     Song s;
     s.focus = 0;
     auto& lane = s.lane();
-    lane.a = std::make_shared<Clip>(Clip{{120, 4, 4}, 1, {{0, 36, 900, 98}, {100, 81, 52, 66}}});
-    lane.kit = drums::Map{drums::Kit::chromatic};
-    MidiOut out;
-    for (int to : {-1, 36}) {
-        lane.kit.custom[81] = static_cast<std::int8_t>(to);
-        CHECK_THROWS(laneMidi(lane, *lane.a));
-        CHECK_THROWS(bandMidi(s));
-        CHECK_THROWS(out.publish(s, Send::all));
+    Clip hits{{120, 4, 4}, 1};
+    hits.drums = true;
+    for (int gm = 35; gm <= 81; ++gm)
+        hits.notes.push_back({(gm - 35) * 80, gm, 60, 90});
+    lane.a = std::make_shared<Clip>(hits);
+    for (int k = 0; k < drums::count; ++k) {
+        INFO(drums::names[size_t(k)]);
+        lane.kit = drums::Map{drums::Kit(k)};
+        std::vector<Note> sent;
+        REQUIRE_NOTHROW(sent = readMidi(laneMidi(lane, *lane.a), {}).notes);
+        REQUIRE(sent.size() == hits.notes.size());
+        for (size_t i = 0; i < sent.size(); ++i) {
+            const auto hit = hits.notes[i];
+            INFO("GM " << hit.pitch << " sent on " << sent[i].pitch);
+            CHECK(sent[i].tick == hit.tick);
+            CHECK(sent[i].length == hit.length);
+            CHECK(sent[i].velocity == hit.velocity);
+            if (const int own = lane.kit.output(hit.pitch); own >= 0)
+                CHECK(sent[i].pitch == own);
+            else
+                CHECK(std::any_of(hits.notes.begin(), hits.notes.end(),
+                                  [&](Note n) { return lane.kit.output(n.pitch) == sent[i].pitch; }));
+        }
+        CHECK(readMidi(bandMidi(s), {}).notes == sent);
+        MidiOut out;
+        CHECK_NOTHROW(out.publish(s, Send::all));
     }
+}
+
+TEST_CASE("Hits that meet on one key and keys no kit names still leave, without a stuck note", "[drum-map][drag]") {
+    Song s;
+    s.focus = 0;
+    auto& lane = s.lane();
+    lane.kit = drums::Map{drums::Kit::chromatic};
+    auto sent = [&](std::vector<Note> notes) {
+        lane.a = std::make_shared<Clip>(Clip{{120, 4, 4}, 1, std::move(notes)});
+        auto file = readMidi(laneMidi(lane, *lane.a), {}).notes;
+        CHECK(readMidi(bandMidi(s), {}).notes == file);
+        MidiOut out;
+        CHECK_NOTHROW(out.publish(s, Send::all));
+        return file;
+    };
+    using Notes = std::vector<Note>;
+    lane.kit.custom[81] = 36;
+    CHECK(sent({{0, 36, 900, 98}, {100, 81, 52, 66}}) == Notes{{0, 36, 100, 98}, {100, 36, 52, 66}});
+    CHECK(sent({{0, 36, 900, 60}, {0, 81, 52, 99}}) == Notes{{0, 36, 52, 99}});
+    CHECK(sent({{0, 36, 900, 99}, {0, 81, 52, 60}}) == Notes{{0, 36, 900, 99}});
     lane.kit.custom[81] = 127;
-    CHECK(readMidi(laneMidi(lane, *lane.a), {}).notes.back().pitch == 127);
-    CHECK_NOTHROW(out.publish(s, Send::focus));
+    CHECK(sent({{0, 36, 900, 98}, {100, 81, 52, 66}}) == Notes{{0, 36, 900, 98}, {100, 127, 52, 66}});
+    CHECK(sent({{0, 96, 50, 80}, {100, 24, 50, 80}}) == Notes{{0, 96, 50, 80}, {100, 24, 50, 80}});
 }
 
 TEST_CASE("Changing sound context does not retrigger held outgoing MIDI or reset pitch", "[print]") {

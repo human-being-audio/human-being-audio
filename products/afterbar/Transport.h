@@ -49,7 +49,6 @@ class Transport final : public Zone {
         button(checkKeys, "Check keys");
         checkKeys.setColour(juce::TextButton::buttonColourId, juce::Colour(0xffff907c).withAlpha(.14f));
         checkKeys.setColour(juce::TextButton::textColourOffId, juce::Colour(0xffffa190));
-        checkKeys.setTooltip("A hit in this clip has no key, or two hits share one. Open Custom keys to fix it.");
         button(promote, "Use as A").setTooltip("Copy this clip into A, the source Continue and Bridge start from.");
         button(join, "Join").setTooltip("Write the chain this take ends, and its landing, as one take.");
         button(clear, "Clear").setTooltip("Remove this clip. Undo restores it.");
@@ -59,7 +58,7 @@ class Transport final : public Zone {
     }
     // The bar counter, where the playing position is drawn and, while recording, the time left.
     juce::Rectangle<int> counter() const { return {588, 7, 281, 32}; }
-    // The kit follows the caption it completes, and Check keys follows the kit when a hit has no key.
+    // The kit follows the caption it completes, and Check keys follows the kit when a hit has no key of its own.
     void placeKit(bool check) {
         const int link = kitLink.bestWidth(), more = check ? checkKeys.getWidth() + 6 : 0;
         const int x = captionX +

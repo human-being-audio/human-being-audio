@@ -412,8 +412,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             p.lastKit.set(*kit);
     }
     void choose(int i, int slot) {
-        if (busy())
+        if (busy()) {
+            tell(p.running ? "Choose another clip when this request ends. Clips still drag out."
+                           : "Choose another clip when this recording ends. Clips still drag out.");
             return;
+        }
         int resume = hearingPrint ? -1 : p.preview.position.load();
         stopPreview();
         bool sent = true;
@@ -463,8 +466,10 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             for (int j = 0; j < 6; ++j) {
                 row.cells[j].onClick = [this, i, j] {
                     int slot = index(j);
-                    if (p.capture.state() != State::idle)
+                    if (capturing(i, slot))
                         cancelRecording();
+                    else if (busy())
+                        choose(i, slot);
                     else if (slot < 2 && !view.lanes[i].at(slot))
                         openWays(i, slot);
                     else if (slot >= 2 && !view.lanes[i].at(slot)) {
@@ -1193,6 +1198,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 parts.add(lane < 0 ? String(l.name) + " on " + keysName(l) : keysName(l));
         return parts.isEmpty() ? String{} : " with " + parts.joinIntoString(", ");
     }
+    // The same for one clip, with the hits that leave on another's key.
+    String keysWritten(int lane, const Clip& clip) const {
+        const auto borrowed = borrowedKeys(clip, view.lanes[size_t(lane)].outputMap());
+        return keysWritten(lane) + (borrowed.empty() ? String{} : ". " + String::fromUTF8(borrowed.c_str()));
+    }
     void paint(Graphics& g) override {
         g.fillAll(ground);
         g.addTransform(designScale());
@@ -1598,9 +1608,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         undo.setEnabled(free && p.book.canUndo());
         redo.setEnabled(free && p.book.canRedo());
-        prev.setEnabled(free && page > 0);
-        next.setEnabled(free && std::any_of(view.lanes.begin(), view.lanes.end(),
-                                            [&](auto& row) { return int(row.takes.size()) > page + 4; }));
+        prev.setEnabled(page > 0);
+        next.setEnabled(std::any_of(view.lanes.begin(), view.lanes.end(),
+                                    [&](auto& row) { return int(row.takes.size()) > page + 4; }));
         const auto steps = l.chain(l.pick);
         for (int i = 0; i < view.count(); ++i) {
             auto& r = rows[i];
@@ -1636,7 +1646,8 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                                 : j < 2                              ? String(j ? "+  Landing" : "+  Source")
                                 : slot == int(lane.takes.size()) + 2 ? String("+   New take")
                                                                      : String{});
-                b.setEnabled(free && (slot < 2 || b.data || slot == int(lane.takes.size()) + 2));
+                // A clip drags out whatever else is running.
+                b.setEnabled(b.data || (free && (slot < 2 || slot == int(lane.takes.size()) + 2)));
                 b.setTooltip(b.data ? slotName(slot) + "   /   " + b.getButtonText() + "   /   " +
                                           String(b.data->grid.bpm) + " BPM   /   " + String(b.data->bars) +
                                           (b.data->bars == 1 ? " bar" : " bars") +
@@ -1685,20 +1696,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         kitLink.setVisible(!onboarding && l.voice == Voice::drums && !recording.active());
         checkKeys.setVisible(false);
         if (kitLink.isVisible()) {
-            bool check = false;
-            if (c) {
-                try {
-                    outputNotes(*c, l.kit, [](Note) {});
-                } catch (const Error&) {
-                    check = true;
-                }
-            }
+            const auto borrowed = c ? borrowedKeys(*c, l.kit) : std::string{};
+            checkKeys.setTooltip(String::fromUTF8(borrowed.c_str()) + ". Open Custom keys to change it.");
             const int custom = customCount(l.kit);
             kitLink.setButtonText("plays " + kitName(l.kit.kit) + (custom ? ", " + String(custom) + " custom" : ""));
             kitLink.setColour(TextButton::textColourOffId, hues[view.focus]);
             kitLink.setTooltip(String(l.name) + " sends " + keysName(l) +
                                " on MIDI out, clip drag and export. Click to choose the kit or set custom keys.");
-            transport.placeKit(check);
+            transport.placeKit(!borrowed.empty());
         }
         for (int i = 0; i < int(std::size(modes)); ++i)
             modes[i].setToggleState(Mode(i) == view.mode, dontSendNotification);
@@ -1721,6 +1726,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         idea.setEnabled(free && take && !l.takes[l.pick - 2].idea.empty());
         if (free && ((listening == Listen::song && !song) || (listening == Listen::context && !sequence)))
             listening = Listen::clip;
+        bandMidiButton.setEnabled(true);
         bandMidiButton.setButtonText(listening == Listen::song ? "Drag full song" : "Drag all MIDI");
         bandMidiButton.setTooltip("Drag one Type 1 MIDI file with separate tracks" + keysWritten(-1) +
                                   ". Click to save.");
@@ -1890,7 +1896,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                              lane.eraseTake();
                      });
                  }},
-                {String::fromUTF8("Save MIDI\u2026"), free && c && !c->notes.empty(), [this] { exportFile(false); }}};
+                {String::fromUTF8("Save MIDI\u2026"), c && !c->notes.empty(), [this] { exportFile(false); }}};
     }
     // A right-click on a filled cell selects its clip and offers that clip's commands.
     PopupMenu clipMenu(int lane, int slot) {
@@ -2154,14 +2160,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 write(bandMidi(view, listening == Listen::song), listening == Listen::song ? "Song" : "Band", ".mid",
                       keysWritten(-1));
             else if (auto clip = view.lane().selected())
-                write(laneMidi(view.lane(), *clip), view.lane().name, ".mid", keysWritten(view.focus));
+                write(laneMidi(view.lane(), *clip), view.lane().name, ".mid", keysWritten(view.focus, *clip));
             else
                 throw Error("Select a MIDI clip to export.");
         });
     }
     void dragMidiFile(Component* origin, int i, int slot) {
         guard([&] {
-            String name = "Band";
+            String name = "Band", keys = keysWritten(i);
             Bytes data;
             if (i < 0) {
                 if (listening == Listen::song)
@@ -2177,11 +2183,11 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                         : slot == 1 ? "B"
                                     : "A");
                 data = laneMidi(lane, *clip);
+                keys = keysWritten(i, *clip);
             }
             auto file = hba::host::writeTempMidiFile("Afterbar", File::createLegalFileName(name) + ".mid", data);
             if (!file.existsAsFile() || !hba::host::dragExternalFile(file, origin))
                 throw Error("Could not start MIDI drag.");
-            const auto keys = keysWritten(i);
             tell("Dragging " + file.getFileName() + (keys.isEmpty() ? String{} : keys + "."));
         });
     }

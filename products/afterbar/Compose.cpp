@@ -293,6 +293,15 @@ static std::string role(const Lane& lane) {
                                                      : " (polyphonic, chords allowed)");
 }
 
+// The GM hits a part's kit has a key for. Every other hit would take the nearest piece's key on its way out.
+static std::vector<int> ownKeys(const drums::Map& kit) {
+    std::vector<int> hits;
+    for (int hit = firstGmHit; hit <= lastGmHit; ++hit)
+        if (kit.output(hit) >= 0)
+            hits.push_back(hit);
+    return hits;
+}
+
 Proposal proposal(const Song& s, bool band, const Source& extra) {
     Proposal p;
     auto r = route(s, band, extra);
@@ -477,8 +486,12 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
             task << " Track " << i + 1 << " timbre and playing style: " << lane.character;
     }
     task << (p.performance ? " Target:" : " Return parts in this exact target order.");
-    for (int i : p.targets)
-        task << " Track " << i + 1 << " " << role(s.lanes[i]) << ".";
+    for (int i : p.targets) {
+        const auto& lane = s.lanes[i];
+        task << " Track " << i + 1 << " " << role(lane) << ".";
+        if (const auto hits = ownKeys(lane.kit); lane.voice == Voice::drums && hits.size() < nextPiece.size())
+            task << " Its kit plays only these GM keys, so write no others: " << Json(hits).dump() << ".";
+    }
     // The key each earlier reply named for a take in this request, so takes of one passage are not named in its
     // relative key by turns. It stays a hint in the text: what the musician asks for decides.
     std::vector<std::pair<int, std::string>> heard;
@@ -570,12 +583,8 @@ Proposal proposal(const Song& s, bool band, const Source& extra) {
                      {"maxItems", count},
                      {"items", {{"type", "integer"}, {"minimum", kit ? 35 : 0}, {"maximum", kit ? 81 : 127}}}};
         if (kit) {
-            Json mapped = Json::array();
-            for (int key = 35; key <= 81; ++key)
-                if (s.lane().kit.output(key) >= 0)
-                    mapped.push_back(key);
-            if (mapped.size() < 47)
-                pitches["items"] = {{"type", "integer"}, {"enum", mapped}};
+            if (const auto hits = ownKeys(s.lane().kit); hits.size() < nextPiece.size())
+                pitches["items"] = {{"type", "integer"}, {"enum", hits}};
         }
         Json variant{{"type", "object"},
                      {"additionalProperties", false},
@@ -751,7 +760,12 @@ static Song variations(Song song, const Proposal& p, const Json& result, Invoice
                     throw Error("Return valid MIDI pitches for this part.");
                 c.notes[i].pitch = pitch.get<int>();
             }
-            outputNotes(c, lane.outputMap(), [](Note) {});
+            std::array<int, 128> release{};
+            for (auto n : c.notes) {
+                if (release.at(size_t(n.pitch)) > n.tick)
+                    throw Error("Overlapping notes on key " + std::to_string(n.pitch) + ".");
+                release[size_t(n.pitch)] = n.tick + n.length;
+            }
             if (c.notes == original.notes)
                 throw Error(std::string(names[j]) + " repeats the original. Change its pitches.");
             for (int k = first - 2; k < int(lane.takes.size()); ++k)

@@ -390,8 +390,7 @@ TEST_CASE("Open the phrase study, audition a combination and export a new take w
         save("picked.afterbar", saveSong(edited));
         save("picked.mid", laneMidi(edited.lane(), *edited.lane().selected()));
         save("band.mid", bandMidi(edited, false));
-        std::vector<Note> expected;
-        outputNotes(*edited.lane().selected(), edited.lane().outputMap(), [&](Note n) { expected.push_back(n); });
+        const auto expected = outputNotes(*edited.lane().selected(), edited.lane().outputMap());
         CHECK(readMidi(laneMidi(edited.lane(), *edited.lane().selected()), song.grid).notes == expected);
         if (i == 0)
             picture(ed, "vary-saved");

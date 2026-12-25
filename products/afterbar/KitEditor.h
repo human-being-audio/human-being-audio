@@ -19,10 +19,12 @@ class KitEditor final : public juce::Component {
     Lane lane;
     drums::Map draft;
     int first = 0;
-    String warning;
+    // A warning keeps the keys from being applied. Advice says which hits take another's key.
+    String warning, advice;
     int source(int row) const { return keys.at(first + row); }
     void validate() {
         warning.clear();
+        advice.clear();
         for (int i = 0; i < visible; ++i) {
             if (first + i >= int(keys.size()))
                 break;
@@ -44,16 +46,11 @@ class KitEditor final : public juce::Component {
         prev.setEnabled(warning.isEmpty() && first > 0);
         next.setEnabled(warning.isEmpty() && first + visible < int(keys.size()));
         clear.setEnabled(draft != drums::Map{draft.kit} || warning.isNotEmpty());
-        if (warning.isEmpty()) {
-            try {
-                for (int slot = 0; slot < 2 + int(lane.takes.size()); ++slot)
-                    if (auto c = lane.at(slot))
-                        outputNotes(*c, draft, [](Note) {});
-            } catch (const std::exception& e) {
-                warning = e.what();
-            }
-        }
-        setDescription(warning);
+        for (int slot = 0; slot < 2 + int(lane.takes.size()) && advice.isEmpty(); ++slot)
+            if (auto c = lane.at(slot))
+                if (auto borrowed = borrowedKeys(*c, draft); !borrowed.empty())
+                    advice = String::fromUTF8(borrowed.c_str()) + ".";
+        setDescription(warning.isEmpty() ? advice : warning);
         valid(warning.isEmpty());
         repaint();
     }
@@ -61,7 +58,7 @@ class KitEditor final : public juce::Component {
         auto input = source(i), out = draft.output(input);
         auto& r = rows[i];
         r.number.setText(out < 0 ? String{} : String(out), false);
-
+        r.number.setTextToShowWhenEmpty(String(sentOn(draft, input)), hues[0]);
         r.number.setTitle("Output for source " + String(input));
     }
     void show() {
@@ -109,10 +106,7 @@ class KitEditor final : public juce::Component {
             auto& row = rows[i];
             int y = 159 + i * 48;
             String id = String(i + 1);
-            auto nudge = [this, i](int delta) {
-                int key = source(i), out = draft.output(key);
-                change(i, std::clamp((out < 0 ? key : out) + delta, 0, 127));
-            };
+            auto nudge = [this, i](int delta) { change(i, std::clamp(sentOn(draft, source(i)) + delta, 0, 127)); };
             button(row.lower, "Lower " + id, "-", 403, y, 34, [nudge] { nudge(-1); });
             button(row.raise, "Raise " + id, "+", 511, y, 34, [nudge] { nudge(1); });
             button(row.reset, "Reset " + id, "Reset", 784, y, 74, [this, i] { change(i, -1); });
@@ -120,7 +114,6 @@ class KitEditor final : public juce::Component {
             row.number.setFont(font(17, true));
             row.number.setJustification(Justification::centred);
             row.number.setInputRestrictions(3, "0123456789");
-            row.number.setTextToShowWhenEmpty("Set", hues[0]);
             row.number.setSelectAllWhenFocused(true);
             row.number.setEscapeAndReturnKeysConsumed(false);
             row.number.onTextChange = [this] {
@@ -193,7 +186,7 @@ class KitEditor final : public juce::Component {
             }
             g.setColour(muted);
             g.drawArrow({365.f, float(y + 24), 385.f, float(y + 24)}, 1.25f, 7, 6);
-            label(g, out < 0 ? "Assign" : String(hba::core::midiNoteName(out)), {566, y, 70, 48}, 17,
+            label(g, String(hba::core::midiNoteName(sentOn(draft, key))), {566, y, 70, 48}, 17,
                   out < 0 ? hues[0] : accent, true);
             String role;
             int pad = drums::padFor(key);
@@ -207,6 +200,8 @@ class KitEditor final : public juce::Component {
                 role = String(drums::kitLaneName(draft.kit, pad).data());
             else if (out >= 0)
                 role = String(drums::gmName(key).data());
+            else if (const int hit = playedAs(draft, key); hit >= 0)
+                role = "As " + String(drums::gmName(hit).data());
             label(g, role, {640, y, 134, 48}, 14, custom ? accent : muted, true);
         }
         label(g, String(1 + first / visible) + " / " + String((keys.size() + visible - 1) / visible), {67, 550, 85, 32},
@@ -216,7 +211,7 @@ class KitEditor final : public juce::Component {
         g.fillRect(28, 597, 830, 1);
         g.setColour(warning.isEmpty() ? muted : hues[0]);
         g.setFont(font(15));
-        g.drawFittedText(warning, 28, 608, 508, 62, Justification::centredLeft, 3);
+        g.drawFittedText(warning.isEmpty() ? advice : warning, 28, 608, 508, 62, Justification::centredLeft, 3);
     }
 };
 

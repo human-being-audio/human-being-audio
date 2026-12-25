@@ -98,10 +98,10 @@ static void addPart(juce::MidiMessageSequence& track, const Clip& clip, int chan
         throw Error("Transcribe audio before MIDI export.");
     for (auto b : clip.bends)
         track.addEvent(Message::pitchWheel(channel, b.value), b.tick);
-    outputNotes(clip, map, [&](Note n) {
+    for (auto n : outputNotes(clip, map)) {
         track.addEvent(Message::noteOn(channel, n.pitch, static_cast<juce::uint8>(n.velocity)), n.tick);
         track.addEvent(Message::noteOff(channel, n.pitch), n.tick + n.length);
-    });
+    }
     track.addEvent(Message::endOfTrack(), clip.ticks());
 }
 static Bytes encodeMidi(juce::MidiFile& file, int type) {
