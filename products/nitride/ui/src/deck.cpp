@@ -14,6 +14,7 @@
 #include <hba/kit/graph.h>
 #include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
+#include <hba/kit/motion_pages.h>
 #include <hba/kit/page.h>
 #include <hba/kit/voicing.h>
 
@@ -997,6 +998,12 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 // ============================================================================
 // 7. SHARED MOTION MODULATOR & MATRIX PAGES
 // ============================================================================
+void motionTabs(Context& ctx, hba::kit::Page& page) {
+    page.setTabs(
+        {"M1", "M2", "M3", "M4", "MATRIX"}, [&ctx] { return std::clamp(ctx.motionTab, 0, kMatrixTab); },
+        [&ctx](int tab) { ctx.setMotion(tab); });
+}
+
 std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     const auto field = [mod](ModField f) { return modParam(mod, f); };
     const std::string eyebrow = "MOTION  ·  MOD " + std::to_string(mod + 1);
@@ -1005,9 +1012,7 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
         return mode == ModMode::oneShot ? std::string("Envelope") : choiceText(ctx, field(ModField::shape));
     });
     Page& p = *page;
-    p.setTabs(
-        {"M1", "M2", "M3", "M4", "MATRIX"}, [&ctx] { return std::clamp(ctx.motionTab, 0, kMatrixTab); },
-        [&ctx](int tab) { ctx.setMotion(tab); });
+    motionTabs(ctx, p);
     for (const char* part : {"Time", "Shape", "Mode"})
         p.group(part);
     p.toggle(field(ModField::on), "On");
@@ -1042,19 +1047,6 @@ std::unique_ptr<Page> modPage(Context& ctx, int mod) {
     return page;
 }
 
-std::unique_ptr<Page> matrixPage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "MOTION  ·  MATRIX", [] { return std::string("Matrix"); });
-    Page& p = *page;
-    p.setTabs(
-        {"M1", "M2", "M3", "M4", "MATRIX"}, [&ctx] { return std::clamp(ctx.motionTab, 0, kMatrixTab); },
-        [&ctx](int tab) { ctx.setMotion(tab); });
-    p.group("Routes");
-    p.group("Motion");
-    p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
-    hba::kit::addMatrix(p, 176.0f);
-    return page;
-}
-
 class Deck final : public hba::kit::DeckPages<Panel> {
   public:
     explicit Deck(Context& ctx) : DeckPages(ctx) {
@@ -1066,7 +1058,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(spacePage(ctx));
         for (int m = 0; m < kModCount; ++m)
             addPage(modPage(ctx, m));
-        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeMatrixPage(ctx, static_cast<int>(ParamId::motion),
+                                         [&ctx](hba::kit::Page& page) { motionTabs(ctx, page); }));
         addPage(hba::kit::makeResponsesPage(ctx));
         addPage(makeLibrary(ctx));
         showInitialPage();
