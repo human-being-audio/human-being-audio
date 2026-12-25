@@ -94,7 +94,7 @@ class TouchRouter {
         visage::Point at;
         const visage::Frame* control = nullptr; // the control pressed (a drawn place, where it is one)
     };
-    Aim aim(visage::Point at) const;
+    Aim aim(visage::Point at) const { return aim(at, places()); }
     visage::Frame* target(visage::Point at) const { return aim(at).frame; }
     // A frame that takes presses: one that takes keys (every control is a Tab stop) or takes many fingers.
     bool isControl(const visage::Frame& frame) const;
@@ -132,6 +132,15 @@ class TouchRouter {
         double when = -1.0;
         int clicks = 0;
     };
+
+    // The controls showing now and where they stand in the window, in the order they are drawn.
+    struct Place {
+        visage::Frame* frame = nullptr;
+        visage::Point at;
+        float width = 0.0f, height = 0.0f;
+    };
+    std::vector<Place> places() const;
+    Aim aim(visage::Point at, const std::vector<Place>& places) const;
 
     Finger* find(long long id);
     const Finger* find(long long id) const;

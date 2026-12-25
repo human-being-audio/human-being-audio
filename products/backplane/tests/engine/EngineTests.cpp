@@ -972,3 +972,33 @@ TEST_CASE("Backplane holds a short burst under the true-peak ceiling across bloc
         CHECK(peak <= -6.);
     }
 }
+
+TEST_CASE("The spectral split plays the same bits at any block size", "[engine]") {
+    for (const double sr : {48000.0, 192000.0}) {
+        auto p = bypassAllSlots(bn::SplitMode::stn, bn::QualityMode::studio2x);
+        p[bn::ParamId::laneAGain] = -3.0f;
+        p[bn::ParamId::laneCGain] = 4.0f;
+        std::vector<float> inL, inR;
+        for (int i = 0; i < static_cast<int>(sr * 0.25); ++i) {
+            const double t = static_cast<double>(i) / sr;
+            const double hit = std::exp(-std::fmod(t, 0.0625) / 0.004) * std::sin(9000.0 * t * t * 40.0);
+            inL.push_back(static_cast<float>(0.3 * std::sin(1382.3 * t) + 0.3 * hit));
+            inR.push_back(static_cast<float>(0.3 * std::sin(1394.9 * t) - 0.2 * hit));
+        }
+        const auto play = [&](int blockSize) {
+            bn::Engine eng;
+            eng.setParams(p);
+            eng.setRoutes(bn::ModRoutes{});
+            eng.prepare(sr, 512);
+            std::array<std::vector<float>, 2> out;
+            runBlock(eng, inL, inR, out[0], out[1], blockSize);
+            return out;
+        };
+        const auto whole = play(512);
+        REQUIRE(rmsSlice(whole[0], static_cast<int>(sr * 0.125), static_cast<int>(sr * 0.1)) > 0.05);
+        for (const int blockSize : {16, 48, 128, 400}) {
+            CAPTURE(sr, blockSize);
+            CHECK(play(blockSize) == whole);
+        }
+    }
+}

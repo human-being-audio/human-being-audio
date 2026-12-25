@@ -32,7 +32,7 @@ inline constexpr float kLeftX = 60.0f, kLeftW = 284.0f;
 inline constexpr float kCentreX = 372.0f, kCentreW = 488.0f;
 inline constexpr float kRightX = 924.0f, kRightW = 296.0f;
 // The picture's place in the 281-high deck, and the compact values' two columns of four beside it.
-inline constexpr float kPlotTop = 14.0f, kPlotH = 256.0f;
+inline constexpr float kDeckH = 281.0f, kPlotTop = 14.0f, kPlotH = 256.0f;
 inline constexpr float kValueW = 136.0f, kValueGap = 24.0f, kValueTop = 17.0f, kValuePitch = 58.0f;
 
 class Page : public Panel, public hba::ui::DescribedGroup {
@@ -120,7 +120,8 @@ class Page : public Panel, public hba::ui::DescribedGroup {
 
     // Lays a frame out with the page, in design pixels. Chains onto onLayout, so a page that calls
     // envelopeZone (which sets onLayout) calls it first. In a narrow window it is a row of its group, beside the frames
-    // placed at the same top, with `over` left free above it for a caption the page draws.
+    // placed at the same top, with `over` left free above it for a caption the page draws. Frames that take turns at
+    // one place (setShown) share one there too.
     void place(visage::Frame& frame, float x, float y, float w, float h, float over = 0.0f) {
         placeWide(frame, x, y, w, h);
         blocks_.push_back({&frame, x, y, w, h, over, group_});
@@ -178,8 +179,23 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         auto& g = add<Graph>(context_);
         place(g, x, y, w, h);
         picture(g, "Curve");
+        if (y == kPlotTop && h == kPlotH)
+            toFoot(g);
         g.animate = [&model = context_.model] { return model.sounding(); };
         return g;
+    }
+
+    // A placed frame that reaches as far from the deck's foot as the design has it: a deck grown for fingers gives it
+    // the room.
+    void toFoot(visage::Frame& frame) {
+        onLayout = [this, &frame, before = std::move(onLayout)] {
+            if (before)
+                before();
+            if (context_.touch)
+                frame.setBounds(
+                    frame.x(), frame.y(), frame.width(),
+                    std::max(frame.height(), height() - frame.y() - context_.footPx(kDeckH - kPlotTop - kPlotH)));
+        };
     }
 
     // `name` is what a screen reader calls the row: what its tabs choose.
@@ -187,6 +203,14 @@ class Page : public Panel, public hba::ui::DescribedGroup {
                  std::string name = {}) {
         tabs_ = &add<TabRow>(context_, std::move(items), std::move(selected), std::move(onSelect), 9.8f, 16.0f);
         tabs_->setName(std::move(name));
+    }
+    // Tabs a page has in a narrow window alone, where nothing else that shows leads to the pages beside it (the
+    // sources are on a leaf of their own); the design keeps its eyebrow.
+    void setNarrowTabs(std::vector<std::string> items, std::function<int()> selected, std::function<void(int)> onSelect,
+                       std::string name = {}) {
+        setTabs(std::move(items), std::move(selected), std::move(onSelect), std::move(name));
+        narrowTabs_ = true;
+        setShown(*tabs_, false);
     }
 
     void setNote(std::string note) { note_ = std::move(note); }
@@ -238,11 +262,12 @@ class Page : public Panel, public hba::ui::DescribedGroup {
         leaveNarrow();
         if (tabs_)
             tabs_->setBounds(px(kLeftX), px(21.0f), px(kLeftW), px(20.0f));
-        // With fingers the rows sit a finger's square apart, and the description gives them its room.
+        // With fingers the rows sit a finger's square apart, and the description gives them its room where there are
+        // any.
         const bool touch = context_.touch;
         float y = px(title_ ? (touch ? 90.0f : 98.0f) : 52.0f);
         roleLines_.clear();
-        if (!role_.empty() && title_ && !touch) { // wrapped to the column, as it is drawn
+        if (!role_.empty() && title_ && (!touch || left_.empty())) { // wrapped to the column, as it is drawn
             std::string line;
             std::size_t at = 0;
             while (at <= role_.size()) {
@@ -307,7 +332,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
             drawNarrow(canvas);
             return;
         }
-        if (!tabs_)
+        if (!tabs_ || narrowTabs_)
             caps(canvas, context_, eyebrow_, px(kLeftX), px(24.0f), px(12.0f), 0.5f);
         if (title_)
             text(canvas, context_, drawnTitle_.empty() ? title_() : drawnTitle_, px(kLeftX - 1.0f), px(44.0f),
@@ -460,6 +485,7 @@ class Page : public Panel, public hba::ui::DescribedGroup {
     std::set<const visage::Frame*> turned_, off_; // not on the leaf that shows, and hidden by the page itself
     std::vector<std::pair<std::string, visage::Point>> captions_;
     bool narrowed_ = false;
+    bool narrowTabs_ = false; // tabs_ shows in a narrow window alone
 };
 
 // A page whose context is the product's own (so its code sees its own model and focus).

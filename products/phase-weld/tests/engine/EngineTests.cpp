@@ -743,3 +743,46 @@ TEST_CASE("Phase Weld keeps a host's tempo from 20 to 400 BPM", "[engine][tempo]
         CHECK(static_cast<double>(wav.left.size()) == Catch::Approx(8.0 * 60.0 / bpm * 8000.0).margin(1.0));
     }
 }
+
+TEST_CASE("The force field plays the same bits at any block size", "[engine]") {
+    for (const double sr : {48000.0, 192000.0}) {
+        for (const auto mode : {cd::PartMode::centerOut, cd::PartMode::keyPan}) {
+            auto p = unityParams();
+            p[cd::ParamId::force] = 0.8f;
+            p[cd::ParamId::parting] = 0.6f;
+            p[cd::ParamId::magnetHarm] = 0.7f;
+            p[cd::ParamId::sineWeight] = 0.6f;
+            p[cd::ParamId::partMode] = static_cast<float>(mode);
+            const int total = static_cast<int>(sr * 0.25);
+            std::vector<float> inL, inR, keyL, keyR;
+            for (int i = 0; i < total; ++i) {
+                const double t = static_cast<double>(i) / sr;
+                inL.push_back(static_cast<float>(0.3 * std::sin(1382.3 * t) + 0.1 * std::sin(7540.0 * t)));
+                inR.push_back(static_cast<float>(0.3 * std::sin(1394.9 * t)));
+                const double hit = std::exp(-std::fmod(t, 0.0625) / 0.02);
+                keyL.push_back(static_cast<float>(0.5 * hit * std::sin(1370.0 * t)));
+                keyR.push_back(static_cast<float>(0.2 * hit * std::sin(1370.0 * t)));
+            }
+            const auto play = [&](int blockSize) {
+                cd::Engine eng;
+                eng.setParams(p);
+                eng.setRoutes(cd::ModRoutes{});
+                eng.prepare(sr, 512);
+                std::array<std::vector<float>, 2> out{std::vector<float>(inL.size()), std::vector<float>(inL.size())};
+                for (int at = 0; at < total; at += blockSize) {
+                    const auto from = static_cast<std::size_t>(at);
+                    eng.process(&inL[from], &inR[from], &out[0][from], &out[1][from], std::min(blockSize, total - at),
+                                {}, {}, &keyL[from], &keyR[from]);
+                }
+                return out;
+            };
+            const auto whole = play(512);
+            REQUIRE(rmsDb(whole[0], total / 2, total) > -40.0);
+            REQUIRE(whole[0] != inL);
+            for (const int blockSize : {16, 48, 128, 400}) {
+                CAPTURE(sr, blockSize);
+                CHECK(play(blockSize) == whole);
+            }
+        }
+    }
+}

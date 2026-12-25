@@ -3,10 +3,12 @@
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/loop_math.h>
 #include <hba/dsp/oscillator.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -22,6 +24,25 @@ int sanitizeOversamplingFactor(int factor) noexcept HBA_NONBLOCKING {
 }
 
 constexpr double kSlowLiftSeconds = 0.36;
+
+// A frame is worked out in the one block where it falls due. Its work goes strip by strip, each step a pass with no
+// branch or library call to keep it from being vectorised.
+constexpr std::size_t kStrip = 64;
+using Strip = std::array<double, kStrip>;
+using StripF = std::array<float, kStrip>;
+
+// Calls pass(k, count) for the bins [1, bins - 1) a strip at a time, k its first bin.
+template <typename Pass> void forEachStrip(int bins, Pass&& pass) noexcept HBA_NONBLOCKING {
+    const auto last = static_cast<std::size_t>(std::max(bins - 1, 1));
+    for (std::size_t k = 1; k < last; k += kStrip)
+        pass(k, std::min(kStrip, last - k));
+}
+
+// How many bins either side of one the auto-tame compares it with: wider as the frequency rises.
+constexpr int kTameReach = 14;
+int tameReach(double hz) noexcept HBA_NONBLOCKING {
+    return std::clamp(static_cast<int>(2.0 + hz * 0.0018), 3, kTameReach);
+}
 
 using Shaper = hba::dsp::ShaperModel;
 constexpr std::array<Shaper, 11> kGritModels{Shaper::tube, Shaper::sine,      Shaper::fold,     Shaper::buchla,
@@ -68,6 +89,54 @@ void rotateQuarter(int k, float re, float im, float& outRe, float& outIm) noexce
     }
 }
 
+// One side of the Vocoder over a strip: the carrier's phase, drawn toward the body's by Morph, at the carrier's
+// magnitude times `gain`, drawn toward its geometric mean with the body's.
+void vocode(const float* carrierRe, const float* carrierIm, const float* bodyRe, const float* bodyIm,
+            const StripF& noiseMask, const Strip& gain, double morph, std::size_t count, Strip& outRe,
+            Strip& outIm) noexcept HBA_NONBLOCKING {
+    using hba::dsp::loop::magnitude;
+    for (std::size_t j = 0; j < count; ++j) {
+        const double cRe = carrierRe[j] * noiseMask[j];
+        const double cIm = carrierIm[j] * noiseMask[j];
+        const double mRe = bodyRe[j];
+        const double mIm = bodyIm[j];
+        const double cMag = magnitude(cRe, cIm);
+        const double mMag = magnitude(mRe, mIm);
+        const double voc = cMag * gain[j];
+        const double geom = std::sqrt(mMag * voc);
+        const double mag = (1.0 - morph) * voc + morph * geom;
+        const double pr = (1.0 - 0.5 * morph) * cRe / (cMag + 1.0e-9) + 0.5 * morph * mRe / (mMag + 1.0e-9);
+        const double pi = (1.0 - 0.5 * morph) * cIm / (cMag + 1.0e-9) + 0.5 * morph * mIm / (mMag + 1.0e-9);
+        const double norm = 1.0 / std::max(magnitude(pr, pi), 1.0e-9);
+        outRe[j] = mag * (pr * norm);
+        outIm[j] = mag * (pi * norm);
+    }
+}
+
+// The tail's strip from bin `first` on, turned by how far the carrier's phase came since the last frame, whose carrier
+// this one's replaces. A bin whose carrier is silent turns by its centre's quarter turns.
+void turnTail(const float* carrierRe, const float* carrierIm, float* previousRe, float* previousIm, const float* tailRe,
+              const float* tailIm, std::size_t first, std::size_t count, StripF& outRe,
+              StripF& outIm) noexcept HBA_NONBLOCKING {
+    StripF uRe, uIm, mag;
+    for (std::size_t j = 0; j < count; ++j) {
+        uRe[j] = carrierRe[j] * previousRe[j] + carrierIm[j] * previousIm[j];
+        uIm[j] = carrierIm[j] * previousRe[j] - carrierRe[j] * previousIm[j];
+        mag[j] = hba::dsp::loop::magnitude(uRe[j], uIm[j]);
+    }
+    for (std::size_t j = 0; j < count; ++j) {
+        outRe[j] = (tailRe[j] * uRe[j] - tailIm[j] * uIm[j]) / mag[j];
+        outIm[j] = (tailRe[j] * uIm[j] + tailIm[j] * uRe[j]) / mag[j];
+    }
+    for (std::size_t j = 0; j < count; ++j) {
+        if (mag[j] > 1.0e-20f)
+            continue;
+        rotateQuarter(static_cast<int>(first + j), tailRe[j], tailIm[j], outRe[j], outIm[j]);
+    }
+    std::copy_n(carrierRe, count, previousRe);
+    std::copy_n(carrierIm, count, previousIm);
+}
+
 double dbFs(float magnitude) noexcept HBA_NONBLOCKING {
     return 20.0 * std::log10(std::max(static_cast<double>(magnitude), 1.0e-6));
 }
@@ -86,7 +155,9 @@ struct Engine::Buffers {
     Stft stft;
     std::array<float, kNumBins> tailReL{}, tailImL{}, tailReR{}, tailImR{};
     std::array<float, kNumBins> cloudL{}, cloudR{};
-    std::array<float, kNumBins> mask{}, inMag{}, preTame{}, tameSmooth{}, retention{};
+    std::array<float, kNumBins> mask{}, inMag{}, tameSmooth{}, retention{};
+    // Bin k's magnitude before the auto-tame is at k + kTameReach, with silence around the bins it plays.
+    std::array<float, kNumBins + 2 * static_cast<std::size_t>(kTameReach)> preTame{};
     std::array<int, kNumBins> bandLo{};
     std::array<float, kNumBins> bandFrac{};
     std::array<double, kMaxVocoderBands> envMain{}, envCarr{}, bandGain{};
@@ -95,6 +166,29 @@ struct Engine::Buffers {
     // pitch), and the Freeze engine's partials' running phases (each partial and its octave).
     std::array<float, kNumBins> prevCarrReL{}, prevCarrImL{}, prevCarrReR{}, prevCarrImR{};
     std::array<double, kMaxModes> partialPhase{}, octavePhase{};
+
+    // What the frame needs of each bin that its frequency alone decides.
+    std::array<double, kNumBins> binDampOctaves{}, binTiltOctaves{}, binTameOctaves{}, binSpinTurn{}, binSpinStart{};
+    std::array<double, kNumBins> binNeighbours{}; // how many bins the auto-tame compares this one with
+    std::array<std::uint8_t, kNumBins> binBark{}, binReach{};
+    void prepareBins(double binHz, int bins) noexcept {
+        for (int k = 0; k < bins; ++k) {
+            const auto u = static_cast<std::size_t>(k);
+            const double hz = binHz * static_cast<double>(k);
+            binDampOctaves[u] = dampOctaves(std::max(hz, 1.0));
+            binTiltOctaves[u] = std::log2(std::max(hz, 1.0) / 1000.0);
+            binTameOctaves[u] = tameOctaves(hz);
+            binSpinTurn[u] = kTwoPi * spinRatio(k);
+            binSpinStart[u] = spinStart(k);
+            binBark[u] = static_cast<std::uint8_t>(barkBandOf(hz));
+            const int reach = tameReach(hz);
+            binReach[u] = static_cast<std::uint8_t>(reach);
+            int neighbours = 0;
+            for (int j = std::max(1, k - reach); j <= std::min(bins - 2, k + reach); ++j)
+                neighbours += std::abs(j - k) > 1 ? 1 : 0;
+            binNeighbours[u] = static_cast<double>(neighbours);
+        }
+    }
 
     hba::dsp::RealFft<kAnalysisSize> fft;
     std::array<float, kAnalysisSize> window{}, ringIn{}, ringOut{}, timeIn{}, timeOut{}, scratchRe{}, scratchIm{};
@@ -121,6 +215,7 @@ void Engine::prepare(double sampleRate, int maxBlockSize, int oversamplingFactor
     buf_->lattice.prepare(sampleRate_);
     buf_->combs.prepare(sampleRate_);
     buf_->stft.prepare(spectralFftSize(sampleRate_));
+    buf_->prepareBins(sampleRate_ / static_cast<double>(buf_->stft.fftSize()), buf_->stft.fftSize() / 2 + 1);
     buf_->fft.prepare(kAnalysisSize);
     for (int i = 0; i < kAnalysisSize; ++i)
         buf_->window[static_cast<std::size_t>(i)] = static_cast<float>(
@@ -179,9 +274,11 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
         x = 0.0f;
     b.stft.reset();
     clearTail();
-    for (auto* a : {&b.cloudL, &b.cloudR, &b.mask, &b.inMag, &b.preTame})
+    for (auto* a : {&b.cloudL, &b.cloudR, &b.mask, &b.inMag})
         for (auto& x : *a)
             x = 0.0f;
+    for (auto& x : b.preTame)
+        x = 0.0f;
     for (auto& x : b.tameSmooth)
         x = 1.0f;
     for (auto& x : b.retention)
@@ -904,6 +1001,7 @@ void Engine::updateControl(bool hasSidechain) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
+    using hba::dsp::loop::magnitude;
     auto& b = *buf_;
     const Params& p = control_.played;
     const int bins = fb.numBins;
@@ -937,8 +1035,9 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
             b.retention[static_cast<std::size_t>(k)] = frozenRet;
     } else {
         for (int k = 0; k < bins; ++k) {
-            const double t60 = modeT60Seconds(std::max(binHz * static_cast<double>(k), 1.0), decayMs, damp);
-            b.retention[static_cast<std::size_t>(k)] = static_cast<float>(std::pow(10.0, -3.0 * hopSeconds / t60));
+            const auto u = static_cast<std::size_t>(k);
+            const double t60 = binT60Seconds(b.binDampOctaves[u], decayMs, damp);
+            b.retention[u] = static_cast<float>(hba::dsp::loop::exp10(-3.0 * hopSeconds / t60));
         }
     }
 
@@ -973,7 +1072,7 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
 
     for (int k = 0; k < bins; ++k)
         b.inMag[static_cast<std::size_t>(k)] =
-            0.5f * (std::hypot(fb.reL[k], fb.imL[k]) + std::hypot(fb.reR[k], fb.imR[k]));
+            0.5f * (magnitude(fb.reL[k], fb.imL[k]) + magnitude(fb.reR[k], fb.imR[k]));
 
     // Freeze: crossfaded over ~25 ms; a latch captures what is there (or still ringing), the Freeze engine follows
     // the input as a cloud that lets go at the decay's pace.
@@ -988,10 +1087,10 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
             const bool cloudRings = cloudEngine && freezeCaptured_;
             for (int k = 0; k < bins; ++k) {
                 const auto u = static_cast<std::size_t>(k);
-                const float ringL = cloudRings ? b.cloudL[u] : std::hypot(b.tailReL[u], b.tailImL[u]);
-                const float ringR = cloudRings ? b.cloudR[u] : std::hypot(b.tailReR[u], b.tailImR[u]);
-                b.cloudL[u] = std::max(std::hypot(fb.reL[k], fb.imL[k]), ringL);
-                b.cloudR[u] = std::max(std::hypot(fb.reR[k], fb.imR[k]), ringR);
+                const float ringL = cloudRings ? b.cloudL[u] : magnitude(b.tailReL[u], b.tailImL[u]);
+                const float ringR = cloudRings ? b.cloudR[u] : magnitude(b.tailReR[u], b.tailImR[u]);
+                b.cloudL[u] = std::max(magnitude(fb.reL[k], fb.imL[k]), ringL);
+                b.cloudR[u] = std::max(magnitude(fb.reR[k], fb.imR[k]), ringR);
             }
             // Just after a restart the window is part empty: a latch goes on taking frames until it is full.
             freezeCaptured_ = !freezeToggle || windowFull;
@@ -999,8 +1098,8 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
             for (int k = 0; k < bins; ++k) {
                 const auto u = static_cast<std::size_t>(k);
                 const float r = b.retention[u];
-                const float mL = std::hypot(fb.reL[k], fb.imL[k]);
-                const float mR = std::hypot(fb.reR[k], fb.imR[k]);
+                const float mL = magnitude(fb.reL[k], fb.imL[k]);
+                const float mR = magnitude(fb.reR[k], fb.imR[k]);
                 b.cloudL[u] = mL > b.cloudL[u] ? 0.45f * mL + 0.55f * b.cloudL[u] : r * b.cloudL[u] + (1.0f - r) * mL;
                 b.cloudR[u] = mR > b.cloudR[u] ? 0.45f * mR + 0.55f * b.cloudR[u] : r * b.cloudR[u] + (1.0f - r) * mR;
             }
@@ -1037,21 +1136,28 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
             x = 0.0;
         for (auto& x : b.envCarr)
             x = 0.0;
-        for (int k = 1; k < bins - 1; ++k) {
-            const auto u = static_cast<std::size_t>(k);
-            const double m2 = static_cast<double>(b.inMag[u]) * static_cast<double>(b.inMag[u]);
-            const float noiseMask = tuneNoise ? b.mask[u] : 1.0f;
-            const double cm = 0.5 * (std::hypot(fb.scReL[k], fb.scImL[k]) + std::hypot(fb.scReR[k], fb.scImR[k])) *
-                              static_cast<double>(noiseMask);
-            const auto lo = static_cast<std::size_t>(b.bandLo[u]);
-            const double frac = static_cast<double>(b.bandFrac[u]);
-            b.envMain[lo] += (1.0 - frac) * m2;
-            b.envCarr[lo] += (1.0 - frac) * cm * cm;
-            if (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands)) {
-                b.envMain[lo + 1] += frac * m2;
-                b.envCarr[lo + 1] += frac * cm * cm;
+        forEachStrip(bins, [&](std::size_t first, std::size_t count) noexcept HBA_NONBLOCKING {
+            const float* sReL = fb.scReL + first;
+            const float* sImL = fb.scImL + first;
+            const float* sReR = fb.scReR + first;
+            const float* sImR = fb.scImR + first;
+            Strip carrierMag;
+            for (std::size_t j = 0; j < count; ++j)
+                carrierMag[j] = 0.5 * (magnitude(sReL[j], sImL[j]) + magnitude(sReR[j], sImR[j]));
+            for (std::size_t j = 0; j < count; ++j) {
+                const std::size_t u = first + j;
+                const double m2 = static_cast<double>(b.inMag[u]) * static_cast<double>(b.inMag[u]);
+                const double cm = carrierMag[j] * static_cast<double>(tuneNoise ? b.mask[u] : 1.0f);
+                const auto lo = static_cast<std::size_t>(b.bandLo[u]);
+                const double frac = static_cast<double>(b.bandFrac[u]);
+                b.envMain[lo] += (1.0 - frac) * m2;
+                b.envCarr[lo] += (1.0 - frac) * cm * cm;
+                if (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands)) {
+                    b.envMain[lo + 1] += frac * m2;
+                    b.envCarr[lo + 1] += frac * cm * cm;
+                }
             }
-        }
+        });
         const double maxGain = std::pow(10.0, kVocoderMaxGainDb / 20.0);
         for (int band = 0; band < bands; ++band) {
             const auto u = static_cast<std::size_t>(band);
@@ -1061,94 +1167,99 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
         const double morph = static_cast<double>(p[ParamId::morph]);
         const double tiltDb = static_cast<double>(p[ParamId::carrierTilt]);
         const bool hasTilt = std::abs(tiltDb) > 1.0e-6;
-        for (int k = 1; k < bins - 1; ++k) {
-            const auto u = static_cast<std::size_t>(k);
-            const auto lo = static_cast<std::size_t>(b.bandLo[u]);
-            const double frac = static_cast<double>(b.bandFrac[u]);
-            const double g = (1.0 - frac) * b.bandGain[lo] +
-                             (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands) ? frac * b.bandGain[lo + 1] : 0.0);
-            const double hz = std::max(binHz * static_cast<double>(k), 1.0);
-            const double tilt = hasTilt ? std::pow(10.0, tiltDb * std::log2(hz / 1000.0) / 20.0) : 1.0;
-            const float noiseMask = tuneNoise ? b.mask[u] : 1.0f;
-            const double cReL = fb.scReL[k] * noiseMask, cImL = fb.scImL[k] * noiseMask;
-            const double cReR = fb.scReR[k] * noiseMask, cImR = fb.scImR[k] * noiseMask;
-            const double gt = g * tilt;
-            const auto cross = [&](double cRe, double cIm, double mRe, double mIm, double& outRe, double& outIm) {
-                const double cMag = std::hypot(cRe, cIm);
-                const double mMag = std::hypot(mRe, mIm);
-                const double voc = cMag * gt;
-                const double geom = std::sqrt(mMag * voc);
-                const double mag = (1.0 - morph) * voc + morph * geom;
-                double pr = (1.0 - 0.5 * morph) * cRe / (cMag + 1.0e-9) + 0.5 * morph * mRe / (mMag + 1.0e-9);
-                double pi = (1.0 - 0.5 * morph) * cIm / (cMag + 1.0e-9) + 0.5 * morph * mIm / (mMag + 1.0e-9);
-                const double norm = 1.0 / std::max(std::hypot(pr, pi), 1.0e-9);
-                pr *= norm;
-                pi *= norm;
-                outRe = mag * pr;
-                outIm = mag * pi;
-            };
-            double dReL = 0.0, dImL = 0.0, dReR = 0.0, dImR = 0.0;
-            cross(cReL, cImL, fb.reL[k], fb.imL[k], dReL, dImL);
-            cross(cReR, cImR, fb.reR[k], fb.imR[k], dReR, dImR);
+        forEachStrip(bins, [&](std::size_t first, std::size_t count) noexcept HBA_NONBLOCKING {
+            Strip gain;
+            for (std::size_t j = 0; j < count; ++j) {
+                const std::size_t u = first + j;
+                const auto lo = static_cast<std::size_t>(b.bandLo[u]);
+                const double frac = static_cast<double>(b.bandFrac[u]);
+                gain[j] = (1.0 - frac) * b.bandGain[lo] +
+                          (frac > 0.0 && lo + 1 < static_cast<std::size_t>(bands) ? frac * b.bandGain[lo + 1] : 0.0);
+            }
+            if (hasTilt)
+                for (std::size_t j = 0; j < count; ++j)
+                    gain[j] *= hba::dsp::loop::exp10(tiltDb * b.binTiltOctaves[first + j] / 20.0);
+            StripF noiseMask, ring, fresh;
+            for (std::size_t j = 0; j < count; ++j)
+                noiseMask[j] = tuneNoise ? b.mask[first + j] : 1.0f;
             // The tail: last frame turned by the carrier's own phase advance in this bin (so a ring keeps the
             // carrier's pitch, not the bin's centre), ringing down at the bin's T60; new energy in at sqrt(1 - r^2),
             // so noise keeps its power and a steady tone rings up.
-            const float r = b.retention[u];
-            const float in = std::sqrt(std::max(0.0f, 1.0f - r * r));
-            float rotReL = 0.0f, rotImL = 0.0f, rotReR = 0.0f, rotImR = 0.0f;
-            const auto turn = [k](float cRe, float cIm, float& pRe, float& pIm, float tRe, float tIm, float& oRe,
-                                  float& oIm) noexcept {
-                const float uRe = cRe * pRe + cIm * pIm, uIm = cIm * pRe - cRe * pIm;
-                const float mag = std::hypot(uRe, uIm);
-                if (mag > 1.0e-20f) {
-                    oRe = (tRe * uRe - tIm * uIm) / mag;
-                    oIm = (tRe * uIm + tIm * uRe) / mag;
-                } else {
-                    rotateQuarter(k, tRe, tIm, oRe, oIm);
+            for (std::size_t j = 0; j < count; ++j) {
+                ring[j] = b.retention[first + j];
+                fresh[j] = std::sqrt(std::max(0.0f, 1.0f - ring[j] * ring[j]));
+            }
+            const auto side = [&](const float* carrierRe, const float* carrierIm, float* re, float* im,
+                                  float* previousRe, float* previousIm, float* tailRe,
+                                  float* tailIm) noexcept HBA_NONBLOCKING {
+                Strip voicedRe, voicedIm;
+                StripF turnedRe, turnedIm;
+                vocode(carrierRe, carrierIm, re, im, noiseMask, gain, morph, count, voicedRe, voicedIm);
+                turnTail(carrierRe, carrierIm, previousRe, previousIm, tailRe, tailIm, first, count, turnedRe,
+                         turnedIm);
+                for (std::size_t j = 0; j < count; ++j) {
+                    tailRe[j] = ring[j] * turnedRe[j] + fresh[j] * static_cast<float>(voicedRe[j]);
+                    tailIm[j] = ring[j] * turnedIm[j] + fresh[j] * static_cast<float>(voicedIm[j]);
                 }
-                pRe = cRe;
-                pIm = cIm;
+                for (std::size_t j = 0; j < count; ++j) {
+                    re[j] = tailRe[j];
+                    im[j] = tailIm[j];
+                }
             };
-            turn(fb.scReL[k], fb.scImL[k], b.prevCarrReL[u], b.prevCarrImL[u], b.tailReL[u], b.tailImL[u], rotReL,
-                 rotImL);
-            turn(fb.scReR[k], fb.scImR[k], b.prevCarrReR[u], b.prevCarrImR[u], b.tailReR[u], b.tailImR[u], rotReR,
-                 rotImR);
-            b.tailReL[u] = r * rotReL + in * static_cast<float>(dReL);
-            b.tailImL[u] = r * rotImL + in * static_cast<float>(dImL);
-            b.tailReR[u] = r * rotReR + in * static_cast<float>(dReR);
-            b.tailImR[u] = r * rotImR + in * static_cast<float>(dImR);
-            fb.reL[k] = b.tailReL[u];
-            fb.imL[k] = b.tailImL[u];
-            fb.reR[k] = b.tailReR[u];
-            fb.imR[k] = b.tailImR[u];
-        }
+            side(fb.scReL + first, fb.scImL + first, fb.reL + first, fb.imL + first, &b.prevCarrReL[first],
+                 &b.prevCarrImL[first], &b.tailReL[first], &b.tailImL[first]);
+            side(fb.scReR + first, fb.scImR + first, fb.reR + first, fb.imR + first, &b.prevCarrReR[first],
+                 &b.prevCarrImR[first], &b.tailReR[first], &b.tailImR[first]);
+        });
     }
 
     // Width and Spin on the live (Vocoder) frame: each bin's side scaled by Width (0.5 as it was), then the pair
     // turned by its own spin. The frozen partials below carry their own place, as the Lattice's modes do.
     const double width = static_cast<double>(p[ParamId::width]);
     const double spin = static_cast<double>(p[ParamId::spin]);
-    for (int k = 1; k < bins - 1; ++k) {
-        const double mRe = 0.5 * (fb.reL[k] + fb.reR[k]), mIm = 0.5 * (fb.imL[k] + fb.imR[k]);
-        const double sRe = (fb.reL[k] - fb.reR[k]) * width, sIm = (fb.imL[k] - fb.imR[k]) * width;
-        double lRe = mRe + sRe, lIm = mIm + sIm, rRe = mRe - sRe, rIm = mIm - sIm;
+    const double live = vocoded ? static_cast<double>(1.0f - freezeFade_) : 0.0;
+    forEachStrip(bins, [&](std::size_t first, std::size_t count) noexcept HBA_NONBLOCKING {
+        float* outReL = fb.reL + first;
+        float* outImL = fb.imL + first;
+        float* outReR = fb.reR + first;
+        float* outImR = fb.imR + first;
+        Strip lRe, lIm, rRe, rIm;
+        const auto widen = [&](const float* left, const float* right, Strip& l, Strip& r) noexcept HBA_NONBLOCKING {
+            for (std::size_t j = 0; j < count; ++j) {
+                const double mid = 0.5 * (left[j] + right[j]);
+                const double sideways = (left[j] - right[j]) * width;
+                l[j] = mid + sideways;
+                r[j] = mid - sideways;
+            }
+        };
+        widen(outReL, outReR, lRe, rRe);
+        widen(outImL, outImR, lIm, rIm);
         if (spin > 0.0) {
-            const double a =
-                0.25 * std::numbers::pi * spin * std::sin(kTwoPi * spinRatio(k) * spinCycles_ + spinStart(k));
-            const double ca = std::cos(a), sa = std::sin(a);
-            const double nlRe = ca * lRe - sa * rRe, nlIm = ca * lIm - sa * rIm;
-            const double nrRe = sa * lRe + ca * rRe, nrIm = sa * lIm + ca * rIm;
-            lRe = nlRe;
-            lIm = nlIm;
-            rRe = nrRe;
-            rIm = nrIm;
+            Strip cosine, sine;
+            for (std::size_t j = 0; j < count; ++j) {
+                const double turn = b.binSpinTurn[first + j] * spinCycles_ + b.binSpinStart[first + j];
+                const double angle = 0.25 * std::numbers::pi * spin * hba::dsp::loop::sin(turn);
+                cosine[j] = hba::dsp::loop::cosQuarter(angle);
+                sine[j] = hba::dsp::loop::sinQuarter(angle);
+            }
+            const auto turnPair = [&](Strip& l, Strip& r) noexcept HBA_NONBLOCKING {
+                for (std::size_t j = 0; j < count; ++j) {
+                    const double left = cosine[j] * l[j] - sine[j] * r[j];
+                    const double right = sine[j] * l[j] + cosine[j] * r[j];
+                    l[j] = left;
+                    r[j] = right;
+                }
+            };
+            turnPair(lRe, rRe);
+            turnPair(lIm, rIm);
         }
-        const double live = vocoded ? static_cast<double>(1.0f - freezeFade_) : 0.0;
-        fb.reL[k] = static_cast<float>(live * lRe);
-        fb.imL[k] = static_cast<float>(live * lIm);
-        fb.reR[k] = static_cast<float>(live * rRe);
-        fb.imR[k] = static_cast<float>(live * rIm);
-    }
+        for (std::size_t j = 0; j < count; ++j) {
+            outReL[j] = static_cast<float>(live * lRe[j]);
+            outImL[j] = static_cast<float>(live * lIm[j]);
+            outReR[j] = static_cast<float>(live * rRe[j]);
+            outImR[j] = static_cast<float>(live * rIm[j]);
+        }
+    });
 
     // The frozen cloud, sung on the chord's partials at their exact frequencies: each Lattice mode (and its octave,
     // with Shimmer) written into the frame as a steady sine through the analysis window's transform
@@ -1207,38 +1318,54 @@ void Engine::processFrame(Stft::FrameBuffers& fb) noexcept HBA_NONBLOCKING {
     const double tame = static_cast<double>(p[ParamId::tame]);
     const double select = static_cast<double>(p[ParamId::tameSelect]);
     const double focus = static_cast<double>(p[ParamId::tameFocusHz]);
+    float* preTame = b.preTame.data() + kTameReach;
     for (int k = 1; k < bins - 1; ++k)
-        b.preTame[static_cast<std::size_t>(k)] =
-            0.5f * (std::hypot(fb.reL[k], fb.imL[k]) + std::hypot(fb.reR[k], fb.imR[k]));
+        preTame[k] = 0.5f * (magnitude(fb.reL[k], fb.imL[k]) + magnitude(fb.reR[k], fb.imR[k]));
+    const double focusOctaves = tameFocusOctaves(focus);
     std::array<double, kBarkBands> num{}, den{};
-    for (int k = 1; k < bins - 1; ++k) {
-        const auto u = static_cast<std::size_t>(k);
-        const double hz = binHz * static_cast<double>(k);
-        double target = 1.0;
+    for (int first = 1; first < bins - 1;) {
+        // Neighbouring bins reach as far as each other for most of the spectrum.
+        const auto fu = static_cast<std::size_t>(first);
+        const int reach = b.binReach[fu];
+        std::size_t count = 1;
+        while (count < kStrip && first + static_cast<int>(count) < bins - 1 && b.binReach[fu + count] == reach)
+            ++count;
+        const float* pre = preTame + first;
+        Strip target;
         if (tame > 0.005) {
-            const int rad = std::clamp(static_cast<int>(2.0 + hz * 0.0018), 3, 14);
-            double sum = 0.0;
-            int n = 0;
-            for (int j = std::max(1, k - rad); j <= std::min(bins - 2, k + rad); ++j) {
-                if (std::abs(j - k) <= 1)
+            Strip around{};
+            for (int offset = -reach; offset <= reach; ++offset) {
+                if (std::abs(offset) <= 1)
                     continue;
-                sum += static_cast<double>(b.preTame[static_cast<std::size_t>(j)]);
-                ++n;
+                const float* neighbour = pre + offset;
+                for (std::size_t j = 0; j < count; ++j)
+                    around[j] += static_cast<double>(neighbour[j]);
             }
-            const double avg = n > 0 ? sum / n : static_cast<double>(b.preTame[u]);
-            target = tameTarget(static_cast<double>(b.preTame[u]) / (avg + 1.0e-5), select, tame,
-                                tameFocusWeight(hz, focus));
+            for (std::size_t j = 0; j < count; ++j) {
+                const double average = around[j] / b.binNeighbours[fu + j];
+                const double weight = binTameFocusWeight(b.binTameOctaves[fu + j] - focusOctaves);
+                target[j] = tameTarget(static_cast<double>(pre[j]) / (average + 1.0e-5), select, tame, weight);
+            }
+        } else {
+            for (std::size_t j = 0; j < count; ++j)
+                target[j] = 1.0;
         }
-        float& g = b.tameSmooth[u];
-        g += (static_cast<float>(target) < g ? 0.45f : 0.16f) * (static_cast<float>(target) - g);
-        fb.reL[k] *= g;
-        fb.imL[k] *= g;
-        fb.reR[k] *= g;
-        fb.imR[k] *= g;
-        const double pw = static_cast<double>(b.preTame[u]) * static_cast<double>(b.preTame[u]);
-        const auto band = static_cast<std::size_t>(barkBandOf(hz));
-        num[band] += pw * static_cast<double>(g) * static_cast<double>(g);
-        den[band] += pw;
+        float* smooth = b.tameSmooth.data() + first;
+        for (std::size_t j = 0; j < count; ++j) {
+            const auto to = static_cast<float>(target[j]);
+            smooth[j] += (to < smooth[j] ? 0.45f : 0.16f) * (to - smooth[j]);
+        }
+        for (float* part : {fb.reL + first, fb.imL + first, fb.reR + first, fb.imR + first})
+            for (std::size_t j = 0; j < count; ++j)
+                part[j] *= smooth[j];
+        for (std::size_t j = 0; j < count; ++j) {
+            const double pw = static_cast<double>(pre[j]) * static_cast<double>(pre[j]);
+            const double g = static_cast<double>(smooth[j]);
+            const auto band = static_cast<std::size_t>(b.binBark[fu + j]);
+            num[band] += pw * g * g;
+            den[band] += pw;
+        }
+        first += static_cast<int>(count);
     }
     for (std::size_t band = 0; band < static_cast<std::size_t>(kBarkBands); ++band)
         b.stftTameDb[band] = den[band] > 1.0e-14

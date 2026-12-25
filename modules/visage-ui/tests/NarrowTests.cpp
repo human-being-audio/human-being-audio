@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -134,6 +135,19 @@ std::unique_ptr<hba::kit::Page> makeDrawnPage(PageContext& context) {
     return page;
 }
 
+// Tabs of its own in a narrow window alone, and two values that take turns at one place beside a third.
+constexpr int kTabbed = 4;
+std::unique_ptr<hba::kit::Page> makeTabbedPage(PageContext& context) {
+    auto made = std::make_unique<hba::kit::Page>(context, "Page", [] { return std::string("Tabbed"); });
+    hba::kit::Page& page = *made;
+    page.setNarrowTabs({"One", "Two"}, [] { return 0; }, [](int) {}, "Parts");
+    page.group("First");
+    page.place(page.own<hba::kit::Tape>(context, 2, "Length"), 924.0f, 17.0f, 136.0f, 46.0f);
+    page.place(page.own<hba::kit::Tape>(context, 3, "Rate"), 924.0f, 17.0f, 136.0f, 46.0f);
+    page.place(page.own<hba::kit::Tape>(context, 4, "Speed"), 1084.0f, 17.0f, 136.0f, 46.0f);
+    return made;
+}
+
 class PanelOf final : public hba::kit::Panel {
   public:
     explicit PanelOf(PageContext& context) : Panel(context), value(add<hba::kit::Tape>(context, 11, "Macro")) {}
@@ -149,6 +163,7 @@ class Deck final : public hba::kit::DeckPages<hba::kit::Panel> {
         addPage(makePage(context, 1));
         addPage(makeDrawnPage(context));
         addPage(makeDrawnPage(context));
+        addPage(makeTabbedPage(context));
         showInitialPage();
     }
 
@@ -362,6 +377,70 @@ TEST_CASE("A page one frame draws covers the deck however it was reached", "[kit
         CHECK(shown->children().front()->height() == editor.deck->height());
         CHECK(shown->children().front()->width() == editor.deck->width());
     }
+}
+
+TEST_CASE("Tabs a page has in a narrow window alone come and go with it", "[kit][narrow]") {
+    ValuesModel model;
+    Editor editor(model);
+    editor.context.page = kTabbed;
+    for (const auto& [width, height, narrow] : {std::tuple{1280, 800, false}, {402, 720, true}, {1280, 800, false}}) {
+        INFO(width << " by " << height);
+        editor.shell.openOffscreen(width, height);
+        editor.shell.advance(2);
+        const Places showing = places(editor);
+        const auto tabs =
+            std::ranges::find_if(showing, [](const auto& entry) { return entry.first->name() == "Parts"; });
+        CHECK((tabs != showing.end()) == narrow);
+    }
+}
+
+TEST_CASE("Values that take turns at one place share it in a narrow window", "[kit][narrow]") {
+    ValuesModel model;
+    Editor editor(model);
+    editor.context.page = kTabbed;
+    editor.shell.openOffscreen(402, 720);
+    editor.shell.advance(2);
+    const auto at = [showing = places(editor)](int id) {
+        const auto found = std::ranges::find_if(showing, [id](const auto& entry) {
+            const auto* tape = dynamic_cast<const hba::kit::Tape*>(entry.first);
+            return tape != nullptr && tape->id() == id;
+        });
+        REQUIRE(found != showing.end());
+        return found->second;
+    };
+    CHECK(at(2) == at(3));
+    CHECK(at(4)[0] > at(2)[0] + at(2)[2]);
+    CHECK(at(4)[1] == at(2)[1]);
+    CHECK(at(4)[2] == at(2)[2]);
+}
+
+TEST_CASE("A page's picture takes the height a deck grown for fingers has, clear of the macros under it",
+          "[kit][touch]") {
+    ValuesModel model;
+    Editor editor(model);
+    editor.context.page = 1;
+    const auto picture = [&editor] {
+        for (const visage::Frame* child : dynamic_cast<Deck&>(*editor.deck).currentPage()->children())
+            if (const auto* graph = dynamic_cast<const hba::kit::Graph*>(child))
+                return graph;
+        FAIL("the page has no picture");
+        return static_cast<const hba::kit::Graph*>(nullptr);
+    };
+    for (const float scale : {0.8f, 0.885f, 1.0f}) {
+        INFO("scale " << scale);
+        editor.shell.openOffscreen(static_cast<int>(1280.0f * scale), static_cast<int>(800.0f * scale));
+        editor.shell.advance(20);
+        const float px = editor.context.scale, foot = editor.deck->height() - picture()->bottom();
+        CHECK(picture()->height() > hba::kit::kPlotH * px + 1.0f);
+        CHECK(foot >= 11.0f * px - 0.5f);
+        // Half of what stands between the picture and a macro, 14 below the deck, is the macro's.
+        const float above = 0.5f * (foot + 14.0f * px), below = 38.0f * px;
+        CHECK(above + below >= hba::ui::TouchRouter::kTarget);
+    }
+    editor.shell.setTouch(false);
+    editor.shell.openOffscreen(1280, 800);
+    editor.shell.advance(20);
+    CHECK(picture()->height() == hba::kit::kPlotH);
 }
 
 TEST_CASE("A narrow page opens on the leaf it was left on, or the one asked for", "[kit][narrow]") {

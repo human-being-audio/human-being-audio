@@ -311,7 +311,8 @@ void voicingColumn(Page& page, const Voicing& v) {
     } else if (auto mpe = makeMpeChooser(ctx)) {
         page.leftFrame(*page.adopt(std::move(mpe)), 22.0f);
     }
-    page.group(kTuningGroup);
+    // A product with nothing to tune has its Quality with the voice.
+    page.group(v.octave >= 0 || v.refPitch >= 0 || ctx.model.tuning.available() ? kTuningGroup : kVoiceGroup);
     if (v.octave >= 0) {
         if (v.refPitch >= 0) {
             page.leftFrame(page.own<SplitRow>(ctx, std::make_unique<Chooser>(ctx, v.octave, "OCTAVE"),
