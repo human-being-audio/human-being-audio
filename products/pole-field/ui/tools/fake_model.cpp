@@ -32,12 +32,14 @@ FakeModel::FakeModel()
     : engine_(std::make_unique<Engine>()),
       material_(hba::core::testSignal(hba::core::TestSource::mix, 8 * 48000, kRate, kBpm)), left_(kFrame),
       right_(kFrame) {
-    engine_->prepare(kRate, 4);
+    prepare(4);
     // What the processor keeps: an on-render step in the session.
     renderQuality = [this] { return renderStep_; };
     setRenderQuality = [this](int step) { renderStep_ = step; };
     refreshVisuals();
 }
+
+void FakeModel::prepare(int oversampling) { engine_->prepare(kRate, oversampling); }
 
 void FakeModel::refreshVisuals() {
     engine_->setModCurves(curves_);

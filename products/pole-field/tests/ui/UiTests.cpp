@@ -118,18 +118,13 @@ TEST_CASE("Fit's handle stays on the crest under the hand as Fit turns through 0
 
 TEST_CASE("The pictures draw again once the engine plays at another rate, not only when a control moves", "[ui]") {
     pf::ui::FakeModel model;
-    model.set(pf::ParamId::quality, 0.0f);
     model.refreshVisuals();
+    REQUIRE(model.oversampling() == 4);
+    const float drawn = model.wiredKey();
+    model.prepare(8);
     model.refreshVisuals();
-    const int before = model.oversampling();
-    model.set(pf::ParamId::quality, 1.0f);
-    // The control has moved, and the engine still reports the rate it last played at.
-    REQUIRE(model.oversampling() == before);
-    const float moved = model.wiredKey();
-    model.refreshVisuals();
-    model.refreshVisuals();
-    REQUIRE(model.oversampling() != before);
-    CHECK(model.wiredKey() != moved);
+    REQUIRE(model.oversampling() == 8);
+    CHECK(model.wiredKey() != drawn);
 }
 
 TEST_CASE("Text shrinks with the editor down to 7.5 px, and no further", "[ui]") {

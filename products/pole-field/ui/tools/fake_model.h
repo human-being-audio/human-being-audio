@@ -70,6 +70,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void loadBank(const std::string& presetPath); // every preset in the same folder
     void play(bool on);
     void setParamLive(ParamId id, float real) { set(id, real); }
+    void prepare(int oversampling); // as a host prepares the plug-in at another Quality
 
   private:
     void load(const Preset& preset);

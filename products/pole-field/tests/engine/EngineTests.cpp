@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "pf/engine.h"
 
+#include <hba/core/test/click.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -515,6 +517,29 @@ TEST_CASE("Limit ON with low Ceiling (-12 dB) safety-clips fast overshoots near 
     }
     CHECK(peak > static_cast<float>(ceilLin * 0.8));
     CHECK(peak <= static_cast<float>(ceilLin * 1.025));
+}
+
+TEST_CASE("A half turn of Fit goes round the circle, never through its centre", "[engine]") {
+    for (const float to : {90.0f, 170.0f, 180.0f}) {
+        pf::Engine engine;
+        engine.prepare(48000.0, 4);
+        engine.setRoutes({});
+        auto params = pf::Params::defaults();
+        params[pf::ParamId::mix] = 1.0f;
+        std::vector<float> left(48000), right(48000);
+        for (std::size_t i = 0; i < left.size(); ++i) {
+            left[i] = static_cast<float>(0.25 * std::sin(kTwoPi * 110.0 * static_cast<double>(i) / 48000.0));
+            right[i] = static_cast<float>(0.25 * std::sin(kTwoPi * 146.83 * static_cast<double>(i) / 48000.0));
+        }
+        constexpr std::size_t kBlock = 64, kAway = 24000 / kBlock * kBlock, kBack = 36000 / kBlock * kBlock;
+        for (std::size_t at = 0; at + kBlock <= left.size(); at += kBlock) {
+            params[pf::ParamId::fit] = at >= kAway && at < kBack ? to : 0.0f;
+            engine.process(params, {}, left.data() + at, right.data() + at, static_cast<int>(kBlock));
+        }
+        CAPTURE(to);
+        CHECK(hba::core::test::peakAboveDb(left, 48000.0, 12000) < -55.0);
+        CHECK(hba::core::test::peakAboveDb(right, 48000.0, 12000) < -55.0);
+    }
 }
 
 TEST_CASE("Fit 355->5 deg wrap and live Cube/Topology/Stages/DrivePos/Routing switches are click-free", "[engine]") {
@@ -1211,8 +1236,8 @@ TEST_CASE("A macro moves what it is routed to, and the engine reports every play
 TEST_CASE("The engine reports every parameter it smooths as the smoothing plays it: gains in dB, Fit as an angle",
           "[engine]") {
     // A step on each, block by block: what remains of the step after n samples of the engine's 4 ms one-pole is
-    // exp(-n / 4 ms). A gain steps as a gain and is reported in dB; Fit steps as its cos/sin pair and is reported
-    // as the pair's angle, wrapped onto [0, 360).
+    // exp(-n / 4 ms). A gain steps as a gain and is reported in dB; Fit turns by the shorter arc and is reported
+    // wrapped onto [0, 360).
     constexpr double fs = 48000.0;
     constexpr int block = 64;
     enum class As { value, gain, angle };
@@ -1240,7 +1265,6 @@ TEST_CASE("The engine reports every parameter it smooths as the smoothing plays 
         eng.process(params, {}, l.data(), r.data(), block);
         params[s.id] = s.to;
         const auto gain = [](double db) { return std::pow(10.0, db / 20.0); };
-        const auto radians = [](double degrees) { return degrees * std::numbers::pi / 180.0; };
         // How far the reported value is from what the one-pole plays after n samples, in the parameter's unit.
         const auto miss = [&](float reported, int n) {
             const double remains = std::exp(-static_cast<double>(n) / (0.004 * fs));
@@ -1248,11 +1272,8 @@ TEST_CASE("The engine reports every parameter it smooths as the smoothing plays 
             switch (s.as) {
             case As::gain:
                 return std::log10(gain(reported) / toward(gain(s.from), gain(s.to))) * 20.0;
-            case As::angle: {
-                const double c = toward(std::cos(radians(s.from)), std::cos(radians(s.to)));
-                const double sn = toward(std::sin(radians(s.from)), std::sin(radians(s.to)));
-                return std::remainder(reported - std::atan2(sn, c) * 180.0 / std::numbers::pi, 360.0);
-            }
+            case As::angle:
+                return std::remainder(reported - toward(s.to + std::remainder(s.from - s.to, 360.0), s.to), 360.0);
             case As::value:
                 break;
             }

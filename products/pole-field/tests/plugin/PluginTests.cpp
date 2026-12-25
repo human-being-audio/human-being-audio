@@ -317,6 +317,7 @@ TEST_CASE("A preset with no imprint clears a stale one, and a capture imprints a
     proc->presets.load(plain);
     CHECK_FALSE(proc->imprint.get().hasAny());
 
+    pf::PluginModel model(*proc);
     juce::AudioBuffer<float> buf(4, 256);
     juce::MidiBuffer midi;
     for (int b = 0; b < 8; ++b) {
@@ -329,7 +330,6 @@ TEST_CASE("A preset with no imprint clears a stale one, and a capture imprints a
         }
         proc->processBlock(buf, midi);
     }
-    pf::PluginModel model(*proc);
     model.refreshVisuals();
     REQUIRE(model.captureLiveImprint(1));
     CHECK(model.imprint().slotEnabled(1));
