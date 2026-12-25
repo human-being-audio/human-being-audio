@@ -208,6 +208,8 @@ class NodeProcessor {
             dopplerPrimed_ = false;
             dopplerNearSmooth_.reset();
             dopplerFarSmooth_.reset();
+            dopplerRotorSmooth_.reset();
+            dopplerLoopSmooth_.reset();
             break;
         case NodeEngine::vanDerPol:
             vdpL_.reset();
@@ -516,8 +518,10 @@ class NodeProcessor {
         const double theta = dopplerThetaSmooth_;
 
         // Counter-rotating dual Horn+Rotor feedback tap when positive feedback is engaged.
-        const double rotorMod = (c.feedback > 0.10) ? (1.0 + 0.18 * std::sin(-theta)) : 1.0;
-        const double fbSamp = std::clamp((0.016 + 0.028 * c.spread) * rotorMod * sr_, 4.0, dopFbL_.maxDelaySamples());
+        const double rotor = dopplerRotorSmooth_.step(c.feedback > 0.10 ? 1.0 : 0.0, delaySlewCoef_);
+        const double loopSec = dopplerLoopSmooth_.step(0.016 + 0.028 * c.spread, delaySlewCoef_);
+        const double fbSamp =
+            std::clamp(loopSec * (1.0 + 0.18 * rotor * std::sin(-theta)) * sr_, 4.0, dopFbL_.maxDelaySamples());
         dopLpL_ += lp5k5Coef_ * (dopFbL_.read(fbSamp) - dopLpL_);
         dopLpR_ += lp5k5Coef_ * (dopFbR_.read(fbSamp * 1.13) - dopLpR_);
         const double ceil = 3.2 - 1.9 * drive01;
@@ -957,6 +961,8 @@ class NodeProcessor {
     bool dopplerPrimed_ = false;
     hba::dsp::Smoother dopplerNearSmooth_;
     hba::dsp::Smoother dopplerFarSmooth_;
+    hba::dsp::Smoother dopplerRotorSmooth_;
+    hba::dsp::Smoother dopplerLoopSmooth_;
 
     hba::dsp::VanDerPolOscFilter vdpL_;
     hba::dsp::VanDerPolOscFilter vdpR_;

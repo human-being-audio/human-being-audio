@@ -1172,6 +1172,7 @@ TEST_CASE("Orbit Tension's controls move without a click", "[engine]") {
     const Move moves[] = {
         {"Doppler Rate, synced", NodeEngine::doppler, ParamId::nodeARate, 0.0f, 1.0f, -50.0},
         {"Doppler Rate, synced, back", NodeEngine::doppler, ParamId::nodeARate, 1.0f, 0.0f, -50.0},
+        {"Doppler Feedback, the rotor coming in", NodeEngine::doppler, ParamId::nodeAFeedback, 0.05f, 0.15f, -90.0},
         {"Drive leaving 0", NodeEngine::octaChorus, ParamId::drive, 0.0f, 0.01f, -60.0},
         {"Drive back to 0", NodeEngine::octaChorus, ParamId::drive, 0.01f, 0.0f, -60.0},
         {"Phaser Spread", NodeEngine::phaserDdl, ParamId::nodeASpread, 0.0f, 1.0f, -50.0},
