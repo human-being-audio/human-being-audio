@@ -212,7 +212,7 @@
         },
         {
             "source": "Macro 1",
-            "dest": "mod1Speed",
+            "dest": "mod2Speed",
             "amount": 0.69,
             "map": [
                 [

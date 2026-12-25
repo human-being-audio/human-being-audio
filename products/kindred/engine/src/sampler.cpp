@@ -1824,6 +1824,7 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     const auto set = printed(params);
     sampler.setRoutes(printedRoutes(mod.routes));
     sampler.setModCurves(mod.curves);
+    sampler.setWheel(mod.wheel, set[macroParam(0)]);
     sampler.begin(set);
     makeAsked(sampler, kit, cancelled);
     sampler.noteOn(pad, 1);
@@ -1873,6 +1874,7 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     set[ParamId::followHost] = 1;
     sampler.setRoutes(printedRoutes(mod.routes));
     sampler.setModCurves(mod.curves);
+    sampler.setWheel(mod.wheel, set[macroParam(0)]);
     sampler.controls(beat, keys);
     sampler.beat(true);
     std::vector<float> l(2 * pass), r(2 * pass);

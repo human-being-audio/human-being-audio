@@ -39,10 +39,13 @@ struct PadPlay {
     static PadPlay of(const Params& played, std::size_t pad, double rate) noexcept HBA_NONBLOCKING;
 };
 
-// The routes and the Motion modulators' curves a kit plays with.
+// The routes, the Motion modulators' curves and the mod wheel's position a kit plays with. The wheel is what the Wheel
+// routes read; where it plays Macro 1 instead, the parameters hold that.
 struct Modulation {
     ModRoutes routes{};
     ModCurves curves = defaultModCurves();
+    float wheel = 0;
+    bool operator==(const Modulation&) const = default;
 };
 
 // The host's transport as a block starts: its tempo (0 when it reports none), its position in quarter notes, whether

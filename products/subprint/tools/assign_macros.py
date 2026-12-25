@@ -308,7 +308,7 @@ MACROS = {
         ("Width", {"width": 0.6}),
     ],
     "22-phaser-canyon-mid.json": [
-        ("Ravine", {"filt1Hz": (0.57, MAP_EARLY), "filt2Hz": -0.67, "mod1Speed": (0.69, MAP_LATE)}),
+        ("Ravine", {"filt1Hz": (0.57, MAP_EARLY), "filt2Hz": -0.67, "mod2Speed": (0.69, MAP_LATE)}),
         ("Canyon", {"filt2Hz": -0.6, "filt2Res": 0.6}),
         ("Drive", {"drive": 0.5, "outputGain": -0.12}),
         ("Sweep", {"mod2Speed": 0.6, "mod2Depth": 0.3}),

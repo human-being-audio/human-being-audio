@@ -38,15 +38,14 @@ class Resampler {
     void start(const ExportRequest& request, const juce::String& presetName);
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
-    // Whether the last render's Macro 1, Wheel routes and route amounts stood here.
-    bool playsAt(float macro1, float wheel, const ModRoutes& routes) const noexcept {
-        return macro1 == macro1_ && wheel == wheel_ && routes == routes_;
-    }
+    // Whether the last render's Macro 1, Wheel routes and route amounts stood here, at this sample rate and tempo.
+    bool playsAt(float macro1, float wheel, const ModRoutes& routes, double sampleRate, double bpm) const noexcept;
 
   private:
     hba::host::OfflineWavWorker<ExportRequest, ui::ResampleState> worker_;
     float macro1_ = 0.0f, wheel_ = 0.0f;
     ModRoutes routes_{};
+    double sampleRate_ = 0.0, bpm_ = 0.0;
 };
 
 } // namespace ln

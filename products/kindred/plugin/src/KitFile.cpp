@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "KitFile.h"
 #include <hba/core/smf.h>
-#include <juce_audio_formats/juce_audio_formats.h>
+#include <hba/core/wav.h>
 #include <algorithm>
 #include <cmath>
 #include <utility>
@@ -18,8 +18,10 @@ juce::String padFileName(std::size_t pad, const Labels& labels, const juce::Stri
     return juce::File::createLegalFileName(number + " " + padRole(pad, labels, true) + " - " + sound);
 }
 
-std::vector<std::uint8_t> beatMidi(const Beat& beat, const Params& params, const ModRoutes& routes, double bpm) {
-    const float swing = Matrix::apply(params, Matrix::sums(routes, restingSources(params)))[ParamId::swing];
+std::vector<std::uint8_t> beatMidi(const Beat& beat, const Params& params, const Modulation& mod, double bpm) {
+    auto sources = restingSources(params);
+    sources[static_cast<std::size_t>(ModSource::wheel)] = mod.wheel;
+    const float swing = Matrix::apply(params, Matrix::sums(mod.routes, sources))[ParamId::swing];
     constexpr std::uint32_t ppq = 960, bar = 4 * ppq;
     std::array<std::uint32_t, kSteps + 1> at{};
     double beats = 0;
@@ -52,34 +54,12 @@ std::size_t beatNotes(const Beat& beat) {
     return count;
 }
 
-bool writeWav24(const juce::File& file, std::span<const float> interleaved, double rate) {
-    const auto frames = interleaved.size() / 2;
-    if (!frames || frames > static_cast<std::size_t>(std::numeric_limits<int>::max()) || !(rate > 0))
+bool writeWav(const juce::File& file, std::span<const float> interleaved, double rate) {
+    if (interleaved.empty())
         return false;
     const auto part = file.getSiblingFile("." + file.getFileName() + ".part");
-    {
-        (void)part.deleteFile();
-        auto file_ = std::make_unique<juce::FileOutputStream>(part);
-        if (!file_->openedOk())
-            return false;
-        std::unique_ptr<juce::OutputStream> stream = std::move(file_);
-        juce::WavAudioFormat wav;
-        auto writer = wav.createWriterFor(
-            stream, juce::AudioFormatWriterOptions{}.withSampleRate(rate).withNumChannels(2).withBitsPerSample(24));
-        if (!writer)
-            return false;
-        juce::AudioBuffer<float> buffer(2, static_cast<int>(frames));
-        for (std::size_t n = 0; n < frames; ++n) {
-            buffer.setSample(0, static_cast<int>(n), interleaved[2 * n]);
-            buffer.setSample(1, static_cast<int>(n), interleaved[2 * n + 1]);
-        }
-        if (!writer->writeFromAudioSampleBuffer(buffer, 0, static_cast<int>(frames)) || !writer->flush()) {
-            writer.reset();
-            (void)part.deleteFile();
-            return false;
-        }
-    }
-    if (part.moveFileTo(file))
+    if (hba::core::writeWavFloat(part.getFullPathName().toStdString(), interleaved, 2, juce::roundToInt(rate)) &&
+        part.moveFileTo(file))
         return true;
     (void)part.deleteFile();
     return false;

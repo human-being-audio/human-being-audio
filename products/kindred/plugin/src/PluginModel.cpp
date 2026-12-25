@@ -440,7 +440,7 @@ void PluginModel::removeMap(const std::string& id) {
     const auto map = juce::String::fromUTF8(id.c_str());
     if (const auto progress = browser_.progress(); progress && progress->map == map)
         return;
-    browser_.maps().remove(map);
+    browser_.removeMap(map);
 }
 
 ui::PadSound PluginModel::padSound(int pad) const {
