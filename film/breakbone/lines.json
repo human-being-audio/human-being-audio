@@ -1,0 +1,162 @@
+[
+  [
+    "hook1",
+    "Here's a drum break. One recording, everything baked together."
+  ],
+  [
+    "hook2",
+    "Now here's the kick on its own. The snare. The quiet notes in between. And the hats."
+  ],
+  [
+    "hook3",
+    "Same break, put back together, my way."
+  ],
+  [
+    "title",
+    "This is Breakbone. It takes a drum break apart, so you can change one drum and leave the rest."
+  ],
+  [
+    "what1",
+    "A break is like a photograph. You can brighten it, or crop it, but you can't pick up one thing and move it."
+  ],
+  [
+    "what2",
+    "Breakbone listens for every hit, works out which drum made it, and lifts each one onto a layer of its own. Kick, snare, ghost notes, hats, cymbals, toms, percussion, and the room."
+  ],
+  [
+    "what3",
+    "Put the layers back together, and you get the break you started with. Nothing's lost. So whatever you hear is something you chose."
+  ],
+  [
+    "what4",
+    "It all happens on your computer. Nothing gets uploaded. And it's still in development, so this is an early look."
+  ],
+  [
+    "start1",
+    "Here's how to start in Live. Make a MIDI track, and drop Breakbone on it."
+  ],
+  [
+    "start2",
+    "Then drag in a break. Give it a few seconds to listen."
+  ],
+  [
+    "start3",
+    "Press play, and it loops in time with your set."
+  ],
+  [
+    "start4",
+    "Along the top is every hit it found. Underneath, there's a lane for each drum. Press S to hear one alone. That's the kick."
+  ],
+  [
+    "start5",
+    "The snare."
+  ],
+  [
+    "start6",
+    "The ghost notes, those quiet taps that make a break roll."
+  ],
+  [
+    "start7",
+    "The hats."
+  ],
+  [
+    "start8",
+    "And the room they were all played in."
+  ],
+  [
+    "tune1",
+    "First problem. You love the break, but the snare's fighting your song. It rings a note that isn't in the chords."
+  ],
+  [
+    "tune2",
+    "You could pitch the whole break up. But now everything's moved, the kick, the hats, all of it."
+  ],
+  [
+    "tune3",
+    "So put that back, and tune only the snare. Up four semitones."
+  ],
+  [
+    "tune4",
+    "Now it sits in the chord, and nothing else has changed."
+  ],
+  [
+    "ghost1",
+    "Second problem. The groove lives in the ghost notes, and they're buried."
+  ],
+  [
+    "ghost2",
+    "On the Snare and Ghost page, bring up Ghost Rescue."
+  ],
+  [
+    "ghost3",
+    "The quiet taps come up eight decibels. The big snare hasn't moved."
+  ],
+  [
+    "ghost4",
+    "Here it is without. And with."
+  ],
+  [
+    "kick1",
+    "Third. Old breaks have lovely kicks, but there's often no weight under them."
+  ],
+  [
+    "kick2",
+    "Kick Swap plays a new, deeper kick, exactly where it heard the old ones."
+  ],
+  [
+    "kick3",
+    "It sits below sixty hertz, where the break had almost nothing. The room stays, so it still sounds like one kit."
+  ],
+  [
+    "track1",
+    "Fourth. You want reverb on the snare, and only the snare."
+  ],
+  [
+    "track2",
+    "Every drum has its own output. Make an audio track, set its input to Breakbone, and pick the main snare."
+  ],
+  [
+    "track3",
+    "Then press D on the snare's lane, so it leaves the main mix. Now it's a normal track. Put anything you like on it."
+  ],
+  [
+    "fix1",
+    "It won't get everything right. In this fill, it took a big tom for a snare. Listen to the snare lane."
+  ],
+  [
+    "fix2",
+    "So right-click the label, and choose Tom."
+  ],
+  [
+    "fix3",
+    "It listens again, and moves the sound to where it belongs."
+  ],
+  [
+    "play1",
+    "One more, because this is the fun one. The hits it found are also keys, so you can play them."
+  ],
+  [
+    "play2",
+    "Switch the play mode to MIDI, and write a new pattern with the same drums."
+  ],
+  [
+    "play3",
+    "Same recording. A break nobody ever played."
+  ],
+  [
+    "play4",
+    "Then bring back the tuned snare, the ghost notes, the new kick, and give it a song."
+  ],
+  [
+    "out1",
+    "And when you're happy, drag it out. The whole break, one drum, or just the pattern, as MIDI."
+  ],
+  [
+    "end1",
+    "So, four things to remember. Solo the lanes first, and put any wrong labels right. Change one drum, and leave the rest. Keep some of the room, it's what holds the kit together. And when a drum needs more, give it a track of its own."
+  ],
+  [
+    "end2",
+    "Breakbone, from Human Being Audio. Thanks for listening."
+  ]
+]

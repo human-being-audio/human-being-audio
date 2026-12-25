@@ -1,26 +1,27 @@
-import { Audio, Video } from "@remotion/media";
-import type { CSSProperties } from "react";
-import {
-  AbsoluteFill,
-  Img,
-  Sequence,
-  staticFile,
-  useCurrentFrame,
-} from "remotion";
+import { Audio } from "@remotion/media";
+import { AbsoluteFill, Img, staticFile, useCurrentFrame } from "remotion";
 import { Brand, face, mono, paper } from "./Design";
 import data from "./backplane.json";
 import {
   Card,
+  Close,
   FULL,
+  Readout,
+  Recap,
   Shots,
+  Strip,
   Words,
   between,
   bg,
   dim,
   fr,
+  note,
+  rule,
   show,
+  wave,
   type Label,
   type Look,
+  type Rule,
   type Shot,
   type Title,
 } from "./liveFilm";
@@ -28,7 +29,6 @@ import {
 const blue = "#36b4f7";
 const teal = "#35d6a4";
 const amber = "#f79a3c";
-const rule = "#3a3b42";
 const { at, said, bar } = data;
 const {
   title: T,
@@ -580,189 +580,17 @@ const cards: Title[] = [
 ];
 
 // ---- measured pictures -----------------------------------------------------------------------------------------
-const note = (size: number, color = dim): CSSProperties => ({
-  ...mono(size),
-  color,
-  textTransform: "none",
-  whiteSpace: "nowrap",
-});
-
-/** Peaks above and below a middle line, as one closed shape. */
-const wave = (values: number[], w: number, h: number) => {
-  const step = w / (values.length - 1);
-  const top = values.map(
-    (v, i) => `${(i * step).toFixed(1)} ${(h / 2 - (v * h) / 2).toFixed(1)}`,
-  );
-  const low = values
-    .map(
-      (v, i) => `${(i * step).toFixed(1)} ${(h / 2 + (v * h) / 2).toFixed(1)}`,
-    )
-    .reverse();
-  return `M${top.join("L")}L${low.join("L")}Z`;
-};
-
 const hookSeconds = 22.4;
 const hookWave = wave(
   data.hits.slice(0, hookSeconds * 60).map((v) => Math.min(1, v * 1.1)),
   1700,
   250,
 );
-const Hook = ({ t }: { t: number }) => {
-  const parts = [
-    { a: 0, b: bars(4), color: paper, name: "The loop" },
-    { a: bars(4), b: bars(12), color: amber, name: "All of it distorted" },
-    { a: bars(12), b: bars(16), color: blue, name: "Hits left alone" },
-  ];
-  const x = (s: number) => (s / hookSeconds) * 1700;
-  return (
-    <AbsoluteFill style={{ opacity: show(t, 0.9, 22.9, 0.5) }}>
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(0deg,#050506fe 0%,#050506f8 36%,#050506aa 46%,transparent 60%)",
-        }}
-      />
-      <svg
-        viewBox="0 0 1920 1080"
-        style={{ position: "absolute", inset: 0, width: 1920 }}
-      >
-        <defs>
-          {parts.map((p) => (
-            <clipPath id={p.name} key={p.name}>
-              <rect
-                x={x(p.a)}
-                y={-20}
-                width={Math.max(0, x(Math.min(t, p.b)) - x(p.a))}
-                height={300}
-              />
-            </clipPath>
-          ))}
-        </defs>
-        <g transform="translate(110 748)">
-          <path d={hookWave} fill="#24252b" />
-          {parts.map((p) => (
-            <path
-              key={p.name}
-              d={hookWave}
-              fill={p.color}
-              clipPath={`url(#${CSS.escape(p.name)})`}
-            />
-          ))}
-        </g>
-      </svg>
-      {parts.map((p) => (
-        <div
-          key={p.name}
-          style={{
-            position: "absolute",
-            left: 110 + x(p.a),
-            top: 690,
-            ...note(23, p.color),
-            opacity: between(t, p.a + 0.3, p.a + 0.7),
-          }}
-        >
-          {p.name}
-        </div>
-      ))}
-    </AbsoluteFill>
-  );
-};
-
-type Move = { name: string; db: number; color: string };
-const Readout = ({
-  t,
-  a,
-  b,
-  title,
-  moves,
-}: {
-  t: number;
-  a: number;
-  b: number;
-  title: string;
-  moves: Move[];
-}) => {
-  const o = show(t, a, b, 0.35);
-  if (o <= 0) return null;
-  return (
-    <AbsoluteFill style={{ opacity: o }}>
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(0deg,#050506fe 0%,#050506f6 30%,#050506aa 42%,transparent 56%)",
-        }}
-      />
-      <div
-        style={{ position: "absolute", left: 110, bottom: 306, ...note(23) }}
-      >
-        {title}
-      </div>
-      {moves.map((m, i) => {
-        const g = between(t, a + 0.2 + i * 0.35, a + 0.9 + i * 0.35);
-        const w = Math.max(4, Math.abs(m.db) * 38 * g);
-        return (
-          <div
-            key={m.name}
-            style={{
-              position: "absolute",
-              left: 110,
-              right: 110,
-              bottom: 176 - i * 104,
-              height: 84,
-              opacity: g,
-            }}
-          >
-            <div
-              style={{
-                ...face(58, 650, 90),
-                color: paper,
-                position: "absolute",
-                top: 14,
-                whiteSpace: "nowrap",
-              }}
-            >
-              {m.name}
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                left: 1130,
-                top: 0,
-                width: 2,
-                height: 84,
-                background: rule,
-              }}
-            />
-            <div
-              style={{
-                position: "absolute",
-                left: m.db < 0 ? 1130 - w : 1132,
-                width: w,
-                top: 14,
-                height: 56,
-                borderRadius: 4,
-                background: m.color,
-              }}
-            />
-            <div
-              style={{
-                ...face(58, 690, 90),
-                color: paper,
-                position: "absolute",
-                left: m.db < 0 ? 1160 : 1160 + w,
-                top: 14,
-                whiteSpace: "nowrap",
-              }}
-            >
-              {m.db > 0 ? "+" : m.db < 0 ? "−" : ""}
-              {Math.abs(m.db).toFixed(1)} dB
-            </div>
-          </div>
-        );
-      })}
-    </AbsoluteFill>
-  );
-};
+const hookParts = [
+  { a: 0, b: bars(4), color: paper, name: "The loop" },
+  { a: bars(4), b: bars(12), color: amber, name: "All of it distorted" },
+  { a: bars(12), b: bars(16), color: blue, name: "Hits left alone" },
+];
 
 const loudest = Math.max(...Object.values(data.shapes).flat());
 const Punch = ({ t }: { t: number }) => {
@@ -1172,7 +1000,7 @@ const Tags = ({ t }: { t: number }) => {
   );
 };
 
-const rules = [
+const rules: Rule[] = [
   {
     when: said.end1[5],
     text: "Split it the way you’d describe it",
@@ -1202,129 +1030,11 @@ const rules = [
     crop: [1030, 272, 240],
   },
 ];
-const Recap = ({ t }: { t: number }) => {
-  const o = show(t, at.end1 - 0.6, at.end2 - 0.8, 0.5);
-  if (o <= 0) return null;
-  return (
-    <AbsoluteFill style={{ opacity: o }}>
-      {rules.map((r, i) => {
-        const lit = between(t, r.when - 0.1, r.when + 0.4);
-        const zoom = 400 / r.crop[2];
-        return (
-          <div
-            key={r.text}
-            style={{
-              position: "absolute",
-              left: 120,
-              top: 66 + i * 242,
-              opacity: 0.16 + 0.84 * lit,
-              transform: `translateX(${-18 * (1 - lit)}px)`,
-            }}
-          >
-            <div
-              style={{
-                position: "relative",
-                width: 400,
-                height: 216,
-                overflow: "hidden",
-                borderRadius: 12,
-                boxShadow: `0 0 0 ${2 + lit}px ${lit > 0.5 ? blue : "#26272d"}`,
-              }}
-            >
-              <Sequence from={fr(at.end1 - 0.6)} layout="none">
-                <Video
-                  muted
-                  src={file(`${r.src}.mp4`)}
-                  trimBefore={fr(r.from)}
-                  style={{
-                    position: "absolute",
-                    width: 1280 * zoom,
-                    height: 800 * zoom,
-                    left: -r.crop[0] * zoom,
-                    top: -r.crop[1] * zoom,
-                    maxWidth: "none",
-                  }}
-                />
-              </Sequence>
-            </div>
-            <div
-              style={{
-                position: "absolute",
-                left: 470,
-                top: 38,
-                whiteSpace: "nowrap",
-              }}
-            >
-              <div style={note(24, blue)}>{i + 1}</div>
-              <div
-                style={{ ...face(74, 660, 90), color: paper, marginTop: 22 }}
-              >
-                {r.text}
-              </div>
-            </div>
-          </div>
-        );
-      })}
-    </AbsoluteFill>
-  );
-};
-
-const Close = ({ t }: { t: number }) => {
-  const a = at.end2 - 0.4;
-  const o =
-    between(t, a, a + 1) *
-    between(t, data.length - 1.5, data.length - 0.2, 1, 0);
-  const center: CSSProperties = {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    display: "flex",
-    justifyContent: "center",
-  };
-  return (
-    <AbsoluteFill style={{ opacity: o }}>
-      <AbsoluteFill
-        style={{
-          background:
-            "linear-gradient(180deg,#040506ee 0%,#040506b0 40%,transparent 62%)",
-        }}
-      />
-      <div style={{ ...center, top: 74 }}>
-        <Img src={file("logotype.svg")} style={{ width: 800 }} />
-      </div>
-      <div style={{ ...center, top: 254, opacity: between(t, a + 1.2, a + 2) }}>
-        <Brand size={36} />
-      </div>
-      <div
-        style={{
-          ...center,
-          top: 332,
-          ...note(24, blue),
-          opacity: between(t, a + 2.2, a + 3),
-        }}
-      >
-        humanbeingaudio.com
-      </div>
-      <div
-        style={{
-          ...center,
-          bottom: 44,
-          ...note(16, "#8a8b92"),
-          opacity: between(t, a + 2.8, a + 3.6),
-        }}
-      >
-        Backplane 1.2.2, recorded in Ableton Live 12. Synthetic narration. The
-        streams follow Backplane’s own split of the drum loop.
-      </div>
-    </AbsoluteFill>
-  );
-};
-
 const Overlay = () => {
   const t = useCurrentFrame() / 30;
   return (
     <>
-      <Hook t={t} />
+      <Strip t={t} shape={hookWave} seconds={hookSeconds} parts={hookParts} />
       <Tags t={t} />
       <Readout
         t={t}
@@ -1351,8 +1061,20 @@ const Overlay = () => {
       <Phone t={t} />
       <Words t={t} labels={labels} look={look} />
       <Card t={t} cards={cards} look={look} />
-      <Recap t={t} />
-      <Close t={t} />
+      <Recap
+        t={t}
+        a={at.end1 - 0.6}
+        b={at.end2 - 0.8}
+        rules={rules}
+        look={look}
+      />
+      <Close
+        t={t}
+        a={at.end2 - 0.4}
+        length={data.length}
+        look={look}
+        credit="Backplane 1.2.2, recorded in Ableton Live 12. Synthetic narration. The streams follow Backplane’s own split of the drum loop."
+      />
       <AbsoluteFill
         style={{
           background: "#000",
