@@ -75,7 +75,11 @@ try {
 
   await check("a clicked scene cannot replace the app's page or reach the bridge", async () => {
     const box = await page.locator("iframe.screen").boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    // A click made before the picture's frame takes input is lost for good.
+    for (let n = 0; n < 20 && !said.includes("attack clicked"); n += 1) {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     await heard("attack clicked");
     await settle();
     assert.equal(await setName(), "Untouched");
