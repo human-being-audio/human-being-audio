@@ -1003,9 +1003,12 @@ TEST_CASE("A note struck again on a sounding voice is struck at its own velocity
 TEST_CASE("A ring that a new strike takes the place of fades out without a click", "[engine][click]") {
     constexpr double kRate = 48000.0;
     // The first strikes ring on; the new one plays nothing itself, so whatever is heard is the old ring's end.
-    const auto takeDb = [](vt::ParamId resonator, vt::VoiceMode mode, float attackMs, int held, int struck) {
+    const auto takeDb = [](vt::ParamId resonator, vt::VoiceMode mode, float attackMs, int held, int struck,
+                           vt::GlideMode glide = vt::GlideMode::legato) {
         vt::Params p = oneSource(vt::ParamId::excLevel);
         p[vt::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vt::ParamId::glideMode] = static_cast<float>(glide);
+        p[vt::ParamId::glideMs] = 200.0f;
         p[vt::ParamId::excModel] = static_cast<float>(vt::ExciterModel::mallet);
         p[vt::ParamId::excHardness] = 0.0f;
         p[vt::ParamId::excNoiseAmt] = 0.0f;
@@ -1018,7 +1021,7 @@ TEST_CASE("A ring that a new strike takes the place of fades out without a click
         p[vt::ParamId::ampRelease] = 4000.0f;
         vt::Engine engine;
         engine.prepare(kRate, 256);
-        engine.setVoicing(mode, vt::GlideMode::legato);
+        engine.setVoicing(mode, glide);
         engine.setRoutes(vt::ModRoutes{});
         std::vector<float> l, r;
         const auto run = [&](int frames) {
@@ -1052,7 +1055,52 @@ TEST_CASE("A ring that a new strike takes the place of fades out without a click
             CHECK(monoAgain < std::max(mono + 3.0, -80.0));
             const auto [chord, stolen] = takeDb(resonator, vt::VoiceMode::poly, attackMs, vt::kMaxVoices, 60);
             CHECK(stolen < std::max(chord + 3.0, -80.0));
+            const auto [gliding, taken] =
+                takeDb(resonator, vt::VoiceMode::poly, attackMs, vt::kMaxVoices, 60, vt::GlideMode::always);
+            CHECK(taken < std::max(gliding + 3.0, -80.0));
         }
+}
+
+TEST_CASE(
+    "With Always, a Poly note glides from the last one played, on a stolen voice too, and Mono and Legato carry on",
+    "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a 500 ms glide, so whatever sounds is still far above the last of them.
+    const auto play = [](vt::VoiceMode mode, int held) {
+        vt::Params p;
+        p[vt::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vt::ParamId::glideMode] = static_cast<float>(vt::GlideMode::always);
+        p[vt::ParamId::glideMs] = 500.0f;
+        p[vt::ParamId::ampAttack] = 1.0f;
+        p[vt::ParamId::ampSustain] = 1.0f;
+        vt::Engine engine;
+        engine.prepare(48000.0, 480);
+        engine.setVoicing(mode, vt::GlideMode::always);
+        std::array<float, 480> l{}, r{};
+        const auto pitchAfter = [&](int samples) {
+            engine.process(p, {}, {}, l.data(), r.data(), samples);
+            return 60.0 + 48.0 * engine.telemetry().source[static_cast<std::size_t>(vt::ModSource::key)];
+        };
+        double sounding = 0.0;
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 3 * k, 0.8f);
+            sounding = pitchAfter(480);
+        }
+        engine.noteOn(73, 0.8f);
+        const double start = pitchAfter(1);
+        REQUIRE(engine.telemetry().activeVoices == (mode == vt::VoiceMode::poly ? vt::kMaxVoices : 1));
+        return std::pair{sounding, start};
+    };
+    for (const int held : {vt::kMaxVoices - 1, vt::kMaxVoices}) {
+        const double last = 84.0 - 3.0 * (held - 1);
+        CAPTURE(held, last);
+        CHECK(play(vt::VoiceMode::poly, held).second == Catch::Approx(last).margin(0.05));
+        for (const auto mode : {vt::VoiceMode::mono, vt::VoiceMode::legato}) {
+            const auto [sounding, start] = play(mode, held);
+            CAPTURE(static_cast<int>(mode), sounding);
+            REQUIRE(sounding > last + 12.0);
+            CHECK(start == Catch::Approx(sounding).margin(0.1));
+        }
+    }
 }
 
 TEST_CASE("A held tone keeps its level when its key is struck again", "[engine][click]") {

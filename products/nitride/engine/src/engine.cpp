@@ -505,12 +505,7 @@ struct Engine::Impl {
         v.notePressure = 0.0f;
         v.age = ++noteCounter;
         v.targetPitch = tuning.keyMidi(midiNote);
-        if (shouldGlide) {
-            if (!wasActive)
-                v.currentPitch = glideFromPitch;
-        } else {
-            v.currentPitch = v.targetPitch;
-        }
+        v.currentPitch = shouldGlide ? glideFromPitch : v.targetPitch;
         if (!wasActive || !legatoSlide) {
             if (!wasActive) {
                 // Golden-ratio initial unison phases so polyphonic attacks never comb-cancel.

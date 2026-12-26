@@ -17,6 +17,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 TEST_CASE("All 10 filter topologies match analytical response within 0.05 dB across spectrum", "[truth]") {
@@ -274,6 +275,48 @@ TEST_CASE("GlideMode::always glides from previous note and high-rate 192kHz Spac
     // Synced 1/2 note echo at 120 BPM with 0.65 feedback must report > 4 s tail even if echoTime is short.
     params[tf::ParamId::echoTime] = 40.0f;
     CHECK(engine.tailSeconds(params, tf::defaultRoutes()) > 4.0);
+}
+
+TEST_CASE(
+    "With Always, a Poly note glides from the last one played, on a stolen voice too, and Mono and Legato carry on",
+    "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a 500 ms glide, so whatever sounds is still far above the last of them.
+    const auto play = [](tf::VoiceMode mode, int held) {
+        tf::Params p;
+        p[tf::ParamId::voiceMode] = static_cast<float>(mode);
+        p[tf::ParamId::glideMode] = static_cast<float>(tf::GlideMode::always);
+        p[tf::ParamId::glideMs] = 500.0f;
+        p[tf::ParamId::ampAttack] = 1.0f;
+        p[tf::ParamId::ampSustain] = 1.0f;
+        tf::Engine engine;
+        engine.prepare(48000.0, 480);
+        engine.setVoicing(mode, tf::GlideMode::always);
+        std::array<float, 480> l{}, r{};
+        const auto pitchAfter = [&](int samples) {
+            engine.process(p, {}, {}, l.data(), r.data(), samples);
+            return 60.0 + 48.0 * engine.telemetry().source[static_cast<std::size_t>(tf::ModSource::key)];
+        };
+        double sounding = 0.0;
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 3 * k, 0.8f);
+            sounding = pitchAfter(480);
+        }
+        engine.noteOn(73, 0.8f);
+        const double start = pitchAfter(1);
+        REQUIRE(engine.telemetry().activeVoices == (mode == tf::VoiceMode::poly ? tf::kMaxVoices : 1));
+        return std::pair{sounding, start};
+    };
+    for (const int held : {tf::kMaxVoices - 1, tf::kMaxVoices}) {
+        const double last = 84.0 - 3.0 * (held - 1);
+        CAPTURE(held, last);
+        CHECK(play(tf::VoiceMode::poly, held).second == Catch::Approx(last).margin(0.05));
+        for (const auto mode : {tf::VoiceMode::mono, tf::VoiceMode::legato}) {
+            const auto [sounding, start] = play(mode, held);
+            CAPTURE(static_cast<int>(mode), sounding);
+            REQUIRE(sounding > last + 12.0);
+            CHECK(start == Catch::Approx(sounding).margin(0.1));
+        }
+    }
 }
 
 TEST_CASE("benchmark: 4-voice chord at default 2x quality runs well faster than real time", "[benchmark]") {
