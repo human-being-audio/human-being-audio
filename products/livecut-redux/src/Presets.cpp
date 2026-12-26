@@ -47,45 +47,57 @@ std::optional<lc::PresetData> Presets::parseUser(std::string_view json) {
     return preset;
 }
 
+// The factory's presets never change, so a process reads them once, for its first instance.
+const std::vector<lc::PresetData>& Presets::factoryPresets() {
+    static const auto bank = [] {
+        auto presets = hba::host::scanFactoryPresets<lc::PresetData>(
+            LivecutPresetsData::namedResourceList, LivecutPresetsData::originalFilenames,
+            LivecutPresetsData::namedResourceListSize, LivecutPresetsData::getNamedResource,
+            [](std::string_view json) {
+                auto preset = lc::parsePresetJson(json);
+                return preset && !preset->name.empty() ? preset : std::nullopt;
+            },
+            categoryRank, false);
+        // The arrows and All should show the three ways to play within the
+        // first three clicks. The category tabs still filter by musical purpose.
+        // Host program numbers remain in the separate programs.txt order.
+        constexpr std::array<std::string_view, 9> opening{"First Response",      "Cut Breaks",        "Phrase Player",
+                                                          "Straight Eighths",    "Ghost Roll 16s",    "Cut And Answer",
+                                                          "Straight Sixteenths", "Break 172 Chopper", "Drum Exchange"};
+        auto rank = [&](const auto& preset) {
+            return std::find(opening.begin(), opening.end(), preset.name) - opening.begin();
+        };
+        std::stable_sort(presets.begin(), presets.end(),
+                         [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
+        std::array<std::vector<lc::PresetData>, 3> groups;
+        for (auto& patch : presets) {
+            const auto index = patch.params.flag(lc::ParamId::padMode)          ? 0u
+                               : patch.params.choice(lc::ParamId::gesture) == 0 ? 1u
+                                                                                : 2u;
+            groups[index].push_back(std::move(patch));
+        }
+        presets.clear();
+        for (std::size_t i = 0; i < std::max({groups[0].size(), groups[1].size(), groups[2].size()}); ++i)
+            for (auto& group : groups)
+                if (i < group.size())
+                    presets.push_back(std::move(group[i]));
+        for (auto& preset : presets)
+            preset.params = settled(preset.params);
+        return presets;
+    }();
+    return bank;
+}
+
 void Presets::scan() {
     const bool user = currentIndex_ >= factoryCount_;
     const auto category = selected_ ? presets_[static_cast<std::size_t>(currentIndex_)].category : std::string{};
-    presets_ = hba::host::scanFactoryPresets<lc::PresetData>(
-        LivecutPresetsData::namedResourceList, LivecutPresetsData::originalFilenames,
-        LivecutPresetsData::namedResourceListSize, LivecutPresetsData::getNamedResource,
-        [](std::string_view json) {
-            auto preset = lc::parsePresetJson(json);
-            return preset && !preset->name.empty() ? preset : std::nullopt;
-        },
-        categoryRank, false);
-    // The arrows and All should show the three ways to play within the
-    // first three clicks. The category tabs still filter by musical purpose.
-    // Host program numbers remain in the separate programs.txt order.
-    constexpr std::array<std::string_view, 9> opening{"First Response",      "Cut Breaks",        "Phrase Player",
-                                                      "Straight Eighths",    "Ghost Roll 16s",    "Cut And Answer",
-                                                      "Straight Sixteenths", "Break 172 Chopper", "Drum Exchange"};
-    auto rank = [&](const auto& preset) {
-        return std::find(opening.begin(), opening.end(), preset.name) - opening.begin();
-    };
-    std::stable_sort(presets_.begin(), presets_.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
-    std::array<std::vector<lc::PresetData>, 3> groups;
-    for (auto& patch : presets_) {
-        const auto index = patch.params.flag(lc::ParamId::padMode)          ? 0u
-                           : patch.params.choice(lc::ParamId::gesture) == 0 ? 1u
-                                                                            : 2u;
-        groups[index].push_back(std::move(patch));
-    }
-    presets_.clear();
-    for (std::size_t i = 0; i < std::max({groups[0].size(), groups[1].size(), groups[2].size()}); ++i)
-        for (auto& group : groups)
-            if (i < group.size())
-                presets_.push_back(std::move(group[i]));
+    presets_ = factoryPresets();
     factoryCount_ = static_cast<int>(presets_.size());
     hba::host::appendUserPresets(presets_, userDirectory(), hba::host::earlierUserPresetDirectory("Livecut Redux"),
                                  parseUser, kUserCategory);
     // As the host will hold them, so a preset's values are the values it plays.
-    for (auto& preset : presets_)
-        preset.params = settled(preset.params);
+    for (auto preset = presets_.begin() + factoryCount_; preset != presets_.end(); ++preset)
+        preset->params = settled(preset->params);
     libraryScan.changed();
     if (selected_) {
         const auto boundary = presets_.begin() + factoryCount_;
