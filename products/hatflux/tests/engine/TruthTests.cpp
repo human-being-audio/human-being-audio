@@ -739,6 +739,41 @@ TEST_CASE("The plate's picture follows the hit that rings, its note and its tuni
     CHECK(loudest > 0.2);
 }
 
+TEST_CASE("The metal's picture follows the newest hit: its velocity, clutch, note and tuning",
+          "[engine][truth][matrix]") {
+    ss::Params p{};
+    p[ss::ParamId::midiMap] = 1.0f; // Chromatic
+    p[ss::ParamId::pitchTune] = 3.0f;
+    p[ss::ParamId::metalFreq] = 400.0f;
+    p[ss::ParamId::metalBpFreq] = 6000.0f;
+    p[ss::ParamId::velToBright] = 1.0f;
+    p[ss::ParamId::velToOpen] = 0.0f;
+    ss::Engine engine;
+    engine.prepare(48000.0, 256);
+    engine.syncParams(p);
+    std::array<float, 256> l{}, r{};
+    ss::Expression expr{};
+    const auto play = [&] { engine.process(p, ss::Transport{}, expr, l.data(), r.data(), 256); };
+    play();
+    CHECK(engine.telemetry().effectiveBpHz == Catch::Approx(6000.0));
+    CHECK(engine.telemetry().metalHz == Catch::Approx(400.0 * std::exp2(3.0 / 12.0)));
+
+    engine.noteOn(67, 1.0f, 1);
+    play();
+    const double hard = engine.telemetry().effectiveBpHz, low = engine.telemetry().metalHz;
+    engine.noteOn(79, 0.2f, 1);
+    expr.pitchBend = 1.0f;
+    play();
+    const double soft = engine.telemetry().effectiveBpHz, high = engine.telemetry().metalHz;
+    const double bend =
+        static_cast<double>(ss::kBendSemitones[static_cast<std::size_t>(p.choice(ss::ParamId::bendRange))]);
+    CHECK(high == Catch::Approx(2.0 * low * std::exp2(bend / 12.0)));
+    // Full velocity opens the band by 32.5%, velocity 0.2 closes it by 19.5%, both through the same clutch.
+    CHECK(soft / hard == Catch::Approx(0.805 / 1.325).epsilon(1.0e-3));
+    CHECK(hard < 6000.0 * 1.325 * (0.78 + 0.32) + 1.0);
+    CHECK(hard > 6000.0 * 1.325 * 0.78 - 1.0);
+}
+
 TEST_CASE("Master HPF + 2.2 kHz Tilt matches ss::law::masterToneResponse within 0.05 dB", "[engine][truth][tone]") {
     constexpr double kSr = 48000.0;
     constexpr std::array<double, 5> kFreqs{220.0, 600.0, 1800.0, 5200.0, 12000.0};

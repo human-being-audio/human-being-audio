@@ -57,6 +57,8 @@ std::function<bool()> heldOff(Context& ctx, ParamId id) {
     return [&ctx, id] { return !ctx.model.heldByPad(id); };
 }
 
+bool inMode(const Context& ctx, Mode mode) { return static_cast<Mode>(choiceOf(ctx, ParamId::mode)) == mode; }
+
 bool moved(Context& ctx, ParamId id) {
     return ctx.model.sounding() && std::abs(ctx.model.effective(id) - ctx.model.get(id)) > 1.0e-4f;
 }
@@ -202,13 +204,17 @@ std::unique_ptr<Page> spiralPage(Context& ctx) {
     Page& p = *page;
     p.setRole(
         "Seven copies of the note, a ratio apart, rise together under a bell: the pitch climbs and never arrives.");
-    p.tokens(ParamId::spiralDir, nullptr, 12.0f, 16.0f);
-    p.chooser(ParamId::spiralRatio, "RATIO");
-    p.chooser(ParamId::spiralStack, "STACK");
+    const auto spirals = [&ctx] { return inMode(ctx, Mode::spiral); };
+    const auto belled = [&ctx] { return !inMode(ctx, Mode::copedent); };
+    p.tokens(ParamId::spiralDir, nullptr, 12.0f, 16.0f).setRelevant(belled); // Fall turns Möbius backwards too
+    p.chooser(ParamId::spiralRatio, "RATIO").setRelevant(spirals);
+    p.chooser(ParamId::spiralStack, "STACK").setRelevant(spirals);
     auto& g = p.display();
     bellGraph(ctx, g, false);
-    p.valueAt(ParamId::bellCenter, "BELL CENTER", 0, 0);
-    p.valueAt(ParamId::bellWidth, "BELL WIDTH", 1, 0).setRelevant(heldOff(ctx, ParamId::bellWidth));
+    p.valueAt(ParamId::bellCenter, "BELL CENTER", 0, 0).setRelevant(belled);
+    p.valueAt(ParamId::bellWidth, "BELL WIDTH", 1, 0).setRelevant([&ctx, belled] {
+        return belled() && !ctx.model.heldByPad(ParamId::bellWidth);
+    });
     p.valueAt(ParamId::phaseOffset, "PHASE", 0, 1);
     p.valueAt(ParamId::rissetGate, "RISSET GATE", 1, 1).setRelevant(heldOff(ctx, ParamId::rissetGate));
     auto& loop = p.own<hba::kit::Chooser>(ctx, ParamId::loopBars, "CYCLE");
@@ -560,16 +566,24 @@ std::unique_ptr<Page> chordsPage(Context& ctx) {
     Page& p = *page;
     p.setRole(
         "Five voices slide through four chords; drag a note to change a chord, drag across to move between them.");
-    p.chooser(ParamId::voicingPack, "VOICING");
-    p.tokens(ParamId::gravityMode, "GRAVITY", 10.6f, 10.0f);
-    p.chooser(ParamId::staggerOrder, "STAGGER ORDER");
-    p.toggle(ParamId::anchorSub, "Anchor voice 1 as a sub drone");
+    // Spiral stacks its own copies; the drone is Copedent's and the turn by itself Möbius's.
+    const auto chords = [&ctx] { return !inMode(ctx, Mode::spiral); };
+    p.chooser(ParamId::voicingPack, "VOICING").setRelevant(chords);
+    const auto chordsFree = [&ctx, chords](ParamId id) {
+        return [&ctx, chords, id] { return chords() && !ctx.model.heldByPad(id); };
+    };
+    p.tokens(ParamId::gravityMode, "GRAVITY", 10.6f, 10.0f).setRelevant(chords);
+    p.chooser(ParamId::staggerOrder, "STAGGER ORDER").setRelevant(chords);
+    p.toggle(ParamId::anchorSub, "Anchor voice 1 as a sub drone").setRelevant([&ctx] {
+        return inMode(ctx, Mode::copedent);
+    });
     auto& view = p.own<ChordView>(ctx);
     p.place(view, kCentreX - 20.0f, kPlotTop, kCentreW + 30.0f, kPlotH);
-    p.valueAt(ParamId::morph, "MORPH", 0, 0).setRelevant(heldOff(ctx, ParamId::morph));
-    p.valueAt(ParamId::gravity, "GRAVITY", 1, 0).setRelevant(heldOff(ctx, ParamId::gravity));
-    p.valueAt(ParamId::stagger, "STAGGER", 0, 1).setRelevant(heldOff(ctx, ParamId::stagger));
+    p.valueAt(ParamId::morph, "MORPH", 0, 0).setRelevant(chordsFree(ParamId::morph));
+    p.valueAt(ParamId::gravity, "GRAVITY", 1, 0).setRelevant(chordsFree(ParamId::gravity));
+    p.valueAt(ParamId::stagger, "STAGGER", 0, 1).setRelevant(chordsFree(ParamId::stagger));
     auto& autoMorph = p.own<hba::kit::Toggle>(ctx, ParamId::morphAuto, "Auto-morph");
+    autoMorph.setRelevant([&ctx] { return inMode(ctx, Mode::mobius); });
     p.place(autoMorph, kRightX + 160.0f, 86.0f, 136.0f, 20.0f);
     return page;
 }

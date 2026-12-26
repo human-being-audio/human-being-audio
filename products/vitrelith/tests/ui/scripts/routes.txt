@@ -1,0 +1,36 @@
+# With a macro raised, a drag puts what plays under the pointer: the stored value gives up what the routes add.
+param macro1 0.5
+param macro2 0.5
+param macro4 0.4
+param macro5 0.4
+param macro6 0.4
+tick 20
+# The chamber: Strike Position across.
+down 260 220
+drag 420 175
+up 420 175
+expect rest.excPos 0.733 0.01
+# Shift: Dispersion across.
+shift 1
+down 260 220
+drag 420 175
+up 420 175
+shift 0
+expect rest.wgDispersion 0.733 0.01
+# The Morph rail.
+down 220 398
+drag 420 398
+up 420 398
+expect rest.morph 0.739 0.01
+# The formant orb: Vowel across.
+down 1150 185
+drag 980 145
+up 980 145
+expect rest.formantVowel 0.576 0.01
+# The modal body: Morph across, Inharmonicity up.
+down 760 330
+drag 840 353
+up 840 353
+expect rest.bodyMorph 0.747 0.01
+expect rest.bodyInharm 0 0.03
+expect gestures 0

@@ -914,7 +914,7 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
 
     void applyMorphDrag(float px) {
         const float u = std::clamp((px - railX()) / railW(), 0.0f, 1.0f);
-        ctx_.model.set(ParamId::morph, u);
+        ctx_.model.set(ParamId::morph, ctx_.model.throughRoutes(ParamId::morph, u));
         redraw();
     }
 
@@ -930,11 +930,12 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
         const float uy = std::clamp((yBot - py) / std::max(16.0f, yBot - yTop), 0.0f, 1.0f);
 
         if (shiftDrag_) {
-            ctx_.model.set(ParamId::wgDispersion, posNorm);
+            ctx_.model.set(ParamId::wgDispersion, ctx_.model.throughRoutes(ParamId::wgDispersion, posNorm));
         } else {
-            ctx_.model.set(ParamId::excPos, std::clamp(posNorm, 0.05f, 0.95f));
+            ctx_.model.set(ParamId::excPos,
+                           ctx_.model.throughRoutes(ParamId::excPos, std::clamp(posNorm, 0.05f, 0.95f)));
         }
-        ctx_.model.set(ParamId::excForce, uy);
+        ctx_.model.set(ParamId::excForce, ctx_.model.throughRoutes(ParamId::excForce, uy));
 
         if (recArmed_ && recX_.size() < 256) {
             recX_.push_back(posNorm * 2.0f - 1.0f);
@@ -1427,11 +1428,11 @@ class FormantFilterCanvas final : public visage::Frame, public Live {
         const float ux = std::clamp((px - gx) / gw, 0.0f, 1.0f);
         const float uy = std::clamp(1.0f - (py - gy) / gh, 0.0f, 1.0f);
         if (dragOrb_ == 0) {
-            ctx_.model.set(ParamId::formantVowel, ux);
-            ctx_.model.set(ParamId::formantSkirt, uy);
+            ctx_.model.set(ParamId::formantVowel, ctx_.model.throughRoutes(ParamId::formantVowel, ux));
+            ctx_.model.set(ParamId::formantSkirt, ctx_.model.throughRoutes(ParamId::formantSkirt, uy));
         } else {
             ctx_.model.set(ParamId::filtCutoff, ctx_.model.throughRoutes(ParamId::filtCutoff, unitToFreq(ux)));
-            ctx_.model.set(ParamId::filtRes, uy);
+            ctx_.model.set(ParamId::filtRes, ctx_.model.throughRoutes(ParamId::filtRes, uy));
         }
         redraw();
     }
@@ -1558,7 +1559,13 @@ class ModalMaterialCard final : public visage::Frame, public Live {
             canvas.roundedRectangle(x - ctx_.px(1.2f), py0 + ph - barH, ctx_.px(2.4f), barH, ctx_.px(1.1f));
         }
 
-        // Morph x Inharmonicity dot indicator
+        // Morph x Inharmonicity: the ring as set, the dot as it plays
+        const Params& rest = ctx_.model.restParams();
+        const float ringR = ctx_.px(6.4f);
+        const float ringX = px0 + std::clamp(rest[ParamId::bodyMorph], 0.0f, 1.0f) * pw;
+        const float ringY = py0 + (0.5f - 0.5f * std::clamp(rest[ParamId::bodyInharm], -1.0f, 1.0f)) * ph;
+        canvas.setColor(hba::ui::colour::withAlpha(t.ink, 0.88f));
+        canvas.ring(ringX - ringR, ringY - ringR, 2.0f * ringR, ctx_.px(1.3f));
         const float dx = px0 + bMorph * pw;
         const float dy = py0 + (1.0f - (bInh * 0.5f + 0.5f)) * ph;
         canvas.setColor(hba::ui::colour::withAlpha(amberLight(), 0.26f));
@@ -1679,8 +1686,8 @@ class ModalMaterialCard final : public visage::Frame, public Live {
         const auto [x, y, w, h] = plot();
         const float u = std::clamp((px - x) / w, 0.0f, 1.0f);
         const float v = std::clamp(1.0f - (py - y) / h, 0.0f, 1.0f);
-        ctx_.model.set(ParamId::bodyMorph, u);
-        ctx_.model.set(ParamId::bodyInharm, v * 2.0f - 1.0f);
+        ctx_.model.set(ParamId::bodyMorph, ctx_.model.throughRoutes(ParamId::bodyMorph, u));
+        ctx_.model.set(ParamId::bodyInharm, ctx_.model.throughRoutes(ParamId::bodyInharm, v * 2.0f - 1.0f));
         redraw();
     }
 
@@ -1754,8 +1761,9 @@ class ChamberBloomCard final : public visage::Frame, public Live {
         canvas.segment(scCx - scR, scCy, scCx + scR, scCy, ctx_.px(0.75f), false);
         canvas.segment(scCx, scCy - scR, scCx, scCy + scR, ctx_.px(0.75f), false);
 
+        const Params played = ctx_.model.playedParams();
         const float chamberGlow =
-            std::clamp(ctx_.model.get(ParamId::roomMix) * 0.5f + ctx_.model.get(ParamId::tankMix) * 0.7f, 0.0f, 1.0f);
+            std::clamp(played[ParamId::roomMix] * 0.5f + played[ParamId::tankMix] * 0.7f, 0.0f, 1.0f);
         if (chamberGlow > 0.04f) {
             const float haloR = scR * (0.62f + 0.34f * chamberGlow);
             canvas.setColor(hba::ui::colour::withAlpha(tealLight(), 0.09f * chamberGlow));

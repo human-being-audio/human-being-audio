@@ -1,7 +1,9 @@
 add_library(vr_engine STATIC
     include/vr/engine.h
+    include/vr/osc_picture.h
     src/acid_filter.h
     src/engine.cpp
+    src/osc_picture.cpp
     src/oscillator.h
     src/sequencer_runtime.h
     src/space_fx.h

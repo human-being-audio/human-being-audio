@@ -165,16 +165,21 @@ up 836 80
 down 932 218
 expect gestures 2
 drag 855 80
-expect hpCutoff 120
+expect hpCutoff 200 0.5
 expect hpRes 0.85 0.0005
 up 855 80
-# H half over the spectrum's left edge, by the half outside it.
+# H half over the spectrum's left edge, by the half outside it: under 200 Hz it waits there, and a press that does
+# not move it off the edge leaves its cutoff.
 param hpCutoff 120
 param hpRes 0.5
 tick 12
 down 859 163
 expect gestures 2
-drag 1000 163
-up 1000 163
-expect hpCutoff 211.2 1
+expect hpCutoff 120
+drag 1000 190
+# The picture runs 200 Hz to 20 kHz over x 865..1241: 1000 is 1.05 kHz, and H is drawn there.
+expect hpCutoff 1046 10
+up 1000 190
 expect gestures 0
+tick 12
+expect contrast.996.184.8.12 240 40

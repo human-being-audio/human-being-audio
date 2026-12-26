@@ -187,13 +187,14 @@ class CymbalDiscStage final : public visage::Frame, public Live {
 
         glow_.target = std::clamp(std::max(v.shimmerGlow, (v.peakL + v.peakR) * 0.65f), 0.0f, 1.0f);
         chokeGlow_.target = std::clamp(v.chokeFlash, 0.0f, 1.0f);
-        clutchVis_.target = v.active ? v.clutchGap : ctx_.model.get(ParamId::clutchOpen);
+        clutchVis_.target = v.active ? v.clutchGap : ctx_.model.restParams()[ParamId::clutchOpen];
 
         const bool movedGlow = glow_.step(dt, 0.055f);
         const bool movedChoke = chokeGlow_.step(dt, 0.045f);
         const bool movedClutch = clutchVis_.step(dt, 0.040f);
 
         Key k;
+        k.add(ctx_.model.wiredKey());
         k.add(ctx_.model.get(ParamId::plateAlloy));
         k.add(ctx_.model.get(ParamId::plateStrike));
         k.add(ctx_.model.get(ParamId::clutchOpen));
@@ -239,12 +240,13 @@ class CymbalDiscStage final : public visage::Frame, public Live {
         canvas.setColor(t.inkA(0.09f));
         canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, r, ctx_.px(1.0f));
 
+        const Params played = ctx_.model.playedParams();
         const auto alloy = static_cast<PlateAlloy>(choiceOf(ctx_, ParamId::plateAlloy));
         const auto logic = static_cast<MetalLogic>(choiceOf(ctx_, ParamId::metalLogic));
-        const float strike = std::clamp(ctx_.model.get(ParamId::plateStrike), 0.0f, 1.0f);
+        const float strike = std::clamp(played[ParamId::plateStrike], 0.0f, 1.0f);
         const float clutch = std::clamp(clutchVis_.value, 0.0f, 1.0f);
-        const float shimmer = std::clamp(ctx_.model.get(ParamId::plateShimmer), 0.0f, 1.0f);
-        const float rivets = std::clamp(ctx_.model.get(ParamId::plateRivets), 0.0f, 1.0f);
+        const float shimmer = std::clamp(played[ParamId::plateShimmer], 0.0f, 1.0f);
+        const float rivets = std::clamp(played[ParamId::plateRivets], 0.0f, 1.0f);
         const float energy = std::clamp(glow_.value, 0.0f, 1.0f);
         const float chokeF = std::clamp(chokeGlow_.value, 0.0f, 1.0f);
 
@@ -732,11 +734,12 @@ class ClutchShakerCard final : public visage::Frame, public Live {
         const auto& v = ctx_.model.visuals();
         const bool active = v.activeVoices > 0 || v.shakerEnergy > 0.01f || v.chokeFlash > 0.01f;
         shakerGlow_.target = std::clamp(v.shakerEnergy, 0.0f, 1.0f);
-        clutchSmooth_.target = v.active ? v.clutchGap : ctx_.model.get(ParamId::clutchOpen);
+        clutchSmooth_.target = v.active ? v.clutchGap : ctx_.model.restParams()[ParamId::clutchOpen];
         const bool mS = shakerGlow_.step(ctx_.dt, 0.05f);
         const bool mC = clutchSmooth_.step(ctx_.dt, 0.04f);
 
         Key k;
+        k.add(ctx_.model.wiredKey());
         k.add(ctx_.model.get(ParamId::clutchOpen));
         k.add(ctx_.model.get(ParamId::shakerModel));
         k.add(ctx_.model.get(ParamId::shakerDensity));
@@ -826,7 +829,7 @@ class ClutchShakerCard final : public visage::Frame, public Live {
         canvas.setColor(hba::ui::colour::withAlpha(titaniumLight(), 0.14f + 0.42f * shkE));
         canvas.roundedRectangleBorder(rx, ry, rw, rh, ctx_.px(6.0f), ctx_.px(1.0f));
 
-        const float dens = std::clamp(ctx_.model.get(ParamId::shakerDensity), 0.0f, 1.0f);
+        const float dens = std::clamp(ctx_.model.playedParams()[ParamId::shakerDensity], 0.0f, 1.0f);
         const int visCount = std::clamp(6 + static_cast<int>(dens * 18.0f), 6, kTelemetryParticles);
         for (int i = 0; i < visCount; ++i) {
             const auto ui = static_cast<std::size_t>(i);
@@ -999,6 +1002,7 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     void tick() override {
         const auto& v = ctx_.model.visuals();
         Key k;
+        k.add(ctx_.model.wiredKey());
         k.add(ctx_.model.get(ParamId::metalBank));
         k.add(ctx_.model.get(ParamId::metalLogic));
         k.add(ctx_.model.get(ParamId::metalBpFreq));
@@ -1261,6 +1265,7 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     }
 
     static constexpr float kOrbR = 7.0f;
+    static constexpr float kOrbInset = 0.06f, kOrbTravel = 0.85f; // of the plot's height
     static constexpr const ParamSpec& kQ = spec(ParamId::metalBpQ);
 
     visage::Bounds plot() const {
@@ -1274,24 +1279,25 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
         if (idx == 0) {
             const float x = gx + freqToUnit(p[ParamId::metalBpFreq]) * gw;
             const float qNorm = std::clamp((p[ParamId::metalBpQ] - kQ.min) / (kQ.max - kQ.min), 0.0f, 1.0f);
-            return {x, gy + (1.0f - qNorm) * gh * 0.85f + gh * 0.06f};
+            return {x, gy + (1.0f - qNorm) * gh * kOrbTravel + gh * kOrbInset};
         }
-        const float x = gx + freqToUnit(std::max(200.0f, p[ParamId::hpCutoff])) * gw;
+        const float x = gx + freqToUnit(p[ParamId::hpCutoff]) * gw; // under 200 Hz, at the left edge
         const float rNorm = std::clamp(p[ParamId::hpRes] / 0.85f, 0.0f, 1.0f);
-        return {x, gy + (1.0f - rNorm) * gh * 0.85f + gh * 0.06f};
+        return {x, gy + (1.0f - rNorm) * gh * kOrbTravel + gh * kOrbInset};
     }
 
     void applyOrb(float mx, float my) {
         const visage::Bounds graph = plot();
         const float u = std::clamp((mx - graph.x()) / graph.width(), 0.0f, 1.0f);
-        const float v = std::clamp(1.0f - (my - graph.y()) / graph.height(), 0.0f, 1.0f);
+        const float v = std::clamp(1.0f - ((my - graph.y()) / graph.height() - kOrbInset) / kOrbTravel, 0.0f, 1.0f);
         if (dragOrb_ == 0) {
             const float hz = std::clamp(unitToFreq(u), 600.0f, 18000.0f);
             ctx_.model.set(ParamId::metalBpFreq, ctx_.model.throughRoutes(ParamId::metalBpFreq, hz));
             ctx_.model.set(ParamId::metalBpQ, ctx_.model.throughRoutes(ParamId::metalBpQ, lerp(kQ.min, kQ.max, v)));
         } else if (dragOrb_ == 1) {
-            const float hz = std::clamp(20.0f * std::pow(14000.0f / 20.0f, u), 20.0f, 14000.0f);
-            ctx_.model.set(ParamId::hpCutoff, ctx_.model.throughRoutes(ParamId::hpCutoff, hz));
+            // The left edge stands for every cutoff under the picture's 200 Hz: a drag along it keeps the one set.
+            if (u > 0.0f || ctx_.model.restParams()[ParamId::hpCutoff] > unitToFreq(0.0f))
+                ctx_.model.set(ParamId::hpCutoff, ctx_.model.throughRoutes(ParamId::hpCutoff, unitToFreq(u)));
             ctx_.model.set(ParamId::hpRes, ctx_.model.throughRoutes(ParamId::hpRes, v * 0.85f));
         }
     }

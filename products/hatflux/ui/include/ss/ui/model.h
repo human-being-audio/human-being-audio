@@ -70,6 +70,10 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     }
     double engineRate() const { return sampleRate() * static_cast<double>(oversampling()); }
 
+    // Where the metal's band-pass sits and what its six oscillators are tuned from: the newest hit's, or while
+    // nothing sounds, as set.
+    double metalBandHz(const Params& p) const;
+    double metalBaseHz(const Params& p) const;
     double probeMetalBpDb(const Params& p, double hz) const;
     double probeMasterToneDb(const Params& p, double hz) const;
 

@@ -1,0 +1,61 @@
+# A control the chosen mode ignores is drawn dimmed, its value kept: lit it reads about 215 against the page, dimmed 70.
+# LPG Env (Fold): Ping plays its strike instead.
+focus 1
+param lpgMode 0
+tick 30
+expect contrast.746.693.40.20 215 40
+param lpgMode 3
+tick 30
+expect contrast.746.693.40.20 70 40
+# The acid filter's own controls, with the filter bypassed.
+focus 2
+param acidModel 0
+tick 30
+expect contrast.924.498.40.20 215 40
+expect contrast.1084.498.40.20 215 40
+expect contrast.924.614.40.20 215 40
+param acidModel 5
+tick 30
+expect contrast.924.498.40.20 70 40
+expect contrast.1084.498.40.20 70 40
+expect contrast.924.556.40.20 70 40
+expect contrast.924.614.40.20 70 40
+expect contrast.1084.614.40.20 70 40
+# The accent also opens the low-pass gate, so it stays.
+expect contrast.1084.556.40.20 215 40
+# The sequencer's page: Seq plays its own pitches and locks, Arp the held notes, Arp+Lock the held notes and the locks.
+focus 3
+param seqMode 1
+param arpPattern 0
+tick 30
+expect contrast.156.634.20.16 70 40
+expect contrast.372.693.20.20 215 40
+expect contrast.538.693.20.20 215 40
+expect contrast.924.614.40.20 215 40
+param seqMode 2
+tick 30
+expect contrast.156.634.20.16 215 40
+expect contrast.372.693.20.20 70 40
+expect contrast.538.693.20.20 70 40
+expect contrast.924.614.40.20 70 40
+param seqMode 3
+tick 30
+expect contrast.156.634.20.16 215 40
+expect contrast.372.693.20.20 70 40
+expect contrast.538.693.20.20 215 40
+expect contrast.924.614.40.20 215 40
+param seqMode 0
+tick 30
+expect contrast.924.498.40.20 70 40
+# Space: Delay Free sets the time only at Free, Ceiling only with the limiter on.
+focus 5
+param delayTime 2
+param limit 1
+tick 30
+expect contrast.372.693.40.20 70 40
+expect contrast.538.693.40.20 215 40
+param delayTime 7
+param limit 0
+tick 30
+expect contrast.372.693.40.20 215 40
+expect contrast.538.693.40.20 70 40

@@ -328,7 +328,9 @@ std::unique_ptr<Page> resonatorPage(Context& ctx) {
     p.valueAt(ParamId::wgDamp, "WG DAMP", 1, 0);
     p.valueAt(ParamId::wgDispersion, "DISPERSION", 0, 1);
     p.valueAt(ParamId::wgNonlin, "LOOP NONLIN", 1, 1);
-    p.valueAt(ParamId::wgCoupling, "COUPLING", 0, 2);
+    p.valueAt(ParamId::wgCoupling, "COUPLING", 0, 2).setRelevant([&ctx] {
+        return static_cast<ResRouting>(choiceOf(ctx, ParamId::resRouting)) == ResRouting::coupled;
+    });
     p.valueAt(ParamId::wgLevel, "WG LEVEL", 1, 2);
     p.valueAt(ParamId::bodyLevel, "BODY LEVEL", 0, 3);
     p.valueAt(ParamId::bodyTune, "BODY TUNE", 1, 3);
