@@ -29,10 +29,9 @@ constexpr double kMinSampleRate = 8000.0;
 constexpr double kMaxSampleRate = 384000.0;
 constexpr auto kHaloPulses = hba::dsp::makeDvnTable<24>(0x7a4d2c91u);
 
-inline double clampFinite(double x, double lo, double hi) noexcept HBA_NONBLOCKING {
-    if (!std::isfinite(x))
-        return lo;
-    return std::clamp(x, lo, hi);
+// A sample within `limit` of 0. One that is not a number plays as silence.
+inline double boundedSample(double x, double limit) noexcept HBA_NONBLOCKING {
+    return std::isfinite(x) ? std::clamp(x, -limit, limit) : 0.0;
 }
 
 inline double equalPowerDry(double mix01) noexcept HBA_NONBLOCKING {
@@ -1569,8 +1568,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         --d.controlCountdown;
 
         const double inGain = d.inGainSmooth.step(tick.inGain, fastCoef);
-        const double rawL = clampFinite(static_cast<double>(left[i]), -16.0, 16.0) * inGain;
-        const double rawR = clampFinite(static_cast<double>(right[i]), -16.0, 16.0) * inGain;
+        const double rawL = boundedSample(static_cast<double>(left[i]), 16.0) * inGain;
+        const double rawR = boundedSample(static_cast<double>(right[i]), 16.0) * inGain;
         blockInPeakL = std::max(blockInPeakL, std::abs(rawL));
         blockInPeakR = std::max(blockInPeakR, std::abs(rawR));
 
@@ -1581,10 +1580,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // Stereo envelope follower (main input or external sidechain).
         const double detL =
-            useSidechain ? (scLeft != nullptr ? clampFinite(static_cast<double>(scLeft[i]), -16.0, 16.0) : 0.0) : rawL;
+            useSidechain ? (scLeft != nullptr ? boundedSample(static_cast<double>(scLeft[i]), 16.0) : 0.0) : rawL;
         const double detR =
-            useSidechain ? (scRight != nullptr ? clampFinite(static_cast<double>(scRight[i]), -16.0, 16.0) : detL)
-                         : rawR;
+            useSidechain ? (scRight != nullptr ? boundedSample(static_cast<double>(scRight[i]), 16.0) : detL) : rawR;
         const double detPeak = std::min(4.0, std::max(std::abs(detL), std::abs(detR)) * tick.envSensGain);
         const double envCoef = detPeak > d.envLevel ? tick.envAtkCoef : tick.envRelCoef;
         d.envLevel += envCoef * (detPeak - d.envLevel);
@@ -1832,8 +1830,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.limiter.process(outL, outR, ceilingLin, limitAmt);
         worstLimiterGain = std::min(worstLimiterGain, d.limiter.gain());
 
-        outL = clampFinite(outL, -8.0, 8.0);
-        outR = clampFinite(outR, -8.0, 8.0);
+        outL = boundedSample(outL, 8.0);
+        outR = boundedSample(outR, 8.0);
         blockOutPeakL = std::max(blockOutPeakL, std::abs(outL));
         blockOutPeakR = std::max(blockOutPeakR, std::abs(outR));
 

@@ -764,6 +764,42 @@ TEST_CASE("Freeze tailSeconds is infinite, muted nodes decay and bypass cleanly,
     }
 }
 
+TEST_CASE("A sample that is not a number plays as silence, from the input or the sidechain", "[engine]") {
+    // Noise into both, with `x` in place of one sample a side.
+    const auto playWith = [](float x, bool sidechain) {
+        constexpr int kFrames = 24000;
+        co::Engine engine;
+        engine.prepare(48000.0, 128);
+        engine.setRoutes({});
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::limit, 0.0f);
+        params.set(co::ParamId::duck, 0.8f);
+        params.set(co::ParamId::envSource,
+                   static_cast<float>(sidechain ? co::EnvSource::sidechain : co::EnvSource::input));
+        hba::dsp::XorShift32 noise{11u};
+        std::vector<float> l(kFrames), r(kFrames);
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            l[i] = static_cast<float>(0.2 * noise.nextBipolar());
+            r[i] = static_cast<float>(0.2 * noise.nextBipolar());
+        }
+        auto scL = l, scR = r;
+        (sidechain ? scL : l)[9000] = x;
+        (sidechain ? scR : r)[9100] = x;
+        processBlocks(engine, params, l, r, 48000.0, 128.0, &scL, &scR);
+        l.insert(l.end(), r.begin(), r.end());
+        return l;
+    };
+    for (const bool sidechain : {false, true}) {
+        const auto silent = playWith(0.0f, sidechain);
+        for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                                -std::numeric_limits<float>::infinity()}) {
+            INFO(bad << " in the " << (sidechain ? "sidechain" : "input"));
+            const auto heard = playWith(bad, sidechain);
+            CHECK(std::equal(heard.begin(), heard.end(), silent.begin(), silent.end()));
+        }
+    }
+}
+
 TEST_CASE("A node brought back from Level 0 plays nothing from before it was turned down", "[engine]") {
     for (int e = 0; e < co::kNodeEngineCount; ++e) {
         NodeRig rig(static_cast<co::NodeEngine>(e));
