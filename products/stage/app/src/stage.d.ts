@@ -33,8 +33,8 @@ type Calls = {
   "claude:model": [{ id: string }, Claude];
   "claude:key": [{ key: string }, Claude];
   "claude:forget": [undefined, Claude];
-  "take:record": [{ soundId: string | null }, { name: string }];
-  "take:finish": [undefined, { lines: number; seconds: number | null }];
+  "take:record": [{ soundId: string | null }, { name: string } | { error: string }];
+  "take:finish": [undefined, { lines: number; seconds: number | null } | { error: string } | null];
   "take:list": [undefined, Take[]];
   "take:export": [{ take: string; height: number; fps: number }, Exported];
   reveal: [{ file: string }, void];
@@ -46,6 +46,7 @@ export type Bridge = {
   onLine(handler: (line: string) => void): () => void;
   onAgentEvent(handler: (event: { seconds: number; what: string }) => void): () => void;
   onWake(handler: () => void): () => void;
+  onTakeEnded(handler: (why: string) => void): () => void;
 };
 declare global {
   interface Window { stage: Bridge }

@@ -94,10 +94,12 @@ app.whenReady().then(async () => {
     // The Stage usually sits behind a DAW. It must keep its frame rate there.
     webPreferences: { preload: path.join(import.meta.dirname, "preload.cjs"), backgroundThrottling: false },
   });
-  const hub = await startHub(path.join(app.getPath("userData"), "hub.json"), (line) => window.isDestroyed() || window.webContents.send("line", line));
+  const hub = await startHub(path.join(app.getPath("userData"), "hub.json"), (line) => window.isDestroyed() || window.webContents.send("line", line),
+    (why) => window.isDestroyed() || window.webContents.send("take:ended", why));
   powerMonitor.on("resume", () => window.isDestroyed() || window.webContents.send("wake"));
   const checkScene = createChecker(OUTPUT);
 
+  const saidWhy = (error) => ({ error: String(error.message ?? error) });
   const handlers = {
     "set:get": () => ({ file: setFile, ...set }),
     "set:list": () => library.listSets(),
@@ -174,10 +176,9 @@ app.whenReady().then(async () => {
       const stamp = new Date();
       const pad = (value) => String(value).padStart(2, "0");
       const name = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}.${pad(stamp.getMinutes())}.${pad(stamp.getSeconds())}`;
-      await hub.record(library.file("takes"), name, soundId, { set: { file: setFile, ...set } });
-      return { name };
+      return hub.record(library.file("takes"), name, soundId, { set: { file: setFile, ...set } }).then(() => ({ name }), saidWhy);
     },
-    "take:finish": () => hub.finish(),
+    "take:finish": () => hub.finish().catch(saidWhy),
     "take:list": () => library.takes(),
     "take:export": ({ take, height, fps }) => exports.start(async () => {
       const header = await library.takeHeader(take);
@@ -200,7 +201,7 @@ app.whenReady().then(async () => {
         await video.drop();
         throw error;
       }
-    })?.catch((error) => ({ error: String(error.message ?? error) })) ?? { error: "Stage is already exporting a take." },
+    })?.catch(saidWhy) ?? { error: "Stage is already exporting a take." },
     reveal: ({ file }) => shell.showItemInFolder(file),
   };
   for (const [channel, handler] of Object.entries(handlers)) {

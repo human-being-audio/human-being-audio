@@ -4,13 +4,14 @@ import Anthropic from "@anthropic-ai/sdk";
 import { defaultCredentials } from "@anthropic-ai/sdk/lib/credentials/credential-chain";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { saveFile } from "./files.mjs";
 
 export const MODELS = [{ id: "claude-opus-5-6", name: "Opus 5.6" }, { id: "claude-sonnet-5-6", name: "Sonnet 5.6" }];
 
 // `folder` is the app's own data folder; `vault` is Electron's safeStorage.
 export function openClaude(folder, vault, env = process.env) {
   const keyFile = path.join(folder, "anthropic.key"), settingsFile = path.join(folder, "settings.json");
-  const settings = async () => JSON.parse(await fs.readFile(settingsFile, "utf8").catch(() => "{}"));
+  const settings = async () => { try { return JSON.parse(await fs.readFile(settingsFile, "utf8")) ?? {}; } catch { return {}; } };
   // On Linux without a password manager the store would only scramble the key, so it does not count.
   const safe = async () => (await vault.isAsyncEncryptionAvailable()) && (process.platform !== "linux" || vault.getSelectedStorageBackend() !== "basic_text");
   async function savedKey() {
@@ -37,7 +38,7 @@ export function openClaude(folder, vault, env = process.env) {
     },
     async choose(id) {
       if (!MODELS.some((entry) => entry.id === id)) throw new Error("no such model");
-      await fs.writeFile(settingsFile, JSON.stringify({ ...(await settings()), model: id }));
+      await saveFile(settingsFile, JSON.stringify({ ...(await settings()), model: id }));
       return state();
     },
     // Asks Anthropic whether the key works before keeping it. That request is free.
@@ -52,7 +53,7 @@ export function openClaude(folder, vault, env = process.env) {
           : error instanceof Anthropic.APIConnectionError ? "Stage could not reach Anthropic to check the key. Try again when you are online." : null;
         if (why) return { ...(await state()), error: why };
       }
-      await fs.writeFile(keyFile, await vault.encryptStringAsync(key), { mode: 0o600 });
+      await saveFile(keyFile, await vault.encryptStringAsync(key), { mode: 0o600 });
       return state();
     },
     async forgetKey() {

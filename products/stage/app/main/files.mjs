@@ -27,6 +27,27 @@ export async function fileResponse(file, range, headers = {}) {
   return new Response(Readable.toWeb(handle.createReadStream({ start, end, highWaterMark: 2 ** 20 })), { status: asked ? 206 : 200, headers: about });
 }
 
+// A small file, saved whole or not at all: it is written beside the one it replaces, which a crash or a full disk leaves
+// as it was. Saves of one file take turns, so the last one asked for is the one kept.
+const saving = new Map();   // file -> its last save
+export function saveFile(file, text, options = {}) {
+  const before = saving.get(file), draft = `${file}.saving`;
+  const mine = (async () => {
+    await before?.catch(() => {});
+    try {
+      await fs.writeFile(draft, text, { ...options, flush: true });
+      await fs.rename(draft, file);
+    } catch (error) {
+      await fs.rm(draft, { force: true });
+      throw error;
+    } finally {
+      if (saving.get(file) === mine) saving.delete(file);
+    }
+  })();
+  saving.set(file, mine);
+  return mine;
+}
+
 // The video an export writes. It is a draft until it is whole, so a failed export leaves the last one as it was.
 export async function openVideo(draft, file) {
   const handle = await fs.open(draft, "w");

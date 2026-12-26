@@ -12,6 +12,7 @@ import { drive } from "./host.js";
 import { compileParts, problems, sceneOrEmpty, shaderOrBuiltIn } from "./load.js";
 import { frameAt, frameAtTime } from "./take.js";
 import { connectHub, deliver, alive, nowMicros, trackFrame, applyKnobs } from "./link.js";
+import { withAddresses } from "./address.js";
 import { layerAt } from "./arrangement.js";
 import { openTake } from "./take-lines.js";
 
@@ -24,7 +25,7 @@ const MAX_LAYERS = 4;
 const ARRANGED_LAYERS = 2;   // each needs two textures, outgoing and incoming, and the pass binds four
 // With ?set=, layers are arranged by notes: each layer of the set maps notes to scenes (see
 // arrangement.js). A set with no `layers` is one layer.
-const set = query.get("set") ? await (await fetch(query.get("set"))).json() : null;
+const set = query.get("set") ? withAddresses(await (await fetch(query.get("set"))).json()) : null;
 const setLayers = set ? (set.layers ?? [set]).slice(0, ARRANGED_LAYERS) : [];
 const urls = set ? setLayers.flatMap((layer) => Object.values(layer.scenes)) : (query.get("layers") ?? "").split(",").filter(Boolean).slice(0, MAX_LAYERS);
 const useLook = query.get("fx") !== "0";
@@ -443,7 +444,7 @@ async function mux({ frames, fps, name, samples, frameFor }) {
 // A take's sound, a block at a time, and its length.
 async function takeSound(file) {
   const { AudioSampleSink, Input, UrlSource, WAVE } = await import("./vendor/mediabunny.min.mjs");
-  const source = new UrlSource(new URL(file, new URL(take.url, location.href)), { getRetryDelay: () => null });
+  const source = new UrlSource(new URL(encodeURIComponent(file), new URL(take.url, location.href)), { getRetryDelay: () => null });
   const track = await new Input({ formats: [WAVE], source }).getPrimaryAudioTrack();
   return { samples: new AudioSampleSink(track).samples(), seconds: await track.computeDuration() };
 }

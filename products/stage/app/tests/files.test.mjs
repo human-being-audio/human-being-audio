@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { fileResponse, openVideo } from "../main/files.mjs";
+import { fileResponse, openVideo, saveFile } from "../main/files.mjs";
 import { wavHeader } from "../main/hub.mjs";
 import { openLibrary } from "../main/library.mjs";
 
@@ -70,4 +70,19 @@ test("a take with more sound than a WAV header can count is finished all the sam
   assert.equal(wavHeader(48000, 2, 1000).readUInt32LE(40), 1000);
   const long = wavHeader(48000, 2, LONG);
   assert.deepEqual([long.readUInt32LE(4), long.readUInt32LE(40)], [0xffffffff, 0xffffffff]);   // read to the file's end
+});
+test("a save replaces the file whole, saves of one file take turns, and one that fails leaves the file as it was", async (t) => {
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), "stage-save-"));
+  t.after(() => fs.rm(folder, { recursive: true, force: true }));
+  const file = path.join(folder, "a.json");
+  for (let n = 0; n < 300; n += 1) {
+    const last = JSON.stringify({ n });
+    await Promise.all([saveFile(file, JSON.stringify({ n, more: "x".repeat(n * 40) })), saveFile(file, last)]);
+    assert.equal(await fs.readFile(file, "utf8"), last);
+  }
+  await assert.rejects(saveFile(file, Symbol("not text")));
+  assert.equal(await fs.readFile(file, "utf8"), '{"n":299}');
+  await saveFile(file, "after");
+  assert.equal(await fs.readFile(file, "utf8"), "after");
+  assert.deepEqual(await fs.readdir(folder), ["a.json"]);
 });

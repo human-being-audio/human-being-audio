@@ -50,3 +50,12 @@ test("without a safe place to keep it, a key is not kept", async () => {
   assert.match((await claude.saveKey("sk-ant-test")).error, /no safe place/);
   assert.deepEqual(await fs.readdir(folder), []);
 });
+test("settings that cannot be read are no settings, and the next choice mends them", async () => {
+  for (const text of ["", "{", "null"]) {
+    const { claude, folder } = await open();
+    await fs.writeFile(path.join(folder, "settings.json"), text);
+    assert.equal((await claude.state()).model, "claude-opus-5-6");
+    assert.equal((await claude.choose("claude-sonnet-5-6")).model, "claude-sonnet-5-6");
+    assert.deepEqual(await fs.readdir(folder), ["settings.json"]);
+  }
+});

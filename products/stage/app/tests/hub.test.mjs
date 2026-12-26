@@ -1,6 +1,7 @@
 // The hub's sound streams, as the plug-ins open and close them, and what a take keeps of them.
 import test from "node:test";
 import assert from "node:assert/strict";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
@@ -12,7 +13,8 @@ const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
 async function open(t) {
   const folder = await fs.mkdtemp(path.join(os.tmpdir(), "stage-hub-"));
   const file = path.join(folder, "hub.json");
-  const hub = await startHub(file, () => {});
+  const ended = [];
+  const hub = await startHub(file, () => {}, (why) => ended.push(why));
   t.after(async () => { await hub.stop(); await fs.rm(folder, { recursive: true, force: true }); });
   const { soundPort, token } = JSON.parse(await fs.readFile(file, "utf8"));
   const stream = async (rate, frame) => {
@@ -23,7 +25,7 @@ async function open(t) {
   };
   const wav = async (name) => { const bytes = await fs.readFile(path.join(folder, `${name}.wav`)); return { sized: bytes.readUInt32LE(4) === bytes.length - 8 && bytes.readUInt32LE(40) === bytes.length - 44, rate: bytes.readUInt32LE(24), values: [...new Set(new Float32Array(bytes.buffer.slice(bytes.byteOffset + 44, bytes.byteOffset + bytes.length)))], frames: (bytes.length - 44) / 8 }; };
   const header = async (name) => JSON.parse((await fs.readFile(path.join(folder, `${name}.take`), "utf8")).split("\n")[0]);
-  return { hub, file, folder, stream, wav, header };
+  return { hub, file, folder, stream, wav, header, ended };
 }
 
 test("a take recorded after the sample rate changed has the new rate", async (t) => {
@@ -80,4 +82,36 @@ test("a hub that stops takes away its own address, never another's", async (t) =
   assert.equal(await fs.readFile(file, "utf8"), written);
   await second.stop();
   await assert.rejects(fs.access(file));
+});
+test("a take that cannot be written is refused, and leaves nothing behind", async (t) => {
+  const { hub, folder, stream } = await open(t);
+  await stream(48000, 0);
+  const takes = path.join(folder, "takes");
+  await fs.mkdir(path.join(takes, "a.wav"), { recursive: true });
+  await assert.rejects(hub.record(takes, "a", "song"), /EISDIR/);
+  assert.equal(hub.recording, false);
+  assert.deepEqual(await fs.readdir(takes), ["a.wav"]);
+});
+test("a disk that fills ends the take, keeps what was written and says why", async (t) => {
+  const { hub, folder, stream, wav, header, ended } = await open(t);
+  const playing = await stream(48000, 0);
+  const made = t.mock.method(fsSync, "createWriteStream");
+  await hub.record(folder, "a", "song");
+  await playing.play(100, 0.25);
+  const [events] = made.mock.calls.map((call) => call.result);
+  events.destroy(new Error("ENOSPC: no space left on device"));
+  await settled();
+  await playing.play(100, 0.5);
+  assert.deepEqual(ended, ["ENOSPC: no space left on device"]);
+  assert.equal(hub.recording, false);
+  assert.equal((await hub.finish()).seconds, 100 / 48000);
+  assert.equal((await header("a")).take, 1);
+  assert.deepEqual(await wav("a"), { sized: true, rate: 48000, values: [0.25], frames: 100 });
+});
+test("finishing twice, or with nothing recorded, gives the last take", async (t) => {
+  const { hub, folder } = await open(t);
+  assert.equal(await hub.finish(), null);
+  await hub.record(folder, "a", null);
+  const [first, second] = await Promise.all([hub.finish(), hub.finish()]);
+  assert.deepEqual([first, second], [{ lines: 0, seconds: null }, { lines: 0, seconds: null }]);
 });

@@ -8,6 +8,8 @@
 // The output page reads these at /home/<path>. Nothing outside the folder is ever served.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { homeAddress, withAddresses } from "../engine/address.js";
+import { saveFile } from "./files.mjs";
 
 const KINDS = { scenes: ".html", cuts: ".wgsl", looks: ".wgsl" };
 const words = (name) => name.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -16,18 +18,18 @@ const exists = (file) => fs.access(file).then(() => true, () => false);
 
 export async function openLibrary(home, starter) {
   for (const folder of ["library/scenes", "library/cuts", "library/looks", "sets", "takes", "exports", ".drafts"]) await fs.mkdir(path.join(home, folder), { recursive: true });
-  // First run: the starter set and the files it uses.
-  if (!(await fs.readdir(path.join(home, "sets"))).length) await fs.cp(starter, home, { recursive: true });
+  // First run: the starter set and the files it uses. It is the first run again when every set is gone, so a file that
+  // is there, which the person may have changed, stays.
+  if (!(await fs.readdir(path.join(home, "sets"))).length) await fs.cp(starter, home, { recursive: true, force: false });
 
   const file = (...parts) => path.join(home, ...parts);
-  const address = (...parts) => `/home/${parts.join("/")}`;
 
   // A scene says its own name in its manifest. Anything else is named after its file, and so is a scene that cannot
   // be read, with why in `error`.
   async function describe(kind, name) {
     const item = {
-      kind, url: address("library", kind, name + KINDS[kind]), name: words(name), bars: null,
-      thumb: (await exists(file("library", kind, `${name}.jpg`))) ? address("library", kind, `${name}.jpg`) : null,
+      kind, url: homeAddress("library", kind, name + KINDS[kind]), name: words(name), bars: null,
+      thumb: (await exists(file("library", kind, `${name}.jpg`))) ? homeAddress("library", kind, `${name}.jpg`) : null,
     };
     try {
       const source = await fs.readFile(file("library", kind, name + KINDS[kind]), "utf8");
@@ -57,10 +59,12 @@ export async function openLibrary(home, starter) {
   }
 
   return {
-    home, file, address, takeHeader, kinds: KINDS,
+    home, file, address: homeAddress, takeHeader, kinds: KINDS,
     // The file behind a /home/... address, or null if the address leaves the folder.
     resolve(pathname) {
-      const target = path.normalize(path.join(home, decodeURIComponent(pathname.replace(/^\/home\//, ""))));
+      let named;
+      try { named = decodeURIComponent(pathname.replace(/^\/home\//, "")); } catch { return null; }
+      const target = path.normalize(path.join(home, named));
       return target.startsWith(home + path.sep) ? target : null;
     },
     async list() {
@@ -81,8 +85,8 @@ export async function openLibrary(home, starter) {
       for (let n = 2; taken.has(name); n += 1) name = `untitled-${n}.json`;
       const cuts = (await fs.readdir(file("library", "cuts"))).filter((cut) => cut.endsWith(".wgsl")).sort();
       const first = cuts.includes("push.wgsl") ? "push.wgsl" : cuts[0];
-      await fs.writeFile(file("sets", name), `${JSON.stringify({
-        name: "Untitled", cut: first ? address("library", "cuts", first) : null, look: null,
+      await saveFile(file("sets", name), `${JSON.stringify({
+        name: "Untitled", cut: first ? homeAddress("library", "cuts", first) : null, look: null,
         layers: [{ name: "Back", cutBeats: 2, scenes: {} }, { name: "Front", cutBeats: 1, scenes: {} }],
       }, null, 2)}\n`);
       return name;
@@ -97,13 +101,13 @@ export async function openLibrary(home, starter) {
       const whole = (await this.listSets()).filter((set) => !set.error).map((set) => set.file);
       return whole.includes(remembered) ? remembered : (whole[0] ?? this.createSet());
     },
-    rememberSet: (name) => fs.writeFile(file(".stage.json"), JSON.stringify({ set: name })),
+    rememberSet: (name) => saveFile(file(".stage.json"), JSON.stringify({ set: name })),
     async readSet(name) {
       const set = JSON.parse(await fs.readFile(file("sets", name), "utf8"));
       if (typeof set?.name !== "string" || !Array.isArray(set.layers) || !set.layers.every((layer) => layer?.scenes)) throw new Error("it is not a Stage set");
-      return set;
+      return withAddresses(set);
     },
-    writeSet: (name, set) => fs.writeFile(file("sets", name), `${JSON.stringify(set, null, 2)}\n`),
+    writeSet: (name, set) => saveFile(file("sets", name), `${JSON.stringify(set, null, 2)}\n`),
     // Takes, newest first, each with its length when it has sound. One that cannot be read has why in `error`.
     async takes() {
       const names = (await fs.readdir(file("takes"))).filter((name) => name.endsWith(".take"));

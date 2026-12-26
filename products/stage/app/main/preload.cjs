@@ -15,4 +15,5 @@ contextBridge.exposeInMainWorld("stage", {
   onLine: listen("line"),
   onAgentEvent: listen("agent:event"),
   onWake: listen("wake"),
+  onTakeEnded: listen("take:ended"),
 });
