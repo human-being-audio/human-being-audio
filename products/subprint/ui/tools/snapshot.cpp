@@ -20,6 +20,10 @@ int main(int argc, char** argv) {
                  return static_cast<float>(model.openPrint());
              if (key == "prints.solo")
                  return model.printSolo() ? 1.0f : 0.0f;
+             if (key == "bounces")
+                 return static_cast<float>(model.bounces());
+             if (key == "wav.drags")
+                 return static_cast<float>(model.wavDrags());
              return std::nullopt;
          }});
 }

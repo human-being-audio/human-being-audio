@@ -127,7 +127,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     const PrintTile* printRead() const;
 
     virtual ResampleState resampleState() const { return ResampleState::idle; }
+    // Bounces the note last played. A file that is ready stays on offer through other notes: this makes the next one.
     virtual void resample() {}
+    virtual int resampleNote() const { return -1; } // the MIDI note the file on offer sounds
     virtual void dragResampledFile() {}
     virtual void setAudition(bool /*down*/) {}
 

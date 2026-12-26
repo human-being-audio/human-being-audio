@@ -56,6 +56,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     ui::ResampleState resampleState() const override { return processor_.resampler.state(); }
     void resample() override;
+    int resampleNote() const override { return processor_.resampler.note(); }
     void dragResampledFile() override;
     void setAudition(bool down) override { processor_.setAudition(down); }
 

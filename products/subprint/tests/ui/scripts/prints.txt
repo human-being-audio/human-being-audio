@@ -170,6 +170,27 @@ down 940 231
 up 940 231
 expect prints.open 0
 expect gestures 0
+# BOUNCE makes a WAV, which a drag from the same button takes. A press let go there bounces the note played now; one
+# let go elsewhere does nothing.
+note on
+tick 10
+down 1150 325
+up 1150 325
+expect bounces 1
+tick 2
+down 1150 325
+drag 1160 340
+up 1160 340
+expect wav.drags 1
+expect bounces 1
+down 1150 325
+up 1150 325
+expect bounces 2
+expect wav.drags 1
+down 1150 325
+drag 1152 326
+up 1152 326
+expect bounces 3
 # At rest, the note off and the pointer away, nothing repaints.
 note off
 move 640 480

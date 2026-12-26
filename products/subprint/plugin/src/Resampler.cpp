@@ -55,7 +55,7 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
     if (!worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate)))
         return;
-    note_ = safeReq.note;
+    note_ = soundingNote;
     macro1_ = safeReq.params[ParamId::macro1];
     wheel_ = safeReq.wheel;
     routes_ = safeReq.routes;
@@ -63,10 +63,10 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
     bpm_ = safeReq.bpm;
 }
 
-bool Resampler::playsAt(int note, float macro1, float wheel, const ModRoutes& routes, double sampleRate,
+bool Resampler::playsAt(float macro1, float wheel, const ModRoutes& routes, double sampleRate,
                         double bpm) const noexcept {
-    return note == note_ && macro1 == macro1_ && wheel == wheel_ && routes == routes_ &&
-           fileRate(sampleRate) == sampleRate_ && fileTempo(bpm) == bpm_;
+    return macro1 == macro1_ && wheel == wheel_ && routes == routes_ && fileRate(sampleRate) == sampleRate_ &&
+           fileTempo(bpm) == bpm_;
 }
 
 } // namespace ln

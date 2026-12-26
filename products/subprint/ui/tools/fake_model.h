@@ -84,7 +84,15 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void setPrintSolo(bool on) override { solo_ = on && open_ > 0; }
 
     ResampleState resampleState() const override { return resampleState_; }
-    void resample() override { resampleState_ = ResampleState::ready; }
+    void resample() override {
+        resampleState_ = ResampleState::ready;
+        resampleNote_ = visuals_.note;
+        ++bounces_;
+    }
+    int resampleNote() const override { return resampleNote_; }
+    void dragResampledFile() override { ++wavDrags_; }
+    int bounces() const { return bounces_; }
+    int wavDrags() const { return wavDrags_; }
 
     void load(const Preset& preset);
     bool loadFile(const std::string& path);
@@ -127,6 +135,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     int rendering_ = 0; // frames until the prints are made
     bool solo_ = false;
     ResampleState resampleState_ = ResampleState::idle;
+    int resampleNote_ = -1, bounces_ = 0, wavDrags_ = 0;
 
     bool auditioning_ = false;
     int renderStep_ = -1;

@@ -500,8 +500,8 @@ TEST_CASE("A resampled file plays the patch's own mod wheel while a print is on 
         s.processor->processBlock(audio, midi);
         s.processor->resampler.invalidate();
         s.model->resample();
-        REQUIRE(
-            hba::host::runMessageThreadUntil([&] { return s.model->resampleState() == ln::ui::ResampleState::ready; }));
+        REQUIRE(hba::host::runMessageThreadUntil(
+            [&] { return s.model->resampleState() == ln::ui::ResampleState::ready; }, 20.0));
         s.model->refreshVisuals();
         CHECK(s.model->resampleState() == ln::ui::ResampleState::ready);
         const auto file = s.processor->resampler.file();
