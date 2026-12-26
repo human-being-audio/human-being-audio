@@ -90,6 +90,7 @@ struct Voice {
     int memberChannel = 1;
     std::uint64_t age = 0;
     float velocity = 0.8f;
+    double playedVelocity = 0.8; // a fresh note's own; one that carries the voice on is eased to
     float voiceRnd = 0.0f;     // deterministic per-voice bipolar offset in [-1, 1]
     float notePressure = 0.0f; // per-note polyphonic aftertouch in [0, 1]
 
@@ -118,6 +119,7 @@ struct Voice {
         memberChannel = 1;
         age = 0;
         velocity = 0.8f;
+        playedVelocity = 0.8;
         notePressure = 0.0f;
         // Golden-ratio distributed per-voice spread in [-1, 1] for subtle organic stereo/timbre life.
         const double g = std::fmod(static_cast<double>(idx + 1) * 0.6180339887498949, 1.0);
@@ -344,6 +346,7 @@ struct Engine::Impl {
                 v.clocks = {};
                 v.phaseSub = 0;
                 v.sm.init = false;
+                v.playedVelocity = static_cast<double>(v.velocity);
                 v.filterL.reset();
                 v.filterR.reset();
             }
@@ -706,6 +709,7 @@ struct Engine::Impl {
         const Voice* lead = nullptr;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
+        const double velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / sampleRate);
         const double oscAOctMult = std::exp2(oscAOctSt / 12.0);
         const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
 
@@ -793,7 +797,7 @@ struct Engine::Impl {
             values[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
             values[static_cast<std::size_t>(ModSource::modEnv)] = v.modEnv.level();
             values[static_cast<std::size_t>(ModSource::key)] = std::clamp((v.currentPitch - 60.) / 48., -1., 1.);
-            values[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+            values[static_cast<std::size_t>(ModSource::vel)] = v.playedVelocity;
             values[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
             const float pressure = ch > 1 ? chPress[ch] : 0.f;
             values[static_cast<std::size_t>(ModSource::pressure)] =
@@ -917,6 +921,7 @@ struct Engine::Impl {
                         v.active = false;
                         continue;
                     }
+                    v.playedVelocity += velocityCoef * (static_cast<double>(v.velocity) - v.playedVelocity);
                     v.currentPitch += (v.targetPitch - v.currentPitch) * vp.glideCoef;
 
                     const double memberBendSt =
@@ -925,7 +930,7 @@ struct Engine::Impl {
                     const double noteSt = v.currentPitch + octShiftSt + masterBendSt + memberBendSt;
                     const double hz = 440.0 * std::exp2((noteSt - 69.0) / 12.0);
 
-                    const double velAmpGain = (1.0 - vp.velToAmp) + vp.velToAmp * static_cast<double>(v.velocity);
+                    const double velAmpGain = (1.0 - vp.velToAmp) + vp.velToAmp * v.playedVelocity;
                     if (!v.sm.init) {
                         v.sm.tone = vp.tone;
                         v.sm.logF1Cut = vp.logF1Cut;
@@ -956,7 +961,7 @@ struct Engine::Impl {
                     }
 
                     const double keyOct = (v.currentPitch - 60.0) / 12.0;
-                    const double velOct = vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
+                    const double velOct = vp.velToFilt * (v.playedVelocity - 0.5) * 3.0;
                     const auto& sm = v.sm;
                     const auto& tone = sm.tone;
                     for (std::size_t b = 0; b < 3; ++b)

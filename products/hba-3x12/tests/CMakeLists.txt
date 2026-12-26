@@ -4,7 +4,7 @@ target_link_libraries(hx_core_tests PRIVATE hx_core hba_core_testing Catch2::Cat
 target_compile_definitions(hx_core_tests PRIVATE HX_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(hx_core_tests DISCOVERY_MODE PRE_TEST)
 
-add_executable(hx_engine_tests engine/TruthTests.cpp engine/SequenceTests.cpp engine/ArpeggiatorTests.cpp)
+add_executable(hx_engine_tests engine/TruthTests.cpp engine/VelocityTests.cpp engine/SequenceTests.cpp engine/ArpeggiatorTests.cpp)
 target_compile_definitions(hx_engine_tests PRIVATE HX_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 hba_build_for_host_only(hx_engine_tests)
 target_link_libraries(hx_engine_tests PRIVATE hx_engine hba_core_testing Catch2::Catch2WithMain hx_warnings)

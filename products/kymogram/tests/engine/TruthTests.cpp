@@ -655,6 +655,65 @@ TEST_CASE("Retriggering a sounding note fades it out before starting again", "[e
     CHECK(retrig < 2.0f * steady + 1.0e-3f);
 }
 
+TEST_CASE("A note of another velocity steps neither the level nor the filter of the voice it takes over",
+          "[engine][velocity]") {
+    using vn::VoiceMode;
+    // The steepest sample-to-sample move in the 20 ms from a note at `next` over one at `held`, or, with `back`, from
+    // the return to it, wherever in the wave the change lands.
+    const auto steepest = [](VoiceMode mode, vn::ParamId depth, float held, float next, bool back, int late) {
+        vn::Engine engine;
+        engine.prepare(48000.0, 32);
+        auto p = dryParams();
+        p[vn::ParamId::source] = 0.0f;
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+        p[vn::ParamId::ampAttack] = 1.0f;
+        p[vn::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vn::ParamId::velToAmp] = 0.0f;
+        p[vn::ParamId::velToFilt] = 0.0f;
+        p[depth] = 1.0f;
+        std::array<float, 32> l{}, r{};
+        float prev = 0.0f;
+        const auto run = [&](int blocks) {
+            float most = 0.0f;
+            for (int b = 0; b < blocks; ++b) {
+                engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 32);
+                for (const float x : l) {
+                    most = std::max(most, std::abs(x - prev));
+                    prev = x;
+                }
+            }
+            return most;
+        };
+        run(1);
+        // The two keys on their own MPE channels; Poly takes the same key again.
+        engine.noteOn(40, held, 2);
+        run(300 + late);
+        const int key = mode == VoiceMode::poly ? 40 : 41, channel = mode == VoiceMode::poly ? 2 : 3;
+        engine.noteOn(key, next, channel);
+        const float press = run(30);
+        run(300 + late);
+        engine.noteOff(key, channel);
+        return back ? run(30) : press;
+    };
+    const auto worst = [&](VoiceMode mode, vn::ParamId depth, float held, float next, bool back) {
+        float most = 0.0f;
+        for (int late = 0; late < 8; ++late)
+            most = std::max(most, steepest(mode, depth, held, next, back, late));
+        return most;
+    };
+    for (const auto mode : {VoiceMode::poly, VoiceMode::mono, VoiceMode::legato})
+        for (const auto depth : {vn::ParamId::velToAmp, vn::ParamId::velToFilt}) {
+            const float loud = worst(mode, depth, 1.0f, 1.0f, false);
+            const float press = worst(mode, depth, 1.0f, 0.1f, false);
+            const float louder = worst(mode, depth, 0.1f, 1.0f, false);
+            const float back = worst(mode, depth, 1.0f, 0.1f, true);
+            CAPTURE(static_cast<int>(mode), static_cast<int>(depth), loud, press, louder, back);
+            CHECK(press < 1.2f * loud);
+            CHECK(louder < 1.2f * loud);
+            CHECK(back < 1.2f * loud);
+        }
+}
+
 TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases them when lifted", "[engine]") {
     vn::Engine eng;
     eng.prepare(48000.0, 256);
@@ -685,6 +744,49 @@ TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases the
     for (int b = 0; b < 80; ++b)
         eng.process(p, {120.0, 1.28 + static_cast<double>(b) * (256.0 / 24000.0), true}, expr, l.data(), r.data(), 256);
     CHECK(eng.telemetry().modPhases[0] > 0.85f);
+}
+
+TEST_CASE("A synced lane runs on while the song is stopped, at any block size", "[engine][motion]") {
+    auto p = dryParams();
+    p[vn::ParamId::mod1On] = 1.0f;
+    p[vn::ParamId::mod1Mode] = static_cast<float>(vn::ModMode::sync);
+    p[vn::ParamId::mod1Shape] = static_cast<float>(vn::ModShape::sine);
+    p[vn::ParamId::mod1Rate] = static_cast<float>(hba::dsp::kLaneLengthQuarters.size() - 1); // the shortest
+    p[vn::ParamId::mod1Depth] = 1.0f;
+    vn::ModRoutes routes{};
+    routes[0] = vn::Matrix::route(vn::ModSource::mod1, vn::ParamId::zFreq, 0.5f);
+    // A note a beat into a song that plays from between two of the lane's cycles and, with `stops`, halts there: the
+    // host then reports the place it stopped at.
+    const auto take = [&](int block, bool stops) {
+        constexpr int kBeat = 24576, kHeard = 8192; // samples: a block of each size starts there
+        constexpr double kPerSample = 1.0 / kBeat;
+        vn::Engine eng;
+        eng.prepare(48000.0, block);
+        eng.setOversamplingOverride(1);
+        eng.setRoutes(routes);
+        std::vector<float> heard(kHeard), l(static_cast<std::size_t>(block)), r(l.size());
+        for (int n = 0; n < kBeat + kHeard; n += block) {
+            const bool playing = !stops || n < kBeat;
+            if (n == kBeat)
+                eng.noteOn(48, 0.9f, 1);
+            eng.process(p, {60.0 * 48000.0 * kPerSample, 1.1 + (playing ? n : kBeat) * kPerSample, playing}, {},
+                        l.data(), r.data(), block);
+            if (n >= kBeat)
+                std::copy(l.begin(), l.end(), heard.begin() + (n - kBeat));
+        }
+        return heard;
+    };
+    for (const int block : {64, 512, 2048}) {
+        const auto rolling = take(block, false), stopped = take(block, true);
+        double sound = 0.0, apart = 0.0;
+        for (std::size_t i = 0; i < rolling.size(); ++i) {
+            sound = std::max(sound, std::abs(static_cast<double>(rolling[i])));
+            apart = std::max(apart, std::abs(static_cast<double>(rolling[i]) - stopped[i]));
+        }
+        CAPTURE(block, sound);
+        REQUIRE(sound > 0.05);
+        CHECK(apart < 1.0e-4);
+    }
 }
 
 TEST_CASE("Motion telemetry modClock publishes the clock matching each lane's clock mode", "[engine]") {

@@ -3,6 +3,7 @@
 
 #include <hba/core/test/sweep.h>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -280,10 +281,11 @@ TEST_CASE("A five-step velocity loop crosses a three-note chord, rests consume p
     CHECK(p.play(6000, 37) == 67);
     CHECK(velocity() == .4375f);
     CHECK(p.play(6000, 199) == 60);
-    CHECK(velocity() == 1.f);
+    CHECK(p.play(2400) == 60); // the voice was still sounding, so the accent eases in
+    CHECK(velocity() == Catch::Approx(1.f));
     p.params[*accent] = 0;
     CHECK(p.play(1) == 60);
-    CHECK(p.play(5999) == 64);
+    CHECK(p.play(3599) == 64);
     CHECK(p.play(6000) == 67);
     CHECK(p.play(6000) == -1);
     CHECK(p.play(6000) == 64);
