@@ -27,10 +27,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout() {
 
 } // namespace
 
+PluginProcessor::BusesProperties PluginProcessor::makeOutputBuses() {
+    auto buses = BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    for (int lane = 0; lane < kit::kVoiceCount; ++lane)
+        buses = buses.withOutput(toJuce(kit::kOutputNames[static_cast<std::size_t>(lane + 1)]),
+                                 juce::AudioChannelSet::stereo(), true);
+    return buses;
+}
+
 PluginProcessor::PluginProcessor()
-    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
-      state(*this, nullptr, "Cutline", parameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
-      matrix(state), presets(state, curves, patterns, matrix), values_(state, kParams) {}
+    : StudioProcessor(makeOutputBuses()), state(*this, nullptr, "Cutline", parameterLayout()),
+      curves(state, defaultMotionCurves()), patterns(state), matrix(state), presets(state, curves, patterns, matrix),
+      values_(state, kParams) {}
 
 void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
     if (lane >= 0 && lane < kDrumLaneCount)
@@ -55,10 +63,27 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
-    if (!layouts.getMainInputChannelSet().isDisabled())
+    for (const auto& in : layouts.inputBuses)
+        if (!in.isDisabled())
+            return false;
+    if (layouts.outputBuses.size() != kit::kOutputCount)
         return false;
     const auto& out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono() || out.isDisabled();
+    if (out == juce::AudioChannelSet::stereo()) {
+        for (int b = 1; b < kit::kOutputCount; ++b) {
+            const auto& aux = layouts.outputBuses.getReference(b);
+            if (aux != juce::AudioChannelSet::stereo() && !aux.isDisabled())
+                return false;
+        }
+        return true;
+    }
+    if (out == juce::AudioChannelSet::mono() || out.isDisabled()) {
+        for (int b = 1; b < kit::kOutputCount; ++b)
+            if (!layouts.outputBuses.getReference(b).isDisabled())
+                return false;
+        return true;
+    }
+    return false;
 }
 
 // The app has no transport to stop, so it stays stopped: a clock of its own would start the grid as it opens.
@@ -149,12 +174,31 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     const int numChannels = buffer.getNumChannels();
     const bool pureMidiHost = (numChannels < 1) || (wrapperType == wrapperType_AudioUnit);
+    const int mainOffset = getChannelIndexInProcessBlockBuffer(false, 0, 0);
+    const int mainChannels = getChannelCountOfBus(false, 0);
+    const bool hasMain = !pureMidiHost && mainChannels >= 1 && mainOffset + mainChannels <= numChannels;
+    auto mainBus = hasMain ? getBusBuffer(buffer, false, 0) : juce::AudioBuffer<float>();
+    float* left = !hasMain ? nullptr : mainBus.getWritePointer(0);
+    float* right = !hasMain || mainBus.getNumChannels() < 2 ? nullptr : mainBus.getWritePointer(1);
 
-    if (pureMidiHost)
+    if (pureMidiHost || left == nullptr) {
         buffer.clear();
-    float* left = pureMidiHost ? nullptr : buffer.getWritePointer(0);
-    float* right = pureMidiHost || numChannels == 1 ? nullptr : buffer.getWritePointer(1);
-    engine_.process(params, transport, outEvents_, left, right, numSamples);
+        engine_.process(params, transport, outEvents_, nullptr, nullptr, numSamples);
+    } else {
+        AuxOutputs aux{};
+        for (int lane = 0; lane < kDrumLaneCount; ++lane) {
+            const int busIdx = lane + 1;
+            const auto* bus = getBus(false, busIdx);
+            if (bus == nullptr || !bus->isEnabled())
+                continue;
+            const int chOffset = getChannelIndexInProcessBlockBuffer(false, busIdx, 0);
+            const int busChannels = getChannelCountOfBus(false, busIdx);
+            if (busChannels >= 2 && chOffset + busChannels <= numChannels)
+                aux[static_cast<std::size_t>(lane)] = {buffer.getWritePointer(chOffset),
+                                                       buffer.getWritePointer(chOffset + 1)};
+        }
+        engine_.process(params, transport, outEvents_, left, right, numSamples, aux);
+    }
 
     for (int i = 0; i < outEvents_.count; ++i) {
         const auto& ev = outEvents_.events[static_cast<std::size_t>(i)];
@@ -162,11 +206,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
             midi.addEvent(ev.data, ev.size, juce::jlimit(0, numSamples - 1, ev.sampleOffset));
     }
 
-    // The meter reads the audition kit's output, the last thing before the host: sample peaks.
+    // The meter reads the audition kit's main output, the last thing before the host: sample peaks.
     float peakL = 0.0f, peakR = 0.0f;
     if (left != nullptr)
-        peakL = buffer.getMagnitude(0, 0, numSamples);
-    peakR = right != nullptr ? buffer.getMagnitude(1, 0, numSamples) : peakL;
+        peakL = mainBus.getMagnitude(0, 0, numSamples);
+    peakR = right != nullptr ? mainBus.getMagnitude(1, 0, numSamples) : peakL;
     telemetry.publish(engine_, transport.bpm,
                       params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer), peakL, peakR);
 }

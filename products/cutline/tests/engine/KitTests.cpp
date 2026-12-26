@@ -649,3 +649,139 @@ TEST_CASE("Every factory kit plays at the bank's loudness, with headroom", "[kit
         CHECK(h.peakDb <= -3.0);
     }
 }
+
+TEST_CASE("DrumKit routes lanes to dry stereo aux buses while keeping Main bus Pump and fallback", "[kit][multiout]") {
+    constexpr int kFrames = 2400;
+    const auto makeAux = [](std::array<std::vector<float>, kit::kVoiceCount>& l,
+                            std::array<std::vector<float>, kit::kVoiceCount>& r) {
+        std::array<StereoOut, kit::kVoiceCount> out{};
+        for (int b = 0; b < kit::kVoiceCount; ++b) {
+            l[static_cast<std::size_t>(b)].assign(kFrames, 0.0f);
+            r[static_cast<std::size_t>(b)].assign(kFrames, 0.0f);
+            out[static_cast<std::size_t>(b)] = {l[static_cast<std::size_t>(b)].data(),
+                                                r[static_cast<std::size_t>(b)].data()};
+        }
+        return out;
+    };
+
+    // Kick routed to aux 1 (dry), closed hat routed to aux 5 (dry), snare stays on Main with LP 24 at 300 Hz and Pump.
+    BusSettings bus;
+    bus.glue = 0.0;
+    bus.cutoffHz = 300.0;
+    bus.pump = 1.0;
+
+    DrumKit multi;
+    multi.prepare(kSr);
+    std::vector<float> mainL(kFrames, 0.0f), mainR(kFrames, 0.0f);
+    std::array<std::vector<float>, kit::kVoiceCount> auxL, auxR;
+    const auto aux = makeAux(auxL, auxR);
+    multi.trigger(0, kit::kDefaultKit[0], 1.0, 1);
+    multi.trigger(1, kit::kDefaultKit[1], 1.0, 0);
+    multi.trigger(4, kit::kDefaultKit[4], 1.0, 5);
+    multi.render(bus, 0.5, mainL.data(), mainR.data(), kFrames, &aux);
+
+    // Aux 1 has kick, aux 5 has hat, all other aux buses are silent.
+    CHECK(rms(auxL[0], 0, kFrames) > 0.01);
+    CHECK(rms(auxL[4], 0, kFrames) > 0.01);
+    for (int b : {1, 2, 3, 5, 6, 7}) {
+        CHECK(rms(auxL[static_cast<std::size_t>(b)], 0, kFrames) == 0.0);
+        CHECK(rms(auxR[static_cast<std::size_t>(b)], 0, kFrames) == 0.0);
+    }
+
+    // Aux 5 (closed hat) bypasses the shared Main bus (filter, drive, glue, EQ): exact sample match against a dry
+    // hat played on Main with a flat bus (same trigger order so noise seeds match).
+    DrumKit auxHatOnly, dryHat;
+    auxHatOnly.prepare(kSr);
+    dryHat.prepare(kSr);
+    std::vector<float> auxHatMainL(kFrames, 0.0f), auxHatMainR(kFrames, 0.0f);
+    std::array<std::vector<float>, kit::kVoiceCount> ahL, ahR;
+    const auto ahAux = makeAux(ahL, ahR);
+    BusSettings heavy = bus;
+    heavy.drive = 0.8;
+    heavy.glue = 0.9;
+    heavy.lowDb = 9.0;
+    heavy.highDb = -9.0;
+    auxHatOnly.trigger(4, kit::kDefaultKit[4], 1.0, 5);
+    auxHatOnly.render(heavy, 0.5, auxHatMainL.data(), auxHatMainR.data(), kFrames, &ahAux);
+
+    std::vector<float> flatL(kFrames, 0.0f), flatR(kFrames, 0.0f);
+    BusSettings flat;
+    flat.glue = 0.0;
+    auto hatNoFilter = kit::kDefaultKit[4];
+    hatNoFilter.filter = false;
+    dryHat.trigger(4, hatNoFilter, 1.0, 0);
+    dryHat.render(flat, 0.5, flatL.data(), flatR.data(), kFrames);
+    double maxDiff = 0.0;
+    for (int i = 0; i < kFrames; ++i) {
+        maxDiff = std::max(maxDiff, static_cast<double>(std::abs(ahL[4][static_cast<std::size_t>(i)] -
+                                                                 flatL[static_cast<std::size_t>(i)])));
+        maxDiff = std::max(maxDiff, static_cast<double>(std::abs(ahR[4][static_cast<std::size_t>(i)] -
+                                                                 flatR[static_cast<std::size_t>(i)])));
+    }
+    CHECK(rms(auxHatMainL, 0, kFrames) == 0.0);
+    CHECK(maxDiff < 1.0e-6);
+
+    // Kick on aux 1 still ducks the snare on Main via Pump.
+    DrumKit noKick;
+    noKick.prepare(kSr);
+    std::vector<float> snareOnlyL(kFrames, 0.0f), snareOnlyR(kFrames, 0.0f);
+    noKick.trigger(1, kit::kDefaultKit[1], 1.0, 0);
+    noKick.render(bus, 0.5, snareOnlyL.data(), snareOnlyR.data(), kFrames);
+    const auto from = static_cast<std::size_t>(0.002 * kSr), to = static_cast<std::size_t>(0.030 * kSr);
+    CHECK(db(rms(mainL, from, to)) < db(rms(snareOnlyL, from, to)) - 12.0);
+
+    // A voice routed to a null (disabled) aux bus falls back cleanly to Main.
+    DrumKit fallback;
+    fallback.prepare(kSr);
+    std::vector<float> fbL(kFrames, 0.0f), fbR(kFrames, 0.0f);
+    std::array<StereoOut, kit::kVoiceCount> none{};
+    fallback.trigger(0, kit::kDefaultKit[0], 1.0, 3);
+    fallback.render(flat, 0.5, fbL.data(), fbR.data(), kFrames, &none);
+    CHECK(rms(fbL, 0, kFrames) > 0.01);
+
+    // Multiple lanes routed to the same aux bus sum cleanly.
+    DrumKit summed;
+    summed.prepare(kSr);
+    std::vector<float> sMainL(kFrames, 0.0f), sMainR(kFrames, 0.0f);
+    std::array<std::vector<float>, kit::kVoiceCount> sAuxL, sAuxR;
+    const auto sAux = makeAux(sAuxL, sAuxR);
+    summed.trigger(0, kit::kDefaultKit[0], 1.0, 2);
+    summed.trigger(4, kit::kDefaultKit[4], 1.0, 2);
+    summed.render(flat, 0.5, sMainL.data(), sMainR.data(), kFrames, &sAux);
+    CHECK(rms(sMainL, 0, kFrames) == 0.0);
+    CHECK(rms(sAuxL[1], 0, kFrames) > 0.01);
+}
+
+TEST_CASE("Engine::process routes drum lanes to their configured aux stereo outputs", "[kit][multiout]") {
+    Engine engine;
+    engine.prepare(kSr, 512);
+    Params params;
+    params[ParamId::audition] = 1.0f;
+    params[ParamId::auditionGain] = 0.0f;
+    params[voiceOutputParam(0)] = 1.0f; // Kick -> Kick aux
+    params[voiceOutputParam(1)] = 2.0f; // Snare -> Snare aux
+    engine.strikeLane(0, 127);
+    engine.strikeLane(1, 127);
+
+    constexpr int kBlock = 512;
+    std::vector<float> mainL(kBlock, 1.0f), mainR(kBlock, 1.0f); // sentinel confirms clear
+    std::array<std::vector<float>, kDrumLaneCount> auxL, auxR;
+    AuxOutputs aux{};
+    for (int b = 0; b < kDrumLaneCount; ++b) {
+        auxL[static_cast<std::size_t>(b)].assign(kBlock, 1.0f);
+        auxR[static_cast<std::size_t>(b)].assign(kBlock, 1.0f);
+        aux[static_cast<std::size_t>(b)] = {auxL[static_cast<std::size_t>(b)].data(),
+                                            auxR[static_cast<std::size_t>(b)].data()};
+    }
+    MidiEventBuffer midi;
+    engine.process(params, {120.0, 0.0, false}, midi, mainL.data(), mainR.data(), kBlock, aux);
+
+    CHECK(rms(mainL, 0, kBlock) == 0.0);
+    CHECK(rms(mainR, 0, kBlock) == 0.0);
+    CHECK(rms(auxL[0], 0, kBlock) > 0.01);
+    CHECK(rms(auxL[1], 0, kBlock) > 0.01);
+    for (int b = 2; b < kDrumLaneCount; ++b) {
+        CHECK(rms(auxL[static_cast<std::size_t>(b)], 0, kBlock) == 0.0);
+        CHECK(rms(auxR[static_cast<std::size_t>(b)], 0, kBlock) == 0.0);
+    }
+}

@@ -9,7 +9,7 @@
 
 namespace kd {
 
-inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 66> kParamHelp{{
     {"macro{n}", "Moves everything this macro is routed to; the kit names what it does."},
     {"pad{n}Level", "How loud the pad plays, in decibels."},
     {"pad{n}Tune", "Transposes the pad in semitones, on top of the kit's tune."},
@@ -35,6 +35,7 @@ inline constexpr std::array<hba::core::ParamHelp, 65> kParamHelp{{
     {"pad{n}Solo", "Plays only the soloed pads."},
     {"pad{n}Choke", "Pads in the same group cut each other off, as a closed hat cuts an open one."},
     {"pad{n}Bus", "Sends the pad to the Body bus or the Air bus, each with its own level."},
+    {"pad{n}Output", "Sends the pad to Main or to a separate stereo output bus, keeping its Bus and Output levels."},
     {"pad{n}Size", "Granular: how long each grain lasts."},
     {"pad{n}Density", "Granular: how many grains overlap; a new one starts every Size divided by Density."},
     {"pad{n}Jitter", "Granular: moves each grain's read point at random, for a looser, grainier sound."},

@@ -87,7 +87,8 @@ void Engine::Impl::queueKit(int lane, const kit::Voice& voice, double velocity, 
         kitHits[static_cast<std::size_t>(at)] = kitHits[static_cast<std::size_t>(at - 1)];
         --at;
     }
-    kitHits[static_cast<std::size_t>(at)] = {std::max(0, delay), lane, velocity, voice};
+    kitHits[static_cast<std::size_t>(at)] = {std::max(0, delay), lane, asSet.choice(voiceOutputParam(lane)), velocity,
+                                             voice};
 }
 
 void Engine::Impl::queueStab(int note, int velocity, int offset) noexcept HBA_NONBLOCKING {
@@ -812,7 +813,7 @@ void Engine::Impl::emitBlockHits(const Block& b, double silenceAt, MidiEventBuff
 }
 
 void Engine::Impl::process(const Params& input, const Transport& transport, MidiEventBuffer& outMidi, float* left,
-                           float* right, int numSamples) noexcept HBA_NONBLOCKING {
+                           float* right, int numSamples, const AuxOutputs* aux) noexcept HBA_NONBLOCKING {
     hba::dsp::ScopedFlushDenormals ftz;
     outMidi.clear();
     sentCount = 0;
@@ -1001,7 +1002,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
         updatePosition(makeBlock(engaged, activeProg, windowStart, windowEnd), false);
         endStrikes(numSamples, outMidi);
         outMidi.sort();
-        renderAuditionAudio(params, left, right, numSamples);
+        renderAuditionAudio(params, left, right, numSamples, aux);
         return;
     }
 
@@ -1112,7 +1113,7 @@ void Engine::Impl::process(const Params& input, const Transport& transport, Midi
     endStrikes(numSamples, outMidi);
     outMidi.sort();
 
-    renderAuditionAudio(params, left, right, numSamples);
+    renderAuditionAudio(params, left, right, numSamples, aux);
 }
 
 // The lanes struck from the editor: a note-on at the block's first sample, its note-off 120 ms later (counted in
@@ -1220,8 +1221,8 @@ void Engine::Impl::silence() noexcept HBA_NONBLOCKING {
     controls = {};
 }
 
-void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float* right,
-                                       int numSamples) noexcept HBA_NONBLOCKING {
+void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float* right, int numSamples,
+                                       const AuxOutputs* aux) noexcept HBA_NONBLOCKING {
     int nextStab = 0;
     const auto playStabs = [&](int until) noexcept HBA_NONBLOCKING {
         for (; nextStab < stabEventCount; ++nextStab) {
@@ -1246,6 +1247,16 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
     if (right != nullptr)
         for (int i = 0; i < numSamples; ++i)
             right[i] = 0.0f;
+    if (aux != nullptr) {
+        for (const auto& bus : *aux) {
+            if (bus.left != nullptr)
+                for (int i = 0; i < numSamples; ++i)
+                    bus.left[i] = 0.0f;
+            if (bus.right != nullptr)
+                for (int i = 0; i < numSamples; ++i)
+                    bus.right[i] = 0.0f;
+        }
+    }
     const bool enabled = params.on(ParamId::audition);
     const double targetGain = enabled ? hba::dsp::dbToGain(static_cast<double>(params[ParamId::auditionGain])) : 0.0;
     if (enabled || !stabs.isSilent()) {
@@ -1264,19 +1275,40 @@ void Engine::Impl::renderAuditionAudio(const Params& params, float* left, float*
     // both.
     const BusSettings bus = busOf(params);
     float* const kitRight = right != nullptr ? right : left;
+    const auto auxAt = [aux](int offset) noexcept HBA_NONBLOCKING {
+        AuxOutputs sliced{};
+        if (aux != nullptr) {
+            for (std::size_t b = 0; b < sliced.size(); ++b) {
+                const auto& dst = (*aux)[b];
+                if (dst.left != nullptr && dst.right != nullptr)
+                    sliced[b] = {dst.left + offset, dst.right + offset};
+            }
+        }
+        return sliced;
+    };
     int from = 0, taken = 0;
     for (; taken < kitHitCount; ++taken) {
         const KitHit& h = kitHits[static_cast<std::size_t>(taken)];
         if (h.delay >= numSamples)
             break;
         if (h.delay > from) {
-            kit.render(bus, targetGain, left + from, kitRight + from, h.delay - from);
+            if (aux != nullptr) {
+                const AuxOutputs sliced = auxAt(from);
+                kit.render(bus, targetGain, left + from, kitRight + from, h.delay - from, &sliced);
+            } else {
+                kit.render(bus, targetGain, left + from, kitRight + from, h.delay - from);
+            }
             from = h.delay;
         }
         if (enabled)
-            kit.trigger(h.lane, h.voice, h.velocity);
+            kit.trigger(h.lane, h.voice, h.velocity, h.output);
     }
-    kit.render(bus, targetGain, left + from, kitRight + from, numSamples - from);
+    if (aux != nullptr) {
+        const AuxOutputs sliced = auxAt(from);
+        kit.render(bus, targetGain, left + from, kitRight + from, numSamples - from, &sliced);
+    } else {
+        kit.render(bus, targetGain, left + from, kitRight + from, numSamples - from);
+    }
     for (int i = taken; i < kitHitCount; ++i) {
         KitHit& later = kitHits[static_cast<std::size_t>(i - taken)];
         later = kitHits[static_cast<std::size_t>(i)];
@@ -1535,6 +1567,11 @@ void Engine::inputAllNotesOff() noexcept HBA_NONBLOCKING {
 void Engine::process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left,
                      float* right, int numSamples) noexcept HBA_NONBLOCKING {
     impl_->process(params, transport, outMidi, left, right, numSamples);
+}
+
+void Engine::process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left,
+                     float* right, int numSamples, const AuxOutputs& aux) noexcept HBA_NONBLOCKING {
+    impl_->process(params, transport, outMidi, left, right, numSamples, &aux);
 }
 
 void Engine::releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING { impl_->releaseAll(outMidi); }

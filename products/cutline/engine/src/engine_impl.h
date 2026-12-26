@@ -76,6 +76,7 @@ struct Engine::Impl {
     struct KitHit {
         int delay = 0;
         int lane = 0;
+        int output = 0;
         double velocity = 0.0;
         kit::Voice voice{};
     };
@@ -314,14 +315,15 @@ struct Engine::Impl {
     void releaseEndingBy(const Block& b, double beat, bool strict, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
-                 int numSamples) noexcept HBA_NONBLOCKING;
+                 int numSamples, const AuxOutputs* aux = nullptr) noexcept HBA_NONBLOCKING;
     // No hit, tail or filter memory of the kit's or the stabs' is left to sound.
     void clearAudio() noexcept HBA_NONBLOCKING;
     // Every note still sounding ends at the next block's first sample, and no strike waiting is played.
     void releaseAtNextBlock() noexcept HBA_NONBLOCKING;
     void releaseAll(MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void silence() noexcept HBA_NONBLOCKING;
-    void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples) noexcept HBA_NONBLOCKING;
+    void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples,
+                             const AuxOutputs* aux = nullptr) noexcept HBA_NONBLOCKING;
 
     void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING;
     void playRepeat(const Block& b) noexcept HBA_NONBLOCKING;

@@ -22,6 +22,13 @@
 
 namespace cl {
 
+// A non-interleaved stereo output buffer pair for an aux bus (null pointers indicate a disabled bus).
+struct StereoOut {
+    float* left = nullptr;
+    float* right = nullptr;
+};
+using AuxOutputs = std::array<StereoOut, kDrumLaneCount>;
+
 struct Transport {
     double bpm = 172.0;
     double ppq = 0.0;
@@ -94,6 +101,10 @@ class Engine {
     // them.
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
                  int numSamples) noexcept HBA_NONBLOCKING;
+    // Multi-output overload: lanes whose `voiceNOutput` targets a connected aux bus render dry into `aux[bus - 1]`,
+    // while lanes targeting Main (or a disabled aux bus) render through the shared bus into `left` and `right`.
+    void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
+                 int numSamples, const AuxOutputs& aux) noexcept HBA_NONBLOCKING;
 
     // How long the kit (and the slicer's stabs) sound after the last strike or note-off, at whichever end of their
     // travel the routes make the kit ring longest.

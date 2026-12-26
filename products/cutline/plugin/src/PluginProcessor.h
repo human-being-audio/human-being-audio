@@ -87,6 +87,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     hba::host::CpuLoad cpuLoad;
 
   private:
+    static BusesProperties makeOutputBuses();
     Transport readTransport(int numSamples);
     void ingestMidi(const juce::MidiBuffer& midi, const Transport& transport);
 

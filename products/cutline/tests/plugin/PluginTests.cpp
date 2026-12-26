@@ -891,6 +891,8 @@ TEST_CASE("cutline renders a mono host block beyond the prepared size", "[plugin
     cl::PluginProcessor proc;
     auto layout = proc.getBusesLayout();
     layout.outputBuses.set(0, juce::AudioChannelSet::mono());
+    for (int b = 1; b < layout.outputBuses.size(); ++b)
+        layout.outputBuses.set(b, juce::AudioChannelSet::disabled());
     REQUIRE(proc.setBusesLayout(layout));
     proc.prepareToPlay(48000, 64);
     FakePlayHead head;
@@ -1176,4 +1178,99 @@ TEST_CASE("The Cutline app plays nothing until the player does", "[plugin][stand
     const auto hosted = hba::host::playUntouched(*make(), true);
     CHECK(hosted.peak > 0.0f);
     CHECK(hosted.noteOns > 0);
+}
+
+TEST_CASE("Cutline exposes stereo multi-output buses, validates layouts, routes sparsely, and clears on bypass",
+          "[plugin][multiout]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    REQUIRE(proc.getBusCount(false) == kit::kOutputCount);
+    CHECK(proc.getBus(false, 0)->getName() == "Output");
+    CHECK(proc.getBus(false, 0)->getDefaultLayout() == juce::AudioChannelSet::stereo());
+    for (int lane = 0; lane < kit::kVoiceCount; ++lane) {
+        const auto* bus = proc.getBus(false, lane + 1);
+        REQUIRE(bus != nullptr);
+        CHECK(bus->getName() == juce::String(kit::kOutputNames[static_cast<std::size_t>(lane + 1)].data()));
+        CHECK(bus->getDefaultLayout() == juce::AudioChannelSet::stereo());
+    }
+
+    auto makeLayout = [&proc](juce::AudioChannelSet mainOut, std::initializer_list<int> activeAux) {
+        auto layout = proc.getBusesLayout();
+        layout.outputBuses.set(0, mainOut);
+        for (int b = 1; b < kit::kOutputCount; ++b)
+            layout.outputBuses.set(b, juce::AudioChannelSet::disabled());
+        for (const int b : activeAux)
+            layout.outputBuses.set(b, juce::AudioChannelSet::stereo());
+        return layout;
+    };
+
+    CHECK(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::stereo(), {1, 2, 3, 4, 5, 6, 7, 8})));
+    CHECK(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::stereo(), {})));
+    CHECK(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::stereo(), {5})));
+    CHECK(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::mono(), {})));
+    CHECK(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::disabled(), {})));
+
+    auto monoAux = makeLayout(juce::AudioChannelSet::stereo(), {});
+    monoAux.outputBuses.set(1, juce::AudioChannelSet::mono());
+    CHECK_FALSE(proc.checkBusesLayoutSupported(monoAux));
+    CHECK_FALSE(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::mono(), {1})));
+    CHECK_FALSE(proc.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::quadraphonic(), {})));
+
+    // Full multi-out: Kick -> aux 1, Open hat -> aux 6.
+    REQUIRE(proc.setBusesLayout(makeLayout(juce::AudioChannelSet::stereo(), {1, 2, 3, 4, 5, 6, 7, 8})));
+    proc.prepareToPlay(48000.0, 512);
+    {
+        PluginModel model(proc);
+        model.set(ParamId::audition, 1.0f);
+        model.set(ParamId::auditionGain, 0.0f);
+        model.set(voiceOutputParam(0), 1.0f);
+        model.set(voiceOutputParam(5), 6.0f);
+    }
+    proc.strikeLane(0, 127);
+    proc.strikeLane(5, 127);
+    juce::AudioBuffer<float> full(proc.getTotalNumOutputChannels(), 512);
+    for (int ch = 0; ch < full.getNumChannels(); ++ch)
+        std::fill_n(full.getWritePointer(ch), 512, 1.0f);
+    juce::MidiBuffer midi;
+    proc.processBlock(full, midi);
+    CHECK(proc.getBusBuffer(full, false, 0).getMagnitude(0, 512) == 0.0f);
+    CHECK(proc.getBusBuffer(full, false, 1).getMagnitude(0, 512) > 0.01f);
+    CHECK(proc.getBusBuffer(full, false, 6).getMagnitude(0, 512) > 0.01f);
+    for (int b : {2, 3, 4, 5, 7, 8})
+        CHECK(proc.getBusBuffer(full, false, b).getMagnitude(0, 512) == 0.0f);
+
+    // Bypass clears every enabled output bus.
+    for (int ch = 0; ch < full.getNumChannels(); ++ch)
+        std::fill_n(full.getWritePointer(ch), 512, 0.5f);
+    proc.processBlockBypassed(full, midi);
+    for (int b = 0; b < kit::kOutputCount; ++b)
+        CHECK(proc.getBusBuffer(full, false, b).getMagnitude(0, 512) == 0.0f);
+
+    // Sparse aux: only Main (0) and Closed hat (5) enabled. Kick routed to disabled aux 1 falls back to Main;
+    // Closed hat routed to enabled aux 5 plays on aux 5 (buffer channels 2..3).
+    REQUIRE(proc.setBusesLayout(makeLayout(juce::AudioChannelSet::stereo(), {5})));
+    REQUIRE(proc.getTotalNumOutputChannels() == 4);
+    proc.prepareToPlay(48000.0, 512);
+    {
+        PluginModel model(proc);
+        model.set(voiceOutputParam(4), 5.0f);
+    }
+    proc.strikeLane(0, 127);
+    proc.strikeLane(4, 127);
+    juce::AudioBuffer<float> sparse(4, 512);
+    sparse.clear();
+    midi.clear();
+    proc.processBlock(sparse, midi);
+    CHECK(proc.getBusBuffer(sparse, false, 0).getMagnitude(0, 512) > 0.01f);
+    CHECK(proc.getBusBuffer(sparse, false, 5).getMagnitude(0, 512) > 0.01f);
+
+    // State round-trip preserves voiceNOutput; missing keys default to Main (0).
+    juce::MemoryBlock saved;
+    proc.getStateInformation(saved);
+    PluginProcessor recalled;
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(recalled.currentParams().choice(voiceOutputParam(0)) == 1);
+    CHECK(recalled.currentParams().choice(voiceOutputParam(4)) == 5);
+    CHECK(recalled.currentParams().choice(voiceOutputParam(5)) == 6);
+    CHECK(recalled.currentParams().choice(voiceOutputParam(2)) == 0);
 }

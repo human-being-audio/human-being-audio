@@ -193,3 +193,30 @@ TEST_CASE("Kit note maps resolve built-in notes and per-lane overrides", "[core]
     }
     CHECK(midiNoteLabel(60) == "C4");
 }
+
+TEST_CASE("Each lane has a stereo output routing parameter defaulting to Main", "[core][multiout]") {
+    REQUIRE(kit::kOutputCount == 1 + kit::kVoiceCount);
+    CHECK(kit::kOutputNames[0] == "Main");
+    const Params defaults;
+    for (int lane = 0; lane < kit::kVoiceCount; ++lane) {
+        const ParamId id = voiceOutputParam(lane);
+        const auto& s = spec(id);
+        const std::string expectedKey = "voice" + std::to_string(lane + 1) + "Output";
+        INFO(expectedKey);
+        CHECK(s.key == expectedKey);
+        CHECK(findParam(expectedKey) == id);
+        CHECK(s.kind == ParamKind::choice);
+        CHECK(s.choices.size() == static_cast<std::size_t>(kit::kOutputCount));
+        CHECK(s.choices[0] == "Main");
+        CHECK(s.choices[static_cast<std::size_t>(lane + 1)] == choices::keysLane[static_cast<std::size_t>(lane)]);
+        CHECK(s.def == 0.0f);
+        CHECK(defaults.choice(id) == 0);
+        CHECK_FALSE(s.featured);
+        CHECK(s.automatable);
+        CHECK_FALSE(isDestination(id));
+        CHECK(s.group == voiceGroup(lane));
+        CHECK(formatValue(s, static_cast<float>(lane + 1)) == choices::keysLane[static_cast<std::size_t>(lane)]);
+        CHECK(parseValue(s, choices::keysLane[static_cast<std::size_t>(lane)]) == Approx(static_cast<float>(lane + 1)));
+    }
+    CHECK(featuredCount() <= 64);
+}

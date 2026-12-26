@@ -113,6 +113,119 @@ TEST_CASE("Kit sums both buses, honours velocity and chokes only the open hat") 
     CHECK(a.r[390] == 0);
     CHECK(a.l[390] > .24f);
 }
+TEST_CASE("Kit routes pads to stereo aux outputs, nulls against Main, falls back when disabled, and crossfades cleanly",
+          "[multiout]") {
+    const auto makeBuffers = [](int frames) {
+        struct Buffers {
+            std::vector<float> mainL, mainR;
+            std::array<std::vector<float>, kd::kPads> auxL, auxR;
+            kd::AuxOutputs aux{};
+            explicit Buffers(int n) : mainL(static_cast<std::size_t>(n)), mainR(static_cast<std::size_t>(n)) {
+                for (std::size_t i = 0; i < kd::kPads; ++i) {
+                    auxL[i].assign(static_cast<std::size_t>(n), 0.f);
+                    auxR[i].assign(static_cast<std::size_t>(n), 0.f);
+                    aux[i] = {auxL[i].data(), auxR[i].data()};
+                }
+            }
+        };
+        return Buffers(frames);
+    };
+
+    constexpr int kFrames = 512;
+    // Reference: all pads on Main, with non-unity Output, Body and Air levels.
+    Rig ref;
+    ref.params[ParamId::level] = -6;
+    ref.params[ParamId::bodyLevel] = -3;
+    ref.params[ParamId::airLevel] = -5;
+    ref.pad(0, F::pan) = -1;
+    ref.pad(1, F::pan) = 0.5f;
+    ref.pad(4, F::pan) = 1;
+    ref.load();
+    ref.sampler.noteOn(0, 0.8f);
+    ref.sampler.noteOn(1, 0.6f);
+    ref.sampler.noteOn(4, 1.0f);
+    ref.play(kFrames);
+
+    // Multi-out: pad 0 -> aux 1 (Kick), pad 1 -> aux 2 (Snare), pad 4 -> Main (0).
+    Rig multi;
+    multi.params = ref.params;
+    multi.pad(0, F::output) = 1;
+    multi.pad(1, F::output) = 2;
+    multi.pad(4, F::output) = 0;
+    multi.load();
+    multi.sampler.noteOn(0, 0.8f);
+    multi.sampler.noteOn(1, 0.6f);
+    multi.sampler.noteOn(4, 1.0f);
+    auto bufs = makeBuffers(kFrames);
+    multi.sampler.addTo(bufs.mainL.data(), bufs.mainR.data(), kFrames, 1, bufs.aux);
+
+    // Isolation: Main has only pad 4 (panned right), aux 1 has only pad 0 (panned left), aux 2 has only pad 1.
+    CHECK(std::abs(bufs.mainL[200]) == 0.f);
+    CHECK(std::abs(bufs.mainR[200]) > 0.1f);
+    CHECK(std::abs(bufs.auxL[0][200]) > 0.1f);
+    CHECK(std::abs(bufs.auxR[0][200]) == 0.f);
+    CHECK(std::abs(bufs.auxL[1][200]) > 0.05f);
+    CHECK(std::abs(bufs.auxR[1][200]) > 0.05f);
+    for (std::size_t b = 2; b < kd::kPads; ++b) {
+        CHECK(std::ranges::all_of(bufs.auxL[b], [](float v) { return v == 0.f; }));
+        CHECK(std::ranges::all_of(bufs.auxR[b], [](float v) { return v == 0.f; }));
+    }
+
+    // Null test: summing Main + all aux outputs matches the stereo all-Main mix exactly (no level jump).
+    float maxErr = 0.f;
+    for (int n = 0; n < kFrames; ++n) {
+        float sumL = bufs.mainL[static_cast<std::size_t>(n)];
+        float sumR = bufs.mainR[static_cast<std::size_t>(n)];
+        for (std::size_t b = 0; b < kd::kPads; ++b) {
+            sumL += bufs.auxL[b][static_cast<std::size_t>(n)];
+            sumR += bufs.auxR[b][static_cast<std::size_t>(n)];
+        }
+        maxErr = std::max(maxErr, std::abs(sumL - ref.l[static_cast<std::size_t>(n)]));
+        maxErr = std::max(maxErr, std::abs(sumR - ref.r[static_cast<std::size_t>(n)]));
+    }
+    CHECK(maxErr < 1.e-6f);
+
+    // Fallback: a pad routed to a disabled (null) aux bus falls back cleanly to Main.
+    Rig fb;
+    fb.pad(0, F::output) = 3;
+    fb.load();
+    fb.sampler.noteOn(0, 1.0f);
+    kd::AuxOutputs none{};
+    std::vector<float> fbL(kFrames, 0.f), fbR(kFrames, 0.f);
+    fb.sampler.addTo(fbL.data(), fbR.data(), kFrames, 1, none);
+    CHECK(std::abs(fbL[200]) > 0.2f);
+    CHECK(std::abs(fbR[200]) > 0.2f);
+
+    // Multiple pads routed to the same aux bus sum cleanly.
+    Rig shared;
+    shared.pad(0, F::output) = 4;
+    shared.pad(1, F::output) = 4;
+    shared.load();
+    shared.sampler.noteOn(0, 0.5f);
+    shared.sampler.noteOn(1, 0.5f);
+    auto sBuf = makeBuffers(kFrames);
+    shared.sampler.addTo(sBuf.mainL.data(), sBuf.mainR.data(), kFrames, 1, sBuf.aux);
+    CHECK(std::ranges::all_of(sBuf.mainL, [](float v) { return v == 0.f; }));
+    CHECK(std::abs(sBuf.auxL[3][200] - 0.5f) < 1.e-5f);
+
+    // Live switch crossfades smoothly with no hard step discontinuity.
+    Rig live;
+    live.source(4800, 0.5f);
+    live.pad(0, F::output) = 0;
+    live.load();
+    live.sampler.noteOn(0, 1.0f);
+    auto lBuf = makeBuffers(256);
+    live.sampler.addTo(lBuf.mainL.data(), lBuf.mainR.data(), 256, 1, lBuf.aux);
+    live.pad(0, F::output) = 1;
+    live.begin();
+    auto lBuf2 = makeBuffers(256);
+    live.sampler.addTo(lBuf2.mainL.data(), lBuf2.mainR.data(), 256, 1, lBuf2.aux);
+    // Sum stays flat across the crossfade and aux 1 ramps in without jumping straight to 0.5.
+    CHECK(lBuf2.auxL[0][0] < 0.05f);
+    CHECK(lBuf2.auxL[0][255] > 0.4f);
+    for (std::size_t n = 0; n < 256; ++n)
+        CHECK(std::abs(lBuf2.mainL[n] + lBuf2.auxL[0][n] - 0.5f) < 1.e-4f);
+}
 TEST_CASE("A hit on a silent pad plays its pan at once, though a pan move was still gliding when the pad fell silent") {
     // The hit as a new instance plays it: panned hard left from its first sample.
     const auto hit = [](Rig& a) {

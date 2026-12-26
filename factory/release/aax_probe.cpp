@@ -153,6 +153,8 @@ void render(int rate, int block, int inputs, int outputs, int key, Mode mode) {
     if (layout.inputBuses.size() > 1)
         layout.inputBuses.set(1, channels(key));
     layout.outputBuses.set(0, channels(outputs));
+    for (int b = 1; b < layout.outputBuses.size(); ++b)
+        layout.outputBuses.set(b, juce::AudioChannelSet::disabled());
     require(p->setBusesLayout(layout), "rejected layout");
     p->setNonRealtime(offline);
     p->setRateAndBufferSizeDetails(rate, block);

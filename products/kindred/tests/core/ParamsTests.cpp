@@ -60,6 +60,33 @@ TEST_CASE("Every pad and Motion field names its own parameter", "[params]") {
     CHECK(padEngine(p, 0) == PadEngine::classic);
 }
 
+TEST_CASE("Every pad has a stereo output routing parameter defaulting to Main", "[params][multiout]") {
+    REQUIRE(kOutputCount == 1 + kPadCount);
+    CHECK(choices::output[0] == "Main");
+    const Params defaults;
+    for (int p = 0; p < kPadCount; ++p) {
+        const auto id = padParam(p, PadField::output);
+        const auto& s = spec(id);
+        const std::string expectedKey = "pad" + std::to_string(p + 1) + "Output";
+        INFO(expectedKey);
+        CHECK(s.key == expectedKey);
+        CHECK(findParam(expectedKey) == id);
+        CHECK(padOf(id) == p);
+        CHECK(padFieldOf(id) == PadField::output);
+        CHECK(s.kind == ParamKind::choice);
+        CHECK(s.choices.size() == static_cast<std::size_t>(kOutputCount));
+        CHECK(s.choices[0] == "Main");
+        CHECK(s.choices[static_cast<std::size_t>(p + 1)] == kPadNames[static_cast<std::size_t>(p)]);
+        CHECK(s.def == 0.0f);
+        CHECK(defaults.choice(id) == 0);
+        CHECK_FALSE(s.featured);
+        CHECK(s.automatable);
+        CHECK_FALSE(modDestFor(id).has_value());
+        CHECK(formatValue(s, static_cast<float>(p + 1)) == kPadNames[static_cast<std::size_t>(p)]);
+        CHECK(parseValueText(s, kPadNames[static_cast<std::size_t>(p)]) == static_cast<float>(p + 1));
+    }
+}
+
 TEST_CASE("Every pad has the sample engines' rows, as the shared rows give them", "[params][engines]") {
     using hba::core::SampleField;
     for (int p = 0; p < kPadCount; ++p) {
