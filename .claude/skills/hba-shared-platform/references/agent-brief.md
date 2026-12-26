@@ -52,6 +52,8 @@ Export these in every shell that builds, so ccache hits across worktrees:
 - Build products one at a time, from `products/<slug>`, with the dev and engine presets as in `AGENTS.md`. Keep at
   most three build folders, delete each once it passes, and delete all of yours before you report. Disk is
   shared with the other agents.
+- Run every build and test suite through `python3 factory/quality/build_slot.py -- <command>`, which waits its turn
+  with the other agents' builds. Start it in the background and let its exit wake you; don't poll with `sleep`.
 - If you touch `modules/`: run the modules suite and every product's dev preset, unless your ticket narrows it.
 - If you change an engine API: build `factory/showcase` and keep `research/` compiling.
 - If presets, `parameters.json` or quoted code move: run `npm test` in `web/`.

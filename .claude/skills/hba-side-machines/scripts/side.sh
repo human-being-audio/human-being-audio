@@ -5,6 +5,7 @@
 #   side.sh codex-status           check both Codex CLIs and logins without starting a thread
 #   side.sh win <script.ps1>       run a PowerShell script on the Windows machine
 #   side.sh ubuntu '<command>'     run a command on the Ubuntu machine with its build toolchain on PATH
+#   side.sh win-build, ubuntu-build   the same for a build or tests, one at a time on each machine
 set -uo pipefail
 
 WIN_HOST=desktop-530k0jr
@@ -64,7 +65,16 @@ win() {
 
 ubuntu() {
   local remote=${1:?usage: side.sh ubuntu '<command>'}
-  "${UBUNTU_SSH[@]}" "source ~/.cache/hba-sysroot/env.sh && $remote" 2>&1 | quiet
+  # One base folder over the clone and every worktree lets them share ccache's objects.
+  local share='export CCACHE_BASEDIR=~/src CCACHE_NOHASHDIR=1'
+  "${UBUNTU_SSH[@]}" "source ~/.cache/hba-sysroot/env.sh && $share && $remote" 2>&1 | quiet
+}
+
+# usage: in_turn <machine> <win or ubuntu> <argument>
+in_turn() {
+  local machine=$1
+  shift
+  exec python3 "$(dirname "$0")/../../../../factory/quality/build_slot.py" --queue "$machine" -- bash "$0" "$@"
 }
 
 codex_status() {
@@ -97,5 +107,7 @@ case "${1:-}" in
   codex-status) codex_status ;;
   win) shift; win "$@" ;;
   ubuntu) shift; ubuntu "$@" ;;
-  *) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  win-build) shift; in_turn windows win "$@" ;;
+  ubuntu-build) shift; in_turn ubuntu ubuntu "$@" ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
