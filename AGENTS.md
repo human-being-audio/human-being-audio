@@ -40,7 +40,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `RunTidy.cmake`
   - `VisageClasses.cmake` and `CheckVisageClasses.cmake` (the Visage Objective-C classes each product renames with its own prefix on macOS, and the test that a built bundle holds no other)
   - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, `assertions`, the one build without `NDEBUG`, which is what compiles Visage's assertions in, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
-  - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined)
+  - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined; and the tests' home, an empty folder in the build in place of the developer's, except on Windows)
   - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, at a display's scale of 1 and, as `assertions-2x`, of 2, and the Ubuntu job builds and plays Diptych's)
   - `windows-release.ps1`
   - `with-window-manager.sh`

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <hba/host/offline_export.h>
+#include <hba/host/preset_save.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -53,6 +54,19 @@ TEST_CASE("A folder that can't be made is still reported") {
     CHECK(hba::host::ensureDirectory(blocker).failed());
     CHECK(hba::host::ensureDirectory(blocker.getChildFile("below")).failed());
 }
+
+#if !JUCE_WINDOWS
+TEST_CASE("A preset a test saves lands in the tests' own home, not in the player's Music folder") {
+    const auto home = juce::SystemStats::getEnvironmentVariable("HBA_TEST_HOME", {});
+    INFO("CTest gives every test a home in the build folder (cmake/test-budget): run this through ctest");
+    REQUIRE(home.isNotEmpty());
+    const auto folder = hba::host::studioUserDirectory("HBA Directory Tests " + juce::Uuid().toString(), "Presets");
+    REQUIRE(folder.isAChildOf(juce::File(home)));
+    const auto saved = hba::host::writeUserPreset(folder.getFullPathName().toStdString(), "Glass Pad", "{}", false);
+    CHECK(saved.status == hba::host::PresetSaveStatus::saved);
+    CHECK(folder.getChildFile("Glass Pad.json").loadFileAsString() == "{}");
+}
+#endif
 
 TEST_CASE("An export file is named for the preset, or for the product when the preset's name leaves nothing") {
     const juce::String product = "HBA Directory Tests " + juce::Uuid().toString();
