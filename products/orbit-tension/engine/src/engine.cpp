@@ -836,40 +836,44 @@ class NodeProcessor {
         const double contour = std::clamp(c.feedback * 0.85 + (morph01 - 0.35) * 0.75, -1.0, 1.0);
         // The last tap plays by the fraction, so Spread brings each one in without a step.
         const double taps = std::clamp(8.0 + 16.0 * c.spread, 8.0, 24.0);
-        const int activeTaps = static_cast<int>(std::ceil(taps));
-
-        if (std::abs(taps - haloCachedTaps_) > 1.0e-4 || std::abs(contour - haloCachedContour_) > 1.0e-4) {
-            double sumEnvSq = 0.0;
-            for (int i = 0; i < activeTaps; ++i) {
-                const auto ui = static_cast<std::size_t>(i);
-                const auto& p = kHaloPulses[ui];
-                const double env = haloContourEnvelope(p.normTime, contour) * std::min(1.0, taps - i);
+        const bool reshaped = std::abs(contour - haloCachedContour_) > 1.0e-4;
+        if (reshaped) {
+            haloCachedContour_ = contour;
+            haloTapsMade_ = 0;
+        }
+        if (reshaped || std::abs(taps - haloCachedTaps_) > 1.0e-4) {
+            haloCachedTaps_ = taps;
+            haloTapsPlayed_ = static_cast<std::size_t>(std::ceil(taps));
+            for (; haloTapsMade_ < haloTapsPlayed_; ++haloTapsMade_) {
+                const auto& p = kHaloPulses[haloTapsMade_];
+                const double env = haloContourEnvelope(p.normTime, haloCachedContour_);
                 const double tap = static_cast<double>(p.sign) * env;
                 const double pan = static_cast<double>(p.pan);
-                haloTapGainL_[ui] = tap * (0.707 - 0.293 * pan);
-                haloTapGainR_[ui] = tap * (0.707 + 0.293 * pan);
-                sumEnvSq += env * env;
+                const double before = haloTapsMade_ > 0 ? haloTaps_[haloTapsMade_ - 1].energyThrough : 0.0;
+                haloTaps_[haloTapsMade_] = {tap * (0.707 - 0.293 * pan), tap * (0.707 + 0.293 * pan), before,
+                                            before + env * env};
             }
-            const double norm = 1.05 / std::sqrt(std::max(sumEnvSq, 0.12));
-            for (int i = 0; i < activeTaps; ++i) {
-                const auto ui = static_cast<std::size_t>(i);
-                haloTapGainL_[ui] *= norm;
-                haloTapGainR_[ui] *= norm;
-            }
-            haloCachedTaps_ = taps;
-            haloCachedContour_ = contour;
+            const HaloTap& last = haloTaps_[haloTapsPlayed_ - 1];
+            haloLastTap_ = taps - static_cast<double>(haloTapsPlayed_ - 1);
+            const double energy =
+                last.energyBefore + (last.energyThrough - last.energyBefore) * haloLastTap_ * haloLastTap_;
+            haloTapNorm_ = 1.05 / std::sqrt(std::max(energy, 0.12));
         }
 
         double earlyL = 0.0;
         double earlyR = 0.0;
         const double winSamp = winMs * 0.001 * sr_;
         const double haloMaxD = haloInL_.maxDelaySamples();
-        for (int i = 0; i < activeTaps; ++i) {
-            const auto ui = static_cast<std::size_t>(i);
-            const double dSamp = std::clamp(kHaloPulses[ui].normTime * winSamp, 2.0, haloMaxD);
-            earlyL += haloTapGainL_[ui] * haloInL_.read(dSamp);
-            earlyR += haloTapGainR_[ui] * haloInR_.read(dSamp);
+        double tapL = 0.0, tapR = 0.0;
+        for (std::size_t i = 0; i < haloTapsPlayed_; ++i) {
+            const double dSamp = std::clamp(kHaloPulses[i].normTime * winSamp, 2.0, haloMaxD);
+            tapL = haloTaps_[i].left * haloInL_.read(dSamp);
+            tapR = haloTaps_[i].right * haloInR_.read(dSamp);
+            earlyL += tapL;
+            earlyR += tapR;
         }
+        earlyL = haloTapNorm_ * (earlyL - (1.0 - haloLastTap_) * tapL);
+        earlyR = haloTapNorm_ * (earlyR - (1.0 - haloLastTap_) * tapR);
 
         // Two cascaded stereo Schroeder allpass diffusers melt sparse impulses into lush velvet density.
         const double diffG = 0.35 + 0.28 * c.spread;
@@ -1024,8 +1028,16 @@ class NodeProcessor {
     std::array<double, 4> haloBaseMs_{31.7, 43.1, 57.3, 73.9};
     std::array<double, 4> haloHp_{};
     std::array<double, 4> haloDamp_{};
-    std::array<double, 24> haloTapGainL_{};
-    std::array<double, 24> haloTapGainR_{};
+    // The halo's taps at the cached contour, made as Spread first asks for each, and each one's energy with those
+    // before it, so a change of Spread redoes only the last tap's share and the level.
+    struct HaloTap {
+        double left = 0.0, right = 0.0;
+        double energyBefore = 0.0, energyThrough = 0.0;
+    };
+    std::array<HaloTap, 24> haloTaps_{};
+    std::size_t haloTapsMade_ = 0, haloTapsPlayed_ = 0;
+    double haloLastTap_ = 1.0;
+    double haloTapNorm_ = 1.0;
     double haloCachedTaps_ = -1.0;
     double haloCachedContour_ = -2.0;
     hba::dsp::KroneckerScattering4 haloScat_{};
