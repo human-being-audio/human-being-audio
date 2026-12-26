@@ -160,7 +160,6 @@ struct HybridExciterA {
     double lpState = 0.0;
     TptSvf noiseFormant1;
     TptSvf noiseFormant2;
-    double activity = 0.0;
 
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
         rng.seed(seed);
@@ -171,7 +170,6 @@ struct HybridExciterA {
         lpState = 0.0;
         noiseFormant1.reset();
         noiseFormant2.reset();
-        activity = 0.0;
     }
 
     void trigger() noexcept HBA_NONBLOCKING {
@@ -322,8 +320,6 @@ struct HybridExciterA {
         }
 
         outContinuousDrive = cont;
-        const double act = std::abs(exc) + 0.35 * std::abs(cont);
-        activity += (act > activity ? 0.12 : 0.001) * (act - activity);
         return exc;
     }
 };
@@ -1158,13 +1154,11 @@ struct Engine::Impl {
         double worstGr = 1.0;
         double peakAmpEnv = 0.0;
         double peakModEnv = 0.0;
-        double peakExcAct = 0.0;
         double peakWgEnergy = 0.0;
         double peakBodyEnergy = 0.0;
 
         ModConfigs lastLiveMods{};
         ModSums lastSums{};
-        ModSends lastSends{};
         Params modParams = params;
         std::array<float, kFreeEgCount> leadFreeVals{};
         float leadFreePhase = 0.0f;
@@ -1348,7 +1342,7 @@ struct Engine::Impl {
             laneClock.freeSec = freeClockSec;
             lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
                                                                   motionScale, &modPlayback);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
 
             auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
                 return Matrix::moved(params, lastSums, id);
@@ -1390,8 +1384,7 @@ struct Engine::Impl {
                             evalFreeEgLane(freeCurves[static_cast<std::size_t>(fl)], v.freeEgPhase, freeEgMode) *
                             static_cast<float>(motionScale);
                     }
-                    ModSends vSends{};
-                    const ModSums vSums = Matrix::sums(routes, vSrc, vSends);
+                    const ModSums vSums = Matrix::sums(routes, vSrc);
                     voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(vSums);
                 }
             }
@@ -1738,7 +1731,6 @@ struct Engine::Impl {
                         osR[static_cast<std::size_t>(k)] += static_cast<float>(sigR * voiceGain);
                     }
 
-                    peakExcAct = std::max(peakExcAct, v.exciterA.activity);
                     peakWgEnergy = std::max(peakWgEnergy, v.waveguide.energyEnv);
                     peakBodyEnergy = std::max(peakBodyEnergy, v.body.energyEnv);
                 }
@@ -1843,7 +1835,6 @@ struct Engine::Impl {
         telemetry.stereoCorr = (denom > 1.0e-12) ? static_cast<float>(std::clamp(sumProdLR / denom, -1.0, 1.0)) : 1.0f;
         telemetry.ampEnvPeak = static_cast<float>(peakAmpEnv);
         telemetry.modEnvPeak = static_cast<float>(peakModEnv);
-        telemetry.exciterActivity = static_cast<float>(std::clamp(peakExcAct, 0.0, 1.5));
         telemetry.wgEnergy = static_cast<float>(std::clamp(peakWgEnergy, 0.0, 1.5));
         telemetry.bodyEnergy = static_cast<float>(std::clamp(peakBodyEnergy, 0.0, 1.5));
 
@@ -1862,14 +1853,11 @@ struct Engine::Impl {
             static_cast<float>(std::clamp(modParams[ParamId::excForce] + 0.14 * mSweepTel, 0.0, 1.0));
         telemetry.effectiveDispersion =
             static_cast<float>(std::clamp(modParams[ParamId::wgDispersion] + 0.28 * mSweepTel, 0.0, 1.0));
-        telemetry.effectiveMorph = std::clamp(modParams[ParamId::morph], 0.0f, 1.0f);
         telemetry.effectiveVowel =
             static_cast<float>(std::clamp(modParams[ParamId::formantVowel] + 0.34 * mSweepTel, 0.0, 1.0));
-        telemetry.effectiveShiftSt = modParams[ParamId::formantShift];
         telemetry.effectiveSkirt =
             static_cast<float>(std::clamp(modParams[ParamId::formantSkirt] + 0.16 * mSweepTel, 0.0, 1.0));
         telemetry.effectiveFiltHz = static_cast<float>(std::clamp(lastLeadFiltHz, 20.0, 20000.0));
-        telemetry.effectiveFiltRes = modParams[ParamId::filtRes];
         telemetry.effectiveBodyMorph =
             static_cast<float>(std::clamp(modParams[ParamId::bodyMorph] + 0.55 * mSweepTel, 0.0, 1.0));
         telemetry.effectiveBodyInharm =
@@ -1899,7 +1887,6 @@ struct Engine::Impl {
             telemetry.outWaveR[static_cast<std::size_t>(i)] = waveRingR[static_cast<std::size_t>(idx)];
         }
         telemetry.spectrum = spectrum.smoothed;
-        telemetry.modSends = lastSends;
         for (int s = 0; s < kModSourceCount; ++s)
             telemetry.source[static_cast<std::size_t>(s)] = static_cast<float>(modSources[static_cast<std::size_t>(s)]);
 
