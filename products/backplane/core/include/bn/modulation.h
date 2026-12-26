@@ -38,7 +38,7 @@ enum class ModSource : std::uint8_t {
     flux,     // Live input spectral onset flux (0..1)
     wheel,    // MIDI CC1 (0..1)
     pressure, // MIDI channel pressure / aftertouch (0..1)
-    note,     // MIDI note (-1 at C0, 0 at C3, +1 at C6)
+    note,     // MIDI note (-1 at C1, 0 at C4, +1 at C7)
     macro1,
     macro2,
     macro3,
