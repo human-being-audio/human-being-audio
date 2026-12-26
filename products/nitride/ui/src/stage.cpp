@@ -752,7 +752,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const float r = ctx_.px(8.0f);
         const auto& t = ctx_.theme;
         const auto& snap = ctx_.model.visuals();
-        const Params played = ctx_.model.playedParams();
+        const Params played = ctx_.model.playedFilters();
         const int f1Idx = played.choice(ParamId::filt1Model);
         const int f2Idx = played.choice(ParamId::filt2Model);
         const int routeIdx = played.choice(ParamId::filtRouting);

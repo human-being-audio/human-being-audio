@@ -1282,6 +1282,7 @@ class SculptPadCard final : public visage::Frame, public Live {
         if (snap.active) {
             k.add(snap.spectrum[8]);
             k.add(snap.subCorrelation);
+            k.add(snap.effectiveCutoffHz);
         }
         const float now = k.asFloat();
         if (now != drawnKey_ || snap.active) {
@@ -1337,7 +1338,7 @@ class SculptPadCard final : public visage::Frame, public Live {
         // 2. Exact 23-model FilterResponse curve!
         {
             std::array<float, hba::dsp::kPicturePoints> db{};
-            ctx_.model.filterCurve(p, unitToFreq(0.0f), unitToFreq(1.0f), db);
+            ctx_.model.filterCurve(ctx_.model.playedFilter(), unitToFreq(0.0f), unitToFreq(1.0f), db);
             // The box runs past the plot, so that a line along its edge keeps its width.
             const float pad = ctx_.px(4.0f), tall = gh + 2.0f * pad;
             if (curve_.numPoints() != hba::dsp::kPicturePoints)

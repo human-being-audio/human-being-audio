@@ -319,8 +319,8 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     fh.x = static_cast<int>(ParamId::filterCutoff);
     fh.y = static_cast<int>(ParamId::filterRes);
     fh.place = [&ctx](bool played) {
-        const float cut = played ? ctx.model.played(static_cast<int>(ParamId::filterCutoff))
-                                 : ctx.model.restParams()[ParamId::filterCutoff];
+        const float cut =
+            played ? ctx.model.playedFilter()[ParamId::filterCutoff] : ctx.model.restParams()[ParamId::filterCutoff];
         const float res = played ? ctx.model.played(static_cast<int>(ParamId::filterRes))
                                  : ctx.model.restParams()[ParamId::filterRes];
         return visage::Point{kFreqAxis.unit(cut), std::clamp(res, 0.0f, 1.0f)};
@@ -343,12 +343,14 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::filterShape));
         k.add(ctx.model.get(ParamId::subSplitHz));
         k.add(ctx.model.get(ParamId::subLock));
+        k.add(static_cast<float>(ctx.model.filterRate()));
+        k.add(ctx.model.visuals().effectiveCutoffHz);
         return k.asFloat();
     };
     g.onPaint = [&ctx, trace, restTrace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const auto& snap = ctx.model.visuals();
-        const Params played = ctx.model.playedParams();
+        const Params played = ctx.model.playedFilter();
         const auto fm = filterModelAt(played.choice(ParamId::filterModel));
         const auto& finfo = hba::dsp::filterInfo(fm);
 

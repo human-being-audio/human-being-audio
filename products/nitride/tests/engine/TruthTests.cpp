@@ -1564,3 +1564,88 @@ TEST_CASE("Oscillator A plays a table's harmonics and under -74 dB between them"
                 CHECK(hba::dsp::probe::inharmonicDb(out.data() + 24000, 65536, hz, 48000.0) < -74.0);
             }
 }
+
+TEST_CASE("The filters' reported cutoffs are the ones the lead voice plays", "[truth][filter][picture]") {
+    // The steady part of one note, and what the engine says its filters stand at.
+    struct Take {
+        std::vector<float> out;
+        float f1 = 0.0f, f2 = 0.0f;
+    };
+    const auto play = [](const hl::Params& p, int note, float velocity) {
+        hl::Engine eng;
+        eng.prepare(48000.0, 256);
+        eng.noteOn(note, velocity, 1);
+        Take take;
+        take.out = render(eng, p, 36000);
+        take.f1 = eng.telemetry().effectiveF1Hz;
+        take.f2 = eng.telemetry().effectiveF2Hz;
+        return take;
+    };
+    hl::Params p = strikeOnlyParams(hl::StrikeMode::tine);
+    p[hl::ParamId::strikeLevel] = 0.0f;
+    p[hl::ParamId::oscALevel] = 0.8f;
+    p[hl::ParamId::oscAPos] = 1.0f;
+    p[hl::ParamId::unisonVoices] = 0.0f;
+    p[hl::ParamId::filt1Model] = static_cast<float>(hl::FilterModel::sineLp24);
+    p[hl::ParamId::filt1Cutoff] = 700.0f;
+    p[hl::ParamId::filt1EnvAmt] = 0.0f;
+    p[hl::ParamId::filt1FmAmt] = 0.0f;
+    p[hl::ParamId::filt1KeyTrack] = 0.0f;
+    p[hl::ParamId::filt2Model] = static_cast<float>(hl::FilterModel::hp24) + 1.0f;
+    p[hl::ParamId::filt2Cutoff] = 300.0f;
+    p[hl::ParamId::filt2EnvAmt] = 0.0f;
+    p[hl::ParamId::filt2KeyTrack] = 0.0f;
+    p[hl::ParamId::velToFilt] = 0.0f;
+    p[hl::ParamId::ampSustain] = 1.0f;
+    p[hl::ParamId::fltAttack] = 1.0f;
+    p[hl::ParamId::fltSustain] = 1.0f;
+
+    struct Move {
+        const char* name;
+        std::vector<std::pair<hl::ParamId, float>> set;
+        int note;
+        float velocity;
+        double f1Octaves, f2Octaves;
+    };
+    const std::vector<Move> moves{
+        {"the knob", {}, 72, 0.5f, 0.0, 0.0},
+        {"a high note", {{hl::ParamId::filt1KeyTrack, 1.0f}, {hl::ParamId::filt2KeyTrack, 0.5f}}, 84, 0.5f, 2.0, 1.0},
+        {"a low note", {{hl::ParamId::filt1KeyTrack, 1.0f}, {hl::ParamId::filt2KeyTrack, 0.5f}}, 36, 0.5f, -2.0, -1.0},
+        {"the envelope", {{hl::ParamId::filt1EnvAmt, 0.4f}, {hl::ParamId::filt2EnvAmt, -0.2f}}, 60, 0.5f, 2.08, -1.04},
+        {"a hard note", {{hl::ParamId::velToFilt, 0.8f}}, 60, 1.0f, 1.2, 0.72},
+        {"a soft note", {{hl::ParamId::velToFilt, 0.8f}}, 60, 0.1f, -0.96, -0.576},
+    };
+    for (const auto& move : moves) {
+        CAPTURE(move.name);
+        hl::Params moved = p;
+        for (const auto& [id, value] : move.set)
+            moved[id] = value;
+        const auto heard = play(moved, move.note, move.velocity);
+        CHECK(std::log2(heard.f1 / 700.0) == Catch::Approx(move.f1Octaves).margin(0.01));
+        CHECK(std::log2(heard.f2 / 300.0) == Catch::Approx(move.f2Octaves).margin(0.01));
+
+        // The same note with nothing moving the filters and their knobs at the reported cutoffs sounds the same.
+        hl::Params still = p;
+        still[hl::ParamId::filt1Cutoff] = heard.f1;
+        still[hl::ParamId::filt2Cutoff] = heard.f2;
+        const auto again = play(still, move.note, move.velocity);
+        double difference = 0.0, energy = 0.0;
+        for (std::size_t i = 24000; i < heard.out.size(); ++i) {
+            difference += std::pow(static_cast<double>(heard.out[i]) - static_cast<double>(again.out[i]), 2.0);
+            energy += std::pow(static_cast<double>(heard.out[i]), 2.0);
+        }
+        REQUIRE(energy > 1.0e-6);
+        CHECK(10.0 * std::log10(std::max(1.0e-20, difference / energy)) < -30.0);
+    }
+
+    hl::Engine eng;
+    eng.prepare(48000.0, 256);
+    p[hl::ParamId::filt1KeyTrack] = 1.0f;
+    render(eng, p, 512);
+    CHECK(eng.telemetry().effectiveF1Hz == Catch::Approx(700.0f).epsilon(0.001)); // no note: the knob
+    eng.noteOn(36, 0.5f, 1);
+    render(eng, p, 512);
+    eng.noteOn(72, 0.5f, 1);
+    render(eng, p, 512);
+    CHECK(eng.telemetry().effectiveF1Hz == Catch::Approx(1400.0f).epsilon(0.01)); // the newest of two
+}

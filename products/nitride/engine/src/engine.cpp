@@ -265,6 +265,8 @@ struct Voice {
 
     double targetPitch = 60.0;
     double currentPitch = 60.0;
+    double effectiveF1Hz = 0.0; // before Audio FM, which swings around it
+    double effectiveF2Hz = 0.0;
 
     std::array<double, kMaxUnison> phaseA{};
     double phaseB = 0.0;
@@ -1144,6 +1146,8 @@ struct Engine::Impl {
                     vF2Hz[static_cast<std::size_t>(vi)] = std::clamp(
                         std::exp2(v.sm.logF2Cut + vp.f2KeyTrack * keyOct + v.sm.f2EnvAmt * 5.2 * fe + 0.6 * velOct),
                         20.0, 0.44 * osSr);
+                    v.effectiveF1Hz = std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)], 20.0, 0.44 * osSr);
+                    v.effectiveF2Hz = vF2Hz[static_cast<std::size_t>(vi)];
 
                     // The burst runs from the note whatever the level, so a level that arrives later finds what is
                     // left of it, not a strike of its own.
@@ -1347,6 +1351,7 @@ struct Engine::Impl {
         telemetry.strikeActivity = static_cast<float>(std::clamp(strikePeak * 2.0, 0.0, 1.0));
 
         int activeCount = 0;
+        const Voice* newest = nullptr;
         for (int i = 0; i < kMaxVoices; ++i) {
             const auto& v = voices[static_cast<std::size_t>(i)];
             auto& tv = telemetry.voices[static_cast<std::size_t>(i)];
@@ -1354,8 +1359,15 @@ struct Engine::Impl {
             tv.midiNote = v.midiNote;
             tv.ampEnv = static_cast<float>(v.ampEnv.level());
             tv.fltEnv = static_cast<float>(v.fltEnv.level());
-            if (v.active)
+            if (v.active) {
                 ++activeCount;
+                if (newest == nullptr || v.age > newest->age)
+                    newest = &v;
+            }
+        }
+        if (newest != nullptr) {
+            telemetry.effectiveF1Hz = static_cast<float>(newest->effectiveF1Hz);
+            telemetry.effectiveF2Hz = static_cast<float>(newest->effectiveF2Hz);
         }
         telemetry.activeVoices = activeCount;
         telemetry.active = (activeCount > 0) || (blockPeakL > 1.0e-4f) || (blockPeakR > 1.0e-4f);
