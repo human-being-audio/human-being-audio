@@ -239,8 +239,6 @@ class SubPhaseServo {
         subDuckEnv_ = 0.0;
 
         signalsPresent_ = false;
-        rawErrDeg_ = 0.0f;
-        lockedErrDeg_ = 0.0f;
         coherence_ = 0.0f;
         duckDb_ = 0.0f;
     }
@@ -399,19 +397,16 @@ class SubPhaseServo {
         duckDb_ = static_cast<float>(duckDb);
     }
 
-    void finalizeBlock() noexcept HBA_NONBLOCKING {
-        const double rawErrRad = signalsPresent_ ? std::atan2(rIm_, rRe_) : 0.0;
-        const double lockedErrRad = signalsPresent_ ? std::atan2(fbIm_, fbRe_) : 0.0;
-        rawErrDeg_ = static_cast<float>(wrapPi(rawErrRad) * (180.0 / kPi));
-        lockedErrDeg_ = static_cast<float>(wrapPi(lockedErrRad) * (180.0 / kPi));
-    }
-
-    float rawErrDeg() const noexcept HBA_NONBLOCKING { return rawErrDeg_; }
-    float lockedErrDeg() const noexcept HBA_NONBLOCKING { return lockedErrDeg_; }
+    float rawErrDeg() const noexcept HBA_NONBLOCKING { return errorDeg(rRe_, rIm_); }
+    float lockedErrDeg() const noexcept HBA_NONBLOCKING { return errorDeg(fbRe_, fbIm_); }
     float coherence() const noexcept HBA_NONBLOCKING { return coherence_; }
     float duckDb() const noexcept HBA_NONBLOCKING { return duckDb_; }
 
   private:
+    float errorDeg(double re, double im) const noexcept HBA_NONBLOCKING {
+        return signalsPresent_ ? static_cast<float>(wrapPi(std::atan2(im, re)) * (180.0 / kPi)) : 0.0f;
+    }
+
     static constexpr double kHoldSpeed = 1.5; // the hold's rate over the correlation's
     // One speed for both pitches, so a Key that plays the bass's own line shows no difference between them.
     static constexpr double kTurnSeconds = 0.030;
@@ -448,8 +443,6 @@ class SubPhaseServo {
     double subDuckEnv_ = 0.0;
 
     bool signalsPresent_ = false;
-    float rawErrDeg_ = 0.0f;
-    float lockedErrDeg_ = 0.0f;
     float coherence_ = 0.0f;
     float duckDb_ = 0.0f;
 };
@@ -1339,7 +1332,38 @@ struct PairedAuditionSynth {
 
 } // namespace
 
+constexpr int kControlInterval = 32;
+
+// What the last control tick worked out. The samples up to the next one play it, in this process() call or a later one.
+struct ControlTick {
+    ModValues sources{};
+    ModSums sums{};
+    ForceFieldFrameParams field{}; // force, parting, width and sensitivity as targets, which glide from here
+    double mix = 1.0;
+    double subLock = 0.0;
+    double subFreq = 105.0;
+    double subPhaseDeg = 0.0;
+    double subDuck = 0.0;
+    double subGain = 1.0;
+    double servoCorrAlpha = 0.0;
+    double servoDuckRel = 0.0;
+    double phaseConf = 0.0;
+    double transPunch = 0.0;
+    double bodyGlue = 0.0;
+    double drive = 0.0;
+    double driveTone = 0.5;
+    double autoGain = 0.0;
+    double filterHz = 18000.0;
+    double filterRes = 0.0;
+    double tiltDb = 0.0;
+    double width = 1.0;
+    double outGain = 1.0;
+};
+
 struct Engine::Impl {
+    ControlTick tick{};
+    int controlCountdown = 0;
+
     double sr = 48000.0;
     int stftSize = 2048;
     int osFactor = 2;
@@ -1576,6 +1600,7 @@ struct Engine::Impl {
         tiltR.reset();
         limiter.reset();
         audition.reset();
+        controlCountdown = 0;
         keyIdleSamples = std::max(4096, static_cast<int>(std::llround(1.5 * sr)));
     }
 
@@ -1663,21 +1688,20 @@ struct Engine::Impl {
         return xDel + driveAmt * (out - xDel);
     }
 
-    void evalMods(const TransportState& transport, const MidiState& midi, double blockSec, double bpm,
-                  ModValues& srcOut, ModSums& sumsOut) noexcept HBA_NONBLOCKING {
+    void followNotes(const MidiState& midi) noexcept HBA_NONBLOCKING {
         if (midi.noteOn) {
             noteAgeSec = 0.0;
             noteAgeBeats = 0.0;
             releasePpq = midi.gate ? -1.0 : 0.0; // a note can start here already let go
             ++noteSeed;
+            controlCountdown = 0; // an envelope starts with its note
         }
         if (prevGate && !midi.gate)
             releasePpq = noteAgeBeats;
         prevGate = midi.gate;
+    }
 
-        const bool validHostPpq = transport.hasPpq && std::isfinite(transport.ppq);
-        const double ppqNow = (validHostPpq && transport.playing) ? transport.ppq : internalBeat;
-
+    void evalMods(const MidiState& midi, double ppqNow, ModValues& srcOut, ModSums& sumsOut) noexcept HBA_NONBLOCKING {
         srcOut[ModSource::off] = 0.0;
         srcOut[ModSource::keyEnv] = static_cast<double>(stft.keyEnv());
         srcOut[ModSource::collision] = static_cast<double>(stft.collisionPeak());
@@ -1735,11 +1759,68 @@ struct Engine::Impl {
 
         // Pass 2: sum all routes with fresh modulator outputs.
         sumModRoutes(routes, srcOut, sumsOut);
+    }
 
-        freeSec += blockSec;
-        internalBeat += blockSec * (bpm / 60.0);
-        noteAgeSec += blockSec;
-        noteAgeBeats += blockSec * (bpm / 60.0);
+    // Works out the matrix, two passes deep so that Mod 1..6 and Motion are modulated too, and every target it moves.
+    void updateControl(const MidiState& midi, double ppqNow) noexcept HBA_NONBLOCKING {
+        evalMods(midi, ppqNow, tick.sources, tick.sums);
+        const auto read = [&](ParamId id, double lowest, double highest) noexcept HBA_NONBLOCKING {
+            return std::clamp(tick.sums.read(id, static_cast<double>(params[id])), lowest, highest);
+        };
+        const auto gain = [&](ParamId id, double lowest) noexcept HBA_NONBLOCKING {
+            return hba::dsp::dbToGain(read(id, lowest, 12.0));
+        };
+        const auto played = [&](ParamId id) noexcept HBA_NONBLOCKING {
+            return tick.sums.read(id, static_cast<double>(params[id]));
+        };
+        const double dt = 1.0 / sr;
+
+        auto& field = tick.field;
+        field.force = std::clamp(played(ParamId::force) + 0.45 * read(ParamId::perfX, -1.0, 1.0), -1.0, 1.0);
+        field.parting = std::clamp(played(ParamId::parting) + 0.45 * read(ParamId::perfY, -1.0, 1.0), 0.0, 1.0);
+        field.partWidth = read(ParamId::partWidth, 0.0, 2.0);
+        field.sensitivityDb = read(ParamId::sensitivity, -36.0, 24.0);
+        field.attackMs = read(ParamId::attackMs, 0.5, 80.0);
+        field.releaseMs = read(ParamId::releaseMs, 15.0, 600.0);
+        field.spread = read(ParamId::spread, 0.0, 1.0);
+        field.focusLowHz = law::clampFocusLowHz(played(ParamId::focusLowHz), sr);
+        field.focusHighHz = law::clampFocusHighHz(field.focusLowHz, played(ParamId::focusHighHz), sr);
+        field.keyTiltDb = read(ParamId::keyTilt, -6.0, 6.0);
+        field.partMode = static_cast<PartMode>(params.choice(ParamId::partMode));
+        field.partFreqHz = read(ParamId::partFreqHz, 120.0, 4000.0);
+        field.partSlope = read(ParamId::partSlope, 0.0, 1.0);
+        field.magnetHarm = read(ParamId::magnetHarm, 0.0, 1.0);
+        field.magnetGlue = read(ParamId::magnetGlue, 0.0, 1.0);
+        field.duckFloorDb = read(ParamId::duckFloorDb, -36.0, 0.0);
+        field.attractCeilDb = read(ParamId::attractCeilDb, 0.0, 12.0);
+        field.stereoLink = read(ParamId::stereoLink, 0.0, 1.0);
+        field.stnFocus = read(ParamId::stnFocus, 0.0, 1.0);
+        field.sineWeight = read(ParamId::sineWeight, 0.0, 1.0);
+        field.transWeight = read(ParamId::transWeight, 0.0, 1.0);
+        field.noiseWeight = read(ParamId::noiseWeight, 0.0, 1.0);
+        field.sineGainLin = gain(ParamId::sineGain, -12.0);
+        field.transGainLin = gain(ParamId::transGain, -12.0);
+        field.noiseGainLin = gain(ParamId::noiseGain, -12.0);
+
+        tick.mix = read(ParamId::mix, 0.0, 1.0);
+        tick.subLock = read(ParamId::subLock, 0.0, 1.0);
+        tick.subFreq = law::clampSubFreqHz(played(ParamId::subFreq), sr);
+        tick.subPhaseDeg = read(ParamId::subPhaseDeg, -180.0, 180.0);
+        tick.subDuck = read(ParamId::subDuck, 0.0, 1.0);
+        tick.subGain = gain(ParamId::subGain, -12.0);
+        tick.servoCorrAlpha = hba::dsp::onePoleCoef(read(ParamId::phaseSpeed, 10.0, 250.0) * 0.001, dt);
+        tick.servoDuckRel = hba::dsp::onePoleCoef(read(ParamId::subDuckRelMs, 15.0, 400.0) * 0.001, dt);
+        tick.phaseConf = read(ParamId::phaseConf, 0.0, 1.0);
+        tick.transPunch = read(ParamId::transPunch, -1.0, 1.0);
+        tick.bodyGlue = read(ParamId::bodyGlue, 0.0, 1.0);
+        tick.drive = read(ParamId::drive, 0.0, 1.0);
+        tick.driveTone = read(ParamId::driveTone, 0.0, 1.0);
+        tick.autoGain = read(ParamId::autoGain, 0.0, 1.0);
+        tick.filterHz = law::clampFilterHz(played(ParamId::filterHz), sr);
+        tick.filterRes = read(ParamId::filterRes, 0.0, 0.90);
+        tick.tiltDb = read(ParamId::toneTilt, -12.0, 12.0);
+        tick.width = read(ParamId::width, 0.0, 2.0);
+        tick.outGain = gain(ParamId::outputGain, -24.0);
     }
 };
 
@@ -1859,7 +1940,6 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, kMinBpm, kMaxBpm) : 128.0;
     const auto scene = static_cast<AuditionScene>(impl_->params.choice(ParamId::auditionScene));
     const auto trigSrc = static_cast<TriggerSource>(impl_->params.choice(ParamId::triggerSource));
-    const auto partMode = static_cast<PartMode>(impl_->params.choice(ParamId::partMode));
     const hba::dsp::SvfMix filterTarget =
         filterOutputs(static_cast<FilterMode>(impl_->params.choice(ParamId::filterMode)));
     const int sendBusChoice = impl_->params.choice(ParamId::peerSendBus);
@@ -1870,128 +1950,23 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const bool limitOn = impl_->params.on(ParamId::limit);
     const bool monitorKey = impl_->params.on(ParamId::monitorTrigger);
 
-    // Evaluate modulation matrix (2-pass so Mod 1..6 & Motion can be modulated!).
-    ModValues srcVals{};
-    ModSums modSums{};
-    impl_->evalMods(transport, midi, static_cast<double>(numSamples) * dt, bpm, srcVals, modSums);
-
-    const auto readMod = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
-        return modSums.read(id, static_cast<double>(impl_->params[id]));
-    };
-
-    const double tgtPerfX = std::clamp(readMod(ParamId::perfX), -1.0, 1.0);
-    const double tgtPerfY = std::clamp(readMod(ParamId::perfY), -1.0, 1.0);
-    const double tgtForce = std::clamp(readMod(ParamId::force) + 0.45 * tgtPerfX, -1.0, 1.0);
-    const double tgtParting = std::clamp(readMod(ParamId::parting) + 0.45 * tgtPerfY, 0.0, 1.0);
-    const double tgtPartWidth = std::clamp(readMod(ParamId::partWidth), 0.0, 2.0);
-    const double tgtSensDb = std::clamp(readMod(ParamId::sensitivity), -36.0, 24.0);
-    const double tgtAtkMs = std::clamp(readMod(ParamId::attackMs), 0.5, 80.0);
-    const double tgtRelMs = std::clamp(readMod(ParamId::releaseMs), 15.0, 600.0);
-    const double tgtSpread = std::clamp(readMod(ParamId::spread), 0.0, 1.0);
-    const double tgtMix = std::clamp(readMod(ParamId::mix), 0.0, 1.0);
-
-    const double tgtFocusLo = law::clampFocusLowHz(readMod(ParamId::focusLowHz), sr);
-    const double tgtFocusHi = law::clampFocusHighHz(tgtFocusLo, readMod(ParamId::focusHighHz), sr);
-    const double tgtKeyTilt = std::clamp(readMod(ParamId::keyTilt), -6.0, 6.0);
-    const double tgtMagHarm = std::clamp(readMod(ParamId::magnetHarm), 0.0, 1.0);
-    const double tgtMagGlue = std::clamp(readMod(ParamId::magnetGlue), 0.0, 1.0);
-
-    const double tgtSubLock = std::clamp(readMod(ParamId::subLock), 0.0, 1.0);
-    const double tgtSubFreq = law::clampSubFreqHz(readMod(ParamId::subFreq), sr);
-    const double tgtSubPhase = std::clamp(readMod(ParamId::subPhaseDeg), -180.0, 180.0);
-    const double tgtSubDuck = std::clamp(readMod(ParamId::subDuck), 0.0, 1.0);
-    const double tgtSubDuckRel = std::clamp(readMod(ParamId::subDuckRelMs), 15.0, 400.0);
-    const double tgtSubGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::subGain), -12.0, 12.0));
-
-    const double tgtStnFocus = std::clamp(readMod(ParamId::stnFocus), 0.0, 1.0);
-    const double tgtSineW = std::clamp(readMod(ParamId::sineWeight), 0.0, 1.0);
-    const double tgtTransW = std::clamp(readMod(ParamId::transWeight), 0.0, 1.0);
-    const double tgtNoiseW = std::clamp(readMod(ParamId::noiseWeight), 0.0, 1.0);
-    const double tgtTransPunch = std::clamp(readMod(ParamId::transPunch), -1.0, 1.0);
-    const double tgtBodyGlue = std::clamp(readMod(ParamId::bodyGlue), 0.0, 1.0);
-    const double tgtDrive = std::clamp(readMod(ParamId::drive), 0.0, 1.0);
-    const double tgtDriveTone = std::clamp(readMod(ParamId::driveTone), 0.0, 1.0);
-
-    const double tgtDuckFloor = std::clamp(readMod(ParamId::duckFloorDb), -36.0, 0.0);
-    const double tgtAttractCeil = std::clamp(readMod(ParamId::attractCeilDb), 0.0, 12.0);
-    const double tgtStereoLink = std::clamp(readMod(ParamId::stereoLink), 0.0, 1.0);
-
-    const double tgtFilterHz = law::clampFilterHz(readMod(ParamId::filterHz), sr);
-    const double tgtFilterRes = std::clamp(readMod(ParamId::filterRes), 0.0, 0.90);
-    const double tgtTiltDb = std::clamp(readMod(ParamId::toneTilt), -12.0, 12.0);
-    const double tgtWidth = std::clamp(readMod(ParamId::width), 0.0, 2.0);
     const double ceilingLin =
         hba::dsp::dbToGain(std::clamp(static_cast<double>(impl_->params[ParamId::ceiling]), -6.0, 0.0));
-    const double tgtOutGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::outputGain), -24.0, 12.0));
-
-    const double tgtPartFreq = std::clamp(readMod(ParamId::partFreqHz), 120.0, 4000.0);
-    const double tgtPartSlope = std::clamp(readMod(ParamId::partSlope), 0.0, 1.0);
-    const double tgtPhaseSpeed = std::clamp(readMod(ParamId::phaseSpeed), 10.0, 250.0);
-    const double tgtPhaseConf = std::clamp(readMod(ParamId::phaseConf), 0.0, 1.0);
-    const double tgtSineGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::sineGain), -12.0, 12.0));
-    const double tgtTransGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::transGain), -12.0, 12.0));
-    const double tgtNoiseGain = hba::dsp::dbToGain(std::clamp(readMod(ParamId::noiseGain), -12.0, 12.0));
-    const double tgtAutoGain = std::clamp(readMod(ParamId::autoGain), 0.0, 1.0);
-
-    for (int s = 0; s < kModSourceCount; ++s)
-        impl_->telemetry.sourceValues[static_cast<std::size_t>(s)] =
-            static_cast<float>(srcVals.values[static_cast<std::size_t>(s)]);
-
-    for (std::size_t d = 0; d < kModDestCount; ++d) {
-        const ParamId pid = kModDests[d].param;
-        double val = readMod(pid);
-        if (pid == ParamId::force)
-            val = tgtForce;
-        else if (pid == ParamId::parting)
-            val = tgtParting;
-        else if (pid == ParamId::focusLowHz)
-            val = tgtFocusLo;
-        else if (pid == ParamId::focusHighHz)
-            val = tgtFocusHi;
-        else if (pid == ParamId::subFreq)
-            val = tgtSubFreq;
-        else if (pid == ParamId::filterHz)
-            val = tgtFilterHz;
-        impl_->telemetry.playedDests[d] = static_cast<float>(val);
-    }
+    impl_->followNotes(midi);
 
     const double smoothAlpha = impl_->smoothAlpha;
     const double glueAtk = impl_->glueAtk;
     const double glueRel = impl_->glueRel;
     const double autoAlpha = impl_->autoAlpha;
-    const double servoCorrAlpha = hba::dsp::onePoleCoef(std::clamp(tgtPhaseSpeed, 10.0, 250.0) * 0.001, dt);
-    const double servoDuckRel = hba::dsp::onePoleCoef(std::clamp(tgtSubDuckRel, 15.0, 400.0) * 0.001, dt);
     const double osRate = sr * static_cast<double>(impl_->osFactor);
     const int delayMask = impl_->stftSize - 1;
     const int maxPeerStale = std::max(4096, static_cast<int>(std::llround(0.5 * sr)));
 
-    ForceFieldFrameParams fp{};
-    fp.attackMs = tgtAtkMs;
-    fp.releaseMs = tgtRelMs;
-    fp.spread = tgtSpread;
-    fp.focusLowHz = tgtFocusLo;
-    fp.focusHighHz = tgtFocusHi;
-    fp.keyTiltDb = tgtKeyTilt;
-    fp.partMode = partMode;
-    fp.partFreqHz = tgtPartFreq;
-    fp.partSlope = tgtPartSlope;
-    fp.magnetHarm = tgtMagHarm;
-    fp.magnetGlue = tgtMagGlue;
-    fp.duckFloorDb = tgtDuckFloor;
-    fp.attractCeilDb = tgtAttractCeil;
-    fp.stereoLink = tgtStereoLink;
-    fp.stnFocus = tgtStnFocus;
-    fp.sineWeight = tgtSineW;
-    fp.transWeight = tgtTransW;
-    fp.noiseWeight = tgtNoiseW;
-    fp.sineGainLin = tgtSineGain;
-    fp.transGainLin = tgtTransGain;
-    fp.noiseGainLin = tgtNoiseGain;
+    const auto& tick = impl_->tick;
+    ForceFieldFrameParams fp = tick.field;
 
-    // Use host PPQ only when DAW transport is actively playing & finite; otherwise advance cleanly on internalBeat!
+    // The host's position counts only while it plays; otherwise internalBeat runs on.
     const bool useHostPpq = transport.hasPpq && transport.playing && std::isfinite(transport.ppq);
-    const double beatStart =
-        useHostPpq ? transport.ppq : (impl_->internalBeat - static_cast<double>(numSamples) * dt * (bpm / 60.0));
     const double beatsPerSample = (bpm / 60.0) * dt;
 
     float inPeakL = 0.0f, inPeakR = 0.0f;
@@ -2046,34 +2021,46 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
         for (int i = 0; i < chunk; ++i) {
             const int idx = offset + i;
+            const double beatNow =
+                useHostPpq ? transport.ppq + static_cast<double>(idx) * beatsPerSample : impl_->internalBeat;
 
-            impl_->smForce += smoothAlpha * (tgtForce - impl_->smForce);
-            impl_->smParting += smoothAlpha * (tgtParting - impl_->smParting);
-            impl_->smPartWidth += smoothAlpha * (tgtPartWidth - impl_->smPartWidth);
-            impl_->smSensDb += smoothAlpha * (tgtSensDb - impl_->smSensDb);
-            impl_->smSubLock += smoothAlpha * (tgtSubLock - impl_->smSubLock);
-            impl_->smSubFreq += smoothAlpha * (tgtSubFreq - impl_->smSubFreq);
-            impl_->smSubPhaseDeg += smoothAlpha * (tgtSubPhase - impl_->smSubPhaseDeg);
-            impl_->smSubDuck += smoothAlpha * (tgtSubDuck - impl_->smSubDuck);
-            impl_->smSubGain += smoothAlpha * (tgtSubGain - impl_->smSubGain);
-            impl_->smTransPunch += smoothAlpha * (tgtTransPunch - impl_->smTransPunch);
-            impl_->smBodyGlue += smoothAlpha * (tgtBodyGlue - impl_->smBodyGlue);
-            impl_->smDrive += smoothAlpha * (tgtDrive - impl_->smDrive);
-            impl_->smDriveTone += smoothAlpha * (tgtDriveTone - impl_->smDriveTone);
-            impl_->smAutoGain += smoothAlpha * (tgtAutoGain - impl_->smAutoGain);
+            if (impl_->controlCountdown <= 0) {
+                impl_->updateControl(midi, beatNow);
+                fp = tick.field;
+                impl_->controlCountdown = kControlInterval;
+            }
+            --impl_->controlCountdown;
+            impl_->freeSec += dt;
+            impl_->internalBeat += beatsPerSample;
+            impl_->noteAgeSec += dt;
+            impl_->noteAgeBeats += beatsPerSample;
+
+            impl_->smForce += smoothAlpha * (tick.field.force - impl_->smForce);
+            impl_->smParting += smoothAlpha * (tick.field.parting - impl_->smParting);
+            impl_->smPartWidth += smoothAlpha * (tick.field.partWidth - impl_->smPartWidth);
+            impl_->smSensDb += smoothAlpha * (tick.field.sensitivityDb - impl_->smSensDb);
+            impl_->smSubLock += smoothAlpha * (tick.subLock - impl_->smSubLock);
+            impl_->smSubFreq += smoothAlpha * (tick.subFreq - impl_->smSubFreq);
+            impl_->smSubPhaseDeg += smoothAlpha * (tick.subPhaseDeg - impl_->smSubPhaseDeg);
+            impl_->smSubDuck += smoothAlpha * (tick.subDuck - impl_->smSubDuck);
+            impl_->smSubGain += smoothAlpha * (tick.subGain - impl_->smSubGain);
+            impl_->smTransPunch += smoothAlpha * (tick.transPunch - impl_->smTransPunch);
+            impl_->smBodyGlue += smoothAlpha * (tick.bodyGlue - impl_->smBodyGlue);
+            impl_->smDrive += smoothAlpha * (tick.drive - impl_->smDrive);
+            impl_->smDriveTone += smoothAlpha * (tick.driveTone - impl_->smDriveTone);
+            impl_->smAutoGain += smoothAlpha * (tick.autoGain - impl_->smAutoGain);
             impl_->smDelta += smoothAlpha * ((deltaOn ? 1.0 : 0.0) - impl_->smDelta);
             impl_->smMonitorKey += smoothAlpha * ((monitorKey ? 1.0 : 0.0) - impl_->smMonitorKey);
-            impl_->smMix += smoothAlpha * (tgtMix - impl_->smMix);
-            impl_->smFilterHz += smoothAlpha * (tgtFilterHz - impl_->smFilterHz);
-            impl_->smFilterRes += smoothAlpha * (tgtFilterRes - impl_->smFilterRes);
-            impl_->smTiltDb += smoothAlpha * (tgtTiltDb - impl_->smTiltDb);
-            impl_->smWidth += smoothAlpha * (tgtWidth - impl_->smWidth);
-            impl_->smOutGain += smoothAlpha * (tgtOutGain - impl_->smOutGain);
+            impl_->smMix += smoothAlpha * (tick.mix - impl_->smMix);
+            impl_->smFilterHz += smoothAlpha * (tick.filterHz - impl_->smFilterHz);
+            impl_->smFilterRes += smoothAlpha * (tick.filterRes - impl_->smFilterRes);
+            impl_->smTiltDb += smoothAlpha * (tick.tiltDb - impl_->smTiltDb);
+            impl_->smWidth += smoothAlpha * (tick.width - impl_->smWidth);
+            impl_->smOutGain += smoothAlpha * (tick.outGain - impl_->smOutGain);
 
             // Fetch Main & Key stereo inputs (sanitize non-finite right channel to 0.0f, never L!).
             float mL = 0.0f, mR = 0.0f, kL = 0.0f, kR = 0.0f;
             if (scene != AuditionScene::off) {
-                const double beatNow = beatStart + static_cast<double>(idx) * beatsPerSample;
                 impl_->audition.processSample(scene, beatNow, bpm, mL, mR, kL, kR);
                 if (inL != nullptr) {
                     const float hL = std::isfinite(inL[idx]) ? inL[idx] : 0.0f;
@@ -2146,8 +2133,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
             // Stage 3: 0-Degree Adaptive Kick-Sub Phase-Lock Servo locking directly against RAW PDC-aligned Key!
             impl_->subServo.processSample(mainSubL, mainSubR, keyRawMono, keySubMono, impl_->smSubLock,
-                                          impl_->smSubPhaseDeg, subInvert, servoCorrAlpha, tgtPhaseConf,
-                                          impl_->smSubDuck, servoDuckRel, subShieldOn, impl_->smSubGain);
+                                          impl_->smSubPhaseDeg, subInvert, tick.servoCorrAlpha, tick.phaseConf,
+                                          impl_->smSubDuck, tick.servoDuckRel, subShieldOn, impl_->smSubGain);
 
             double wetL = mainSubL + mainHighL;
             double wetR = mainSubR + mainHighR;
@@ -2404,9 +2391,27 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         offset += chunk;
     }
 
-    impl_->subServo.finalizeBlock();
-
     auto& tel = impl_->telemetry;
+    for (int s = 0; s < kModSourceCount; ++s)
+        tel.sourceValues[static_cast<std::size_t>(s)] =
+            static_cast<float>(tick.sources.values[static_cast<std::size_t>(s)]);
+    for (std::size_t d = 0; d < kModDestCount; ++d) {
+        const ParamId pid = kModDests[d].param;
+        double val = tick.sums.read(pid, static_cast<double>(impl_->params[pid]));
+        if (pid == ParamId::force)
+            val = tick.field.force;
+        else if (pid == ParamId::parting)
+            val = tick.field.parting;
+        else if (pid == ParamId::focusLowHz)
+            val = tick.field.focusLowHz;
+        else if (pid == ParamId::focusHighHz)
+            val = tick.field.focusHighHz;
+        else if (pid == ParamId::subFreq)
+            val = tick.subFreq;
+        else if (pid == ParamId::filterHz)
+            val = tick.filterHz;
+        tel.playedDests[d] = static_cast<float>(val);
+    }
     tel.outPeakL = outPeakL;
     tel.outPeakR = outPeakR;
     tel.rms = static_cast<float>(std::sqrt(outRmsAcc / static_cast<double>(numSamples)));

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "bn/engine.h"
 #include "bn/lut_adaa.h"
+#include "bn/preset.h"
 
+#include <hba/core/preset_canon.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/limiter.h>
 
@@ -13,8 +15,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -999,6 +1003,70 @@ TEST_CASE("The spectral split plays the same bits at any block size", "[engine]"
         for (const int blockSize : {16, 48, 128, 400}) {
             CAPTURE(sr, blockSize);
             CHECK(play(blockSize) == whole);
+        }
+    }
+}
+
+TEST_CASE("Backplane plays every factory preset the same whatever the host's block size", "[engine]") {
+    std::vector<std::filesystem::path> files;
+    for (const auto& entry : std::filesystem::directory_iterator(BN_PRESETS_DIR))
+        if (entry.path().extension() == ".json")
+            files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    REQUIRE(!files.empty());
+    constexpr double kSr = 48000.0;
+    constexpr double kBpm = 87.890625; // 2^-15 of a beat a sample, so no block's position is rounded
+    constexpr int kFrames = 12000;
+    constexpr int kNoteAt = 3000; // a plug-in ends a block where a note starts
+
+    // A bass, a sine a side and a hit every eighth, with a kick on the key.
+    std::vector<float> inL, inR, key;
+    for (int i = 0; i < kFrames; ++i) {
+        const double t = i / kSr;
+        const double hit = std::fmod(t, 30.0 / kBpm);
+        const double bass = 0.4 * std::fmod(55.0 * t, 1.0) - 0.2;
+        const double snare = 0.2 * std::exp(-hit / 0.03) * std::sin(hba::dsp::kTwoPi * 1900.0 * hit);
+        inL.push_back(static_cast<float>(bass + snare + 0.15 * std::sin(hba::dsp::kTwoPi * 220.0 * t)));
+        inR.push_back(static_cast<float>(bass + snare + 0.15 * std::sin(hba::dsp::kTwoPi * 331.0 * t)));
+        key.push_back(static_cast<float>(0.6 * std::exp(-hit / 0.09) * std::sin(hba::dsp::kTwoPi * 55.0 * hit)));
+    }
+    const auto render = [&](const bn::Preset& preset, int block) {
+        bn::Engine engine;
+        engine.setParams(preset.params);
+        engine.setRoutes(preset.routes);
+        engine.setModCurves(preset.curves);
+        engine.setLutCurve(preset.lutCurve);
+        engine.prepare(kSr, 512);
+        std::vector<float> left(kFrames), right(kFrames);
+        for (int at = 0; at < kFrames;) {
+            const int count = std::min(block, (at < kNoteAt ? kNoteAt : kFrames) - at);
+            engine.process(inL.data() + at, inR.data() + at, left.data() + at, right.data() + at, count,
+                           {.bpm = kBpm, .ppq = at * (kBpm / 60.0) / kSr, .playing = true, .hasPpq = true},
+                           {.gate = at >= kNoteAt, .noteOn = at == kNoteAt}, key.data() + at, key.data() + at);
+            at += count;
+        }
+        left.insert(left.end(), right.begin(), right.end());
+        return left;
+    };
+    for (std::size_t f = 0; f < files.size(); f += static_cast<std::size_t>(hba::core::test::sweepStep(10))) {
+        std::string error;
+        const auto preset = bn::parsePreset(hba::core::readPresetText(files[f]), &error);
+        CAPTURE(files[f].filename().string(), error);
+        REQUIRE(preset.has_value());
+        const auto whole = render(*preset, 64);
+        double energy = 0.0;
+        for (const float x : whole)
+            energy += static_cast<double>(x) * static_cast<double>(x);
+        REQUIRE(energy > 0.0);
+        for (const int block : {1, 7, 333, 512}) {
+            const auto other = render(*preset, block);
+            double apart = 0.0;
+            for (std::size_t i = 0; i < whole.size(); ++i) {
+                const double d = static_cast<double>(other[i]) - static_cast<double>(whole[i]);
+                apart += d * d;
+            }
+            CAPTURE(block);
+            CHECK(10.0 * std::log10(apart / energy + 1.0e-30) < -100.0);
         }
     }
 }

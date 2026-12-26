@@ -538,8 +538,8 @@ TEST_CASE("Phase Weld follows a host's beats through a block at any tempo it can
         hba::host::setParameter(proc, "mod1On", 1.0f);
         proc.setPlayHead(&host);
         proc.prepareToPlay(48000.0, 512);
-        // The engine plays the block 128 samples at a time and reports the beat the last of them starts on.
-        CHECK(playNotes(proc).modClocks[0] == Approx(8.0 + 384.0 / 48000.0 * bpm / 60.0).margin(1.0e-9));
+        // The engine reports the beat its last control tick starts on, 32 samples before the block's end.
+        CHECK(playNotes(proc).modClocks[0] == Approx(8.0 + 480.0 / 48000.0 * bpm / 60.0).margin(1.0e-9));
         proc.setPlayHead(nullptr);
     }
 }
