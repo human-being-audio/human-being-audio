@@ -56,7 +56,6 @@ struct FieldReport {
     int fftSize = 0;
     int clusterCount = 0;
     int reportedCount = 0;
-    float inputRms = 0.0f;
     float outputPeak = 0.0f;
     float crestTrimGain = 1.0f;
     std::array<ClusterReport, kMaxReportedClusters> clusters{};

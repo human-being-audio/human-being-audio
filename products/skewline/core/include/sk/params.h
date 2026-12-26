@@ -29,7 +29,6 @@ inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
 
 using hba::core::ModScale;
-using hba::core::ModTiming;
 using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
@@ -202,10 +201,6 @@ constexpr ParamId macroParam(int k) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(k, 0, kMacroCount - 1));
 }
 
-constexpr ParamId warpParam(int i) noexcept {
-    return static_cast<ParamId>(static_cast<int>(ParamId::warp1) + std::clamp(i, 0, kWarpPoints - 1));
-}
-
 inline constexpr std::array<ParamId, kWarpPoints> kWarps{{
     ParamId::warp1,
     ParamId::warp2,
@@ -248,7 +243,6 @@ struct ParamSpec {
     bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
-    ModTiming modTiming = ModTiming::block;
     Section section = Section::macro;
     bool automatable = true;
 };
