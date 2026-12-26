@@ -293,6 +293,29 @@ template <typename Self, typename Product> class TypedModel : public Model {
         return static_cast<int>(ModSource::macro1) + std::clamp(k, 0, Product::macros - 1);
     }
 
+    // A macro whose routes all set how modulators run, while none of those can send anything (their Depth is at zero,
+    // say), changes nothing heard. A macro with no routes is empty, not out of play.
+    bool macroInPlay(int k) const override {
+        if constexpr (detail::HasMotion<Product>) {
+            const int source = macroSource(k);
+            bool routed = false;
+            for (int slot = 0; slot < routeSlots(); ++slot) {
+                const Route r = route(slot);
+                if (r.via == source)
+                    return true;
+                if (r.source != source || r.amount == 0.0f)
+                    continue;
+                const int lane = laneRunBy(tableId(r.dest));
+                if (lane < 0 || laneHeard(lane))
+                    return true;
+                routed = true;
+            }
+            return !routed;
+        } else {
+            return Model::macroInPlay(k);
+        }
+    }
+
     int curveCount() const override {
         if constexpr (detail::HasMotion<Product>)
             return kLaneTotal;
@@ -640,6 +663,62 @@ template <typename Self, typename Product> class TypedModel : public Model {
         } else {
             return std::clamp(index, 0, kLaneTotal - 1);
         }
+    }
+    // The modulator whose running (not its level) `id` sets, or -1.
+    static int laneRunBy(ParamId id) {
+        for (int m = 0; m < kLaneTotal; ++m) {
+            const auto is = [id, m](LaneField field) { return id == modParam(m, field); };
+            if constexpr (requires { LaneField::speed; })
+                if (is(LaneField::speed))
+                    return m;
+            if constexpr (requires { LaneField::swing; })
+                if (is(LaneField::swing))
+                    return m;
+            if constexpr (requires { LaneField::phase; })
+                if (is(LaneField::phase))
+                    return m;
+            if constexpr (requires { LaneField::hz; })
+                if (is(LaneField::hz))
+                    return m;
+        }
+        return -1;
+    }
+    // Whether a modulator, or one that shares its clock by following, can send anything through the routes now.
+    bool laneHeard(int lane) const {
+        const int owner = laneOwner(lane);
+        for (int m = 0; m < kLaneTotal; ++m)
+            if (laneOwner(m) == owner && laneSends(m))
+                return true;
+        return false;
+    }
+    bool laneSends(int lane) const {
+        if constexpr (requires { LaneField::on; })
+            if (get(modParam(lane, LaneField::on)) < 0.5f)
+                return false;
+        if constexpr (requires { Product::Motion::scale; })
+            if (!canLeaveZero(Product::Motion::scale))
+                return false;
+        if (!canLeaveZero(modParam(lane, LaneField::depth)))
+            return false;
+        const int source = static_cast<int>(Product::Motion::source(lane));
+        for (int slot = 0; slot < routeSlots(); ++slot)
+            if (const Route r = route(slot); r.via == source || (r.source == source && r.amount != 0.0f))
+                return true;
+        return false;
+    }
+    // Whether `id` is above or below zero now, or something other than a macro at rest could move it there.
+    bool canLeaveZero(ParamId id) const {
+        if (get(id) != 0.0f || mutableSelf().played(static_cast<int>(id)) != 0.0f)
+            return true;
+        for (int slot = 0; slot < routeSlots(); ++slot) {
+            const Route r = route(slot);
+            if (r.source == kNoSource || r.dest != static_cast<int>(id) || r.amount == 0.0f)
+                continue;
+            const int k = r.source - macroSource(0);
+            if (k < 0 || k >= macroCount() || get(macroParam(k)) != 0.0f)
+                return true;
+        }
+        return false;
     }
     hba::dsp::LaneWaveform laneShape(int lane) const {
         return static_cast<hba::dsp::LaneWaveform>(

@@ -333,12 +333,7 @@ struct Engine::Impl {
         v.notePressure = 0.0f;
         v.age = ++noteCounter;
         v.targetPitch = static_cast<double>(midiNote);
-        if (shouldGlide) {
-            if (!wasActive)
-                v.currentPitch = glideFromPitch;
-        } else {
-            v.currentPitch = static_cast<double>(midiNote);
-        }
+        v.currentPitch = shouldGlide ? glideFromPitch : v.targetPitch;
         if (!wasActive || !legatoSlide) {
             if (!wasActive) {
                 v.oscA = {};

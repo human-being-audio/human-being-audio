@@ -12,8 +12,8 @@ The source for the paid plug-ins in this bundle is available under the PolyForm 
 
 Earlier purchases
 
-If you see Remanence in your downloads, its successor Sendust is now free. Get the signed Sendust 2.0.3 installers, checksums and source under AGPL-3.0-or-later here.
+If you see Remanence in your downloads, its successor Sendust is now free. Get the signed Sendust 2.0.5 installers, checksums and source under AGPL-3.0-or-later here.
 
-  https://github.com/human-being-audio/human-being-audio/releases/tag/remanence/v2.0.3
+  https://github.com/human-being-audio/human-being-audio/releases/tag/sendust/v2.0.5
 
 https://humanbeingaudio.com

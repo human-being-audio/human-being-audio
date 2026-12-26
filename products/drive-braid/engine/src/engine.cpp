@@ -365,9 +365,9 @@ struct Engine::Impl {
             const double sInGain = inputGain.at(current[ParamId::inputGain]);
             const double sEnvSens = envSensGain.step(targetEnvSensGain, gainCoef);
 
-            const bool useSc = envSource == EnvSource::sidechain;
-            const double detL = useSc ? (scLeft != nullptr ? scL : 0.0) : (rawInL * sInGain);
-            const double detR = useSc ? (scLeft != nullptr ? scR : 0.0) : (rawInR * sInGain);
+            const bool useSc = envSource == EnvSource::sidechain && scLeft != nullptr;
+            const double detL = useSc ? scL : (rawInL * sInGain);
+            const double detR = useSc ? scR : (rawInR * sInGain);
             const double detectorPeak = std::max(std::abs(detL), std::abs(detR));
             const double detMag = detectorPeak * sEnvSens;
             const double detSat = detMag / (1.0 + detMag * 0.65); // soft knee into [0..1.5]

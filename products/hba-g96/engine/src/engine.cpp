@@ -868,8 +868,11 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     v.velocity = vel;
     v.age = ++impl_->voiceCounter;
     v.targetMidi = impl_->tuning.keyMidi(note);
-    if (!wasActive) {
+    if (!wasActive || impl_->lastVoiceMode == VoiceMode::poly)
         v.currentMidi = (impl_->lastGlideMode == GlideMode::always) ? impl_->tuning.keyMidi(prevMidi) : v.targetMidi;
+    else if (impl_->lastGlideMode == GlideMode::legato && !wasHeldOverlap)
+        v.currentMidi = v.targetMidi;
+    if (!wasActive) {
         v.playedVelocity = static_cast<double>(vel);
         v.spawnCountdown = 0.0;
         v.spawnedCount = 0;
@@ -881,8 +884,6 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
         v.os2R.reset();
         v.os4L.reset();
         v.os4R.reset();
-    } else if (impl_->lastGlideMode == GlideMode::legato && !wasHeldOverlap) {
-        v.currentMidi = v.targetMidi;
     }
     v.mpeBend = impl_->chanBend[static_cast<std::size_t>(ch)];
     v.mpeSlide = impl_->chanSlide[static_cast<std::size_t>(ch)];

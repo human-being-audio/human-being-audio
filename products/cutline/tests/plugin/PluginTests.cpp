@@ -1180,6 +1180,29 @@ TEST_CASE("Loading a preset neither releases nor engages Hold", "[plugin]") {
     CHECK(model.get(ParamId::padHold) == Approx(0.0f));
 }
 
+TEST_CASE("Loading a preset leaves every lane on the output the session gave it", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    model.set(voiceOutputParam(0), 1.0f);
+    model.set(voiceOutputParam(5), 6.0f);
+    const auto routed = [&] {
+        CHECK(proc.currentParams().choice(voiceOutputParam(0)) == 1);
+        CHECK(proc.currentParams().choice(voiceOutputParam(5)) == 6);
+        CHECK(proc.currentParams().choice(voiceOutputParam(2)) == 0);
+    };
+    proc.presets.load(3);
+    routed();
+    // Nor does one that names an output of its own.
+    auto& presets = const_cast<std::vector<Preset>&>(proc.presets.all()); // the processor's own, not const
+    presets[4].params[voiceOutputParam(0)] = 4.0f;
+    presets[4].params[voiceOutputParam(2)] = 3.0f;
+    proc.presets.load(4);
+    routed();
+    model.undo();
+    routed();
+}
+
 TEST_CASE("A preset's print is keyed on the values it is drawn from, not only its name and bank", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;

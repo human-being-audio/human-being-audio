@@ -69,7 +69,7 @@ void PresetTraits::apply(Stores& stores, const Preset& preset) {
         return pad >= 0 && now.pads[static_cast<std::size_t>(pad)].locked;
     };
     for (const auto& s : kParams)
-        if (!held(s.id))
+        if (presetCarries(s.id) && !held(s.id))
             if (auto* parameter = stores.state.getParameter(hba::host::toJuce(s.key)))
                 parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params[s.id]));
     stores.curves.setAll(preset.curves);
@@ -107,7 +107,8 @@ void PresetTraits::apply(Stores& stores, const Preset& preset) {
 Preset PresetTraits::capture(const Stores& stores) {
     Preset preset;
     for (const auto& s : kParams)
-        if (auto* parameter = stores.state.getParameter(hba::host::toJuce(s.key)))
+        if (auto* parameter = stores.state.getParameter(hba::host::toJuce(s.key));
+            parameter != nullptr && presetCarries(s.id))
             preset.params[s.id] = parameter->convertFrom0to1(parameter->getValue());
     preset.curves = stores.curves.all();
     preset.routes = stores.routes.routes();

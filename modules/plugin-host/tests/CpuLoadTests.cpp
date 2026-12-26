@@ -71,18 +71,21 @@ TEST_CASE("A processor that busy-waits a quarter of each block reads what it spe
     BusyProcessor processor;
     processor.cpu.prepare(processor.sampleRate);
     constexpr int kBlock = 480; // 10 ms
-    double expected = 0.0;
     const double duration = kBlock / processor.sampleRate;
     const double follow = 1.0 - std::exp(-duration / hba::host::CpuLoad::kSmoothingSeconds);
+    double loops = 0.0, calls = 0.0;
     for (int i = 0; i < 120; ++i) {
+        const auto before = Clock::now();
         processor.processBlock(kBlock, 0.25);
-        const double share = processor.spent.back() / duration;
-        expected = i == 0 ? share : expected + follow * (share - expected);
+        const double call = std::chrono::duration<double>(Clock::now() - before).count() / duration;
+        const double loop = processor.spent.back() / duration;
+        loops = i == 0 ? loop : loops + follow * (loop - loops);
+        calls = i == 0 ? call : calls + follow * (call - calls);
     }
-    INFO("read " << processor.cpu.load() << ", the loops themselves took " << expected);
-    // The figure is the loops' own time plus the scope's few clock reads.
-    CHECK(processor.cpu.load() == Catch::Approx(expected).margin(0.01));
-    // A loaded machine can stretch a loop that is interrupted near its end, never shorten it: the upper side is the
-    // loops' own time, above.
+    INFO("read " << processor.cpu.load() << ", the loops took " << loops << " and the calls around them " << calls);
+    // The scope opens before each loop and closes after it, inside the call. A loaded machine can pause the thread
+    // between any two of these clock reads, so only their order is sure.
+    CHECK(processor.cpu.load() >= static_cast<float>(loops) - 1.0e-6f);
+    CHECK(processor.cpu.load() <= static_cast<float>(calls) + 1.0e-6f);
     CHECK(processor.cpu.load() >= 0.245f);
 }

@@ -92,8 +92,8 @@ inline constexpr std::array<hba::core::ParamHelp, 59> kParamHelp{{
     {"voice{n}Pan", "Places the drum from left to right, at constant power."},
     {"voice{n}Filter",
      "Sends the drum through the bus's filter, ahead of the Drive, Glue and EQ that every drum on Main plays through."},
-    {"voice{n}Output", "Sends the drum through the bus to Main, which the meter reads and WAV exports use, or dry to "
-                       "one of eight outputs."},
+    {"voice{n}Output", "Sends the drum through the bus to Main, which WAV exports use, or dry to one of eight outputs; "
+                       "presets leave it alone."},
     {"busFilter", "Picks the kit filter's type: low-pass 24 or 12 dB, high-pass 24 or 12, band-pass, comb or vowel."},
     {"busCutoff", "Sets the kit filter's cutoff, from 20 Hz to 20 kHz, for the drums whose Filter is on."},
     {"busResonance", "Raises the kit filter's resonance at its cutoff, up to self-oscillation in the ladder types."},

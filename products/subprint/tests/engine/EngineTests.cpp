@@ -813,6 +813,36 @@ TEST_CASE("Poly 4 releases out-of-range MIDI notes, drains resonant tails cleanl
     CHECK(static_cast<double>(tel.currentHz) == Catch::Approx(hba::dsp::midiToHz(36.0)).margin(0.5));
 }
 
+TEST_CASE("In Poly 4 a note over others glides from the last one played, on a stolen voice too", "[engine][poly]") {
+    // Keys held until each has reached its pitch, then one more. The note reported is the lowest sounding.
+    const auto lowest = [](ln::GlideMode glide, std::initializer_list<int> held, int note) {
+        auto p = ln::Params::defaults();
+        p[ln::ParamId::playMode] = static_cast<float>(ln::PlayMode::poly4);
+        p[ln::ParamId::glideMode] = static_cast<float>(glide);
+        p[ln::ParamId::glide] = 100.0f;
+        p[ln::ParamId::octave] = 2.0f;
+        p[ln::ParamId::attack] = 1.0f;
+        ln::Engine engine;
+        engine.prepare(48000.0, 480, 4);
+        std::array<float, 480> l{}, r{};
+        const auto run = [&](int samples) { engine.process(p, {172.0, 0.0, true}, l.data(), r.data(), samples); };
+        run(1);
+        for (const int key : held) {
+            engine.noteOn(key, 0.9f);
+            for (int b = 0; b < 100; ++b)
+                run(480);
+        }
+        engine.noteOn(note, 0.9f);
+        run(1);
+        return engine.telemetry().activeNote;
+    };
+    using enum ln::GlideMode;
+    CHECK(lowest(always, {40, 64}, 30) == 40);         // a free voice, from 64
+    CHECK(lowest(always, {40, 55, 58, 64}, 72) == 55); // the voice that played 40, from 64
+    CHECK(lowest(always, {}, 67) == 67);               // out of silence, on its pitch
+    CHECK(lowest(legato, {40, 55, 58, 64}, 30) == 30);
+}
+
 TEST_CASE("Strata Re-Sculpt routes printed audio through Filter 1 live and differs sharply from Parallel",
           "[engine][strata]") {
     constexpr double fs = 48000.0;

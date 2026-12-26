@@ -246,6 +246,10 @@ constexpr PadField padFieldOf(ParamId id) noexcept {
     return static_cast<PadField>(kPadLiveFieldCount + (i - setup) % kPadSetupFieldCount);
 }
 
+// What a kit saves and loads. Each pad's output bus stays the session's: a kit that moved a pad to another bus would
+// undo the mixer set up in the host.
+constexpr bool presetCarries(ParamId id) noexcept { return padOf(id) < 0 || padFieldOf(id) != PadField::output; }
+
 constexpr ParamId modParam(int mod, ModField field) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::mod1On) + std::clamp(mod, 0, kModCount - 1) * kModFieldCount +
                                 static_cast<int>(field));

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <complex>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -107,6 +108,48 @@ TEST_CASE("Pressure, bend and release stay with their own MPE finger", "[engine]
     REQUIRE(e.telemetry().activeVoices == 1);
     CHECK(e.telemetry().fundamentalHz == Catch::Approx(220.f));
     CHECK(e.telemetry().modulated[P::prism] == 0.f);
+}
+
+TEST_CASE(
+    "With Always, a Poly note glides from the last one played, on a stolen voice too, and Mono and Legato carry on",
+    "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a 500 ms glide, so whatever sounds is still far above the last of them.
+    const auto play = [](VoiceMode mode, int held) {
+        Params p;
+        p[ParamId::voiceMode] = static_cast<float>(mode);
+        p[ParamId::glideMode] = static_cast<float>(GlideMode::always);
+        p[ParamId::glideMs] = 500.0f;
+        p[ParamId::ampAttack] = 1.0f;
+        p[ParamId::ampSustain] = 1.0f;
+        Engine engine;
+        engine.prepare(48000.0, 480);
+        engine.setVoicing(mode, GlideMode::always);
+        std::array<float, 480> l{}, r{};
+        const auto pitchAfter = [&](int samples) {
+            engine.process(p, {}, {}, l.data(), r.data(), samples);
+            return 60.0 + 48.0 * engine.telemetry().source[static_cast<std::size_t>(ModSource::key)];
+        };
+        double sounding = 0.0;
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 3 * k, 0.8f);
+            sounding = pitchAfter(480);
+        }
+        engine.noteOn(73, 0.8f);
+        const double start = pitchAfter(1);
+        REQUIRE(engine.telemetry().activeVoices == (mode == VoiceMode::poly ? kMaxVoices : 1));
+        return std::pair{sounding, start};
+    };
+    for (const int held : {kMaxVoices - 1, kMaxVoices}) {
+        const double last = 84.0 - 3.0 * (held - 1);
+        CAPTURE(held, last);
+        CHECK(play(VoiceMode::poly, held).second == Catch::Approx(last).margin(0.05));
+        for (const auto mode : {VoiceMode::mono, VoiceMode::legato}) {
+            const auto [sounding, start] = play(mode, held);
+            CAPTURE(static_cast<int>(mode), sounding);
+            REQUIRE(sounding > last + 12.0);
+            CHECK(start == Catch::Approx(sounding).margin(0.1));
+        }
+    }
 }
 
 TEST_CASE("Host slices cannot retime automated spectra or consume extra breath noise", "[engine]") {

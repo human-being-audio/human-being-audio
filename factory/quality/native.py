@@ -140,6 +140,8 @@ LINUX_TOOLCHAIN = {
 LINUX_APT = ("cmake/apt-install.sh", ".github/actions/apt-packages/")
 # macOS-only CI inputs: the cached ccache copy and the Visage patch StudioDependencies.cmake applies only on Apple.
 MACOS_TOOLCHAIN = ("cmake/macos-build-tools.sh", "cmake/patches/macos/")
+# StudioDependencies.cmake applies these on iOS alone, and no job here builds for iOS: the apps are another repository's.
+IOS_ONLY = "cmake/patches/ios/"
 # What the modules job compiles (modules/CMakeLists.txt), in addition to public module headers and shared tests.
 MODULES_JOB_SOURCES = (
     "modules/dsp/",
@@ -387,7 +389,11 @@ EVENTS: tuple[Event, ...] = ("pull_request", "merge_group", "main")
 # toolchains and patches, pluginval's and clap-validator's fetch, and plugin-host's macOS- and Windows-only tests. A
 # pull request runs those jobs, macOS's excepted, only when it changes one of these, since then they are what is under
 # test; otherwise the merge queue runs them.
-MACOS_WORKFLOW = (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/")
+MACOS_WORKFLOW = (
+    ".github/workflows/macos-product.yml",
+    ".github/actions/macos-plugin/",
+    "factory/release/auval.sh",
+)
 PLATFORM_CI_INPUTS = (
     *NATIVE_WORKFLOW,
     *MACOS_WORKFLOW,
@@ -1109,6 +1115,7 @@ def _selected_checks(
     linux_only_modules = paths.intersection(LINUX_ONLY_MODULE_SOURCES)
     linux_apt = {p for p in paths if p.startswith(LINUX_APT)}
     macos_toolchain = {p for p in paths if p.startswith(MACOS_TOOLCHAIN)}
+    ios_only = {p for p in paths if p.startswith(IOS_ONLY)}
     macos_only_modules = paths.intersection(MACOS_ONLY_MODULE_SOURCES)
     format_settings = paths.intersection(FORMAT_SETTINGS)
     tidy_settings = paths.intersection(TIDY_SETTINGS)
@@ -1120,6 +1127,7 @@ def _selected_checks(
         linux_only_modules,
         linux_apt,
         macos_toolchain,
+        ios_only,
         macos_only_modules,
         format_settings,
         tidy_settings,
@@ -1347,6 +1355,8 @@ def refresh_checks(
         stale = set()
         for p in changes:
             if p.startswith((".github/workflows/", ".github/actions/")) and not keys_changed(p):
+                continue
+            if p.startswith(IOS_ONLY):
                 continue
             if p.startswith("cmake/patches/windows/"):
                 stale.update(("windows", "livecut-windows"))

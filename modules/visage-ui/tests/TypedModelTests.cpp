@@ -91,7 +91,8 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = [] {
         at(ModField::on) = {"modOn", "On", ParamKind::toggle, 0.0f, 1.0f, 1.0f};
         at(ModField::rate) = {"modRate", "Rate", ParamKind::choice, 0.0f, 10.0f, 4.0f};
         at(ModField::phase) = {"modPhase", "Phase", ParamKind::continuous, 0.0f, 360.0f, 0.0f, 1.0f, Unit::degrees};
-        at(ModField::depth) = {"modDepth", "Depth", ParamKind::continuous, 0.0f, 1.0f, 0.5f};
+        at(ModField::depth) = {"modDepth", "Depth", ParamKind::continuous, 0.0f, 1.0f, 0.5f, 1.0f,
+                               Unit::none, {},      ModScale::linear,      1.0f};
         at(ModField::shape) = {"modShape", "Shape", ParamKind::choice, 0.0f, 8.0f, 0.0f, 1.0f, Unit::none, kShapes};
         at(ModField::follow) = {"modFollow", "Follow", ParamKind::choice, 0.0f, 3.0f, 0.0f, 1.0f, Unit::none, kFollow};
         at(ModField::ratio) = {"modRatio", "Ratio", ParamKind::choice, 0.0f, 6.0f, 3.0f};
@@ -100,7 +101,8 @@ inline constexpr std::array<ParamSpec, kParamCount> kParams = [] {
         at(ModField::sustain) = {"modSustain", "Sustain", ParamKind::continuous, 0.0f, 1.0f, 1.0f};
         at(ModField::loop) = {"modLoop", "Loop", ParamKind::toggle, 0.0f, 1.0f, 0.0f};
         at(ModField::feel) = {"modFeel", "Feel", ParamKind::choice, 0.0f, 2.0f, 0.0f};
-        at(ModField::speed) = {"modSpeed", "Speed", ParamKind::continuous, 0.25f, 4.0f, 1.0f};
+        at(ModField::speed) = {"modSpeed", "Speed", ParamKind::continuous, 0.25f, 4.0f, 1.0f, 0.0f,
+                               Unit::none, {},      ModScale::octaves,     2.0f};
         at(ModField::swing) = {"modSwing", "Swing", ParamKind::continuous, 0.0f, 1.0f, 0.0f};
     }
     return t;
@@ -473,6 +475,50 @@ TEST_CASE("A modulator's depth is its depth times Motion, and nothing when it is
     CHECK(kit.curveDepth(0) == 0.0f);
     CHECK(kit.curveCount() == tp::kLanes);
     CHECK(kit.curveName(1) == "Mod 2");
+}
+
+TEST_CASE("A macro that only sets how a silent modulator runs is out of play") {
+    tp::Model m;
+    const hba::kit::Model& kit = m;
+    CHECK(kit.macroInPlay(0)); // empty, not out of play
+
+    m.routes[0] = tp::Matrix::route(ModSource::macro1, tp::modParam(0, ModField::speed), 0.5f);
+    m.routes[1] = tp::Matrix::route(ModSource::mod1, ParamId::cutoff, 0.5f);
+    m.values[ParamId::motion] = 1.0f;
+    m.values[tp::modParam(0, ModField::depth)] = 0.5f;
+    CHECK(kit.macroInPlay(0));
+
+    SECTION("its Depth is at zero") {
+        m.values[tp::modParam(0, ModField::depth)] = 0.0f;
+        CHECK_FALSE(kit.macroInPlay(0));
+        // Until something that moves by itself can raise it.
+        m.routes[2] = tp::Matrix::route(ModSource::mod2, tp::modParam(0, ModField::depth), 0.5f);
+        CHECK(kit.macroInPlay(0));
+    }
+    SECTION("it is switched off") {
+        m.values[tp::modParam(0, ModField::on)] = 0.0f;
+        CHECK_FALSE(kit.macroInPlay(0));
+    }
+    SECTION("Motion is at zero") {
+        m.values[ParamId::motion] = 0.0f;
+        CHECK_FALSE(kit.macroInPlay(0));
+    }
+    SECTION("nothing takes it") {
+        m.routes[1] = {};
+        CHECK_FALSE(kit.macroInPlay(0));
+        // Until a modulator that follows its clock is sent somewhere.
+        m.values[tp::modParam(1, ModField::follow)] = 1.0f;
+        m.routes[1] = tp::Matrix::route(ModSource::mod2, ParamId::cutoff, 0.5f);
+        CHECK(kit.macroInPlay(0));
+    }
+    SECTION("but it moves a sound as well, or scales a route") {
+        m.values[tp::modParam(0, ModField::depth)] = 0.0f;
+        m.routes[2] = tp::Matrix::route(ModSource::macro1, ParamId::gain, 0.1f);
+        CHECK(kit.macroInPlay(0));
+        m.routes[2] = tp::Matrix::route(ModSource::mod2, ParamId::gain, 0.1f);
+        m.routes[2].via = ModSource::macro1;
+        CHECK(kit.macroInPlay(0));
+    }
 }
 
 } // namespace

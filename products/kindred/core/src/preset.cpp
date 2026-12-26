@@ -26,6 +26,7 @@ struct Format {
 
     static std::optional<ParamId> findParam(std::string_view key) { return kd::findParam(key); }
     static float clamp(const ParamSpec& s, float value) { return clampValue(s, value); }
+    static bool carries(ParamId id) { return presetCarries(id); }
     static std::optional<ModSource> findSource(std::string_view name) { return findModSource(name); }
     static std::string_view sourceName(ModSource s) { return modSourceInfo(s).name; }
     static std::optional<ModDest> findDest(std::string_view key) { return findModDest(key); }

@@ -795,7 +795,9 @@ struct Engine::Impl {
         auto& v = voices[static_cast<std::size_t>(idx)];
         const bool wasActive = v.active;
         const bool strikes = !wasActive || !legatoSlide;
-        const bool startsAfresh = strikes && (!wasActive || !shouldGlide);
+        // A Mono glide bends the string that is ringing. A Poly note is a string of its own, even one that takes the
+        // place of another.
+        const bool startsAfresh = strikes && (!wasActive || !shouldGlide || lastVoiceMode == VoiceMode::poly);
         if (startsAfresh && wasActive)
             ringOut(v);
         else if (startsAfresh)
@@ -809,12 +811,7 @@ struct Engine::Impl {
         v.notePressure = 0.0f;
         v.age = ++noteCounter;
         v.targetPitch = tuning.keyMidi(midiNote);
-        if (shouldGlide) {
-            if (!wasActive)
-                v.currentPitch = glideFromPitch;
-        } else {
-            v.currentPitch = v.targetPitch;
-        }
+        v.currentPitch = shouldGlide ? glideFromPitch : v.targetPitch;
         if (strikes) {
             v.contact = v.contactTravel = 0.0;
             if (startsAfresh) {

@@ -842,12 +842,7 @@ struct Engine::Impl {
         v.notePressure = 0.0f;
         v.age = ++noteCounter;
         v.targetPitch = tuning.keyMidi(midiNote);
-        if (shouldGlide) {
-            if (!wasActive)
-                v.currentPitch = glideFromPitch;
-        } else {
-            v.currentPitch = v.targetPitch;
-        }
+        v.currentPitch = shouldGlide ? glideFromPitch : v.targetPitch;
         if (!legatoSlide) {
             if (sounding) {
                 // Fade what is playing for 3 ms, then start the new note from the top.
