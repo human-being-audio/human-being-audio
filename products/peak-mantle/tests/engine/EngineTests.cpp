@@ -983,6 +983,36 @@ TEST_CASE("Precision's crossovers move without a click, and the sound settles wh
             }
 }
 
+TEST_CASE("The follower falls 90% in its Release however loud the input", "[engine]") {
+    constexpr int kBlock = 32, kLoud = 48000;
+    for (const float sensitivity : {6.0f, 24.0f}) {
+        CAPTURE(sensitivity);
+        Params p = unityParams(LatencyMode::direct);
+        p.set(ParamId::envSens, sensitivity);
+        p.set(ParamId::envRelease, 260.0f);
+        Engine eng;
+        eng.prepare(48000.0, kBlock);
+        eng.setRoutes({});
+        std::array<float, kBlock> l{}, r{};
+        const auto play = [&](float level) {
+            l.fill(level);
+            r.fill(level);
+            eng.process(p, Transport{}, l.data(), r.data(), kBlock);
+            return eng.telemetry().envLevel;
+        };
+        for (int at = 0; at < kLoud; at += kBlock)
+            play(1.0f);
+        CHECK(eng.telemetry().envLevel > 0.999f);
+        int samples = 0;
+        while (eng.telemetry().envLevel > 0.1f) {
+            REQUIRE(samples < 48000);
+            play(0.0f);
+            samples += kBlock;
+        }
+        CHECK(std::abs(samples / 48.0 - 260.0) < 3.0);
+    }
+}
+
 TEST_CASE("The Disperser comes in and changes its order without a click", "[engine]") {
     const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
     Params off = unityParams(mode);

@@ -291,7 +291,7 @@ struct Engine::Impl {
             }
             heldMidi[static_cast<std::size_t>(ModSource::key)] = keyGlideValue;
             sources = restingSources(params, heldMidi);
-            sources[static_cast<std::size_t>(ModSource::env)] = std::clamp(envFollower * envSensLin, 0.0, 1.0);
+            sources[static_cast<std::size_t>(ModSource::env)] = envFollower;
 
             const double ppq =
                 transport.playing ? (transportPpq + static_cast<double>(sampleOffset) * beatsPerSample) : freePpq;
@@ -418,7 +418,7 @@ struct Engine::Impl {
             const double fR =
                 useSidechain ? (scRight != nullptr && std::isfinite(scRight[i]) ? static_cast<double>(scRight[i]) : fL)
                              : rawR;
-            const double fMag = std::max(std::abs(fL), std::abs(fR));
+            const double fMag = std::min(1.0, std::max(std::abs(fL), std::abs(fR)) * envSensLin);
             const double fCoef = fMag > envFollower ? envAttCoef : envRelCoef;
             envFollower += fCoef * (fMag - envFollower);
 
@@ -535,7 +535,7 @@ struct Engine::Impl {
         telemetry.outPeakL = blockOutPeakL;
         telemetry.outPeakR = blockOutPeakR;
         telemetry.active = !horizonEmpty();
-        telemetry.envLevel = static_cast<float>(std::clamp(envFollower * envSensLin, 0.0, 1.0));
+        telemetry.envLevel = static_cast<float>(envFollower);
         telemetry.chirpCrestReductionDb = static_cast<float>(chirpReductionDb);
 
         ott.refreshBandDb();
