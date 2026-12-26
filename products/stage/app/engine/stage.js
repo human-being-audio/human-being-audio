@@ -9,7 +9,7 @@
 // On every paint, HTML-in-Canvas draws each scene's snapshot into its own WebGPU texture,
 // one WGSL pass layers and filters them, and the result goes to the screen.
 import { drive } from "./host.js";
-import { problems, sceneOrEmpty, shaderOrBuiltIn } from "./load.js";
+import { compileParts, problems, sceneOrEmpty, shaderOrBuiltIn } from "./load.js";
 import { frameAt, frameAtTime } from "./take.js";
 import { connectHub, deliver, alive, nowMicros, trackFrame, applyKnobs } from "./link.js";
 import { layerAt } from "./arrangement.js";
@@ -37,7 +37,7 @@ const canvas = document.getElementById("out");
 canvas.width = W;
 canvas.height = H;
 
-const report = { api: {}, errors: [], layers: [] };
+const report = { api: {}, errors: [], faults: [], layers: [] };
 window.report = report;
 report.api = {
   contentAttribute: canvas.content,
@@ -65,7 +65,7 @@ const scenes = await Promise.all(urls.map((url) => {
   iframe.setAttribute("drawable", "");
   iframe.style.cssText = `width:${LAYOUT_W}px;height:${LAYOUT_H}px;border:0;display:block;background:transparent`;
   canvas.append(iframe);
-  return sceneOrEmpty(iframe, url, report.errors);
+  return sceneOrEmpty(iframe, url, report.faults);
 }));
 
 // ---- GPU resources ----
@@ -88,10 +88,9 @@ const targets = [texture(TARGET_USAGE), texture(TARGET_USAGE)];
 const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear" });
 const uniforms = device.createBuffer({ size: 96, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
-const lookSource = await shaderOrBuiltIn(set?.look, "look.wgsl", report.errors);
-const cutSource = await shaderOrBuiltIn(query.get("cut") ?? set?.cut, "cut.wgsl", report.errors);   // ?cut= plays another Cut
-const shader = device.createShaderModule({
-  code: /* wgsl */ `
+const look = await shaderOrBuiltIn(set?.look, "look.wgsl", report.faults);
+const cut = await shaderOrBuiltIn(query.get("cut") ?? set?.cut, "cut.wgsl", report.faults);   // ?cut= plays another Cut
+const shaderCode = (cutSource, lookSource) => /* wgsl */ `
 struct Uniforms {
   res: vec2f, beat: f32, phase: f32,
   low: f32, mid: f32, high: f32, onset: f32,
@@ -158,10 +157,15 @@ ${lookSource}
 }
 @fragment fn present(@builtin(position) position: vec4f) -> @location(0) vec4f {
   return textureSampleLevel(prev, samp, position.xy / u.res, 0.0);
-}`,
-});
-const shaderInfo = await shader.getCompilationInfo();
-shaderInfo.messages.filter((m) => m.type === "error").forEach((m) => report.errors.push(`wgsl:${m.lineNum} ${m.message}`));
+}`;
+const { module: shader, error: shaderError } = await compileParts(async (...sources) => {
+  const code = shaderCode(...sources);
+  device.pushErrorScope("validation");   // or a broken Cut is an error of the device's as well
+  const module = device.createShaderModule({ code });
+  const [{ messages }] = await Promise.all([module.getCompilationInfo(), device.popErrorScope()]);
+  return { module, code, error: messages.find(({ type }) => type === "error") };
+}, [cut, look], report.faults);
+if (shaderError) report.errors.push(`wgsl:${shaderError.lineNum} ${shaderError.message}`);
 
 const layout = device.createBindGroupLayout({
   entries: [
@@ -253,10 +257,13 @@ canvas.onpaint = () => {
   });
 };
 
+function arrange(next) {
+  for (const layer of arrangedLayers) layer.state = layerAt(layer.notes.filter((n) => layer.sceneForNote.has(n.note)), next.beat, layer.cutBeats);
+}
 // Each arranged scene gets its own clock, which starts at its note, and what its own track hears.
 function driveArranged(next) {
+  arrange(next);
   for (const layer of arrangedLayers) {
-    layer.state = layerAt(layer.notes.filter((n) => layer.sceneForNote.has(n.note)), next.beat, layer.cutBeats);
     for (const note of [layer.state?.from, layer.state?.to]) {
       if (!note) continue;
       const scene = layer.sceneForNote.get(note.note);
@@ -296,7 +303,7 @@ function reportState(next) {
     const playing = layer.state?.to && layer.sceneForNote.get(layer.state.to.note);
     return { from: layer.state?.from?.note ?? null, to: layer.state?.to?.note ?? null, knobs: (playing?.manifest.params ?? []).slice(0, 8).map((p) => p.name) };
   });
-  const errors = problems(report.errors, scenes);
+  const errors = problems(report.faults, report.errors, scenes);
   const state = JSON.stringify([layers, next.hears, errors]);
   if (state === lastState) return;
   lastState = state;
@@ -441,12 +448,28 @@ async function takeSound(file) {
   return { samples: new AudioSampleSink(track).samples(), seconds: await track.computeDuration() };
 }
 
+// Which of the files that did not load the take would show, found by going through it without drawing.
+async function faultsShown(frames, fps) {
+  const shown = new Set(useLook ? [set.look] : []);
+  for (let n = 0; n < frames; n += 1) {
+    arrange(await takeFrame(n, fps));
+    for (const { state, sceneForNote } of arrangedLayers) {
+      for (const note of [state?.from, state?.to]) if (note) shown.add(sceneForNote.get(note.note).url);
+      if (state?.from) shown.add(set.cut);
+    }
+  }
+  return report.faults.filter(({ url }) => shown.has(url)).map(({ message }) => message);
+}
+
 // A recorded take to video: its lines drive the picture and its own sound goes in untouched.
 window.exportTake = async ({ fps, name }) => {
   const { sound } = take.header;
   const { samples = null, seconds } = sound ? await takeSound(sound.file) : { seconds: await takeSeconds() };
+  const frames = Math.floor(seconds * fps);
+  const shown = report.faults.length ? await faultsShown(frames, fps) : [];
+  if (shown.length) throw new Error(shown.join("; "));
   const lost = device.lost.then(() => { throw new Error("the graphics processor was reset, so export it again"); });
-  return Promise.race([mux({ frames: Math.floor(seconds * fps), fps, name, samples, frameFor: (n) => takeFrame(n, fps) }), lost]);
+  return Promise.race([mux({ frames, fps, name, samples, frameFor: (n) => takeFrame(n, fps) }), lost]);
 };
 
 // Hash of the last composited frame, read back from the GPU.

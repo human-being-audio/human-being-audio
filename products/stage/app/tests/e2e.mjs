@@ -54,7 +54,7 @@ try {
   await page.waitForSelector(".pad img");
   await page.waitForTimeout(2500);
   report.pads = await page.locator(".pad img").count();
-  report.outputErrors = await engine()?.evaluate(() => window.report?.errors);
+  report.outputErrors = await engine()?.evaluate(() => window.report && [...report.faults, ...report.errors]);
   await shot("01-idle");
 
   // A scene can borrow the engine page's fetch. Neither may reach the network, by any road.
@@ -143,7 +143,7 @@ try {
           while (!window.report?.ready) await new Promise((resolve) => setTimeout(resolve, 50));
           const hashes = [];
           for (let n = 0; n <= 420; n += 1) { await stepTake(n, 60); if (n % 60 === 0) hashes.push((await hashFrame()).hash); }
-          return { hashes, errors: report.errors };
+          return { hashes, errors: [...report.faults, ...report.errors] };
         })()`));
         window.destroy();
       }
