@@ -182,7 +182,7 @@ TEST_CASE("A value moves a hundredth a notch and in proportion to a trackpad's t
     }
     SECTION("on a display's handle") {
         hba::kit::Graph graph(bench.context);
-        graph.addHandle({.x = kAmount, .y = -1});
+        graph.addHandle({.name = "Amount", .x = kAmount});
         bench.show(graph);
         check();
     }
