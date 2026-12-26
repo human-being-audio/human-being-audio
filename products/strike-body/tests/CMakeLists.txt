@@ -22,7 +22,7 @@ endif()
 if(SB_BUILD_PLUGIN)
     add_executable(sb_plugin_tests plugin/PluginTests.cpp plugin/MutateTests.cpp)
     hba_build_for_host_only(sb_plugin_tests)
-    target_link_libraries(sb_plugin_tests PRIVATE StrikeBody hba_plugin_host_testing Catch2::Catch2WithMain sb_warnings)
+    target_link_libraries(sb_plugin_tests PRIVATE StrikeBody hba_plugin_host_testing hba_core_testing Catch2::Catch2WithMain sb_warnings)
     catch_discover_tests(sb_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
 

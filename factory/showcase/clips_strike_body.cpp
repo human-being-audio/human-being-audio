@@ -34,7 +34,7 @@ std::vector<float> renderStrikeBodyMix(double bpm, int bars, const std::vector<S
         if (!parsed)
             throw std::runtime_error("Cannot parse Strike Body preset: " + layer.presetPath.string());
         sb::Params base = parsed->params;
-        const auto aligned = sb::solveAutoAlign(base, kSr);
+        const auto aligned = sb::solveAutoAlign(base, parsed->routes, parsed->curves, 0.0f, kSr);
         base.set(sb::ParamId::bodyPhase, aligned.bodyPhaseDeg);
         base.set(sb::ParamId::shellOffsetMs, aligned.shellOffsetMs);
         base.set(sb::ParamId::shellInvert, aligned.shellInvert ? 1.0f : 0.0f);

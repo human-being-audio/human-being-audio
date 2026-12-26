@@ -56,7 +56,7 @@ void FakeModel::triggerAudition(Articulation art, float velocity) {
 }
 
 void FakeModel::runAutoAlign() {
-    const auto align = solveAutoAlign(params_, kRate);
+    const auto align = solveAutoAlign(params_, routes_, curves_, 0.0f, kRate);
     for (ParamId id :
          {ParamId::bodyPhase, ParamId::shellOffsetMs, ParamId::shellInvert, ParamId::wireOffsetMs, ParamId::wireInvert})
         begin(id);

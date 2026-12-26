@@ -20,6 +20,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace sb {
 
@@ -79,6 +80,12 @@ class Engine {
     void process(const Params& params, float* outL, float* outR, int numSamples) noexcept HBA_NONBLOCKING;
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
+
+    // Offline: every hit's body, shell and wire, a sample each, as its lock meter takes them (mono, aligned, before
+    // the meter's low-pass), as far as `layers` reaches. An empty span stops it.
+    void captureLockLayers(std::span<std::array<double, 3>> layers) noexcept { lockLayers_ = layers; }
+    // The samples of a hit the lock meter reads.
+    int lockWindowSamples() const noexcept { return lockWindowSamples_; }
 
     // Seconds until a hit under these parameters has rung down by 60 dB, with every route at its longest: the
     // host's tail length.
@@ -323,14 +330,17 @@ class Engine {
     double lockLpBody_ = 0.0;
     double lockLpOther_ = 0.0;
     int lockWindowSamples_ = 672; // 14 ms transient lock window
+    std::span<std::array<double, 3>> lockLayers_{};
 
     TelemetrySnapshot telemetry_{};
 };
 
-// Offline Auto Phase-Align solver (allocates; never call on the audio thread): searches bodyPhase (22.5 deg steps)
-// x shell offset [0..+3.2 ms] x polarity, then wire offset [0..+2.0 ms] x polarity, to maximize the correlation of
-// the layers below 700 Hz over the first 18 ms (weighted towards the first 8 ms). Offsets are never negative, so
-// Body is not delayed off the DAW grid. It aligns the parameters as set (no routes).
-AlignResult solveAutoAlign(const Params& baseParams, double sampleRate = 48000.0);
+// Offline Auto Phase-Align solver (allocates; never call on the audio thread): the body's phase, and the shell's and
+// the wire's offsets and polarities, at which the lock meter reads highest for a full hit as the matrix, the curves and
+// the mod wheel play it. It returns the parameters to set, whatever their routes add. The offsets it plays run from 0
+// to 3.2 ms (shell) and 2 ms (wire), so the body is not delayed off the DAW grid; where none of them reads higher than
+// the alignment `params` has, it returns that one. A layer that is silent or muted keeps its offset and polarity.
+AlignResult solveAutoAlign(const Params& params, const ModRoutes& routes, const ModCurves& curves, float wheel,
+                           double sampleRate = 48000.0);
 
 } // namespace sb

@@ -1,160 +1,192 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "sb/anatomy.h"
 #include "sb/engine.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace sb {
 
-AlignResult solveAutoAlign(const Params& baseParams, double sampleRate) {
-    AlignResult res;
-    res.bodyPhaseDeg = baseParams.real(ParamId::bodyPhase);
-    res.shellOffsetMs = baseParams.real(ParamId::shellOffsetMs);
-    res.shellInvert = baseParams.flag(ParamId::shellInvert);
-    res.wireOffsetMs = baseParams.real(ParamId::wireOffsetMs);
-    res.wireInvert = baseParams.flag(ParamId::wireInvert);
+namespace {
+constexpr int kBlock = 64;
+constexpr int kPhases = 16;
+constexpr double kStepMs = 0.1;
+constexpr double kMostShellMs = 3.2;
+constexpr double kMostWireMs = 2.0;
+// Points of Lock a layer's whole search range must be worth: of two alignments that read alike, the earlier.
+constexpr double kShellLateness = 1.5;
+constexpr double kWireLateness = 2.0;
+// The lock meter hears no layer below this.
+constexpr double kSilent = 1.0e-8;
 
+using Signal = std::vector<double>;
+
+// The correlation of `a` with `b`, each that many samples late.
+double dot(const Signal& a, int lateA, const Signal& b, int lateB) {
+    double sum = 0.0;
+    for (std::size_t i = static_cast<std::size_t>(std::max(lateA, lateB)); i < a.size(); ++i)
+        sum += a[i - static_cast<std::size_t>(lateA)] * b[i - static_cast<std::size_t>(lateB)];
+    return sum;
+}
+
+// Where a layer may play, and the parameters that put it there.
+struct Candidate {
+    int late = 0; // samples
+    double sign = 1.0;
+    float offsetMs = 0.0f;
+    bool invert = false;
+    double penalty = 0.0;
+};
+
+struct Layer {
+    ParamId offset, invert;
+    double mostMs, lateness;
+};
+constexpr Layer kShellLayer{ParamId::shellOffsetMs, ParamId::shellInvert, kMostShellMs, kShellLateness};
+constexpr Layer kWireLayer{ParamId::wireOffsetMs, ParamId::wireInvert, kMostWireMs, kWireLateness};
+
+// `routed`: what the layer's routes add to its offset, in ms.
+std::vector<Candidate> candidatesFor(const Layer& layer, const Params& params, double routed, bool silent, double sr) {
+    std::vector<Candidate> out;
+    const auto range = spec(layer.offset);
+    const int steps = static_cast<int>(std::lround(layer.mostMs / kStepMs));
+    for (int k = 0; !silent && k <= steps; ++k) {
+        const int late = static_cast<int>(std::lround(k * kStepMs * 0.001 * sr));
+        const auto offset = static_cast<float>(late * 1000.0 / sr - routed);
+        if (offset < range.min || offset > range.max)
+            continue;
+        for (const bool invert : {false, true})
+            out.push_back({late, invert ? -1.0 : 1.0, offset, invert, layer.lateness * k / steps});
+    }
+    if (out.empty())
+        out.push_back({0, 1.0, params.real(layer.offset), params.flag(layer.invert), 0.0});
+    return out;
+}
+
+ModRoutes without(ModRoutes routes, std::initializer_list<ParamId> ids) {
+    for (auto& route : routes)
+        for (const auto id : ids)
+            if (route.active() && route.dest == destOf(id))
+                route = {};
+    return routes;
+}
+} // namespace
+
+AlignResult solveAutoAlign(const Params& params, const ModRoutes& routes, const ModCurves& curves, float wheel,
+                           double sampleRate) {
     const double sr = sampleRate > 8000.0 ? sampleRate : 48000.0;
-    const int winSamples = std::max(512, static_cast<int>(std::lround(0.018 * sr)));
-    const double lpAlpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 / sr);
+    Params heard = params;
+    heard.set(ParamId::humanize, 0.0f);
+    heard.set(ParamId::layerSolo, 0.0f);
+    heard.set(ParamId::bypass, 0.0f);
 
-    // One engine for every render, reset between them (each fresh Engine zero-fills ~450 KB), and one
-    // scratch buffer pair.
-    auto eng = std::make_unique<Engine>();
-    eng->prepare(sr, winSamples, 2);
-    const int lat = eng->latencySamples();
-    const int total = winSamples + lat;
-    std::vector<float> tmpL(static_cast<std::size_t>(total));
-    std::vector<float> tmpR(static_cast<std::size_t>(total));
-
-    // 8 ms exponential emphasis on the start of the hit, computed once instead of per sample per candidate.
-    std::vector<double> weight(static_cast<std::size_t>(winSamples));
-    for (int i = 0; i < winSamples; ++i)
-        weight[static_cast<std::size_t>(i)] = std::exp(-static_cast<double>(i) / (0.008 * sr));
-
-    auto renderLowBandLayer = [&](const Params& p, double bLvl, double sLvl, double wLvl) {
-        Params lp = p;
-        lp.set(ParamId::bodyLevel, static_cast<float>(bLvl));
-        lp.set(ParamId::shellLevel, static_cast<float>(sLvl));
-        lp.set(ParamId::wireLevel, static_cast<float>(wLvl));
-        lp.set(ParamId::bodyMute, 0.0f);
-        lp.set(ParamId::shellMute, 0.0f);
-        lp.set(ParamId::wireMute, 0.0f);
-        lp.set(ParamId::layerSolo, 0.0f);
-        lp.set(ParamId::shellOffsetMs, 0.0f);
-        lp.set(ParamId::wireOffsetMs, 0.0f);
-        lp.set(ParamId::shellInvert, 0.0f);
-        lp.set(ParamId::wireInvert, 0.0f);
-        lp.set(ParamId::humanize, 0.0f);
-        lp.set(ParamId::drive, 0.0f);
-        lp.set(ParamId::disperserAmt, 0.0f);
-        lp.set(ParamId::roomAmt, 0.0f);
-        lp.set(ParamId::scoopAmt, 0.0f);
-        lp.set(ParamId::limiter, 0.0f);
-        lp.set(ParamId::outputDb, 0.0f);
-        lp.set(ParamId::bypass, 0.0f);
-
-        eng->reset();
-        eng->process(lp, nullptr, nullptr, 0);
-        eng->trigger(Articulation::main, 1.0f, 1.0f);
-        eng->process(lp, tmpL.data(), tmpR.data(), total);
-
-        std::vector<double> lo(static_cast<std::size_t>(winSamples));
-        double lpState = 0.0;
-        for (int i = 0; i < winSamples; ++i) {
-            const double m = 0.5 * (tmpL[static_cast<std::size_t>(i + lat)] + tmpR[static_cast<std::size_t>(i + lat)]);
-            lpState += lpAlpha * (m - lpState);
-            lo[static_cast<std::size_t>(i)] = lpState;
-        }
-        return lo;
+    // One engine for every render, reset between them: each fresh one zero-fills ~450 KB.
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(sr, kBlock, 2);
+    engine->setCurves(curves);
+    std::array<float, kBlock> left{}, right{};
+    const int window = engine->lockWindowSamples();
+    std::vector<std::array<double, 3>> captured(static_cast<std::size_t>(window));
+    engine->captureLockLayers(captured);
+    // A full hit's first samples: its Lock, and what `captured` holds of it.
+    const auto strike = [&](const Params& p) {
+        engine->reset();
+        engine->setModWheel(wheel);
+        engine->process(p, nullptr, nullptr, 0);
+        engine->trigger(Articulation::main, kShownVelocity, 1.0f);
+        for (int done = 0; done < window; done += kBlock)
+            engine->process(p, left.data(), right.data(), kBlock);
+        return engine->telemetry().phaseLockPct;
+    };
+    // One layer of the last hit as the lock meter filters it.
+    const double alpha = 1.0 - std::exp(-hba::dsp::kTwoPi * 700.0 / sr);
+    const auto filtered = [&](std::size_t layer) {
+        Signal out(captured.size());
+        double low = 0.0;
+        for (std::size_t i = 0; i < out.size(); ++i)
+            out[i] = low += alpha * (captured[i][layer] - low);
+        return out;
     };
 
-    const auto evalLock = [&](const std::vector<double>& a, const std::vector<double>& b, int shiftSamples,
-                              double sign) {
-        double dot = 0.0, eA = 0.0, eB = 0.0;
-        for (int i = 0; i < winSamples; ++i) {
-            const int j = i - shiftSamples;
-            const double va = a[static_cast<std::size_t>(i)];
-            const double vb = (j >= 0 && j < winSamples) ? (b[static_cast<std::size_t>(j)] * sign) : 0.0;
-            const double w = weight[static_cast<std::size_t>(i)];
-            dot += w * va * vb;
-            eA += w * va * va;
-            eB += w * vb * vb;
-        }
-        const double r = (eA > 1e-10 && eB > 1e-10) ? std::clamp(dot / std::sqrt(eA * eB), -1.0, 1.0) : 0.0;
-        return 50.0 + 50.0 * r;
+    const ModRoutes played = without(routes, {ParamId::humanize});
+    engine->setRoutes(played);
+    AlignResult res;
+    res.bodyPhaseDeg = params.real(ParamId::bodyPhase);
+    res.shellOffsetMs = params.real(ParamId::shellOffsetMs);
+    res.shellInvert = params.flag(ParamId::shellInvert);
+    res.wireOffsetMs = params.real(ParamId::wireOffsetMs);
+    res.wireInvert = params.flag(ParamId::wireInvert);
+    res.beforeLockPct = res.afterLockPct = strike(heard);
+    const auto routed = [&](ParamId id) {
+        return static_cast<double>(engine->telemetry().played[static_cast<std::size_t>(id)] - params.real(id));
     };
+    const double shellRouted = routed(ParamId::shellOffsetMs), wireRouted = routed(ParamId::wireOffsetMs);
 
-    const auto shellWave =
-        renderLowBandLayer(baseParams, 0.0, std::max(0.25f, baseParams.real(ParamId::shellLevel)), 0.0);
-    const auto wireWave =
-        renderLowBandLayer(baseParams, 0.0, 0.0, std::max(0.25f, baseParams.real(ParamId::wireLevel)));
-    const auto initBody =
-        renderLowBandLayer(baseParams, std::max(0.25f, baseParams.real(ParamId::bodyLevel)), 0.0, 0.0);
+    // The layers with nothing late or inverted: the search moves them itself.
+    Params bare = heard;
+    for (const auto id : {ParamId::shellOffsetMs, ParamId::shellInvert, ParamId::wireOffsetMs, ParamId::wireInvert})
+        bare.set(id, 0.0f);
+    engine->setRoutes(without(played, {ParamId::shellOffsetMs, ParamId::wireOffsetMs}));
+    strike(bare);
+    const Signal shell = filtered(1), wire = filtered(2);
+    const auto shells = candidatesFor(kShellLayer, params, shellRouted, dot(shell, 0, shell, 0) <= kSilent, sr);
+    const auto wires = candidatesFor(kWireLayer, params, wireRouted, dot(wire, 0, wire, 0) <= kSilent, sr);
 
-    const int initShellShift = static_cast<int>(std::lround(res.shellOffsetMs * 0.001 * sr));
-    res.beforeLockPct = static_cast<float>(evalLock(initBody, shellWave, initShellShift, res.shellInvert ? -1.0 : 1.0));
+    // The energy of every pair of the other two layers' sum. The body's phase hardly moves either (the wire's buzz).
+    std::vector<double> otherEnergy;
+    for (const auto& s : shells) {
+        const double shellEnergy = dot(shell, s.late, shell, s.late);
+        for (const auto& w : wires)
+            otherEnergy.push_back(shellEnergy + dot(wire, w.late, wire, w.late) +
+                                  2.0 * s.sign * w.sign * dot(shell, s.late, wire, w.late));
+    }
 
-    // Grid-locked search: shellOffsetMs in [0 .. +3.2 ms] + polarity invert spans ALL 360 deg of phase
-    // with ZERO timing delay added to Body!
-    const int maxShift = std::max(1, static_cast<int>(std::lround(0.0032 * sr)));
-    const int stepShift = std::max(1, static_cast<int>(std::lround(0.00010 * sr))); // 0.10 ms precision
-
-    double bestScore = -10.0;
-    double bestPhase = res.bodyPhaseDeg;
-    int bestShellShift = 0;
-    bool bestShellInv = false;
-    std::vector<double> bestBody = initBody;
-
-    for (int pIdx = 0; pIdx < 16; ++pIdx) {
-        const float candPhase = static_cast<float>(pIdx) * 22.5f;
-        Params bp = baseParams;
-        bp.set(ParamId::bodyPhase, candPhase);
-        const auto candBody = renderLowBandLayer(bp, std::max(0.25f, baseParams.real(ParamId::bodyLevel)), 0.0, 0.0);
-
-        for (int sh = 0; sh <= maxShift; sh += stepShift) {
-            for (int inv = 0; inv < 2; ++inv) {
-                const double sgn = inv ? -1.0 : 1.0;
-                const double lockPct = evalLock(candBody, shellWave, sh, sgn);
-                const double penalty = 1.5 * (static_cast<double>(sh) / static_cast<double>(maxShift));
-                if (lockPct - penalty > bestScore) {
-                    bestScore = lockPct - penalty;
-                    bestPhase = candPhase;
-                    bestShellShift = sh;
-                    bestShellInv = (inv != 0);
-                    bestBody = candBody;
+    AlignResult best = res;
+    double bestScore = -1.0;
+    std::vector<double> withShell(shells.size()), withWire(wires.size());
+    for (int phase = 0; phase < kPhases; ++phase) {
+        const float degrees = static_cast<float>(phase) * (360.0f / kPhases);
+        bare.set(ParamId::bodyPhase, degrees);
+        strike(bare);
+        const Signal body = filtered(0);
+        const double bodyEnergy = dot(body, 0, body, 0);
+        if (bodyEnergy <= kSilent)
+            continue;
+        for (std::size_t s = 0; s < shells.size(); ++s)
+            withShell[s] = shells[s].sign * dot(body, 0, shell, shells[s].late);
+        for (std::size_t w = 0; w < wires.size(); ++w)
+            withWire[w] = wires[w].sign * dot(body, 0, wire, wires[w].late);
+        for (std::size_t s = 0; s < shells.size(); ++s)
+            for (std::size_t w = 0; w < wires.size(); ++w) {
+                const double other = otherEnergy[s * wires.size() + w];
+                if (other <= kSilent)
+                    continue;
+                const double score = 50.0 + 50.0 * (withShell[s] + withWire[w]) / std::sqrt(bodyEnergy * other) -
+                                     shells[s].penalty - wires[w].penalty;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best.bodyPhaseDeg = degrees;
+                    best.shellOffsetMs = shells[s].offsetMs;
+                    best.shellInvert = shells[s].invert;
+                    best.wireOffsetMs = wires[w].offsetMs;
+                    best.wireInvert = wires[w].invert;
                 }
             }
-        }
     }
 
-    // Align wire/click layer grid-locked in [0 .. +2.0 ms] as well
-    const int maxWireShift = std::max(1, static_cast<int>(std::lround(0.0020 * sr)));
-    double bestWireScore = -10.0;
-    int bestWireShift = 0;
-    bool bestWireInv = false;
-    for (int sh = 0; sh <= maxWireShift; sh += stepShift) {
-        for (int inv = 0; inv < 2; ++inv) {
-            const double sgn = inv ? -1.0 : 1.0;
-            const double lockPct = evalLock(bestBody, wireWave, sh, sgn);
-            const double penalty = 2.0 * (static_cast<double>(sh) / static_cast<double>(maxWireShift));
-            if (lockPct - penalty > bestWireScore) {
-                bestWireScore = lockPct - penalty;
-                bestWireShift = sh;
-                bestWireInv = (inv != 0);
-            }
-        }
-    }
-
-    res.bodyPhaseDeg = static_cast<float>(bestPhase);
-    res.shellOffsetMs = std::clamp(static_cast<float>(static_cast<double>(bestShellShift) * 1000.0 / sr), 0.0f, 5.0f);
-    res.shellInvert = bestShellInv;
-    res.wireOffsetMs = std::clamp(static_cast<float>(static_cast<double>(bestWireShift) * 1000.0 / sr), 0.0f, 5.0f);
-    res.wireInvert = bestWireInv;
-    res.afterLockPct = static_cast<float>(evalLock(bestBody, shellWave, bestShellShift, bestShellInv ? -1.0 : 1.0));
-    return res;
+    // What the search found, read by the meter itself.
+    heard.set(ParamId::bodyPhase, best.bodyPhaseDeg);
+    heard.set(ParamId::shellOffsetMs, best.shellOffsetMs);
+    heard.set(ParamId::shellInvert, best.shellInvert ? 1.0f : 0.0f);
+    heard.set(ParamId::wireOffsetMs, best.wireOffsetMs);
+    heard.set(ParamId::wireInvert, best.wireInvert ? 1.0f : 0.0f);
+    engine->setRoutes(played);
+    best.afterLockPct = strike(heard);
+    return best.afterLockPct > res.beforeLockPct ? best : res;
 }
 
 } // namespace sb
