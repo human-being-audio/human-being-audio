@@ -708,6 +708,7 @@ struct Engine::Impl {
         hba::dsp::Adsr ampEnv{kAmpEnvShape};
         std::uint64_t age = 0;
         hba::dsp::Smoother smNote{};
+        int glideFrom = -1; // the key the pitch sets out from on the next sample, -1 to start on its own
         hba::dsp::Smoother smBend{};
         hba::dsp::Smoother smPressure{};
         hba::dsp::Smoother smSlide{};
@@ -730,6 +731,7 @@ struct Engine::Impl {
             ampEnv.reset();
             age = 0;
             smNote.reset();
+            glideFrom = -1;
             smBend.reset();
             smPressure.reset();
             smSlide.reset();
@@ -763,6 +765,7 @@ struct Engine::Impl {
     std::array<HeldKey, kMaxHeldNotes> noteStack{};
     int noteCount = 0;
     int activeNote = 29;
+    int lastPolyNote = -1;
     int activeChannel = 0;
     int lastDroneChoice = 5;
     bool hasReceivedMidi = false;
@@ -1046,6 +1049,7 @@ struct Engine::Impl {
         noteCount = 0;
         noteStack = {};
         activeNote = 29;
+        lastPolyNote = -1;
         activeChannel = 0;
         lastDroneChoice = 5;
         hasReceivedMidi = false;
@@ -1195,7 +1199,9 @@ struct Engine::Impl {
             // Released voices before held ones, the oldest first.
             [](const PolyVoice& pv) { return (pv.gate ? 1.0e9 : 0.0) + static_cast<double>(pv.age); });
         auto& pv = polyVoices[chosen];
-        const bool wasQuiet = pv.ampEnv.level() < 0.02;
+        const auto quiet = [](const PolyVoice& v) { return v.ampEnv.level() < 0.02; };
+        const bool wasQuiet = quiet(pv);
+        const bool fromSilence = std::all_of(polyVoices.begin(), polyVoices.end(), quiet);
         pv.midiNote = clamped;
         pv.channel = ch;
         pv.vel = vNorm;
@@ -1218,8 +1224,10 @@ struct Engine::Impl {
             pv.tuned = false;
             pv.filter.resetMode(prevFilt1Mode);
         }
-        if (wasQuiet || currentGlideMode == GlideMode::legato)
-            pv.smNote.reset();
+        // As in Mono, a note out of silence starts on its pitch. One played over others sets out from the last played.
+        pv.smNote.reset();
+        pv.glideFrom = fromSilence || currentGlideMode == GlideMode::legato ? -1 : lastPolyNote;
+        lastPolyNote = clamped;
     }
 
     void noteOn(int note, float vel, int channel = 0) noexcept HBA_NONBLOCKING {
@@ -2272,6 +2280,8 @@ struct Engine::Impl {
                     auto& pv = polyVoices[static_cast<std::size_t>(pi)];
                     const double pvEnv = pv.ampEnv.tick(ampRates, susLvl);
                     if (pvEnv > 1.0e-6) {
+                        if (pv.glideFrom >= 0)
+                            pv.smNote.snap(static_cast<double>(std::exchange(pv.glideFrom, -1) + octSt));
                         const double pMidi = pv.smNote.step(static_cast<double>(pv.midiNote + octSt), glideCoef);
                         const double pBend = pv.smBend.step(
                             pv.channel > 0 ? memberExpr[static_cast<std::size_t>(pv.channel)].bend : 0.0, controlCoef);

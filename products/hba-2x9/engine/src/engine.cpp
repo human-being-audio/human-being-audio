@@ -1314,8 +1314,8 @@ struct Engine::Impl {
                 v.unisonPan = (u % 2 == 0 ? -1.0 : 1.0) * (0.45 + 0.55 * std::abs(norm));
                 v.unisonLfoOffset = spreadLfo ? (static_cast<double>(u) / static_cast<double>(stackN)) : 0.0;
             }
+            v.currentPitchMidi = tuning.keyMidi(prevNote);
             if (!wasActive) {
-                v.currentPitchMidi = tuning.keyMidi(prevNote);
                 v.playedVelocity = static_cast<double>(vel);
                 v.osc1.retrigger(true);
                 v.osc2.retrigger(true);
