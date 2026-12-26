@@ -413,7 +413,7 @@ FILM_HOST_INPUTS = re.compile(
 )
 # Repository files outside web/ that the website's own tests read (web/tests/*.test.ts and release_manifests.py,
 # which reads release.py and the catalog it reads).
-# The Field Guide also quotes Pole Field sources and adaa.h by line (web/tests/guide-excerpts.test.ts), each
+# The Field Guide also quotes Pole Field sources and adaa.h (web/tests/guide-excerpts.test.ts), each
 # plug-in's manual is built from its parameter reference (web/lib/manuals.ts), its changelog and the digest from
 # its release notes (web/lib/changelog-fs.ts), and the site's Afterbar text names the controls in Afterbar's sources
 # (web/tests/afterbar-words.test.ts). The videos' order, chapters and lengths are the film's (web/lib/youtube-fs.ts), and
@@ -434,7 +434,7 @@ WEBSITE_INPUTS = re.compile(
     r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|pluginval\.sh|"
     r"clap-validator\.sh|former-names\.json|installer-history\.json|fixtures/store/)"
 )
-# The lessons and the course, which quote product code by line: _selected_checks reads them for the files they quote.
+# The lessons and the course, which quote product code: _selected_checks reads them for the files they quote.
 QUOTING_LESSONS = ("web/lib/practice.ts", "web/lib/blind-corner.ts")
 # What the film's tests read besides Python (film/tests/run_ci.py, in the python job).
 FILM_TEST_INPUTS = re.compile(
