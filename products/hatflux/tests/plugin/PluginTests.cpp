@@ -396,6 +396,30 @@ TEST_CASE("A hat set early plays before the end of the host's loop, not again at
     }
 }
 
+TEST_CASE("Hatflux follows a very fast or slow host to the ends of its tempo range", "[plugin][groove]") {
+    struct Host final : juce::AudioPlayHead {
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setIsPlaying(true);
+            info.setBpm(bpm);
+            info.setPpqPosition(0.0);
+            return info;
+        }
+        double bpm = 0.0;
+    } host;
+    GuiSession s;
+    s.proc->setPlayHead(&host);
+    for (const auto& [told, played] : {std::pair{400.0, 400.0}, {500.0, 400.0}, {20.0, 20.0}, {15.0, 20.0}}) {
+        CAPTURE(told);
+        host.bpm = told;
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        s.proc->processBlock(audio, midi);
+        CHECK(s.proc->lastBpm() == played);
+    }
+    s.proc->setPlayHead(nullptr);
+}
+
 TEST_CASE("Hatflux comes back from a bypass in time with the host, its wheel where it was moved", "[plugin][bypass]") {
     struct Host final : juce::AudioPlayHead {
         juce::Optional<PositionInfo> getPosition() const override {
@@ -456,7 +480,7 @@ TEST_CASE("A dragged-out WAV keeps the project's tempo, plays the hit's own tail
 
     SECTION("eight beats of the groove at the project's tempo, however slow or fast") {
         req.params[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::topLoop);
-        for (double bpm : {25.0, 50.0, 132.0, 210.0, 300.0}) {
+        for (double bpm : {20.0, 50.0, 132.0, 210.0, 400.0}) {
             CAPTURE(bpm);
             req.bpm = bpm;
             const auto audio = ss::renderBounce(req, never);
