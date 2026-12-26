@@ -18,7 +18,8 @@ add_executable(cl-engine-tests
     engine/HitsTests.cpp
     engine/KitTests.cpp
     engine/ModulationTests.cpp
-    engine/PatternLintTests.cpp)
+    engine/PatternLintTests.cpp
+    engine/TransportTests.cpp)
 hba_build_for_host_only(cl-engine-tests)
 target_link_libraries(cl-engine-tests PRIVATE cl_engine_internal hba_core_testing Catch2::Catch2WithMain cl_warnings)
 target_compile_definitions(cl-engine-tests PRIVATE

@@ -414,6 +414,51 @@ TEST_CASE("With the transport playing, the plugin plays the bank it holds", "[pl
     proc.setPlayHead(nullptr);
 }
 
+TEST_CASE("The plugin plays a host's loop on time when a buffer runs past its end", "[plugin][loop]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    constexpr int kLoop = 24000, kBlock = 1024; // one beat at 120 BPM and 48 kHz
+    struct Host final : juce::AudioPlayHead {
+        int played = 0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(120.0);
+            info.setPpqPosition((played % kLoop) / static_cast<double>(kLoop));
+            info.setIsPlaying(true);
+            info.setIsLooping(true);
+            info.setLoopPoints(LoopPoints{0.0, 1.0});
+            return info;
+        }
+    } host;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, kBlock);
+    proc.setPlayHead(&host);
+    std::array<std::vector<std::pair<int, int>>, 5> passes; // each one's note-ons: when, and which
+    juce::AudioBuffer<float> buf(2, kBlock);
+    for (; host.played < 5 * kLoop - kBlock; host.played += kBlock) {
+        buf.clear();
+        juce::MidiBuffer midi;
+        proc.processBlock(buf, midi);
+        for (const auto metadata : midi)
+            if (metadata.getMessage().isNoteOn()) {
+                const int at = host.played + metadata.samplePosition + 1; // a hit on the beat may round to before it
+                passes[static_cast<std::size_t>(at / kLoop)].emplace_back(at % kLoop,
+                                                                          metadata.getMessage().getNoteNumber());
+            }
+    }
+    proc.setPlayHead(nullptr);
+    // The first pass is played from its start with no turn behind it.
+    REQUIRE(passes[0].size() >= 2);
+    CHECK(passes[0].front().first <= 1);
+    for (const std::size_t pass : {1u, 2u, 3u}) {
+        CAPTURE(pass);
+        REQUIRE(passes[pass].size() == passes[0].size());
+        for (std::size_t i = 0; i < passes[0].size(); ++i) {
+            CHECK(passes[pass][i].second == passes[0][i].second);
+            CHECK(std::abs(passes[pass][i].first - passes[0][i].first) <= 1);
+        }
+    }
+}
+
 TEST_CASE("Undo and redo restore a parameter edit", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;

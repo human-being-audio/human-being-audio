@@ -13,6 +13,7 @@
 #include "cl/sent_notes.h"
 
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/song_loop.h>
 #include <hba/dsp/transport_run.h>
 
 #include <array>
@@ -35,6 +36,9 @@ struct Transport {
     bool playing = false;
     // How long the host's whole block is, which the plug-in may play in slices (hba/dsp/transport_run.h).
     double blockSeconds = hba::dsp::TransportRun::kLongestBlockSeconds;
+    // The loop the host is going round. A step late or early for its place then still sounds, on the pass it belongs
+    // to.
+    hba::dsp::SongLoop loop{};
 };
 
 // Where the engine is in the active scene's pattern.

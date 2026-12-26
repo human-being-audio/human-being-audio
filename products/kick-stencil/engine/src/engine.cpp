@@ -780,6 +780,8 @@ struct Engine::Impl {
     hba::dsp::TransportRun run;
     double expectedPpq = 0.0; // where the last block led the host's position to
     double heardPpq = 0.0;    // the furthest of it the sequencer has played
+    hba::dsp::SongLoop loop{}; // the host's, as the last block had it
+    int passHeard = 0;         // the pass round it the sequencer has played, counted from the block's first
     double refBassPhase = 0.0;
     double refBassDuck = 1.0;
 
@@ -1169,17 +1171,27 @@ struct Engine::Impl {
 
         // A host that starts, loops or locates can land on the very step that fired last: forget it, or it would be
         // skipped. A jump of whole patterns lands where the pattern would have gone on to.
+        // Positions in the block are counted on past the end of the host's loop, and each new pass forgets the step
+        // too.
         double heardUpTo = std::numeric_limits<double>::lowest();
+        const int turns = tr.playing && wasPlaying ? loop.turns(tr.ppq, expectedPpq) : 0;
+        const double wentBack = turns * loop.length();
+        const bool restarted = tr.playing && wasPlaying && loop.restarted(tr.ppq, expectedPpq);
+        const auto playedLoop = tr.playing ? tr.loop.from(tr.ppq) : hba::dsp::SongLoop{};
+        passHeard = playedLoop == loop ? passHeard - turns : 0;
+        loop = playedLoop;
         if (tr.playing) {
-            const double ahead = tr.ppq - expectedPpq;
+            const double ahead = tr.ppq - (expectedPpq - wentBack);
             const double patternBeats = static_cast<double>(seqLen) / stepsPerBeat;
             const double wholePatterns = std::round(ahead / patternBeats) * patternBeats;
-            const bool moved = run.moved(ahead, tempo(tr.bpm), tr.blockSeconds);
+            const bool moved = run.moved(ahead, tempo(tr.bpm), tr.blockSeconds) && !restarted;
             if (wasPlaying && !moved) {
-                heardUpTo = heardPpq;
+                heardUpTo = heardPpq - wentBack;
             } else if (wasPlaying && std::abs(ahead - wholePatterns) <= hba::dsp::TransportRun::kBackBeats) {
                 heardUpTo = heardPpq + wholePatterns;
+                passHeard = 0;
             } else {
+                passHeard = 0;
                 lastSeqStep = -1;
                 lastRatchetSub = -1;
             }
@@ -1202,7 +1214,8 @@ struct Engine::Impl {
         double scEnergy = 0.0;
 
         for (int i = 0; i < numSamples; ++i) {
-            const double curPpq = tr.playing ? (tr.ppq + ppqPerSample * static_cast<double>(i)) : internalPpq;
+            const double countedPpq = tr.playing ? (tr.ppq + ppqPerSample * static_cast<double>(i)) : internalPpq;
+            const double curPpq = tr.playing ? loop.place(countedPpq) : countedPpq;
             if (!tr.playing)
                 internalPpq += ppqPerSample;
 
@@ -1212,7 +1225,13 @@ struct Engine::Impl {
                 m += (std::clamp(static_cast<double>(p[macroParam(k)]), 0.0, 1.0) - m) * macroCoef;
             }
 
-            if (curPpq < heardUpTo) {
+            const bool heard = countedPpq < heardUpTo;
+            if (const int pass = tr.playing ? loop.pass(countedPpq) : 0; !heard && pass != passHeard) {
+                passHeard = pass;
+                lastSeqStep = -1;
+                lastRatchetSub = -1;
+            }
+            if (heard) {
                 // The tempo fell inside the last block, so the host has stepped back over what has played.
             } else if (curPpq < 0.0) {
                 // A count-in or pre-roll: silent, and beat 0's step is still to come.
