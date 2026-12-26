@@ -1529,6 +1529,11 @@ struct Engine::Impl {
         reset();
     }
 
+    // How long a sender may play nothing and still hold its bus.
+    int peerQuietSamples() const noexcept HBA_NONBLOCKING {
+        return std::max(4096, static_cast<int>(std::llround(0.5 * sr)));
+    }
+
     // A sender whose host plays it ahead is caught up with inside half a ring. A reader still behind by then, and by
     // more than the sender writes in one go, which is as far as taking turns can part two tracks, was left there while
     // its host did not play it.
@@ -1562,6 +1567,11 @@ struct Engine::Impl {
                 (*line)[static_cast<std::size_t>(i)] = 0.0;
         delayPos = 0;
         readingPeer = -1;
+        for (int p = 0; p < kPeerBusCount; ++p) {
+            const auto pu = static_cast<std::size_t>(p);
+            peerSeenHb[pu] = FieldBusRegistry::instance().bus(p).heartbeat();
+            peerIdleSamples[pu] = -peerQuietSamples();
+        }
         mainLr4L.reset();
         mainLr4R.reset();
         keyLr4.reset();
@@ -1646,15 +1656,6 @@ struct Engine::Impl {
         releasePpq = -1.0;
         noteSeed = 0;
         prevGate = false;
-        const int initStale = static_cast<int>(sr);
-        for (auto& x : peerReadHb)
-            x = 0;
-        for (auto& x : peerStaleSamples)
-            x = initStale;
-        for (auto& x : peerSeenHb)
-            x = 0;
-        for (auto& x : peerIdleSamples)
-            x = initStale;
         releaseSendBus();
         telemetry = {};
     }
@@ -1960,7 +1961,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     const double autoAlpha = impl_->autoAlpha;
     const double osRate = sr * static_cast<double>(impl_->osFactor);
     const int delayMask = impl_->stftSize - 1;
-    const int maxPeerStale = std::max(4096, static_cast<int>(std::llround(0.5 * sr)));
+    const int maxPeerStale = impl_->peerQuietSamples();
 
     const auto& tick = impl_->tick;
     ForceFieldFrameParams fp = tick.field;
@@ -1984,9 +1985,13 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         bool peerHasAudio = false;
         const int busIdx =
             scene == AuditionScene::off ? static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1) : -1;
-        // A bus taken up again after a gap is read from what it holds now, not from where it was left.
+        // A bus taken up again after a gap is read from what it holds now, not from where it was left, and only while
+        // its sender plays, which is watched on every bus.
         if (busIdx >= 0 && busIdx != impl_->readingPeer) {
-            impl_->peerReadCursor[static_cast<std::size_t>(busIdx)] = 0;
+            const auto bu = static_cast<std::size_t>(busIdx);
+            impl_->peerReadCursor[bu] = 0;
+            impl_->peerReadHb[bu] = impl_->peerSeenHb[bu];
+            impl_->peerStaleSamples[bu] = impl_->peerIdleSamples[bu];
             impl_->peerReadFrames = 0;
         }
         impl_->readingPeer = busIdx;

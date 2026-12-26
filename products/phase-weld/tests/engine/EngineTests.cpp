@@ -665,6 +665,96 @@ TEST_CASE("A Peer Key is on time again after a host plays its reader nothing for
     }
 }
 
+TEST_CASE("A Peer Key plays nothing of a sender that has gone, however its reader starts", "[engine][peer]") {
+    constexpr int kFrames = 512;
+    std::vector<float> loud(kFrames), left(kFrames), right(kFrames);
+    const std::vector<float> silence(kFrames, 0.0f);
+    for (int i = 0; i < kFrames; ++i)
+        loud[static_cast<std::size_t>(i)] = static_cast<float>(0.8 * std::sin(hba::dsp::kTwoPi * i / 64.0));
+
+    enum class Start { reset, prepared, bypassed, bypassedAsItWent, tookUpTheBus };
+    for (const auto start :
+         {Start::reset, Start::prepared, Start::bypassed, Start::bypassedAsItWent, Start::tookUpTheBus}) {
+        PeerPair pair;
+        const auto play = [&](bool sends, bool receives) {
+            if (sends)
+                pair.sender.process(loud.data(), loud.data(), left.data(), right.data(), kFrames, {}, {});
+            float peak = 0.0f;
+            if (receives) {
+                pair.receiver.process(silence.data(), silence.data(), left.data(), right.data(), kFrames, {}, {});
+                for (const float x : left)
+                    peak = std::max(peak, std::abs(x));
+            }
+            return peak;
+        };
+        if (start == Start::tookUpTheBus)
+            pair.set(cd::ParamId::triggerSource, static_cast<int>(cd::TriggerSource::peer2));
+        for (int b = 0; b < 100; ++b)
+            play(true, start != Start::bypassedAsItWent);
+        for (int b = 0; b < 300; ++b)
+            play(false, start != Start::bypassedAsItWent);
+        if (start == Start::reset)
+            pair.receiver.reset();
+        else if (start == Start::prepared)
+            pair.receiver.prepare(48000.0, kFrames);
+        else if (start == Start::bypassed || start == Start::bypassedAsItWent)
+            pair.receiver.clearAudio();
+        else
+            pair.set(cd::ParamId::triggerSource, static_cast<int>(cd::TriggerSource::peer1));
+
+        float peak = 0.0f;
+        bool shown = false;
+        for (int b = 0; b < 40; ++b) {
+            peak = std::max(peak, play(false, true));
+            shown = shown || pair.receiver.telemetry().peerActive[0];
+        }
+        INFO("start " << static_cast<int>(start));
+        CHECK(peak < 1.0e-5f);
+        CHECK_FALSE(shown);
+
+        // It hears the sender again as soon as that plays.
+        peak = 0.0f;
+        for (int b = 0; b < 40; ++b)
+            peak = std::max(peak, play(true, true));
+        CHECK(peak > 0.1f);
+        CHECK(pair.receiver.telemetry().peerActive[0]);
+    }
+}
+
+TEST_CASE("A reader that has just started leaves a sender its bus until it has been quiet for half a second",
+          "[engine][peer]") {
+    constexpr int kFrames = 512;
+    const std::vector<float> in(kFrames, 0.25f), silence(kFrames, 0.0f);
+    std::vector<float> left(kFrames), right(kFrames);
+    PeerPair pair;
+    const auto& bus = cd::FieldBusRegistry::instance().bus(0);
+    const auto wroteOnto = [&](cd::Engine& sender) {
+        const auto before = bus.written();
+        sender.process(in.data(), in.data(), left.data(), right.data(), kFrames, {}, {});
+        return bus.written() > before;
+    };
+    auto sends = unityParams();
+    sends[cd::ParamId::peerSendBus] = static_cast<float>(cd::PeerSendBus::peer1);
+    cd::Engine other;
+    other.setParams(sends);
+    other.prepare(48000.0, kFrames);
+
+    const auto read = [&](int blocks) {
+        for (int b = 0; b < blocks; ++b)
+            pair.receiver.process(silence.data(), silence.data(), left.data(), right.data(), kFrames, {}, {});
+    };
+    CHECK(wroteOnto(pair.sender));
+    pair.receiver.reset();
+    read(1);
+    CHECK_FALSE(wroteOnto(other));
+    CHECK(wroteOnto(pair.sender));
+
+    // A sender that stopped before the reader started gives its bus up in the end.
+    pair.receiver.reset();
+    read(120);
+    CHECK(wroteOnto(other));
+}
+
 TEST_CASE("A Peer Key loses nothing of a sender that plays ahead in bursts or takes turns with its reader",
           "[engine][peer]") {
     constexpr int kFrames = 256;

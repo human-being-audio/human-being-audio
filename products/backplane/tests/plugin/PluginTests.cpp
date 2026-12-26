@@ -779,6 +779,15 @@ TEST_CASE("Backplane's note gate keeps its count of keys across channels, sustai
     // The sustain pedal holds nothing.
     CHECK(phaseLater({{0, on(60)}, {0, juce::MidiMessage::controllerEvent(1, 64, 127)}}) == held);
     CHECK(phaseLater({{0, off(60)}}) > 0.99f);
+    // Reset all controllers lets go of pressure and of no key.
+    CHECK(phaseLater({{0, on(60)}, {0, juce::MidiMessage::channelPressureChange(1, 100)}}) == held);
+    const auto pressure = [&] {
+        return proc.readTelemetry().sourceValues[static_cast<std::size_t>(bn::ModSource::pressure)];
+    };
+    CHECK(pressure() > 0.5f);
+    CHECK(phaseLater({{0, juce::MidiMessage::allControllersOff(1)}}) == held);
+    CHECK(pressure() == 0.0f);
+    CHECK(phaseLater({{0, off(60)}}) > 0.99f);
     // All notes off lets go of every key.
     CHECK(phaseLater({{0, on(60)}, {0, on(64)}}) == held);
     CHECK(phaseLater({{0, juce::MidiMessage::allNotesOff(1)}}) > 0.99f);
