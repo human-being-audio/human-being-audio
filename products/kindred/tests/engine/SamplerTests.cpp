@@ -1300,6 +1300,13 @@ TEST_CASE(
                     const auto live = static_cast<double>(b.hits.at(kd::kSteps + k).frame) - 4 / beats;
                     CHECK(std::abs(live - static_cast<double>(printed[k])) <= 1);
                 }
+                // What a MIDI file of the beat is written from.
+                const auto steps = kd::beatSteps(view, {}, b.params, b.beat, bpm, 48000, mod);
+                REQUIRE(steps.size() == kd::kSteps);
+                for (std::size_t k = 0; k < kd::kSteps; ++k) {
+                    CHECK(steps[k].step == k);
+                    CHECK(std::abs(steps[k].beats / beats - static_cast<double>(printed[k])) <= 1);
+                }
             }
 }
 TEST_CASE("A step's velocity is its level out of 127, exactly as a MIDI note's", "[beat]") {
