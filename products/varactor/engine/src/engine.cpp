@@ -330,9 +330,6 @@ struct Engine::Impl {
     int waveWritePos = 0;
     int foldWritePos = 0;
     double visualPhaseSpin = 0.0;
-    double corrNum = 0.0;
-    double corrDenL = 1.0e-6;
-    double corrDenR = 1.0e-6;
 
     Impl() {
         for (int i = 0; i < kMaxVoices; ++i) {
@@ -403,9 +400,6 @@ struct Engine::Impl {
         waveWritePos = 0;
         foldWritePos = 0;
         visualPhaseSpin = 0.0;
-        corrNum = 0.0;
-        corrDenL = 1.0e-6;
-        corrDenR = 1.0e-6;
         snap = TelemetrySnapshot{};
         snap.sampleRate = static_cast<float>(sampleRate);
         snap.oversampling = activeOs;
@@ -985,8 +979,7 @@ struct Engine::Impl {
                                                                            liveMotion, &modPlayback);
             lastGlobalSources = globalSrc;
 
-            ModSends globalSends{};
-            const auto globalSums = Matrix::sums(routes, globalSrc, globalSends);
+            const auto globalSums = Matrix::sums(routes, globalSrc);
             const Params globalMod = Matrix::apply(params, globalSums);
             lastGlobalSums = globalSums;
 
@@ -1030,10 +1023,8 @@ struct Engine::Impl {
             double leadFoldSym = static_cast<double>(globalMod[ParamId::foldSym]);
             double leadFmIdx = static_cast<double>(globalMod[ParamId::fmIndex]);
             double leadLpgHz = static_cast<double>(globalMod[ParamId::lpgCutoff]);
-            double leadLpgRes = static_cast<double>(globalMod[ParamId::lpgRes]);
             double leadAcidHz = static_cast<double>(globalMod[ParamId::acidCutoff]);
             double leadAcidRes = static_cast<double>(globalMod[ParamId::acidRes]);
-            double leadNoteHz = 261.63;
 
             const bool isPara = (voiceMode == VoiceMode::para);
             const double paraStrike = static_cast<double>(globalMod[ParamId::lpgStrike]);
@@ -1377,10 +1368,8 @@ struct Engine::Impl {
                             leadFoldSym = foldSym;
                             leadFmIdx = fmIndex;
                             leadLpgHz = law::vactrolCutoffHz(lpgBaseHz, isPara ? paraConductance(v) : vactrolG);
-                            leadLpgRes = lpgRes;
                             leadAcidHz = effAcidHz;
                             leadAcidRes = effAcidRes;
-                            leadNoteHz = baseHz;
                         }
                         snap.foldWave[static_cast<std::size_t>(foldWritePos)] =
                             static_cast<float>(std::clamp(v.lastFoldSample, -1.5, 1.5));
@@ -1454,7 +1443,6 @@ struct Engine::Impl {
                     const double effAcidDrive = std::clamp(acidDriveBase + paraAccentAmt * 0.25 * pAcc, 0.0, 1.0);
                     if (n == chunk - 1) {
                         leadLpgHz = law::vactrolCutoffHz(paraBaseHz, gCds);
-                        leadLpgRes = lpgRes;
                         leadAcidHz = effAcidHz;
                         leadAcidRes = effAcidRes;
                     }
@@ -1571,10 +1559,6 @@ struct Engine::Impl {
                 snap.outWaveL[static_cast<std::size_t>(waveWritePos)] = fL;
                 snap.outWaveR[static_cast<std::size_t>(waveWritePos)] = fR;
                 waveWritePos = (waveWritePos + 1) % kTelemetryWavePts;
-
-                corrNum = corrNum * 0.999 + static_cast<double>(fL) * static_cast<double>(fR) * 0.001;
-                corrDenL = corrDenL * 0.999 + static_cast<double>(fL) * static_cast<double>(fL) * 0.001;
-                corrDenR = corrDenR * 0.999 + static_cast<double>(fR) * static_cast<double>(fR) * 0.001;
             }
 
             // Update telemetry snapshot at end of chunk
@@ -1586,10 +1570,8 @@ struct Engine::Impl {
             snap.effectiveFoldSym = static_cast<float>(leadFoldSym);
             snap.effectiveFmIndex = static_cast<float>(leadFmIdx);
             snap.effectiveLpgHz = static_cast<float>(leadLpgHz);
-            snap.effectiveLpgRes = static_cast<float>(leadLpgRes);
             snap.effectiveAcidHz = static_cast<float>(leadAcidHz);
             snap.effectiveAcidRes = static_cast<float>(leadAcidRes);
-            snap.effectiveNoteHz = static_cast<float>(leadNoteHz);
             snap.ampEnvPeak = static_cast<float>(maxAmpEnv);
             snap.modEnvPeak = static_cast<float>(maxModEnv);
             snap.vactrolGlow = static_cast<float>(maxVacG);
@@ -1599,7 +1581,6 @@ struct Engine::Impl {
             snap.foldEnergy =
                 static_cast<float>(std::clamp(chunkFoldEnergy / std::max(1.0, static_cast<double>(chunk)), 0.0, 1.0));
             snap.phaseSpin = static_cast<float>(visualPhaseSpin);
-            snap.modSends = globalSends;
             snap.modulated = Matrix::shown(params, globalSums);
             for (int s = 0; s < kModSourceCount; ++s)
                 snap.source[static_cast<std::size_t>(s)] = static_cast<float>(globalSrc[static_cast<std::size_t>(s)]);
@@ -1622,25 +1603,17 @@ struct Engine::Impl {
         snap.peakL = blockPeakL;
         snap.peakR = blockPeakR;
         snap.limiterGrDb = space.lastGrDb;
-        const double corrDen = std::sqrt(std::max(1.0e-12, corrDenL * corrDenR));
-        snap.stereoCorr = static_cast<float>(std::clamp(corrNum / corrDen, -1.0, 1.0));
         snap.spectrum = spectrum.smoothed;
         snap.seqPitchStep = seq.pitchStep;
         snap.seqLockStep = seq.lockStep;
-        snap.seqRunning = seq.running;
-        snap.seqLatched = params.on(ParamId::seqLatch);
-        snap.seqStepPhase = seq.stepPhase01;
 
         int actCount = 0;
-        const bool snapPara = (voiceMode == VoiceMode::para);
         for (int vi = 0; vi < kMaxVoices; ++vi) {
             const auto& v = voices[static_cast<std::size_t>(vi)];
             auto& vt = snap.voices[static_cast<std::size_t>(vi)];
             vt.active = v.active;
             vt.midiNote = v.midiNote;
             vt.ampEnv = static_cast<float>(v.ampEnv.value);
-            vt.vactrolG = static_cast<float>(snapPara ? paraConductance(v) : v.lpgL.conductance);
-            vt.foldDrive = static_cast<float>(std::abs(v.lastFoldSample));
             if (v.active)
                 ++actCount;
         }
