@@ -13,6 +13,7 @@ import { problems, sceneOrEmpty, shaderOrBuiltIn } from "./load.js";
 import { frameAt, frameAtTime } from "./take.js";
 import { connectHub, deliver, alive, nowMicros, trackFrame, applyKnobs } from "./link.js";
 import { layerAt } from "./arrangement.js";
+import { openTake } from "./take-lines.js";
 
 const query = new URLSearchParams(location.search);
 const W = Number(query.get("w") ?? 1920);
@@ -28,10 +29,9 @@ const setLayers = set ? (set.layers ?? [set]).slice(0, ARRANGED_LAYERS) : [];
 const urls = set ? setLayers.flatMap((layer) => Object.values(layer.scenes)) : (query.get("layers") ?? "").split(",").filter(Boolean).slice(0, MAX_LAYERS);
 const useLook = query.get("fx") !== "0";
 // With ?take=, a recorded take: a header line, then every line the plugins sent while it ran.
-const take = query.get("take") ? await (async (url) => {
-  const [header, ...lines] = (await (await fetch(url)).text()).trim().split("\n").map((line) => JSON.parse(line));
-  return { url, header, lines, cursor: 0, links: new Map() };
-})(query.get("take")) : null;
+const take = query.get("take") ? await openTake(query.get("take")) : null;
+// With ?live=port, the app's page around this one.
+const app = query.get("live") === "port" ? window.parent : null;
 
 const canvas = document.getElementById("out");
 canvas.width = W;
@@ -46,22 +46,27 @@ report.api = {
   drawElementImage: "drawElementImage" in CanvasRenderingContext2D.prototype,
 };
 
-const adapter = await navigator.gpu.requestAdapter();
-const device = await adapter.requestDevice();
+// Sleep, a driver or a scene can take the graphics processor away, before this page has it or after. Nothing made on it
+// comes back, scenes' own 3D included, so the app loads the whole page again.
+const lostPicture = () => app?.postMessage({ type: "lost" }, "*");
+const device = await navigator.gpu.requestAdapter().then((adapter) => {
+  if (!adapter) throw new Error("no graphics processor");
+  return adapter.requestDevice();
+}).catch((error) => { lostPicture(); throw error; });
+device.lost.then(lostPicture);
 device.addEventListener("uncapturederror", ({ error: { message } }) => report.errors.includes(message) || report.errors.push(message));   // it can come every frame
 const context = canvas.getContext("webgpu");
 const presentFormat = navigator.gpu.getPreferredCanvasFormat();
 context.configure({ device, format: presentFormat, alphaMode: "opaque" });
 
 // ---- scenes ----
-const scenes = [];
-for (const url of urls) {
+const scenes = await Promise.all(urls.map((url) => {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("drawable", "");
   iframe.style.cssText = `width:${LAYOUT_W}px;height:${LAYOUT_H}px;border:0;display:block;background:transparent`;
   canvas.append(iframe);
-  scenes.push(await sceneOrEmpty(iframe, url, report.errors));
-}
+  return sceneOrEmpty(iframe, url, report.errors);
+}));
 
 // ---- GPU resources ----
 const texture = (usage, width = W, height = H) =>
@@ -278,7 +283,6 @@ let lastTick = 0;
 let liveStart = 0;
 // With ?live=port every Stage Link instance arrives through the app: one link per track. The page
 // asks its parent for the port, and reports what is playing back to it.
-const app = query.get("live") === "port" ? window.parent : null;
 const linePort = app && (await new Promise((resolve) => {
   addEventListener("message", (event) => event.ports[0] && resolve(event.ports[0]), { once: true });
   app.postMessage({ type: "port?" }, "*");
@@ -313,22 +317,32 @@ function fromTracks(links, now, n, dt, clockId) {
 // clock. With sound, that clock is the sound's sample count: frame n is sample n * rate / fps, and
 // the sound track's blocks say which beat each sample falls on. Without sound it is the plugins'
 // own timestamps. Frames must be asked for in order, starting at 0.
-function takeFrame(n, fps) {
+let takeLinks = new Map();
+let takeStart = 0;
+async function takeFrame(n, fps) {
   if (n === 0) {
-    take.cursor = 0;
-    take.links = new Map();
+    await take.rewind();
+    takeLinks = new Map();
+    takeStart = (await take.peek()).us;
     startBeat = null;
   }
   const { sound } = take.header;
   const sample = sound ? sound.frame + Math.round((n * sound.rate) / fps) : 0;
-  const micros = take.lines[0].us + (n / fps) * 1e6;
-  for (; take.cursor < take.lines.length; take.cursor += 1) {
-    const line = take.lines[take.cursor];
-    if (sound ? take.links.has(sound.id) && line.id === sound.id && line.frame > sample : line.us > micros) break;
-    deliver(take.links, line, line.us);
+  const micros = takeStart + (n / fps) * 1e6;
+  for (let line; (line = await take.peek()); take.skip()) {
+    if (sound ? takeLinks.has(sound.id) && line.id === sound.id && line.frame > sample : line.us > micros) break;
+    deliver(takeLinks, line, line.us);
   }
-  const block = sound && take.links.get(sound.id).block;
-  return fromTracks(take.links, sound ? block.us + ((sample - block.frame) / sound.rate) * 1e6 : micros, n, 1 / fps, sound?.id);
+  const block = sound && takeLinks.get(sound.id).block;
+  return fromTracks(takeLinks, sound ? block.us + ((sample - block.frame) / sound.rate) * 1e6 : micros, n, 1 / fps, sound?.id);
+}
+// How long a take without sound is: from its first line to its last.
+async function takeSeconds() {
+  await take.rewind();
+  const { us: first } = await take.peek();
+  let last = first;
+  for (let line; (line = await take.peek()); take.skip()) last = line.us;
+  return (last - first) / 1e6;
 }
 
 function tick(now) {
@@ -367,47 +381,72 @@ window.stepTo = (n, fps = 60, bpm = 174) =>
     render(frameAt(n, { fps, bpm, width: W, height: H }));
   });
 
-window.stepTake = (n, fps = 60) =>
-  new Promise((resolve) => {
+window.stepTake = async (n, fps = 60) => {
+  const next = await takeFrame(n, fps);
+  await new Promise((resolve) => {
     afterPaint = resolve;
-    render(takeFrame(n, fps));
+    render(next);
   });
+};
 
 // ---- export, whole: stepped clock -> Mediabunny (WebCodecs inside) -> MP4 with an audio track ----
-async function mux({ frames, fps, name, audioBuffer, frameFor }) {
-  const { Output, Mp4OutputFormat, BufferTarget, CanvasSource, AudioBufferSource } = await import("./vendor/mediabunny.min.mjs");
-  const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+// Nothing here holds a whole take. The sound is read a little ahead of the picture, and the video leaves in pieces.
+async function mux({ frames, fps, name, samples, frameFor }) {
+  const { Output, Mp4OutputFormat, StreamTarget, CanvasSource, AudioSampleSource } = await import("./vendor/mediabunny.min.mjs");
+  let bytes = 0;
+  const pieces = new WritableStream({
+    async write({ data, position }) {
+      const response = await fetch(`/upload?${new URLSearchParams({ name, position })}`, { method: "POST", body: data });
+      if (!response.ok) throw new Error(`the video could not be written: ${await response.text()}`);
+      bytes = Math.max(bytes, position + data.byteLength);
+    },
+  });
+  const output = new Output({ format: new Mp4OutputFormat(), target: new StreamTarget(pieces, { chunked: true }) });
   const video = new CanvasSource(canvas, { codec: "avc", bitrate: 20e6, keyFrameInterval: 1 });
-  const audio = audioBuffer && new AudioBufferSource({ codec: "aac", bitrate: 192e3 });
+  const audio = samples && new AudioSampleSource({ codec: "aac", bitrate: 192e3 });
   output.addVideoTrack(video, { frameRate: fps });
   if (audio) output.addAudioTrack(audio);
   await output.start();
-  await audio?.add(audioBuffer);
+  let next = await samples?.next();
+  const playSoundTo = async (seconds) => {
+    for (; next && !next.done && next.value.timestamp < seconds; next = await samples.next()) {
+      await audio.add(next.value);
+      next.value.close();
+    }
+  };
 
   const started = performance.now();
   for (let n = 0; n < frames; n += 1) {
+    await playSoundTo(n / fps + 1);
+    const heard = await frameFor(n);
     let added;
     await new Promise((resolve) => {
       afterPaint = resolve;
       capture = () => { capture = null; added = video.add(n / fps, 1 / fps); };
-      render(frameFor(n));
+      render(heard);
     });
     await added;
   }
+  await playSoundTo(Infinity);
   await output.finalize();
   const seconds = (performance.now() - started) / 1000;
-  const bytes = output.target.buffer;
-  await fetch(`/upload?name=${encodeURIComponent(name)}`, { method: "POST", body: bytes });
-  return { name, frames, megabytes: Number((bytes.byteLength / 1e6).toFixed(2)), framesPerSecond: Number((frames / seconds).toFixed(1)) };
+  return { name, frames, megabytes: Number((bytes / 1e6).toFixed(2)), framesPerSecond: Number((frames / seconds).toFixed(1)) };
+}
+
+// A take's sound, a block at a time, and its length.
+async function takeSound(file) {
+  const { AudioSampleSink, Input, UrlSource, WAVE } = await import("./vendor/mediabunny.min.mjs");
+  const source = new UrlSource(new URL(file, new URL(take.url, location.href)), { getRetryDelay: () => null });
+  const track = await new Input({ formats: [WAVE], source }).getPrimaryAudioTrack();
+  return { samples: new AudioSampleSink(track).samples(), seconds: await track.computeDuration() };
 }
 
 // A recorded take to video: its lines drive the picture and its own sound goes in untouched.
 window.exportTake = async ({ fps, name }) => {
   const { sound } = take.header;
-  const wav = sound && (await (await fetch(new URL(sound.file, new URL(take.url, location.href)))).arrayBuffer());
-  const audioBuffer = wav && (await new OfflineAudioContext(sound.channels, 1, sound.rate).decodeAudioData(wav));
-  const seconds = audioBuffer ? audioBuffer.duration : (take.lines.at(-1).us - take.lines[0].us) / 1e6;
-  return mux({ frames: Math.floor(seconds * fps), fps, name, audioBuffer, frameFor: (n) => takeFrame(n, fps) });
+  const { samples = null, seconds } = sound ? await takeSound(sound.file) : { seconds: await takeSeconds() };
+  const lost = device.lost.then(() => { throw new Error("the graphics processor was reset, so export it again"); });
+  return Promise.race([mux({ frames: Math.floor(seconds * fps), fps, name, samples, frameFor: (n) => takeFrame(n, fps) }), lost]);
 };
 
 // Hash of the last composited frame, read back from the GPU.

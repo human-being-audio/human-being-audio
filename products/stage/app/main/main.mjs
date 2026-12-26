@@ -11,7 +11,7 @@
 // the network at all: every request that is not stage:// is cancelled, no frame may navigate away
 // or open a window, and the window itself only ever shows the app's page. The only thing that talks
 // to the network is the agent, from this process.
-import { app, BrowserWindow, ipcMain, safeStorage, session, shell } from "electron";
+import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, session, shell } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startHub } from "./hub.mjs";
@@ -21,6 +21,7 @@ import { openClaude } from "./claude.mjs";
 import { explain, writeFile, SCENE_JOB, CUT_JOB } from "./agent.mjs";
 import { openJobs } from "./job.mjs";
 import { exportTake } from "./export.mjs";
+import { openVideo } from "./files.mjs";
 import { OUTPUT, registerOrigins, serveOrigins } from "./serve.mjs";
 import { APP_PAGE, fromAppPage, isAppPage } from "./app-page.mjs";
 
@@ -75,16 +76,18 @@ app.whenReady().then(async () => {
     await library.rememberSet(name);
     return { file: setFile, ...set };
   };
-  let expectedUpload = null;   // the one file an export in progress may write
+  let expectedUpload = null;   // the one file an export in progress may write: { name, video }
+  const videoDraft = library.file(".drafts", "export.mp4");
+  await fs.rm(videoDraft, { force: true });   // from an export that was quit
 
-  serveOrigins(library, async (name, request) => {
-    if (!expectedUpload || name !== expectedUpload) return false;
-    expectedUpload = null;
-    await fs.writeFile(library.file("exports", name), Buffer.from(await request.arrayBuffer()));
+  serveOrigins(library, async (name, position, request) => {
+    const expected = expectedUpload;
+    if (!expected || name !== expected.name || !Number.isSafeInteger(position) || position < 0) return false;
+    await expected.video.write(position, Buffer.from(await request.arrayBuffer()));
     return true;
   });
   const claude = openClaude(app.getPath("userData"), safeStorage);
-  const jobs = openJobs();
+  const jobs = openJobs(), exports = openJobs();
 
   const window = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1180, minHeight: 760, backgroundColor: "#0f0e14", titleBarStyle: "hiddenInset", show: process.env.STAGE_HIDDEN !== "1",
@@ -92,6 +95,7 @@ app.whenReady().then(async () => {
     webPreferences: { preload: path.join(import.meta.dirname, "preload.cjs"), backgroundThrottling: false },
   });
   const hub = await startHub(path.join(app.getPath("userData"), "hub.json"), (line) => window.isDestroyed() || window.webContents.send("line", line));
+  powerMonitor.on("resume", () => window.isDestroyed() || window.webContents.send("wake"));
   const checkScene = createChecker(OUTPUT);
 
   const handlers = {
@@ -175,25 +179,28 @@ app.whenReady().then(async () => {
     },
     "take:finish": () => hub.finish(),
     "take:list": () => library.takes(),
-    async "take:export"({ take, height, fps }) {
-      const header = JSON.parse((await fs.readFile(library.file("takes", `${take}.take`), "utf8")).split("\n", 1)[0]);
+    "take:export": ({ take, height, fps }) => exports.start(async () => {
+      const header = await library.takeHeader(take);
       // Takes made before the set was stored in the header only name its file.
       const played = header.set && typeof header.set === "object" ? header.set : await library.readSet(header.set ?? setFile);
       await fs.writeFile(library.file(".drafts", "take-set.json"), JSON.stringify(played));
       const name = `${take} ${height}p${fps}.mp4`;
-      expectedUpload = name;
+      const video = await openVideo(videoDraft, library.file("exports", name));
+      expectedUpload = { name, video };
       try {
         const result = await exportTake({
           origin: OUTPUT, name, fps, height, width: Math.round((height * 16) / 9), look: Boolean(played.look),
           takeUrl: library.address("takes", `${take}.take`), setUrl: library.address(".drafts", "take-set.json"),
         });
+        expectedUpload = null;
+        await video.keep();
         return { file: library.file("exports", name), ...result };
       } catch (error) {
-        return { error: String(error.message ?? error) };
-      } finally {
         expectedUpload = null;
+        await video.drop();
+        throw error;
       }
-    },
+    })?.catch((error) => ({ error: String(error.message ?? error) })) ?? { error: "Stage is already exporting a take." },
     reveal: ({ file }) => shell.showItemInFolder(file),
   };
   for (const [channel, handler] of Object.entries(handlers)) {

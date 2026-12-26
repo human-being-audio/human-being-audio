@@ -37,14 +37,18 @@ export async function openLibrary(home, starter) {
       return { ...item, error: why(error) };
     }
   }
+  // Its first line alone: a long take is more text than one string can hold.
+  async function takeHeader(name) {
+    const handle = await fs.open(file("takes", `${name}.take`));
+    const { value: first } = await handle.readLines()[Symbol.asyncIterator]().next().finally(() => handle.close());
+    if (!first) throw new Error("the file is empty");
+    return JSON.parse(first);
+  }
   async function describeTake(name) {
     const take = { name: name.slice(0, -5), set: null, made: 0, seconds: null };
     try {
       take.made = (await fs.stat(file("takes", name))).mtimeMs;
-      const handle = await fs.open(file("takes", name));
-      const { value: first } = await handle.readLines()[Symbol.asyncIterator]().next().finally(() => handle.close());
-      if (!first) throw new Error("the file is empty");
-      const header = JSON.parse(first);
+      const header = await takeHeader(take.name);
       const sound = header.sound && (await fs.stat(file("takes", header.sound.file)).catch(() => null));
       return { ...take, set: header.set?.name ?? header.set ?? null, seconds: sound ? (sound.size - 44) / (header.sound.channels * 4) / header.sound.rate : null };
     } catch (error) {
@@ -53,7 +57,7 @@ export async function openLibrary(home, starter) {
   }
 
   return {
-    home, file, address, kinds: KINDS,
+    home, file, address, takeHeader, kinds: KINDS,
     // The file behind a /home/... address, or null if the address leaves the folder.
     resolve(pathname) {
       const target = path.normalize(path.join(home, decodeURIComponent(pathname.replace(/^\/home\//, ""))));

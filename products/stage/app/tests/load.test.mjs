@@ -27,6 +27,7 @@ const PAGES = {
   [`${HOME}good.html`]: { stageErrors: [], manifest: '{"name":"Good","bars":2,"params":[{"name":"glow","default":0.4}]}' },
   [`${HOME}torn.html`]: { stageErrors: [], manifest: '{"name":"Torn",}' },
   [`${HOME}thrown.html`]: { stageErrors: [], get ready() { return Promise.reject(new Error("no such texture")); } },
+  [`${HOME}stuck.html`]: { stageErrors: [], ready: new Promise(() => {}) },
   [`${HOME}slip.html`]: { stageErrors: ["ReferenceError: x is not defined"] },
 };
 const load = async (...names) => {
@@ -43,6 +44,17 @@ test("a scene that does not load plays as an empty one, and the scenes around it
   assert.equal(errors.length, 2);
   assert.match(errors[0], /^torn\.html did not load: .*JSON/);
   assert.equal(errors[1], "thrown.html did not load: no such texture");
+});
+test("a scene that never finishes loading is empty too, and says so, while the others load beside it", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const errors = [];
+  const [stuck, good] = ["stuck.html", "good.html"].map((name) => sceneOrEmpty(frame(PAGES), HOME + name, errors));
+  assert.equal((await good).manifest.name, "Good");
+  assert.deepEqual(errors, []);
+  for (let second = 0; second < 8; second += 1) t.mock.timers.tick(1000);
+  const { manifest, url } = await stuck;
+  assert.deepEqual([manifest, url], [{}, `${HOME}stuck.html`]);
+  assert.deepEqual(errors, ["stuck.html did not load: it had not finished after 8 seconds"]);
 });
 test("a scene whose file is gone is empty too, and says so", async () => {
   const { errors, scenes: [gone] } = await load("gone.html");
