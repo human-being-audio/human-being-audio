@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 #include "Processor.h"
 #include "kd/ui/editor.h"
+#include <hba/host/audio_unit_order.h>
 #include <hba/kit/shell.h>
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -2395,4 +2396,21 @@ TEST_CASE("Kindred exposes stereo multi-output buses, validates layouts, routes 
     CHECK(recalled.currentParams().choice(kd::padParam(1, kd::PadField::output)) == 2);
     CHECK(recalled.currentParams().choice(kd::padParam(3, kd::PadField::output)) == 4);
     CHECK(recalled.currentParams().choice(kd::padParam(2, kd::PadField::output)) == 0);
+}
+
+TEST_CASE("Every parameter Kindred 1.0.2 had keeps its place in an Audio Unit host") {
+    // What 1.0.2, the last release without the pads' Output, listed: 442 parameters and the eight Route Depths.
+    constexpr std::size_t kReleased = 450;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const kd::Processor processor;
+    const auto order = hba::host::audioUnitOrder(processor);
+    REQUIRE(order.size() >= kReleased + 9);
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const bool added = order[i].starts_with("pad") && order[i].ends_with("Output");
+        INFO(order[i] << " is parameter " << i);
+        if (added)
+            CHECK(i >= kReleased);
+        else if (i >= kReleased)
+            CHECK(i >= kReleased + 9);
+    }
 }

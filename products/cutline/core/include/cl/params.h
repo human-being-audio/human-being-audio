@@ -309,6 +309,9 @@ struct ParamSpec {
     // How its value reads as text (hba/core/value_text.h): bipolar ranges carry a sign.
     constexpr hba::core::ValueStyle style() const { return {unit, min < 0.0f, note}; }
     bool automatable = true;
+    // Which release it came with, counted from 1. An Audio Unit lists its parameters by this first, so a row added
+    // after a release takes one more than any it shipped, and every older parameter keeps its place in the host's list.
+    int versionHint = 1;
 };
 
 namespace choices {
@@ -392,6 +395,10 @@ constexpr ParamSpec choice(std::string_view key, std::string_view name, std::spa
 }
 constexpr ParamSpec macro(std::string_view key, std::string_view name) {
     return {.key = key, .name = name, .unit = Unit::percent, .group = ParamGroup::macros};
+}
+constexpr ParamSpec hinted(int versionHint, ParamSpec s) {
+    s.versionHint = versionHint;
+    return s;
 }
 constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
@@ -555,14 +562,15 @@ inline constexpr std::array<ParamSpec, 2> kKeysRows{{
 
 // Where each lane's drum plays: Main (through the shared bus) or its own dry stereo output bus.
 inline constexpr std::array<ParamSpec, kit::kVoiceCount> kOutputRows{{
-    detail::choice("voice1Output", "Kick output", choices::voiceOutput, 0, voiceGroup(0), false),
-    detail::choice("voice2Output", "Snare output", choices::voiceOutput, 0, voiceGroup(1), false),
-    detail::choice("voice3Output", "Ghost output", choices::voiceOutput, 0, voiceGroup(2), false),
-    detail::choice("voice4Output", "Clap output", choices::voiceOutput, 0, voiceGroup(3), false),
-    detail::choice("voice5Output", "Closed hat output", choices::voiceOutput, 0, voiceGroup(4), false),
-    detail::choice("voice6Output", "Open hat output", choices::voiceOutput, 0, voiceGroup(5), false),
-    detail::choice("voice7Output", "Perc A output", choices::voiceOutput, 0, voiceGroup(6), false),
-    detail::choice("voice8Output", "Perc B output", choices::voiceOutput, 0, voiceGroup(7), false),
+    detail::hinted(2, detail::choice("voice1Output", "Kick output", choices::voiceOutput, 0, voiceGroup(0), false)),
+    detail::hinted(2, detail::choice("voice2Output", "Snare output", choices::voiceOutput, 0, voiceGroup(1), false)),
+    detail::hinted(2, detail::choice("voice3Output", "Ghost output", choices::voiceOutput, 0, voiceGroup(2), false)),
+    detail::hinted(2, detail::choice("voice4Output", "Clap output", choices::voiceOutput, 0, voiceGroup(3), false)),
+    detail::hinted(2,
+                   detail::choice("voice5Output", "Closed hat output", choices::voiceOutput, 0, voiceGroup(4), false)),
+    detail::hinted(2, detail::choice("voice6Output", "Open hat output", choices::voiceOutput, 0, voiceGroup(5), false)),
+    detail::hinted(2, detail::choice("voice7Output", "Perc A output", choices::voiceOutput, 0, voiceGroup(6), false)),
+    detail::hinted(2, detail::choice("voice8Output", "Perc B output", choices::voiceOutput, 0, voiceGroup(7), false)),
 }};
 
 inline constexpr auto kParams = hba::core::hostTable(

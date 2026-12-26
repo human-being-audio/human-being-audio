@@ -1,7 +1,8 @@
 """Every name a release shipped still loads: a choice label its presets and sessions saved, a factory preset a session
 names, a favourite's "Category/Name". A renamed one maps through products/<slug>/core/include/<ns>/renamed.h, whose
 tables the products' own tests prove they read. The names are the fixtures' and, read from git, those of every
-release tag newer than a product's fixture."""
+release tag newer than a product's fixture. A parameter added since a release also leaves the released ones where an
+Audio Unit host lists them."""
 
 from __future__ import annotations
 
@@ -123,6 +124,28 @@ def unloadable_since_fixtures(root: Path = ROOT, fixtures: Path = released_names
     return problems, len(tags)
 
 
+def misplaced_parameters(root: Path = ROOT) -> tuple[list[str], int]:
+    """The parameters whose version hint moves what each product's newest release listed in an Audio Unit host, and how
+    many products have release tags here. JUCE lists an Audio Unit's parameters by hint, then by a hash of the ID, so
+    one added with a shipped hint lands among the older ones."""
+    tags = released_names.release_tags(root)
+    problems: list[str] = []
+    for slug, found in tags.items():
+        reference = root / "products" / slug / "docs/parameters.json"
+        if not reference.is_file():
+            continue
+        released = released_names.shipped_version_hints(found[-1], root)
+        if not released:
+            continue
+        newest = max(released.values())
+        for key, hint in released_names.version_hints(reference.read_text(encoding="utf-8")).items():
+            if key not in released and hint <= newest:
+                problems.append(f"{slug}: {key} is new since {found[-1]} and needs versionHint {newest + 1}")
+            elif key in released and hint != released[key]:
+                problems.append(f"{slug}: {key} shipped in {found[-1]} with versionHint {released[key]}, not {hint}")
+    return problems, len(tags)
+
+
 class ReleasedNames(unittest.TestCase):
     def test_every_name_a_release_shipped_still_loads(self):
         fixtures = sorted(released_names.FIXTURES.glob("*.json"))
@@ -146,6 +169,21 @@ class ReleasedNames(unittest.TestCase):
             self.fail(
                 f"A name a release shipped no longer loads. {_HOW}. Refreshing the fixtures "
                 f"(python3 factory/release/released_names.py) is optional:\n" + "\n".join(problems)
+            )
+
+    def test_a_new_parameter_leaves_every_released_one_where_audio_unit_hosts_list_it(self):
+        try:
+            problems, released = misplaced_parameters()
+        except (OSError, subprocess.CalledProcessError) as error:
+            self.skipTest(f"git is needed to read the release tags: {error}")
+        if not released:
+            self.skipTest("no release tags here to read: fetch them (git fetch --tags)")
+        if problems:
+            self.fail(
+                "An Audio Unit host that keeps automation by a parameter's place would play it on another one. Set "
+                "versionHint on the parameter's row in products/<slug>/core/include/<ns>/params.h (a ParamSpec without "
+                "the field gets `int versionHint = 1;`, as Cutline's has), then regenerate its reference with "
+                "python3 factory/manuals/parameters.py <slug>:\n" + "\n".join(problems)
             )
 
     def test_a_retired_parameter_was_shipped_and_is_gone(self):
@@ -319,6 +357,34 @@ class ReleasesInARepository(unittest.TestCase):
             'inline constexpr std::array<Renamed, 1> kRenamedParams{{{"mode", "engine"}}};\n', encoding="utf-8"
         )
         self.assertEqual(unloadable("demo", {"choices": {"mode": ["Saw"]}, "presets": []}, self.root), [])
+
+    def test_a_parameter_added_since_the_newest_release_needs_a_higher_version_hint(self):
+        def table(**hints: int) -> None:
+            rows = [{"id": key} if hint == 1 else {"id": key, "versionHint": hint} for key, hint in hints.items()]
+            (self.product / "docs/parameters.json").write_text(json.dumps({"parameters": rows}), encoding="utf-8")
+
+        def tag(name: str) -> None:
+            self.git("add", "-A")
+            self.git("commit", "-q", "-m", name)
+            self.git("tag", name)
+
+        self.release("demo/v1.0.0", ["Saw"], ["Keep"])
+        table(mode=1, level=1, width=1)
+        needs = "demo: width is new since demo/v1.0.0 and needs versionHint 2"
+        self.assertEqual(misplaced_parameters(self.root), ([needs], 1))
+        table(mode=1, level=1, width=2)
+        self.assertEqual(misplaced_parameters(self.root), ([], 1))
+        tag("demo/v1.1.0")
+        table(mode=1, level=2, width=2, depth=2)
+        self.assertEqual(
+            misplaced_parameters(self.root)[0],
+            [
+                "demo: level shipped in demo/v1.1.0 with versionHint 1, not 2",
+                "demo: depth is new since demo/v1.1.0 and needs versionHint 3",
+            ],
+        )
+        table(mode=1, width=2, depth=3)
+        self.assertEqual(misplaced_parameters(self.root), ([], 1))
 
     def retire(self, *keys: str) -> None:
         listed = ", ".join(f'"{key}"' for key in keys)

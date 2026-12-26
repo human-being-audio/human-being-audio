@@ -5,6 +5,7 @@
 
 #include "cl/groove_json.h"
 
+#include <hba/host/audio_unit_order.h>
 #include <hba/host/offline_export.h>
 #include <hba/host/standalone_probe.h>
 
@@ -1273,4 +1274,21 @@ TEST_CASE("Cutline exposes stereo multi-output buses, validates layouts, routes 
     CHECK(recalled.currentParams().choice(voiceOutputParam(4)) == 5);
     CHECK(recalled.currentParams().choice(voiceOutputParam(5)) == 6);
     CHECK(recalled.currentParams().choice(voiceOutputParam(2)) == 0);
+}
+
+TEST_CASE("Every parameter Cutline 4.1.1 had keeps its place in an Audio Unit host", "[plugin]") {
+    // What 4.1.1, the last release without the lanes' Output, listed: 150 parameters and the eight Route Depths.
+    constexpr std::size_t kReleased = 158;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const PluginProcessor processor;
+    const auto order = hba::host::audioUnitOrder(processor);
+    REQUIRE(order.size() >= kReleased + 8);
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const bool added = order[i].starts_with("voice") && order[i].ends_with("Output");
+        INFO(order[i] << " is parameter " << i);
+        if (added)
+            CHECK(i >= kReleased);
+        else if (i >= kReleased)
+            CHECK(i >= kReleased + 8);
+    }
 }

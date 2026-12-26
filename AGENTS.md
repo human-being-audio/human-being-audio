@@ -227,6 +227,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
       - a host driving blocks at device speed, back to back with the real-time flag, or offline (`playback_modes.h`)
+      - the order an Audio Unit lists a plug-in's parameters in (`audio_unit_order.h`: `audioUnitOrder`)
       - an instrument run as JUCE's player runs its app, and what it plays with nobody touching it (`standalone_probe.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, Quality or Oversample read back during state loads while it plays, and the tail states its plug-in target declares through `HBA_CLAP_INFINITE_TAIL` and `HBA_CLAP_FINITE_TAIL`, with `HBA_CLAP_TAIL_STATE_TEST` for a state fixture
