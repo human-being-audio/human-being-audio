@@ -88,7 +88,7 @@ inline void shapeOf(const PartialModel& m, const FrameRead& r, const NoiseRead& 
     for (int s = 0; s < m.slots; ++s) {
         const SlotRead v = readSlot(m, r, s);
         if (v.hz > 0.0f)
-            env.add(v.hz, 0.5 * (static_cast<double>(v.ampL) * v.ampL + static_cast<double>(v.ampR) * v.ampR));
+            env.addPartial(v.hz, 0.5 * (static_cast<double>(v.ampL) * v.ampL + static_cast<double>(v.ampR) * v.ampR));
     }
     for (std::size_t b = 0; b < PartialModel::kBands; ++b)
         env.add(kBarkCentersHz[b], 0.5 * (static_cast<double>(noise.left[b]) + noise.right[b]));

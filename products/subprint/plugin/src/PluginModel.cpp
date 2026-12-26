@@ -130,7 +130,8 @@ std::string PluginModel::printLabel() const {
 }
 
 // The mod wheel, a Route Depth the host holds and the host's tempo and sample rate are none of the sound's parameters,
-// so nothing else tells the resample it is out of date.
+// so nothing else tells the resample it is out of date. Another note does not make it so: a playing track changes notes
+// faster than a bounce renders, and the button names the note the file holds.
 void PluginModel::keepResampleCurrent() {
     auto& resampler = processor_.resampler;
     const auto state = resampler.state();
@@ -283,9 +284,14 @@ void PluginModel::resample() {
     // What plays until the prints are made is the audio from before the edit.
     if (printState() == ui::PrintState::printing)
         return;
+    keepResampleCurrent();
     const auto perf = processor_.lastPerformance();
     ExportRequest req;
     req.params = processor_.currentParams();
+    // The file offered is already this note.
+    if (resampleState() == ui::ResampleState::ready && processor_.resampler.file().existsAsFile() &&
+        resampleNote() == soundingMidiFor(perf.note, req.params))
+        return;
     req.wheel = processor_.exportWheel(req.params[ParamId::macro1]);
     req.routes = processor_.playedRoutes();
     req.curves = processor_.curves.all();

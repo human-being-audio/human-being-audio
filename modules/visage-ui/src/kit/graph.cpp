@@ -649,7 +649,7 @@ void Graph::mouseExit(const visage::MouseEvent&) {
 bool Graph::mouseWheel(const visage::MouseEvent& e) {
     if (held())
         return true; // held: the wheel does nothing, and nothing behind gets it either
-    if (e.wheel_delta_y == 0.0f || (plotOnly && !inPlot(e.position.x, e.position.y)))
+    if (WheelSteps::notches(e) == 0.0f || (plotOnly && !inPlot(e.position.x, e.position.y)))
         return false;
     int index = hover_;
     if (index >= 0 && !isShown(static_cast<std::size_t>(index)))
@@ -673,7 +673,7 @@ bool Graph::mouseWheel(const visage::MouseEvent& e) {
         return false;
     ctx_.settle(id);
     ctx_.model.beginNudge(id);
-    nudge(id, (e.wheel_delta_y > 0.0f ? 0.01f : -0.01f) * (e.isShiftDown() ? kFine : 1.0f));
+    nudge(id, WheelSteps::notches(e) * 0.01f * (e.isShiftDown() ? kFine : 1.0f));
     ctx_.model.end(id);
     redraw();
     return true;

@@ -130,8 +130,11 @@ class Browser final : private juce::Timer {
     // The print when it is ready, else none.
     juce::File padFile(Id pad) const;
     juce::File beatFile() const;
-    bool hasPattern() const;
-    // The pattern as MIDI, written when it is dragged and again only when its notes, swing, tempo or name change.
+    // The pattern as MIDI, written when it is dragged and again only when its notes, swing, tempo or name change. It is
+    // ready at once, except while a Motion lane or a hit moves Swing: then it waits for the beat's print, which plays
+    // the beat it is read from. None while no note plays.
+    void askPattern();
+    Print pattern() const;
     juce::File patternFile() const;
     // Changes with anything a print or an export reads (parameters, the wheel, matrix, Motion, the kit, its sounds and
     // name), and costs a read of each: what the editor keys its work on.
@@ -150,7 +153,6 @@ class Browser final : private juce::Timer {
     const std::array<Id, kFamilies>& familyCounts() const;
     // The shown sounds in the chosen order. Until the map's orders are worked out the list keeps the map's own order.
     const std::vector<Id>& results() const;
-    bool sorting() const;
     // How far a nearby slot sits from the pin in the current match, as the model measures it; below zero if unknown.
     float distance(Id slot) const;
 

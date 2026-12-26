@@ -227,6 +227,17 @@ inline double foldTransfer(FoldModel model, double x) noexcept HBA_NONBLOCKING {
     return detail::evalBuchla5(x).f0;
 }
 
+// The wavefolder stage's level transfer, as a voice plays it: Fold Depth and Fold Bias into the model, the offset the
+// bias leaves taken off, Fold Mix against the dry signal, then Overdrive.
+inline double foldStageTransfer(FoldModel model, double x, double foldAmount, double foldSym, double foldMix,
+                                double overdrive) noexcept HBA_NONBLOCKING {
+    const double bias = foldBiasOffset(foldSym);
+    const double folded =
+        foldTransfer(model, std::clamp(x * foldDriveGain(foldAmount) + bias, -12.0, 12.0)) - foldTransfer(model, bias);
+    const double mix = std::clamp(foldMix, 0.0, 1.0);
+    return nordOverdrive(x * (1.0 - mix) + folded * mix, overdrive);
+}
+
 inline double foldAntiderivative1(FoldModel model, double x) noexcept HBA_NONBLOCKING {
     switch (model) {
     case FoldModel::buchla5:

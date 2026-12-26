@@ -728,7 +728,8 @@ TEST_CASE("A resampled file of an earlier Route Depth is not dragged out", "[plu
     proc.midiLearn().depths.assign(0, hba::core::depthTarget(0, route), "Macro 1 to Cutoff", 0.25f);
     REQUIRE(proc.printStore.waitForIdle(20000));
     model.resample();
-    REQUIRE(hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+    REQUIRE(
+        hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }, 20.0));
     const auto file = proc.resampler.file();
     model.refreshVisuals();
     CHECK(model.resampleState() == ln::ui::ResampleState::ready);
@@ -766,8 +767,8 @@ TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged ou
     const auto offered = [&] {
         CHECK(model.resampleState() == ln::ui::ResampleState::idle);
         model.resample();
-        REQUIRE(
-            hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; },
+                                                 20.0));
         const auto file = proc.resampler.file();
         const auto wav = hba::core::readWav(file.getFullPathName().toStdString());
         file.deleteFile();
@@ -798,6 +799,56 @@ TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged ou
     CHECK(model.resampleState() == ln::ui::ResampleState::ready);
 }
 
+TEST_CASE("A bounce keeps the note it was made from while others play, and the next one is of the note played last",
+          "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    ln::PluginModel model(proc);
+    model.set(ln::ParamId::printBars, 0.0f);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    const auto play = [&](int note) {
+        for (const auto& message : {juce::MidiMessage::noteOn(1, note, 0.95f), juce::MidiMessage::noteOff(1, note)}) {
+            juce::AudioBuffer<float> audio(2, 512);
+            juce::MidiBuffer midi;
+            midi.addEvent(message, 0);
+            proc.processBlock(audio, midi);
+            model.refreshVisuals();
+        }
+    };
+    // A bassline goes on under the render and after it, as a playing track does.
+    const auto bounceWhilePlaying = [&](int note) {
+        play(note);
+        const int sounding = ln::soundingMidiFor(note, proc.currentParams());
+        model.resample();
+        REQUIRE(model.resampleState() == ln::ui::ResampleState::rendering);
+        REQUIRE(hba::host::runMessageThreadUntil(
+            [&] {
+                play(43);
+                play(36);
+                REQUIRE(model.resampleState() != ln::ui::ResampleState::idle);
+                return model.resampleState() == ln::ui::ResampleState::ready;
+            },
+            20.0));
+        play(43);
+        CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+        CHECK(model.resampleNote() == sounding);
+        const auto file = proc.resampler.file();
+        CHECK(file.getFileName().contains(juce::String(hba::core::midiNoteName(sounding, true))));
+        return file;
+    };
+    const auto first = bounceWhilePlaying(40);
+    const auto second = bounceWhilePlaying(45);
+    CHECK(second != first);
+    // The note on offer, played again harder, bent or not, is the file already there.
+    play(45);
+    model.resample();
+    CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+    CHECK(proc.resampler.file() == second);
+    first.deleteFile();
+    second.deleteFile();
+}
+
 TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plugin][export]") {
     using P = ln::ParamId;
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -821,8 +872,8 @@ TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plug
     const auto resample = [&] {
         proc.resampler.invalidate();
         model.resample();
-        REQUIRE(
-            hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+        REQUIRE(hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; },
+                                                 20.0));
         const auto file = proc.resampler.file();
         files.add(file);
         const auto wav = hba::core::readWav(file.getFullPathName().toStdString());

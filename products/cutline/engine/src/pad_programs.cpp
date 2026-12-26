@@ -13,29 +13,29 @@ namespace cl {
 
 // Remembers the 16th the pad was engaged on. The window loops from there. Engaged before beat 0, it loops from
 // beat 0, where it starts to sound.
-void Engine::Impl::beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING {
+void Engine::Impl::beginRepeat(double hostBeat, std::int64_t pass, double rate, bool fillNow,
+                               int everyBars) noexcept HBA_NONBLOCKING {
     const double scaled = std::max(hostBeat, kTimelineStart) * rate;
     repeatAnchor = std::floor(scaled * 4.0 + 1.0e-6) * 0.25;
     repeatBar = static_cast<std::int64_t>(std::floor(repeatAnchor / 4.0));
     repeatFill = fillScheduled(repeatBar, everyBars) || fillNow;
     // The loop keeps the Swing its bar was playing with (the bar's latch), or the Swing now when the bar had none yet.
-    const SwingLatch& latch = swingLatch[static_cast<std::size_t>(floorMod(repeatBar, kMaxBarsPerBlock))];
-    repeatSwing =
-        latch.bar == repeatBar && latch.rate == rate ? latch.swing : static_cast<double>(mod.played[ParamId::swing]);
+    const SwingLatch* latch = swingLatched(repeatBar, pass, rate);
+    repeatSwing = latch != nullptr ? latch->swing : static_cast<double>(mod.played[ParamId::swing]);
 }
 
 // Repeat: loops the resolved hits that start inside the window. X is the window; Y makes the repeats fall or rise over
 // the bar after the pad engages (pads::repeatShape).
 void Engine::Impl::playRepeat(const Block& b) noexcept HBA_NONBLOCKING {
     const Params& params = *b.params;
-    const Pattern& pat = pattern();
+    const Pattern& pat = patternOf(b);
     const int bars = patternBars(pat);
     const double window = pads::repeatWindowBeats(b.padX);
     if (!b.isDrum) {
         // MIDI Slicer: loop the phrase's notes that start inside the window, from the phrase as compiled for the cycle
         // the anchor is in (Repeat may have been held since before anything played: playSlicer never compiled it).
         const double cycleBeats = std::max(1.0, static_cast<double>(patternSteps(pat)) * 0.25);
-        ensureSlicerPlan(params, b.bpm, static_cast<std::int64_t>(std::floor(repeatAnchor / cycleBeats)));
+        ensureSlicerPlan(b, static_cast<std::int64_t>(std::floor(repeatAnchor / cycleBeats)));
         const double phraseBeats = std::max(1.0, slicerPlanData.phraseBeats);
         const double local = repeatAnchor - std::floor(repeatAnchor / phraseBeats) * phraseBeats;
         const double from = std::min(local, phraseBeats - window);
@@ -69,7 +69,8 @@ void Engine::Impl::playRepeat(const Block& b) noexcept HBA_NONBLOCKING {
     const HitTiming timing{repeatSwing, static_cast<double>(params[ParamId::gateLen]), b.beatsPerMs};
 
     ResolvedBar resolved;
-    resolveBar(pat, densityMap(), floorMod(repeatBar, bars), {b.density, b.dynamics, repeatFill, b.velocity}, resolved);
+    resolveBar(pat, groove.maps[static_cast<std::size_t>(b.scene)], floorMod(repeatBar, bars),
+               {b.density, b.dynamics, repeatFill, b.velocity}, resolved);
 
     const auto firstCycle =
         std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor((scaledStart - repeatAnchor) / window)));
@@ -108,7 +109,7 @@ void Engine::Impl::playRoll(const Block& b) noexcept HBA_NONBLOCKING {
         const double inBar = std::max(0.0, patternBeat - std::floor(patternBeat / 4.0 + 1.0e-9) * 4.0);
         const int velocity = pads::rollVelocity(inBar, patternStep);
         if (b.isDrum) {
-            pushDrumHit(b, pattern(), lane, beat, step * 0.8, velocity);
+            pushDrumHit(b, patternOf(b), lane, beat, step * 0.8, velocity);
         } else {
             // MIDI Slicer: retrigger the held notes.
             for (int i = 0; i < lastEffectiveHeld.count; ++i)

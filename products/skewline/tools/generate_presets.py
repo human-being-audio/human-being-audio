@@ -103,7 +103,7 @@ PRESETS = [
         "slingshot-break",
         "Slingshot Break",
         "Breaks",
-        {"shear": 0.74, "snap": 0.55, "snapDiv": "1/16", "bounce": 0.28, "bounceRate": 4.0, "subPivot": 110.0},
+        {"shear": 0.74, "snap": 0.55, "snapDiv": "16 steps", "bounce": 0.28, "bounceRate": 4.0, "subPivot": 110.0},
         "Bend Loose Shimmer Fuse Unfold Turn Anchor Dry",
     ),
     (
@@ -117,7 +117,7 @@ PRESETS = [
         "quantized-ghosts",
         "Quantized Ghosts",
         "Breaks",
-        {"snap": 0.92, "snapDiv": "1/32", "unfold": -0.45, "focus": 0.28, "cohesion": 0.42},
+        {"snap": 0.92, "snapDiv": "32 steps", "unfold": -0.45, "focus": 0.28, "cohesion": 0.42},
         "Loose Unfold Glide Cloud Bounce Spread Anchor Dry",
     ),
     (
@@ -180,7 +180,7 @@ PRESETS = [
         "chirp-echo-grid",
         "Chirp Echo Grid",
         "Bounce",
-        {"bounce": 0.58, "bounceRate": 11.0, "snap": 0.5, "snapDiv": "1/16", "cohesion": 0.2},
+        {"bounce": 0.58, "bounceRate": 11.0, "snap": 0.5, "snapDiv": "16 steps", "cohesion": 0.2},
         "Smooth Lag Loose Fuse Bend Spread Anchor Dry",
     ),
     (

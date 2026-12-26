@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(cr_ui_brand "cr_brand.h" "cr::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/peak-mantle-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/peak-mantle-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/peak-mantle-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/peak-mantle-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/peak-mantle-tile.svg")
 
 add_library(cr_ui STATIC
     include/cr/ui/editor.h

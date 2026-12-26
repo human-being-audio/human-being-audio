@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include <hba/dsp/song_loop.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/standalone_probe.h>
 
@@ -36,6 +37,13 @@ struct AnchoredTransport {
     bool playing = false;
     double barQuarters = 4.0;
     double barStart = 0.0;
+};
+
+struct LoopedTransport {
+    double bpm = 128.0;
+    double ppq = 0.0;
+    bool playing = false;
+    hba::dsp::SongLoop loop{};
 };
 
 } // namespace
@@ -89,6 +97,28 @@ TEST_CASE("readHostTransport clamps finite positive tempos, guards non-finite PP
     tr = {};
     REQUIRE(hba::host::readClockTransport(&head, tr));
     CHECK_FALSE(tr.playing);
+}
+
+TEST_CASE("A transport with a loop takes the host's loop points while the host loops", "[host][transport]") {
+    FakeHead head;
+    juce::AudioPlayHead::PositionInfo info;
+    info.setIsPlaying(true);
+    info.setPpqPosition(5.0);
+    info.setLoopPoints(juce::AudioPlayHead::LoopPoints{4.0, 8.0});
+    const auto read = [&] {
+        head.pos = info;
+        LoopedTransport tr;
+        tr.loop = {1.0, 2.0}; // the block before's
+        REQUIRE(hba::host::readHostTransport(&head, tr));
+        return tr.loop;
+    };
+    CHECK_FALSE(read().on()); // points set, looping off
+    info.setIsLooping(true);
+    CHECK(read() == hba::dsp::SongLoop{4.0, 8.0});
+    info.setLoopPoints(juce::AudioPlayHead::LoopPoints{4.0, std::numeric_limits<double>::quiet_NaN()});
+    CHECK_FALSE(read().on());
+    info.setLoopPoints({});
+    CHECK_FALSE(read().on());
 }
 
 TEST_CASE("StandaloneClock advances in standalone when no host plays and yields to a host play head",

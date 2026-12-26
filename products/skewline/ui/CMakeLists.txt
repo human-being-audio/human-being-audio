@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(sk_ui_brand "sk_brand.h" "sk::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/skewline-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/skewline-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/skewline-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/skewline-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/skewline-tile.svg")
 
 add_library(sk_ui STATIC
     include/sk/ui/editor.h

@@ -378,15 +378,79 @@ TEST_CASE("The sequencer plays every step once, however the host's position move
         const double steps = 4 * 188 * 512 / 6000.0;
         CHECK(hits() == static_cast<int>(std::ceil(steps)));
     }
-    SECTION("the stopped host's own clock plays on from where it was") {
-        for (int block = 0; block < 20; ++block)
-            eng.process(p, {120.0, 0.0, false}, l.data(), r.data(), 512);
-        CHECK(hits() == 2);
+    SECTION("the stopped host's own clock plays on from where the host left it") {
+        const auto stopped = [&](int blocks) {
+            for (int block = 0; block < blocks; ++block)
+                eng.process(p, {120.0, 8.0, false}, l.data(), r.data(), 512);
+            return hits();
+        };
+        CHECK(stopped(20) == 2); // its own first two steps
         play(120.0, 8.0, 512);
         CHECK(hits() == 3);
-        for (int block = 0; block < 5; ++block)
-            eng.process(p, {120.0, 8.0, false}, l.data(), r.data(), 512);
-        CHECK(hits() == 5);
+        CHECK(stopped(10) == 3); // still in the step the host stopped on
+        CHECK(stopped(1) == 4);
+    }
+}
+
+TEST_CASE("Round a host's loop the sequencer plays the steps it holds, once a pass", "[engine][transport][loop]") {
+    constexpr double fs = 48000.0, bpm = 120.0, perSample = bpm / 60.0 / fs;
+    dt::ComposePattern pattern;
+    pattern.slots = dt::defaultKitSlots();
+    for (std::size_t step = 0; step < pattern.steps.size(); ++step)
+        pattern.steps[step] = {100, static_cast<std::uint8_t>(step % dt::kKitSlots), 1};
+    struct Case {
+        const char* name;
+        hba::dsp::SongLoop loop;
+        std::vector<double> places; // of the steps it holds, in beats from its start
+    };
+    for (const auto& [name, loop, places] :
+         {Case{"shorter than the pattern", {1.0, 2.0}, {0.0, 0.375, 0.5, 0.875}},
+          Case{"ending in the middle of a step", {0.5, 1.125}, {0.0, 0.375, 0.5}},
+          Case{"ending before a step's swung start", {0.5, 0.85}, {0.0}}, Case{"one step long", {1.0, 1.25}, {0.0}},
+          Case{"the pattern's own length",
+               {0.0, 4.0},
+               {0.0, 0.375, 0.5, 0.875, 1.0, 1.375, 1.5, 1.875, 2.0, 2.375, 2.5, 2.875, 3.0, 3.375, 3.5, 3.875}}}) {
+        for (const int block : {1, 7, 64, 333, 1024}) {
+            for (const bool splits : {false, true}) { // whether the host ends a block where the loop does
+                CAPTURE(name, block, splits);
+                dt::Engine eng;
+                eng.prepare(fs, 1024, 1);
+                eng.setPattern(pattern);
+                auto p = dt::Params::defaults();
+                p[dt::ParamId::seqRun] = 1.0f;
+                p[dt::ParamId::seqSwing] = 0.5f;
+                std::vector<float> l(1024), r(1024);
+                const auto samples = static_cast<int>(std::lround(3.0 * loop.length() / perSample));
+                std::vector<std::pair<int, int>> heard; // the block each hit was in, and its slot
+                std::uint32_t hits = 0;
+                for (int at = 0; at < samples;) {
+                    const double ppq = loop.place(loop.start + at * perSample);
+                    int count = std::min(block, samples - at);
+                    if (splits)
+                        count =
+                            std::clamp(static_cast<int>(std::ceil((loop.end - ppq) / perSample - 1.0e-6)), 1, count);
+                    dt::Transport transport{bpm, ppq, true, count / fs};
+                    transport.loop = loop;
+                    eng.process(p, transport, l.data(), r.data(), count);
+                    const auto now = eng.telemetry().hit.count;
+                    if (now != hits)
+                        heard.emplace_back(at, eng.telemetry().hit.slot);
+                    CHECK(now - hits <= 1);
+                    hits = now;
+                    at += count;
+                }
+                REQUIRE(heard.size() == 3 * places.size());
+                for (std::size_t i = 0; i < heard.size(); ++i) {
+                    const double place = places[i % places.size()];
+                    const double due = (static_cast<double>(i / places.size()) * loop.length() + place) / perSample;
+                    const int step = static_cast<int>(std::floor((loop.start + place) * 4.0 + 1.0e-6));
+                    CAPTURE(i, due, heard[i].first);
+                    CHECK(heard[i].second == step % 16 % dt::kKitSlots);
+                    CHECK(due >= heard[i].first - 1.0);
+                    CHECK(due < heard[i].first + block + 1.0);
+                }
+            }
+        }
     }
 }
 
@@ -423,6 +487,44 @@ TEST_CASE("RUN pressed on a stopped host plays the pattern from its first step",
         CHECK(hits[0].second == 0.0);
         CHECK(hits[1].first == 1);
         CHECK(hits[1].second == Catch::Approx(0.5).margin(kBlock / fs));
+    }
+}
+
+TEST_CASE("The pattern goes on from the step the host stops on", "[engine][transport]") {
+    constexpr double fs = 48000.0, bpm = 120.0, stepBeats = 0.25;
+    dt::ComposePattern pattern;
+    pattern.slots = dt::defaultKitSlots();
+    for (auto& step : pattern.steps)
+        step = {100, 0, 1};
+    for (const int block : {1, 64, 1024}) {
+        for (const double idle : {0.0, 0.7}) {          // seconds with RUN on before the host starts
+            for (const double stop : {2.6, 3.9, 9.3}) { // beats: in steps 10, 15 and 5 of 16
+                CAPTURE(block, idle, stop);
+                dt::Engine eng;
+                eng.prepare(fs, 1024, 1);
+                eng.setPattern(pattern);
+                auto p = dt::Params::defaults();
+                p[dt::ParamId::seqRun] = 1.0f;
+                std::vector<float> l(1024), r(1024);
+                for (int at = 0; at < static_cast<int>(idle * fs); at += 64)
+                    eng.process(p, {bpm, 0.0, false}, l.data(), r.data(), 64);
+                double ppq = 0.0;
+                for (; ppq < stop; ppq += block * bpm / 60.0 / fs)
+                    eng.process(p, {bpm, ppq, true}, l.data(), r.data(), block);
+                const int playing = eng.telemetry().currentSeqStep;
+                REQUIRE(playing == static_cast<int>(ppq / stepBeats) % 16);
+                // The next step comes where it would have, and no other before it.
+                const double due = (std::floor(ppq / stepBeats) + 1.0) * stepBeats - ppq;
+                double waited = 0.0;
+                const auto hits = eng.telemetry().hit.count;
+                while (eng.telemetry().hit.count == hits && waited < 1.0) {
+                    eng.process(p, {bpm, ppq, false}, l.data(), r.data(), 16);
+                    waited += 16 * bpm / 60.0 / fs;
+                }
+                CHECK(eng.telemetry().currentSeqStep == (playing + 1) % 16);
+                CHECK(waited == Catch::Approx(due).margin(17 * bpm / 60.0 / fs));
+            }
+        }
     }
 }
 

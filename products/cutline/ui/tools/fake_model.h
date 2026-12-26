@@ -6,12 +6,14 @@
 
 #include "cl/engine.h"
 #include "cl/preset.h"
+#include "cl/render.h"
 #include "cl/ui/model.h"
 
 #include <hba/core/midi_learn.h>
 #include <hba/kit/snapshot_gestures.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -128,6 +130,8 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     std::array<int, kDrumLaneCount> strikes_{};
     std::uint32_t kitSeeds_ = 0;
     std::array<ExportState, 2> exports_{ExportState::idle, ExportState::idle};
+    mutable std::optional<RenderRequest> exportAsked_; // what exportEmpty_ was worked out for
+    mutable std::array<bool, 2> exportEmpty_{};
 
     std::vector<Snapshot> history_;
     int undoAt_ = 0;

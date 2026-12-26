@@ -77,6 +77,7 @@ class DragOut final : public visage::Frame, public Live {
         bool working = false;
         bool failed = false;
         std::string detail; // "G3  ·  0.84 s"
+        bool empty = false; // the product has nothing to hand over: greyed, and no press, drag or key does anything
     };
     DragOut(Context& context, std::string label, std::function<Status()> status, std::function<void()> render,
             std::function<void()> drag);
@@ -96,6 +97,8 @@ class DragOut final : public visage::Frame, public Live {
     void focusChanged(bool focused, bool clicked) override;
 
   private:
+    void showCursor();
+
     Context& context_;
     std::string label_;
     std::function<Status()> status_;

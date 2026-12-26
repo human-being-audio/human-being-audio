@@ -137,6 +137,7 @@ struct Voice {
     std::uint64_t age = 0;
 
     double velocity = 0.8;
+    double playedVelocity = 0.8; // a fresh note's own; one that carries the sound on is eased to
     double voiceRnd = 0.0;
     double currentNotePitch = 60.0;
     double targetNotePitch = 60.0;
@@ -188,6 +189,7 @@ struct Voice {
         memberChannel = 1;
         age = 0;
         velocity = 0.8;
+        playedVelocity = 0.8;
         currentNotePitch = 60.0;
         targetNotePitch = 60.0;
         slideRateMs = -1.0;
@@ -328,9 +330,6 @@ struct Engine::Impl {
     int waveWritePos = 0;
     int foldWritePos = 0;
     double visualPhaseSpin = 0.0;
-    double corrNum = 0.0;
-    double corrDenL = 1.0e-6;
-    double corrDenR = 1.0e-6;
 
     Impl() {
         for (int i = 0; i < kMaxVoices; ++i) {
@@ -401,9 +400,6 @@ struct Engine::Impl {
         waveWritePos = 0;
         foldWritePos = 0;
         visualPhaseSpin = 0.0;
-        corrNum = 0.0;
-        corrDenL = 1.0e-6;
-        corrDenR = 1.0e-6;
         snap = TelemetrySnapshot{};
         snap.sampleRate = static_cast<float>(sampleRate);
         snap.oversampling = activeOs;
@@ -579,6 +575,8 @@ struct Engine::Impl {
         }
 
         v.struckAgain = voiceMode != VoiceMode::para && v.active;
+        if (!v.active)
+            v.playedVelocity = vel;
         v.active = true;
         v.gate = true;
         v.sustained = false;
@@ -942,7 +940,7 @@ struct Engine::Impl {
                 maxAccent = std::max(maxAccent, v.accentCap);
                 if (v.age >= newestAge) {
                     newestAge = v.age;
-                    newestVel = v.velocity;
+                    newestVel = v.playedVelocity;
                     leadVoiceIdx = vi;
                 }
             }
@@ -950,7 +948,7 @@ struct Engine::Impl {
                 maxVacG = std::max(maxVacG, paraLpgL.conductance);
                 maxVacFast = std::max(maxVacFast, paraLpgL.vFast);
                 maxVacSlow = std::max(maxVacSlow, paraLpgL.vSlow);
-                newestVel = newestVoice().velocity;
+                newestVel = newestVoice().playedVelocity;
             }
 
             laneClock.hostPpq = internalBeatPos;
@@ -981,8 +979,7 @@ struct Engine::Impl {
                                                                            liveMotion, &modPlayback);
             lastGlobalSources = globalSrc;
 
-            ModSends globalSends{};
-            const auto globalSums = Matrix::sums(routes, globalSrc, globalSends);
+            const auto globalSums = Matrix::sums(routes, globalSrc);
             const Params globalMod = Matrix::apply(params, globalSums);
             lastGlobalSums = globalSums;
 
@@ -1026,10 +1023,8 @@ struct Engine::Impl {
             double leadFoldSym = static_cast<double>(globalMod[ParamId::foldSym]);
             double leadFmIdx = static_cast<double>(globalMod[ParamId::fmIndex]);
             double leadLpgHz = static_cast<double>(globalMod[ParamId::lpgCutoff]);
-            double leadLpgRes = static_cast<double>(globalMod[ParamId::lpgRes]);
             double leadAcidHz = static_cast<double>(globalMod[ParamId::acidCutoff]);
             double leadAcidRes = static_cast<double>(globalMod[ParamId::acidRes]);
-            double leadNoteHz = 261.63;
 
             const bool isPara = (voiceMode == VoiceMode::para);
             const double paraStrike = static_cast<double>(globalMod[ParamId::lpgStrike]);
@@ -1068,7 +1063,7 @@ struct Engine::Impl {
                 vSrc[static_cast<std::size_t>(ModSource::ampEnv)] = v.ampEnv.value;
                 vSrc[static_cast<std::size_t>(ModSource::key)] =
                     std::clamp((v.currentNotePitch - 60.0) / 48.0, -1.0, 1.0);
-                vSrc[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+                vSrc[static_cast<std::size_t>(ModSource::vel)] = v.playedVelocity;
                 vSrc[static_cast<std::size_t>(ModSource::bend)] =
                     std::clamp(static_cast<double>(expression.pitchBend) +
                                    mBendSt / std::max(1.0, static_cast<double>(memberBendRange)),
@@ -1094,6 +1089,7 @@ struct Engine::Impl {
                 const double punchDecay = std::exp(-1.0 / (0.0075 * sampleRate));
                 const double accentDecay = std::exp(-1.0 / (0.140 * sampleRate));
                 const double gainSlipDecay = std::exp(-1.0 / (0.002 * sampleRate));
+                const double velocityCoef = 1.0 - std::exp(-1.0 / (0.003 * sampleRate));
                 const double noiseBurstDecay = std::exp(-1.0 / (0.024 * sampleRate));
                 // Subtle per-voice discrete analog thermal pitch & filter tolerance (organic hardware warmth on
                 // chords).
@@ -1125,7 +1121,7 @@ struct Engine::Impl {
                 const double velToAcid = static_cast<double>(vp[ParamId::velToAcid]);
                 const double lpgBaseHz = static_cast<double>(vp[ParamId::lpgCutoff]);
                 const double lpgStrike =
-                    static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.velocity);
+                    static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.playedVelocity);
                 const double lpgDecayMs = static_cast<double>(vp[ParamId::lpgDecay]);
                 const double lpgRes = static_cast<double>(vp[ParamId::lpgRes]);
                 const double lpgDamp = static_cast<double>(vp[ParamId::lpgDamp]);
@@ -1144,10 +1140,10 @@ struct Engine::Impl {
                     v.folderR.reset();
                 v.lastUniCount = uniCount;
 
-                const double velAmpScale = 0.45 + 0.55 * v.velocity;
-
                 for (int n = 0; n < chunk; ++n) {
                     v.currentNotePitch += glideAlpha * (v.targetNotePitch - v.currentNotePitch);
+                    v.playedVelocity += velocityCoef * (v.velocity - v.playedVelocity);
+                    const double velAmpScale = 0.45 + 0.55 * v.playedVelocity;
                     v.pitchPunchEnv *= punchDecay;
                     v.accentCap *= accentDecay;
                     v.noiseBurstEnv *= noiseBurstDecay;
@@ -1174,7 +1170,7 @@ struct Engine::Impl {
                     // identically!
                     const double ktOct = acidKeytrack * ((v.currentNotePitch - 60.0) / 12.0);
                     const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(mEnv) *
-                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * v.velocity);
+                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * v.playedVelocity);
                     const double accOct = acidAccentAmt * 2.5 * v.accentCap;
                     const double lockOct = v.stepCutLock * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
@@ -1194,7 +1190,7 @@ struct Engine::Impl {
                         v.lpgR.vSlow = v.lpgL.vSlow;
                     } else if (v.ownGate > 0.0) {
                         vactrolG = v.lpgL.tickCell(
-                            sampleRate, lpgMode, paraStrike * (1.0 - paraVelToLpg + paraVelToLpg * v.velocity),
+                            sampleRate, lpgMode, paraStrike * (1.0 - paraVelToLpg + paraVelToLpg * v.playedVelocity),
                             paraDecayMs, paraDamp, paraEnvAmt, mEnv, aEnv, v.accentCap * paraAccentAmt);
                         // Struck again before it had gone: back onto the shared gate, without a jump.
                         if (v.gate)
@@ -1372,10 +1368,8 @@ struct Engine::Impl {
                             leadFoldSym = foldSym;
                             leadFmIdx = fmIndex;
                             leadLpgHz = law::vactrolCutoffHz(lpgBaseHz, isPara ? paraConductance(v) : vactrolG);
-                            leadLpgRes = lpgRes;
                             leadAcidHz = effAcidHz;
                             leadAcidRes = effAcidRes;
-                            leadNoteHz = baseHz;
                         }
                         snap.foldWave[static_cast<std::size_t>(foldWritePos)] =
                             static_cast<float>(std::clamp(v.lastFoldSample, -1.5, 1.5));
@@ -1449,7 +1443,6 @@ struct Engine::Impl {
                     const double effAcidDrive = std::clamp(acidDriveBase + paraAccentAmt * 0.25 * pAcc, 0.0, 1.0);
                     if (n == chunk - 1) {
                         leadLpgHz = law::vactrolCutoffHz(paraBaseHz, gCds);
-                        leadLpgRes = lpgRes;
                         leadAcidHz = effAcidHz;
                         leadAcidRes = effAcidRes;
                     }
@@ -1566,10 +1559,6 @@ struct Engine::Impl {
                 snap.outWaveL[static_cast<std::size_t>(waveWritePos)] = fL;
                 snap.outWaveR[static_cast<std::size_t>(waveWritePos)] = fR;
                 waveWritePos = (waveWritePos + 1) % kTelemetryWavePts;
-
-                corrNum = corrNum * 0.999 + static_cast<double>(fL) * static_cast<double>(fR) * 0.001;
-                corrDenL = corrDenL * 0.999 + static_cast<double>(fL) * static_cast<double>(fL) * 0.001;
-                corrDenR = corrDenR * 0.999 + static_cast<double>(fR) * static_cast<double>(fR) * 0.001;
             }
 
             // Update telemetry snapshot at end of chunk
@@ -1581,10 +1570,8 @@ struct Engine::Impl {
             snap.effectiveFoldSym = static_cast<float>(leadFoldSym);
             snap.effectiveFmIndex = static_cast<float>(leadFmIdx);
             snap.effectiveLpgHz = static_cast<float>(leadLpgHz);
-            snap.effectiveLpgRes = static_cast<float>(leadLpgRes);
             snap.effectiveAcidHz = static_cast<float>(leadAcidHz);
             snap.effectiveAcidRes = static_cast<float>(leadAcidRes);
-            snap.effectiveNoteHz = static_cast<float>(leadNoteHz);
             snap.ampEnvPeak = static_cast<float>(maxAmpEnv);
             snap.modEnvPeak = static_cast<float>(maxModEnv);
             snap.vactrolGlow = static_cast<float>(maxVacG);
@@ -1594,7 +1581,6 @@ struct Engine::Impl {
             snap.foldEnergy =
                 static_cast<float>(std::clamp(chunkFoldEnergy / std::max(1.0, static_cast<double>(chunk)), 0.0, 1.0));
             snap.phaseSpin = static_cast<float>(visualPhaseSpin);
-            snap.modSends = globalSends;
             snap.modulated = Matrix::shown(params, globalSums);
             for (int s = 0; s < kModSourceCount; ++s)
                 snap.source[static_cast<std::size_t>(s)] = static_cast<float>(globalSrc[static_cast<std::size_t>(s)]);
@@ -1617,25 +1603,17 @@ struct Engine::Impl {
         snap.peakL = blockPeakL;
         snap.peakR = blockPeakR;
         snap.limiterGrDb = space.lastGrDb;
-        const double corrDen = std::sqrt(std::max(1.0e-12, corrDenL * corrDenR));
-        snap.stereoCorr = static_cast<float>(std::clamp(corrNum / corrDen, -1.0, 1.0));
         snap.spectrum = spectrum.smoothed;
         snap.seqPitchStep = seq.pitchStep;
         snap.seqLockStep = seq.lockStep;
-        snap.seqRunning = seq.running;
-        snap.seqLatched = params.on(ParamId::seqLatch);
-        snap.seqStepPhase = seq.stepPhase01;
 
         int actCount = 0;
-        const bool snapPara = (voiceMode == VoiceMode::para);
         for (int vi = 0; vi < kMaxVoices; ++vi) {
             const auto& v = voices[static_cast<std::size_t>(vi)];
             auto& vt = snap.voices[static_cast<std::size_t>(vi)];
             vt.active = v.active;
             vt.midiNote = v.midiNote;
             vt.ampEnv = static_cast<float>(v.ampEnv.value);
-            vt.vactrolG = static_cast<float>(snapPara ? paraConductance(v) : v.lpgL.conductance);
-            vt.foldDrive = static_cast<float>(std::abs(v.lastFoldSample));
             if (v.active)
                 ++actCount;
         }

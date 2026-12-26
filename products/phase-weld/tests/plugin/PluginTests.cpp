@@ -527,6 +527,17 @@ TEST_CASE("Phase Weld's envelopes let go of a note when its last key does", "[pl
     CHECK(phaseLater({{0, on(60, 1)}, {0, on(60, 2)}}) == held);
     CHECK(phaseLater({{0, off(60, 1)}}) == held);
     CHECK(phaseLater({{0, off(60, 2)}}) > 0.99f);
+    // Reset all controllers lets go of the wheel and pressure and of no key; all notes off lets go of every key.
+    CHECK(phaseLater({{0, on(60)}, {0, juce::MidiMessage::channelPressureChange(1, 100)}}) == held);
+    const auto pressure = [&] {
+        return proc.readTelemetry().sourceValues[static_cast<std::size_t>(cd::ModSource::pressure)];
+    };
+    CHECK(pressure() > 0.5f);
+    CHECK(phaseLater({{0, juce::MidiMessage::allControllersOff(1)}}) == held);
+    CHECK(pressure() == 0.0f);
+    CHECK(phaseLater({{0, off(60)}}) > 0.99f);
+    CHECK(phaseLater({{0, on(60)}, {0, on(64)}}) == held);
+    CHECK(phaseLater({{0, juce::MidiMessage::allNotesOff(1)}}) > 0.99f);
 }
 
 TEST_CASE("Phase Weld follows a host's beats through a block at any tempo it can send", "[plugin][tempo]") {
@@ -538,8 +549,8 @@ TEST_CASE("Phase Weld follows a host's beats through a block at any tempo it can
         hba::host::setParameter(proc, "mod1On", 1.0f);
         proc.setPlayHead(&host);
         proc.prepareToPlay(48000.0, 512);
-        // The engine plays the block 128 samples at a time and reports the beat the last of them starts on.
-        CHECK(playNotes(proc).modClocks[0] == Approx(8.0 + 384.0 / 48000.0 * bpm / 60.0).margin(1.0e-9));
+        // The engine reports the beat its last control tick starts on, 32 samples before the block's end.
+        CHECK(playNotes(proc).modClocks[0] == Approx(8.0 + 480.0 / 48000.0 * bpm / 60.0).margin(1.0e-9));
         proc.setPlayHead(nullptr);
     }
 }

@@ -83,6 +83,10 @@ int main(int argc, char** argv) {
                  return static_cast<float>(model.undoSteps());
              const auto& pattern =
                  model.groove().bank.scenes[static_cast<std::size_t>(std::lround(model.get(cl::ParamId::scene)))];
+             // The stage's corner: "export.midi" and "export.wav", an ExportState (0 idle, 1 ready, 3 nothing).
+             if (key == "export.midi" || key == "export.wav")
+                 return static_cast<float>(
+                     model.exportState(key == "export.wav" ? cl::ui::ExportKind::wav : cl::ui::ExportKind::midi));
              if (key == "bars")
                  return static_cast<float>(cl::patternBars(pattern));
              // The MIDI Slicer's gate: "gate.STEP" (its velocity) and "gateNudge.STEP" (1/96 beats).

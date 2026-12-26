@@ -40,7 +40,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `RunTidy.cmake`
   - `VisageClasses.cmake` and `CheckVisageClasses.cmake` (the Visage Objective-C classes each product renames with its own prefix on macOS, and the test that a built bundle holds no other)
   - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, `assertions`, the one build without `NDEBUG`, which is what compiles Visage's assertions in, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
-  - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined)
+  - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined; and the tests' home, an empty folder in the build in place of the developer's, except on Windows)
   - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, at a display's scale of 1 and, as `assertions-2x`, of 2, and the Ubuntu job builds and plays Diptych's)
   - `windows-release.ps1`
   - `with-window-manager.sh`
@@ -98,6 +98,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `sample_view.h` (`SampleView`, `SampleHead`, `LoopSpan` and the calls every sample engine shares: `prepare`, then nonblocking `start`, `render` and `report`; `kSampleCrossSeconds`, the crossover every engine's moves take, and `kPingPongTurn`, where a ping-pong loop turns: half a frame inside each end, for reads and heads alike)
     - `sample_reader.h` (`SampleReader`: a stored file read at any rate through a Kaiser sinc of 12, 8 or 4 taps a side chosen by rate, with octave levels for reads far above it, never past a cut or a loop; a loop between frames read at its seam as the unlooped file does, the continuations past both bounds settled together where the loop fills its region; `SeamScope`, a call's seam taps kept for every read)
     - `sample_onsets.h` (`OnsetFinder`, the onsets a hit's attack is read from, answered whole for any range forward or backward, a held low wave's own edges left out, and the attack's lead, hold and fade)
+    - `song_loop.h` (`SongLoop`: the loop a host says its song is going round, and which pass of it a position counted on from a block's start is in)
     - `spectral_envelope.h` (a frame's Bark-band spectral envelope, which Formant moves)
     - `grain_law.h` and `grain_engine.h` (`GrainEngine`, Granular: grains read around a moving head, the four Tapers, up to eight taps, a hit's attack read as the file has it and peaking near where Taps 1 plays it at any Taps and Spacing (`grainTapAttackPeak`, its copies on shared tracks); a voice's budget, `grainWorkAllowance`, which thins the quietest taps and is lifted by `Params::budget = false` for a render with no deadline; the report's grains with their place in the window, taper and gain, each tap's density and whether it is `waiting`, `grainTapShare`)
     - `spectral_law.h` and `spectral_engine.h` (`SpectralEngine`, Spectral: a peak-locked phase vocoder over the stored file whose hits keep their attacks; Low, High, Comb, Sift, Blur, Fill and Formant; frames made at 48 kHz at every rate)
@@ -194,11 +195,12 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
       - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
-      - a one-shot's audition pads and WAV drag-out corner (`play.h`)
+      - a one-shot's audition pads and WAV drag-out corner (`play.h`, whose `DragOut` is greyed while the product's `Status` says `empty`; its tests are `modules/visage-ui/tests/DragOutTests.cpp`, which Cutline's UI tests build)
       - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; `git grep -l TouchAudition -- products` names those that have it)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
+      - what a wheel event moves a control by, a mouse's notch or a trackpad's travel (`WheelSteps`, `wheel.h`, which no control or stage reads by its sign instead; its tests are `modules/visage-ui/tests/WheelTests.cpp`, and `WheelControlTests.cpp`, which Diptych's UI tests build)
       - words side by side as fingers press them, each in a square of 44 points where the row has the width (`FingerRow`, `finger_row.h`; the tokens, tabs and source strip lay themselves out by it with `touch`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
       - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)
@@ -227,6 +229,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
       - a host driving blocks at device speed, back to back with the real-time flag, or offline (`playback_modes.h`)
+      - the order an Audio Unit lists a plug-in's parameters in (`audio_unit_order.h`: `audioUnitOrder`)
       - an instrument run as JUCE's player runs its app, and what it plays with nobody touching it (`standalone_probe.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, Quality or Oversample read back during state loads while it plays, and the tail states its plug-in target declares through `HBA_CLAP_INFINITE_TAIL` and `HBA_CLAP_FINITE_TAIL`, with `HBA_CLAP_TAIL_STATE_TEST` for a state fixture

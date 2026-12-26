@@ -116,7 +116,6 @@ class Engine {
 struct RenderResult {
     std::vector<float> left;
     std::vector<float> right;
-    EngineTelemetry lastTelemetry{};
 };
 
 RenderResult renderAudition(const Params& params, const ModRoutes& routes, const ModCurves& curves, AuditionScene scene,

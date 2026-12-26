@@ -555,7 +555,6 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
             return true;
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
-        const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
         if (const int chip = chipAt(e.position.x, e.position.y); chip == 0 || chip == 1) {
             if (touch_.wheel(e.wheel_delta_y))
                 redraw();
@@ -564,11 +563,11 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
         if (e.isShiftDown()) {
             const float cur = ctx_.model.get(ParamId::oscBFmAmt);
             ctx_.model.beginNudge(ParamId::oscBFmAmt);
-            ctx_.model.set(ParamId::oscBFmAmt, std::clamp(cur + static_cast<float>(dir) * 0.04f, 0.0f, 1.0f));
+            ctx_.model.set(ParamId::oscBFmAmt, std::clamp(cur + hba::kit::WheelSteps::notches(e) * 0.04f, 0.0f, 1.0f));
             ctx_.model.end(ParamId::oscBFmAmt);
         } else {
             const int cur = choiceOf(ctx_, ParamId::oscATable);
-            const int next = std::clamp(cur + dir, 0, kTablesPerBank - 1);
+            const int next = std::clamp(cur + wheelSteps_.step(e), 0, kTablesPerBank - 1);
             if (next != cur) {
                 ctx_.model.beginNudge(ParamId::oscATable);
                 ctx_.model.set(ParamId::oscATable, static_cast<float>(next));
@@ -580,6 +579,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     static constexpr float kTitleH = 34.0f, kReadoutH = 26.0f;
 
     // The ribbon's room: its handle never reaches the edge.
@@ -752,7 +752,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const float r = ctx_.px(8.0f);
         const auto& t = ctx_.theme;
         const auto& snap = ctx_.model.visuals();
-        const Params played = ctx_.model.playedParams();
+        const Params played = ctx_.model.playedFilters();
         const int f1Idx = played.choice(ParamId::filt1Model);
         const int f2Idx = played.choice(ParamId::filt2Model);
         const int routeIdx = played.choice(ParamId::filtRouting);
@@ -963,10 +963,10 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
             return false;
         const int orb = nearestOrb(e.position.x, e.position.y);
         const ParamId shp = (orb == 1) ? ParamId::filt2Shape : ParamId::filt1Shape;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float turn = hba::kit::WheelSteps::notches(e);
         const float cur = ctx_.model.get(shp);
         ctx_.model.beginNudge(shp);
-        ctx_.model.set(shp, std::clamp(cur + dir * 0.04f, 0.0f, 1.0f));
+        ctx_.model.set(shp, std::clamp(cur + turn * 0.04f, 0.0f, 1.0f));
         ctx_.model.end(shp);
         redraw();
         return true;
@@ -1368,10 +1368,10 @@ class ShaperTransferCard final : public visage::Frame, public Live {
             return false;
         const ParamId target =
             (e.isShiftDown() || isOverFiltFm(e.position.x, e.position.y)) ? ParamId::filt1FmAmt : ParamId::driveAmt;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float turn = hba::kit::WheelSteps::notches(e);
         const float cur = ctx_.model.get(target);
         ctx_.model.beginNudge(target);
-        ctx_.model.set(target, std::clamp(cur + dir * 0.04f, 0.0f, 1.0f));
+        ctx_.model.set(target, std::clamp(cur + turn * 0.04f, 0.0f, 1.0f));
         ctx_.model.end(target);
         redraw();
         return true;
@@ -1438,8 +1438,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         const float u = std::clamp((px - ctx_.px(12.0f)) / std::max(16.0f, width() - ctx_.px(24.0f)), 0.0f, 1.0f);
         const float v =
             std::clamp(1.0f - (py - ctx_.px(28.0f)) / std::max(16.0f, height() - ctx_.px(38.0f)), 0.0f, 1.0f);
-        ctx_.model.set(ParamId::driveAmt, u);
-        ctx_.model.set(ParamId::filt1FmAmt, v);
+        ctx_.model.set(ParamId::driveAmt, ctx_.model.throughRoutes(ParamId::driveAmt, u));
+        ctx_.model.set(ParamId::filt1FmAmt, ctx_.model.throughRoutes(ParamId::filt1FmAmt, v));
         redraw();
     }
 

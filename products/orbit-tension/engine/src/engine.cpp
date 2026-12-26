@@ -29,10 +29,9 @@ constexpr double kMinSampleRate = 8000.0;
 constexpr double kMaxSampleRate = 384000.0;
 constexpr auto kHaloPulses = hba::dsp::makeDvnTable<24>(0x7a4d2c91u);
 
-inline double clampFinite(double x, double lo, double hi) noexcept HBA_NONBLOCKING {
-    if (!std::isfinite(x))
-        return lo;
-    return std::clamp(x, lo, hi);
+// A sample within `limit` of 0. One that is not a number plays as silence.
+inline double boundedSample(double x, double limit) noexcept HBA_NONBLOCKING {
+    return std::isfinite(x) ? std::clamp(x, -limit, limit) : 0.0;
 }
 
 inline double equalPowerDry(double mix01) noexcept HBA_NONBLOCKING {
@@ -837,40 +836,44 @@ class NodeProcessor {
         const double contour = std::clamp(c.feedback * 0.85 + (morph01 - 0.35) * 0.75, -1.0, 1.0);
         // The last tap plays by the fraction, so Spread brings each one in without a step.
         const double taps = std::clamp(8.0 + 16.0 * c.spread, 8.0, 24.0);
-        const int activeTaps = static_cast<int>(std::ceil(taps));
-
-        if (std::abs(taps - haloCachedTaps_) > 1.0e-4 || std::abs(contour - haloCachedContour_) > 1.0e-4) {
-            double sumEnvSq = 0.0;
-            for (int i = 0; i < activeTaps; ++i) {
-                const auto ui = static_cast<std::size_t>(i);
-                const auto& p = kHaloPulses[ui];
-                const double env = haloContourEnvelope(p.normTime, contour) * std::min(1.0, taps - i);
+        const bool reshaped = std::abs(contour - haloCachedContour_) > 1.0e-4;
+        if (reshaped) {
+            haloCachedContour_ = contour;
+            haloTapsMade_ = 0;
+        }
+        if (reshaped || std::abs(taps - haloCachedTaps_) > 1.0e-4) {
+            haloCachedTaps_ = taps;
+            haloTapsPlayed_ = static_cast<std::size_t>(std::ceil(taps));
+            for (; haloTapsMade_ < haloTapsPlayed_; ++haloTapsMade_) {
+                const auto& p = kHaloPulses[haloTapsMade_];
+                const double env = haloContourEnvelope(p.normTime, haloCachedContour_);
                 const double tap = static_cast<double>(p.sign) * env;
                 const double pan = static_cast<double>(p.pan);
-                haloTapGainL_[ui] = tap * (0.707 - 0.293 * pan);
-                haloTapGainR_[ui] = tap * (0.707 + 0.293 * pan);
-                sumEnvSq += env * env;
+                const double before = haloTapsMade_ > 0 ? haloTaps_[haloTapsMade_ - 1].energyThrough : 0.0;
+                haloTaps_[haloTapsMade_] = {tap * (0.707 - 0.293 * pan), tap * (0.707 + 0.293 * pan), before,
+                                            before + env * env};
             }
-            const double norm = 1.05 / std::sqrt(std::max(sumEnvSq, 0.12));
-            for (int i = 0; i < activeTaps; ++i) {
-                const auto ui = static_cast<std::size_t>(i);
-                haloTapGainL_[ui] *= norm;
-                haloTapGainR_[ui] *= norm;
-            }
-            haloCachedTaps_ = taps;
-            haloCachedContour_ = contour;
+            const HaloTap& last = haloTaps_[haloTapsPlayed_ - 1];
+            haloLastTap_ = taps - static_cast<double>(haloTapsPlayed_ - 1);
+            const double energy =
+                last.energyBefore + (last.energyThrough - last.energyBefore) * haloLastTap_ * haloLastTap_;
+            haloTapNorm_ = 1.05 / std::sqrt(std::max(energy, 0.12));
         }
 
         double earlyL = 0.0;
         double earlyR = 0.0;
         const double winSamp = winMs * 0.001 * sr_;
         const double haloMaxD = haloInL_.maxDelaySamples();
-        for (int i = 0; i < activeTaps; ++i) {
-            const auto ui = static_cast<std::size_t>(i);
-            const double dSamp = std::clamp(kHaloPulses[ui].normTime * winSamp, 2.0, haloMaxD);
-            earlyL += haloTapGainL_[ui] * haloInL_.read(dSamp);
-            earlyR += haloTapGainR_[ui] * haloInR_.read(dSamp);
+        double tapL = 0.0, tapR = 0.0;
+        for (std::size_t i = 0; i < haloTapsPlayed_; ++i) {
+            const double dSamp = std::clamp(kHaloPulses[i].normTime * winSamp, 2.0, haloMaxD);
+            tapL = haloTaps_[i].left * haloInL_.read(dSamp);
+            tapR = haloTaps_[i].right * haloInR_.read(dSamp);
+            earlyL += tapL;
+            earlyR += tapR;
         }
+        earlyL = haloTapNorm_ * (earlyL - (1.0 - haloLastTap_) * tapL);
+        earlyR = haloTapNorm_ * (earlyR - (1.0 - haloLastTap_) * tapR);
 
         // Two cascaded stereo Schroeder allpass diffusers melt sparse impulses into lush velvet density.
         const double diffG = 0.35 + 0.28 * c.spread;
@@ -1025,8 +1028,16 @@ class NodeProcessor {
     std::array<double, 4> haloBaseMs_{31.7, 43.1, 57.3, 73.9};
     std::array<double, 4> haloHp_{};
     std::array<double, 4> haloDamp_{};
-    std::array<double, 24> haloTapGainL_{};
-    std::array<double, 24> haloTapGainR_{};
+    // The halo's taps at the cached contour, made as Spread first asks for each, and each one's energy with those
+    // before it, so a change of Spread redoes only the last tap's share and the level.
+    struct HaloTap {
+        double left = 0.0, right = 0.0;
+        double energyBefore = 0.0, energyThrough = 0.0;
+    };
+    std::array<HaloTap, 24> haloTaps_{};
+    std::size_t haloTapsMade_ = 0, haloTapsPlayed_ = 0;
+    double haloLastTap_ = 1.0;
+    double haloTapNorm_ = 1.0;
     double haloCachedTaps_ = -1.0;
     double haloCachedContour_ = -2.0;
     hba::dsp::KroneckerScattering4 haloScat_{};
@@ -1222,7 +1233,8 @@ struct Engine::Impl {
     hba::dsp::Smoother ceilingSmooth;
     hba::dsp::Smoother subLockSmooth;
 
-    double envLevel = 0.0;
+    // Env stops at 1. What Duck and Env to Morph hear goes on past it, so a louder input moves them further.
+    double envLevel = 0.0, keyLevel = 0.0;
     double duckGain = 1.0;
     double freePhaseQuarters = 0.0;
     double freeSec = 0.0;
@@ -1296,21 +1308,9 @@ struct Engine::Impl {
         tiltL.reset();
         tiltR.reset();
         limiter.reset();
-        envLevel = 0.0;
+        envLevel = keyLevel = 0.0;
         duckGain = 1.0;
         fbEnergyBtoA = fbEnergyDtoC = fbEnergySpiral = 0.0;
-        controlCountdown = 0;
-    }
-
-    void reset() noexcept HBA_NONBLOCKING {
-        clearAudio();
-        keySmooth.reset();
-        noteStack.clear();
-        for (auto& x : heldSources)
-            x = 0.0;
-        activeNote = -1;
-        noteHeld = false;
-        targetKeyValue = 0.0;
         subSplitActive = false;
         crossFbActive = false;
         morphSmooth.reset();
@@ -1333,6 +1333,18 @@ struct Engine::Impl {
         duckSmooth.reset();
         ceilingSmooth.reset();
         subLockSmooth.reset();
+        controlCountdown = 0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
+        keySmooth.reset();
+        noteStack.clear();
+        for (auto& x : heldSources)
+            x = 0.0;
+        activeNote = -1;
+        noteHeld = false;
+        targetKeyValue = 0.0;
         freePhaseQuarters = 0.0;
         freeSec = 0.0;
         modPlayback = {};
@@ -1507,7 +1519,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double envToMorph = Matrix::moved(params, sumsPre, ParamId::envToMorph);
         const double morphBase = Matrix::moved(params, sumsPre, ParamId::morph);
         const double swirlBase = Matrix::moved(params, sumsPre, ParamId::swirl);
-        tick.morph = std::clamp(morphBase + envToMorph * d.envLevel, 0.0, 1.0);
+        tick.morph = std::clamp(morphBase + envToMorph * d.keyLevel, 0.0, 1.0);
         tick.swirl = std::clamp(swirlBase, 0.0, 1.0);
 
         sources[static_cast<std::size_t>(ModSource::morph)] = tick.morph;
@@ -1569,8 +1581,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         --d.controlCountdown;
 
         const double inGain = d.inGainSmooth.step(tick.inGain, fastCoef);
-        const double rawL = clampFinite(static_cast<double>(left[i]), -16.0, 16.0) * inGain;
-        const double rawR = clampFinite(static_cast<double>(right[i]), -16.0, 16.0) * inGain;
+        const double rawL = boundedSample(static_cast<double>(left[i]), 16.0) * inGain;
+        const double rawR = boundedSample(static_cast<double>(right[i]), 16.0) * inGain;
         blockInPeakL = std::max(blockInPeakL, std::abs(rawL));
         blockInPeakR = std::max(blockInPeakR, std::abs(rawR));
 
@@ -1581,14 +1593,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
         // Stereo envelope follower (main input or external sidechain).
         const double detL =
-            useSidechain ? (scLeft != nullptr ? clampFinite(static_cast<double>(scLeft[i]), -16.0, 16.0) : 0.0) : rawL;
+            useSidechain ? (scLeft != nullptr ? boundedSample(static_cast<double>(scLeft[i]), 16.0) : 0.0) : rawL;
         const double detR =
-            useSidechain ? (scRight != nullptr ? clampFinite(static_cast<double>(scRight[i]), -16.0, 16.0) : detL)
-                         : rawR;
+            useSidechain ? (scRight != nullptr ? boundedSample(static_cast<double>(scRight[i]), 16.0) : detL) : rawR;
         const double detPeak = std::min(4.0, std::max(std::abs(detL), std::abs(detR)) * tick.envSensGain);
-        const double envCoef = detPeak > d.envLevel ? tick.envAtkCoef : tick.envRelCoef;
-        d.envLevel += envCoef * (detPeak - d.envLevel);
-        d.duckGain = 1.0 / (1.0 + 4.5 * duckAmt * d.envLevel);
+        const auto follow = [&tick](double& level, double target) noexcept HBA_NONBLOCKING {
+            level += (target > level ? tick.envAtkCoef : tick.envRelCoef) * (target - level);
+        };
+        follow(d.envLevel, std::min(1.0, detPeak));
+        follow(d.keyLevel, detPeak);
+        d.duckGain = 1.0 / (1.0 + 4.5 * duckAmt * d.keyLevel);
 
         const double effMorph = d.morphSmooth.step(tick.morph, smoothCoef);
         const double effSwirl = d.swirlSmooth.step(tick.swirl, smoothCoef);
@@ -1832,8 +1846,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         d.limiter.process(outL, outR, ceilingLin, limitAmt);
         worstLimiterGain = std::min(worstLimiterGain, d.limiter.gain());
 
-        outL = clampFinite(outL, -8.0, 8.0);
-        outR = clampFinite(outR, -8.0, 8.0);
+        outL = boundedSample(outL, 8.0);
+        outR = boundedSample(outR, 8.0);
         blockOutPeakL = std::max(blockOutPeakL, std::abs(outL));
         blockOutPeakR = std::max(blockOutPeakR, std::abs(outR));
 

@@ -65,6 +65,9 @@ class Shell {
     void advance(int ticks, float dtSeconds = 1.0f / 60.0f);
     bool pointerHeld() const { return pressed_ != nullptr; }
     void pointer(Pointer phase, float designX, float designY, bool shift = false, float wheel = 0.0f);
+    // One event of two fingers scrolling on a trackpad, which macOS sends as many as a swipe lasts frames: `points` of
+    // travel, up above 0.
+    void trackpad(float designX, float designY, float points);
     // A finger on a touch screen, played by the iPad's own rules (hba/ui/touch_router.h): it presses the control it
     // lands on, or one within reach, and keeps it until it lifts, so two controls move at once; held still it opens
     // the control's menu as time passes (advance); two quick taps are a double-click. The pointer is a mouse beside

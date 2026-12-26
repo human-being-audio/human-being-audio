@@ -273,9 +273,11 @@ class CyclePill final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (std::abs(e.wheel_delta_y) < 1.0e-4f)
+        if (hba::kit::WheelSteps::notches(e) == 0.0f)
             return false;
-        const int dir = e.wheel_delta_y > 0.0f ? 1 : -1;
+        const int dir = wheelSteps_.step(e);
+        if (dir == 0)
+            return true;
         auto& m = context_.model;
         const int count = std::max(1, static_cast<int>(m.param(id_).choices.size()));
         const int next = (choiceOf(context_, id_) + dir + count) % count;
@@ -289,6 +291,7 @@ class CyclePill final : public Panel {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     void step(int dir) {
         auto& m = context_.model;
         const int count = std::max(1, static_cast<int>(m.param(id_).choices.size()));
@@ -494,10 +497,13 @@ class PitchPill final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (std::abs(e.wheel_delta_y) < 1.0e-4f)
+        if (hba::kit::WheelSteps::notches(e) == 0.0f)
             return false;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
-        const float next = std::clamp(std::round(context_.model.get(ParamId::targetNote)) + dir, 24.0f, 84.0f);
+        const int by = wheelSteps_.step(e);
+        if (by == 0)
+            return true;
+        const float next =
+            std::clamp(std::round(context_.model.get(ParamId::targetNote)) + static_cast<float>(by), 24.0f, 84.0f);
         context_.model.beginNudge(ParamId::targetNote);
         context_.model.set(ParamId::targetNote, next);
         context_.model.end(ParamId::targetNote);
@@ -506,6 +512,7 @@ class PitchPill final : public Panel {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     void finishDrag() {
         if (!dragging_)
             return;
@@ -869,23 +876,27 @@ class BallisticHero final : public Panel {
     void mouseUp(const visage::MouseEvent&) override { endActiveDrag(); }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.position.y < px(36.0f) || std::abs(e.wheel_delta_y) < 1.0e-4f)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (e.position.y < px(36.0f) || turn == 0.0f)
             return false;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
         const int hit = hitTestHandle(e.position);
         auto& m = context_.model;
         if (hit == 3) {
-            const float next = std::clamp(std::round(m.get(ParamId::targetNote)) + dir, 24.0f, 84.0f);
+            const int by = wheelSteps_.step(e);
+            if (by == 0)
+                return true;
+            const float next =
+                std::clamp(std::round(m.get(ParamId::targetNote)) + static_cast<float>(by), 24.0f, 84.0f);
             m.beginNudge(ParamId::targetNote);
             m.set(ParamId::targetNote, next);
             m.end(ParamId::targetNote);
         } else if (e.isShiftDown()) {
-            const float next = std::clamp(m.get(ParamId::dynamics) + dir * 0.10f, -1.0f, 1.0f);
+            const float next = std::clamp(m.get(ParamId::dynamics) + turn * 0.10f, -1.0f, 1.0f);
             m.beginNudge(ParamId::dynamics);
             m.set(ParamId::dynamics, next);
             m.end(ParamId::dynamics);
         } else {
-            const float next = std::clamp(m.get(ParamId::curve) + dir * 0.08f, -1.0f, 1.0f);
+            const float next = std::clamp(m.get(ParamId::curve) + turn * 0.08f, -1.0f, 1.0f);
             m.beginNudge(ParamId::curve);
             m.set(ParamId::curve, next);
             m.end(ParamId::curve);
@@ -895,6 +906,7 @@ class BallisticHero final : public Panel {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     struct PlotRect {
         float l, t, w, h, r, b;
     };
@@ -1361,17 +1373,17 @@ class FusionCoreHero final : public Panel {
     void mouseUp(const visage::MouseEvent&) override { endDrag(); }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.position.y < px(36.0f) || std::abs(e.wheel_delta_y) < 1.0e-4f)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (e.position.y < px(36.0f) || turn == 0.0f)
             return false;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
         auto& m = context_.model;
         if (e.position.y <= waveRect().y + waveRect().h + px(4.0f)) {
-            const float next = std::clamp(m.get(ParamId::grainWidth) + dir * 0.10f, 0.50f, 2.50f);
+            const float next = std::clamp(m.get(ParamId::grainWidth) + turn * 0.10f, 0.50f, 2.50f);
             m.beginNudge(ParamId::grainWidth);
             m.set(ParamId::grainWidth, next);
             m.end(ParamId::grainWidth);
         } else {
-            const float next = std::clamp(m.get(ParamId::subLevel) + dir * 0.06f, 0.0f, 1.0f);
+            const float next = std::clamp(m.get(ParamId::subLevel) + turn * 0.06f, 0.0f, 1.0f);
             m.beginNudge(ParamId::subLevel);
             m.set(ParamId::subLevel, next);
             m.end(ParamId::subLevel);

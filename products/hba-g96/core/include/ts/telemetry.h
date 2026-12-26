@@ -54,6 +54,7 @@ struct TelemetrySnapshot {
     float orbitPhase = 0.0f;
     float ampEnvPeak = 0.0f;
     float modEnvPeak = 0.0f;
+    float effectiveCutoffHz = 0.0f; // the newest voice's, or with none the played knob's
 
     int activeVoices = 0;
     int activeGrainCount = 0;

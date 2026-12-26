@@ -1,0 +1,14 @@
+# Coupling plays in Coupled routing alone: in the others it is drawn dimmed, its value kept.
+focus 1
+param resRouting 2
+tick 30
+expect contrast.924.614.40.20 215 40
+param resRouting 0
+tick 30
+expect contrast.924.614.40.20 70 40
+param resRouting 1
+tick 30
+expect contrast.924.614.40.20 70 40
+param resRouting 3
+tick 30
+expect contrast.924.614.40.20 70 40

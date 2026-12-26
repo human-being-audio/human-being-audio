@@ -51,6 +51,8 @@ class OttStage {
         splitL_.prepare(sampleRate_, lowHalf_, highHalf_);
         splitR_.prepare(sampleRate_, lowHalf_, highHalf_);
         law::designSplitWindow(highWindow_, highHalf_);
+        kernelSteps_ = std::max(1, static_cast<int>(kKernelSeconds * sampleRate_));
+        kernelsPlayed_ = false;
         updateFilters(160.0, 2600.0, true);
         splitFade_.prepare(sampleRate_);
         dryFade_.prepare(sampleRate_);
@@ -61,6 +63,8 @@ class OttStage {
         lr4L_.reset();
         lr4R_.reset();
         splitFade_.reset();
+        kernelFade_.snap(1.0);
+        kernelsPlayed_ = false;
         for (auto& a : dryApL_)
             a.reset();
         for (auto& a : dryApR_)
@@ -120,6 +124,8 @@ class OttStage {
         if (cfg_.linearPhase) {
             const double centerL = splitL_.push(left);
             const double centerR = splitR_.push(right);
+            const double fresh = kernelFade_.next();
+            kernelsPlayed_ = true;
 
             if (isUnity) {
                 const double lvl = 0.5 * (centerL * centerL + centerR * centerR);
@@ -134,10 +140,21 @@ class OttStage {
                 return;
             }
 
-            const double loL = splitL_.low(lowKernel_);
-            const double loR = splitR_.low(lowKernel_);
-            const double loMidL = splitL_.sinc(highKernel_);
-            const double loMidR = splitR_.sinc(highKernel_);
+            const auto& now = kernels_[kernel_];
+            double loL = splitL_.low(now.low);
+            double loR = splitR_.low(now.low);
+            double loMidL = splitL_.sinc(now.high);
+            double loMidR = splitR_.sinc(now.high);
+            if (fresh < 1.0) {
+                const auto& before = kernels_[1 - kernel_];
+                const auto from = [fresh](double was, double is) noexcept HBA_NONBLOCKING {
+                    return was + fresh * (is - was);
+                };
+                loL = from(splitL_.low(before.low), loL);
+                loR = from(splitR_.low(before.low), loR);
+                loMidL = from(splitL_.sinc(before.high), loMidL);
+                loMidR = from(splitR_.sinc(before.high), loMidR);
+            }
 
             bandL[0] = loL;
             bandR[0] = loR;
@@ -228,13 +245,22 @@ class OttStage {
             cLo_ = hba::dsp::butterworth(loHz, sampleRate_);
             cHi_ = hba::dsp::butterworth(hiHz, sampleRate_);
         }
-        if (linearPhase && (std::abs(loHz - lastFirLoHz_) >= 0.05 || std::abs(hiHz - lastFirHiHz_) >= 0.05)) {
+        // A corner that keeps moving is taken up again as each fade ends, so its kernels follow it in straight lines.
+        const bool fading = kernelFade_.remaining > 0;
+        if (linearPhase && !fading &&
+            (std::abs(loHz - lastFirLoHz_) >= 0.05 || std::abs(hiHz - lastFirHiHz_) >= 0.05)) {
             lastFirLoHz_ = loHz;
             lastFirHiHz_ = hiHz;
             law::designLowSplit(lowTaps_, loHz, law::kLowXoverMinHz, sampleRate_);
             law::designSincSplit(highTaps_, highWindow_, hiHz, sampleRate_);
-            lowKernel_.set(lowTaps_, lowHalf_, detail::ringLength(lowHalf_));
-            highKernel_.set(highTaps_, highHalf_, detail::ringLength(highHalf_));
+            if (kernelsPlayed_) {
+                kernel_ = 1 - kernel_;
+                kernelFade_.snap(0.0);
+                kernelFade_.to(1.0, kernelSteps_);
+            }
+            auto& next = kernels_[kernel_];
+            next.low.set(lowTaps_, lowHalf_, detail::ringLength(lowHalf_));
+            next.high.set(highTaps_, highHalf_, detail::ringLength(highHalf_));
         }
     }
 
@@ -260,8 +286,17 @@ class OttStage {
     law::OttLowTaps lowTaps_{};
     law::OttHighTaps highWindow_{};
     law::OttHighTaps highTaps_{};
-    detail::RingKernel<law::kOttLowMaxHalf> lowKernel_{};
-    detail::RingKernel<law::kOttHighMaxHalf> highKernel_{};
+    // What Precision's splits are read through: the kernels now, and those before them while the two crossfade.
+    struct Kernels {
+        detail::RingKernel<law::kOttLowMaxHalf> low{};
+        detail::RingKernel<law::kOttHighMaxHalf> high{};
+    };
+    static constexpr double kKernelSeconds = 0.008;
+    std::array<Kernels, 2> kernels_{};
+    std::size_t kernel_ = 0;
+    hba::dsp::Ramp kernelFade_{1.0, 0.0, 1.0, 0};
+    int kernelSteps_ = 384;
+    bool kernelsPlayed_ = false;
     SplitLine splitL_{};
     SplitLine splitR_{};
     int lowHalf_ = 0;

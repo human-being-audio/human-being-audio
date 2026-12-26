@@ -48,6 +48,13 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
 }
 
+Params Model::playedFilter() const {
+    Params p = playedParams();
+    if (const auto& v = visuals(); v.activeVoices > 0)
+        p[ParamId::filterCutoff] = v.effectiveCutoffHz;
+    return p;
+}
+
 void Model::filterCurve(const Params& p, float lowHz, float highHz, std::span<float> db) const {
     const auto model = filterModelAt(p.choice(ParamId::filterModel));
     const auto rate = hba::dsp::FilterRate::make(filterRate());

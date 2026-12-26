@@ -6,6 +6,7 @@
 #include "panels.h"
 
 #include <hba/kit/hotspot.h>
+#include <hba/kit/wheel.h>
 
 #include <array>
 #include <optional>
@@ -55,6 +56,7 @@ class PrintRow final : public Panel {
     std::vector<hba::kit::Hotspot*> row_;
     std::array<Span, placeCount> spans_{};
     int first_ = 0;
+    hba::kit::WheelSteps wheelSteps_{*this};
     int hovered_ = -1;
     int count_ = -1;
     int open_ = 0;

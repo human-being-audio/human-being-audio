@@ -35,10 +35,10 @@ public:
       cachedSubHz = -1.0f;
       cachedWet = -1.0f;
       cachedTrimDb = -999.0f;
-      cachedAnchorOn = false;
       targetsInitialized = false;
       setTargets(wet, trimDb, subAnchorHz, limiterOn);
-      subMix.setCurrentAndTargetValue(subAnchorHz >= 40.0f ? 1.0f : 0.0f);
+      anchoring = anchorOn && wet > 0.0f;
+      subMix.setCurrentAndTargetValue(anchoring ? 1.0f : 0.0f);
       resetGainReductionMeter();
   }
 
@@ -52,11 +52,7 @@ public:
           cachedTrimDb = trimDb;
           gain.setTargetValue(juce::Decibels::decibelsToGain(trimDb));
       }
-      const bool anchorOn = static_cast<double>(subAnchorHz) >= engine::kSubAnchorOnHz;
-      if (!targetsInitialized || anchorOn != cachedAnchorOn) {
-          cachedAnchorOn = anchorOn;
-          subMix.setTargetValue(anchorOn ? 1.0f : 0.0f);
-      }
+      anchorOn = static_cast<double>(subAnchorHz) >= engine::kSubAnchorOnHz;
       if (anchorOn) {
           const float clamped = std::clamp(subAnchorHz, static_cast<float>(engine::kSubAnchorOnHz),
                                            static_cast<float>(engine::kSubAnchorMaxHz));
@@ -71,6 +67,11 @@ public:
   void process(float dryLeft, float dryRight, float& left, float& right) noexcept HBA_NONBLOCKING {
       const auto wet = mix.getNextValue();
       const auto outputGain = gain.getNextValue();
+      // At Mix 0 there are no cuts to anchor, and the output is the input itself.
+      if (const bool wanted = anchorOn && wet > 0.0f; wanted != anchoring) {
+          anchoring = wanted;
+          subMix.setTargetValue(wanted ? 1.0f : 0.0f);
+      }
       const auto anchor = subMix.getNextValue();
 
       if (anchor > 0.0f && cachedSubHz >= 40.0f) {
@@ -85,6 +86,9 @@ public:
           const auto anchoredR = static_cast<float>(drySubMono + wetHiR);
           left += anchor * (anchoredL - left);
           right += anchor * (anchoredR - right);
+          // The split turns the phase, by half a cycle at its frequency: the dry side of Mix takes the same turn.
+          dryLeft += anchor * (static_cast<float>(dryLoL + dryHiL) - dryLeft);
+          dryRight += anchor * (static_cast<float>(dryLoR + dryHiR) - dryRight);
           anchorWasActive = true;
       } else if (anchorWasActive) {
           for (auto& s : drySplit)
@@ -132,7 +136,8 @@ private:
   float cachedTrimDb = -999.0f;
   double minLimiterGain = 1.0;
   bool limiterEnabled = true;
-  bool cachedAnchorOn = false;
+  bool anchorOn = false;
+  bool anchoring = false;
   bool targetsInitialized = false;
   bool anchorWasActive = false;
   hba::dsp::SvfCoefs subCoefs{};

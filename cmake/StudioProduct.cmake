@@ -1,6 +1,6 @@
 # hba_product_programs(<presets folder>) reads the factory presets that programs.txt lists, one file name a line in
 # program order, into HBA_programs (their names, as C++ string literals), HBA_program_count and HBA_preset_version
-# (the newest "version", or numeric "format", among them; 0 for none). A product without the file has no programs.
+# (the newest "version" or "schemaVersion", or numeric "format", among them; 0 for none). A product without the file has no programs.
 function(hba_product_programs folder)
     set(names "")
     set(count 0)
@@ -26,7 +26,7 @@ function(hba_product_programs folder)
             string(REPLACE "\"" "\\\"" name "${name}")
             string(APPEND names "    \"${name}\",\n")
             math(EXPR count "${count} + 1")
-            foreach(key version format)
+            foreach(key version schemaVersion format)
                 string(JSON type ERROR_VARIABLE absent TYPE "${text}" ${key})
                 if(NOT absent AND type STREQUAL "NUMBER")
                     string(JSON value GET "${text}" ${key})

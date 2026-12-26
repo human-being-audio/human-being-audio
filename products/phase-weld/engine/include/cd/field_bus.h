@@ -92,19 +92,7 @@ class FieldBusSlot {
                    int& staleSamples, int maxStaleSamples) const noexcept HBA_NONBLOCKING {
         if (numSamples <= 0)
             return false;
-        const std::uint64_t hb = heartbeat_.load(std::memory_order_acquire);
-        if (hb != lastHeartbeat) {
-            lastHeartbeat = hb;
-            staleSamples = 0;
-        } else {
-            staleSamples = std::min(staleSamples + numSamples, maxStaleSamples + 1);
-        }
-        if (hb == 0 || staleSamples > maxStaleSamples) {
-            if (staleSamples > maxStaleSamples) {
-                std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
-                if (owner != 0 && heartbeat_.load(std::memory_order_acquire) == hb)
-                    ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel);
-            }
+        if (!senderPlays(lastHeartbeat, staleSamples, numSamples, maxStaleSamples)) {
             readCursor = 0;
             for (int i = 0; i < numSamples; ++i) {
                 outL[i] = 0.0f;
@@ -138,28 +126,43 @@ class FieldBusSlot {
     // How many frames have been written since the bus began.
     std::uint64_t written() const noexcept HBA_NONBLOCKING { return writePos_.load(std::memory_order_acquire); }
 
+    // How many blocks have been sent. A reader that starts from here, with its count of silent samples as far below 0
+    // as a quiet sender keeps its bus, hears nothing sent before it and lets go of no sender that still plays.
+    std::uint64_t heartbeat() const noexcept HBA_NONBLOCKING { return heartbeat_.load(std::memory_order_acquire); }
+
     PeerSnapshot snapshot(std::uint64_t& seenHeartbeat, int& idleSamples, int stepSamples,
                           int maxIdleSamples) const noexcept HBA_NONBLOCKING {
         PeerSnapshot s{};
-        const std::uint64_t hb = heartbeat_.load(std::memory_order_acquire);
-        if (hb != seenHeartbeat) {
-            seenHeartbeat = hb;
-            idleSamples = 0;
-        } else {
-            idleSamples = std::min(idleSamples + std::max(1, stepSamples), maxIdleSamples + 1);
-        }
-        s.active = (hb > 0 && idleSamples <= maxIdleSamples);
-        if (!s.active && idleSamples > maxIdleSamples) {
-            std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
-            if (owner != 0 && heartbeat_.load(std::memory_order_acquire) == hb)
-                ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel);
-        }
+        s.active = senderPlays(seenHeartbeat, idleSamples, std::max(1, stepSamples), maxIdleSamples);
         s.role = role_.load(std::memory_order_relaxed);
         s.rms = s.active ? rms_.load(std::memory_order_relaxed) : 0.0f;
         return s;
     }
 
   private:
+    // Whether the sender has played within `limit` samples, as this reader counts them; one that has not gives up its
+    // bus. Below 0 the reader has yet to hear it at all.
+    bool senderPlays(std::uint64_t& lastHeartbeat, int& silentSamples, int step,
+                     int limit) const noexcept HBA_NONBLOCKING {
+        const std::uint64_t hb = heartbeat();
+        if (hb != lastHeartbeat) {
+            lastHeartbeat = hb;
+            silentSamples = 0;
+        } else if (silentSamples < 0 && silentSamples + step < 0) {
+            silentSamples += step;
+            return false;
+        } else {
+            silentSamples = silentSamples < 0 ? limit + 1 : std::min(silentSamples + step, limit + 1);
+        }
+        if (silentSamples > limit) {
+            std::uint64_t owner = ownerId_.load(std::memory_order_acquire);
+            if (owner != 0 && heartbeat() == hb)
+                ownerId_.compare_exchange_strong(owner, 0, std::memory_order_acq_rel);
+            return false;
+        }
+        return hb > 0;
+    }
+
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free, "FieldBusSlot requires lock-free 64-bit atomics");
     static_assert(std::atomic<bool>::is_always_lock_free, "FieldBusSlot requires lock-free bool atomics");
     std::array<std::atomic<float>, kRingSize> ringL_{};

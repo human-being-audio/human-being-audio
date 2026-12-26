@@ -2924,17 +2924,18 @@ std::vector<double> powerSpectrum(const std::vector<float>& x) {
 
 } // namespace
 
-TEST_CASE("Hard sync's steps are band-limited on both sides, in the saw and the pulse", "[engine][oscillator]") {
+TEST_CASE("Hard sync's steps are band-limited on both sides in every oscillator mode", "[engine][oscillator]") {
     // Osc 2 alone, synced to Osc 1. Osc 1's cycle is a whole number of the measured record's bins, so whatever lands
     // between its harmonics is an alias.
     constexpr double kHeardHz = 16000.0;
-    const auto aliasesDb = [](vl::OscMode mode, float morph, float shape, std::size_t bin, int note, double ratio) {
+    const auto aliasesDb = [](vl::OscMode mode, int wave, float morph, float shape, std::size_t bin, int note,
+                              double ratio) {
         vl::Params p = dryCleanBase();
         p[vl::ParamId::playMode] = static_cast<float>(vl::PlayMode::poly16);
         p[vl::ParamId::oscBalance] = 1.0f;
         p[vl::ParamId::osc1Mode] = static_cast<float>(vl::OscMode::classicVa);
         p[vl::ParamId::osc2Mode] = static_cast<float>(mode);
-        p[vl::ParamId::osc2Wave] = 0.0f; // Classic VA's saw to pulse
+        p[vl::ParamId::osc2Wave] = static_cast<float>(wave);
         p[vl::ParamId::osc2Semi] = 0.0f;
         p[vl::ParamId::osc2Fine] = 0.0f;
         p[vl::ParamId::wtMorph] = morph;
@@ -2967,20 +2968,29 @@ TEST_CASE("Hard sync's steps are band-limited on both sides, in the saw and the 
     struct Shape {
         const char* name;
         vl::OscMode mode;
+        int wave;
         float morph, shape;
+        double at220, at880; // the most its aliases may hold, in dB below its harmonics
     };
-    for (const Shape& of : {Shape{"Classic VA saw", vl::OscMode::classicVa, 0.0f, 0.5f},
-                            Shape{"Classic VA pulse", vl::OscMode::classicVa, 1.0f, 0.3f},
-                            Shape{"Saw Stack", vl::OscMode::hyperSaw, 0.0f, 0.5f},
-                            Shape{"Saw Stack, half pulse", vl::OscMode::hyperSaw, 0.0f, 0.8f},
-                            Shape{"Pulse Stack", vl::OscMode::hyperPulse, 0.0f, 0.3f}}) {
+    using enum vl::OscMode;
+    // Formant and TZFM alias at 880 Hz without Sync too, at -39 and -51 dB: their limits there are as loose.
+    for (const Shape& of : {Shape{"Classic VA saw", classicVa, 0, 0.0f, 0.5f, -60.0, -50.0},
+                            Shape{"Classic VA pulse", classicVa, 0, 1.0f, 0.3f, -60.0, -50.0},
+                            Shape{"Saw Stack", hyperSaw, 0, 0.0f, 0.5f, -60.0, -50.0},
+                            Shape{"Saw Stack, half pulse", hyperSaw, 0, 0.0f, 0.8f, -60.0, -50.0},
+                            Shape{"Pulse Stack", hyperPulse, 0, 0.0f, 0.3f, -60.0, -50.0},
+                            Shape{"Wavetable", wavetable, 0, 0.4f, 0.5f, -80.0, -50.0},
+                            Shape{"WavePWM", wavePwm, 5, 0.5f, 0.4f, -85.0, -65.0},
+                            Shape{"Formant", formant, 1, 0.4f, 0.6f, -55.0, -24.0},
+                            Shape{"Grain", grainComplex, 0, 0.4f, 0.6f, -65.0, -45.0},
+                            Shape{"TZFM", tzfm, 15, 0.0f, 0.2f, -75.0, -55.0}}) {
         for (double ratio : {1.05, 1.37, 1.75, 2.6}) {
             CAPTURE(of.name, ratio);
-            const double at220 = aliasesDb(of.mode, of.morph, of.shape, 151u, 57, ratio);
-            const double at880 = aliasesDb(of.mode, of.morph, of.shape, 601u, 81, ratio);
+            const double at220 = aliasesDb(of.mode, of.wave, of.morph, of.shape, 151u, 57, ratio);
+            const double at880 = aliasesDb(of.mode, of.wave, of.morph, of.shape, 601u, 81, ratio);
             CAPTURE(at220, at880);
-            CHECK(at220 < -60.0);
-            CHECK(at880 < -50.0);
+            CHECK(at220 < of.at220);
+            CHECK(at880 < of.at880);
         }
     }
 }

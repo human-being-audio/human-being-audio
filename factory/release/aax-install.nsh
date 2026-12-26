@@ -43,6 +43,8 @@ Function ${PREFIX}HbaAaxCheck
   FileClose $0
   StrCmp $1 $2 done failed
 fresh:
+  ; The bundle was deleted by hand. With nothing here to replace, the receipt it left vouches for nothing.
+  Delete "${HBA_AAX_RECEIPT}"
   IfFileExists "${HBA_AAX_RECEIPT}" failed
 done:
   ClearErrors

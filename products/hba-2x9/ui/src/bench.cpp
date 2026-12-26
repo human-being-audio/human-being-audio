@@ -401,7 +401,8 @@ class Bench final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.wheel_delta_y == 0.0f)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (turn == 0.0f)
             return false;
         if (chipAt(e.position.x, e.position.y) >= 0) {
             if (touch_.wheel(e.wheel_delta_y))
@@ -421,7 +422,7 @@ class Bench final : public Panel {
         else
             return false;
         const auto& s = spec(id);
-        const float step = (e.wheel_delta_y > 0.0f ? 0.02f : -0.02f) * (e.isShiftDown() ? 0.25f : 1.0f);
+        const float step = turn * 0.02f * (e.isShiftDown() ? 0.25f : 1.0f);
         context_.model.beginNudge(id);
         context_.model.set(id,
                            fromNormalised(s, std::clamp(toNormalised(s, context_.model.get(id)) + step, 0.0f, 1.0f)));

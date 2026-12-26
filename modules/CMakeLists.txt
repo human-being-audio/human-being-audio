@@ -44,6 +44,7 @@ add_executable(hba_modules_tests
     dsp/tests/ProbeTests.cpp
     dsp/tests/SampleReaderTests.cpp
     dsp/tests/ScatteringTests.cpp
+    dsp/tests/SongLoopTests.cpp
     dsp/tests/SpectralEngineTests.cpp
     dsp/tests/TransportRunTests.cpp
     dsp/tests/TuningTests.cpp
@@ -88,10 +89,13 @@ add_executable(hba_modules_tests
     visage-ui/tests/TypedModelTests.cpp
     # And a stage's Touch Play and HOLD (hba::kit::TouchAudition), all but the chips' frame.
     visage-ui/tests/TouchAuditionTests.cpp
+    # And what a wheel event is worth to a control (hba::kit::WheelSteps).
+    visage-ui/tests/WheelTests.cpp
     # And how a page is turned in leaves in a narrow window (hba::kit::planLeaves).
     visage-ui/tests/LeavesTests.cpp)
 hba_build_for_host_only(hba_modules_tests)
 target_include_directories(hba_modules_tests PRIVATE "${PROJECT_SOURCE_DIR}/visage-ui/include")
+target_compile_definitions(hba_modules_tests PRIVATE HBA_PRODUCTS_DIR="${PROJECT_SOURCE_DIR}/../products")
 find_package(Threads REQUIRED) # LatestRenderTests
 target_link_libraries(hba_modules_tests PRIVATE hba_core_testing hba_host_core Catch2::Catch2WithMain Threads::Threads)
 if(MSVC AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "GNU")

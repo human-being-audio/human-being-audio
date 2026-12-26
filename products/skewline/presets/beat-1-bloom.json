@@ -30,7 +30,7 @@
         "bounceRate": 3.0,
         "bouncePhase": 0.0,
         "snap": 0.0,
-        "snapDiv": "1/16",
+        "snapDiv": "16 steps",
         "warp1": 0.0,
         "warp2": 0.0,
         "warp3": 0.0,

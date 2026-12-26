@@ -2084,8 +2084,9 @@ class NativeQualityTests(unittest.TestCase):
 
     def test_cache_key_lines_are_recognised(self):
         for line in (
-            "          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}",
+            "          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_COMMIT }}",
             "  VST3SDK_TAG: v3.8.2_build_1",
+            "  VST3SDK_COMMIT: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96",
             "  PLUGINVAL_VERSION: v1.0.5",
             "      CC: clang-23",
             "            ccache-ubuntu-${{ matrix.product }}-",

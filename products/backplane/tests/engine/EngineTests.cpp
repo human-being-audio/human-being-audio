@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "bn/engine.h"
 #include "bn/lut_adaa.h"
+#include "bn/preset.h"
 
+#include <hba/core/preset_canon.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/limiter.h>
 
@@ -12,9 +14,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -856,6 +861,188 @@ TEST_CASE("Backplane reports an infinite tail where it can sound on its own, and
     CHECK(eng.tailSeconds(p, lowering) > finite);
 }
 
+TEST_CASE("Pedal Drive's Tone sweeps through its six pedals without a click", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 16, start = 12000, sweep = 24000, total = start + sweep + 12000;
+    std::vector<float> in(total);
+    for (std::size_t i = 0; i < in.size(); ++i)
+        in[i] = static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * 60.0 * static_cast<double>(i) / sr));
+
+    const auto largestThirdDifference = [&](auto quality, float amt, auto toneAt) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, quality);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(bn::ModuleKind::spiceAdaa);
+        p[bn::ParamId::laneAAmt1] = amt;
+        p[bn::ParamId::laneAChar1] = 0.0f;
+        p[bn::ParamId::laneATone1] = toneAt(0.0);
+        p[bn::ParamId::laneASolo] = 1.0f;
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, block);
+        std::vector<float> left(in.size()), right(in.size());
+        for (int at = 0; at < total; at += block) {
+            p[bn::ParamId::laneATone1] = toneAt(std::clamp(static_cast<double>(at - start) / sweep, 0.0, 1.0));
+            eng.setParams(p);
+            eng.process(in.data() + at, in.data() + at, left.data() + at, right.data() + at, block, {}, {});
+        }
+        double largest = 0.0;
+        for (std::size_t i = start; i < left.size(); ++i)
+            largest =
+                std::max(largest, std::abs(static_cast<double>(left[i]) - 3.0 * static_cast<double>(left[i - 1]) +
+                                           3.0 * static_cast<double>(left[i - 2]) - static_cast<double>(left[i - 3])));
+        return largest;
+    };
+
+    for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x, bn::QualityMode::ultra4x})
+        for (const float amt : {0.1f, 0.5f, 1.0f}) {
+            double steady = 0.0;
+            for (int pedal = 0; pedal < 6; ++pedal)
+                steady = std::max(steady, largestThirdDifference(quality, amt, [&](double) {
+                                      return (static_cast<float>(pedal) + 0.5f) / 6.0f;
+                                  }));
+            for (const bool up : {true, false}) {
+                const double swept = largestThirdDifference(
+                    quality, amt, [&](double at) { return static_cast<float>(up ? at : 1.0 - at); });
+                INFO(bn::kQualityChoices[static_cast<std::size_t>(quality)]
+                     << ", Amt " << amt << (up ? ", up" : ", down") << ": " << swept << ", the worst pedal held "
+                     << steady);
+                CHECK(swept < 1.2 * steady + 1.0e-3);
+            }
+        }
+}
+
+TEST_CASE("A module turned up after silence plays nothing it held from before", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256, second = 188;
+    for (int m = 1; m < static_cast<int>(bn::ModuleKind::count); ++m) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::studio2x);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(m);
+        p[bn::ParamId::laneAAmt1] = 0.8f;
+        p[bn::ParamId::laneATone1] = 0.6f;
+        p[bn::ParamId::laneAChar1] = 0.7f;
+        p[bn::ParamId::laneASolo] = 1.0f;
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, block);
+        std::uint32_t seed = 1;
+        std::array<float, block> in{}, left{}, right{};
+        const auto play = [&](int blocks, float level) {
+            float peak = 0.0f;
+            for (int b = 0; b < blocks; ++b) {
+                for (auto& x : in) {
+                    seed = seed * 1664525u + 1013904223u;
+                    x = level * (static_cast<float>(seed >> 8) / 8388608.0f - 1.0f);
+                }
+                eng.process(in.data(), in.data(), left.data(), right.data(), block, {}, {});
+                for (std::size_t i = 0; i < in.size(); ++i)
+                    peak = std::max({peak, std::abs(left[i]), std::abs(right[i])});
+            }
+            return peak;
+        };
+        REQUIRE(play(second, 0.5f) > 0.01f);
+        p[bn::ParamId::laneAAmt1] = 0.0f;
+        eng.setParams(p);
+        play(second, 0.5f);
+        play(5 * second, 0.0f);
+        p[bn::ParamId::laneAAmt1] = 0.8f;
+        eng.setParams(p);
+        INFO(bn::kModuleChoices[static_cast<std::size_t>(m)]);
+        CHECK(play(second, 0.0f) == 0.0f);
+    }
+}
+
+TEST_CASE("Every module left neutral plays what Bypass does, at any Mix, routing and quality", "[engine]") {
+    struct Neutral {
+        bn::ModuleKind kind;
+        float amt, character;
+    };
+    constexpr std::array neutrals{
+        Neutral{bn::ModuleKind::lutAdaa, 0.5f, 0.0f},     Neutral{bn::ModuleKind::loopbackFm, 0.0f, 0.5f},
+        Neutral{bn::ModuleKind::schumannPll, 0.0f, 0.5f}, Neutral{bn::ModuleKind::rattleSav, 0.0f, 0.5f},
+        Neutral{bn::ModuleKind::spiceAdaa, 0.0f, 0.5f},   Neutral{bn::ModuleKind::transientChirp, 0.0f, 0.0f},
+        Neutral{bn::ModuleKind::bodeShift, 0.0f, 0.5f},   Neutral{bn::ModuleKind::rateFollow, 0.0f, 0.5f},
+        Neutral{bn::ModuleKind::phaser12, 0.0f, 0.5f}};
+    constexpr double sr = 48000.0;
+    constexpr int total = 9000, settled = 5000;
+    std::vector<float> in(total);
+    for (std::size_t i = 0; i < in.size(); ++i)
+        for (const double hz : {500.0, 5000.0, 10000.0, 15000.0})
+            in[i] += static_cast<float>(0.05 * std::sin(2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr));
+
+    const auto play = [&](bn::Params p) {
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, 256);
+        std::vector<float> left, right;
+        runBlock(eng, in, in, left, right, 256);
+        return left;
+    };
+    const auto levelDb = [&](const std::vector<float>& x, double hz) {
+        std::complex<double> sum{};
+        for (std::size_t i = settled; i < settled + 3840; ++i)
+            sum += static_cast<double>(x[i]) * std::polar(1.0, -2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr);
+        return 20.0 * std::log10(std::abs(sum) / 1920.0 / 0.05);
+    };
+    for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x, bn::QualityMode::ultra4x})
+        for (const auto mode :
+             {bn::SplitMode::stn, bn::SplitMode::threeBand, bn::SplitMode::msSub, bn::SplitMode::parallel})
+            for (const float mix : {0.5f, 1.0f}) {
+                bn::Params p = bypassAllSlots(mode, quality);
+                p[bn::ParamId::mix] = mix;
+                const auto bypassed = play(p);
+                for (std::size_t n = 0; n < neutrals.size(); ++n) {
+                    // Each lane plays another module, one of them in both slots.
+                    for (int slot = 0; slot < 4; ++slot) {
+                        const auto& neutral = neutrals[(n + static_cast<std::size_t>(slot)) % neutrals.size()];
+                        const int lane = slot % 3, place = slot / 3;
+                        p[bn::laneModParam(lane, place)] = static_cast<float>(neutral.kind);
+                        p[bn::laneAmtParam(lane, place)] = neutral.amt;
+                        p[bn::laneCharParam(lane, place)] = neutral.character;
+                    }
+                    const auto out = play(p);
+                    for (const double hz : {500.0, 5000.0, 10000.0, 15000.0}) {
+                        INFO(bn::kQualityChoices[static_cast<std::size_t>(quality)]
+                             << ", split " << static_cast<int>(mode) << ", Mix " << mix << ", first module "
+                             << bn::kModuleChoices[static_cast<std::size_t>(neutrals[n].kind)] << ", " << hz << " Hz");
+                        CHECK(levelDb(out, hz) == Approx(levelDb(bypassed, hz)).margin(0.1));
+                    }
+                }
+            }
+}
+
+TEST_CASE("Dry and wet both arrive at the latency Backplane reports, at every quality", "[engine]") {
+    for (const double sr : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x, bn::QualityMode::ultra4x})
+            for (const float mix : {0.0f, 1.0f}) {
+                bn::Params p = bypassAllSlots(bn::SplitMode::parallel, quality);
+                p[bn::ParamId::mix] = mix;
+                bn::Engine eng;
+                eng.setParams(p);
+                eng.setRoutes(bn::ModRoutes{});
+                eng.prepare(sr, 256);
+                // A bump far below the filters' corners, whose centre of mass is as late as they are at 0 Hz.
+                const int width = static_cast<int>(0.004 * sr), latency = eng.latencySamples();
+                std::vector<float> in(static_cast<std::size_t>(latency + 4 * width)), left, right;
+                for (int i = 0; i < width; ++i)
+                    in[static_cast<std::size_t>(i)] =
+                        static_cast<float>(0.25 - 0.25 * std::cos(2.0 * hba::dsp::kPi * i / width));
+                runBlock(eng, in, in, left, right, 256);
+                const auto centre = [](const std::vector<float>& x) {
+                    double moment = 0.0, sum = 0.0;
+                    for (std::size_t i = 0; i < x.size(); ++i) {
+                        moment += static_cast<double>(i) * static_cast<double>(x[i]);
+                        sum += static_cast<double>(x[i]);
+                    }
+                    return moment / sum;
+                };
+                INFO(sr << " Hz, " << bn::kQualityChoices[static_cast<std::size_t>(quality)] << ", Mix " << mix);
+                // Post Filter's lowpass, open at 18 kHz, is another 12.5 microseconds late.
+                CHECK(centre(left) - centre(in) == Approx(latency).margin(1.0 + 13.0e-6 * sr));
+            }
+}
+
 TEST_CASE("Sweeping LUT mix and Spice drive across 1e-5 produces no latency jump or stale-state click", "[engine]") {
     constexpr double sr = 48000.0;
     constexpr int blockSize = 64;
@@ -999,6 +1186,70 @@ TEST_CASE("The spectral split plays the same bits at any block size", "[engine]"
         for (const int blockSize : {16, 48, 128, 400}) {
             CAPTURE(sr, blockSize);
             CHECK(play(blockSize) == whole);
+        }
+    }
+}
+
+TEST_CASE("Backplane plays every factory preset the same whatever the host's block size", "[engine]") {
+    std::vector<std::filesystem::path> files;
+    for (const auto& entry : std::filesystem::directory_iterator(BN_PRESETS_DIR))
+        if (entry.path().extension() == ".json")
+            files.push_back(entry.path());
+    std::sort(files.begin(), files.end());
+    REQUIRE(!files.empty());
+    constexpr double kSr = 48000.0;
+    constexpr double kBpm = 87.890625; // 2^-15 of a beat a sample, so no block's position is rounded
+    constexpr int kFrames = 12000;
+    constexpr int kNoteAt = 3000; // a plug-in ends a block where a note starts
+
+    // A bass, a sine a side and a hit every eighth, with a kick on the key.
+    std::vector<float> inL, inR, key;
+    for (int i = 0; i < kFrames; ++i) {
+        const double t = i / kSr;
+        const double hit = std::fmod(t, 30.0 / kBpm);
+        const double bass = 0.4 * std::fmod(55.0 * t, 1.0) - 0.2;
+        const double snare = 0.2 * std::exp(-hit / 0.03) * std::sin(hba::dsp::kTwoPi * 1900.0 * hit);
+        inL.push_back(static_cast<float>(bass + snare + 0.15 * std::sin(hba::dsp::kTwoPi * 220.0 * t)));
+        inR.push_back(static_cast<float>(bass + snare + 0.15 * std::sin(hba::dsp::kTwoPi * 331.0 * t)));
+        key.push_back(static_cast<float>(0.6 * std::exp(-hit / 0.09) * std::sin(hba::dsp::kTwoPi * 55.0 * hit)));
+    }
+    const auto render = [&](const bn::Preset& preset, int block) {
+        bn::Engine engine;
+        engine.setParams(preset.params);
+        engine.setRoutes(preset.routes);
+        engine.setModCurves(preset.curves);
+        engine.setLutCurve(preset.lutCurve);
+        engine.prepare(kSr, 512);
+        std::vector<float> left(kFrames), right(kFrames);
+        for (int at = 0; at < kFrames;) {
+            const int count = std::min(block, (at < kNoteAt ? kNoteAt : kFrames) - at);
+            engine.process(inL.data() + at, inR.data() + at, left.data() + at, right.data() + at, count,
+                           {.bpm = kBpm, .ppq = at * (kBpm / 60.0) / kSr, .playing = true, .hasPpq = true},
+                           {.gate = at >= kNoteAt, .noteOn = at == kNoteAt}, key.data() + at, key.data() + at);
+            at += count;
+        }
+        left.insert(left.end(), right.begin(), right.end());
+        return left;
+    };
+    for (std::size_t f = 0; f < files.size(); f += static_cast<std::size_t>(hba::core::test::sweepStep(10))) {
+        std::string error;
+        const auto preset = bn::parsePreset(hba::core::readPresetText(files[f]), &error);
+        CAPTURE(files[f].filename().string(), error);
+        REQUIRE(preset.has_value());
+        const auto whole = render(*preset, 64);
+        double energy = 0.0;
+        for (const float x : whole)
+            energy += static_cast<double>(x) * static_cast<double>(x);
+        REQUIRE(energy > 0.0);
+        for (const int block : {1, 7, 333, 512}) {
+            const auto other = render(*preset, block);
+            double apart = 0.0;
+            for (std::size_t i = 0; i < whole.size(); ++i) {
+                const double d = static_cast<double>(other[i]) - static_cast<double>(whole[i]);
+                apart += d * d;
+            }
+            CAPTURE(block);
+            CHECK(10.0 * std::log10(apart / energy + 1.0e-30) < -100.0);
         }
     }
 }

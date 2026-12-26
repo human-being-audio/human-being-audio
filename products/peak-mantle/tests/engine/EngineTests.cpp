@@ -931,6 +931,88 @@ TEST_CASE("The clipper's Knee moves without a click, however slowly", "[engine]"
     }
 }
 
+TEST_CASE("Precision's crossovers move without a click, and the sound settles where it would have been",
+          "[engine][ott]") {
+    struct Move {
+        ParamId id;
+        float from, to;
+        double hz; // beside the corner, where the bands' gains part the most
+    };
+    constexpr std::array kMoves{Move{ParamId::lowXover, 100.0f, 400.0f, 210.0},
+                                Move{ParamId::lowXover, 160.0f, 170.0f, 165.0},
+                                Move{ParamId::highXover, 1200.0f, 4000.0f, 2100.0}};
+    constexpr int kSamples = 57600, kMoveAt = 19200;
+    for (const Move& move : kMoves)
+        for (const bool back : {false, true})
+            for (const double seconds : {0.0, 0.4}) {
+                Params before = unityParams(LatencyMode::precision);
+                before.set(ParamId::lowGain, 6.0f);
+                before.set(ParamId::midGain, -6.0f);
+                before.set(ParamId::highGain, 6.0f);
+                Params after = before;
+                before.set(move.id, back ? move.to : move.from);
+                after.set(move.id, back ? move.from : move.to);
+                const auto play = [&](bool moves) {
+                    Engine eng;
+                    eng.prepare(48000.0, 64);
+                    eng.setRoutes({});
+                    std::vector<float> l(kSamples);
+                    for (int i = 0; i < kSamples; ++i)
+                        l[static_cast<std::size_t>(i)] =
+                            static_cast<float>(0.25 * std::sin(hba::dsp::kTwoPi * move.hz * i / 48000.0));
+                    auto r = l;
+                    for (int pos = 0; pos < kSamples; pos += 64) {
+                        const double at = std::max(pos - kMoveAt, 0) / 48000.0;
+                        const auto u = static_cast<float>(at <= 0.0 ? 0.0 : std::min(1.0, at / (seconds + 1.0e-9)));
+                        Params p = after;
+                        if (moves)
+                            p.set(move.id, before[move.id] + u * (after[move.id] - before[move.id]));
+                        eng.process(p, Transport{}, l.data() + pos, r.data() + pos, std::min(64, kSamples - pos));
+                    }
+                    return l;
+                };
+                const auto moved = play(true);
+                const auto still = play(false);
+                INFO(spec(move.id).key << " " << before[move.id] << " to " << after[move.id] << " over " << seconds
+                                       << " s");
+                CHECK(peakAboveDb(moved, 48000.0, 9600) < -65.0);
+                double off = 0.0;
+                for (std::size_t i = 48000; i < moved.size(); ++i)
+                    off = std::max(off, std::abs(static_cast<double>(moved[i]) - static_cast<double>(still[i])));
+                CHECK(off < 1.0e-6);
+            }
+}
+
+TEST_CASE("The follower falls 90% in its Release however loud the input", "[engine]") {
+    constexpr int kBlock = 32, kLoud = 48000;
+    for (const float sensitivity : {6.0f, 24.0f}) {
+        CAPTURE(sensitivity);
+        Params p = unityParams(LatencyMode::direct);
+        p.set(ParamId::envSens, sensitivity);
+        p.set(ParamId::envRelease, 260.0f);
+        Engine eng;
+        eng.prepare(48000.0, kBlock);
+        eng.setRoutes({});
+        std::array<float, kBlock> l{}, r{};
+        const auto play = [&](float level) {
+            l.fill(level);
+            r.fill(level);
+            eng.process(p, Transport{}, l.data(), r.data(), kBlock);
+            return eng.telemetry().envLevel;
+        };
+        for (int at = 0; at < kLoud; at += kBlock)
+            play(1.0f);
+        CHECK(eng.telemetry().envLevel > 0.999f);
+        int samples = 0;
+        while (eng.telemetry().envLevel > 0.1f) {
+            REQUIRE(samples < 48000);
+            play(0.0f);
+            samples += kBlock;
+        }
+        CHECK(std::abs(samples / 48.0 - 260.0) < 3.0);
+    }
+}
+
 TEST_CASE("The Disperser comes in and changes its order without a click", "[engine]") {
     const auto mode = GENERATE(LatencyMode::direct, LatencyMode::precision);
     Params off = unityParams(mode);

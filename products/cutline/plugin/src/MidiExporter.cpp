@@ -22,6 +22,8 @@ juce::String fileStem(const RenderRequest& request, int sceneIdx, const juce::St
 juce::File MidiExporter::writeTempFile(const RenderRequest& request, int sceneIdx, const juce::String& presetName) {
     const auto bytes = exportSmf(request.params, request.routes, request.curves, request.held, request.bpm, sceneIdx,
                                  request.bank, request.controls);
+    if (bytes.empty())
+        return {};
     return hba::host::writeTempMidiFile("Cutline", fileStem(request, sceneIdx, presetName) + ".mid", bytes);
 }
 
@@ -29,6 +31,8 @@ juce::File MidiExporter::writeTempWav(const RenderRequest& request, int sceneIdx
     RenderRequest scene = request;
     scene.params[ParamId::scene] = static_cast<float>(std::clamp(sceneIdx, 0, kSceneCount - 1));
     const std::vector<float> audio = renderLoop(scene);
+    if (audio.empty())
+        return {};
     const auto folder = hba::host::exportFolder("Cutline");
     if (folder == juce::File{})
         return {};

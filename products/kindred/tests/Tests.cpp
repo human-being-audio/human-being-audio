@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 #include "Processor.h"
 #include "kd/ui/editor.h"
+#include <hba/host/audio_unit_order.h>
 #include <hba/kit/shell.h>
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -42,6 +43,8 @@ TEST_CASE("PROCESSOR_STATE and PIN_RECALL survive host storage without embedding
 }
 
 #include "Browser.h"
+#include "Favourites.h"
+#include <hba/core/user_library.h>
 #include <hba/core/test/allocations.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/offline_export.h>
@@ -650,8 +653,12 @@ TEST_CASE("Swap, clear, copy and paste are each one undo step, and a locked pad 
     b.lockPad(4, false);
     b.pastePad(4);
     CHECK(b.padSound(4) == 5);
+    CHECK(b.padSound(1) == 5);
     REQUIRE(undo(p));
     CHECK_FALSE(b.padSource(4));
+    const auto kept = p.kit.get();
+    b.pastePad(1);
+    CHECK(p.kit.get() == kept);
     ready(b);
 }
 
@@ -1754,6 +1761,13 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     CHECK(b.beatFile().existsAsFile());
     CHECK(b.print(0) == kd::Browser::Print::none);
+
+    // The system may empty its temporary folder while the editor is open: the print is asked for and made again.
+    REQUIRE(b.beatFile().deleteFile());
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    model.dragExport(kd::ui::ExportKind::wav);
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile().existsAsFile());
     model.askPadPrint(0);
     REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
     CHECK(b.padFile(0).existsAsFile());
@@ -1895,6 +1909,148 @@ TEST_CASE("A pad's print and the beat's play the mod wheel where the player has 
     };
     CHECK(wrong(0, kd::padParam(0, kd::PadField::start)) == "");
     CHECK(wrong(kd::Browser::kBeatPrint, kd::ParamId::swing) == "");
+}
+
+namespace {
+// Every note a MIDI file starts: its key and its place in quarter notes.
+std::vector<std::pair<int, double>> notesOf(const juce::File& file) {
+    juce::MidiFile midi;
+    juce::FileInputStream in(file);
+    REQUIRE((in.openedOk() && midi.readFrom(in, false)));
+    std::vector<std::pair<int, double>> out;
+    for (int t = 0; t < midi.getNumTracks(); ++t)
+        for (const auto* e : *midi.getTrack(t))
+            if (e->message.isNoteOn())
+                out.emplace_back(e->message.getNoteNumber(), e->message.getTimeStamp() / midi.getTimeFormat());
+    return out;
+}
+} // namespace
+
+TEST_CASE("The beat's MIDI and WAV hold what plays: no pad muted, or left out by a solo", "[export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 256);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assign(0, 3);
+    b.assign(1, 5);
+    auto pattern = model.pattern();
+    for (auto& row : pattern.variations[0])
+        row.fill(0);
+    pattern.variations[0][0][0] = 100;
+    pattern.variations[0][1][4] = 100;
+    model.setPattern(pattern);
+    ready(b);
+    const auto set = [&](kd::PadField f, int pad, float value) {
+        auto params = p.currentParams();
+        params[kd::padParam(pad, f)] = value;
+        p.setParams(params);
+    };
+    const auto keys = [&] {
+        std::vector<int> out;
+        for (const auto& [key, at] : notesOf(b.patternFile()))
+            out.push_back(key);
+        return out;
+    };
+    // The beat's print, and the loudest sample of its first beat and of its second, where each pad's one hit is.
+    const auto printed = [&] {
+        b.askPrint(kd::Browser::kBeatPrint);
+        REQUIRE(untilWorkers([&] { return b.print(kd::Browser::kBeatPrint) == kd::Browser::Print::ready; }));
+        const auto wav = hba::core::readWav(b.beatFile().getFullPathName().toStdString());
+        REQUIRE(wav);
+        REQUIRE(wav->channels == 2);
+        const auto beat = static_cast<std::size_t>(std::lround(wav->sampleRate * 60 / p.sampler.tempo()));
+        REQUIRE(wav->interleaved.size() >= 4 * beat);
+        std::array<float, 2> loudest{};
+        for (std::size_t k = 0; k < 2; ++k)
+            for (std::size_t i = 2 * k * beat; i < 2 * k * beat + beat; ++i)
+                loudest[k] = std::max(loudest[k], std::abs(wav->interleaved[i]));
+        return loudest;
+    };
+    CHECK(keys() == std::vector<int>{36, 38});
+    auto heard = printed();
+    CHECK(heard[0] > .01f);
+    CHECK(heard[1] > .01f);
+
+    set(kd::PadField::mute, 0, 1);
+    CHECK(keys() == std::vector<int>{38});
+    heard = printed();
+    CHECK(heard[0] == 0);
+    CHECK(heard[1] > .01f);
+    b.exportKit(fixture.root.getChildFile("exports"));
+    REQUIRE(untilWorkers([&] { return !b.exportState().running; }));
+    const auto midi = b.exportState().folder.findChildFiles(juce::File::findFiles, false, "*.mid");
+    REQUIRE(midi.size() == 1);
+    CHECK(notesOf(midi.getFirst()).size() == 1);
+
+    set(kd::PadField::solo, 0, 1);
+    CHECK(keys() == std::vector<int>{36});
+    heard = printed();
+    CHECK(heard[0] > .01f);
+    CHECK(heard[1] == 0);
+
+    set(kd::PadField::solo, 0, 0);
+    set(kd::PadField::mute, 1, 1);
+    CHECK(model.exportState(kd::ui::ExportKind::midi) == kd::ui::ExportState::idle);
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+}
+
+TEST_CASE("The beat's MIDI swings as a Motion lane or a hit's velocity moves Swing", "[export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 256);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    playPadOne(b, model, fixture.dir);
+    auto pattern = model.pattern();
+    for (auto& row : pattern.variations[0])
+        row.fill(0);
+    for (std::size_t t = 0; t < kd::kSteps; ++t)
+        pattern.variations[0][0][t] = t < 8 ? 20 : 120;
+    model.setPattern(pattern);
+    ready(b);
+    auto params = p.currentParams();
+    params[kd::ParamId::swing] = 0;
+    params[kd::modParam(0, kd::ModField::on)] = 1;
+    p.setParams(params);
+    constexpr auto midi = kd::ui::ExportKind::midi;
+    // How late each second step of a pair is, in quarter notes past where a straight one plays.
+    const auto late = [&](kd::ModSource source, float amount) {
+        kd::ModRoutes routes{};
+        routes[0] = kd::Matrix::route(source, kd::ParamId::swing, amount);
+        p.setRoutes(routes);
+        // One that moves is read from the beat played: the drag waits for a worker, and the editor never does.
+        const bool moves = source != kd::ModSource::off;
+        CHECK(model.exportState(midi) == (moves ? kd::ui::ExportState::idle : kd::ui::ExportState::ready));
+        if (moves) {
+            CHECK(b.patternFile() == juce::File());
+            model.renderExport(midi);
+            CHECK(model.exportState(midi) == kd::ui::ExportState::working);
+            REQUIRE(untilWorkers([&] { return model.exportState(midi) == kd::ui::ExportState::ready; }));
+        }
+        const auto notes = notesOf(b.patternFile());
+        REQUIRE(notes.size() == kd::kSteps);
+        std::vector<double> out;
+        for (std::size_t t = 0; t < kd::kSteps; ++t) {
+            if (t % 2)
+                out.push_back(notes[t].second - .25 * static_cast<double>(t));
+            else
+                CHECK(std::abs(notes[t].second - .25 * static_cast<double>(t)) < .002);
+        }
+        return out;
+    };
+    const auto straight = late(kd::ModSource::off, 0);
+    CHECK(std::ranges::max(straight) == 0);
+    const auto lane = late(kd::ModSource::mod1, 1);
+    CHECK(std::ranges::max(lane) > .03);
+    CHECK(std::ranges::max(lane) - std::ranges::min(lane) > .02);
+    const auto struck = late(kd::ModSource::vel, 1);
+    CHECK(struck[1] > .01);
+    CHECK(struck[6] > struck[1] + .05);
 }
 
 TEST_CASE("An exported kit plays the wheel and the Route Depths the host holds, and its kit file keeps the kit as set",
@@ -2395,4 +2551,73 @@ TEST_CASE("Kindred exposes stereo multi-output buses, validates layouts, routes 
     CHECK(recalled.currentParams().choice(kd::padParam(1, kd::PadField::output)) == 2);
     CHECK(recalled.currentParams().choice(kd::padParam(3, kd::PadField::output)) == 4);
     CHECK(recalled.currentParams().choice(kd::padParam(2, kd::PadField::output)) == 0);
+}
+
+TEST_CASE("Two open copies keep each other's stars, and a damaged list is left as it is", "[favourites]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(juce::Uuid().toString());
+    const auto file = root.getChildFile("Starred.json");
+    const auto name = [](char c) { return std::string(64, c); };
+    const auto sound = [](std::uint8_t byte) {
+        kd::Digest d{};
+        d.fill(byte);
+        return d;
+    };
+    const auto names = [&] { return hba::core::parseNameList(file.loadFileAsString().toStdString()); };
+    // Another process's copy writes the list as this one's does.
+    const auto elsewhere = [&](std::vector<std::string> list) {
+        REQUIRE(file.replaceWithText(hba::core::serialiseNameList(list)));
+    };
+    {
+        const auto stars = kd::Favourites::at(file);
+        const auto kept = [&] { return stars->saved(); };
+        stars->set(sound(0xaa), true);
+        stars->set(sound(0xbb), true);
+        REQUIRE(untilWorkers(kept));
+        CHECK(names() == std::vector{name('a'), name('b')});
+
+        // The other copy starred one, took the star off another and kept an entry this version cannot read.
+        elsewhere({name('b'), name('c'), "later"});
+        const auto shown = stars->revision();
+        stars->set(sound(0xdd), true);
+        REQUIRE(untilWorkers(kept));
+        CHECK(names() == std::vector{name('b'), name('c'), name('d'), std::string("later")});
+        CHECK(stars->has(sound(0xcc)));
+        CHECK_FALSE(stars->has(sound(0xaa)));
+        CHECK(stars->revision() > shown + 1);
+
+        elsewhere({name('b'), name('c'), name('d'), name('e')});
+        stars->set(sound(0xbb), false);
+        REQUIRE(untilWorkers(kept));
+        CHECK(names() == std::vector{name('c'), name('d'), name('e')});
+
+        REQUIRE(file.replaceWithText("[\"" + juce::String(name('c'))));
+        stars->set(sound(0xff), true);
+        CHECK_FALSE(hba::host::runMessageThreadUntil(kept, .3));
+        CHECK(stars->has(sound(0xff)));
+        CHECK(file.loadFileAsString() == "[\"" + juce::String(name('c')));
+        CHECK_FALSE(stars->readable());
+
+        // Closing writes what no earlier attempt could.
+        elsewhere({name('c')});
+    }
+    CHECK(names() == std::vector{name('c'), name('f')});
+    root.deleteRecursively();
+}
+
+TEST_CASE("Every parameter Kindred 1.0.2 had keeps its place in an Audio Unit host") {
+    // What 1.0.2, the last release without the pads' Output, listed: 442 parameters and the eight Route Depths.
+    constexpr std::size_t kReleased = 450;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const kd::Processor processor;
+    const auto order = hba::host::audioUnitOrder(processor);
+    REQUIRE(order.size() >= kReleased + 9);
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const bool added = order[i].starts_with("pad") && order[i].ends_with("Output");
+        INFO(order[i] << " is parameter " << i);
+        if (added)
+            CHECK(i >= kReleased);
+        else if (i >= kReleased)
+            CHECK(i >= kReleased + 9);
+    }
 }

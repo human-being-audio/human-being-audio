@@ -502,9 +502,10 @@ class ChamberPicture final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (dragging_)
             return true;
-        if (e.wheel_delta_y == 0.0f)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (turn == 0.0f)
             return false;
-        const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.035f);
+        const float step = turn * (e.isShiftDown() ? 0.01f : 0.035f);
         const float curNorm = toNormalised(spec(ParamId::size), ctx_.model.get(ParamId::size));
         const float nextNorm = std::clamp(curNorm + step, 0.0f, 1.0f);
         ctx_.model.beginNudge(static_cast<int>(ParamId::size));

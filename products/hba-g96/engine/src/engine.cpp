@@ -70,6 +70,7 @@ struct Voice {
     int note = 60;
     int channel = 1;
     float velocity = 0.8f;
+    double playedVelocity = 0.8; // a fresh note's own; one that carries the voice on is eased to
     std::uint64_t age = 0u;
 
     double currentMidi = 60.0;
@@ -85,6 +86,7 @@ struct Voice {
     double slideOffset = 0.0, pressureOctaves = 0.0;
     double cursorX = 0.42;
     double cursorY = 0.45;
+    double cutoffHz = 0.0;
 
     hba::dsp::Adsr ampEnv{kEnvShape};
     hba::dsp::Adsr modEnv{kEnvShape};
@@ -868,6 +870,7 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
     v.targetMidi = impl_->tuning.keyMidi(note);
     if (!wasActive) {
         v.currentMidi = (impl_->lastGlideMode == GlideMode::always) ? impl_->tuning.keyMidi(prevMidi) : v.targetMidi;
+        v.playedVelocity = static_cast<double>(vel);
         v.spawnCountdown = 0.0;
         v.spawnedCount = 0;
         for (auto& g : v.grains)
@@ -1063,6 +1066,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             v.note = n;
             v.channel = 1;
             v.velocity = chordVel;
+            v.playedVelocity = static_cast<double>(chordVel);
             v.age = ++impl_->voiceCounter;
             v.currentMidi = impl_->tuning.keyMidi(n);
             v.targetMidi = v.currentMidi;
@@ -1278,6 +1282,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
     const double smoothCoef = expCoefFromMs(14.0, impl_->sr);
     const double subGlideCoef = expCoefFromMs(12.0, impl_->sr);
+    const double velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / impl_->sr);
     const double lrCoefsG = subSplitHz;
     const auto lrCoefs = hba::dsp::butterworth(lrCoefsG, impl_->sr);
     // Probe strictly below the LR4 crossover transition skirt so SUB MONO measures the true sub-bass band.
@@ -1356,6 +1361,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 v.active = false;
                 continue;
             }
+            v.playedVelocity += velocityCoef * (static_cast<double>(v.velocity) - v.playedVelocity);
 
             // Live microtuning target refresh + smooth pitch glide (Always or Legato).
             v.targetMidi = impl_->tuning.keyMidi(v.note);
@@ -1386,7 +1392,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 v.currentMidi + 12.0 * std::round(static_cast<double>(played[ParamId::octave])) + vBend;
             if (effectiveMidi < lowestMidi) {
                 lowestMidi = effectiveMidi;
-                lowestEnv = aEnv * (1.0 - velSens + velSens * static_cast<double>(v.velocity));
+                lowestEnv = aEnv * (1.0 - velSens + velSens * v.playedVelocity);
             }
 
             // Grain scheduler (phase-safe COLA spacing with optional gentle jitter).
@@ -1459,15 +1465,15 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 const double filtEnvAmt = std::clamp(static_cast<double>(vp[ParamId::filterEnvAmt]), -1.0, 1.0);
                 const double keyTrack = std::clamp(static_cast<double>(vp[ParamId::filterKeyTrack]), 0.0, 1.0);
                 const double ktOct = keyTrack * ((effectiveMidi - 60.0) / 12.0);
-                const double envOct = filtEnvAmt * 4.8 * mEnv * (0.4 + 0.6 * static_cast<double>(v.velocity));
+                const double envOct = filtEnvAmt * 4.8 * mEnv * (0.4 + 0.6 * v.playedVelocity);
                 const double pressOct = member ? v.pressureOctaves
                                         : v.mpePressure > 0.0
                                             ? 1.8 * std::max(v.mpePressure, static_cast<double>(expr.pressure))
                                             : 0.0;
                 const double cutRatio = member ? static_cast<double>(vp[ParamId::filterCutoff]) / targetCut : 1.0;
-                const double cutHz =
+                v.cutoffHz =
                     std::clamp(impl_->smCutoff * cutRatio * std::pow(2.0, ktOct + envOct + pressOct), 20.0, 19500.0);
-                v.filtCoefs.set({filterModel, cutHz, filtRes, filtShape}, activeRate);
+                v.filtCoefs.set({filterModel, v.cutoffHz, filtRes, filtShape}, activeRate);
             }
 
             double fL = gSumL;
@@ -1501,7 +1507,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                 fR = static_cast<double>(v.os4R.down(bufR.data()));
             }
 
-            const double velGain = (1.0 - velSens) + velSens * static_cast<double>(v.velocity);
+            const double velGain = (1.0 - velSens) + velSens * v.playedVelocity;
             const double voiceGain = aEnv * velGain * 0.62;
             voiceBusL += fL * voiceGain;
             voiceBusR += fR * voiceGain;
@@ -1694,6 +1700,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         // Fill active voice orbs & active grain dots for luminous Voronoi tendrils!
         const auto mIdx = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(mapMode), 0, 2));
         int activeV = 0;
+        std::uint64_t newestAge = 0u;
+        telemetry->effectiveCutoffHz = static_cast<float>(impl_->smCutoff);
         int grainCursor = 0;
         double heroGrainStart = 0.0;
         double heroGrainLen =
@@ -1708,6 +1716,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             if (!v.active)
                 continue;
             ++activeV;
+            if (v.age > newestAge) {
+                newestAge = v.age;
+                telemetry->effectiveCutoffHz = static_cast<float>(v.cutoffHz);
+            }
             orbOut.midiNote = static_cast<int>(std::lround(v.currentMidi));
             orbOut.x = static_cast<float>(v.cursorX);
             orbOut.y = static_cast<float>(v.cursorY);

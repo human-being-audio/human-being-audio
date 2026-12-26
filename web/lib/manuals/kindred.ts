@@ -60,6 +60,8 @@ const manual: ProductManual = {
       title: "Print the part",
       body: [
         "Use the pattern for auditioning. Play the part from MIDI for an offline bounce, which skips the pattern and pad previews. Check the loudest overlap before export. The pad sum has no limiter.",
+        "The beat you drag out as MIDI or WAV holds what plays: muted pads, and pads left out by a solo, are not in it, and its steps fall where Swing puts them.",
+        "Output on a pad's Sample tab sends that pad to Main or to one of nine more stereo outputs, so you can mix it on its own channel in your DAW. A pad whose output is switched off in the DAW plays on Main, and so does every pad in the standalone app. Exported WAVs are always mixed through Main.",
       ],
       sections: ["Pattern", "Kit", "Output"],
     },

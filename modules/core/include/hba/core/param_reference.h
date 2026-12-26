@@ -194,6 +194,9 @@ std::string parameterReferenceJson(std::string_view slug, const Specs& specs, Fo
         if constexpr (requires { spec.featured; })
             if (spec.featured)
                 out += ", \"featured\": true";
+        if constexpr (requires { spec.versionHint; })
+            if (spec.versionHint > 1)
+                out += ", \"versionHint\": " + std::to_string(spec.versionHint);
         if (const std::string_view description = describe(spec); !description.empty())
             field(out, "description", description);
         out += "}";

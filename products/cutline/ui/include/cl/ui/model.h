@@ -90,7 +90,7 @@ struct Visuals : VisualsState {
 // A file handed to the host by dragging the stage's corner: the clip as MIDI, or the audition kit playing it as WAV.
 // renderExport writes the file before it returns, on the thread that draws, so no frame sees a render in progress.
 enum class ExportKind : std::uint8_t { midi, wav };
-enum class ExportState : std::uint8_t { idle, ready, failed };
+enum class ExportState : std::uint8_t { idle, ready, failed, nothing }; // nothing: the clip is empty (clipIsEmpty)
 
 // What the studio kit reads of Cutline beyond its tables (hba/kit/typed_model.h).
 struct Kit {

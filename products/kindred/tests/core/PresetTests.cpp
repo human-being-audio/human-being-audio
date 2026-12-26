@@ -70,6 +70,30 @@ TEST_CASE("A kit that breaks its document's rules is refused with the reason", "
     refuse(swap("\"fill\": true", "\"fill\": true, \"sha256\": \"" + std::string(64, 'd') + "\""), "names no sound");
 }
 
+TEST_CASE("A sound's name too long for a kit is cut between characters, never the kit lost", "[preset]") {
+    kd::Preset preset;
+    auto& pad = preset.kit.pads[2];
+    pad.sha256 = std::string(64, 'a');
+    // 255 bytes, then a character of two.
+    const std::string fits(255, 'n');
+    pad.sound = fits + "\xc3\xa9 and more";
+    std::string error;
+    const auto written = kd::parsePreset(kd::serialisePreset(preset), &error);
+    CAPTURE(error);
+    REQUIRE(written);
+    CHECK(written->kit.pads[2].sound == fits);
+    CHECK(written->kit.pads[2].sha256 == pad.sha256);
+
+    // As a session an earlier release saved it.
+    pad.sound = "SHORT";
+    auto text = kd::serialisePreset(preset);
+    text.replace(text.find("SHORT"), 5, fits + "\xc3\xa9 and more");
+    const auto old = kd::parsePreset(text, &error);
+    CAPTURE(error);
+    REQUIRE(old);
+    CHECK(old->kit.pads[2].sound == fits);
+}
+
 TEST_CASE("A recipe's seed is its name's, the same in every build", "[preset]") {
     CHECK(kd::recipeSeed("Plain Kit") == kd::recipeSeed("Plain Kit"));
     CHECK(kd::recipeSeed("Plain Kit") != kd::recipeSeed("Plain kit"));

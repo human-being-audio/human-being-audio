@@ -126,8 +126,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "attackSnap",
-            "amount": 0.33,
+            "dest": "ampDecay",
+            "amount": -0.4,
             "map": [
                 [
                     0.0,

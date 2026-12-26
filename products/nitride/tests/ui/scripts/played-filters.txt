@@ -1,0 +1,39 @@
+# While a note sounds both filter pictures draw each cutoff where the note plays it, here five octaves above the knob,
+# and the ring stays on the knob; with no note they draw the knob's.
+focus 2
+param filt1Model 9
+param filt1Cutoff 120
+param filt1Res 0
+param filt1EnvAmt 1
+param filt1KeyTrack 0
+param velToFilt 0
+param fltAttack 1
+param fltSustain 1
+param driveMode 0
+param filt2Model 0
+param limit 0
+tick 30
+# The stage's curve at 700 Hz and its ring at 120 Hz; the page's curve at 7 kHz and its live dot at 4.4 kHz.
+expect contrast.900.171.20.8 227 40
+expect contrast.774.255.16.14 193 40
+expect contrast.770.620.20.30 0 10
+expect contrast.748.712.8.8 21 20
+note on
+tick 60
+expect contrast.900.171.20.8 17 20
+expect contrast.774.255.16.14 228 40
+expect contrast.770.620.20.30 234 40
+expect contrast.748.712.8.8 243 40
+note off
+# Filter 2's page the same.
+param filt1EnvAmt 0
+param filt2Model 10
+param filt2Cutoff 120
+param filt2Res 0
+param filt2EnvAmt 1
+param filt2KeyTrack 0
+focus 3
+note on
+tick 60
+expect contrast.748.712.8.8 243 40
+note off

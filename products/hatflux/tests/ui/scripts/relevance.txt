@@ -1,0 +1,8 @@
+# Limit Ceiling plays only with the limiter on: off, it is drawn dimmed, its value kept.
+focus 5
+param limit 1
+tick 30
+expect contrast.538.693.40.20 215 40
+param limit 0
+tick 30
+expect contrast.538.693.40.20 70 40

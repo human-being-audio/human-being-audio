@@ -192,7 +192,7 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
         [&](int offset, int count, float* left, float* right) {
             Transport seg = transportStart;
             if (seg.playing)
-                seg.ppq += static_cast<double>(offset) * beatsPerSample;
+                seg.ppq = seg.loop.from(seg.ppq).place(seg.ppq + static_cast<double>(offset) * beatsPerSample);
             if (hasSc) {
                 std::copy_n(scInL + offset, count, scScratchL_.data());
                 std::copy_n(scInR + offset, count, scScratchR_.data());

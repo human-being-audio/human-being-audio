@@ -185,7 +185,7 @@ TEST_CASE("Night Bus and Freight keep the weight of a bass with a strong eighth 
 
         juce::AudioBuffer<float> audio(2, block);
         juce::MidiBuffer midi;
-        hba::dsp::Bw4Highpass treble;
+        std::array<hba::dsp::SvfState, 2> treble;
         double power = 0.0, bright = 0.0;
         for (int start = 0; start < 2 * rate; start += block) {
             for (int i = 0; i < block; ++i) {
@@ -197,7 +197,7 @@ TEST_CASE("Night Bus and Freight keep the weight of a bass with a strong eighth 
             proc->processBlock(audio, midi);
             for (int i = 0; i < block; ++i) {
                 const double y = audio.getSample(0, i);
-                const double high = treble.process(coefs, y);
+                const double high = treble[1].highpass(coefs.second, treble[0].highpass(coefs.first, y));
                 power += y * y;
                 bright += high * high;
             }

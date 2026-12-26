@@ -1,0 +1,34 @@
+# A control shows as playing where the engine reads it and dims, still set, where it does not. Attack Snap: Prism alone.
+focus 1
+param grainMode 2
+tick 30
+expect contrast.1084.614.40.20 215 40
+param grainMode 1
+tick 30
+expect contrast.1084.614.40.20 70 40
+param grainMode 0
+tick 30
+expect contrast.1084.614.40.20 70 40
+expect attackSnap 0.35 0.001
+# Ceiling: with the limiter on.
+focus 4
+param limit 1
+tick 30
+expect contrast.924.672.40.20 215 40
+param limit 0
+tick 30
+expect contrast.924.672.40.20 70 40
+# The filter's controls: the ones its model has, Shape on Morph and none on Thru.
+focus 2
+param filterModel 9
+tick 30
+expect contrast.924.556.40.20 215 40
+param filterModel 1
+tick 30
+expect contrast.924.556.40.20 70 40
+expect contrast.924.498.40.20 215 40
+expect contrast.1084.498.40.20 215 40
+param filterModel 23
+tick 30
+expect contrast.924.498.40.20 70 40
+expect contrast.1084.498.40.20 70 40

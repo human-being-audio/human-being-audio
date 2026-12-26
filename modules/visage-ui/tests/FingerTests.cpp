@@ -979,6 +979,45 @@ struct ShapePage {
 
 } // namespace
 
+TEST_CASE("The strip steps past two saved shapes drawn alike, either way", "[kit]") {
+    ShapePage editor(false, false);
+    auto& saved = editor.model.saved;
+    saved.resize(4);
+    saved[2].curve = saved[1].curve;
+    editor.model.played = saved[0].curve;
+    const auto press = [&](float fromRight) {
+        const auto& strip = *editor.parts.strip;
+        const float x = strip.x() + strip.width() - fromRight, y = strip.y() + 29.0f;
+        editor.shell.pointer(Pointer::down, x, y);
+        editor.shell.pointer(Pointer::up, x, y);
+        editor.shell.advance(frames(1.0));
+    };
+    const auto next = [&] { press(45.0f); };
+    const auto previous = [&] { press(editor.parts.strip->width() - 11.0f); };
+    const auto& played = editor.model.played;
+
+    next();
+    CHECK(played == saved[1].curve);
+    next(); // its double, which sounds the same
+    CHECK(played == saved[1].curve);
+    next();
+    CHECK(played == saved[3].curve);
+    previous();
+    previous();
+    CHECK(played == saved[1].curve);
+    previous();
+    CHECK(played == saved[0].curve);
+
+    // The curve changed underneath, as an undo does: the strip goes on from the shape now played.
+    next();
+    next();
+    editor.model.played = saved[3].curve;
+    previous();
+    previous();
+    previous();
+    CHECK(played == saved[0].curve);
+}
+
 TEST_CASE("A finger opens each shape bank from anywhere in a square round its name", "[kit][touch]") {
     ShapePage editor(true);
     const auto& banks = hba::kit::factoryBanks();

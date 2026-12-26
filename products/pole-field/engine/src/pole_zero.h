@@ -205,7 +205,7 @@ private:
                double fmScale) noexcept HBA_NONBLOCKING {
       const auto& c = coefs[i];
       auto& st = states_[i];
-      const double g = hasFm ? std::clamp(c.svf.g * fmScale, 1.0e-4, 4.0) : c.svf.g;
+      const double g = hasFm ? std::min(c.svf.g * fmScale, 4.0) : c.svf.g;
       const double v3 = in - st.ic2;
       const double a1Lin = hasFm ? (1.0 / (1.0 + g * (g + c.svf.k))) : c.svf.a1;
       const double a2Lin = hasFm ? (g * a1Lin) : c.svf.a2;

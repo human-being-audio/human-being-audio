@@ -843,7 +843,8 @@ TEST_CASE("Mono and legato restore the previous held member's expression", "[eng
         e.setNotePressure(60, 0.7f);
         e.process(params, {}, {}, l.data(), r.data(), 128);
         e.noteOff(63, 3);
-        e.process(params, {}, {}, l.data(), r.data(), 128);
+        for (int b = 0; b < 16; ++b) // the velocity eases back
+            e.process(params, {}, {}, l.data(), r.data(), 128);
         const auto& t = e.telemetry();
         CHECK(t.voices[0].midiNote == 60);
         CHECK(t.source[static_cast<std::size_t>(hx::ModSource::vel)] == Catch::Approx(0.35f));

@@ -8,6 +8,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -230,7 +232,7 @@ TEST_CASE("Two lanes that share a note on the same step export one note, the lou
     CHECK(smf.noteOffs == 1);
 }
 
-TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes no notes", "[smf]") {
+TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes nothing", "[smf]") {
     const GrooveBank bank;
     HeldNotes held;
     held.push(48, 100);
@@ -244,9 +246,79 @@ TEST_CASE("Slicer export writes the compiled phrase, and Clip Slice writes no no
         CHECK((on.note == 48 || on.note == 55));
 
     p[ParamId::slicerStyle] = static_cast<float>(SlicerStyle::clipSlice);
-    smf = parse(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank));
-    CHECK(smf.noteOns.empty());
-    CHECK(smf.endTick == 3840u);
+    CHECK(exportSmf(p, ModRoutes{}, defaultMotionCurves(), held, 120.0, 0, bank).empty());
+}
+
+TEST_CASE("A clip is reported empty exactly when neither file has anything in it", "[smf][render]") {
+    struct Case {
+        const char* name;
+        RenderRequest request;
+        bool midiEmpty, wavEmpty;
+    };
+    std::vector<Case> cases;
+    const auto add = [&](const char* name, bool midiEmpty, bool wavEmpty, auto&& change) {
+        RenderRequest request;
+        request.sampleRate = 8000.0;
+        for (const int note : {48, 55})
+            request.held.push(note, 100);
+        change(request);
+        cases.push_back({name, request, midiEmpty, wavEmpty});
+    };
+    const auto slicer = [](RenderRequest& r, SlicerStyle style) {
+        r.params[ParamId::engineMode] = static_cast<float>(EngineMode::slicer);
+        r.params[ParamId::slicerStyle] = static_cast<float>(style);
+    };
+    const auto noNotes = [](RenderRequest& r) {
+        for (auto& lane : r.bank.scenes[0].lanes)
+            lane.steps = {};
+        r.bank.scenes[0].fill = {};
+    };
+    add("the default beat", false, false, [](RenderRequest&) {});
+    add("a pattern with no steps", true, true, noNotes);
+    add("a pattern with no steps, and Keys on", true, true, [&](RenderRequest& r) {
+        noNotes(r);
+        r.params[ParamId::keysMode] = static_cast<float>(KeysMode::roll);
+    });
+    add("a pattern with no steps in the scene exported", true, true, [](RenderRequest& r) {
+        r.params[ParamId::scene] = 2.0f;
+        for (auto& lane : r.bank.scenes[2].lanes)
+            lane.steps = {};
+        r.bank.scenes[2].fill = {};
+    });
+    add("a pattern with no steps, and Motion sent out", false, true, [&](RenderRequest& r) {
+        noNotes(r);
+        r.params[ParamId::motion1Send] = 1.0f;
+    });
+    add("a pattern with one step, its last", false, false, [&](RenderRequest& r) {
+        noNotes(r);
+        r.bank.scenes[0].lanes[0].steps[static_cast<std::size_t>(patternSteps(r.bank.scenes[0]) - 1)] = {
+            .velocity = 100, .layer = Layer::core};
+    });
+    for (const auto style :
+         {SlicerStyle::stabChop, SlicerStyle::strumFlam, SlicerStyle::breakArp, SlicerStyle::bassStab}) {
+        add("the slicer, a chord held", false, false, [&](RenderRequest& r) { slicer(r, style); });
+        add("the slicer, none held", true, true, [&](RenderRequest& r) {
+            slicer(r, style);
+            r.held = {};
+        });
+    }
+    add("Clip Slice, a chord held", true, true, [&](RenderRequest& r) { slicer(r, SlicerStyle::clipSlice); });
+    add("Clip Slice, none held", true, true, [&](RenderRequest& r) {
+        slicer(r, SlicerStyle::clipSlice);
+        r.held = {};
+    });
+    for (const auto& [name, request, midiEmpty, wavEmpty] : cases) {
+        CAPTURE(name, request.params.choice(ParamId::slicerStyle));
+        CHECK(clipIsEmpty(request, ClipFile::midi) == midiEmpty);
+        CHECK(exportSmf(request.params, request.routes, request.curves, request.held, request.bpm,
+                        request.params.choice(ParamId::scene), request.bank, request.controls)
+                  .empty() == midiEmpty);
+        CHECK(clipIsEmpty(request, ClipFile::wav) == wavEmpty);
+        const auto audio = renderLoop(request);
+        CHECK(audio.empty() == wavEmpty);
+        const bool sounds = std::any_of(audio.begin(), audio.end(), [](float x) { return std::abs(x) > 1.0e-3f; });
+        CHECK(sounds == !wavEmpty);
+    }
 }
 
 TEST_CASE(

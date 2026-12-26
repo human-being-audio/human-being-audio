@@ -515,13 +515,23 @@ TEST_CASE("Choke and Freeze take hold and let go without a click", "[engine]") {
     }
 }
 
-TEST_CASE("Chambers frozen from the start take nothing in", "[engine]") {
-    ap::Engine eng;
-    eng.prepare(48000.0, 256);
-    ap::Params p = wetOnly();
-    p[ap::ParamId::freeze] = 1.0f;
-    std::vector<float> l(24000, 0.25f), r(24000, 0.25f);
-    for (int pos = 0; pos < 24000; pos += 256)
-        eng.process(p, ap::Transport{}, l.data() + pos, r.data() + pos, std::min(256, 24000 - pos));
-    CHECK(rmsOf(l, r, 0, l.size()) < 1.0e-6);
+TEST_CASE("Chambers frozen from the start, or while their audio is cleared, take nothing in", "[engine]") {
+    for (const bool cleared : {false, true}) {
+        CAPTURE(cleared);
+        ap::Engine eng;
+        eng.prepare(48000.0, 256);
+        ap::Params p = wetOnly();
+        const auto play = [&] {
+            std::vector<float> l(24064, 0.25f), r(24064, 0.25f);
+            for (std::size_t pos = 0; pos < l.size(); pos += 256)
+                eng.process(p, ap::Transport{}, l.data() + pos, r.data() + pos, 256);
+            return rmsOf(l, r, 0, l.size());
+        };
+        if (cleared) {
+            CHECK(play() > 1.0e-3);
+            eng.clearAudio();
+        }
+        p[ap::ParamId::freeze] = 1.0f;
+        CHECK(play() < 1.0e-6);
+    }
 }

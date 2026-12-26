@@ -303,13 +303,15 @@ class ChoicePill final : public Panel {
         stepChoice(dir, false);
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.wheel_delta_y == 0.0f)
+        if (hba::kit::WheelSteps::notches(e) == 0.0f)
             return false;
-        stepChoice(e.wheel_delta_y > 0.0f ? 1 : -1, true);
+        if (const int by = wheelSteps_.step(e); by != 0)
+            stepChoice(by, true);
         return true;
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     void stepChoice(int delta, bool nudge) {
         const int cur = choiceOf(context_, id_);
         const int next = (cur + delta + count_) % count_;
@@ -684,18 +686,21 @@ class TapeLoop final : public Panel {
         redraw();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.wheel_delta_y == 0.0f)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (turn == 0.0f)
             return false;
-        const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.1f : 1.0f);
+        const int tenths = wheelSteps_.add(turn * (e.isShiftDown() ? 1.0f : 10.0f)); // it is set in tenths
+        if (tenths == 0)
+            return true;
+        const float next = std::round(context_.model.get(ParamId::varispeed) * 10.0f + static_cast<float>(tenths));
         context_.model.beginNudge(static_cast<int>(ParamId::varispeed));
-        context_.model.set(
-            ParamId::varispeed,
-            std::clamp(std::round((context_.model.get(ParamId::varispeed) + step) * 10.0f) / 10.0f, -12.0f, 12.0f));
+        context_.model.set(ParamId::varispeed, std::clamp(next / 10.0f, -12.0f, 12.0f));
         context_.model.end(ParamId::varispeed);
         return true;
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     // The thumb comes off the reel: on release, when the window loses focus mid-press and when the editor closes.
     void letGo() {
         if (!braking_)

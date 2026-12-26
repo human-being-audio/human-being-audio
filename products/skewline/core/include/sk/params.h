@@ -29,7 +29,6 @@ inline constexpr int kMacroCount = 8;
 inline constexpr int kModCount = 4;
 
 using hba::core::ModScale;
-using hba::core::ModTiming;
 using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
@@ -202,10 +201,6 @@ constexpr ParamId macroParam(int k) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(k, 0, kMacroCount - 1));
 }
 
-constexpr ParamId warpParam(int i) noexcept {
-    return static_cast<ParamId>(static_cast<int>(ParamId::warp1) + std::clamp(i, 0, kWarpPoints - 1));
-}
-
 inline constexpr std::array<ParamId, kWarpPoints> kWarps{{
     ParamId::warp1,
     ParamId::warp2,
@@ -248,7 +243,6 @@ struct ParamSpec {
     bool featured = true;
     ModScale mod = ModScale::automatic;
     float modReach = 0.0f;
-    ModTiming modTiming = ModTiming::block;
     Section section = Section::macro;
     bool automatable = true;
 };
@@ -260,7 +254,7 @@ inline constexpr std::array<std::string_view, 8> captureLen{"1/4 bar", "1/2 bar"
 inline constexpr std::array<std::string_view, 2> padMode{"Linear 2×", "Circular 1×"};
 inline constexpr std::array<std::string_view, 8> reorderMode{"Chrono",     "Reverse",     "Pitch Up",   "Pitch Down",
                                                              "Loud First", "Quiet First", "Interleave", "Shuffle"};
-inline constexpr std::array<std::string_view, 4> snapDiv{"1/4", "1/8", "1/16", "1/32"};
+inline constexpr std::array<std::string_view, 4> snapDiv{"4 steps", "8 steps", "16 steps", "32 steps"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 inline constexpr std::array<std::string_view, 3> quality{"Compact 64k", "Standard 128k", "Full 256k"};
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;

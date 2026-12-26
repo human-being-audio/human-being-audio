@@ -5,7 +5,7 @@ target_compile_definitions(ts_core_tests PRIVATE TS_PRESET_DIR="${PROJECT_SOURCE
     TS_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(ts_core_tests DISCOVERY_MODE PRE_TEST)
 
-add_executable(ts_engine_tests engine/TruthTests.cpp)
+add_executable(ts_engine_tests engine/TruthTests.cpp engine/VelocityTests.cpp)
 target_include_directories(ts_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
 hba_build_for_host_only(ts_engine_tests)
 target_link_libraries(ts_engine_tests PRIVATE ts_engine hba_core_testing Catch2::Catch2WithMain ts_warnings)

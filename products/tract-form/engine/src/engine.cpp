@@ -108,6 +108,7 @@ struct Voice {
     int sourceNote = 60;
     std::uint64_t age = 0;
     float velocity = 0.8f;
+    double playedVelocity = 0.8; // a fresh note's own; one that carries the voice on is eased to
     float voiceRnd = 0.0f;     // deterministic per-voice bipolar offset in [-1, 1]
     float notePressure = 0.0f; // per-note polyphonic aftertouch in [0, 1]
 
@@ -143,6 +144,7 @@ struct Voice {
         memberChannel = 1;
         age = 0;
         velocity = 0.8f;
+        playedVelocity = 0.8;
         notePressure = 0.0f;
         // Golden-ratio distributed per-voice spread in [-1, 1] for subtle organic stereo/timbre life.
         const double g = std::fmod(static_cast<double>(idx + 1) * 0.6180339887498949, 1.0);
@@ -249,10 +251,6 @@ struct Engine::Impl {
         double sumSqL = 0., sumSqR = 0., sumProdLR = 0.;
         double worstGr = 1.;
     } meters;
-    std::array<float, kTelemetryWavePts> waveRingL{};
-    std::array<float, kTelemetryWavePts> waveRingR{};
-    int waveWrite = 0;
-    int waveDecim = 0;
 
     void prepare(double sr) {
         sampleRate = std::clamp(std::isfinite(sr) ? sr : 48000.0, 8000.0, 768000.0);
@@ -320,12 +318,6 @@ struct Engine::Impl {
         smoothEchoMix = 0.0;
         spaceSmoothInit = false;
         spectrum.reset();
-        for (auto& x : waveRingL)
-            x = 0.0f;
-        for (auto& x : waveRingR)
-            x = 0.0f;
-        waveWrite = 0;
-        waveDecim = 0;
         telemetry = {};
         meters = {};
         telemetry.sampleRate = static_cast<float>(sampleRate);
@@ -375,6 +367,7 @@ struct Engine::Impl {
             if (!wasActive) {
                 v.resetSource(idx + 1);
                 v.sm.init = false;
+                v.playedVelocity = static_cast<double>(v.velocity);
                 v.filterL.reset();
                 v.filterR.reset();
             }
@@ -777,10 +770,10 @@ struct Engine::Impl {
 
         ModConfigs lastLiveMods{};
         ModSums lastSums{};
-        ModSends lastSends{};
         const Voice* lead = nullptr;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
+        const double velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / sampleRate);
         const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
 
         struct VoiceChunkParams {
@@ -853,7 +846,7 @@ struct Engine::Impl {
             values[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
             values[static_cast<std::size_t>(ModSource::modEnv)] = v.modEnv.level();
             values[static_cast<std::size_t>(ModSource::key)] = std::clamp((v.currentPitch - 60.) / 48., -1., 1.);
-            values[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+            values[static_cast<std::size_t>(ModSource::vel)] = v.playedVelocity;
             values[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
             const float pressure = ch > 1 ? chPress[ch] : 0.f;
             values[static_cast<std::size_t>(ModSource::pressure)] =
@@ -907,7 +900,7 @@ struct Engine::Impl {
             phaseBase = (seqMode == SequenceMode::sync ? laneClock.hostPpq : laneClock.notePpq) / beats;
             lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
                                                                   motionScale, &modPlayback);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
 
             if (receiving) {
                 // Read the entire slice of aliased input before rendering over it.
@@ -999,12 +992,13 @@ struct Engine::Impl {
                         v.active = false;
                         continue;
                     }
+                    v.playedVelocity += velocityCoef * (static_cast<double>(v.velocity) - v.playedVelocity);
                     v.currentPitch += (v.targetPitch - v.currentPitch) * vp.glideCoef;
 
                     v.fundamental = pitch(v, vp.vibrato);
                     v.ageSeconds += 1. / sampleRate;
 
-                    const double velAmpGain = (1.0 - vp.velToAmp) + vp.velToAmp * static_cast<double>(v.velocity);
+                    const double velAmpGain = (1.0 - vp.velToAmp) + vp.velToAmp * v.playedVelocity;
                     if (!v.sm.init) {
                         v.sm.logF1Cut = vp.logF1Cut;
                         v.sm.f1Res = vp.f1Res;
@@ -1033,7 +1027,7 @@ struct Engine::Impl {
                     }
 
                     const double keyOct = (v.currentPitch - 60.0) / 12.0;
-                    const double velOct = vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
+                    const double velOct = vp.velToFilt * (v.playedVelocity - 0.5) * 3.0;
                     const auto& sm = v.sm;
                     const double f1Hz =
                         std::clamp(std::exp2(sm.logF1Cut + vp.f1KeyTrack * keyOct + sm.f1EnvAmt * 5.2 * fe + velOct),
@@ -1141,13 +1135,6 @@ struct Engine::Impl {
                 totals.sumProdLR += static_cast<double>(fL) * fR;
 
                 spectrum.push(0.5f * (fL + fR));
-                waveDecim = (waveDecim + 1) & 3;
-                if (waveDecim == 0) {
-                    const auto wi = static_cast<std::size_t>(waveWrite);
-                    waveRingL[wi] = fL;
-                    waveRingR[wi] = fR;
-                    waveWrite = (waveWrite + 1) & (kTelemetryWavePts - 1);
-                }
             }
 
             // Advance internal clocks
@@ -1191,18 +1178,12 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sampleRate);
         telemetry.oversampling = activeOs;
         telemetry.spectrum = spectrum.smoothed;
-        // Linearize stereo Lissajous waveform oldest -> newest so the scope never draws a wrap-around chord.
-        for (int i = 0; i < kTelemetryWavePts; ++i) {
-            const auto srcIdx = static_cast<std::size_t>((waveWrite + i) & (kTelemetryWavePts - 1));
-            telemetry.outWaveL[static_cast<std::size_t>(i)] = waveRingL[srcIdx];
-            telemetry.outWaveR[static_cast<std::size_t>(i)] = waveRingR[srcIdx];
-        }
         // A release can finish inside the final control chunk. The display's
         // sources and clocks must then belong to the voice behind its partials.
         const Voice* newest = latestVoice();
         if (newest && newest != lead) {
             voiceSources(modSources, *newest);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
         }
         telemetry.modulated = Matrix::apply(params, lastSums);
         const auto phase = phaseAt(telemetry.modulated);
@@ -1210,7 +1191,6 @@ struct Engine::Impl {
         telemetry.played = articulate(telemetry.modulated, sequence, phase, telemetry.live);
 
         // Populate Motion modulator telemetry for the UI curves and live playheads
-        telemetry.modSends = lastSends;
         for (int s = 0; s < kModSourceCount; ++s)
             telemetry.source[static_cast<std::size_t>(s)] = static_cast<float>(modSources[static_cast<std::size_t>(s)]);
         for (int m = 0; m < kModCount; ++m) {

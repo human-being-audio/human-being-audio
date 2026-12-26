@@ -18,7 +18,8 @@ add_executable(cl-engine-tests
     engine/HitsTests.cpp
     engine/KitTests.cpp
     engine/ModulationTests.cpp
-    engine/PatternLintTests.cpp)
+    engine/PatternLintTests.cpp
+    engine/TransportTests.cpp)
 hba_build_for_host_only(cl-engine-tests)
 target_link_libraries(cl-engine-tests PRIVATE cl_engine_internal hba_core_testing Catch2::Catch2WithMain cl_warnings)
 target_compile_definitions(cl-engine-tests PRIVATE
@@ -40,7 +41,8 @@ if(CL_BUILD_PLUGIN)
     target_link_libraries(cl-plugin-tests PRIVATE Cutline hba_plugin_host_testing Catch2::Catch2WithMain cl_warnings)
     catch_discover_tests(cl-plugin-tests DISCOVERY_MODE PRE_TEST)
 
-    add_executable(cl-ui-tests ui/GridEditTests.cpp ui/UiTruthTests.cpp)
+    add_executable(cl-ui-tests ui/GridEditTests.cpp ui/UiTruthTests.cpp
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DragOutTests.cpp")
     hba_build_for_host_only(cl-ui-tests)
     target_include_directories(cl-ui-tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
     target_link_libraries(cl-ui-tests PRIVATE cl_ui_harness Catch2::Catch2WithMain cl_warnings)

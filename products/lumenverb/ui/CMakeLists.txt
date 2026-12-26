@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(ap_ui_brand "ap_brand.h" "ap::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/lumenverb-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/lumenverb-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/lumenverb-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/lumenverb-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/lumenverb-tile.svg")
 
 add_library(ap_ui STATIC
     include/ap/ui/editor.h

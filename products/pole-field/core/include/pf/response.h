@@ -184,8 +184,6 @@ class EffectResponse {
     // When `latticeLeftOut` is non-null, stores the oversampled left-channel lattice response there to avoid a second
     // pass.
     Stereo atWith(double hz, Complex oversampler, Complex* latticeLeftOut = nullptr) const noexcept;
-    // The filterbank alone in each channel (the lattice, oversampled, no sub lock or mix): what the poles do.
-    Stereo latticeAt(double hz) const noexcept;
     const ResolvedLattice& left() const noexcept { return left_; }
     const ResolvedLattice& right() const noexcept { return right_; }
     double sampleRate() const noexcept { return rate_; }

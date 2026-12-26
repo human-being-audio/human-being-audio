@@ -8,6 +8,7 @@
 #include "engine/AllocationCounter.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <atomic>
@@ -469,6 +470,23 @@ TEST_CASE("AuditionPlayer reserves only the previewed frames and reuses each slo
             CHECK_FALSE(audition.isPlaying());
         }
     }
+}
+
+TEST_CASE("A clicked bar plays for up to twelve seconds at any sample rate", "[capture][audition]") {
+    const double rate = GENERATE(44100.0, 48000.0, 96000.0, 192000.0);
+    CAPTURE(rate);
+    livecut::AuditionPlayer audition;
+    audition.prepare(rate);
+    livecut::CapturedPhrase clip;
+    clip.sampleRate = rate;
+    clip.channels[0].assign(static_cast<std::size_t>(13.0 * rate), 0.25f);
+    clip.channels[1] = clip.channels[0];
+    REQUIRE(audition.play(clip, 1, false));
+    const int whole = static_cast<int>(12.0 * rate);
+    audition.render(nullptr, nullptr, whole - 1, false);
+    CHECK(audition.isPlaying());
+    audition.render(nullptr, nullptr, 1, false);
+    CHECK_FALSE(audition.isPlaying());
 }
 
 TEST_CASE("AuditionPlayer keeps a pending command when a new slot cannot be filled", "[capture][audition]") {

@@ -336,12 +336,6 @@ EffectResponse::EffectResponse(const Params& played, const ImprintData* imprint,
     }
 }
 
-Stereo EffectResponse::latticeAt(double hz) const noexcept {
-    const Complex os = oversampler_ != nullptr ? oversampler_->at(hz) : Complex{1.0};
-    return {os * latticeResponseWithCoefs(coefsL_, static_cast<double>(left_.makeupLinear), setting_, hz, osRate_),
-            os * latticeResponseWithCoefs(coefsR_, static_cast<double>(right_.makeupLinear), setting_, hz, osRate_)};
-}
-
 Stereo EffectResponse::at(double hz) const noexcept {
     return atWith(hz, oversampler_ != nullptr ? oversampler_->at(hz) : Complex{1.0});
 }

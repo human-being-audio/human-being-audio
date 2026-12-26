@@ -58,6 +58,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void prepareWavBounce(bool /*force*/ = false) {}
     virtual void startWavDrag() {}
 
+    // As playedParams(), with the cutoff where the newest voice's key tracking, envelope and pressure have it.
+    Params playedFilter() const;
     // What the filter plays at these settings, in dB, at points evenly spaced on a log axis from lowHz to highHz.
     void filterCurve(const Params& p, float lowHz, float highHz, std::span<float> db) const;
     double sampleRate() const { return std::max(8000.0, static_cast<double>(visuals().sampleRate)); }

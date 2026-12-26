@@ -1285,3 +1285,90 @@ TEST_CASE("The output spectrum's bars stand at the frequencies they measure", "[
         CHECK(ts::spectrumBandHz(static_cast<double>(top) + 0.6) > hz);
     }
 }
+
+TEST_CASE("The filter's reported cutoff is the one the lead voice plays", "[engine][truth][filter]") {
+    // The steady part of one note, and what the engine says its filter stands at.
+    struct Take {
+        std::vector<float> out;
+        float cutoffHz = 0.0f;
+    };
+    const auto play = [](const ts::Params& p, int note, float velocity, float pressure) {
+        ts::Engine eng;
+        eng.prepare(48000.0, 256);
+        eng.noteOn(note, velocity, 1);
+        if (pressure > 0.0f)
+            eng.setNotePressure(note, pressure);
+        ts::TelemetrySnapshot seen;
+        Take take;
+        take.out.assign(48000u, 0.0f);
+        std::vector<float> right(256u);
+        for (std::size_t pos = 0; pos + 256u <= take.out.size(); pos += 256u)
+            eng.process(p, {120.0, 0.0, false}, {}, take.out.data() + pos, right.data(), 256, &seen);
+        take.cutoffHz = seen.effectiveCutoffHz;
+        return take;
+    };
+    ts::Params p;
+    p[ts::ParamId::filterModel] = static_cast<float>(hba::dsp::FilterModel::lp24);
+    p[ts::ParamId::filterCutoff] = 700.0f;
+    p[ts::ParamId::filterEnvAmt] = 0.0f;
+    p[ts::ParamId::filterKeyTrack] = 0.0f;
+    p[ts::ParamId::envAttack] = 1.0f;
+    p[ts::ParamId::envSustain] = 1.0f;
+    p[ts::ParamId::warmth] = 0.0f;
+    p[ts::ParamId::haloMix] = 0.0f;
+    p[ts::ParamId::subLock] = 0.0f;
+    p[ts::ParamId::limit] = 0.0f;
+
+    struct Move {
+        const char* name;
+        ts::ParamId id;
+        float value;
+        int note;
+        float velocity, pressure;
+        double octaves;
+    };
+    const std::vector<Move> moves{
+        {"the knob", ts::ParamId::filterKeyTrack, 0.0f, 72, 0.5f, 0.0f, 0.0},
+        {"a high note", ts::ParamId::filterKeyTrack, 1.0f, 84, 0.5f, 0.0f, 2.0},
+        {"a low note", ts::ParamId::filterKeyTrack, 1.0f, 36, 0.5f, 0.0f, -2.0},
+        {"the envelope on a hard note", ts::ParamId::filterEnvAmt, 0.4f, 60, 1.0f, 0.0f, 1.92},
+        {"the envelope on a soft note", ts::ParamId::filterEnvAmt, 0.4f, 60, 0.25f, 0.0f, 1.056},
+        {"a pressed key", ts::ParamId::filterKeyTrack, 0.0f, 60, 0.5f, 1.0f, 1.8},
+    };
+    for (const auto& move : moves) {
+        CAPTURE(move.name);
+        ts::Params moved = p;
+        moved[move.id] = move.value;
+        const auto heard = play(moved, move.note, move.velocity, move.pressure);
+        CHECK(std::log2(heard.cutoffHz / 700.0) == Approx(move.octaves).margin(0.01));
+
+        // The same note with nothing moving the filter and its knob at the reported cutoff sounds the same.
+        ts::Params still = p;
+        still[ts::ParamId::filterCutoff] = heard.cutoffHz;
+        const auto again = play(still, move.note, move.velocity, 0.0f);
+        double difference = 0.0, energy = 0.0;
+        for (std::size_t i = 36000u; i < heard.out.size(); ++i) {
+            difference += std::pow(static_cast<double>(heard.out[i]) - static_cast<double>(again.out[i]), 2.0);
+            energy += std::pow(static_cast<double>(heard.out[i]), 2.0);
+        }
+        REQUIRE(energy > 1.0e-6);
+        CHECK(10.0 * std::log10(std::max(1.0e-20, difference / energy)) < -30.0);
+    }
+
+    ts::Engine eng;
+    eng.prepare(48000.0, 256);
+    p[ts::ParamId::filterKeyTrack] = 1.0f;
+    std::vector<float> left(256u), right(256u);
+    ts::TelemetrySnapshot seen;
+    const auto block = [&] {
+        for (int i = 0; i < 40; ++i)
+            eng.process(p, {120.0, 0.0, false}, {}, left.data(), right.data(), 256, &seen);
+    };
+    block();
+    CHECK(seen.effectiveCutoffHz == Approx(700.0f).epsilon(0.001)); // no note: the knob
+    eng.noteOn(36, 0.5f, 1);
+    block();
+    eng.noteOn(72, 0.5f, 1);
+    block();
+    CHECK(seen.effectiveCutoffHz == Approx(1400.0f).epsilon(0.01)); // the newest of two
+}

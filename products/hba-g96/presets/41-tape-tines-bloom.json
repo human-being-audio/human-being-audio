@@ -121,8 +121,13 @@
         },
         {
             "source": "Macro 1",
-            "dest": "attackSnap",
-            "amount": -0.43
+            "dest": "subLevel",
+            "amount": 0.2
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.17
         },
         {
             "source": "Macro 1",

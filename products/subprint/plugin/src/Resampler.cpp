@@ -55,6 +55,7 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
     if (!worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate)))
         return;
+    note_ = soundingNote;
     macro1_ = safeReq.params[ParamId::macro1];
     wheel_ = safeReq.wheel;
     routes_ = safeReq.routes;

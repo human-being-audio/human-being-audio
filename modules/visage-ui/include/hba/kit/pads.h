@@ -171,10 +171,11 @@ class SessionChooser final : public visage::Frame,
             showMenu();
     }
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (e.wheel_delta_y == 0.0f)
+        if (WheelSteps::notches(e) == 0.0f)
             return false;
         context_.hideTip();
-        step(e.wheel_delta_y > 0.0f ? 1 : -1, false);
+        if (const int by = wheel_.step(e); by != 0)
+            step(by, false);
         return true;
     }
     bool keyPress(const visage::KeyEvent& key) override {
@@ -258,6 +259,7 @@ class SessionChooser final : public visage::Frame,
 
     Context& context_;
     LiftedPress press_;
+    WheelSteps wheel_{*this};
     std::string caption_;
     std::function<int()> count_;
     std::function<std::string(int)> label_;

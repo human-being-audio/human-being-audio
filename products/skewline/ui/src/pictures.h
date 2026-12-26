@@ -13,7 +13,6 @@ using hba::kit::Graph;
 inline constexpr Axis kFrequency{20.0f, 20000.0f, true};
 inline constexpr Axis kBarTime{0.0f, 1.0f};
 inline constexpr Axis kWarpAxis{-1.0f, 1.0f};
-inline constexpr Axis kPhaseAxis{-1.0f, 2.0f};
 inline constexpr Axis kDbAxis{-90.0f, 0.0f};
 
 // Shared invalidation key for stage displays, mini-previews, and deck graphs.

@@ -11,7 +11,8 @@ The weekly CI-health task runs this, and so can anyone with the GitHub CLI signe
 Only the dead caches are ever deleted: entries saved for a pull request that is no longer open (nothing else can restore
 them), per-commit ccache entries that a newer entry of the same family on the same ref has superseded (restore-keys
 picks the newest, so the older ones are never read again), and likewise older content-hashed entries (the npm, CPM,
-pluginval, macOS ccache-tool and Ubuntu package caches) once their inputs have changed. Entries saved on a merge-queue
+pluginval, macOS ccache-tool and Ubuntu package caches, and each product's release ccache) once their inputs have
+changed. Entries saved on a merge-queue
 branch that GitHub has since deleted (it does once the entry merges or leaves the queue) can't be restored either; the
 report counts them on a line of their own and nothing deletes them yet.
 """
@@ -206,10 +207,13 @@ PER_COMMIT = re.compile(r"^(?P<family>ccache-.+)-[0-9a-f]{40}$")
 # the newest. A build of an older tree on main (the nightly bundle, a pinned release) saves an entry newer than the one
 # main's own builds still restore by its exact key, so dead_caches keeps an entry restored since. A branch that predates
 # a change fills the cache again. A family is everything before the hash, so another OS, architecture or runner image
-# is another family, except for the Ubuntu packages, whose hash holds the image's version.
+# is another family, except for the Ubuntu packages, whose hash holds the image's version, and a product's release
+# ccache, whose compiler and SDK ("Apple clang version ...") are one more input: an Xcode the runners have left never
+# reads its entry again.
 CONTENT_HASHED = re.compile(
-    r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
-    r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-|vcpkg-afterbar-win64-)"
+    r"^(?P<family>node-cache-.+-|cpm-plugin-v3-[^-]+-|cpm-aax-[a-z]+-|pluginval-[^-]+-|clap-validator-[^-]+-|"
+    r"macos-ccache-tool-.+-|apt-[^-]+-[a-z]+-|vcpkg-afterbar-win64-|"
+    r"ccache-universal-release-v1-[a-z0-9-]+-(?=Apple ))(?:Apple .+-)?"
     r"[0-9a-f]{64}(?:-(?:[0-9a-f]{64}|stock))?$"
 )
 AGGREGATOR = "Studio PR checks"  # Fails whenever any lane fails, so it never says which test flaked.

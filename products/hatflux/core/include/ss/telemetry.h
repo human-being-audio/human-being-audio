@@ -28,7 +28,8 @@ struct Telemetry {
     float rivetSpark = 0.0f;   // Live sizzle rivet bounce flash (0..1)
     float shakerEnergy = 0.0f; // Live PhISEM particle activity (0..1)
     float chokeFlash = 0.0f;   // Flash indicator when physical hi-hat choke clamps open ring
-    float effectiveBpHz = 7200.0f;
+    float effectiveBpHz = 7200.0f; // Where the newest metal hit's band-pass sits, or the next one's setting
+    float metalHz = 360.0f;        // The same hit's cluster frequency, its note and tuning in
     float effectiveHpHz = 460.0f;
     float lastStrikePos = 0.58f;
     int lastLane = 0; // 0=HAT, 1=SHK, 2=CYM, 3=MET

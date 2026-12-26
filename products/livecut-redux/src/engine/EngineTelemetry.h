@@ -15,13 +15,12 @@
 
 namespace livecut::engine {
 
-// The input's and the output's peak level over the current phrase, kWaveBinsPerBar bins a bar. A new phrase
-// starts it afresh.
+// The input's peak level over the current phrase, kWaveBinsPerBar bins a bar. A new phrase starts it afresh.
 class PhraseWaves {
   public:
-    // One rendered sample, from Observer::processOutput (where the Cutter reads the sample being rendered): its
-    // input (dry) and output at its place in the current phrase, before swing.
-    void add(const Cutter&, float inLeft, float inRight, float outLeft, float outRight) noexcept HBA_NONBLOCKING;
+    // One rendered sample's input, from Observer::processOutput (where the Cutter reads the sample being rendered), at
+    // its place in the current phrase, before swing.
+    void add(const Cutter&, float inLeft, float inRight) noexcept HBA_NONBLOCKING;
     void clear() noexcept HBA_NONBLOCKING;
     void copyTo(lc::Telemetry&) const noexcept HBA_NONBLOCKING;
     // The bin `units` into a phrase falls in, or -1 outside it.
@@ -29,7 +28,6 @@ class PhraseWaves {
 
   private:
     std::array<float, lc::kWaveBins> input{};
-    std::array<float, lc::kWaveBins> output{};
     std::uint32_t phrase = 0;
 };
 

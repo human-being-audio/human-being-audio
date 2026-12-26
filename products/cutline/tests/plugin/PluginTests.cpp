@@ -5,6 +5,7 @@
 
 #include "cl/groove_json.h"
 
+#include <hba/host/audio_unit_order.h>
 #include <hba/host/offline_export.h>
 #include <hba/host/standalone_probe.h>
 
@@ -412,6 +413,51 @@ TEST_CASE("With the transport playing, the plugin plays the bank it holds", "[pl
     const std::multiset<int> loaded = playBar(proc, head);
     CHECK(loaded == std::multiset<int>{laneNote(0), laneNote(0), laneNote(0), laneNote(0)});
     proc.setPlayHead(nullptr);
+}
+
+TEST_CASE("The plugin plays a host's loop on time when a buffer runs past its end", "[plugin][loop]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    constexpr int kLoop = 24000, kBlock = 1024; // one beat at 120 BPM and 48 kHz
+    struct Host final : juce::AudioPlayHead {
+        int played = 0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(120.0);
+            info.setPpqPosition((played % kLoop) / static_cast<double>(kLoop));
+            info.setIsPlaying(true);
+            info.setIsLooping(true);
+            info.setLoopPoints(LoopPoints{0.0, 1.0});
+            return info;
+        }
+    } host;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, kBlock);
+    proc.setPlayHead(&host);
+    std::array<std::vector<std::pair<int, int>>, 5> passes; // each one's note-ons: when, and which
+    juce::AudioBuffer<float> buf(2, kBlock);
+    for (; host.played < 5 * kLoop - kBlock; host.played += kBlock) {
+        buf.clear();
+        juce::MidiBuffer midi;
+        proc.processBlock(buf, midi);
+        for (const auto metadata : midi)
+            if (metadata.getMessage().isNoteOn()) {
+                const int at = host.played + metadata.samplePosition + 1; // a hit on the beat may round to before it
+                passes[static_cast<std::size_t>(at / kLoop)].emplace_back(at % kLoop,
+                                                                          metadata.getMessage().getNoteNumber());
+            }
+    }
+    proc.setPlayHead(nullptr);
+    // The first pass is played from its start with no turn behind it.
+    REQUIRE(passes[0].size() >= 2);
+    CHECK(passes[0].front().first <= 1);
+    for (const std::size_t pass : {1u, 2u, 3u}) {
+        CAPTURE(pass);
+        REQUIRE(passes[pass].size() == passes[0].size());
+        for (std::size_t i = 0; i < passes[0].size(); ++i) {
+            CHECK(passes[pass][i].second == passes[0][i].second);
+            CHECK(std::abs(passes[pass][i].first - passes[0][i].first) <= 1);
+        }
+    }
 }
 
 TEST_CASE("Undo and redo restore a parameter edit", "[plugin]") {
@@ -1041,6 +1087,51 @@ TEST_CASE("A dragged clip is played with the mod wheel and the pitch bend where 
     CHECK(bool(clip(ui::ExportKind::midi) == wheelUp));
 }
 
+TEST_CASE("The stage's corner hands over nothing while the clip is empty", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    PluginModel model(proc);
+    juce::AudioBuffer<float> audio(2, 512);
+    const auto play = [&](std::initializer_list<int> pressed, std::initializer_list<int> released) {
+        juce::MidiBuffer midi;
+        for (const int note : pressed)
+            midi.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 0);
+        for (const int note : released)
+            midi.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+        proc.processBlock(audio, midi);
+        model.refreshVisuals();
+    };
+    const auto exports = [&] { // what each corner does when clicked
+        std::array<ui::ExportState, 2> after{};
+        for (const auto kind : {ui::ExportKind::midi, ui::ExportKind::wav}) {
+            const auto before = model.exportedFile(kind);
+            const bool nothing = model.exportState(kind) == ui::ExportState::nothing;
+            model.renderExport(kind);
+            after[static_cast<std::size_t>(kind)] = model.exportState(kind);
+            CHECK((model.exportedFile(kind) == before) == nothing);
+        }
+        return after;
+    };
+    using enum ui::ExportState;
+    play({}, {});
+    CHECK(exports() == std::array{ready, ready});
+
+    model.set(ParamId::engineMode, 1.0f);
+    play({}, {});
+    CHECK(exports() == std::array{nothing, nothing});
+    play({48, 55}, {});
+    CHECK(exports() == std::array{ready, ready});
+
+    model.set(ParamId::slicerStyle, static_cast<float>(SlicerStyle::clipSlice));
+    play({}, {});
+    CHECK(exports() == std::array{nothing, nothing});
+
+    model.set(ParamId::slicerStyle, static_cast<float>(SlicerStyle::stabChop));
+    play({}, {48, 55});
+    CHECK(exports() == std::array{nothing, nothing});
+}
+
 TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage Hold", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
@@ -1273,4 +1364,21 @@ TEST_CASE("Cutline exposes stereo multi-output buses, validates layouts, routes 
     CHECK(recalled.currentParams().choice(voiceOutputParam(4)) == 5);
     CHECK(recalled.currentParams().choice(voiceOutputParam(5)) == 6);
     CHECK(recalled.currentParams().choice(voiceOutputParam(2)) == 0);
+}
+
+TEST_CASE("Every parameter Cutline 4.1.1 had keeps its place in an Audio Unit host", "[plugin]") {
+    // What 4.1.1, the last release without the lanes' Output, listed: 150 parameters and the eight Route Depths.
+    constexpr std::size_t kReleased = 158;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const PluginProcessor processor;
+    const auto order = hba::host::audioUnitOrder(processor);
+    REQUIRE(order.size() >= kReleased + 8);
+    for (std::size_t i = 0; i < order.size(); ++i) {
+        const bool added = order[i].starts_with("voice") && order[i].ends_with("Output");
+        INFO(order[i] << " is parameter " << i);
+        if (added)
+            CHECK(i >= kReleased);
+        else if (i >= kReleased)
+            CHECK(i >= kReleased + 8);
+    }
 }

@@ -798,7 +798,7 @@ struct Engine::Impl {
             // Envelope follower (input or sidechain).
             const double envSrcL = envFromSc ? finite(scLeft[i]) : inL;
             const double envSrcR = (envFromSc && scRight != nullptr) ? finite(scRight[i]) : (envFromSc ? envSrcL : inR);
-            const double envIn = 0.5 * (std::abs(envSrcL) + std::abs(envSrcR)) * envSensGain;
+            const double envIn = std::min(1.0, 0.5 * (std::abs(envSrcL) + std::abs(envSrcR)) * envSensGain);
             envFollower += (envIn > envFollower ? envAtkAlpha : envRelAlpha) * (envIn - envFollower);
 
             // Feed band-selective rolling transient capture ring.

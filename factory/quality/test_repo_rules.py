@@ -1549,6 +1549,38 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ],
             )
 
+    def test_a_wheel_moves_a_control_by_how_far_it_turned(self):
+        hits = repo_rules.wheel_sign_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Read a wheel event with `hba::kit::WheelSteps` (hba/kit/wheel.h): a member's `step(e)` for a choice "
+                "or a list, `WheelSteps::notches(e)` for a continuous value. A trackpad sends dozens of small events "
+                "a swipe, and one read by its sign moves a whole step for each:\n" + "\n".join(hits)
+            )
+
+    def test_wheel_sign_hits_finds_a_step_an_event_and_not_a_wheel_added_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/ui/src/stage.cpp": "\nconst int dir = e.wheel_delta_y > 0.0f ? 1 : -1;\n"
+                    "if (0.0f < e.wheel_delta_x)\n",
+                    "products/b/ui/src/stage.cpp": "if (e.wheel_delta_y == 0.0f) // wheel_delta_y > 0\n"
+                    "if (std::abs(e.wheel_delta_y) < 1.0e-5f)\ntouch_.wheel(e.wheel_delta_y);\n",
+                    "modules/visage-ui/src/kit/graph.cpp": "nudge(id, e.wheel_delta_y < 0 ? -1 : 1);\n",
+                    repo_rules.WHEEL_STEPS: "return e.wheel_delta_y > 0.0f;\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.wheel_sign_hits(files, root),
+                [
+                    "modules/visage-ui/src/kit/graph.cpp:1",
+                    "products/a/ui/src/stage.cpp:2",
+                    "products/a/ui/src/stage.cpp:3",
+                ],
+            )
+
     def test_every_dialog_is_drawn_as_the_editor_it_opens_over(self):
         hits = repo_rules.stock_dialog_hits(repo_rules.tracked_files())
         if hits:
@@ -2728,6 +2760,45 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     "products/a/presets/default.json: Velocity to mix, but mod2On is off",
                     "products/a/presets/off.json: Mod 1 to cutoff, but mod1On is off",
                     "products/a/presets/off.json: Macro 1 to mod1Depth, but mod1On is off",
+                ],
+            )
+
+    def test_factory_presets_hold_each_route_once(self):
+        hits = repo_rules.repeated_routes(repo_rules.preset_products())
+        if hits:
+            self.fail(
+                "These routes share a source, destination, via and response map, and their amounts fit in one. Fold "
+                "them into one route with the summed amount, in the script that builds the preset too:\n"
+                + "\n".join(hits)
+            )
+
+    def test_a_repeated_route_is_named_where_one_slot_would_hold_it(self):
+        bend = [[0.0, 0.0, 0.0, "line"], [1.0, 0.5, 0.0, "line"]]
+        routes = [
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.4},
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.5, "map": []},
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.1, "map": bend},
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.1, "via": "Velocity"},
+            {"source": "Mod 1", "dest": "mix", "amount": 0.1},
+            {"source": "Mod 2", "dest": "cutoff", "amount": 0.7, "via": "Env"},
+            {"source": "Mod 2", "dest": "cutoff", "amount": -0.7, "via": "Env"},
+            {"source": "Mod 3", "dest": "cutoff", "amount": -1.0},
+            {"source": "Mod 3", "dest": "cutoff", "amount": -1.0},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(
+                root,
+                {
+                    "products/a/presets/none.json": "{}",
+                    "products/a/presets/twice.json": json.dumps({"modMatrix": routes}),
+                },
+            )
+            self.assertEqual(
+                repo_rules.repeated_routes(("a",), root),
+                [
+                    "products/a/presets/twice.json: Mod 1 to cutoff, 2 times, 0.9 in all",
+                    "products/a/presets/twice.json: Mod 2 to cutoff via Env, 2 times, 0 in all",
                 ],
             )
 
@@ -4085,6 +4156,69 @@ class SweepDepthTests(unittest.TestCase):
                     ".github/workflows/native.yml: sets or reads HBA_TEST_DEPTH outside the agreed `env:` line",
                     "cmake/native-test-presets.json: sets or reads HBA_TEST_DEPTH outside the agreed `env:` line",
                 ],
+            )
+
+
+class JobTimeoutTests(unittest.TestCase):
+    def test_every_job_has_its_own_timeout(self):
+        gaps = repo_rules.job_timeout_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail(
+                "GitHub lets a job without `timeout-minutes` hang for six hours, holding a runner. Give it a limit "
+                "a few times its longest run (`gh run view <id> --json jobs`):\n" + "\n".join(gaps)
+            )
+
+    def test_job_timeout_gaps_name_each_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    ".github/workflows/a.yml": "on: push\n\njobs:\n"
+                    "  hangs:\n"
+                    "    runs-on: ubuntu-26.04\n"
+                    "    steps:\n"
+                    "      - timeout-minutes: 5\n"
+                    "        run: a step's limit is not the job's\n\n"
+                    "  limited:\n"
+                    "    runs-on: ubuntu-26.04\n"
+                    "    timeout-minutes: 10\n"
+                    "    steps:\n"
+                    "      - run: true\n\n"
+                    "  called:\n"
+                    "    uses: ./.github/workflows/b.yml\n",
+                    ".github/actions/b/action.yml": "runs:\n  using: composite\n  steps:\n    - run: true\n",
+                },
+            )
+            self.assertEqual(repo_rules.job_timeout_gaps(files, root), [".github/workflows/a.yml: hangs"])
+
+
+class ClonePinTests(unittest.TestCase):
+    def test_every_clone_checks_the_commit_it_got(self):
+        hits = repo_rules.unchecked_clone_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "A tag or a branch can be moved to other code. After `git clone`, compare `git rev-parse HEAD` with "
+                "the commit pinned beside the tag, and stop when they differ, as livecut.yml does for the VST3 "
+                "SDK:\n" + "\n".join(hits)
+            )
+
+    def test_unchecked_clone_hits_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clone = "git clone --depth 1 --branch v1 https://example.com/sdk"
+            files = _write_tree(
+                root,
+                {
+                    ".github/workflows/a.yml": "jobs:\n  a:\n    steps:\n"
+                    f"      - name: By tag\n        run: {clone}\n"
+                    f"      - name: Checked\n        run: |\n          {clone}\n"
+                    '          test "$(git -C sdk rev-parse HEAD)" = "$COMMIT"\n'
+                    f"      # {clone}\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.unchecked_clone_hits(files, root), [".github/workflows/a.yml:4: - name: By tag"]
             )
 
 

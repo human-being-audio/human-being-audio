@@ -29,7 +29,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
     void finishMutation(std::span<float> values) const override;
     void mutated() override;
-    // The hit at `params` with the matrix and curves as they are: what mutateLevel measures.
+    // The hit at `params` with the matrix, the curves and the wheel as they are: what mutateLevel measures.
     hba::core::Level hitLevel(const Params& params) const;
 
     // A preset is struck as it loads (the preset menu strikes none of its own).
@@ -68,6 +68,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
         processor_.bouncer.invalidate();
         readMatrix();
     }
+    AlignResult alignmentOf(Params params) const;
     void applyParamsBatch(const Params& next, const std::string& label, bool resetModulation);
     void readMatrix();
     void requestAnatomy();

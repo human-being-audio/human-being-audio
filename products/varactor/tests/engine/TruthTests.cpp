@@ -7,15 +7,19 @@
 //   - Paraphonic, MPE isolation, manual PING, extreme fuzz passivity & real-time benchmark
 #include "vr/dsp_law.h"
 #include "vr/engine.h"
+#include "vr/osc_picture.h"
 #include "vr/preset.h"
 
 #include "acid_filter.h"
 #include "oscillator.h"
 #include "sequencer_runtime.h"
 #include "vactrol_lpg.h"
+#include "wavefolder.h"
 
+#include <hba/core/test/click.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 
@@ -1648,6 +1652,82 @@ TEST_CASE("A key struck again while it fades carries on from the level it had", 
     }
 }
 
+TEST_CASE("A note that carries a sound on eases to its own velocity, and a fresh one starts at it",
+          "[engine][mono][velocity]") {
+    using enum KeyMove::Kind;
+    using enum vr::VoiceMode;
+    auto params = plainPara();
+    params[vr::ParamId::acidMix] = 1.0f;
+    params[vr::ParamId::acidCutoff] = 300.0f;
+    params[vr::ParamId::acidEnvAmt] = 0.5f;
+    params[vr::ParamId::velToAcid] = 1.0f;
+    params[vr::ParamId::velToLpg] = 1.0f;
+    params[vr::ParamId::lpgStrike] = 0.0f;
+    params[vr::ParamId::glideMs] = 60.0f;
+    // What a change of key plays far above these low notes, from just before it: `velocity` against the note's own.
+    const auto click = [&](vr::VoiceMode mode, bool goesBack, float velocity) {
+        params[vr::ParamId::voiceMode] = static_cast<float>(mode);
+        std::vector<KeyMove> moves{{0.0, on, 36, 1, goesBack ? velocity : 1.0f}};
+        moves.push_back({goesBack ? 0.2 : 0.5, on, 38, 1, goesBack ? 1.0f : velocity});
+        if (goesBack)
+            moves.push_back({0.5, off, 38});
+        return hba::core::test::peakAboveDb(playKeys(params, moves, 0.6), kParaRate,
+                                            static_cast<std::size_t>(0.499 * kParaRate));
+    };
+    for (const auto mode : {mono, legato})
+        for (const bool goesBack : {false, true})
+            for (const float velocity : {0.1f, 0.5f}) {
+                CAPTURE(static_cast<int>(mode), goesBack, velocity);
+                CHECK(click(mode, goesBack, velocity) < std::max(click(mode, goesBack, 1.0f) + 3.0, -75.0));
+            }
+
+    // The sequencer slides from an accented step onto a plain one, the pitch held.
+    const auto slide = [&](bool accent) {
+        auto played = params;
+        played[vr::ParamId::voiceMode] = static_cast<float>(mono);
+        played[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        played[vr::ParamId::acidAccent] = 0.0f;
+        vr::SeqPattern pattern{};
+        for (auto& step : pattern.steps)
+            step = {.active = true, .slide = true};
+        pattern.steps[0].accent = accent;
+        vr::Engine engine;
+        engine.prepare(kParaRate, 480);
+        engine.setOversamplingOverride(1);
+        engine.setSequence(pattern);
+        engine.syncParams(played);
+        engine.noteOn(36, 0.4f);
+        std::vector<float> heard;
+        std::array<float, 480> l{}, r{};
+        for (int block = 0; block < 25; ++block) {
+            engine.process(played, {120.0, 0.0, false}, {}, l.data(), r.data(), 480);
+            heard.insert(heard.end(), l.begin(), l.end());
+        }
+        // The second step comes 125 ms in.
+        return hba::core::test::peakAboveDb(heard, kParaRate, static_cast<std::size_t>(0.12 * kParaRate));
+    };
+    CHECK(slide(true) < std::max(slide(false) + 3.0, -75.0));
+
+    // Once the last note has gone, nothing of its velocity is in the next.
+    params[vr::ParamId::ampRelease] = 10.0f;
+    params[vr::ParamId::lpgDecay] = 20.0f;
+    for (const auto mode : {poly, mono, legato, para}) {
+        params[vr::ParamId::voiceMode] = static_cast<float>(mode);
+        const auto after = [&](float last) {
+            return playKeys(params, {{0.0, on, 36, 1, last}, {0.1, off, 36}, {3.0, on, 36, 1, 0.2f}}, 3.02);
+        };
+        const auto loud = after(1.0f), soft = after(0.2f);
+        double apart = 0.0, level = 0.0;
+        for (auto n = static_cast<std::size_t>(3.0 * kParaRate); n < soft.size(); ++n) {
+            apart = std::max(apart, std::abs(static_cast<double>(loud[n]) - static_cast<double>(soft[n])));
+            level = std::max(level, std::abs(static_cast<double>(soft[n])));
+        }
+        CAPTURE(static_cast<int>(mode), apart);
+        REQUIRE(level > 0.001);
+        CHECK(apart < 0.01 * level);
+    }
+}
+
 TEST_CASE("A modulated sequencer setting plays from the first sample after a reset", "[engine][seq]") {
     constexpr int kBlock = 256;
     vr::SeqPattern pattern{};
@@ -1824,20 +1904,21 @@ TEST_CASE("A hot resonance rings as loud at each sample rate and Quality", "[eng
     });
 }
 
-TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[engine][truth][oscillator]") {
+TEST_CASE("The wave's steps and hard sync's are band-limited where feedback moves them",
+          "[engine][truth][oscillator]") {
     // The modulator's cycle is a whole number of the record's bins, so whatever lands between its harmonics is an
     // alias.
     constexpr std::size_t kRecord = 32768;
     constexpr double kRate = 96000.0, kHeardHz = 16000.0;
     const auto fft = std::make_unique<hba::dsp::RealFft<static_cast<int>(kRecord)>>();
     fft->prepare(static_cast<int>(kRecord));
-    const auto aliasesDb = [&](vr::OscShape shape, double symmetry, std::size_t bin, double ratio) {
+    const auto aliasesDb = [&](vr::OscShape shape, vr::XModMode mode, double symmetry, std::size_t bin, double index,
+                               double feedback) {
         vr::dsp::ComplexOscLayer layer;
         layer.reset();
         const double hz = static_cast<double>(bin) * kRate / static_cast<double>(kRecord);
         const auto next = [&] {
-            return layer.tick(hz, hz, kRate, shape, vr::XModMode::sync, symmetry, std::log2(ratio) / 3.0, 0.0, 0.0)
-                .mainSig;
+            return layer.tick(hz, hz, kRate, shape, mode, symmetry, index, feedback, 0.0).mainSig;
         };
         for (std::size_t i = 0; i < 4096; ++i)
             next();
@@ -1860,13 +1941,216 @@ TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[
         }
         return 10.0 * std::log10(aliases / harmonics);
     };
-    for (const auto shape : {vr::OscShape::sine, vr::OscShape::triangle, vr::OscShape::saw, vr::OscShape::pulse}) {
+    using Shape = vr::OscShape;
+    using Mode = vr::XModMode;
+    for (const auto shape : {Shape::sine, Shape::triangle, Shape::saw, Shape::pulse}) {
         for (const double symmetry : {0.3, 0.5}) {
             for (const double ratio : {1.05, 1.37, 2.6}) {
+                const double index = std::log2(ratio) / 3.0;
                 CAPTURE(static_cast<int>(shape), symmetry, ratio);
-                CHECK(aliasesDb(shape, symmetry, 75u, ratio) < -62.0);
-                CHECK(aliasesDb(shape, symmetry, 301u, ratio) < -50.0);
+                CHECK(aliasesDb(shape, Mode::sync, symmetry, 75u, index, 0.0) < -62.0);
+                CHECK(aliasesDb(shape, Mode::sync, symmetry, 301u, index, 0.0) < -50.0);
             }
         }
     }
+    // Osc Feedback moves the phase the wave is read at from one sample to the next.
+    for (const auto shape : {Shape::saw, Shape::pulse}) {
+        for (const double feedback : {0.1, 0.3}) {
+            CAPTURE(static_cast<int>(shape), feedback);
+            for (const auto mode : {Mode::tzFm, Mode::sync, Mode::ring, Mode::dualFold}) {
+                CAPTURE(static_cast<int>(mode));
+                CHECK(aliasesDb(shape, mode, 0.5, 150u, 0.0, feedback) < -62.0);
+            }
+            CHECK(aliasesDb(shape, Mode::tzFm, 0.5, 150u, 0.2, feedback) < -62.0);
+            CHECK(aliasesDb(shape, Mode::feedback, 0.5, 150u, 0.3, feedback) < -44.0);
+            for (const double ratio : {1.37, 2.2, 5.5})
+                CHECK(aliasesDb(shape, Mode::sync, 0.5, 150u, std::log2(ratio) / 3.0, feedback) < -56.0);
+            // Restarted just before the wave would have wrapped, it wraps again at once.
+            CHECK(aliasesDb(shape, Mode::sync, 0.5, 150u, std::log2(2.6) / 3.0, feedback) < -39.0);
+        }
+    }
+    // Feedback's loop is driven by that saw.
+    CHECK(aliasesDb(Shape::feedback, Mode::tzFm, 0.5, 150u, 0.2, 0.3) < -48.0);
+    CHECK(aliasesDb(Shape::feedback, Mode::sync, 0.5, 150u, std::log2(1.37) / 3.0, 0.3) < -48.0);
+}
+
+namespace {
+
+struct SeqNote {
+    double on = 0.0, off = 0.0; // in quarter notes
+    int note = 0;
+    bool slides = false; // into the note after it
+};
+
+// What the sequencer plays of one pass of a pattern at 1/16, from the song's first beat.
+std::vector<SeqNote> playedNotes(const vr::SeqPattern& pattern, int pitchLen, int lockLen, float gate, float swing) {
+    constexpr double kRate = 48000.0, kBpm = 125.0; // a 1/16 is 5760 samples
+    constexpr int kChunk = 4, kStep = 5760;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    p[vr::ParamId::seqRate] = 4.0f;
+    p[vr::ParamId::seqGate] = gate;
+    p[vr::ParamId::seqSwing] = swing;
+    p[vr::ParamId::seqPitchLen] = static_cast<float>(pitchLen);
+    p[vr::ParamId::seqLockLen] = static_cast<float>(lockLen);
+    const int length = vr::seqMidiSteps(pitchLen, lockLen) * kStep;
+    vr::dsp::SequencerRuntime seq;
+    vr::dsp::SeqEventQueue events;
+    std::vector<SeqNote> notes;
+    bool sounding = false;
+    seq.keyDown(48, 0.8f, false, 1);
+    for (int at = 0; at < length; at += kChunk) {
+        const double beat = 0.25 * at / kStep;
+        seq.advance(kChunk, kRate, kBpm, true, beat, 0.0, p, pattern, events);
+        for (int i = 0; i < events.count; ++i) {
+            using Kind = vr::dsp::SeqEvent::Kind;
+            const auto& event = events.items[static_cast<std::size_t>(i)];
+            if (event.kind == Kind::slideTo && sounding && notes.back().note == event.midiNote)
+                continue;
+            if (sounding) {
+                notes.back().off = beat;
+                notes.back().slides = event.kind == Kind::slideTo;
+            }
+            sounding = event.kind != Kind::noteOff;
+            if (sounding)
+                notes.push_back({beat, 0.0, event.midiNote});
+        }
+    }
+    if (sounding)
+        notes.back().off = 0.25 * length / kStep;
+    return notes;
+}
+
+// The notes of a one-track file, in the order they start.
+std::vector<SeqNote> writtenNotes(const std::vector<std::uint8_t>& smf) {
+    std::vector<SeqNote> notes;
+    double beat = 0.0;
+    for (std::size_t pos = 22; pos < smf.size();) { // past the file's header and the track's
+        std::uint32_t delta = 0;
+        do
+            delta = (delta << 7u) | (smf[pos] & 0x7Fu);
+        while ((smf[pos++] & 0x80u) != 0u);
+        beat += delta / 480.0;
+        if (smf[pos] == 0xFFu) {
+            pos += 3u + smf[pos + 2];
+            continue;
+        }
+        const int note = smf[pos + 1];
+        if ((smf[pos] & 0xF0u) == 0x90u) {
+            notes.push_back({beat, -1.0, note});
+        } else {
+            const auto open =
+                std::ranges::find_if(notes, [&](const SeqNote& n) { return n.off < 0.0 && n.note == note; });
+            REQUIRE(open != notes.end());
+            open->off = beat;
+        }
+        pos += 3;
+    }
+    return notes;
+}
+
+} // namespace
+
+TEST_CASE("The dragged MIDI holds every note as long as the sequencer plays it", "[engine][sequencer]") {
+    constexpr double kTick = 1.0 / 480.0;
+    hba::dsp::XorShift32 rng;
+    rng.seed(0x5eed);
+    const auto chance = [&](double of) { return rng.nextUnit() < of; };
+    for (int trial = 0; trial < 200; ++trial) {
+        vr::SeqPattern pattern{};
+        for (auto& step : pattern.steps) {
+            step.active = chance(0.75);
+            step.semi = static_cast<std::int8_t>(chance(0.5) ? 0 : 7);
+            step.slide = chance(0.4);
+            step.ratchet = static_cast<std::uint8_t>(chance(0.5) ? 1 : 2 + static_cast<int>(rng.nextUnit() * 3.0));
+            step.prob = chance(0.8) ? 100 : 50;
+        }
+        const int pitchLen = 1 + static_cast<int>(rng.nextUnit() * 16.0), lockLen = 8;
+        const float gate = std::array{0.3f, 0.55f, 0.95f, 1.0f}[static_cast<std::size_t>(trial % 4)];
+        const float swing = chance(0.5) ? 0.0f : 0.6f;
+        const auto played = playedNotes(pattern, pitchLen, lockLen, gate, swing);
+        const auto written = writtenNotes(vr::buildSeqMidiBytes(pattern, pitchLen, 0, 4, gate, swing, 125.0, lockLen));
+        CAPTURE(trial, pitchLen, gate, swing);
+        REQUIRE(written.size() == played.size());
+        for (std::size_t i = 0; i < played.size(); ++i) {
+            CAPTURE(i, played[i].on, played[i].off, written[i].on, written[i].off, played[i].slides);
+            CHECK(written[i].note == played[i].note);
+            CHECK(std::abs(written[i].on - played[i].on) < 1.5 * kTick);
+            // A slide to another pitch overlaps it, which is how a synth that plays the file knows to glide.
+            CHECK(written[i].off - played[i].off > -1.5 * kTick);
+            CHECK(written[i].off - played[i].off < (played[i].slides ? 0.03 : 1.5 * kTick));
+        }
+    }
+}
+
+TEST_CASE("The oscillator picture draws the cycle a held note plays, in every shape and mode",
+          "[engine][truth][oscillator][picture]") {
+    constexpr double kNoteHz = 110.0;
+    constexpr int kSpans = vr::OscPicture::kPoints - 1;
+    vr::OscPicture picture;
+    for (int shape = 0; shape < static_cast<int>(vr::OscShape::count); ++shape)
+        for (int xmod = 0; xmod < static_cast<int>(vr::XModMode::count); ++xmod)
+            for (const double symmetry : {0.3, 0.5, 0.8})
+                for (const double fm : {0.24, 0.7})
+                    for (const double ratio : {1.5, 2.0}) {
+                        vr::OscPicture::Settings at;
+                        at.shape = static_cast<vr::OscShape>(shape);
+                        at.xmod = static_cast<vr::XModMode>(xmod);
+                        at.symmetry = symmetry;
+                        at.fmIndex = fm;
+                        at.ratio = ratio;
+                        at.feedback = 0.3;
+                        at.modLevel = 0.4;
+                        const auto& drawn = picture.of(at);
+
+                        // Feedback mode's loop, a sample long, can buzz at a pitch the sample rate sets: compare it
+                        // over as many samples a cycle as the picture plays.
+                        const int ticksPerPoint = at.xmod == vr::XModMode::feedback ? 2 : 4;
+                        const int ticksPerCycle = kSpans * ticksPerPoint;
+                        const double rate = kNoteHz * ticksPerCycle;
+                        const int heldCycles = at.shape == vr::OscShape::feedback ? vr::OscPicture::kLoopCycles : 32;
+                        vr::dsp::ComplexOscLayer layer;
+                        layer.reset();
+                        std::vector<double> played(static_cast<std::size_t>((heldCycles + 2) * ticksPerCycle));
+                        for (auto& y : played)
+                            y = layer
+                                    .tick(kNoteHz, kNoteHz * ratio, rate, at.shape, at.xmod, at.symmetry, at.fmIndex,
+                                          at.feedback, at.modLevel)
+                                    .mainSig;
+
+                        // A step drawn a point early or late is still that step: each point must lie within what the
+                        // note plays from the point before to the point after.
+                        const int start = heldCycles * ticksPerCycle - 1; // a tick moves the carrier before it plays
+                        double worst = 0.0;
+                        for (int i = 0; i <= kSpans; ++i) {
+                            const auto from = played.begin() + start + (i - 1) * ticksPerPoint;
+                            const auto [low, high] = std::minmax_element(from, from + 2 * ticksPerPoint + 1);
+                            const double y = drawn.main[static_cast<std::size_t>(i)];
+                            worst = std::max({worst, *low - y, y - *high});
+                        }
+                        CAPTURE(shape, xmod, symmetry, fm, ratio);
+                        CHECK(worst < 0.05);
+                    }
+}
+
+TEST_CASE("The Fold curve is the level the folder stage plays, its bias offset taken off",
+          "[engine][truth][fold][picture]") {
+    // At this rate the DC blocker has hardly begun when a held level has passed the folder's one-sample delay.
+    constexpr double kRate = 4.0e7;
+    for (int m = 0; m < static_cast<int>(vr::FoldModel::count); ++m)
+        for (const double amount : {0.0, 0.35, 0.9})
+            for (const double sym : {-0.7, 0.0, 0.4})
+                for (const double mix : {0.6, 1.0})
+                    for (const double overdrive : {0.0, 0.5})
+                        for (const double level : {-1.0, -0.4, 0.0, 0.25, 0.8}) {
+                            const auto model = static_cast<vr::FoldModel>(m);
+                            vr::dsp::Adaa2Wavefolder folder;
+                            folder.reset();
+                            double played = 0.0;
+                            for (int i = 0; i < 4; ++i)
+                                played = folder.process(level, model, amount, sym, 0.0, mix, overdrive, 0.0, kRate);
+                            CAPTURE(m, amount, sym, mix, overdrive, level);
+                            CHECK(vr::law::foldStageTransfer(model, level, amount, sym, mix, overdrive) ==
+                                  Catch::Approx(played).margin(1.0e-3));
+                        }
 }

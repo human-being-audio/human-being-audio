@@ -32,7 +32,7 @@ struct Visuals {
 
     double sampleRate = 48000.0;
     int osFactor = 2;
-    int latencySamples = 2151;
+    int latencySamples = 2155;
 
     std::array<float, kLaneCount> laneLevel{};
     std::array<float, kSpectrumBins> specA{};

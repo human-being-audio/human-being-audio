@@ -517,6 +517,52 @@ TEST_CASE("The Kick Stencil app plays no reference sub while its sequencer is of
     CHECK(hba::host::playUntouched(*make(), true).peak > 0.02f);
 }
 
+TEST_CASE("Kick Stencil plays a host's loop on time when a buffer runs past its end", "[plugin][loop]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    constexpr int kLoop = 24000, kBlock = 1024; // one beat at 120 BPM and 48 kHz
+    struct Host final : juce::AudioPlayHead {
+        int played = 0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(120.0);
+            info.setPpqPosition((played % kLoop) / static_cast<double>(kLoop));
+            info.setIsPlaying(true);
+            info.setIsLooping(true);
+            info.setLoopPoints(LoopPoints{0.0, 1.0});
+            return info;
+        }
+    } host;
+    const auto owned = std::make_unique<dt::PluginProcessor>();
+    auto& proc = *owned;
+    dt::ComposePattern pattern;
+    pattern.slots = dt::defaultKitSlots();
+    pattern.steps[0] = {127, 0, 1};
+    proc.kick.setPattern(pattern);
+    for (const auto& [id, value] : {std::pair{"lengthMs", 60.0f}, {"seqRun", 1.0f}, {"refBassMode", 0.0f}})
+        hba::host::setParameter(proc, id, value);
+    proc.prepareToPlay(48000.0, kBlock);
+    proc.setPlayHead(&host);
+    std::vector<float> heard;
+    juce::AudioBuffer<float> audio(proc.getTotalNumOutputChannels(), kBlock);
+    for (; host.played < 5 * kLoop; host.played += kBlock) {
+        audio.clear();
+        juce::MidiBuffer midi;
+        proc.processBlock(audio, midi);
+        heard.insert(heard.end(), audio.getReadPointer(0), audio.getReadPointer(0) + kBlock);
+    }
+    proc.setPlayHead(nullptr);
+    const auto onset = [&](int turn) { // samples from the turn to the hit
+        const auto from = heard.begin() + turn;
+        return std::find_if(from, from + kLoop / 2, [](float x) { return std::abs(x) > 0.02f; }) - from;
+    };
+    const auto first = onset(0);
+    REQUIRE(first < 480);
+    for (int pass = 1; pass < 5; ++pass) {
+        CAPTURE(pass);
+        CHECK(std::abs(onset(pass * kLoop) - first) <= 2);
+    }
+}
+
 TEST_CASE("Kick Stencil's meter rests while the host bypasses it", "[plugin][bypass]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto owned = std::make_unique<dt::PluginProcessor>();

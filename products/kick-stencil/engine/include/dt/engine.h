@@ -14,6 +14,7 @@
 
 #include <hba/dsp/envelope_curve.h>
 #include <hba/dsp/nonblocking.h>
+#include <hba/dsp/song_loop.h>
 #include <hba/dsp/transport_run.h>
 
 #include <array>
@@ -33,6 +34,7 @@ struct Transport {
     bool playing = false;
     // How long the host's whole block is, which the plug-in may play in slices (hba/dsp/transport_run.h).
     double blockSeconds = hba::dsp::TransportRun::kLongestBlockSeconds;
+    hba::dsp::SongLoop loop{}; // the loop the host is going round, which a block can run past the end of
 };
 
 struct ClickSample {

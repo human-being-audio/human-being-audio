@@ -132,6 +132,7 @@ struct StrikeExciter {
     hba::dsp::XorShift32 rng{0x5A3C91u};
     double env = 0.0;
     double attackEnv = 0.0;
+    double struck = 0.8; // the velocity of the note that struck this burst, which it rings out at
     double phase1 = 0.0;
     double phase2 = 0.0;
     double lpState = 0.0;
@@ -145,6 +146,7 @@ struct StrikeExciter {
     void reset(std::uint32_t seed) noexcept HBA_NONBLOCKING {
         rng.seed(seed);
         env = 0.0;
+        struck = 0.8;
         attackEnv = 0.0;
         phase1 = 0.0;
         phase2 = 0.0;
@@ -153,7 +155,8 @@ struct StrikeExciter {
         toneGain = 0.0;
     }
 
-    void trigger() noexcept HBA_NONBLOCKING {
+    void trigger(double velocity) noexcept HBA_NONBLOCKING {
+        struck = velocity;
         env = 1.0;
         attackEnv = 0.0;
         phase1 = 0.0;
@@ -162,11 +165,13 @@ struct StrikeExciter {
 
     // Once a base-rate sample: the burst's envelope and its noise. The pitched partials are tone()'s, read at the
     // oversampled rate: held across the oversampled samples they would reach the filters as a staircase, whose
-    // images above the base Nyquist the shaper folds back as tones that belong to no partial.
+    // images above the base Nyquist the shaper folds back as tones that belong to no partial. Air has no burst: it
+    // blows for as long as the voice sounds, at the velocity the voice plays.
     double tick(StrikeMode mode, double sr, double pitchHz, const StrikeCoefs& c,
-                double velocity) noexcept HBA_NONBLOCKING {
+                double playedVelocity) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
-        const double velScale = 0.35 + 0.65 * std::clamp(velocity, 0.0, 1.0);
+        const double velScale =
+            0.35 + 0.65 * std::clamp(mode == StrikeMode::lfsrAir ? playedVelocity : struck, 0.0, 1.0);
         toneGain = 0.0;
 
         if (mode == StrikeMode::lfsrAir) {
@@ -260,11 +265,14 @@ struct Voice {
     int memberChannel = 1;
     std::uint64_t age = 0;
     float velocity = 0.8f;
+    double playedVelocity = 0.8; // a fresh note's own; one that carries the voice on is eased to
     float voiceRnd = 0.0f;     // deterministic per-voice bipolar offset in [-1, 1]
     float notePressure = 0.0f; // per-note polyphonic aftertouch in [0, 1]
 
     double targetPitch = 60.0;
     double currentPitch = 60.0;
+    double effectiveF1Hz = 0.0; // before Audio FM, which swings around it
+    double effectiveF2Hz = 0.0;
 
     std::array<double, kMaxUnison> phaseA{};
     double phaseB = 0.0;
@@ -288,6 +296,7 @@ struct Voice {
         memberChannel = 1;
         age = 0;
         velocity = 0.8f;
+        playedVelocity = 0.8;
         notePressure = 0.0f;
         // Golden-ratio distributed per-voice spread in [-1, 1] for subtle organic stereo/timbre life.
         const double g = std::fmod(static_cast<double>(idx + 1) * 0.6180339887498949, 1.0);
@@ -513,13 +522,14 @@ struct Engine::Impl {
                 v.phaseSub = 0.0;
                 v.oscB = {};
                 v.sm.init = false;
+                v.playedVelocity = static_cast<double>(v.velocity);
                 v.filterL.reset();
                 v.filterR.reset();
             }
             v.ampEnv.trigger();
             v.fltEnv.trigger();
             v.modEnv.trigger();
-            v.strike.trigger();
+            v.strike.trigger(static_cast<double>(v.velocity));
         }
         lastMidiNote = midiNote;
         hasLastNote = true;
@@ -628,7 +638,7 @@ struct Engine::Impl {
             v.ampEnv.trigger();
             v.modEnv.trigger();
             v.fltEnv.trigger();
-            v.strike.trigger();
+            v.strike.trigger(static_cast<double>(v.velocity));
         }
         return true;
     }
@@ -763,6 +773,8 @@ struct Engine::Impl {
             (transport.bpm >= 20.0 && transport.bpm <= 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
         lastBpm.store(bpm, std::memory_order_relaxed);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
+        if (transport.playing)
+            internalPpq = transport.ppq;
 
         // Pre-populate block-constant modulation sources (macros, wheel, global bend/pressure/slide)
         for (int m = 0; m < kMacroCount; ++m)
@@ -823,6 +835,7 @@ struct Engine::Impl {
         Params modParams = params;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
+        const double velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / sampleRate);
         const double oscAOctMult = oscAOctaveMultiplier(params[ParamId::oscAOctave]);
         const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
 
@@ -915,7 +928,7 @@ struct Engine::Impl {
             dst[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
             dst[static_cast<std::size_t>(ModSource::modEnv)] = v.modEnv.level();
             dst[static_cast<std::size_t>(ModSource::key)] = std::clamp((v.currentPitch - 60.0) / 48.0, -1.0, 1.0);
-            dst[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+            dst[static_cast<std::size_t>(ModSource::vel)] = v.playedVelocity;
             dst[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
             dst[static_cast<std::size_t>(ModSource::pressure)] =
                 std::max(expression.pressure, std::max(member ? chPress[ch] : 0.0f, v.notePressure));
@@ -1071,6 +1084,7 @@ struct Engine::Impl {
                         v.active = false;
                         continue;
                     }
+                    v.playedVelocity += velocityCoef * (static_cast<double>(v.velocity) - v.playedVelocity);
                     ++activeNow;
                     v.targetPitch = tuning.keyMidi(v.midiNote);
                     v.currentPitch += (v.targetPitch - v.currentPitch) * glideCoef;
@@ -1082,7 +1096,7 @@ struct Engine::Impl {
                     const double hz =
                         tuning.noteToHz(v.midiNote, glideDelta + octShiftSt + masterBendSt + memberBendSt);
 
-                    const double velAmpGain = (1.0 - velToAmp) + velToAmp * static_cast<double>(v.velocity);
+                    const double velAmpGain = (1.0 - velToAmp) + velToAmp * v.playedVelocity;
                     const auto& vp = voiceChunk[static_cast<std::size_t>(vi)];
                     if (!v.sm.init) {
                         v.sm.oscAPos = vp.oscAPos;
@@ -1134,7 +1148,7 @@ struct Engine::Impl {
                     }
 
                     const double keyOct = (v.currentPitch - 60.0) / 12.0;
-                    const double velOct = vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
+                    const double velOct = vp.velToFilt * (v.playedVelocity - 0.5) * 3.0;
                     vAmp[static_cast<std::size_t>(vi)] = ae * velAmpGain;
                     vPitchHz[static_cast<std::size_t>(vi)] = hz;
                     vAHertz[static_cast<std::size_t>(vi)] = hz * oscAOctMult;
@@ -1144,10 +1158,13 @@ struct Engine::Impl {
                     vF2Hz[static_cast<std::size_t>(vi)] = std::clamp(
                         std::exp2(v.sm.logF2Cut + vp.f2KeyTrack * keyOct + v.sm.f2EnvAmt * 5.2 * fe + 0.6 * velOct),
                         20.0, 0.44 * osSr);
+                    v.effectiveF1Hz = std::clamp(vF1BaseHz[static_cast<std::size_t>(vi)], 20.0, 0.44 * osSr);
+                    v.effectiveF2Hz = vF2Hz[static_cast<std::size_t>(vi)];
 
                     // The burst runs from the note whatever the level, so a level that arrives later finds what is
                     // left of it, not a strike of its own.
-                    const double strikeNoise = v.strike.tick(strikeMode, sampleRate, hz, vp.strikeCoefs, v.velocity);
+                    const double strikeNoise =
+                        v.strike.tick(strikeMode, sampleRate, hz, vp.strikeCoefs, v.playedVelocity);
                     if (v.sm.strikeLevel > 1.0e-4) {
                         vStrike[static_cast<std::size_t>(vi)] = strikeNoise * v.sm.strikeLevel;
                         vStrikeLevel[static_cast<std::size_t>(vi)] = v.sm.strikeLevel;
@@ -1347,6 +1364,7 @@ struct Engine::Impl {
         telemetry.strikeActivity = static_cast<float>(std::clamp(strikePeak * 2.0, 0.0, 1.0));
 
         int activeCount = 0;
+        const Voice* newest = nullptr;
         for (int i = 0; i < kMaxVoices; ++i) {
             const auto& v = voices[static_cast<std::size_t>(i)];
             auto& tv = telemetry.voices[static_cast<std::size_t>(i)];
@@ -1354,8 +1372,15 @@ struct Engine::Impl {
             tv.midiNote = v.midiNote;
             tv.ampEnv = static_cast<float>(v.ampEnv.level());
             tv.fltEnv = static_cast<float>(v.fltEnv.level());
-            if (v.active)
+            if (v.active) {
                 ++activeCount;
+                if (newest == nullptr || v.age > newest->age)
+                    newest = &v;
+            }
+        }
+        if (newest != nullptr) {
+            telemetry.effectiveF1Hz = static_cast<float>(newest->effectiveF1Hz);
+            telemetry.effectiveF2Hz = static_cast<float>(newest->effectiveF2Hz);
         }
         telemetry.activeVoices = activeCount;
         telemetry.active = (activeCount > 0) || (blockPeakL > 1.0e-4f) || (blockPeakR > 1.0e-4f);
@@ -1543,7 +1568,7 @@ void Engine::measureStrikeBlock(StrikeMode mode, double tone, double decayMs, do
         makeStrikeCoefs(mode, sampleRate, std::clamp(tone, 0.0, 1.0), std::clamp(decayMs, 5.0, 500.0));
     StrikeExciter strike;
     strike.reset(kStrikeSeed);
-    strike.trigger();
+    strike.trigger(1.0);
     for (int i = 0; i < numSamples; ++i) {
         const double noise = strike.tick(mode, sampleRate, pitchHz, coefs, 1.0);
         out[i] = static_cast<float>(noise + strike.tone(sampleRate));

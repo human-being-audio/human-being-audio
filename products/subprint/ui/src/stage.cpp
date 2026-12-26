@@ -241,6 +241,7 @@ class Stage final : public Panel {
             .add(v.sampleRate)
             .add(static_cast<int>(context_.model.printState()))
             .add(static_cast<int>(context_.model.resampleState()))
+            .add(context_.model.resampleNote())
             .add(context_.model.canStepBackPrint())
             .add(context_.model.hasClearablePrint())
             .add(hoverWorld_)
@@ -509,6 +510,11 @@ class Stage final : public Panel {
             endStrataScrub();
         if (draggingGenMix_)
             endGenMixDrag();
+        if (dragWavArmed_ && !e.isCancelled() && actAt(e.position.x, e.position.y) == Act::bounce &&
+            actEnabled(Act::bounce)) {
+            context_.model.resample();
+            redraw();
+        }
         dragWavArmed_ = false;
     }
 
@@ -594,6 +600,8 @@ class Stage final : public Panel {
         }
     }
 
+    std::string resampledNote() const { return hba::core::midiNoteName(context_.model.resampleNote(), false); }
+
     std::string actLabel(Act which) const {
         const auto wav = context_.model.resampleState();
         switch (which) {
@@ -613,7 +621,7 @@ class Stage final : public Panel {
             return "LOAD AUDIO";
         case Act::bounce:
             return wav == ResampleState::rendering ? "RENDER..."
-                   : wav == ResampleState::ready   ? "DRAG WAV \xe2\x86\x97"
+                   : wav == ResampleState::ready   ? "DRAG " + resampledNote() + " WAV \xe2\x86\x97"
                                                    : "BOUNCE WAV";
         default:
             return {};
@@ -637,7 +645,9 @@ class Stage final : public Panel {
         case Act::load:
             return "Load audio";
         default:
-            return context_.model.resampleState() == ResampleState::ready ? "WAV ready to drag" : "Bounce WAV";
+            return context_.model.resampleState() == ResampleState::ready
+                       ? resampledNote() + " WAV ready to drag. Press to bounce the note played now"
+                       : "Bounce WAV";
         }
     }
 
@@ -772,9 +782,10 @@ class Stage final : public Panel {
             model.loadAudioFile();
             break;
         case Act::bounce:
-            if (model.resampleState() != ResampleState::ready) {
+            // A file that is ready is dragged, and a press let go in place bounces the note played now.
+            if (model.resampleState() != ResampleState::ready || button == visage::kMouseButtonNone) {
                 model.resample();
-            } else if (button != visage::kMouseButtonNone) {
+            } else {
                 dragWavArmed_ = true;
                 pressButton_ = button;
                 dragWavStartX_ = x;

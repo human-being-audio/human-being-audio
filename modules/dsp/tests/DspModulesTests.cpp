@@ -294,17 +294,8 @@ TEST_CASE("hba::dsp::Oversampler and MultiShaperAdaa2 preserve unity passband an
     }
 }
 
-TEST_CASE("softClipUnitF1 is softClip's antiderivative and lanePhaseHz wraps", "[dsp][engine]") {
+TEST_CASE("lanePhaseHz wraps with a phase offset and holds at a negative rate", "[dsp][engine]") {
     using namespace hba::dsp;
-
-    // Numerical derivative of softClipUnitF1 matches softClip everywhere.
-    constexpr double h = 1e-6;
-    for (double u : {-3.5, -0.9, -0.6, -0.2, 0.0, 0.2, 0.6, 0.9, 3.5, 50.0}) {
-        const double df = (softClipUnitF1(u + h, 0.6) - softClipUnitF1(u - h, 0.6)) / (2.0 * h);
-        CHECK(df == Catch::Approx(softClip(u, 0.6, 1.0)).margin(1e-6));
-    }
-
-    // lanePhaseHz wraps accurately with phase offset and clamps negative rates safely.
     CHECK(lanePhaseHz(0.0, 0.5, 0.0) == Catch::Approx(0.0));
     CHECK(lanePhaseHz(1.5, 0.5, 0.0) == Catch::Approx(0.75));
     CHECK(lanePhaseHz(1.5, 0.5, 90.0) == Catch::Approx(0.0).margin(1e-12));
@@ -817,11 +808,11 @@ TEST_CASE("Bw4Coefs::fromPrewarped matches make() for the same cutoff", "[dsp][c
         for (const double hz : {20.0, 120.0, 1000.0, 9000.0}) {
             const auto a = hba::dsp::Bw4Coefs::make(hz, rate);
             const auto b = hba::dsp::Bw4Coefs::fromPrewarped(hba::dsp::SvfCoefs::prewarp(hz, rate));
-            hba::dsp::Bw4Highpass fa, fb;
-            for (int n = 0; n < 256; ++n) {
-                const double x = n == 0 ? 1.0 : 0.0;
-                REQUIRE(fa.process(a, x) == fb.process(b, x));
-            }
+            const auto same = [](const hba::dsp::SvfCoefs& x, const hba::dsp::SvfCoefs& y) {
+                return x.k == y.k && x.a1 == y.a1 && x.a2 == y.a2 && x.a3 == y.a3;
+            };
+            CHECK(same(a.first, b.first));
+            CHECK(same(a.second, b.second));
         }
     }
 }

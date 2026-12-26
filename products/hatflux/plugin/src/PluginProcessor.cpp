@@ -124,10 +124,6 @@ bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
 Transport PluginProcessor::readTransport(int numSamples) {
     Transport tr{};
     if (hba::host::readHostTransport(getPlayHead(), tr)) {
-        if (!(std::isfinite(tr.bpm) && tr.bpm > 20.0 && tr.bpm < 400.0))
-            tr.bpm = 132.0;
-        if (!std::isfinite(tr.ppq))
-            tr.ppq = 0.0;
         if (const auto position = getPlayHead()->getPosition(); position && position->getIsLooping())
             if (const auto loop = position->getLoopPoints();
                 loop && std::isfinite(loop->ppqStart) && std::isfinite(loop->ppqEnd) && loop->ppqStart < loop->ppqEnd) {
