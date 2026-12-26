@@ -655,6 +655,65 @@ TEST_CASE("Retriggering a sounding note fades it out before starting again", "[e
     CHECK(retrig < 2.0f * steady + 1.0e-3f);
 }
 
+TEST_CASE("A note of another velocity steps neither the level nor the filter of the voice it takes over",
+          "[engine][velocity]") {
+    using vn::VoiceMode;
+    // The steepest sample-to-sample move in the 20 ms from a note at `next` over one at `held`, or, with `back`, from
+    // the return to it, wherever in the wave the change lands.
+    const auto steepest = [](VoiceMode mode, vn::ParamId depth, float held, float next, bool back, int late) {
+        vn::Engine engine;
+        engine.prepare(48000.0, 32);
+        auto p = dryParams();
+        p[vn::ParamId::source] = 0.0f;
+        p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+        p[vn::ParamId::ampAttack] = 1.0f;
+        p[vn::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vn::ParamId::velToAmp] = 0.0f;
+        p[vn::ParamId::velToFilt] = 0.0f;
+        p[depth] = 1.0f;
+        std::array<float, 32> l{}, r{};
+        float prev = 0.0f;
+        const auto run = [&](int blocks) {
+            float most = 0.0f;
+            for (int b = 0; b < blocks; ++b) {
+                engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 32);
+                for (const float x : l) {
+                    most = std::max(most, std::abs(x - prev));
+                    prev = x;
+                }
+            }
+            return most;
+        };
+        run(1);
+        // The two keys on their own MPE channels; Poly takes the same key again.
+        engine.noteOn(40, held, 2);
+        run(300 + late);
+        const int key = mode == VoiceMode::poly ? 40 : 41, channel = mode == VoiceMode::poly ? 2 : 3;
+        engine.noteOn(key, next, channel);
+        const float press = run(30);
+        run(300 + late);
+        engine.noteOff(key, channel);
+        return back ? run(30) : press;
+    };
+    const auto worst = [&](VoiceMode mode, vn::ParamId depth, float held, float next, bool back) {
+        float most = 0.0f;
+        for (int late = 0; late < 8; ++late)
+            most = std::max(most, steepest(mode, depth, held, next, back, late));
+        return most;
+    };
+    for (const auto mode : {VoiceMode::poly, VoiceMode::mono, VoiceMode::legato})
+        for (const auto depth : {vn::ParamId::velToAmp, vn::ParamId::velToFilt}) {
+            const float loud = worst(mode, depth, 1.0f, 1.0f, false);
+            const float press = worst(mode, depth, 1.0f, 0.1f, false);
+            const float louder = worst(mode, depth, 0.1f, 1.0f, false);
+            const float back = worst(mode, depth, 1.0f, 0.1f, true);
+            CAPTURE(static_cast<int>(mode), static_cast<int>(depth), loud, press, louder, back);
+            CHECK(press < 1.2f * loud);
+            CHECK(louder < 1.2f * loud);
+            CHECK(back < 1.2f * loud);
+        }
+}
+
 TEST_CASE("Sustain pedal holds Envelope Motion lanes at sustain and releases them when lifted", "[engine]") {
     vn::Engine eng;
     eng.prepare(48000.0, 256);

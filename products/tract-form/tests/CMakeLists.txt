@@ -4,7 +4,7 @@ target_link_libraries(tf_core_tests PRIVATE tf_core hba_core_testing Catch2::Cat
 target_compile_definitions(tf_core_tests PRIVATE TF_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(tf_core_tests DISCOVERY_MODE PRE_TEST)
 
-add_executable(tf_engine_tests engine/TruthTests.cpp engine/SequenceTests.cpp engine/OperatorTests.cpp engine/CaptureTests.cpp engine/PatternTests.cpp
+add_executable(tf_engine_tests engine/TruthTests.cpp engine/VelocityTests.cpp engine/SequenceTests.cpp engine/OperatorTests.cpp engine/CaptureTests.cpp engine/PatternTests.cpp
     engine/DryAuditionTests.cpp)
 target_compile_definitions(tf_engine_tests PRIVATE TF_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"
     TF_DRY_AUDITION_DIR="${PROJECT_BINARY_DIR}/dry-audition")

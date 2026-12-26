@@ -413,6 +413,7 @@ struct Voice : Pass {
     int memberChannel = 1;
     std::uint64_t age = 0;
     float velocity = 0.8f;
+    double playedVelocity = 0.8; // the velocity it sounds at: a note fading out for the next keeps its own
     float voiceRnd = 0.0f;
     float startRnd01 = 0.0f;
     float notePressure = 0.0f;
@@ -502,7 +503,6 @@ struct VoiceRun {
     dac::Preamp pre{};
     double preampBiasOut = 0.0;
     Drive drive{};
-    double velGain = 1.0;
     double panL = 1.0, panR = 1.0;
     double subRatio = 0.5;
     double startEff = 0.0;
@@ -772,6 +772,7 @@ struct Engine::Impl {
         v.sourcePending = true;
         v.fresh = true;
         v.oneShotDone = false;
+        v.playedVelocity = v.velocity;
         v.gate = 1.0;
         v.choked = false;
         for (auto& g : v.grains)
@@ -835,7 +836,7 @@ struct Engine::Impl {
         v.midiNote = midiNote;
         v.memberChannel = std::clamp(memberChannel, 1, 16);
         v.hit = playModeNow == PlayMode::slice && sliceOneShotNow;
-        // A legato note continues the one sounding, so its level does too: a new velocity would step the gain.
+        // A legato note continues the one sounding, so its level does too.
         if (!(legatoSlide && wasActive))
             v.velocity = std::clamp(velocity, 0.01f, 1.0f);
         v.notePressure = 0.0f;
@@ -1577,6 +1578,7 @@ struct Engine::Impl {
         Params modParams = params;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
+        const double velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / sampleRate);
         const double dcCoeff = 1.0 - (kTwoPi * 12.0 / sampleRate);
         const double declickStep = 1.0 / (kDeclickSeconds * sampleRate);
         const double oneShotStep = 1.0 / (kOneShotFadeSeconds * sampleRate);
@@ -1629,7 +1631,9 @@ struct Engine::Impl {
             vs[static_cast<std::size_t>(ModSource::ampEnv)] = v.ampEnv.level();
             vs[static_cast<std::size_t>(ModSource::fltEnv)] = v.fltEnv.level();
             vs[static_cast<std::size_t>(ModSource::key)] = std::clamp((v.currentPitch - 60.0) / 48.0, -1.0, 1.0);
-            vs[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+            // A voice whose fade is over restarts on this tick, at the new note's velocity.
+            vs[static_cast<std::size_t>(ModSource::vel)] =
+                v.restartPending && v.gate <= 0.0 ? static_cast<double>(v.velocity) : v.playedVelocity;
             vs[static_cast<std::size_t>(ModSource::voiceRnd)] = v.voiceRnd;
             const auto ch = static_cast<std::size_t>(v.memberChannel);
             const float chP = (v.memberChannel > 1) ? chPress[ch] : 0.0f;
@@ -1756,9 +1760,8 @@ struct Engine::Impl {
                 run.muLaw = muLaw;
                 run.subRatio = subRatio;
                 run.startEff = std::clamp(vp.start + vp.startRnd * static_cast<double>(v.startRnd01) +
-                                              vp.velToStart * static_cast<double>(v.velocity) * 0.5,
+                                              vp.velToStart * v.playedVelocity * 0.5,
                                           0.0, 1.0);
-                run.velGain = (1.0 - vp.velToAmp) + vp.velToAmp * static_cast<double>(v.velocity);
                 const double pan = std::clamp(vp.spread * static_cast<double>(v.voiceRnd), -1.0, 1.0);
                 const double panAngle = (pan + 1.0) * 0.25 * kPi;
                 run.panL = std::cos(panAngle) * 1.4142135623730951;
@@ -1860,7 +1863,7 @@ struct Engine::Impl {
                 // Filter: the setting glides with a 1.5 ms lag, its coefficients linearly across the tick.
                 const double keyOct = (v.currentPitch - 60.0) / 12.0;
                 const double scaleLog = vp.zKeytrack * keyOct + 5.0 * vp.zEnvAmt * v.fltEnv.level() +
-                                        vp.velToFilt * (static_cast<double>(v.velocity) - 0.5) * 3.0;
+                                        vp.velToFilt * (v.playedVelocity - 0.5) * 3.0;
                 if (!v.zInit) {
                     v.zMorph = vp.zMorph;
                     v.zFreq = vp.zFreq;
@@ -1956,6 +1959,8 @@ struct Engine::Impl {
                     }
                     ++activeNow;
                     v.currentPitch += (v.targetPitch - v.currentPitch) * glideCoef;
+                    if (!v.restartPending)
+                        v.playedVelocity += velocityCoef * (v.velocity - v.playedVelocity);
                     const auto& vp = voiceChunk[static_cast<std::size_t>(vi)];
                     const auto& run = runs[static_cast<std::size_t>(vi)];
                     const double memberBendSt =
@@ -2018,7 +2023,8 @@ struct Engine::Impl {
                         vPerSecond[static_cast<std::size_t>(vi)] = perSecond / clockHz;
                     }
 
-                    vAmp[static_cast<std::size_t>(vi)] = ae * run.velGain * v.gate;
+                    const double velGain = (1.0 - vp.velToAmp) + vp.velToAmp * v.playedVelocity;
+                    vAmp[static_cast<std::size_t>(vi)] = ae * velGain * v.gate;
                     peakAmpEnv = std::max(peakAmpEnv, ae);
                     peakFltEnv = std::max(peakFltEnv, fe);
                 }
