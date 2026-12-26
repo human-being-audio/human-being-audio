@@ -800,6 +800,49 @@ TEST_CASE("A sample that is not a number plays as silence, from the input or the
     }
 }
 
+TEST_CASE("Env falls 90% in its Release however loud the input", "[engine]") {
+    constexpr double sr = 48000.0;
+    for (const float sens : {6.0f, 18.0f}) {
+        CAPTURE(sens);
+        co::Engine engine;
+        engine.prepare(sr, 48);
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::envSens, sens);
+        params.set(co::ParamId::envRelease, 260.0f);
+        const auto env = [&engine] { return engine.telemetry().source[static_cast<std::size_t>(co::ModSource::env)]; };
+        std::vector<float> l(48000, 1.0f), r(48000, 1.0f);
+        processBlocks(engine, params, l, r, sr);
+        CHECK(env() > 0.999f);
+        CHECK(engine.telemetry().envLevel > 0.999f);
+        int ms = 0;
+        while (env() > 0.1f) {
+            REQUIRE(ms < 2000);
+            std::vector<float> quietL(48), quietR(48);
+            processBlocks(engine, params, quietL, quietR, sr);
+            ++ms;
+        }
+        CHECK(std::abs(ms - 260) < 4);
+        CHECK(engine.telemetry().envLevel < 0.11f);
+    }
+}
+
+TEST_CASE("Duck and Env to Morph go on hearing an input past full scale", "[engine]") {
+    // Sensitivity on a level the follower holds past 1: 0.5 and 18 dB is 3.97.
+    co::Engine engine;
+    engine.prepare(48000.0, 128);
+    engine.setRoutes({});
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::envSens, 18.0f);
+    params.set(co::ParamId::duck, 0.5f);
+    params.set(co::ParamId::morph, 0.0f);
+    params.set(co::ParamId::envToMorph, 0.1f);
+    std::vector<float> l(48000, 0.5f), r(48000, 0.5f);
+    processBlocks(engine, params, l, r, 48000.0);
+    const double level = 0.5 * hba::dsp::dbToGain(18.0);
+    CHECK(engine.telemetry().duckGain == Catch::Approx(1.0 / (1.0 + 4.5 * 0.5 * level)).epsilon(1.0e-3));
+    CHECK(engine.telemetry().effectiveMorph == Catch::Approx(0.1 * level).epsilon(1.0e-3));
+}
+
 TEST_CASE("A node brought back from Level 0 plays nothing from before it was turned down", "[engine]") {
     for (int e = 0; e < co::kNodeEngineCount; ++e) {
         NodeRig rig(static_cast<co::NodeEngine>(e));

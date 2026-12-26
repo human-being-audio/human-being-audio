@@ -1221,7 +1221,8 @@ struct Engine::Impl {
     hba::dsp::Smoother ceilingSmooth;
     hba::dsp::Smoother subLockSmooth;
 
-    double envLevel = 0.0;
+    // Env stops at 1. What Duck and Env to Morph hear goes on past it, so a louder input moves them further.
+    double envLevel = 0.0, keyLevel = 0.0;
     double duckGain = 1.0;
     double freePhaseQuarters = 0.0;
     double freeSec = 0.0;
@@ -1295,7 +1296,7 @@ struct Engine::Impl {
         tiltL.reset();
         tiltR.reset();
         limiter.reset();
-        envLevel = 0.0;
+        envLevel = keyLevel = 0.0;
         duckGain = 1.0;
         fbEnergyBtoA = fbEnergyDtoC = fbEnergySpiral = 0.0;
         controlCountdown = 0;
@@ -1506,7 +1507,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double envToMorph = Matrix::moved(params, sumsPre, ParamId::envToMorph);
         const double morphBase = Matrix::moved(params, sumsPre, ParamId::morph);
         const double swirlBase = Matrix::moved(params, sumsPre, ParamId::swirl);
-        tick.morph = std::clamp(morphBase + envToMorph * d.envLevel, 0.0, 1.0);
+        tick.morph = std::clamp(morphBase + envToMorph * d.keyLevel, 0.0, 1.0);
         tick.swirl = std::clamp(swirlBase, 0.0, 1.0);
 
         sources[static_cast<std::size_t>(ModSource::morph)] = tick.morph;
@@ -1584,9 +1585,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double detR =
             useSidechain ? (scRight != nullptr ? boundedSample(static_cast<double>(scRight[i]), 16.0) : detL) : rawR;
         const double detPeak = std::min(4.0, std::max(std::abs(detL), std::abs(detR)) * tick.envSensGain);
-        const double envCoef = detPeak > d.envLevel ? tick.envAtkCoef : tick.envRelCoef;
-        d.envLevel += envCoef * (detPeak - d.envLevel);
-        d.duckGain = 1.0 / (1.0 + 4.5 * duckAmt * d.envLevel);
+        const auto follow = [&tick](double& level, double target) noexcept HBA_NONBLOCKING {
+            level += (target > level ? tick.envAtkCoef : tick.envRelCoef) * (target - level);
+        };
+        follow(d.envLevel, std::min(1.0, detPeak));
+        follow(d.keyLevel, detPeak);
+        d.duckGain = 1.0 / (1.0 + 4.5 * duckAmt * d.keyLevel);
 
         const double effMorph = d.morphSmooth.step(tick.morph, smoothCoef);
         const double effSwirl = d.swirlSmooth.step(tick.swirl, smoothCoef);

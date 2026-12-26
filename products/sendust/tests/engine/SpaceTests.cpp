@@ -331,6 +331,33 @@ TEST_CASE("A tape frozen from the start takes nothing in", "[engine][space]") {
     CHECK(peak(out.l, 0, ms(400.0)) < 1.0e-6);
 }
 
+TEST_CASE("Env falls by 63% in its Release however loud the input, and Duck goes on hearing one past full scale",
+          "[engine][space]") {
+    rm::Engine eng;
+    eng.prepare(kSr, 48);
+    eng.setRoutes({});
+    rm::Params p = cleanEcho(120.0);
+    p[rm::ParamId::duck] = 0.5f;
+    p[rm::ParamId::envRelease] = 260.0f;
+    for (const float sens : {6.0f, 18.0f}) {
+        CAPTURE(sens);
+        p[rm::ParamId::envSens] = sens;
+        const auto env = [&eng] { return eng.telemetry().source[static_cast<std::size_t>(rm::ModSource::env)]; };
+        render(eng, p, ms(3000.0), [](int) { return 1.0f; });
+        CHECK(env() > 0.999f);
+        CHECK(eng.telemetry().envLevel == Catch::Approx(1.0).margin(1.0e-3));
+        CHECK(eng.telemetry().duckGain == Catch::Approx(1.0 / (1.0 + 4.5 * 0.5 * 2.0)).epsilon(5.0e-3));
+        int fell = 0;
+        while (env() > std::exp(-1.0)) {
+            REQUIRE(fell < 2000);
+            render(eng, p, ms(1.0), [](int) { return 0.0f; }, {}, 48);
+            ++fell;
+        }
+        CHECK(std::abs(fell - 260) < 4);
+        CHECK(eng.telemetry().envLevel < 0.37f);
+    }
+}
+
 TEST_CASE("Smear blurs each repeat toward a wash at the same level", "[engine][space]") {
     // How long the third repeat of a click takes to go from 10% to 90% of its energy.
     const auto spread = [](float smear) {

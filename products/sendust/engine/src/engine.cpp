@@ -133,7 +133,8 @@ struct Engine::Impl {
     hba::dsp::Lr4Split wetOutSubSplitL{}, wetOutSubSplitR{};
     double subLockRamp = 1.0, subLockMix = 1.0; // how much of the anchored sound plays: a switch between the two clicks
     hba::dsp::TransientSplit transientSplit{};
-    double envFollower = 0.0;
+    // Env stops at 1. What Duck hears goes on past it, so a louder input ducks further.
+    double envFollower = 0.0, duckFollower = 0.0;
     hba::dsp::Limiter limiter{};
 
     // Control-rate smoothed parameters & cached gains
@@ -358,7 +359,7 @@ struct Engine::Impl {
         limiter.reset();
         dcL.reset();
         dcR.reset();
-        envFollower = 0.0;
+        envFollower = duckFollower = 0.0;
         smSendGate = 1.0;
         smChokeGate = 1.0;
         activeHold = 0.0;
@@ -826,8 +827,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double keyL = useSc ? (std::isfinite(scLeft[i]) ? static_cast<double>(scLeft[i]) : 0.0) : inL;
         const double keyR = useSc ? (std::isfinite(scR[i]) ? static_cast<double>(scR[i]) : 0.0) : inR;
         const double keyEnv = std::max(std::abs(keyL), std::abs(keyR)) * d.envSensGain;
-        const double envCoef = keyEnv > d.envFollower ? d.envAttackCoef : d.envReleaseCoef;
-        d.envFollower += envCoef * (std::min(keyEnv, 2.0) - d.envFollower);
+        const auto follow = [&d](double& level, double target) noexcept HBA_NONBLOCKING {
+            level += (target > level ? d.envAttackCoef : d.envReleaseCoef) * (target - level);
+        };
+        follow(d.envFollower, std::min(keyEnv, 1.0));
+        follow(d.duckFollower, std::min(keyEnv, 2.0));
 
         // Tape Bus mode: 2x oversampled Jiles-Atherton WDF head with stereo magnetic crosstalk & exact latency
         // alignment
@@ -1054,7 +1058,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         wetL = (mid + side) * chokeDoor;
         wetR = (mid - side) * chokeDoor;
 
-        const double duckGain = 1.0 / (1.0 + 4.5 * d.smDuck * d.envFollower);
+        const double duckGain = 1.0 / (1.0 + 4.5 * d.smDuck * d.duckFollower);
         lastDuckGain = duckGain;
         wetL *= duckGain;
         wetR *= duckGain;
