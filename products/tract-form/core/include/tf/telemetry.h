@@ -12,7 +12,6 @@
 
 namespace tf {
 
-inline constexpr int kTelemetryWavePts = 128;
 inline constexpr int kTelemetrySpecBins = 48;
 
 struct VoiceTelemetry {
@@ -47,11 +46,8 @@ struct TelemetrySnapshot {
     int oversampling = 2;
 
     std::array<VoiceTelemetry, kMaxVoices> voices{};
-    std::array<float, kTelemetryWavePts> outWaveL{};
-    std::array<float, kTelemetryWavePts> outWaveR{};
     std::array<float, kTelemetrySpecBins> spectrum{};
 
-    ModSends modSends{};
     std::array<float, kModSourceCount> source{};
     std::array<float, kModCount> modPhases{};
     std::array<float, kModCount> modValues{};
