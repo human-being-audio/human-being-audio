@@ -638,3 +638,25 @@ TEST_CASE("A flat spectrum has no formant to move; a resonance moves with the ra
     none.finish();
     CHECK(none.formantGain(1000.0, 2.0) == 1.0);
 }
+
+TEST_CASE("Noise between partials shapes a spectrum only where it stands above them", "[dsp][sample]") {
+    const auto shape = [](double noiseBetween, double noiseAbove) {
+        SpectralEnvelope env;
+        env.clear();
+        for (const double hz : {523.0, 1046.0, 1569.0, 2092.0})
+            env.addPartial(hz, 1.0);
+        for (std::size_t b = 0; b < static_cast<std::size_t>(kBarkCount); ++b) {
+            const double width = kBarkEdgesHz[b + 1] - kBarkEdgesHz[b];
+            env.add(kBarkCentersHz[b], width * (kBarkCentersHz[b] < 2092.0 ? noiseBetween : noiseAbove));
+        }
+        env.finish();
+        return env;
+    };
+    const SpectralEnvelope clean = shape(0.0, 0.0), floor = shape(1.0e-8, 1.0e-8), loud = shape(1.0, 1.0e-8);
+    // The floor leaves the shape under the partials as it is with none, and is the shape above them.
+    for (const double hz : {150.0, 523.0, 800.0, 1200.0, 1700.0})
+        CHECK(std::abs(20.0 * std::log10(floor.level(hz) / clean.level(hz))) < 0.1);
+    CHECK(floor.level(6000.0) < 1.0e-2 * clean.level(6000.0));
+    // Noise louder than the partials on either side is the sound's own.
+    CHECK(loud.level(kBarkCentersHz[7]) > 5.0 * clean.level(kBarkCentersHz[7]));
+}
