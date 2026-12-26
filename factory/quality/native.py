@@ -1460,6 +1460,8 @@ REUSABLE_LANES = {
 # The runner image, Ubuntu's packages and the releases that the Python and website tests read all move on, so an older
 # pass says less about now.
 REUSE_WITHIN = timedelta(hours=3)
+# The most of a pull request's events that GitHub gives at once.
+EVENTS_READ = 100
 
 
 def record_name(base: str | None, cwd: Path = ROOT) -> str:
@@ -1473,22 +1475,26 @@ def record_name(base: str | None, cwd: Path = ROOT) -> str:
 def passed_by_pull_request(record: str) -> PassedRun | None:
     """The green run that left `record`, the queue candidate's tree and base, for the queued pull request.
     None, which tests everything, when GitHub does not answer or the newest such run leaves any doubt. An earlier
-    commit's run is in doubt: it followed that commit's own workflow, which could name any tree. So is a run that
-    someone re-ran: a check may have failed on this tree before it passed."""
+    commit's run is in doubt: it followed that commit's own workflow, which could name any tree. So is one against
+    another base, which followed that branch's workflow, and one that could read a cache only an earlier commit's
+    workflow can have saved. So is a run that someone re-ran: a check may have failed on this tree before it passed."""
     try:
         repo = os.environ["GITHUB_REPOSITORY"]
         queued = re.fullmatch(r"refs/heads/gh-readonly-queue/main/pr-(\d+)-\w+", os.environ["GITHUB_REF"])
+        if not queued:
+            raise ValueError(f"{os.environ['GITHUB_REF']} is not a pull request's place in main's queue")
+        number = int(queued[1])
 
-        def read(path: str) -> dict:
-            command = ["gh", "api", f"repos/{repo}/actions/{path}"]
+        def read(path: str, *options: str) -> dict:
+            command = ["gh", "api", f"repos/{repo}/{path}", *options]
             answer = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=60)
             return json.loads(answer.stdout)
 
-        records = read(f"artifacts?name={record}")["artifacts"]
+        records = read(f"actions/artifacts?name={record}")["artifacts"]
         if not records:
             raise ValueError("no pull request's run tested this tree on this base")
-        run = read(f"runs/{max(records, key=lambda found: found['id'])['workflow_run']['id']}")
-        listed = read(f"runs/{run['id']}/jobs?per_page=100")
+        run = read(f"actions/runs/{max(records, key=lambda found: found['id'])['workflow_run']['id']}")
+        listed = read(f"actions/runs/{run['id']}/jobs?per_page=100")
         jobs = [
             JobResult(
                 job["name"],
@@ -1497,17 +1503,23 @@ def passed_by_pull_request(record: str) -> PassedRun | None:
             )
             for job in listed["jobs"]
         ]
+        history = read(f"issues/{number}/events?per_page={EVENTS_READ}", "--jq", "{events: [.[].event]}")["events"]
+        caches = read(f"actions/caches?ref=refs/pull/{number}/merge")["total_count"]
         # GitHub lists each open pull request with the head it has now, not the one the run tested.
         heads = {(pr["number"], pr["head"]["sha"]) for pr in run["pull_requests"]}
+        bases = {pr["base"]["ref"] for pr in run["pull_requests"]}
         age = datetime.now(timezone.utc) - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
         for trusted, doubt in (
             (run["event"] == "pull_request", "is not a pull request's"),
             (run["path"] == ".github/workflows/native.yml", "is another workflow's"),
             (run["head_repository"]["full_name"] == repo, "comes from a fork"),
+            ((number, run["head_sha"]) in heads, "did not test the queued pull request's last commit"),
+            (bases == {"main"}, "may have tested a pull request into another branch"),
             (
-                queued and (int(queued[1]), run["head_sha"]) in heads,
-                "did not test the queued pull request's last commit",
+                len(history) < EVENTS_READ and not any("base" in event for event in history),
+                "may be from before the pull request's base changed",
             ),
+            (caches == 0, "could read a cache its own pull request saved"),
             (run["run_attempt"] == 1, "was run again"),
             (age < REUSE_WITHIN, f"is over {REUSE_WITHIN} old"),
             (listed["total_count"] == len(jobs), "has more jobs than were read"),

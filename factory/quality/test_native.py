@@ -1289,6 +1289,8 @@ class NativeQualityTests(unittest.TestCase):
         records: list[dict] | None = None,
         answers: list[str | Exception] | None = None,
         env: dict[str, str] | None = None,
+        events: Sequence[str] = ("labeled", "added_to_merge_queue"),
+        caches: int = 0,
         **run: object,
     ) -> tuple[native.Plan, str, str]:
         """`plan` as a queue run leaves it when GitHub reports this pull request run, with the log and job summary."""
@@ -1300,7 +1302,7 @@ class NativeQualityTests(unittest.TestCase):
             "path": ".github/workflows/native.yml",
             "head_repository": {"full_name": "studio/repo"},
             "head_sha": "a1",
-            "pull_requests": [{"number": 12, "head": {"sha": "a1"}}],
+            "pull_requests": [{"number": 12, "head": {"sha": "a1"}, "base": {"ref": "main"}}],
             "run_attempt": 1,
             "created_at": (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "total_count": len(jobs),
@@ -1310,6 +1312,8 @@ class NativeQualityTests(unittest.TestCase):
             json.dumps({"artifacts": [{"id": 1, "workflow_run": {"id": 7}}] if records is None else records}),
             json.dumps(found),
             json.dumps({"total_count": found["total_count"], "jobs": jobs}),
+            json.dumps({"events": list(events)}),
+            json.dumps({"total_count": caches, "actions_caches": []}),
         ]
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as log:
             summary = Path(folder) / "summary.md"
@@ -1379,6 +1383,8 @@ class NativeQualityTests(unittest.TestCase):
                 "gh api repos/studio/repo/actions/artifacts?name=studio-tree-t-b",
                 "gh api repos/studio/repo/actions/runs/7",
                 "gh api repos/studio/repo/actions/runs/7/jobs?per_page=100",
+                "gh api repos/studio/repo/issues/12/events?per_page=100 --jq {events: [.[].event]}",
+                "gh api repos/studio/repo/actions/caches?ref=refs/pull/12/merge",
             ],
         )
         for told in (log, summary):
@@ -1429,6 +1435,7 @@ class NativeQualityTests(unittest.TestCase):
         ungated = [{**j, "conclusion": "failure"} if j["name"] == native.GATE else j for j in jobs]
         refused = subprocess.CalledProcessError(1, "gh")
         found, run = json.dumps({"artifacts": [{"id": 1, "workflow_run": {"id": 7}}]}), json.dumps({"id": 7})
+        none = json.dumps({"total_count": 0, "jobs": []})
         cases: list[tuple[str, dict[str, Any], str]] = [
             ("no run recorded this tree and base", {"records": []}, "no pull request's run tested this tree"),
             ("a queue or main run", {"event": "merge_group"}, "is not a pull request's"),
@@ -1437,12 +1444,25 @@ class NativeQualityTests(unittest.TestCase):
             ("a deleted fork", {"head_repository": None}, "TypeError"),
             (
                 "another pull request",
-                {"pull_requests": [{"number": 1, "head": {"sha": "a1"}}]},
+                {"pull_requests": [{"number": 1, "head": {"sha": "a1"}, "base": {"ref": "main"}}]},
                 "did not test the queued",
             ),
+            (
+                "the same commit in a pull request into another branch",
+                {
+                    "pull_requests": [
+                        {"number": 12, "head": {"sha": "a1"}, "base": {"ref": "main"}},
+                        {"number": 13, "head": {"sha": "a1"}, "base": {"ref": "other"}},
+                    ]
+                },
+                "into another branch",
+            ),
+            ("a pull request pointed at main later", {"events": ["base_ref_changed"]}, "base changed"),
+            ("more events than were read", {"events": ["labeled"] * 100}, "base changed"),
+            ("a cache of the pull request's own", {"caches": 1}, "could read a cache"),
             ("an earlier commit of the pull request", {"head_sha": "a0"}, "did not test the queued"),
             ("a closed pull request", {"pull_requests": []}, "did not test the queued"),
-            ("no queue branch", {"env": {"GITHUB_REF": "refs/heads/main"}}, "did not test the queued"),
+            ("no queue branch", {"env": {"GITHUB_REF": "refs/heads/main"}}, "place in main's queue"),
             ("a run someone re-ran", {"run_attempt": 2}, "was run again"),
             ("an old run", {"created_at": "2026-12-01T00:00:00Z"}, "is over 3:00:00 old"),
             ("more jobs than a page", {"total_count": 101}, "has more jobs"),
@@ -1451,6 +1471,12 @@ class NativeQualityTests(unittest.TestCase):
             ("GitHub refuses the record", {"answers": [refused]}, "CalledProcessError"),
             ("GitHub refuses the run", {"answers": [found, refused]}, "CalledProcessError"),
             ("GitHub refuses the jobs", {"answers": [found, run, refused]}, "CalledProcessError"),
+            ("GitHub refuses the events", {"answers": [found, run, none, refused]}, "CalledProcessError"),
+            (
+                "GitHub refuses the caches",
+                {"answers": [found, run, none, '{"events": []}', refused]},
+                "CalledProcessError",
+            ),
             ("GitHub hangs", {"answers": [subprocess.TimeoutExpired("gh", 60)]}, "TimeoutExpired"),
             ("no gh", {"answers": [FileNotFoundError("gh")]}, "FileNotFoundError"),
             ("an answer that is not JSON", {"answers": ["<html>"]}, "JSONDecodeError"),

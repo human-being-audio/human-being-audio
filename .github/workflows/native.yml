@@ -32,6 +32,8 @@ jobs:
     permissions:
       actions: write
       contents: read
+      # Whether a queued pull request ever changed its base (native.py passed_by_pull_request).
+      pull-requests: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       ubuntu_batches: ${{ steps.plan.outputs.ubuntu_batches }}
