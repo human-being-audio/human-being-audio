@@ -95,7 +95,6 @@ using ModDest = Matrix::Dest;
 using ModDestInfo = Matrix::DestInfo;
 inline constexpr int kModDestCount = Matrix::kDestCount;
 inline constexpr auto& kModDests = Matrix::kDests;
-inline constexpr auto& kModDestIndex = Matrix::kDestIndex;
 static_assert(kModDestCount < 256, "ModDest is a byte");
 
 constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }
@@ -145,12 +144,6 @@ inline Params applySums(const Params& params, const Matrix::Sums& sums, ModTimin
 }
 inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     return applySums(applySums(params, sums, ModTiming::hit), sums, ModTiming::block);
-}
-
-// The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
-// modulation ring shows.
-inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return Matrix::shown(params, modSums(routes, sources));
 }
 
 // The Random source's level for the phrase that starts on `bar` with seed `seed`: a hash of both, so a looped

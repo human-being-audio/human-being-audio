@@ -1131,7 +1131,7 @@ void LivecutAudioProcessor::processOutput(int, float dryLeft, float dryRight, fl
         wetHold.process(left, right, processingBeatsPerSample);
         mixer.process(dryLeft, dryRight, left, right);
     }
-    waves.add(stream->cutter, dryLeft, dryRight, left, right);
+    waves.add(stream->cutter, dryLeft, dryRight);
 }
 void LivecutAudioProcessor::renderSpectralOutput(const livecut::spectral::Result& result, float& left, float& right) {
     const auto& packet = result.packet;

@@ -178,10 +178,9 @@ struct Telemetry {
     PhraseReport phrase{};
     double position = 0.0;
 
-    // The level over the phrase (peak absolute value a bin, kWaveBinsPerBar a bar): the input as each moment of the
-    // phrase read it, and what Livecut sent out at that moment.
+    // The input's level over the phrase (peak absolute value a bin, kWaveBinsPerBar a bar), as each moment of the
+    // phrase read it.
     std::array<float, kWaveBins> inputWave{};
-    std::array<float, kWaveBins> outputWave{};
     SliceWave slice{};
 
     // The meters: sample peaks over the last block, before and after Livecut, and the limiter's gain reduction (dB).

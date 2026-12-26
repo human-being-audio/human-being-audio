@@ -770,12 +770,11 @@ TEST_CASE("The waves hold each bin's peak over the phrase, and start afresh with
     std::uint32_t phrase = 0;
     for (std::int64_t i = 0; i < 6 * bar; ++i) {
         rig.block(static_cast<double>(i) * beatsPerFrame(120.0), 120.0, 1);
-        const auto at = static_cast<std::size_t>(i);
         if (rig.cutter->phraseNumber() != phrase) {
             phrase = rig.cutter->phraseNumber();
             waves->copyTo(*telemetry);
         }
-        waves->add(*rig.cutter, 1.0f, 0.0f, rig.outputLeft[at], rig.outputRight[at]);
+        waves->add(*rig.cutter, 1.0f, 0.0f);
     }
     // The input bins of the phrase that ended are full up to its length, and none past it.
     waves->copyTo(*telemetry);
