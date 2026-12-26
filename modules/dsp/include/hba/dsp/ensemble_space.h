@@ -22,6 +22,9 @@ inline int nextPow2Clamped(int needed, int lo, int hi) noexcept {
     return std::clamp(p, lo, hi);
 }
 
+// The chorus's 30 ms and the echo's longest diffusion line at 768 kHz, the highest rate prepare() takes.
+inline constexpr int kMostSamples = 1 << 15;
+
 struct SymphonicEnsemble {
     std::vector<float> bufL;
     std::vector<float> bufR;
@@ -49,7 +52,7 @@ struct SymphonicEnsemble {
         constexpr double kTwoPiD = 6.28318530717958647692;
         dampAlpha = std::exp(-kTwoPiD * 9500.0 / fs);
         const int need = static_cast<int>(std::ceil(fs * 0.030)) + 16;
-        bufSize = nextPow2Clamped(need, 2048, 8192);
+        bufSize = nextPow2Clamped(need, 2048, kMostSamples);
         mask = bufSize - 1;
         bufL.assign(static_cast<std::size_t>(bufSize), 0.0f);
         bufR.assign(static_cast<std::size_t>(bufSize), 0.0f);
@@ -366,7 +369,7 @@ struct HadamardCrystalEcho {
         mainR.data.assign(static_cast<std::size_t>(std::ceil(fs * longest * kRightTime)) + 8, 0.f);
 
         const int needDiff = static_cast<int>(std::ceil(1500.0 * fs / 48000.0)) + 16;
-        diffSize = nextPow2Clamped(needDiff, 2048, 8192);
+        diffSize = nextPow2Clamped(needDiff, 2048, kMostSamples);
         diffMask = diffSize - 1;
         for (auto& d : diff)
             d.assign(static_cast<std::size_t>(diffSize), 0.0f);
