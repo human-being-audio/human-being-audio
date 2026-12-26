@@ -193,6 +193,14 @@ enum class ParamId : std::uint8_t {
     eqHighDb,
     keysMode,
     keysLane,
+    voice1Output,
+    voice2Output,
+    voice3Output,
+    voice4Output,
+    voice5Output,
+    voice6Output,
+    voice7Output,
+    voice8Output,
 
     count
 };
@@ -224,6 +232,9 @@ constexpr int voiceOf(ParamId id) noexcept {
 }
 constexpr kit::Field fieldOf(ParamId id) noexcept {
     return static_cast<kit::Field>((static_cast<int>(id) - static_cast<int>(ParamId::voice1Engine)) % kit::kFieldCount);
+}
+constexpr ParamId voiceOutputParam(int lane) noexcept {
+    return static_cast<ParamId>(static_cast<int>(ParamId::voice1Output) + std::clamp(lane, 0, kit::kVoiceCount - 1));
 }
 
 // Where a Motion modulator sends its value besides its routes: nowhere, a MIDI CC, channel pressure or pitch bend.
@@ -327,6 +338,7 @@ inline constexpr auto& busFilter = kit::kBusFilterNames;
 inline constexpr std::array<std::string_view, 6> keysMode{"Off", "Lanes", "Pitch", "RND", "Roll", "Flam"};
 inline constexpr std::array<std::string_view, kit::kVoiceCount> keysLane{"Kick",       "Snare",    "Ghost",  "Clap",
                                                                          "Closed hat", "Open hat", "Perc A", "Perc B"};
+inline constexpr auto& voiceOutput = kit::kOutputNames;
 } // namespace choices
 
 inline constexpr std::array<double, 3> kSeqRateMultipliers{0.5, 1.0, 2.0};
@@ -541,10 +553,23 @@ inline constexpr std::array<ParamSpec, 2> kKeysRows{{
     detail::choice("keysLane", "Keys lane", choices::keysLane, 0, ParamGroup::pad, false),
 }};
 
+// Where each lane's drum plays: Main (through the shared bus) or its own dry stereo output bus.
+inline constexpr std::array<ParamSpec, kit::kVoiceCount> kOutputRows{{
+    detail::choice("voice1Output", "Kick output", choices::voiceOutput, 0, voiceGroup(0), false),
+    detail::choice("voice2Output", "Snare output", choices::voiceOutput, 0, voiceGroup(1), false),
+    detail::choice("voice3Output", "Ghost output", choices::voiceOutput, 0, voiceGroup(2), false),
+    detail::choice("voice4Output", "Clap output", choices::voiceOutput, 0, voiceGroup(3), false),
+    detail::choice("voice5Output", "Closed hat output", choices::voiceOutput, 0, voiceGroup(4), false),
+    detail::choice("voice6Output", "Open hat output", choices::voiceOutput, 0, voiceGroup(5), false),
+    detail::choice("voice7Output", "Perc A output", choices::voiceOutput, 0, voiceGroup(6), false),
+    detail::choice("voice8Output", "Perc B output", choices::voiceOutput, 0, voiceGroup(7), false),
+}};
+
 inline constexpr auto kParams =
     hba::core::hostTable(hba::core::joinRows(kBaseRows, CL_VOICE(1, "Kick"), CL_VOICE(2, "Snare"), CL_VOICE(3, "Ghost"),
                                              CL_VOICE(4, "Clap"), CL_VOICE(5, "Closed hat"), CL_VOICE(6, "Open hat"),
-                                             CL_VOICE(7, "Perc A"), CL_VOICE(8, "Perc B"), kBusRows, kKeysRows),
+                                             CL_VOICE(7, "Perc A"), CL_VOICE(8, "Perc B"), kBusRows, kKeysRows,
+                                             kOutputRows),
                          {"noteMap", "padTouch", "padHold", "audition"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
@@ -709,7 +734,15 @@ inline constexpr std::array<KeyAt, kParamCount> kKeysInEnumOrder{{CL_KEY_AT(macr
                                                                   CL_KEY_AT(eqHighHz),
                                                                   CL_KEY_AT(eqHighDb),
                                                                   CL_KEY_AT(keysMode),
-                                                                  CL_KEY_AT(keysLane)}};
+                                                                  CL_KEY_AT(keysLane),
+                                                                  CL_KEY_AT(voice1Output),
+                                                                  CL_KEY_AT(voice2Output),
+                                                                  CL_KEY_AT(voice3Output),
+                                                                  CL_KEY_AT(voice4Output),
+                                                                  CL_KEY_AT(voice5Output),
+                                                                  CL_KEY_AT(voice6Output),
+                                                                  CL_KEY_AT(voice7Output),
+                                                                  CL_KEY_AT(voice8Output)}};
 #undef CL_KEY_AT
 
 constexpr bool tableFollowsParamId() noexcept {
@@ -736,6 +769,8 @@ static_assert(spec(voiceParam(0, kit::Field::engine)).key == "voice1Engine" &&
                   voiceOf(ParamId::voice8Filter) == 7 && voiceOf(ParamId::busFilter) == -1 &&
                   voiceOf(ParamId::motion2Send) == -1 && fieldOf(ParamId::voice5Decay) == kit::Field::decay,
               "each voice's parameters run in kit::Field order, lane by lane");
+static_assert(spec(voiceOutputParam(0)).key == "voice1Output" && spec(voiceOutputParam(7)).key == "voice8Output",
+              "each lane's output routing parameter runs in lane order");
 
 // The number of featured controls.
 constexpr int featuredCount() noexcept {

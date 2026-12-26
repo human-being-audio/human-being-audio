@@ -5,6 +5,7 @@
 // Pure C++20, zero allocation after prepare(), [[clang::nonblocking]].
 #pragma once
 
+#include "cl/engine.h"
 #include "cl/kit.h"
 #include "cl/params.h"
 
@@ -36,9 +37,12 @@ class DrumVoice {
 
     bool active() const noexcept HBA_NONBLOCKING { return active_; }
     bool filtered() const noexcept HBA_NONBLOCKING { return voice_.filter; }
+    int output() const noexcept HBA_NONBLOCKING { return output_; }
 
-    void start(const kit::Voice& v, double velocity, double sampleRate, std::uint32_t seed) noexcept HBA_NONBLOCKING {
+    void start(const kit::Voice& v, double velocity, double sampleRate, std::uint32_t seed,
+               int output = 0) noexcept HBA_NONBLOCKING {
         voice_ = v;
+        output_ = std::clamp(output, 0, kit::kVoiceCount);
         fs_ = sampleRate > 1000.0 ? sampleRate : 48000.0;
         noiseScale_ = hba::dsp::noiseRateScale(fs_);
         active_ = true;
@@ -348,6 +352,7 @@ class DrumVoice {
     }
 
     kit::Voice voice_{};
+    int output_ = 0;
     double fs_ = 48000.0;
     bool active_ = false;
     int n_ = 0;
@@ -505,7 +510,7 @@ class DrumKit {
         seed_ = 0x2545F491u;
     }
 
-    void trigger(int lane, const kit::Voice& voice, double velocity) noexcept HBA_NONBLOCKING {
+    void trigger(int lane, const kit::Voice& voice, double velocity, int output = 0) noexcept HBA_NONBLOCKING {
         if (lane < 0 || lane >= kit::kVoiceCount)
             return;
         auto& pair = slots_[static_cast<std::size_t>(lane)];
@@ -514,7 +519,7 @@ class DrumKit {
             pick = next_[static_cast<std::size_t>(lane)];
         pair[static_cast<std::size_t>(1 - pick)].steal();
         seed_ = seed_ * 1664525u + 1013904223u;
-        pair[static_cast<std::size_t>(pick)].start(voice, velocity, fs_, seed_);
+        pair[static_cast<std::size_t>(pick)].start(voice, velocity, fs_, seed_, output);
         next_[static_cast<std::size_t>(lane)] = 1 - pick;
         if (lane == kClosedHat)
             for (auto& v : slots_[static_cast<std::size_t>(kOpenHat)])
@@ -533,10 +538,11 @@ class DrumKit {
         return false;
     }
 
-    // Adds `numSamples` of the kit through the bus into `left` and `right`, its gain gliding to `gain` (10 ms). A kit
-    // turned down to nothing stops every voice.
-    void render(const BusSettings& bus, double gain, float* left, float* right,
-                int numSamples) noexcept HBA_NONBLOCKING {
+    // Adds `numSamples` of the kit through the bus into `left` and `right`, its gain gliding to `gain` (10 ms).
+    // Voices whose output targets a connected stereo aux bus in `aux` render dry (scaled by the same gain) straight
+    // into that bus; disabled aux buses fall back to Main. A kit turned down to nothing stops every voice.
+    void render(const BusSettings& bus, double gain, float* left, float* right, int numSamples,
+                const AuxOutputs* aux = nullptr) noexcept HBA_NONBLOCKING {
         if (gain <= 0.0 && gain_ < 1.0e-5) {
             if (active())
                 reset();
@@ -556,17 +562,27 @@ class DrumKit {
             return;
         for (int i = 0; i < numSamples; ++i) {
             double fl = 0.0, fr = 0.0, dl = 0.0, dr = 0.0;
+            std::array<double, kit::kVoiceCount> auxL{}, auxR{};
             // The duck glides over a millisecond, into the kick's hit and out of a retrigger, so no tail is cut.
             const double duckTarget = kit::pumpGain(bus.pump, sinceKick_, kickVelocity_);
             duck_ = duckTarget + (duck_ - duckTarget) * glideCoef_;
             const double duck = duck_;
-            bool sounding = false, filtering = false;
+            bool anySounding = false, filtering = false, auxActive = false;
             for (int lane = 0; lane < kit::kVoiceCount; ++lane) {
                 double l = 0.0, r = 0.0, lf = 0.0, rf = 0.0;
                 for (auto& v : slots_[static_cast<std::size_t>(lane)]) {
                     if (!v.active())
                         continue;
-                    sounding = true;
+                    anySounding = true;
+                    const int out = v.output();
+                    if (aux != nullptr && out > 0 && out <= kit::kVoiceCount) {
+                        const auto idx = static_cast<std::size_t>(out - 1);
+                        if ((*aux)[idx].left != nullptr && (*aux)[idx].right != nullptr) {
+                            auxActive = true;
+                            v.render(auxL[idx], auxR[idx]);
+                            continue;
+                        }
+                    }
                     if (v.filtered()) {
                         filtering = true;
                         v.render(lf, rf);
@@ -583,7 +599,7 @@ class DrumKit {
             if (sinceKick_ >= 0.0)
                 sinceKick_ += step;
             const int ring = static_cast<int>(kBusRingSeconds * fs_);
-            quiet_ = sounding ? ring : quiet_ - 1;
+            quiet_ = anySounding ? ring : quiet_ - 1;
             cutoff_ = cutoffTarget_ + (cutoff_ - cutoffTarget_) * smoothCoef_;
             double l = dl, r = dr;
             // The filter runs only while a voice plays into it (and rings on after): its ladders have a noise floor of
@@ -629,6 +645,15 @@ class DrumKit {
             gain_ = gain + (gain_ - gain) * gainCoef_;
             left[i] += static_cast<float>(l * gain_);
             right[i] += static_cast<float>(r * gain_);
+            if (auxActive) {
+                for (std::size_t b = 0; b < kit::kVoiceCount; ++b) {
+                    const auto& dst = (*aux)[b];
+                    if (dst.left != nullptr && dst.right != nullptr && (auxL[b] != 0.0 || auxR[b] != 0.0)) {
+                        dst.left[i] += static_cast<float>(auxL[b] * gain_);
+                        dst.right[i] += static_cast<float>(auxR[b] * gain_);
+                    }
+                }
+            }
         }
     }
 

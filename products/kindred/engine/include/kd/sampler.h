@@ -19,6 +19,13 @@ using SoundKeys = std::array<std::array<std::uint8_t, 32>, kPads>;
 // Solo wins: while any pad is soloed, exactly the soloed pads sound, muted or not.
 bool audible(const Params&, std::size_t pad) noexcept HBA_NONBLOCKING;
 
+// A non-interleaved stereo output buffer pair for an aux bus (null pointers indicate a disabled bus).
+struct StereoOut {
+    float* left = nullptr;
+    float* right = nullptr;
+};
+using AuxOutputs = std::array<StereoOut, kPads>;
+
 // One pad's values as the voice plays them this control tick. Classic takes Start at the hit; every other engine moves
 // its head with it.
 struct PadPlay {
@@ -30,7 +37,7 @@ struct PadPlay {
     PadMode mode = PadMode::oneShot;
     PadEngine engine = PadEngine::classic;
     bool reverse = false;
-    int choke = 0, bus = 0;
+    int choke = 0, bus = 0, output = 0;
     // The sample engines' rows, in hba::core::SampleField's order.
     std::array<float, hba::core::kSampleFieldCount> rows{};
     // Whether Granular keeps to a voice's budget, thinning its quietest taps where their grains would cost more: off
@@ -195,6 +202,9 @@ class Sampler {
     void stopMidi(int channel = 0) noexcept HBA_NONBLOCKING;
     void panic() noexcept HBA_NONBLOCKING;
     void addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING;
+    // Multi-output overload: pads routed to a connected stereo aux bus write into `aux[bus - 1]` (keeping Bus and
+    // Output levels so summing all outputs nulls against Main); disabled aux buses fall back to Main.
+    void addTo(float* l, float* r, int frames, float gain, const AuxOutputs& aux) noexcept HBA_NONBLOCKING;
     // Audio thread, after addTo: what the block played.
     const Report& report() const noexcept HBA_NONBLOCKING;
     // The pads set to Additive whose clips have no model yet and those set to Spectral whose clips have no measured

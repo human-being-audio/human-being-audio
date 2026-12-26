@@ -30,6 +30,9 @@
 namespace cl::kit {
 
 inline constexpr int kVoiceCount = 8;
+inline constexpr int kOutputCount = 1 + kVoiceCount;
+inline constexpr std::array<std::string_view, kOutputCount> kOutputNames{
+    "Main", "Kick", "Snare", "Ghost", "Clap", "Closed hat", "Open hat", "Perc A", "Perc B"};
 
 enum class Engine : std::uint8_t { oscillator = 0, resonator = 1, noise = 2, metal = 3, clap = 4 };
 inline constexpr int kEngineCount = 5;

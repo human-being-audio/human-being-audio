@@ -43,16 +43,34 @@ bool valid(const Session& s) {
 }
 } // namespace
 
+Processor::BusesProperties Processor::makeOutputBuses() {
+    auto buses = BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true);
+    for (int pad = 0; pad < kPadCount; ++pad)
+        buses = buses.withOutput(hba::host::toJuce(kPadNames[static_cast<std::size_t>(pad)]),
+                                 juce::AudioChannelSet::stereo(), true);
+    return buses;
+}
+
 Processor::Processor(juce::File cache)
-    : StudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+    : StudioProcessor(makeOutputBuses()),
       state(*this, nullptr, "Kindred", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("KindredModCurves"), true), modulation(state), kit(state),
       presets(state, curves, modulation, kit), folder(std::move(cache)), values_(state, kParams) {}
 Processor::~Processor() { stopUpdates(); }
 
 bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
-    return buses.getMainInputChannelSet().isDisabled() &&
-           buses.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    for (const auto& in : buses.inputBuses)
+        if (!in.isDisabled())
+            return false;
+    if (buses.outputBuses.size() != kOutputCount ||
+        buses.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
+    for (int b = 1; b < kOutputCount; ++b) {
+        const auto& aux = buses.outputBuses.getReference(b);
+        if (aux != juce::AudioChannelSet::stereo() && !aux.isDisabled())
+            return false;
+    }
+    return true;
 }
 
 void Processor::prepareToPlay(double rate, int) {
@@ -100,10 +118,37 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     bypassed_ = false;
     learn_.process(midi, mpe.on());
     const int frames = audio.getNumSamples();
-    if (audio.getNumChannels() < 2 || !prepared()) {
+    if (!prepared()) {
         audio.clear();
         midi.clear();
         return;
+    }
+    const int totalChannels = audio.getNumChannels();
+    const int mainOffset = getChannelIndexInProcessBlockBuffer(false, 0, 0);
+    const int mainChannels = getChannelCountOfBus(false, 0);
+    if (mainChannels < 2 || mainOffset + mainChannels > totalChannels) {
+        audio.clear();
+        midi.clear();
+        return;
+    }
+    auto mainBus = getBusBuffer(audio, false, 0);
+    std::array<float*, kPads> auxL{};
+    std::array<float*, kPads> auxR{};
+    for (int pad = 0; pad < kPads; ++pad) {
+        const int busIdx = pad + 1;
+        const auto* bus = getBus(false, busIdx);
+        if (bus == nullptr || !bus->isEnabled())
+            continue;
+        const int chOffset = getChannelIndexInProcessBlockBuffer(false, busIdx, 0);
+        const int busChannels = getChannelCountOfBus(false, busIdx);
+        if (busChannels < 2 || chOffset + busChannels > totalChannels)
+            continue;
+        if (frames > 0) {
+            audio.clear(chOffset, 0, frames);
+            audio.clear(chOffset + 1, 0, frames);
+        }
+        auxL[static_cast<std::size_t>(pad)] = audio.getWritePointer(chOffset);
+        auxR[static_cast<std::size_t>(pad)] = audio.getWritePointer(chOffset + 1);
     }
     Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
@@ -131,8 +176,14 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     int offset = 0;
     auto play = [&](int to) {
         if (to > offset) {
-            engine.process(audio.getWritePointer(0, offset), audio.getWritePointer(1, offset), to - offset, gain);
-            sampler.addTo(audio.getWritePointer(0, offset), audio.getWritePointer(1, offset), to - offset, 1);
+            AuxOutputs aux{};
+            for (int pad = 0; pad < kPads; ++pad) {
+                const auto idx = static_cast<std::size_t>(pad);
+                if (auxL[idx] != nullptr && auxR[idx] != nullptr)
+                    aux[idx] = {auxL[idx] + offset, auxR[idx] + offset};
+            }
+            engine.process(mainBus.getWritePointer(0, offset), mainBus.getWritePointer(1, offset), to - offset, gain);
+            sampler.addTo(mainBus.getWritePointer(0, offset), mainBus.getWritePointer(1, offset), to - offset, 1, aux);
             offset = to;
         }
     };
@@ -172,7 +223,7 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     play(frames);
     midi.clear();
     telemetry.publish(sampler.report());
-    const auto peaks = hba::host::samplePeaks(audio.getReadPointer(0), audio.getReadPointer(1), frames);
+    const auto peaks = hba::host::samplePeaks(mainBus.getReadPointer(0), mainBus.getReadPointer(1), frames);
     meterLeft.publishPeak(peaks.left);
     meterRight.publishPeak(peaks.right);
 }

@@ -11,7 +11,7 @@
 
 namespace cl {
 
-inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 59> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"density", "Brings in Groove steps from 0 to 50% and Detail steps from 50 to 100%, strongest beats first; Core "
                 "always plays."},
@@ -91,6 +91,8 @@ inline constexpr std::array<hba::core::ParamHelp, 58> kParamHelp{{
     {"voice{n}Pan", "Places the drum from left to right, at constant power."},
     {"voice{n}Filter", "Sends the drum through the bus's filter; off, it skips the filter but still plays through "
                        "Drive, Glue and the EQ."},
+    {"voice{n}Output", "Sends the drum to Main (through the bus) or to its own stereo output (dry, at the kit's "
+                       "level)."},
     {"busFilter", "Picks the kit filter's type: low-pass 24 or 12 dB, high-pass 24 or 12, band-pass, comb or vowel."},
     {"busCutoff", "Sets the kit filter's cutoff, from 20 Hz to 20 kHz, for the drums whose Filter is on."},
     {"busResonance", "Raises the kit filter's resonance at its cutoff, up to self-oscillation in the ladder types."},

@@ -60,6 +60,13 @@ top bar, varies the kit as one undo step within the level limit. Tests strike ea
 its 60 dB fall against the lines drawn, play a quiet sine through the bus against its picture at 48 and 96 kHz, and
 hold every voice's level across sample rates (`tests/engine/KitTests.cpp`).
 
+In VST3, CLAP, AAX and Standalone builds, Cutline exposes nine stereo outputs: `Output` (Main) plus one stereo aux
+bus for each lane (`Kick`, `Snare`, `Ghost`, `Clap`, `Closed hat`, `Open hat`, `Perc A`, `Perc B`). Choose a lane's
+destination with **Output** on its Kit page. Lanes routed to an enabled aux bus render dry (bypassing the Main bus
+filter, Drive, Glue, EQ and Drop DJ filter), while Kick on an aux bus still triggers Pump for lanes left on Main. Any
+lane routed to a disabled aux bus falls back to Main, and the MIDI Slicer stays on Main. The Audio Unit remains a pure
+MIDI FX (`kAudioUnitType_MIDIProcessor`) with no audio outputs.
+
 ## PLAY
 
 Six programs, locked to the grid. They engage on the next 1/16, release at once, and return to the pattern in phase.

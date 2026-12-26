@@ -616,6 +616,7 @@ TEST_CASE("Swap, clear, copy and paste are each one undo step, and a locked pad 
     b.assign(1, 5);
     auto params = p.currentParams();
     pad(params, kd::PadField::tune) = 5;
+    pad(params, kd::PadField::output) = 3;
     p.setParams(params);
     params = p.currentParams();
     auto beat = p.kit.get().beat;
@@ -627,12 +628,15 @@ TEST_CASE("Swap, clear, copy and paste are each one undo step, and a locked pad 
     CHECK(b.padSound(0) == 5);
     CHECK(b.padSound(1) == 3);
     CHECK(p.currentParams()[kd::padParam(1, kd::PadField::tune)] == params[kd::padParam(0, kd::PadField::tune)]);
+    CHECK(p.currentParams().choice(kd::padParam(1, kd::PadField::output)) == 3);
+    CHECK(p.currentParams().choice(kd::padParam(0, kd::PadField::output)) == 0);
     CHECK(p.kit.get().beat.patterns[0].steps[1][4] == 100);
     CHECK(p.kit.get().pads[0].sha256 == before.pads[1].sha256);
     REQUIRE(undo(p));
     CHECK(p.kit.get() == before);
     CHECK(b.padSound(0) == 3);
     CHECK(p.currentParams()[kd::padParam(0, kd::PadField::tune)] == params[kd::padParam(0, kd::PadField::tune)]);
+    CHECK(p.currentParams().choice(kd::padParam(0, kd::PadField::output)) == 3);
     b.clearPad(1);
     CHECK_FALSE(b.padSource(1));
     CHECK(p.kit.get().pads[1].sha256.empty());
@@ -2142,6 +2146,7 @@ TEST_CASE("A locked pad keeps its sound, its own values and the routes that reac
     params[kd::padParam(2, kd::PadField::engine)] = static_cast<float>(kd::PadEngine::granular);
     params[kd::padParam(2, kd::PadField::size)] = 140;
     params[kd::padParam(2, kd::PadField::choke)] = 2;
+    params[kd::padParam(2, kd::PadField::output)] = 4;
     params[kd::padParam(0, kd::PadField::tune)] = 3;
     params[kd::ParamId::swing] = .42f;
     p.setParams(params);
@@ -2279,4 +2284,115 @@ TEST_CASE("Kindred recalls MPE and routes pedal, lift, bend, CC74 and pressure t
     midi.addEvent(M::allNotesOff(3), 0);
     play();
     CHECK(block.getMagnitude(1, 600, 424) == 0);
+}
+
+TEST_CASE("Kindred exposes stereo multi-output buses, validates layouts, routes sparsely, and clears on bypass",
+          "[multiout]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    kd::Processor p;
+    REQUIRE(p.getBusCount(false) == kd::kOutputCount);
+    CHECK(p.getBus(false, 0)->getName() == "Output");
+    CHECK(p.getBus(false, 0)->getDefaultLayout() == juce::AudioChannelSet::stereo());
+    for (int pad = 0; pad < kd::kPadCount; ++pad) {
+        const auto* bus = p.getBus(false, pad + 1);
+        REQUIRE(bus != nullptr);
+        CHECK(bus->getName() == hba::host::toJuce(kd::kPadNames[static_cast<std::size_t>(pad)]));
+        CHECK(bus->getDefaultLayout() == juce::AudioChannelSet::stereo());
+    }
+
+    auto makeLayout = [&p](juce::AudioChannelSet mainOut, std::initializer_list<int> activeAux) {
+        auto layout = p.getBusesLayout();
+        layout.outputBuses.set(0, mainOut);
+        for (int b = 1; b < kd::kOutputCount; ++b)
+            layout.outputBuses.set(b, juce::AudioChannelSet::disabled());
+        for (const int b : activeAux)
+            layout.outputBuses.set(b, juce::AudioChannelSet::stereo());
+        return layout;
+    };
+
+    CHECK(p.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::stereo(), {1, 2, 3, 4, 5, 6, 7, 8, 9})));
+    CHECK(p.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::stereo(), {})));
+    CHECK(p.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::stereo(), {4})));
+
+    auto monoAux = makeLayout(juce::AudioChannelSet::stereo(), {});
+    monoAux.outputBuses.set(1, juce::AudioChannelSet::mono());
+    CHECK_FALSE(p.checkBusesLayoutSupported(monoAux));
+    CHECK_FALSE(p.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::mono(), {})));
+    CHECK_FALSE(p.checkBusesLayoutSupported(makeLayout(juce::AudioChannelSet::quadraphonic(), {})));
+
+    std::vector<float> wave(4800, 0.5f);
+    std::array<kd::Audition, kd::kPads> sources{};
+    sources[0] = {wave, {}, 48000, 1};
+    sources[1] = {wave, {}, 48000, 1};
+    sources[3] = {wave, {}, 48000, 1};
+    REQUIRE(p.setBusesLayout(makeLayout(juce::AudioChannelSet::stereo(), {1, 2, 3, 4, 5, 6, 7, 8, 9})));
+    p.prepareToPlay(48000, 256);
+    REQUIRE(p.sampler.publish(p.sampler.request(), sources, kd::defaultLabels()));
+    p.sampler.controls(kd::Beat{});
+    auto params = p.currentParams();
+    params[kd::ParamId::level] = 0;
+    params[kd::ParamId::matchHits] = 0;
+    params[kd::padParam(0, kd::PadField::output)] = 1; // Kick -> aux 1
+    params[kd::padParam(1, kd::PadField::output)] = 2; // Snare -> aux 2
+    p.setParams(params);
+
+    juce::AudioBuffer<float> full(p.getTotalNumOutputChannels(), 256);
+    for (int ch = 0; ch < full.getNumChannels(); ++ch)
+        std::fill_n(full.getWritePointer(ch), 256, 1.0f);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 64);
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[1], 1.f), 128);
+    p.processBlock(full, midi);
+    CHECK(p.getBusBuffer(full, false, 0).getMagnitude(0, 256) == 0.f);
+    CHECK(p.getBusBuffer(full, false, 1).getMagnitude(0, 64) == 0.f);
+    CHECK(p.getBusBuffer(full, false, 1).getMagnitude(64, 192) > 0.1f);
+    CHECK(p.getBusBuffer(full, false, 2).getMagnitude(0, 128) == 0.f);
+    CHECK(p.getBusBuffer(full, false, 2).getMagnitude(128, 128) > 0.1f);
+    for (int b = 3; b < kd::kOutputCount; ++b)
+        CHECK(p.getBusBuffer(full, false, b).getMagnitude(0, 256) == 0.f);
+
+    // Bypass clears every enabled output bus.
+    for (int ch = 0; ch < full.getNumChannels(); ++ch)
+        std::fill_n(full.getWritePointer(ch), 256, 0.5f);
+    p.processBlockBypassed(full, midi);
+    for (int b = 0; b < kd::kOutputCount; ++b)
+        CHECK(p.getBusBuffer(full, false, b).getMagnitude(0, 256) == 0.f);
+
+    // Sparse aux: only Main (0) and Closed hat (4) enabled. Kick routed to disabled aux 1 falls back to Main;
+    // Closed hat routed to enabled aux 4 renders on aux 4 (buffer channels 2..3).
+    REQUIRE(p.setBusesLayout(makeLayout(juce::AudioChannelSet::stereo(), {4})));
+    REQUIRE(p.getTotalNumOutputChannels() == 4);
+    p.prepareToPlay(48000, 256);
+    params[kd::padParam(3, kd::PadField::output)] = 4;
+    p.setParams(params);
+    juce::AudioBuffer<float> sparse(4, 256);
+    sparse.clear();
+    midi.clear();
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[0], 1.f), 0);
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[3], 1.f), 0);
+    p.processBlock(sparse, midi);
+    CHECK(p.getBusBuffer(sparse, false, 0).getMagnitude(0, 256) > 0.1f);
+    CHECK(p.getBusBuffer(sparse, false, 4).getMagnitude(0, 256) > 0.1f);
+
+    // Browser audition stays on Main even when pad 0 (or pad 3) is routed to an aux bus.
+    p.sampler.suspend();
+    params[kd::padParam(0, kd::PadField::output)] = 1;
+    p.setParams(params);
+    REQUIRE(p.engine.publish(p.engine.request(), wave, {}, 48000, 1));
+    sparse.clear();
+    midi.clear();
+    p.processBlock(sparse, midi);
+    CHECK(p.getBusBuffer(sparse, false, 0).getMagnitude(0, 256) > 0.1f);
+    CHECK(p.getBusBuffer(sparse, false, 4).getMagnitude(0, 256) == 0.f);
+    p.engine.stop();
+
+    // State round-trip preserves padNOutput.
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    kd::Processor recalled;
+    recalled.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(recalled.currentParams().choice(kd::padParam(0, kd::PadField::output)) == 1);
+    CHECK(recalled.currentParams().choice(kd::padParam(1, kd::PadField::output)) == 2);
+    CHECK(recalled.currentParams().choice(kd::padParam(3, kd::PadField::output)) == 4);
+    CHECK(recalled.currentParams().choice(kd::padParam(2, kd::PadField::output)) == 0);
 }

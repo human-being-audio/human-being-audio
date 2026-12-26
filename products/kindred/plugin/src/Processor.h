@@ -96,6 +96,7 @@ class Processor final : public hba::host::StudioProcessor<Processor>, private hb
     hba::host::PeakSinceLastRead meterLeft, meterRight;
 
   private:
+    static BusesProperties makeOutputBuses();
     void handleAsyncUpdate() override;
     juce::File folder;
     juce::String failure;

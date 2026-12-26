@@ -498,6 +498,8 @@ std::unique_ptr<hba::kit::PageOf<Context>> makeVoicePage(Context& ctx, int lane)
     auto& toneA = at(kit::Field::toneA, "TONE A", col1, 1);
     auto& toneB = at(kit::Field::toneB, "TONE B", col1, 2);
     at(kit::Field::pan, "PAN", col1, 3);
+    auto& output = p.own<hba::kit::Chooser>(ctx, voiceOutputParam(lane), "OUTPUT");
+    p.place(output, col1, 8.0f + 52.0f * 4.0f + 12.0f, 158.0f, 22.0f);
     // The three engine controls are named by what they do on the engine in use; the button by the lane's name.
     p.onTick = [&ctx, lane, &character, &toneA, &toneB, &again, was = -1, name = std::string()]() mutable {
         const int engine =

@@ -46,6 +46,7 @@ PadPlay PadPlay::of(const Params& p, std::size_t pad, double rate) noexcept HBA_
     out.reverse = p.on(padParam(i, PadField::reverse));
     out.choke = p.choice(padParam(i, PadField::choke));
     out.bus = p.choice(padParam(i, PadField::bus));
+    out.output = std::clamp(p.choice(padParam(i, PadField::output)), 0, kOutputCount - 1);
     for (std::size_t f = 0; f < out.rows.size(); ++f)
         out.rows[f] = p[padParam(i, padField(static_cast<hba::core::SampleField>(f)))];
     return out;
@@ -695,15 +696,37 @@ struct Voice {
         length = count;
     }
 };
-// The pad's level and pan at the summing point of each bus. The ramps also cross over a change of bus.
+// The pad's level and pan at the summing point of each bus, and its output-bus crossfade ramps.
+// The ramps cross over changes of Body/Air bus and changes of Main/aux stereo output without clicks.
 struct Sends {
     std::array<Ramp, 2> left{}, right{};
+    std::array<Ramp, kOutputCount> outs{};
+    bool steadyMain = true;
+    Sends() noexcept { outs[0].snap(1.0); }
+    void resetOutputs() noexcept HBA_NONBLOCKING {
+        for (auto& o : outs)
+            o.snap(0.0);
+        outs[0].snap(1.0);
+        steadyMain = true;
+    }
     void route(const PadPlay& p, int frames) noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < 2; ++i) {
             const double level = static_cast<std::size_t>(p.bus) == i ? p.gain : 0.0;
             aim(left[i], level * (1 - std::max(0.0, p.pan)), frames);
             aim(right[i], level * (1 + std::min(0.0, p.pan)), frames);
         }
+        const int target = std::clamp(p.output, 0, kOutputCount - 1);
+        for (std::size_t o = 0; o < static_cast<std::size_t>(kOutputCount); ++o)
+            aim(outs[o], o == static_cast<std::size_t>(target) ? 1.0 : 0.0, frames);
+        steadyMain = target == 0 && outs[0].value >= 1.0;
+        if (steadyMain) {
+            for (std::size_t o = 1; o < static_cast<std::size_t>(kOutputCount); ++o)
+                if (outs[o].value > 0.0)
+                    steadyMain = false;
+        }
+    }
+    bool isSteadyMain() const noexcept HBA_NONBLOCKING {
+        return steadyMain && outs[0].target >= 1.0 && outs[0].value >= 1.0;
     }
 };
 // A pad's hit `hit` since the matrix's Random restarted, hashed with `salt`: its engine's seed and its Random draw, so
@@ -1337,6 +1360,7 @@ struct Sampler::Impl {
         t.sounding = clock || !idle();
         t.hostPlaying = hostPlaying;
     }
+    void addToImpl(float* l, float* r, int frames, float gain, const AuxOutputs* aux) noexcept HBA_NONBLOCKING;
 };
 Sampler::Sampler() : impl_(std::make_unique<Impl>()) { reset(); }
 Sampler::~Sampler() = default;
@@ -1369,6 +1393,8 @@ void Sampler::suspend() noexcept HBA_NONBLOCKING {
             v.clear();
     for (auto& pos : a.position)
         pos = -1;
+    for (auto& s : a.sends)
+        s.resetOutputs();
     a.initial = true;
     a.events = 0;
     a.upNextBlock = 0;
@@ -1715,7 +1741,14 @@ void Sampler::stopMidi(int channel) noexcept HBA_NONBLOCKING {
         }
 }
 void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NONBLOCKING {
-    auto& a = *impl_;
+    impl_->addToImpl(l, r, frames, gain, nullptr);
+}
+void Sampler::addTo(float* l, float* r, int frames, float gain, const AuxOutputs& aux) noexcept HBA_NONBLOCKING {
+    impl_->addToImpl(l, r, frames, gain, &aux);
+}
+void Sampler::Impl::addToImpl(float* l, float* r, int frames, float gain,
+                              const AuxOutputs* aux) noexcept HBA_NONBLOCKING {
+    auto& a = *this;
     if (a.initial || a.idle())
         a.main.snap(gain);
     else if (a.main.target != gain)
@@ -1740,6 +1773,9 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             a.untilTick = Impl::kTick;
         }
         --a.untilTick;
+        const float level = static_cast<float>(a.main.next());
+        const std::array<float, 2> amount{level * static_cast<float>(a.buses[0].next()),
+                                          level * static_cast<float>(a.buses[1].next())};
         std::array<Frame, 2> groups{};
         for (std::size_t i = 0; i < kPads; ++i) {
             Frame f;
@@ -1756,19 +1792,45 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             f.right *= gate;
             auto& s = a.sends[i];
             float& loudest = a.peak[i];
+            const bool mainOnly = s.isSteadyMain();
+            Frame padMain{};
             for (std::size_t j = 0; j < 2; ++j) {
                 const float sl = f.left * static_cast<float>(s.left[j].next());
                 const float sr = f.right * static_cast<float>(s.right[j].next());
-                groups[j].left += sl;
-                groups[j].right += sr;
                 loudest = std::max(loudest, std::max(std::abs(sl), std::abs(sr)));
+                if (mainOnly) {
+                    groups[j].left += sl;
+                    groups[j].right += sr;
+                } else {
+                    padMain.left += sl * amount[j];
+                    padMain.right += sr * amount[j];
+                }
+            }
+            if (!mainOnly) {
+                bool stillMain = s.outs[0].target >= 1.0 && s.outs[0].value >= 1.0;
+                for (std::size_t o = 0; o < static_cast<std::size_t>(kOutputCount); ++o) {
+                    const float w = static_cast<float>(s.outs[o].next());
+                    if (o > 0 && (s.outs[o].value > 0.0 || s.outs[o].target > 0.0))
+                        stillMain = false;
+                    if (w == 0.0f)
+                        continue;
+                    if (o > 0 && aux != nullptr) {
+                        const auto& dst = (*aux)[o - 1];
+                        if (dst.left != nullptr && dst.right != nullptr) {
+                            dst.left[n] += padMain.left * w;
+                            dst.right[n] += padMain.right * w;
+                            continue;
+                        }
+                    }
+                    l[n] += padMain.left * w;
+                    r[n] += padMain.right * w;
+                }
+                s.steadyMain = stillMain && s.outs[0].value >= 1.0;
             }
         }
-        const float level = static_cast<float>(a.main.next());
         for (std::size_t j = 0; j < 2; ++j) {
-            const float amount = level * static_cast<float>(a.buses[j].next());
-            l[n] += groups[j].left * amount;
-            r[n] += groups[j].right * amount;
+            l[n] += groups[j].left * amount[j];
+            r[n] += groups[j].right * amount[j];
         }
         a.now += 1;
     }
@@ -1780,8 +1842,8 @@ void Sampler::addTo(float* l, float* r, int frames, float gain) noexcept HBA_NON
             const auto& v = layer[i];
             if (!v.clip())
                 continue;
-            if (const double played = v.head() - v.span.first * v.span.frames; played < youngest) {
-                youngest = played;
+            if (const double elapsed = v.head() - v.span.first * v.span.frames; elapsed < youngest) {
+                youngest = elapsed;
                 newest = &v;
             }
         }

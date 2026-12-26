@@ -677,6 +677,8 @@ class SampleTarget final : public PadFileTarget {
 };
 
 void sampleTab(Page& page, Context& ctx, int pad) {
+    auto& output = page.own<hba::kit::Chooser>(ctx, padParam(pad, PadField::output), "OUTPUT");
+    page.place(output, kLeftX + 150.0f, 162.0f, 154.0f, 22.0f);
     auto& load = page.own<hba::kit::TextButton>(ctx, "Load sample", [&ctx, pad] { ctx.model.chooseSample(pad); });
     load.setLook(hba::kit::TextButton::Look::framed);
     page.place(load, kLeftX, 227.0f, 134.0f, 28.0f);
