@@ -701,13 +701,14 @@ struct Voice {
 struct Sends {
     std::array<Ramp, 2> left{}, right{};
     std::array<Ramp, kOutputCount> outs{};
-    bool steadyMain = true;
+    // The one output the pad plays through, -1 while it crosses over between two.
+    int settled = 0;
     Sends() noexcept { outs[0].snap(1.0); }
     void resetOutputs() noexcept HBA_NONBLOCKING {
         for (auto& o : outs)
             o.snap(0.0);
         outs[0].snap(1.0);
-        steadyMain = true;
+        settled = 0;
     }
     void route(const PadPlay& p, int frames) noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < 2; ++i) {
@@ -715,18 +716,24 @@ struct Sends {
             aim(left[i], level * (1 - std::max(0.0, p.pan)), frames);
             aim(right[i], level * (1 + std::min(0.0, p.pan)), frames);
         }
-        const int target = std::clamp(p.output, 0, kOutputCount - 1);
-        for (std::size_t o = 0; o < static_cast<std::size_t>(kOutputCount); ++o)
-            aim(outs[o], o == static_cast<std::size_t>(target) ? 1.0 : 0.0, frames);
-        steadyMain = target == 0 && outs[0].value >= 1.0;
-        if (steadyMain) {
-            for (std::size_t o = 1; o < static_cast<std::size_t>(kOutputCount); ++o)
-                if (outs[o].value > 0.0)
-                    steadyMain = false;
-        }
+        const auto target = static_cast<std::size_t>(std::clamp(p.output, 0, kOutputCount - 1));
+        if (settled == static_cast<int>(target))
+            return;
+        for (std::size_t o = 0; o < outs.size(); ++o)
+            aim(outs[o], o == target ? 1.0 : 0.0, frames);
+        settle();
     }
-    bool isSteadyMain() const noexcept HBA_NONBLOCKING {
-        return steadyMain && outs[0].target >= 1.0 && outs[0].value >= 1.0;
+    // Settled, every output's ramp rests at 0 or 1, so none has to move on.
+    void settle() noexcept HBA_NONBLOCKING {
+        settled = -1;
+        int only = -1;
+        for (std::size_t o = 0; o < outs.size(); ++o) {
+            if (outs[o].value != outs[o].target)
+                return;
+            if (outs[o].target > 0.0)
+                only = static_cast<int>(o);
+        }
+        settled = only;
     }
 };
 // A pad's hit `hit` since the matrix's Random restarted, hashed with `salt`: its engine's seed and its Random draw, so
@@ -1777,55 +1784,56 @@ void Sampler::Impl::addToImpl(float* l, float* r, int frames, float gain,
         const std::array<float, 2> amount{level * static_cast<float>(a.buses[0].next()),
                                           level * static_cast<float>(a.buses[1].next())};
         std::array<Frame, 2> groups{};
+        const auto play = [&](std::size_t output, Frame x) noexcept HBA_NONBLOCKING {
+            if (output > 0 && aux != nullptr)
+                if (const auto& dst = (*aux)[output - 1]; dst.left != nullptr && dst.right != nullptr) {
+                    dst.left[n] += x.left;
+                    dst.right[n] += x.right;
+                    return;
+                }
+            l[n] += x.left;
+            r[n] += x.right;
+        };
         for (std::size_t i = 0; i < kPads; ++i) {
             Frame f;
+            bool heard = false;
             for (auto& layer : a.layers) {
                 auto& v = layer[i];
                 if (!v.active())
                     continue;
+                heard = true;
                 const auto sample = v.next();
                 f.left += sample.left;
                 f.right += sample.right;
             }
             const auto gate = static_cast<float>(a.gates[i].next());
+            // A silent pad's sends stay where they are: its next hit places them at once.
+            if (!heard)
+                continue;
             f.left *= gate;
             f.right *= gate;
             auto& s = a.sends[i];
             float& loudest = a.peak[i];
-            const bool mainOnly = s.isSteadyMain();
-            Frame padMain{};
+            Frame mix{};
             for (std::size_t j = 0; j < 2; ++j) {
                 const float sl = f.left * static_cast<float>(s.left[j].next());
                 const float sr = f.right * static_cast<float>(s.right[j].next());
                 loudest = std::max(loudest, std::max(std::abs(sl), std::abs(sr)));
-                if (mainOnly) {
+                if (s.settled == 0) {
                     groups[j].left += sl;
                     groups[j].right += sr;
                 } else {
-                    padMain.left += sl * amount[j];
-                    padMain.right += sr * amount[j];
+                    mix.left += sl * amount[j];
+                    mix.right += sr * amount[j];
                 }
             }
-            if (!mainOnly) {
-                bool stillMain = s.outs[0].target >= 1.0 && s.outs[0].value >= 1.0;
-                for (std::size_t o = 0; o < static_cast<std::size_t>(kOutputCount); ++o) {
-                    const float w = static_cast<float>(s.outs[o].next());
-                    if (o > 0 && (s.outs[o].value > 0.0 || s.outs[o].target > 0.0))
-                        stillMain = false;
-                    if (w == 0.0f)
-                        continue;
-                    if (o > 0 && aux != nullptr) {
-                        const auto& dst = (*aux)[o - 1];
-                        if (dst.left != nullptr && dst.right != nullptr) {
-                            dst.left[n] += padMain.left * w;
-                            dst.right[n] += padMain.right * w;
-                            continue;
-                        }
-                    }
-                    l[n] += padMain.left * w;
-                    r[n] += padMain.right * w;
-                }
-                s.steadyMain = stillMain && s.outs[0].value >= 1.0;
+            if (s.settled > 0)
+                play(static_cast<std::size_t>(s.settled), mix);
+            else if (s.settled < 0) {
+                for (std::size_t o = 0; o < s.outs.size(); ++o)
+                    if (const auto w = static_cast<float>(s.outs[o].next()); w != 0.0f)
+                        play(o, {mix.left * w, mix.right * w});
+                s.settle();
             }
         }
         for (std::size_t j = 0; j < 2; ++j) {

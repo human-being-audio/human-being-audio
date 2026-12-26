@@ -226,6 +226,55 @@ TEST_CASE("Kit routes pads to stereo aux outputs, nulls against Main, falls back
     for (std::size_t n = 0; n < 256; ++n)
         CHECK(std::abs(lBuf2.mainL[n] + lBuf2.auxL[0][n] - 0.5f) < 1.e-4f);
 }
+TEST_CASE(
+    "Crossed over to an output, a pad plays through that one alone, and falling silent on the way it starts there",
+    "[multiout]") {
+    // The same pad never sent anywhere plays beside it: what each output should hold, sample for sample.
+    Rig a, main;
+    for (auto* rig : {&a, &main}) {
+        rig->source(480, .5f);
+        rig->load();
+    }
+    std::array<float, 512> aux{}, side{};
+    kd::AuxOutputs outs{};
+    outs[0] = {aux.data(), side.data()};
+    const auto play = [&](int frames) {
+        for (auto* buffer : {&a.l, &a.r, &main.l, &main.r})
+            buffer->fill(0);
+        aux.fill(0);
+        side.fill(0);
+        a.sampler.addTo(a.l.data(), a.r.data(), frames, 1, outs);
+        main.sampler.addTo(main.l.data(), main.r.data(), frames, 1);
+    };
+    const auto strike = [&] {
+        a.sampler.noteOn(0, 1);
+        main.sampler.noteOn(0, 1);
+    };
+    strike();
+    play(64);
+    a.pad(0, F::output) = 1;
+    a.begin();
+    play(256);
+    // The 3 ms crossover starts at the next control tick.
+    constexpr std::size_t kCrossed = 32 + 144;
+    CHECK(a.l[8] > 0);
+    REQUIRE(main.l[kCrossed] > 0);
+    CHECK(std::all_of(a.l.begin() + kCrossed, a.l.end(), [](float x) { return x == 0; }));
+    CHECK(std::equal(aux.begin() + kCrossed, aux.begin() + 256, main.l.begin() + kCrossed));
+
+    // Sent back 40 frames before its sound ends, so it falls silent part way across.
+    play(120);
+    CHECK(std::equal(aux.begin(), aux.begin() + 120, main.l.begin()));
+    a.pad(0, F::output) = 0;
+    a.begin();
+    play(512);
+    REQUIRE(main.l[511] == 0);
+    strike();
+    play(256);
+    REQUIRE(main.l[100] > 0);
+    CHECK(std::equal(a.l.begin(), a.l.begin() + 256, main.l.begin()));
+    CHECK(std::ranges::all_of(aux, [](float x) { return x == 0; }));
+}
 TEST_CASE("A hit on a silent pad plays its pan at once, though a pan move was still gliding when the pad fell silent") {
     // The hit as a new instance plays it: panned hard left from its first sample.
     const auto hit = [](Rig& a) {
