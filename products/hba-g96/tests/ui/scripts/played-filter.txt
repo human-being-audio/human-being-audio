@@ -16,7 +16,7 @@ expect contrast.697.712.9.9 15 20
 expect contrast.1020.296.20.8 174 40
 note on
 tick 60
-expect contrast.580.592.12.10 55 40
+expect contrast.580.592.12.10 95 40
 expect contrast.516.712.10.10 240 40
 expect contrast.697.712.9.9 200 40
 expect contrast.1020.296.20.8 20 40
