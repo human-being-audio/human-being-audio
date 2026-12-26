@@ -428,6 +428,54 @@ TEST_CASE("Always portamento glides smoothly across non-overlapping notes", "[en
     REQUIRE(std::abs(finalHz - 261.625f) < 3.0f);
 }
 
+TEST_CASE("A Poly note glides from the last one played, or not at all, on a stolen voice too, and Mono carries on",
+          "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a 500 ms glide, so whatever sounds is still far above the last of them.
+    const auto play = [](ts::VoiceMode voicing, ts::GlideMode glide, int held) {
+        ts::Params p;
+        p[ts::ParamId::voiceMode] = static_cast<float>(voicing);
+        p[ts::ParamId::glideMode] = static_cast<float>(glide);
+        p[ts::ParamId::glideMs] = 500.0f;
+        ts::Engine engine;
+        engine.prepare(48000.0, 480);
+        std::array<float, 480> l{}, r{};
+        ts::TelemetrySnapshot snap{};
+        const auto pitches = [&](int samples) {
+            engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), samples, &snap);
+            std::array<double, ts::kTelemetryMaxVoices> midi{};
+            for (std::size_t i = 0; i < midi.size(); ++i)
+                if (snap.voices[i].active)
+                    midi[i] = hba::dsp::hzToMidi(static_cast<double>(snap.voices[i].pitchHz));
+            return midi;
+        };
+        auto before = pitches(1);
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 3 * k, 0.8f);
+            before = pitches(480);
+        }
+        engine.noteOn(73, 0.8f);
+        const auto now = pitches(1);
+        // The voice the note took is the one whose pitch moved.
+        std::size_t took = 0;
+        for (std::size_t i = 1; i < now.size(); ++i)
+            if (std::abs(now[i] - before[i]) > std::abs(now[took] - before[took]))
+                took = i;
+        return std::pair{before[took], now[took]};
+    };
+    for (const int held : {ts::kTelemetryMaxVoices - 1, ts::kTelemetryMaxVoices}) {
+        CAPTURE(held);
+        CHECK(play(ts::VoiceMode::poly, ts::GlideMode::always, held).second ==
+              Catch::Approx(84.0 - 3.0 * (held - 1)).margin(0.05));
+        CHECK(play(ts::VoiceMode::poly, ts::GlideMode::legato, held).second == Catch::Approx(73.0).margin(0.05));
+        for (const auto voicing : {ts::VoiceMode::mono, ts::VoiceMode::legato}) {
+            const auto [sounding, start] = play(voicing, ts::GlideMode::always, held);
+            CAPTURE(static_cast<int>(voicing), sounding);
+            REQUIRE(sounding > 60.0);
+            CHECK(start == Catch::Approx(sounding).margin(0.1));
+        }
+    }
+}
+
 TEST_CASE("Spread sweeps continuously from exact mono at 0% through wider bloom at 200%", "[engine][truth]") {
     constexpr double kSr = 48000.0;
     ts::Engine engine;

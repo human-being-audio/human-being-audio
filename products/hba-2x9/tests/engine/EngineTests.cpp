@@ -1741,6 +1741,51 @@ TEST_CASE("Glide arrives at the glide time, on the drawn curve", "[engine][time]
     }
 }
 
+TEST_CASE("A glide sets out from the last note played, on a stolen voice too, and Mono and Legato carry on",
+          "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a long glide, so whatever sounds is still far above the last of them.
+    const auto play = [](vl::PlayMode mode, int held) {
+        vl::Params p = dryCleanBase();
+        p[vl::ParamId::playMode] = static_cast<float>(mode);
+        p[vl::ParamId::glide] = 1.0f;
+        p[vl::ParamId::keyTrack] = 1.0f; // Cutoff 1 follows the pitch: the live cutoff reads it
+        p[vl::ParamId::cutoff1] = 1000.0f;
+        vl::Engine engine;
+        engine.prepare(kTestRate, 480, 2);
+        engine.setPlayMode(mode);
+        engine.setModMatrix(vl::ModMatrix{});
+        std::array<float, 480> l{}, r{};
+        const auto pitchAfter = [&](int samples) {
+            engine.process(p, {}, l.data(), r.data(), samples);
+            return 60.0 + 12.0 * std::log2(static_cast<double>(engine.telemetry().effCutoff1) / 1000.0);
+        };
+        double sounding = 0.0;
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 2 * k, 0.9f);
+            sounding = pitchAfter(480);
+        }
+        engine.noteOn(73, 0.9f);
+        return std::pair{sounding, pitchAfter(1)};
+    };
+    struct Stack {
+        vl::PlayMode mode;
+        int notes; // how many the sixteen voices hold
+    };
+    for (const auto [mode, notes] : {Stack{vl::PlayMode::poly16, 16}, Stack{vl::PlayMode::unison2, 8},
+                                     Stack{vl::PlayMode::unison4, 4}, Stack{vl::PlayMode::unison4Spread, 4}})
+        for (const int held : {notes - 1, notes}) {
+            CAPTURE(static_cast<int>(mode), held);
+            CHECK(play(mode, held).second == Catch::Approx(84.0 - 2.0 * (held - 1)).margin(0.05));
+        }
+    // Mono Punch glides as Mono does, but its punch moves the cutoff too.
+    for (const auto mode : {vl::PlayMode::mono, vl::PlayMode::legato}) {
+        const auto [sounding, start] = play(mode, 16);
+        CAPTURE(static_cast<int>(mode), sounding);
+        REQUIRE(sounding > 54.0 + 12.0);
+        CHECK(start == Catch::Approx(sounding).margin(0.1));
+    }
+}
+
 TEST_CASE("Reverb Size is the measured RT60 in the mid band", "[engine][fx]") {
     for (double rate : {48000.0, 96000.0}) {
         for (double size : {0.5, 1.0, 2.4, 4.0, 8.0}) {
