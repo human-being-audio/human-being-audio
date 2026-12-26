@@ -18,6 +18,7 @@ import sys
 import tempfile
 import tokenize
 import urllib.parse
+from collections import defaultdict
 from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
 from typing import Callable
@@ -2439,6 +2440,28 @@ def idle_modulator_routes(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
                         name = path.relative_to(root).as_posix()
                         hits.append(f"{name}: {route['source']} to {route['dest']}, but {switch} is off")
                         break
+    return hits
+
+
+def repeated_routes(slugs: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Factory routes held in several matrix slots that one slot would play the same.
+
+    An amount stops at 1, which moves a linear parameter by half its range, so a preset may repeat a full route to
+    move one further.
+    """
+    hits: list[str] = []
+    for slug in slugs:
+        for path in sorted((root / f"products/{slug}/presets").glob("*.json")):
+            amounts: defaultdict[tuple[str, str, str | None, str], list[float]] = defaultdict(list)
+            for route in json.loads(path.read_text(encoding="utf-8")).get("modMatrix") or ():
+                bend = json.dumps(route.get("map") or [])
+                amounts[route["source"], route["dest"], route.get("via"), bend].append(route["amount"])
+            hits += [
+                f"{path.relative_to(root).as_posix()}: {source} to {dest}{f' via {via}' if via else ''}, "
+                f"{len(sent)} times, {sum(sent):.4g} in all"
+                for (source, dest, via, _), sent in amounts.items()
+                if len(sent) > 1 and abs(sum(sent)) <= 1
+            ]
     return hits
 
 
