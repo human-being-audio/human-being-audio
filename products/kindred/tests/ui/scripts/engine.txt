@@ -2,6 +2,9 @@
 focus 1 18
 tick 40
 still 20
+# Classic reads no Taper, so a press where Granular has its menu opens none.
+down 290 661
+up 290 661
 lacks Pluck
 # Granular: Size measured from Start along the top, Spacing along the bottom at the head, its taps behind it; three
 # taps put the head two spacings past Start.
