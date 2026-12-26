@@ -1291,6 +1291,7 @@ class NativeQualityTests(unittest.TestCase):
         env: dict[str, str] | None = None,
         events: Sequence[str] = ("labeled", "added_to_merge_queue"),
         caches: int = 0,
+        pulls: Sequence[tuple[int, str]] = ((12, "main"),),
         **run: object,
     ) -> tuple[native.Plan, str, str]:
         """`plan` as a queue run leaves it when GitHub reports this pull request run, with the log and job summary."""
@@ -1302,7 +1303,8 @@ class NativeQualityTests(unittest.TestCase):
             "path": ".github/workflows/native.yml",
             "head_repository": {"full_name": "studio/repo"},
             "head_sha": "a1",
-            "pull_requests": [{"number": 12, "head": {"sha": "a1"}, "base": {"ref": "main"}}],
+            "head_branch": "feat/one",
+            "pull_requests": [{"number": 12, "head": {"sha": "a1"}}],
             "run_attempt": 1,
             "created_at": (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "total_count": len(jobs),
@@ -1314,6 +1316,7 @@ class NativeQualityTests(unittest.TestCase):
             json.dumps({"total_count": found["total_count"], "jobs": jobs}),
             json.dumps({"events": list(events)}),
             json.dumps({"total_count": caches, "actions_caches": []}),
+            json.dumps({"pulls": pulls}),
         ]
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as log:
             summary = Path(folder) / "summary.md"
@@ -1385,6 +1388,10 @@ class NativeQualityTests(unittest.TestCase):
                 "gh api repos/studio/repo/actions/runs/7/jobs?per_page=100",
                 "gh api repos/studio/repo/issues/12/events?per_page=100 --jq {events: [.[].event]}",
                 "gh api repos/studio/repo/actions/caches?ref=refs/pull/12/merge",
+                (
+                    "gh api repos/studio/repo/pulls?state=all&head=studio%3Afeat%2Fone "
+                    "--jq {pulls: [.[] | [.number, .base.ref]]}"
+                ),
             ],
         )
         for told in (log, summary):
@@ -1444,19 +1451,16 @@ class NativeQualityTests(unittest.TestCase):
             ("a deleted fork", {"head_repository": None}, "TypeError"),
             (
                 "another pull request",
-                {"pull_requests": [{"number": 1, "head": {"sha": "a1"}, "base": {"ref": "main"}}]},
+                {"pull_requests": [{"number": 1, "head": {"sha": "a1"}}]},
                 "did not test the queued",
             ),
+            ("a pull request into another branch", {"pulls": [(12, "other")]}, "another pull request of its branch"),
             (
-                "the same commit in a pull request into another branch",
-                {
-                    "pull_requests": [
-                        {"number": 12, "head": {"sha": "a1"}, "base": {"ref": "main"}},
-                        {"number": 13, "head": {"sha": "a1"}, "base": {"ref": "other"}},
-                    ]
-                },
-                "into another branch",
+                "a second pull request of the branch, closed or not",
+                {"pulls": [(13, "other"), (12, "main")]},
+                "another pull request of its branch",
             ),
+            ("a branch the queued pull request is not from", {"pulls": []}, "another pull request of its branch"),
             ("a pull request pointed at main later", {"events": ["base_ref_changed"]}, "base changed"),
             ("more events than were read", {"events": ["labeled"] * 100}, "base changed"),
             ("a cache of the pull request's own", {"caches": 1}, "could read a cache"),

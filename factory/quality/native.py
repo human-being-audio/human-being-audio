@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1505,16 +1506,18 @@ def passed_by_pull_request(record: str) -> PassedRun | None:
         ]
         history = read(f"issues/{number}/events?per_page={EVENTS_READ}", "--jq", "{events: [.[].event]}")["events"]
         caches = read(f"actions/caches?ref=refs/pull/{number}/merge")["total_count"]
+        # Every one the run's branch ever had, closed ones too: the run says only which are open now.
+        branch = urllib.parse.quote(f"{repo.split('/')[0]}:{run['head_branch']}", safe="")
+        ever = read(f"pulls?state=all&head={branch}", "--jq", "{pulls: [.[] | [.number, .base.ref]]}")["pulls"]
         # GitHub lists each open pull request with the head it has now, not the one the run tested.
         heads = {(pr["number"], pr["head"]["sha"]) for pr in run["pull_requests"]}
-        bases = {pr["base"]["ref"] for pr in run["pull_requests"]}
         age = datetime.now(timezone.utc) - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
         for trusted, doubt in (
             (run["event"] == "pull_request", "is not a pull request's"),
             (run["path"] == ".github/workflows/native.yml", "is another workflow's"),
             (run["head_repository"]["full_name"] == repo, "comes from a fork"),
             ((number, run["head_sha"]) in heads, "did not test the queued pull request's last commit"),
-            (bases == {"main"}, "may have tested a pull request into another branch"),
+            (ever == [[number, "main"]], "may have tested another pull request of its branch"),
             (
                 len(history) < EVENTS_READ and not any("base" in event for event in history),
                 "may be from before the pull request's base changed",
