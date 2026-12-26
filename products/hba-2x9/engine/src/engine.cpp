@@ -100,6 +100,27 @@ inline double sawResidue(double phase, double dt, double offset, const Restart& 
                   stepResidue(restart.ago - (1.0 - to) / dt));
 }
 
+// What band-limiting adds to the sample `ago` samples after a slope grows by 1 a sample (negative: before it).
+inline double bendResidue(double ago) noexcept HBA_NONBLOCKING {
+    const double m = std::max(0.0, 1.0 - std::abs(ago));
+    return m * m * m / 6.0;
+}
+
+struct Sides {
+    double left = 0.0, right = 0.0;
+};
+
+// What band-limiting adds by a restart to any wave, in the step and the bend it takes there: the wave a sample before
+// the restart, as it leaves, as it arrives and a sample after, each as if it ran on.
+inline Sides restartResidue(const Sides& before, const Sides& leaves, const Sides& arrives, const Sides& after,
+                            double ago) noexcept HBA_NONBLOCKING {
+    const auto side = [ago](double b, double l, double a, double n) noexcept HBA_NONBLOCKING {
+        return (a - l) * stepResidue(ago) + ((n - a) - (l - b)) * bendResidue(ago);
+    };
+    return {side(before.left, leaves.left, arrives.left, after.left),
+            side(before.right, leaves.right, arrives.right, after.right)};
+}
+
 struct Smoother {
     double value = 0.0;
     double coef = 1.0;
@@ -389,6 +410,19 @@ class VoiceOscillator {
 
         const double phMod = mainPhase_ + phaseMod;
         const double phWrapped = phMod - std::floor(phMod);
+        // Plays a wave that `at` reads at any phase, its restart by hard sync band-limited.
+        const auto play = [&](const auto& at) noexcept HBA_NONBLOCKING {
+            Sides s = at(phWrapped);
+            if (restart.nearby()) {
+                const double from = restart.reached + phaseMod;
+                const Sides edge =
+                    restartResidue(at(from - dt), at(from), at(phaseMod), at(phaseMod + dt), restart.ago);
+                s.left += edge.left;
+                s.right += edge.right;
+            }
+            outL = s.left;
+            outR = s.right;
+        };
 
         switch (mode) {
         case OscMode::hyperSaw:
@@ -515,16 +549,23 @@ class VoiceOscillator {
         }
 
         case OscMode::wavetable: {
-            const double s = sampleWave(wtBank, userWt, waveBank, phWrapped, morph01, dt);
-            outL = outR = s * 1.05;
+            const auto at = [&](double phase) noexcept HBA_NONBLOCKING {
+                const double s = sampleWave(wtBank, userWt, waveBank, phase, morph01, dt) * 1.05;
+                return Sides{s, s};
+            };
+            play(at);
             return cycleAgo;
         }
 
         case OscMode::wavePwm: {
             const double pw = std::clamp(0.06 + 0.88 * shape01, 0.06, 0.94);
-            const double a = sampleWave(wtBank, userWt, waveBank, phWrapped, morph01, dt);
-            const double b = sampleWave(wtBank, userWt, waveBank, phWrapped + pw, morph01, dt);
-            outL = outR = (a - b) * 0.78;
+            const auto at = [&](double phase) noexcept HBA_NONBLOCKING {
+                const double a = sampleWave(wtBank, userWt, waveBank, phase, morph01, dt);
+                const double b = sampleWave(wtBank, userWt, waveBank, phase + pw, morph01, dt);
+                const double s = (a - b) * 0.78;
+                return Sides{s, s};
+            };
+            play(at);
             return cycleAgo;
         }
 
@@ -534,20 +575,22 @@ class VoiceOscillator {
             const double duty = 0.85;
             const double fDt = std::clamp(dt * formantRatio, 1.0e-6, 0.45);
 
-            const double phA = phWrapped;
-            const double phB = (phWrapped + 0.5) - std::floor(phWrapped + 0.5);
-            const double gPhaseA = (phA / duty) * formantRatio;
-            const double gPhaseB = (phB / duty) * formantRatio;
-
-            const double winA = phA < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phA / duty)) : 0.0;
-            const double winB = phB < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phB / duty)) : 0.0;
-
-            const double sA = winA * sampleWave(wtBank, userWt, waveBank, gPhaseA, morph01, fDt);
-            const double sB = winB * sampleWave(wtBank, userWt, waveBank, gPhaseB, morph01, fDt);
-
             const double sp = std::clamp(spread01, 0.0, 1.0) * 0.35;
-            outL = (sA * (1.0 + sp) + sB * (1.0 - sp)) * 0.92;
-            outR = (sA * (1.0 - sp) + sB * (1.0 + sp)) * 0.92;
+
+            const auto at = [&](double phase) noexcept HBA_NONBLOCKING {
+                const double phA = cyclePart(phase);
+                const double phB = cyclePart(phase + 0.5);
+                const double gPhaseA = (phA / duty) * formantRatio;
+                const double gPhaseB = (phB / duty) * formantRatio;
+
+                const double winA = phA < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phA / duty)) : 0.0;
+                const double winB = phB < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phB / duty)) : 0.0;
+
+                const double sA = winA * sampleWave(wtBank, userWt, waveBank, gPhaseA, morph01, fDt);
+                const double sB = winB * sampleWave(wtBank, userWt, waveBank, gPhaseB, morph01, fDt);
+                return Sides{(sA * (1.0 + sp) + sB * (1.0 - sp)) * 0.92, (sA * (1.0 - sp) + sB * (1.0 + sp)) * 0.92};
+            };
+            play(at);
             return cycleAgo;
         }
 
@@ -559,21 +602,22 @@ class VoiceOscillator {
             const double fDt = std::clamp(dt * formantRatio / duty, 1.0e-6, 0.45);
             const double stereoShift = 0.18 * std::clamp(spread01, 0.0, 1.0);
 
-            const double phA = phWrapped;
-            const double phB = (phWrapped + 0.5) - std::floor(phWrapped + 0.5);
-            const double winA = phA < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phA / duty)) : 0.0;
-            const double winB = phB < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phB / duty)) : 0.0;
+            const auto at = [&](double phase) noexcept HBA_NONBLOCKING {
+                const double phA = cyclePart(phase);
+                const double phB = cyclePart(phase + 0.5);
+                const double winA = phA < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phA / duty)) : 0.0;
+                const double winB = phB < duty ? (0.5 - 0.5 * std::cos(hba::dsp::kTwoPi * phB / duty)) : 0.0;
 
-            const double gPhaseA = (phA / duty) * formantRatio;
-            const double gPhaseB = (phB / duty) * formantRatio;
+                const double gPhaseA = (phA / duty) * formantRatio;
+                const double gPhaseB = (phB / duty) * formantRatio;
 
-            const double sAL = winA * sampleWave(wtBank, userWt, waveBank, gPhaseA, morph01, fDt);
-            const double sBL = winB * sampleWave(wtBank, userWt, waveBank, gPhaseB, morph01, fDt);
-            const double sAR = winA * sampleWave(wtBank, userWt, waveBank, gPhaseA + stereoShift, morph01, fDt);
-            const double sBR = winB * sampleWave(wtBank, userWt, waveBank, gPhaseB - stereoShift, morph01, fDt);
-
-            outL = (sAL + sBL) * 0.95;
-            outR = (sAR + sBR) * 0.95;
+                const double sAL = winA * sampleWave(wtBank, userWt, waveBank, gPhaseA, morph01, fDt);
+                const double sBL = winB * sampleWave(wtBank, userWt, waveBank, gPhaseB, morph01, fDt);
+                const double sAR = winA * sampleWave(wtBank, userWt, waveBank, gPhaseA + stereoShift, morph01, fDt);
+                const double sBR = winB * sampleWave(wtBank, userWt, waveBank, gPhaseB - stereoShift, morph01, fDt);
+                return Sides{(sAL + sBL) * 0.95, (sAR + sBR) * 0.95};
+            };
+            play(at);
             return cycleAgo;
         }
 
@@ -582,34 +626,44 @@ class VoiceOscillator {
             const double ratio = tzfmRatio(morph01);
             const double modIndex = tzfmIndex(shape01);
             const double detRatio = std::exp2(0.08 * hba::dsp::hyperDetuneCurve(detune01) / 12.0);
-            if (restarts) {
-                tzPhaseL_ = std::clamp(syncAgo * dt, 0.0, 0.9999);
-                tzPhaseR_ = tzPhaseL_;
-                tzModPhase_ = std::clamp(syncAgo * dt * ratio, 0.0, 0.9999);
-            } else {
-                tzModPhase_ += dt * ratio;
-                if (tzModPhase_ >= 1.0)
-                    tzModPhase_ -= std::floor(tzModPhase_);
-
-                const double modSig = std::sin(hba::dsp::kTwoPi * tzModPhase_);
-                const double instDtL = std::clamp(dt * (1.0 + modIndex * modSig), -0.42, 0.42);
-                const double instDtR = std::clamp(dt * detRatio * (1.0 + modIndex * modSig), -0.42, 0.42);
-                tzPhaseL_ += instDtL;
-                tzPhaseR_ += instDtR;
-                tzPhaseL_ -= std::floor(tzPhaseL_);
-                tzPhaseR_ -= std::floor(tzPhaseR_);
-            }
-
-            const double pL = (tzPhaseL_ + phaseMod) - std::floor(tzPhaseL_ + phaseMod);
-            const double pR = (tzPhaseR_ + phaseMod) - std::floor(tzPhaseR_ + phaseMod);
-            // Lookup through selected wavetable bank (including User WAV!) so TZFM morphs across all 17 banks!
-            const double carL = sampleWave(wtBank, userWt, waveBank, pL, 0.35 * morph01, dt);
-            const double carR = sampleWave(wtBank, userWt, waveBank, pR, 0.35 * morph01, dt);
             const double w = std::clamp(spread01, 0.0, 1.0);
-            const double mid = 0.5 * (carL + carR);
-            const double side = 0.5 * (carL - carR) * w;
-            outL = (mid + side) * 1.05;
-            outR = (mid - side) * 1.05;
+
+            // Moves the carriers `samples` on and returns how far each goes in one.
+            const auto advance = [&](double samples) noexcept HBA_NONBLOCKING {
+                tzModPhase_ = cyclePart(tzModPhase_ + samples * dt * ratio);
+                const double sway = 1.0 + modIndex * std::sin(hba::dsp::kTwoPi * tzModPhase_);
+                const Sides move{std::clamp(dt * sway, -0.42, 0.42), std::clamp(dt * detRatio * sway, -0.42, 0.42)};
+                tzPhaseL_ = cyclePart(tzPhaseL_ + samples * move.left);
+                tzPhaseR_ = cyclePart(tzPhaseR_ + samples * move.right);
+                return move;
+            };
+            // Lookup through selected wavetable bank (including User WAV!) so TZFM morphs across all 17 banks!
+            const auto at = [&](double phaseL, double phaseR) noexcept HBA_NONBLOCKING {
+                const double carL = sampleWave(wtBank, userWt, waveBank, phaseL + phaseMod, 0.35 * morph01, dt);
+                const double carR = sampleWave(wtBank, userWt, waveBank, phaseR + phaseMod, 0.35 * morph01, dt);
+                const double mid = 0.5 * (carL + carR);
+                const double side = 0.5 * (carL - carR) * w;
+                return Sides{(mid + side) * 1.05, (mid - side) * 1.05};
+            };
+            Sides edge;
+            if (restart.nearby()) {
+                const double mod = tzModPhase_, left = tzPhaseL_, right = tzPhaseR_;
+                const Sides move = advance(1.0 - syncAgo);
+                edge = restartResidue(at(tzPhaseL_ - move.left, tzPhaseR_ - move.right), at(tzPhaseL_, tzPhaseR_),
+                                      at(0.0, 0.0), at(dt, dt * detRatio), syncAgo);
+                tzModPhase_ = mod;
+                tzPhaseL_ = left;
+                tzPhaseR_ = right;
+            }
+            if (restarts) {
+                tzModPhase_ = tzPhaseL_ = tzPhaseR_ = 0.0;
+                advance(syncAgo);
+            } else {
+                advance(1.0);
+            }
+            const Sides s = at(tzPhaseL_, tzPhaseR_);
+            outL = s.left + edge.left;
+            outR = s.right + edge.right;
             return cycleAgo;
         }
         }
