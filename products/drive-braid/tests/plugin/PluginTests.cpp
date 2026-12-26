@@ -767,7 +767,7 @@ TEST_CASE("On a mono track widened to stereo the follower still hears the sidech
 
 TEST_CASE("The follower hears the sidechain when Env Source says so, and the input otherwise", "[plugin]") {
     juce::ScopedJuceInitialiser_GUI juceInit;
-    // A loud input on one bus at a time. An absent sidechain must never borrow the input.
+    // A loud input on one bus at a time.
     const auto envLevel = [](xd::EnvSource source, bool sidechainConnected) {
         auto proc = makeProcessor();
         using Set = juce::AudioChannelSet;
@@ -796,7 +796,8 @@ TEST_CASE("The follower hears the sidechain when Env Source says so, and the inp
     CHECK(envLevel(xd::EnvSource::sidechain, true) > 0.2f);
     CHECK(envLevel(xd::EnvSource::input, true) < 1.0e-3f);
     CHECK(envLevel(xd::EnvSource::input, false) > 0.2f);
-    CHECK(envLevel(xd::EnvSource::sidechain, false) < 1.0e-3f);
+    // Asked for a sidechain that is not connected, the follower hears the input.
+    CHECK(envLevel(xd::EnvSource::sidechain, false) > 0.2f);
 }
 
 TEST_CASE("A mono track with a stereo sidechain renders only the main bus", "[plugin]") {

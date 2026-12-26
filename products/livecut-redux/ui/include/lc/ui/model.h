@@ -26,11 +26,7 @@ using PresetEntry = hba::kit::PresetInfo;
 struct Kit {
     using Matrix = lc::Matrix;
     using Params = lc::Params;
-    struct Motion {
-        static constexpr int count = kModCount;
-        static constexpr auto& rates = kModRateQuarters;
-        using Field = ModField;
-    };
+    using Motion = lc::Motion;
     static constexpr auto& help = kParamHelp;
     static constexpr int macros = kMacroCount;
     static void engrave(const hba::kit::Engrave<ParamId>& engrave);
