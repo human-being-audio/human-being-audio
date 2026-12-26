@@ -16,6 +16,7 @@
 
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
+#include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
 #include <hba/dsp/svf.h>
 
@@ -1867,6 +1868,115 @@ TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[
                 CHECK(aliasesDb(shape, symmetry, 75u, ratio) < -62.0);
                 CHECK(aliasesDb(shape, symmetry, 301u, ratio) < -50.0);
             }
+        }
+    }
+}
+
+namespace {
+
+struct SeqNote {
+    double on = 0.0, off = 0.0; // in quarter notes
+    int note = 0;
+    bool slides = false; // into the note after it
+};
+
+// What the sequencer plays of one pass of a pattern at 1/16, from the song's first beat.
+std::vector<SeqNote> playedNotes(const vr::SeqPattern& pattern, int pitchLen, int lockLen, float gate, float swing) {
+    constexpr double kRate = 48000.0, kBpm = 125.0; // a 1/16 is 5760 samples
+    constexpr int kChunk = 4, kStep = 5760;
+    vr::Params p;
+    p[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+    p[vr::ParamId::seqRate] = 4.0f;
+    p[vr::ParamId::seqGate] = gate;
+    p[vr::ParamId::seqSwing] = swing;
+    p[vr::ParamId::seqPitchLen] = static_cast<float>(pitchLen);
+    p[vr::ParamId::seqLockLen] = static_cast<float>(lockLen);
+    const int length = vr::seqMidiSteps(pitchLen, lockLen) * kStep;
+    vr::dsp::SequencerRuntime seq;
+    vr::dsp::SeqEventQueue events;
+    std::vector<SeqNote> notes;
+    bool sounding = false;
+    seq.keyDown(48, 0.8f, false, 1);
+    for (int at = 0; at < length; at += kChunk) {
+        const double beat = 0.25 * at / kStep;
+        seq.advance(kChunk, kRate, kBpm, true, beat, 0.0, p, pattern, events);
+        for (int i = 0; i < events.count; ++i) {
+            using Kind = vr::dsp::SeqEvent::Kind;
+            const auto& event = events.items[static_cast<std::size_t>(i)];
+            if (event.kind == Kind::slideTo && sounding && notes.back().note == event.midiNote)
+                continue;
+            if (sounding) {
+                notes.back().off = beat;
+                notes.back().slides = event.kind == Kind::slideTo;
+            }
+            sounding = event.kind != Kind::noteOff;
+            if (sounding)
+                notes.push_back({beat, 0.0, event.midiNote});
+        }
+    }
+    if (sounding)
+        notes.back().off = 0.25 * length / kStep;
+    return notes;
+}
+
+// The notes of a one-track file, in the order they start.
+std::vector<SeqNote> writtenNotes(const std::vector<std::uint8_t>& smf) {
+    std::vector<SeqNote> notes;
+    double beat = 0.0;
+    for (std::size_t pos = 22; pos < smf.size();) { // past the file's header and the track's
+        std::uint32_t delta = 0;
+        do
+            delta = (delta << 7u) | (smf[pos] & 0x7Fu);
+        while ((smf[pos++] & 0x80u) != 0u);
+        beat += delta / 480.0;
+        if (smf[pos] == 0xFFu) {
+            pos += 3u + smf[pos + 2];
+            continue;
+        }
+        const int note = smf[pos + 1];
+        if ((smf[pos] & 0xF0u) == 0x90u) {
+            notes.push_back({beat, -1.0, note});
+        } else {
+            const auto open =
+                std::ranges::find_if(notes, [&](const SeqNote& n) { return n.off < 0.0 && n.note == note; });
+            REQUIRE(open != notes.end());
+            open->off = beat;
+        }
+        pos += 3;
+    }
+    return notes;
+}
+
+} // namespace
+
+TEST_CASE("The dragged MIDI holds every note as long as the sequencer plays it", "[engine][sequencer]") {
+    constexpr double kTick = 1.0 / 480.0;
+    hba::dsp::XorShift32 rng;
+    rng.seed(0x5eed);
+    const auto chance = [&](double of) { return rng.nextUnit() < of; };
+    for (int trial = 0; trial < 200; ++trial) {
+        vr::SeqPattern pattern{};
+        for (auto& step : pattern.steps) {
+            step.active = chance(0.75);
+            step.semi = static_cast<std::int8_t>(chance(0.5) ? 0 : 7);
+            step.slide = chance(0.4);
+            step.ratchet = static_cast<std::uint8_t>(chance(0.5) ? 1 : 2 + static_cast<int>(rng.nextUnit() * 3.0));
+            step.prob = chance(0.8) ? 100 : 50;
+        }
+        const int pitchLen = 1 + static_cast<int>(rng.nextUnit() * 16.0), lockLen = 8;
+        const float gate = std::array{0.3f, 0.55f, 0.95f, 1.0f}[static_cast<std::size_t>(trial % 4)];
+        const float swing = chance(0.5) ? 0.0f : 0.6f;
+        const auto played = playedNotes(pattern, pitchLen, lockLen, gate, swing);
+        const auto written = writtenNotes(vr::buildSeqMidiBytes(pattern, pitchLen, 0, 4, gate, swing, 125.0, lockLen));
+        CAPTURE(trial, pitchLen, gate, swing);
+        REQUIRE(written.size() == played.size());
+        for (std::size_t i = 0; i < played.size(); ++i) {
+            CAPTURE(i, played[i].on, played[i].off, written[i].on, written[i].off, played[i].slides);
+            CHECK(written[i].note == played[i].note);
+            CHECK(std::abs(written[i].on - played[i].on) < 1.5 * kTick);
+            // A slide to another pitch overlaps it, which is how a synth that plays the file knows to glide.
+            CHECK(written[i].off - played[i].off > -1.5 * kTick);
+            CHECK(written[i].off - played[i].off < (played[i].slides ? 0.03 : 1.5 * kTick));
         }
     }
 }

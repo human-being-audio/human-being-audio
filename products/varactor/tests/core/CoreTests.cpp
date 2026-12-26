@@ -207,17 +207,18 @@ TEST_CASE("In the dragged MIDI a slide holds one note where the pitch stays, and
     pattern.steps[1].slide = pattern.steps[2].active = true;
     CHECK(midi() == "0+48 306-48");
 
-    // From the last of a step's ratchets to the first of the next one's.
+    // From one of a step's ratchets to the next, and from its last to the first of the next one's.
     pattern.steps[1].slide = pattern.steps[2].active = false;
     pattern.steps[0].ratchet = pattern.steps[1].ratchet = 2;
-    CHECK(midi() == "0+48 33-48 60+48 153-48 180+48 213-48");
+    CHECK(midi() == "0+48 60-48 60+48 153-48 180+48 213-48");
 
-    // Onto a step that doesn't play, there is nothing to hold for.
-    pattern.steps[0].ratchet = 1;
+    // Over a step whose chance doesn't come up, to where its gate would close; onto one that is off, not at all.
+    pattern.steps[0].ratchet = pattern.steps[1].ratchet = 1;
     pattern.steps[1].prob = 0;
-    CHECK(midi() == "0+48 130-48");
+    CHECK(midi() == "0+48 186-48");
+    pattern.steps[1].prob = 100;
     pattern.steps[1].active = false;
-    CHECK(midi() == "0+48 130-48");
+    CHECK(midi() == "0+48 120-48");
 }
 
 TEST_CASE("All five ADAA2 wavefolder laws have exact F2' == F1 and F1' == F0 derivatives", "[core][math]") {
