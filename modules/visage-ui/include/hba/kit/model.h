@@ -7,7 +7,7 @@
 #include <hba/core/depth_controls.h>
 
 #include <hba/core/mutate.h>
-#include <hba/core/user_library.h>
+#include <hba/core/user_library_types.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/lane_math.h>
 
