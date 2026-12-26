@@ -22,6 +22,8 @@ struct RenderRequest {
     PlayedControls controls{}; // the mod wheel and the pitch bend the routes read, held where they are throughout
     double bpm = 172.0;
     double sampleRate = 48000.0;
+
+    bool operator==(const RenderRequest&) const = default;
 };
 
 // What the engine plays from the start of the timeline for `beats` quarter notes, as the audition kit sounds it:
@@ -29,8 +31,13 @@ struct RenderRequest {
 std::vector<float> renderAudio(const RenderRequest& request, double beats);
 
 // The edited scene's pattern as a seamless loop: the clip (clipBeats) played twice, the second pass kept, so a
-// hit that rings past the loop's end is heard again at its start, as it is when the loop repeats.
+// hit that rings past the loop's end is heard again at its start, as it is when the loop repeats. Empty where the clip
+// has no notes (clipIsEmpty).
 std::vector<float> renderLoop(const RenderRequest& request);
+
+// The request as its clip plays it. An export plays the pattern: the notes held are the slicer's chord, never the Keys,
+// and Clip Slice has none, as it replays what the plug-in heard, which an export cannot have.
+RenderRequest clipOf(const RenderRequest& request);
 
 // The scene's clip as it loops, in pattern bars: its own bars, or in Drums every bar until the pattern and the fill's
 // schedule (every 2, 4, 8 or 16 bars) both come round again, so each fill the engine plays is in it once.

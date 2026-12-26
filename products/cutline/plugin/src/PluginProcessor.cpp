@@ -96,12 +96,13 @@ Transport PluginProcessor::readTransport(int numSamples) {
 // Ingests live incoming MIDI notes with a sample-accurate PPQ timestamp, for Pad MIDI and the MIDI Slicer.
 void PluginProcessor::ingestMidi(const juce::MidiBuffer& midi, const Transport& transport) {
     const double beatsPerSample = std::clamp(transport.bpm, 20.0, 400.0) / 60.0 / sampleRate_;
+    const auto loop = transport.loop.from(transport.ppq);
     for (const auto metadata : midi) {
         if (metadata.numBytes > 3)
             continue;
         const auto msg = metadata.getMessage();
         const double evPpq =
-            std::max(0.0, transport.ppq + static_cast<double>(metadata.samplePosition) * beatsPerSample);
+            std::max(0.0, loop.place(transport.ppq + static_cast<double>(metadata.samplePosition) * beatsPerSample));
         if (msg.isNoteOn())
             engine_.inputNoteOn(msg.getNoteNumber(), msg.getVelocity(), evPpq, metadata.samplePosition);
         else if (msg.isNoteOff())

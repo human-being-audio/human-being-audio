@@ -37,6 +37,13 @@ bool readPosition(const juce::AudioPlayHead* playHead, Transport& transport) {
         const auto start = position->getPpqPositionOfLastBarStart();
         transport.barStart = start && std::isfinite(*start) ? *start : 0.;
     }
+    if constexpr (requires { transport.loop.start; }) {
+        transport.loop = {};
+        if (const auto points = position->getLoopPoints(); points && position->getIsLooping() && anchored &&
+                                                           std::isfinite(points->ppqStart) &&
+                                                           std::isfinite(points->ppqEnd))
+            transport.loop = {points->ppqStart, points->ppqEnd};
+    }
     return true;
 }
 
@@ -55,7 +62,8 @@ template <typename Transport> void setBlockLength(Transport& transport, double s
 // the host still plays and time begins at zero.
 //
 // An engine that tells a loop from a change of tempo (hba/dsp/transport_run.h) has a `blockSeconds` in its Transport
-// and is told how long the host's whole block is, play head or not.
+// and is told how long the host's whole block is, play head or not. One that plays round the host's loop
+// (hba/dsp/song_loop.h) has a `loop` there, which is empty while the host isn't looping or doesn't say where.
 template <typename Transport> bool readHostTransport(const juce::AudioPlayHead* playHead, Transport& transport) {
     static_assert(!detail::TakesBlockLength<Transport>, "Pass the sample rate and the length of the host's block");
     return detail::readPosition<false>(playHead, transport);

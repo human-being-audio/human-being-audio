@@ -4,6 +4,8 @@
 #include "cl/engine.h"
 #include "cl/groove_state.h"
 #include "cl/hits.h"
+#include "cl/phrase.h"
+#include "cl/smf.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,6 +27,15 @@ double clipBeats(const Params& params, const GrooveBank& bank) {
     const double rate =
         kSeqRateMultipliers[static_cast<std::size_t>(std::clamp(params.choice(ParamId::seqRate), 0, 2))];
     return static_cast<double>(clipBars(params, bank)) * 4.0 / rate;
+}
+
+RenderRequest clipOf(const RenderRequest& request) {
+    RenderRequest clip = request;
+    clip.params[ParamId::keysMode] = static_cast<float>(KeysMode::off);
+    if (request.params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::slicer) &&
+        request.params.choice(ParamId::slicerStyle) == static_cast<int>(SlicerStyle::clipSlice))
+        clip.held = {};
+    return clip;
 }
 
 namespace {
@@ -75,8 +86,10 @@ std::vector<float> renderAudio(const RenderRequest& request, double beats) {
 }
 
 std::vector<float> renderLoop(const RenderRequest& request) {
+    if (clipIsEmpty(request, ClipFile::wav))
+        return {};
     const std::int64_t frames = framesOf(request, clipBeats(request.params, request.bank));
-    std::vector<float> twice = renderFrames(request, frames * 2);
+    std::vector<float> twice = renderFrames(clipOf(request), frames * 2);
     return {twice.end() - static_cast<std::ptrdiff_t>(frames * 2), twice.end()};
 }
 

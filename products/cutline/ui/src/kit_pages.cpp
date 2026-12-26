@@ -528,7 +528,7 @@ std::unique_ptr<hba::kit::PageOf<Context>> makeVoicePage(Context& ctx, int lane)
 std::unique_ptr<hba::kit::PageOf<Context>> makeBusPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "KIT", [] { return std::string("Bus"); });
     Page& p = *page;
-    p.setRole("The whole kit plays through it: the filter for the voices sent to it, then Drive, Glue, Pump and EQ.");
+    p.setRole("Every drum on Main plays through it: the filter for those sent to it, then Drive, Glue, Pump and EQ.");
     p.tokens(ParamId::busFilter, "FILTER", 11.5f, 11.0f);
     addKitTabs(p, ctx);
     busGraph(p, ctx);

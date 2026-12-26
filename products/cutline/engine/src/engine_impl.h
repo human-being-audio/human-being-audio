@@ -10,6 +10,7 @@
 
 #include "stab_synth.h"
 
+#include <hba/dsp/song_loop.h>
 #include <hba/dsp/svf.h>
 #include <hba/dsp/transport_run.h>
 
@@ -23,8 +24,9 @@ inline constexpr int kMaxActiveNotes = 32;
 inline constexpr int kMaxCapturedEvents = 128;
 // A block cannot emit more note-ons than the MIDI buffer holds anyway, so this is the real cap.
 inline constexpr int kMaxBlockHits = kMaxMidiEventsPerBlock;
-// Bars one block can reach into (the bars resolved per block, and the fillNow latches kept).
-inline constexpr int kMaxBarsPerBlock = 4;
+inline constexpr int kMaxBarsPerBlock = 4;     // bars one block can reach into, on one pass round a loop
+inline constexpr int kMaxPassesPerBlock = 128; // passes round a loop it can reach into
+inline constexpr int kLatchedBars = 16;        // bars whose fill and Swing are kept
 inline constexpr int kMaxKitHits = 128;  // onboard hits waiting for their sample, this block's and a flam's next
 // A stab event goes out with a MIDI note of its own, or silences them all: at a mode or style change, a pad, a chord
 // let go, a stop or a jump, and Drop.
@@ -60,7 +62,8 @@ struct Engine::Impl {
     struct BlockHit {
         double beat = 0.0;
         double durBeats = 0.1;
-        double rate = 1.0; // the pattern's clock where it plays: beat * rate is its pattern beat
+        double rate = 1.0;   // the pattern's clock where it plays: (beat - origin) * rate is its pattern beat
+        double origin = 0.0; // its pass round the host's loop, as Block's
         std::int8_t note = 0;
         std::int8_t lane = 0; // drum lane, or the chord voice in MIDI Slicer mode
         std::uint8_t velocity = 0; // its note-on's, or 0 when it is merged into another hit's note
@@ -104,9 +107,10 @@ struct Engine::Impl {
         double next = 0.0;
     };
 
-    // The fill decision as latched for one bar.
+    // The fill decision as latched for one bar, on one pass round the host's loop.
     struct FillLatch {
         std::int64_t bar = std::numeric_limits<std::int64_t>::min();
+        std::int64_t pass = 0;
         bool on = false;
     };
 
@@ -115,6 +119,7 @@ struct Engine::Impl {
     // played twice or not at all.
     struct SwingLatch {
         std::int64_t bar = std::numeric_limits<std::int64_t>::min();
+        std::int64_t pass = 0;
         double rate = 0.0; // a bar is a bar at one rate: the Rate pad's switch starts its own
         double swing = 0.0;
     };
@@ -134,6 +139,11 @@ struct Engine::Impl {
         double rawStart = 0.0;    // window beats (the transport minus Shift) at sample 0 of the block
         double windowStart = 0.0; // host beats: notes starting in [windowStart, windowEnd) belong to this block
         double windowEnd = 0.0;
+        // A part of the block on one pass round the host's loop: its window is where the pattern is on that pass, and
+        // `origin` later is where that sounds in the block.
+        double origin = 0.0;
+        std::int64_t pass = 0;
+        int scene = 0; // the scene that plays, for every source but the pattern, whose steps each have their own
         double beatsPerSample = 0.0;
         int numSamples = 0;
         double rate = 1.0;       // pattern beats per host beat: Rate, times the Rate pad while it is engaged
@@ -207,8 +217,10 @@ struct Engine::Impl {
     bool repeatFill = false;
     double repeatSwing = 0.0;
 
-    std::array<FillLatch, kMaxBarsPerBlock> fillLatch{};
-    std::array<SwingLatch, kMaxBarsPerBlock> swingLatch{};
+    std::array<FillLatch, kLatchedBars> fillLatch{};
+    std::array<SwingLatch, kLatchedBars> swingLatch{};
+    int nextFillLatch = 0, nextSwingLatch = 0; // the slots the next bars take
+    const SwingLatch* swingLatched(std::int64_t absBar, std::int64_t pass, double rate) const noexcept HBA_NONBLOCKING;
     std::array<Strike, kDrumLaneCount> strikes{};
 
     // MIDI Slicer: the compiled phrase, and what it was last compiled from
@@ -228,6 +240,19 @@ struct Engine::Impl {
     bool wasPlaying = false;
     double expectedNextPpq = 0.0;
     hba::dsp::TransportRun run;
+    // The host's loop, on the window clock too, whose grid it is. Positions in a block are counted on past its end, and
+    // the next block's from where the host then is, so every beat kept from one block to the next goes back with it.
+    hba::dsp::SongLoop loop{};
+    std::int64_t passNow = 0;   // counted since the song started or jumped: the pass the host is on
+    std::int64_t passHeard = 0; // and the one the last block ended on
+    int passesBehind = 0;       // passes of this loop the host has been round, whose late notes are still to come
+    int passAt(double windowBeat) const noexcept HBA_NONBLOCKING;
+    // Where the pattern is at `windowBeat`, on its pass.
+    double placeAt(double windowBeat) const noexcept HBA_NONBLOCKING;
+    // The first `step` of the grid at or after `windowBeat` that the song comes to, or the loop's next turn when it has
+    // none.
+    double nextStepAt(double windowBeat, double step) const noexcept HBA_NONBLOCKING;
+    void goBack(double beats) noexcept HBA_NONBLOCKING;
     double nextWindowStart = 0.0; // window clock: where the last block's window ended
     double lastBlockRate = 0.0;   // the last block's effective rate, which the fill latches were decided at
     double lastTransportPpq = 0.0;
@@ -281,7 +306,7 @@ struct Engine::Impl {
     void reset() noexcept HBA_NONBLOCKING;
     const HeldNotes& effectiveHeld(const Params& params) const noexcept HBA_NONBLOCKING;
     const Pattern& pattern() const noexcept HBA_NONBLOCKING;
-    const DensityMap& densityMap() const noexcept HBA_NONBLOCKING;
+    const Pattern& patternOf(const Block& b) const noexcept HBA_NONBLOCKING;
     void flushAllActive(MidiEventBuffer& outMidi, int sampleOffset) noexcept HBA_NONBLOCKING;
     bool triggerNote(std::int8_t noteNum, int velocity, double absEndBeat, int offset,
                      MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
@@ -293,9 +318,9 @@ struct Engine::Impl {
     void emitContinuousAt(const Params& params, double tickBeat, int offset, MidiEventBuffer& outMidi, bool padOn,
                           float padX, float padY) noexcept HBA_NONBLOCKING;
     int evalVelBias(const Params& params, double beat, bool padOn, float padY) const noexcept HBA_NONBLOCKING;
-    bool fillActiveFor(const Pattern& pat, std::int64_t absBar, bool fillNow, int everyBars, double scaledEnd,
-                       double beatsPerMs) noexcept HBA_NONBLOCKING;
-    double swingFor(std::int64_t absBar, double swing, double scaledEnd, double beatsPerMs,
+    bool fillActiveFor(const Pattern& pat, std::int64_t absBar, std::int64_t pass, bool fillNow, int everyBars,
+                       double scaledEnd, double beatsPerMs) noexcept HBA_NONBLOCKING;
+    double swingFor(std::int64_t absBar, std::int64_t pass, double swing, double scaledEnd, double beatsPerMs,
                     double rate) noexcept HBA_NONBLOCKING;
     // Struck lanes: their note-ons at the block's start, and their note-offs after the block's hits (endStrikes), so a
     // hit of the sequencer's on a struck pitch ends the strike there (endStrikesOn) instead of being cut by it.
@@ -308,10 +333,11 @@ struct Engine::Impl {
     void playPattern(const Block& b) noexcept HBA_NONBLOCKING;
     void pushNoteHit(const Block& b, int note, int voice, double hostBeat, double hostDur,
                      int velocity) noexcept HBA_NONBLOCKING;
-    void ensureSlicerPlan(const Params& played, double bpm, std::int64_t cycle) noexcept HBA_NONBLOCKING;
+    void ensureSlicerPlan(const Block& b, std::int64_t cycle) noexcept HBA_NONBLOCKING;
     void playSlicer(const Block& b) noexcept HBA_NONBLOCKING;
     void playClip(const Block& b) noexcept HBA_NONBLOCKING;
     void playBlock(const Block& b) noexcept HBA_NONBLOCKING;
+    template <typename Play> void forEachStretch(const Block& b, Play&& play) noexcept HBA_NONBLOCKING;
     void releaseEndingBy(const Block& b, double beat, bool strict, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void emitBlockHits(const Block& b, double silenceAt, MidiEventBuffer& outMidi) noexcept HBA_NONBLOCKING;
     void process(const Params& params, const Transport& transport, MidiEventBuffer& outMidi, float* left, float* right,
@@ -325,7 +351,8 @@ struct Engine::Impl {
     void renderAuditionAudio(const Params& params, float* left, float* right, int numSamples,
                              const AuxOutputs* aux = nullptr) noexcept HBA_NONBLOCKING;
 
-    void beginRepeat(double hostBeat, double rate, bool fillNow, int everyBars) noexcept HBA_NONBLOCKING;
+    void beginRepeat(double hostBeat, std::int64_t pass, double rate, bool fillNow,
+                     int everyBars) noexcept HBA_NONBLOCKING;
     void playRepeat(const Block& b) noexcept HBA_NONBLOCKING;
     void playRoll(const Block& b) noexcept HBA_NONBLOCKING;
 };

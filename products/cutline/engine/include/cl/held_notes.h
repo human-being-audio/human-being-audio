@@ -18,6 +18,8 @@ struct HeldNotes {
     int count = 0;
     std::uint8_t lastPressed = 0;
 
+    bool operator==(const HeldNotes&) const = default;
+
     void clear() noexcept HBA_NONBLOCKING {
         count = 0;
         lastPressed = 0;

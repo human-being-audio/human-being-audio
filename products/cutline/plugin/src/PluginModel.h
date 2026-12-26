@@ -66,6 +66,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot) override;
     RenderRequest renderRequest() const;
+    RenderRequest clipRequest() const; // the clip the stage's corner hands over
+    bool nothingToExport(ui::ExportKind kind) const;
     double sampleRate() const override;
     int exportScene() const;
 
@@ -81,6 +83,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     std::uint32_t previewSerial_ = 0;                    // bumps on every preview compile (tags visuals_.slicerPlan)
     std::array<juce::File, 2> exported_{};               // the last MIDI and WAV written
     std::array<bool, 2> exportFailed_{};
+    mutable RenderRequest exportAsked_{.bpm = 0.0}; // what exportEmpty_ was worked out for
+    mutable std::array<bool, 2> exportEmpty_{};
 };
 
 } // namespace cl
