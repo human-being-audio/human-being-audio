@@ -430,6 +430,36 @@ TEST_CASE("Engine: reported tailSeconds covers measured -90 dBFS decay at longes
     CHECK(ringTail >= ringMeasured);
 }
 
+TEST_CASE("Env falls 90% in its Release however loud the input", "[engine]") {
+    constexpr int kBlock = 48;
+    for (const float sens : {6.0f, 18.0f}) {
+        CAPTURE(sens);
+        rc::Engine engine;
+        engine.prepare(kSr, kBlock);
+        auto params = rc::Params::defaults();
+        params[rc::ParamId::envSens] = sens;
+        params[rc::ParamId::envRelease] = 260.0f;
+        const auto env = [&engine] { return engine.telemetry().source[static_cast<std::size_t>(rc::ModSource::env)]; };
+        const auto playMs = [&](int count, float level) {
+            for (int i = 0; i < count; ++i) {
+                std::vector<float> left(kBlock, level), right(kBlock, level);
+                engine.process(params, {}, left.data(), right.data(), kBlock);
+            }
+        };
+        playMs(1000, 1.0f);
+        CHECK(env() > 0.999f);
+        CHECK(engine.telemetry().envLevel > 0.999f);
+        int fell = 0;
+        while (env() > 0.1f) {
+            REQUIRE(fell < 2000);
+            playMs(1, 0.0f);
+            ++fell;
+        }
+        CHECK(std::abs(fell - 260) < 4);
+        CHECK(engine.telemetry().envLevel < 0.11f);
+    }
+}
+
 TEST_CASE("A sample that is not a number plays as silence, from the input or the sidechain", "[engine]") {
     constexpr int kBlock = 64;
     constexpr int kFrames = 48000;

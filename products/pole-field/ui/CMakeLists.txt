@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(pf_ui_brand "pf_brand.h" "pf::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/pole-field-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/pole-field-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/pole-field-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/pole-field-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/pole-field-tile.svg")
 
 # The interface, built on the studio kit (modules/visage-ui, hba_studio_kit).
 add_library(pf_ui STATIC

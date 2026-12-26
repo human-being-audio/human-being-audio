@@ -24,9 +24,7 @@ struct TelemetrySnapshot {
     float duckGain = 1.0f;
     float tapeFluxH = 0.0f;    // live magnetic field H (normalized)
     float tapeFluxM = 0.0f;    // live magnetization M / Ms
-    float tapeSatLevel = 0.0f; // VU-smoothed saturation knee readout [0..1]
     float motorSpeed = 1.0f;   // capstan motor speed [0..1] (1 = running, 0 = braked)
-    float capstanDrift = 0.0f; // instantaneous wow+flutter pitch bend
     float tankGain = 1.0f;     // PassiveEnergyTank loop gain
     std::array<float, kHeadCount> headLevel{};
     std::array<float, kHeadCount> headMs{}; // each head's time now, as the motor plays it (ms)

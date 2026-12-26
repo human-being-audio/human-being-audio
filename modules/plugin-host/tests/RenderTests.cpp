@@ -237,9 +237,9 @@ class Take {
         return peak;
     }
     // The same noise with silence where the bad samples would be, which is what a plug-in hears of them.
-    void playAroundBadSamples(double seconds) {
+    float playAroundBadSamples(double seconds) {
         odd_ = {0.0f, 0.0f};
-        play(seconds, true);
+        return play(seconds, true);
     }
     // A block of no samples, with whatever was sent since the last one.
     void playEmpty() {
@@ -436,6 +436,9 @@ TEST_CASE("Nothing let go in a bypass, or held at a reset, sounds on", "[render]
     CHECK(heard.empty());
 }
 
+// How much louder than silence in its place a sample that is not a number may play: 6 dB.
+constexpr float kBadSampleRise = 2.0f;
+
 TEST_CASE("A NaN or an infinity in the input is gone from the output, and every program plays on", "[render][input]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     {
@@ -454,17 +457,23 @@ TEST_CASE("A NaN or an infinity in the input is gone from the output, and every 
             each->play(kHeldSeconds, true);
         }
         const auto through = take.playThroughBadSamples(kListenSeconds);
-        clean.playAroundBadSamples(kListenSeconds);
+        const float around = clean.playAroundBadSamples(kListenSeconds);
         const float after = take.play(kListenSeconds, true);
         const float expected = clean.play(kListenSeconds, true);
         take.letGo();
         clean.letGo();
-        if (through && std::isfinite(after) && !(expected > kSilence && after < 0.05f * expected))
+        const bool plays = std::isfinite(after) && !(expected > kSilence && after < 0.05f * expected);
+        if (through && plays && *through < kSilence + kBadSampleRise * around)
             continue;
         faults += "\n  program " + std::to_string(program) + " (" +
-                  take.plugin().getProgramName(program).toStdString() + "): " +
-                  (through ? std::to_string(after) + " after them, " + std::to_string(expected) + " without them"
-                           : std::string("a sample that is not finite comes out"));
+                  take.plugin().getProgramName(program).toStdString() + "): ";
+        if (!through)
+            faults += "a sample that is not finite comes out";
+        else if (!plays)
+            faults += std::to_string(after) + " after them, " + std::to_string(expected) + " without them";
+        else
+            faults += "a peak of " + std::to_string(*through) + " with them, " + std::to_string(around) +
+                      " with silence in their place";
         break;
     }
     INFO("one NaN and one infinity in each input:" << faults);

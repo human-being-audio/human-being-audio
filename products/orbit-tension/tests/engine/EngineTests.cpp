@@ -764,6 +764,106 @@ TEST_CASE("Freeze tailSeconds is infinite, muted nodes decay and bypass cleanly,
     }
 }
 
+TEST_CASE("A sample that is not a number plays as silence, from the input or the sidechain", "[engine]") {
+    // Noise into both, with `x` in place of one sample a side.
+    const auto playWith = [](float x, bool sidechain) {
+        constexpr int kFrames = 24000;
+        co::Engine engine;
+        engine.prepare(48000.0, 128);
+        engine.setRoutes({});
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::limit, 0.0f);
+        params.set(co::ParamId::duck, 0.8f);
+        params.set(co::ParamId::envSource,
+                   static_cast<float>(sidechain ? co::EnvSource::sidechain : co::EnvSource::input));
+        hba::dsp::XorShift32 noise{11u};
+        std::vector<float> l(kFrames), r(kFrames);
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            l[i] = static_cast<float>(0.2 * noise.nextBipolar());
+            r[i] = static_cast<float>(0.2 * noise.nextBipolar());
+        }
+        auto scL = l, scR = r;
+        (sidechain ? scL : l)[9000] = x;
+        (sidechain ? scR : r)[9100] = x;
+        processBlocks(engine, params, l, r, 48000.0, 128.0, &scL, &scR);
+        l.insert(l.end(), r.begin(), r.end());
+        return l;
+    };
+    for (const bool sidechain : {false, true}) {
+        const auto silent = playWith(0.0f, sidechain);
+        for (const float bad : {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+                                -std::numeric_limits<float>::infinity()}) {
+            INFO(bad << " in the " << (sidechain ? "sidechain" : "input"));
+            const auto heard = playWith(bad, sidechain);
+            CHECK(std::equal(heard.begin(), heard.end(), silent.begin(), silent.end()));
+        }
+    }
+}
+
+TEST_CASE("Env falls 90% in its Release however loud the input", "[engine]") {
+    constexpr double sr = 48000.0;
+    for (const float sens : {6.0f, 18.0f}) {
+        CAPTURE(sens);
+        co::Engine engine;
+        engine.prepare(sr, 48);
+        auto params = co::Params::defaults();
+        params.set(co::ParamId::envSens, sens);
+        params.set(co::ParamId::envRelease, 260.0f);
+        const auto env = [&engine] { return engine.telemetry().source[static_cast<std::size_t>(co::ModSource::env)]; };
+        std::vector<float> l(48000, 1.0f), r(48000, 1.0f);
+        processBlocks(engine, params, l, r, sr);
+        CHECK(env() > 0.999f);
+        CHECK(engine.telemetry().envLevel > 0.999f);
+        int ms = 0;
+        while (env() > 0.1f) {
+            REQUIRE(ms < 2000);
+            std::vector<float> quietL(48), quietR(48);
+            processBlocks(engine, params, quietL, quietR, sr);
+            ++ms;
+        }
+        CHECK(std::abs(ms - 260) < 4);
+        CHECK(engine.telemetry().envLevel < 0.11f);
+    }
+}
+
+TEST_CASE("Duck and Env to Morph go on hearing an input past full scale", "[engine]") {
+    // Sensitivity on a level the follower holds past 1: 0.5 and 18 dB is 3.97.
+    co::Engine engine;
+    engine.prepare(48000.0, 128);
+    engine.setRoutes({});
+    auto params = co::Params::defaults();
+    params.set(co::ParamId::envSens, 18.0f);
+    params.set(co::ParamId::duck, 0.5f);
+    params.set(co::ParamId::morph, 0.0f);
+    params.set(co::ParamId::envToMorph, 0.1f);
+    std::vector<float> l(48000, 0.5f), r(48000, 0.5f);
+    processBlocks(engine, params, l, r, 48000.0);
+    const double level = 0.5 * hba::dsp::dbToGain(18.0);
+    CHECK(engine.telemetry().duckGain == Catch::Approx(1.0 / (1.0 + 4.5 * 0.5 * level)).epsilon(1.0e-3));
+    CHECK(engine.telemetry().effectiveMorph == Catch::Approx(0.1 * level).epsilon(1.0e-3));
+}
+
+TEST_CASE("A rack frozen while its audio is cleared takes no more in than one frozen from the start", "[engine]") {
+    for (int e = 0; e < co::kNodeEngineCount; ++e) {
+        std::vector<float> held[2];
+        for (const bool fromStart : {false, true}) {
+            NodeRig rig(static_cast<co::NodeEngine>(e));
+            rig.params.set(co::ParamId::freeze, fromStart ? 1.0f : 0.0f);
+            rig.play(0.5, NodeRig::Input::silence);
+            rig.engine.clearAudio();
+            rig.params.set(co::ParamId::freeze, 1.0f);
+            rig.play(0.5, NodeRig::Input::sine);
+            rig.play(1.0, NodeRig::Input::silence);
+            held[fromStart] = rig.out;
+        }
+        float apart = 0.0f;
+        for (std::size_t i = 0; i < held[0].size(); ++i)
+            apart = std::max(apart, std::abs(held[0][i] - held[1][i]));
+        CAPTURE(co::choices::nodeEngine[static_cast<std::size_t>(e)]);
+        CHECK(apart < 1.0e-6f);
+    }
+}
+
 TEST_CASE("A node brought back from Level 0 plays nothing from before it was turned down", "[engine]") {
     for (int e = 0; e < co::kNodeEngineCount; ++e) {
         NodeRig rig(static_cast<co::NodeEngine>(e));
