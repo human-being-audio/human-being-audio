@@ -576,6 +576,10 @@ struct Engine::Impl {
     hba::dsp::Oversampler dryOs2R{};
     hba::dsp::Oversampler dryOs4L{};
     hba::dsp::Oversampler dryOs4R{};
+    // The dry sound held back as long as a lane's two slots hold theirs.
+    std::array<double, law::laneLatency(1)> dryHeldL{};
+    std::array<double, law::laneLatency(1)> dryHeldR{};
+    std::size_t dryHeldPos = 0;
 
     // 3 lanes x 2 serial modular slots (prepared for 1x, 2x, 4x rates).
     std::array<std::array<dsp::ModuleSlot, kSlotsPerLane>, kLaneCount> slots{};
@@ -755,6 +759,9 @@ struct Engine::Impl {
         dryOs2R.reset();
         dryOs4L.reset();
         dryOs4R.reset();
+        dryHeldL = {};
+        dryHeldR = {};
+        dryHeldPos = 0;
         postSvfL.reset();
         postSvfR.reset();
         tiltL.reset();
@@ -819,7 +826,7 @@ struct Engine::Impl {
             osLat = dryOs2L.latencySamples();
         else if (osFactor == 4)
             osLat = dryOs4L.latencySamples();
-        return stftSize + osLat + limiter.latency();
+        return stftSize + osLat + law::laneLatency(osFactor) + limiter.latency();
     }
 };
 
@@ -1341,6 +1348,11 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             dryL = static_cast<double>(dOsL.down(bufL.data()));
             dryR = static_cast<double>(dOsR.down(bufR.data()));
         }
+
+        std::swap(dryL, d.dryHeldL[d.dryHeldPos]);
+        std::swap(dryR, d.dryHeldR[d.dryHeldPos]);
+        if (++d.dryHeldPos == static_cast<std::size_t>(law::laneLatency(d.osFactor)))
+            d.dryHeldPos = 0;
 
         double wetL = 0.0;
         double wetR = 0.0;

@@ -36,6 +36,11 @@ using hba::dsp::response::svfLp;
 using hba::dsp::response::svfNotch;
 using hba::dsp::response::tiltResponse;
 
+// Every slot plays this many samples of the oversampled rate late, whatever is in it, Bypass included: the longest
+// a module needs (Pedal Drive's three) and a whole number of the host's samples over a lane's two, at any Quality.
+inline constexpr int kSlotLatency = 4;
+inline constexpr int laneLatency(int osFactor) noexcept { return kSlotsPerLane * kSlotLatency / std::max(1, osFactor); }
+
 inline double clampSplitLowHz(double hz, double sampleRate) noexcept HBA_NONBLOCKING {
     const double sr = std::max(sampleRate, 8000.0);
     return std::clamp(hz, 40.0, std::min(800.0, 0.35 * sr));

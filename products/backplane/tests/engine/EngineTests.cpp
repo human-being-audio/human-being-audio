@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <complex>
 #include <cstdint>
 #include <filesystem>
 #include <limits>
@@ -886,9 +887,9 @@ TEST_CASE("Pedal Drive's Tone sweeps through its six pedals without a click", "[
         }
         double largest = 0.0;
         for (std::size_t i = start; i < left.size(); ++i)
-            largest = std::max(largest, std::abs(static_cast<double>(left[i]) - 3.0 * static_cast<double>(left[i - 1]) +
-                                                 3.0 * static_cast<double>(left[i - 2]) -
-                                                 static_cast<double>(left[i - 3])));
+            largest =
+                std::max(largest, std::abs(static_cast<double>(left[i]) - 3.0 * static_cast<double>(left[i - 1]) +
+                                           3.0 * static_cast<double>(left[i - 2]) - static_cast<double>(left[i - 3])));
         return largest;
     };
 
@@ -949,6 +950,97 @@ TEST_CASE("A module turned up after silence plays nothing it held from before", 
         INFO(bn::kModuleChoices[static_cast<std::size_t>(m)]);
         CHECK(play(second, 0.0f) == 0.0f);
     }
+}
+
+TEST_CASE("Every module left neutral plays what Bypass does, at any Mix, routing and quality", "[engine]") {
+    struct Neutral {
+        bn::ModuleKind kind;
+        float amt, character;
+    };
+    constexpr std::array neutrals{
+        Neutral{bn::ModuleKind::lutAdaa, 0.5f, 0.0f},     Neutral{bn::ModuleKind::loopbackFm, 0.0f, 0.5f},
+        Neutral{bn::ModuleKind::schumannPll, 0.0f, 0.5f}, Neutral{bn::ModuleKind::rattleSav, 0.0f, 0.5f},
+        Neutral{bn::ModuleKind::spiceAdaa, 0.0f, 0.5f},   Neutral{bn::ModuleKind::transientChirp, 0.0f, 0.0f},
+        Neutral{bn::ModuleKind::bodeShift, 0.0f, 0.5f},   Neutral{bn::ModuleKind::rateFollow, 0.0f, 0.5f},
+        Neutral{bn::ModuleKind::phaser12, 0.0f, 0.5f}};
+    constexpr double sr = 48000.0;
+    constexpr int total = 9000, settled = 5000;
+    std::vector<float> in(total);
+    for (std::size_t i = 0; i < in.size(); ++i)
+        for (const double hz : {500.0, 5000.0, 10000.0, 15000.0})
+            in[i] += static_cast<float>(0.05 * std::sin(2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr));
+
+    const auto play = [&](bn::Params p) {
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, 256);
+        std::vector<float> left, right;
+        runBlock(eng, in, in, left, right, 256);
+        return left;
+    };
+    const auto levelDb = [&](const std::vector<float>& x, double hz) {
+        std::complex<double> sum{};
+        for (std::size_t i = settled; i < settled + 3840; ++i)
+            sum += static_cast<double>(x[i]) * std::polar(1.0, -2.0 * hba::dsp::kPi * hz * static_cast<double>(i) / sr);
+        return 20.0 * std::log10(std::abs(sum) / 1920.0 / 0.05);
+    };
+    for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x, bn::QualityMode::ultra4x})
+        for (const auto mode :
+             {bn::SplitMode::stn, bn::SplitMode::threeBand, bn::SplitMode::msSub, bn::SplitMode::parallel})
+            for (const float mix : {0.5f, 1.0f}) {
+                bn::Params p = bypassAllSlots(mode, quality);
+                p[bn::ParamId::mix] = mix;
+                const auto bypassed = play(p);
+                for (std::size_t n = 0; n < neutrals.size(); ++n) {
+                    // Each lane plays another module, one of them in both slots.
+                    for (int slot = 0; slot < 4; ++slot) {
+                        const auto& neutral = neutrals[(n + static_cast<std::size_t>(slot)) % neutrals.size()];
+                        const int lane = slot % 3, place = slot / 3;
+                        p[bn::laneModParam(lane, place)] = static_cast<float>(neutral.kind);
+                        p[bn::laneAmtParam(lane, place)] = neutral.amt;
+                        p[bn::laneCharParam(lane, place)] = neutral.character;
+                    }
+                    const auto out = play(p);
+                    for (const double hz : {500.0, 5000.0, 10000.0, 15000.0}) {
+                        INFO(bn::kQualityChoices[static_cast<std::size_t>(quality)]
+                             << ", split " << static_cast<int>(mode) << ", Mix " << mix << ", first module "
+                             << bn::kModuleChoices[static_cast<std::size_t>(neutrals[n].kind)] << ", " << hz << " Hz");
+                        CHECK(levelDb(out, hz) == Approx(levelDb(bypassed, hz)).margin(0.1));
+                    }
+                }
+            }
+}
+
+TEST_CASE("Dry and wet both arrive at the latency Backplane reports, at every quality", "[engine]") {
+    for (const double sr : {44100.0, 48000.0, 96000.0, 192000.0})
+        for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x, bn::QualityMode::ultra4x})
+            for (const float mix : {0.0f, 1.0f}) {
+                bn::Params p = bypassAllSlots(bn::SplitMode::parallel, quality);
+                p[bn::ParamId::mix] = mix;
+                bn::Engine eng;
+                eng.setParams(p);
+                eng.setRoutes(bn::ModRoutes{});
+                eng.prepare(sr, 256);
+                // A bump far below the filters' corners, whose centre of mass is as late as they are at 0 Hz.
+                const int width = static_cast<int>(0.004 * sr), latency = eng.latencySamples();
+                std::vector<float> in(static_cast<std::size_t>(latency + 4 * width)), left, right;
+                for (int i = 0; i < width; ++i)
+                    in[static_cast<std::size_t>(i)] =
+                        static_cast<float>(0.25 - 0.25 * std::cos(2.0 * hba::dsp::kPi * i / width));
+                runBlock(eng, in, in, left, right, 256);
+                const auto centre = [](const std::vector<float>& x) {
+                    double moment = 0.0, sum = 0.0;
+                    for (std::size_t i = 0; i < x.size(); ++i) {
+                        moment += static_cast<double>(i) * static_cast<double>(x[i]);
+                        sum += static_cast<double>(x[i]);
+                    }
+                    return moment / sum;
+                };
+                INFO(sr << " Hz, " << bn::kQualityChoices[static_cast<std::size_t>(quality)] << ", Mix " << mix);
+                // Post Filter's lowpass, open at 18 kHz, is another 12.5 microseconds late.
+                CHECK(centre(left) - centre(in) == Approx(latency).margin(1.0 + 13.0e-6 * sr));
+            }
 }
 
 TEST_CASE("Sweeping LUT mix and Spice drive across 1e-5 produces no latency jump or stale-state click", "[engine]") {

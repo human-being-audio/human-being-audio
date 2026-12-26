@@ -42,6 +42,7 @@ struct SlotContext {
 
 // Drawable Poly-ADAA2 LUT Shaper (DAFx 2025/26 exact piecewise-linear ADAA2)
 struct LutAdaaModule {
+    static constexpr int kLatency = 1;
     LutAdaa2Processor procL{};
     LutAdaa2Processor procR{};
     hba::dsp::DcBlocker dcL{};
@@ -997,7 +998,8 @@ struct Phaser12Module {
     }
 };
 
-// Hot-swappable slot: a module change crossfades over 8 ms, click-free.
+// Hot-swappable slot: a module change crossfades over 8 ms, click-free. Each module hears the input as late as brings
+// its own output to law::kSlotLatency, so lanes, slots and the dry sound stay in step whatever plays.
 class ModuleSlot {
   public:
     void prepare(double osRate) noexcept HBA_NONBLOCKING {
@@ -1031,6 +1033,9 @@ class ModuleSlot {
         bode_.reset();
         rate_.reset();
         phaser_.reset();
+        heardL_ = {};
+        heardR_ = {};
+        heardPos_ = 0;
         fade_ = 1.0;
     }
 
@@ -1042,6 +1047,9 @@ class ModuleSlot {
 
     void process(ModuleKind kind, double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
+        heardPos_ = (heardPos_ + 1) % heardL_.size();
+        heardL_[heardPos_] = l;
+        heardR_[heardPos_] = r;
         // A change waits for a fade in progress to finish, so at most two modules ever run.
         if (kind != activeKind_ && fade_ >= 1.0) {
             resetKind(kind);
@@ -1055,8 +1063,8 @@ class ModuleSlot {
         }
 
         // The outgoing module keeps running and crossfades into the new one; Bypass on either side is the dry signal.
-        double oldL = l;
-        double oldR = r;
+        double oldL = 0.0;
+        double oldR = 0.0;
         runKind(outgoingKind_, oldL, oldR, amt, tone, ch, ctx);
         runKind(activeKind_, l, r, amt, tone, ch, ctx);
         fade_ = std::min(1.0, fade_ + fadeInc_);
@@ -1068,8 +1076,19 @@ class ModuleSlot {
     double lastLutIn() const noexcept HBA_NONBLOCKING { return lut_.lastIn; }
 
   private:
+    static constexpr int latencyOf(ModuleKind kind) noexcept HBA_NONBLOCKING {
+        return kind == ModuleKind::lutAdaa     ? LutAdaaModule::kLatency
+               : kind == ModuleKind::spiceAdaa ? SpiceAdaaModule::kLatency
+                                               : 0;
+    }
+
+    // Plays what the slot hears through one module, into l and r.
     void runKind(ModuleKind kind, double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
+        const auto wait = static_cast<std::size_t>(law::kSlotLatency - latencyOf(kind));
+        const std::size_t at = heardPos_ >= wait ? heardPos_ - wait : heardPos_ + heardL_.size() - wait;
+        l = heardL_[at];
+        r = heardR_[at];
         switch (kind) {
         case ModuleKind::lutAdaa:
             lut_.process(l, r, amt, tone, ch, ctx);
@@ -1154,6 +1173,9 @@ class ModuleSlot {
     double osRate_ = 48000.0;
     double fadeInc_ = 0.002;
     double fade_ = 1.0;
+    std::array<double, law::kSlotLatency + 1> heardL_{};
+    std::array<double, law::kSlotLatency + 1> heardR_{};
+    std::size_t heardPos_ = 0;
     ModuleKind activeKind_ = ModuleKind::bypass;
     ModuleKind outgoingKind_ = ModuleKind::bypass;
 
