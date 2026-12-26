@@ -116,7 +116,7 @@ const manual: ProductManual = {
     {
       title: "Output",
       body: [
-        "Mix blends the cuts with the dry input, and Output trims the level. The zero-latency safety Limiter leaves the signal untouched below −1.1 dBFS and keeps peaks under 0 dBFS. Sub Anchor keeps the dry low end below its frequency mono and steady under the cuts (Off below 40 Hz). The display shows the transfer curve with a draggable Output handle beside live input, output, limiting and latency readouts.",
+        "Mix blends the cuts with the dry input, and Output trims the level. The zero-latency safety Limiter leaves the signal untouched below −1.1 dBFS and keeps peaks under 0 dBFS. Sub Anchor keeps the dry low end below its frequency mono and steady under the cuts (Off below 40 Hz). While it is on, the dry input passes the same crossover, so the lows stay level as you turn Mix, and at 0% you hear the input untouched. The display shows the transfer curve with a draggable Output handle beside live input, output, limiting and latency readouts.",
         "MODE chooses Live (zero look-ahead) or Studio (500 ms look-ahead, reported as latency). Use Studio for Attack Align, which snaps cuts onto input transients above Threshold. Reverse plays cuts backwards by chance: in Live only a block’s repeats can turn round, in Studio its first cut can too.",
       ],
       sections: ["Output"],

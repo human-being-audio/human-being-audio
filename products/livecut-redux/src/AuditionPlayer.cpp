@@ -132,11 +132,8 @@ AuditionPlayer::Prepared AuditionPlayer::prepareStorage(double sampleRate, std::
     assert(std::isfinite(sampleRate) && sampleRate > 0.0);
     auto prepared = std::make_shared<Storage>();
     prepared->sampleRate = sampleRate;
-    const std::size_t desired =
-        capacityFrames != 0
-            ? std::min(capacityFrames, kMaxFrames)
-            : static_cast<std::size_t>(std::min(std::ceil(kMaxSeconds * sampleRate), static_cast<double>(kMaxFrames)));
-    prepared->capacity = std::max<std::size_t>(desired, 64u);
+    const auto longest = static_cast<std::size_t>(std::ceil(kMaxSeconds * sampleRate));
+    prepared->capacity = std::max<std::size_t>(capacityFrames != 0 ? std::min(capacityFrames, longest) : longest, 64u);
     prepared->fadeFrames = std::max(1, static_cast<int>(std::lround(0.002 * sampleRate)));
     prepared->outgoingTail[0].assign(static_cast<std::size_t>(prepared->fadeFrames), 0.0f);
     prepared->outgoingTail[1].assign(static_cast<std::size_t>(prepared->fadeFrames), 0.0f);
