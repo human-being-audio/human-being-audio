@@ -1017,11 +1017,16 @@ class NativeQualityTests(unittest.TestCase):
         self.assertIn("livecut", mod_plan["jobs"])
 
         ranked = sorted(["tract-form", "pole-field"], key=native.MACOS_LONGEST_FIRST.index)
-        for path in (".github/workflows/macos-product.yml", ".github/actions/macos-plugin/action.yml"):
+        for path in (
+            ".github/workflows/macos-product.yml",
+            ".github/actions/macos-plugin/action.yml",
+            "factory/release/auval.sh",
+        ):
             with self.subTest(path=path):
                 mac_plan = native.plan_checks(self.products, [path])
                 # The release tests scan every workflow, not the local actions.
-                self.assertEqual(mac_plan["jobs"], ["macos"] + ["factory"] * path.startswith(".github/workflows/"))
+                scanned = path.startswith((".github/workflows/", "factory/release/"))
+                self.assertEqual(mac_plan["jobs"], ["macos"] + ["factory"] * scanned)
                 self.assertEqual(mac_plan["macos"], ["future-instrument", *ranked])
                 self.assertEqual(mac_plan["macos_batches"], [" ".join(["future-instrument", *ranked])])
 
@@ -1719,7 +1724,7 @@ class NativeQualityTests(unittest.TestCase):
                 "ccache-mac-${{ inputs.product }}-plugin-",
                 "ccache-mac-",
                 "junit-macos",
-                ("ctest --preset ci", "pluginval.sh", "clap-validator.sh"),
+                ("ctest --preset ci", "pluginval.sh", "clap-validator.sh", "auval.sh"),
             ),
             "ubuntu-product": (
                 "ccache-ubuntu-${{ inputs.product }}-",
@@ -2246,6 +2251,21 @@ class NativeQualityTests(unittest.TestCase):
         combined = native.plan_checks(self.products, ["cmake/macos-build-tools.sh", "products/tract-form/engine/a.cpp"])
         self.assertEqual(combined["products"], ["tract-form"])
         self.assertEqual(combined["macos"], native.longest_first(plugins))
+
+    def test_a_patch_for_ios_alone_builds_nothing(self):
+        dependencies = (native.ROOT / "cmake/StudioDependencies.cmake").read_text()
+        before, _, inside = dependencies.partition('if(CMAKE_SYSTEM_NAME STREQUAL "iOS")')
+        guarded, _, after = inside.partition("endif()")
+        self.assertIn("/patches/ios/", guarded)
+        self.assertNotIn("/patches/ios/", before + after, "a patch outside this block reaches the jobs: build them")
+        patch = "cmake/patches/ios/visage-1.0.0-ios.patch"
+        self.assertTrue((native.ROOT / patch).is_file())
+        plan = native.plan_checks(self.products, [patch])
+        self.assertEqual((plan["products"], plan["macos"], plan["windows"], plan["realtime"]), ([], [], [], []))
+        self.assertEqual(plan["jobs"], [])
+        self.assertEqual(native.refresh_checks(self.products, [patch])["jobs"], [])
+        combined = native.plan_checks(self.products, [patch, "products/tract-form/engine/a.cpp"])
+        self.assertEqual(combined["products"], ["tract-form"])
 
     def test_a_patch_for_every_platform_rebuilds_every_product_on_each(self):
         plugins = [p for p in self.products if p != "livecut-redux"]

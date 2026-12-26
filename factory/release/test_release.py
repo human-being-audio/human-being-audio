@@ -2,6 +2,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -644,6 +645,60 @@ class InstallerPluginTests(unittest.TestCase):
             ),
             "the packagers read the staged payload ($PAYLOAD), which holds every plug-in",
         )
+
+
+class AuvalTests(unittest.TestCase):
+    TOOLS = {
+        "pkill": "#!/bin/sh\nexit 1\n",
+        "plutil": "#!/bin/sh\necho code\n",
+        # Says which copy is installed while it runs, and fails for the plug-in named Broken.
+        "auval": '#!/bin/sh\nfor unit in "$HOME"/Library/Audio/Plug-Ins/Components/*.component; do\n'
+        '  echo "$(basename "$unit") $(cat "$unit/Contents/Info.plist")"\ndone\n'
+        '[ ! -e "$HOME/Library/Audio/Plug-Ins/Components/Broken.component" ]\n',
+    }
+
+    def test_auval_runs_the_build_and_leaves_the_installed_copy_as_it_was(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name, script in self.TOOLS.items():
+                (root / "bin").mkdir(exist_ok=True)
+                (root / "bin" / name).write_text(script)
+                (root / "bin" / name).chmod(0o755)
+            components = root / "Library/Audio/Plug-Ins/Components"
+
+            def unit(where, name, text):
+                plist = where / f"{name}.component/Contents/Info.plist"
+                plist.parent.mkdir(parents=True)
+                plist.write_text(text)
+                return str(plist.parents[1])
+
+            for name in ("Played", "Broken"):
+                unit(components, name, "installed")
+            built = [unit(root / "build", name, "built") for name in ("Played", "New", "Broken")]
+
+            def run(*units):
+                return subprocess.run(
+                    ["bash", str(release.ROOT / "factory/release/auval.sh"), *units],
+                    env={**os.environ, "HOME": folder, "PATH": f"{root / 'bin'}:{os.environ['PATH']}"},
+                    capture_output=True,
+                    text=True,
+                )
+
+            def installed():
+                return {p.name: (p / "Contents/Info.plist").read_text() for p in components.iterdir()}
+
+            before = installed()
+            self.assertIn("Played.component built", run(built[0]).stdout)
+            self.assertNotEqual(run(built[2]).returncode, 0, "a plug-in auval refuses fails the job")
+            self.assertEqual(installed(), before)
+            unit_missing = run(str(root / "build/Missing.component"))
+            self.assertNotEqual(unit_missing.returncode, 0)
+            self.assertEqual(installed(), before)
+            (components / "Broken.component").rename(root / "Broken.component")
+            passed = run(*built[:2])
+            self.assertEqual(passed.returncode, 0, passed.stderr)
+            self.assertIn("New.component built", passed.stdout)
+            self.assertEqual(installed(), {"Played.component": "installed"})
 
 
 class VerifyProductAndCliTests(unittest.TestCase):

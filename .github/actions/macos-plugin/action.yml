@@ -125,6 +125,25 @@ runs:
           fi
         done 3< "$RUNNER_TEMP/plugins"
         bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "${claps[@]}"
+    - name: Validate the Audio Unit
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      env:
+        PRODUCT: ${{ inputs.product }}
+      run: |
+        units=()
+        python3 - "$GITHUB_WORKSPACE/factory/release" "$PRODUCT" > "$RUNNER_TEMP/plugins" <<'PY'
+        import sys
+        sys.path.insert(0, sys.argv[1])
+        import release
+        for p in release.plugins(release.product(sys.argv[2])):
+            if "AU" in p["formats"]:
+                print("build/ci/" + p["artifacts"] + "/AU/" + p["name"] + ".component")
+        PY
+        while IFS= read -r -u 3 unit; do
+          units+=("$unit")
+        done 3< "$RUNNER_TEMP/plugins"
+        bash "$GITHUB_WORKSPACE/factory/release/auval.sh" "${units[@]}"
     # Pull requests and the merge queue only restore: saving every run's ccache would evict main's.
     - if: github.ref == 'refs/heads/main' && steps.ccache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
