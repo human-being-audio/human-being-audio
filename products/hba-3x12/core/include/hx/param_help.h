@@ -56,7 +56,8 @@ inline constexpr std::array<hba::core::ParamHelp, 148> kParamHelp{{
     {"filt2Shape", "Morphs Filter 2 response, sine-feedback drive, or comb loop damping."},
     {"filt2EnvAmt", "Applies bipolar Filter Envelope modulation to Filter 2 cutoff."},
     {"filtRouting", "Routes the oscillators and filters in series, parallel, split, or cross-feedback."},
-    {"filtBalance", "Blends between Filter 1 and Filter 2 outputs or scales cross-feedback depth."},
+    {"filtBalance",
+     "Blends between Filter 1 and Filter 2 outputs or scales cross-feedback depth; no effect in Series."},
     {"subLevel", "Adds a clean pitch-locked sine sub oscillator beneath the dual filters."},
 
     // Bank 5: Amp & Filter Envelopes

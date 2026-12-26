@@ -294,7 +294,9 @@ std::unique_ptr<Page> grainPage(Context& ctx) {
     p.valueAt(ParamId::smoothness, "SMOOTH", 0, 1);
     p.valueAt(ParamId::shimmer, "SHIMMER", 1, 1);
     p.valueAt(ParamId::stereoSpread, "SPREAD", 0, 2);
-    p.valueAt(ParamId::attackSnap, "ATTACK SNAP", 1, 2);
+    p.valueAt(ParamId::attackSnap, "ATTACK SNAP", 1, 2).setRelevant([&ctx] {
+        return static_cast<GrainMode>(choiceOf(ctx, ParamId::grainMode)) == GrainMode::prism;
+    });
     p.valueAt(ParamId::jitter, "JITTER", 0, 3);
     p.valueAt(ParamId::reverseProb, "REVERSE", 1, 3);
     return page;
@@ -399,6 +401,13 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     auto& cutTape = p.valueAt(ParamId::filterCutoff, "CUTOFF", 0, 0);
     auto& resTape = p.valueAt(ParamId::filterRes, "RESONANCE", 1, 0);
     auto& shpTape = p.valueAt(ParamId::filterShape, "SHAPE", 0, 1);
+    // The table leaves a control's name empty where the model has no such control.
+    const auto info = [&ctx]() -> const hba::dsp::FilterInfo& {
+        return hba::dsp::filterInfo(filterModelAt(choiceOf(ctx, ParamId::filterModel)));
+    };
+    cutTape.setRelevant([info] { return !info().cutoff.empty(); });
+    resTape.setRelevant([info] { return !info().res.empty(); });
+    shpTape.setRelevant([info] { return !info().shape.empty(); });
     p.valueAt(ParamId::filterEnvAmt, "ENV AMT", 1, 1);
     p.valueAt(ParamId::filterKeyTrack, "KEY TRACK", 0, 2);
     p.valueAt(ParamId::warmth, "WARMTH", 1, 2);
@@ -563,7 +572,7 @@ std::unique_ptr<Page> haloPage(Context& ctx) {
     p.valueAt(ParamId::haloShimmer, "SHIMMER", 1, 1);
     p.valueAt(ParamId::haloWidth, "WIDTH", 0, 2);
     p.valueAt(ParamId::outputGain, "OUTPUT", 1, 2);
-    p.valueAt(ParamId::ceiling, "CEILING", 0, 3);
+    p.valueAt(ParamId::ceiling, "CEILING", 0, 3).setRelevant([&ctx] { return flagOf(ctx, ParamId::limit); });
     p.valueAt(ParamId::glideMs, "GLIDE", 1, 3);
     return page;
 }

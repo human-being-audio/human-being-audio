@@ -1,0 +1,18 @@
+# F1 / F2 Balance dims, still set, where the filters are in series, which plays both whole, and with Filter 2 off.
+focus 4
+param filt2Model 2
+param filtRouting 1
+tick 30
+expect contrast.1084.614.40.20 215 40
+param filtRouting 0
+tick 30
+expect contrast.1084.614.40.20 70 40
+param filtRouting 2
+tick 30
+expect contrast.1084.614.40.20 215 40
+param filtRouting 3
+tick 30
+expect contrast.1084.614.40.20 215 40
+param filt2Model 0
+tick 30
+expect contrast.1084.614.40.20 70 40

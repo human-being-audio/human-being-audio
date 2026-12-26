@@ -161,8 +161,8 @@
         },
         {
             "source": "Macro 2",
-            "dest": "attackSnap",
-            "amount": 0.37
+            "dest": "filterRes",
+            "amount": 0.4
         },
         {
             "source": "Macro 3",

@@ -462,7 +462,7 @@ TABLE = {
         "Club: haloMix 0.52, haloDecay 0.42",
     ],
     "38-warehouse-acid-pluck": [
-        "Acid: filterCutoff 0.56 rise, filterRes 0.38, attackSnap 0.35, outputGain -0.12",
+        "Acid: filterCutoff 0.56 rise, filterRes 0.38, smoothness -0.4, outputGain -0.12",
         "Pulse: mod1Depth 0.62, filterEnvAmt 0.4, orbitDepth 0.36",
         "Terrain: cursorX -0.48, cursorY 0.45",
         "Grit: warmth 0.48, outputGain -0.14",
@@ -492,7 +492,7 @@ TABLE = {
         "Arena: haloMix 0.48, haloDecay 0.46",
     ],
     "41-tape-tines-bloom": [
-        "Round: filterCutoff -0.82 ease, attackSnap -0.43, cursorY 0.28",
+        "Round: filterCutoff -0.82 ease, subLevel 0.2, outputGain -0.17, cursorY 0.28",
         "Tine: cursorX 0.5, cursorY 0.42",
         "Tape: warmth 0.46, jitter 0.44, outputGain -0.15",
         "Drift: orbitDepth 0.52, radius 0.42",
@@ -524,7 +524,7 @@ TABLE = {
     "44-subterranean-808-drift": [
         "Gravel: filterCutoff 0.62 rise, warmth 0.36, cursorY 0.28, outputGain -0.1",
         "Terrain: cursorX 0.54, cursorY 0.46",
-        "Punch: filterEnvAmt 0.42, attackSnap 0.34",
+        "Punch: filterEnvAmt 0.42, grainSizeMs -0.4",
         "Res: filterRes 0.48, filterCutoff 0.24",
         "Orbit: orbitDepth 0.54, radius 0.44",
         "Split: subSplitHz 0.78, subLevel -0.4",
@@ -732,7 +732,7 @@ TABLE = {
         "Mist: haloMix 0.51, stereoSpread 0.45 rise, haloShimmer 0.37",
     ],
     "65-black-rubber-dub": [
-        "Knock: grainSizeMs -0.56 ease, attackSnap 0.33 rise, warmth 0.27, outputGain -0.15",
+        "Knock: grainSizeMs -0.56 ease, ampDecay -0.4 rise, warmth 0.27, outputGain -0.15",
         "Bite: filterRes 0.38, pitchLock -0.52",
         "Smoke: density -0.33, jitter 0.53, outputGain -0.08 quick",
         "Bounce: mod1Depth 0.45, radius 0.32 rise",
@@ -763,7 +763,7 @@ TABLE = {
     ],
     "68-bare-wire-bass": [
         "Twang: cursorY 0.43 ease, grainSizeMs -0.4 rise, filterRes 0.29",
-        "Bite: grainSizeMs -0.47, attackSnap 0.37",
+        "Bite: grainSizeMs -0.47, filterRes 0.4",
         "Crust: density -0.48, grainSizeMs -0.52",
         "Trem: mod1Depth 0.47, orbitDepth 0.29 rise",
         "Air: shimmer 0.67, stereoSpread 0.27",
@@ -1012,7 +1012,7 @@ TABLE = {
         "Vault: haloMix 0.49, haloDecay 0.4 rise, haloShimmer 0.35",
     ],
     "93-ribbon-of-lightning": [
-        "Flash: grainPitch 0.5 steps, attackSnap 0.36 rise, density 0.33",
+        "Flash: grainPitch 0.5 steps, filterCutoff 0.3 rise, density 0.33",
         "Shade: filterCutoff -0.62, haloDamp -0.4",
         "Crust: density -0.48, grainSizeMs -0.52",
         "Shake: mod1Depth 0.52, orbitDepth 0.28 rise",
@@ -1092,12 +1092,19 @@ def rewritten(stem, preset):
     )
 
 
-def problems(stem, _):
+def problems(stem, preset):
+    prism = preset["params"]["grainMode"] == "Prism"
+    routes = [
+        (f"macro {k} ({name})", dest, amount)
+        for k, (name, moves) in enumerate(map(parse, TABLE[stem]), 1)
+        for dest, amount, _ in moves
+    ]
     return [
-        f"macro {k} ({name}): amount {amount} for {dest} is under 0.05"
-        for k, (name, routes) in enumerate(map(parse, TABLE[stem]), 1)
-        for dest, amount, _ in routes
-        if abs(amount) < 0.05
+        f"{macro}: amount {amount} for {dest} is under 0.05" for macro, dest, amount in routes if abs(amount) < 0.05
+    ] + [
+        f"{macro}: attackSnap plays only in Prism; route something this preset plays"
+        for macro, dest, _ in routes
+        if dest == "attackSnap" and not prism
     ]
 
 

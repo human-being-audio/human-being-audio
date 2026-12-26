@@ -590,7 +590,9 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     p.valueAt(ParamId::filt1FmAmt, "F1 AUDIO FM", 0, 2);
     p.valueAt(ParamId::filt1KeyTrack, "F1 KEY TRK", 1, 2);
     p.group("Shaper");
-    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 0, 3);
+    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 0, 3).setRelevant([&ctx] {
+        return choiceOf(ctx, ParamId::driveMode) != 0;
+    });
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 1, 3);
 
     p.onTick = [&ctx, &shp1Tape, last = -1]() mutable {
@@ -706,10 +708,14 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     shp2Tape.setRelevant([&ctx] { return filterHasShape(filt2ModelAt(choiceOf(ctx, ParamId::filt2Model))); });
     p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1).setRelevant(f2On);
     p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2).setRelevant(f2On);
-    p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant(f2On);
+    p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant([&ctx, f2On] {
+        return f2On() && static_cast<FilterRouting>(choiceOf(ctx, ParamId::filtRouting)) != FilterRouting::series;
+    });
     p.group("Routing");
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 0, 3);
-    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 1, 3);
+    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 1, 3).setRelevant([&ctx] {
+        return choiceOf(ctx, ParamId::driveMode) != 0;
+    });
 
     p.onTick = [&ctx, &shp2Tape, last = -1]() mutable {
         const int m = choiceOf(ctx, ParamId::filt2Model);

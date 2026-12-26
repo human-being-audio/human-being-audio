@@ -130,8 +130,8 @@
         },
         {
             "source": "Macro 1",
-            "dest": "attackSnap",
-            "amount": 0.35
+            "dest": "smoothness",
+            "amount": -0.4
         },
         {
             "source": "Macro 1",

@@ -146,8 +146,8 @@
         },
         {
             "source": "Macro 3",
-            "dest": "attackSnap",
-            "amount": 0.34
+            "dest": "grainSizeMs",
+            "amount": -0.4
         },
         {
             "source": "Macro 4",
