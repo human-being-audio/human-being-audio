@@ -241,6 +241,22 @@ TEST_CASE("A sidechain alone lights the follower until it releases back to silen
     CHECK_FALSE(engine->telemetry().active);
 }
 
+TEST_CASE("The follower hears the input when no sidechain is connected", "[engine]") {
+    const auto heard = [](xd::EnvSource source, bool connected) {
+        auto engine = rig::makeEngine(48000, 2);
+        auto p = rig::still();
+        p[P::envSource] = static_cast<float>(source);
+        auto io = testChord(9600);
+        const rig::Stereo silence(9600);
+        engine->process(p, {}, io.l.data(), io.r.data(), io.frames(), connected ? silence.l.data() : nullptr,
+                        connected ? silence.r.data() : nullptr);
+        return engine->telemetry().envLevel;
+    };
+    CHECK(heard(xd::EnvSource::input, false) > 0.1f);
+    CHECK(heard(xd::EnvSource::sidechain, false) == heard(xd::EnvSource::input, false));
+    CHECK(heard(xd::EnvSource::sidechain, true) == 0.0f);
+}
+
 TEST_CASE("Limiter contains every tap at extreme drive, including after invalid input", "[engine]") {
     for (double rate : {22050.0, 44100.0, 96000.0, 192000.0}) {
         auto engine = rig::makeEngine(rate, 8);
