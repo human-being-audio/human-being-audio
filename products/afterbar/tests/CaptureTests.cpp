@@ -3,6 +3,7 @@
 
 #include "Helpers.h"
 #include "Shots.h"
+#include <catch2/generators/catch_generators.hpp>
 #include <hba/core/wav.h>
 #include "Roll.h"
 #include "Account.h"
@@ -110,6 +111,73 @@ TEST_CASE("Host pass-through and MIDI capture share a clock, and all clips recal
     CHECK(reopened.book.get().lane().selected()->notes == clip.notes);
     CHECK(reopened.capture.state() == State::idle);
     processor.setPlayHead(nullptr);
+}
+
+TEST_CASE("A recording reopens when the host rounds the tempo it shows", "[recall]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    const double played = GENERATE(173.99, 174., 174.01, 174.3);
+    CAPTURE(played);
+    constexpr int rate = 48000, bars = 8;
+    const auto expected = size_t(std::round(bars * 240. * rate / 174.));
+    Processor processor;
+    Transport playhead;
+    playhead.info.setBpm(174.);
+    playhead.info.setIsPlaying(true);
+    playhead.info.setTimeSignature(juce::AudioPlayHead::TimeSignature{4, 4});
+    processor.setPlayHead(&playhead);
+    processor.prepareToPlay(rate, 512);
+    processor.capture.arm(bars, true, rate);
+    juce::AudioBuffer<float> audio(2, 512);
+    juce::MidiBuffer midi;
+    for (int i = 0; processor.capture.state() != State::ready && i < 2 * int(expected); i += 512) {
+        const double ppq = i * played / (60. * rate);
+        playhead.info.setPpqPosition(ppq);
+        playhead.info.setPpqPositionOfLastBarStart(4. * std::floor(ppq / 4.));
+        for (int s = 0; s < 512; ++s) {
+            audio.setSample(0, s, .5f * std::sin(.01f * float(i + s)));
+            audio.setSample(1, s, .25f);
+        }
+        processor.processBlock(audio, midi);
+    }
+    REQUIRE(processor.capture.state() == State::ready);
+    Song song;
+    song.lane().a = std::make_shared<Clip>(processor.capture.take());
+    song.grid = song.lane().a->grid;
+    const auto take = song.lane().a;
+    CHECK(take->audio.size() == expected);
+    CHECK(take->right.size() == expected);
+    CHECK(take->right[expected / 2] == .25f);
+    processor.book.push(song);
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    Processor reopened;
+    reopened.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    REQUIRE(reopened.book.get().lane().a);
+    CHECK(reopened.book.get().lane().a->audio == take->audio);
+    CHECK(reopened.book.get().lane().a->right == take->right);
+    processor.setPlayHead(nullptr);
+}
+
+TEST_CASE("A recording with samples that are not numbers keeps them as silence and reopens", "[recall]") {
+    Capture recorder;
+    recorder.arm(1, true, 48000);
+    std::vector<float> left(96000, .5f), right(96000, -.25f);
+    left[100] = std::numeric_limits<float>::quiet_NaN();
+    left[200] = std::numeric_limits<float>::infinity();
+    right[300] = -std::numeric_limits<float>::infinity();
+    REQUIRE(recorder.begin({true, 120, 0, 0, 4, 4}, 96000, 48000));
+    recorder.audio(left.data(), right.data());
+    recorder.end();
+    CHECK(recorder.inputPeak() == .5f);
+    Song song;
+    song.lane().a = std::make_shared<Clip>(recorder.take());
+    song.grid = song.lane().a->grid;
+    left[100] = left[200] = right[300] = 0.f;
+    CHECK(song.lane().a->audio == left);
+    CHECK(song.lane().a->right == right);
+    const auto reopened = readSong(saveSong(song));
+    CHECK(reopened.lane().a->audio == left);
+    CHECK(reopened.lane().a->right == right);
 }
 
 TEST_CASE("A slow 128-bar MIDI capture stays armed when its end is beyond a 32-bit sample counter") {

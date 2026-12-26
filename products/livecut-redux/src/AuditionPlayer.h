@@ -22,7 +22,6 @@ class AuditionPlayer {
 
   public:
     static constexpr double kMaxSeconds = 12.0;
-    static constexpr std::size_t kMaxFrames = 48000u * 12u;
 
     class Prepared {
       public:

@@ -100,6 +100,79 @@ TEST_CASE("OutputMixer Sub-Anchor preserves mono sub-bass while letting upper sp
     CHECK(subDiffEnergy < 1.0e-6);
 }
 
+TEST_CASE("Sub Anchor leaves an uncut pattern flat at every Mix", "[v2][sub-anchor]") {
+    const auto rate = GENERATE(44100.0, 48000.0, 192000.0);
+    const auto anchorHz = GENERATE(0.0f, 50.0f, 100.0f, 110.0f, 200.0f);
+    const auto wet = GENERATE(0.0f, 0.25f, 0.5f, 0.75f, 1.0f);
+    for (const double hz : {25.0, 40.0, 50.0, 60.0, 80.0, 100.0, 110.0, 140.0, 200.0, 400.0, 1000.0, 5000.0, 15000.0}) {
+        CAPTURE(rate, anchorHz, wet, hz);
+        livecut::OutputMixer mixer;
+        mixer.prepare(rate, wet, 0.0f, anchorHz, false);
+        const double step = 2.0 * std::numbers::pi * hz / rate;
+        const int settle = static_cast<int>(0.2 * rate);
+        const int measured = static_cast<int>(std::lround(std::round(0.2 * hz) * rate / hz));
+        double re = 0.0, im = 0.0;
+        bool centred = true;
+        for (int i = 0; i < settle + measured; ++i) {
+            const auto x = static_cast<float>(0.5 * std::sin(step * i));
+            float left = x, right = x;
+            mixer.process(x, x, left, right);
+            centred = centred && left == right;
+            if (i >= settle) {
+                re += static_cast<double>(left) * std::sin(step * i);
+                im += static_cast<double>(left) * std::cos(step * i);
+            }
+        }
+        const double db = 20.0 * std::log10(4.0 * std::hypot(re, im) / measured);
+        CHECK(centred);
+        CHECK(std::abs(db) < 0.05);
+    }
+}
+
+TEST_CASE("Mix 0 is the input itself with Sub Anchor on, and leaving it eases the phase over", "[v2][sub-anchor]") {
+    constexpr double kRate = 48000.0;
+    const double step = 2.0 * std::numbers::pi * 110.0 / kRate;
+    livecut::OutputMixer mixer;
+    mixer.prepare(kRate, 0.0f, 0.0f, 110.0f, false);
+    float before = 0.0f, furthest = 0.0f, fromInput = 0.0f;
+    for (int i = 0; i < 36000; ++i) {
+        if (i == 12000)
+            mixer.setTargets(0.5f, 0.0f, 110.0f, false);
+        if (i == 24000)
+            mixer.setTargets(0.0f, 0.0f, 110.0f, false);
+        const auto x = static_cast<float>(std::sin(step * i));
+        float left = x, right = x;
+        mixer.process(x, x, left, right);
+        if (i < 12000 || i >= 24000 + 960 + 480) // Mix's 20 ms, then Sub Anchor's 10
+            fromInput = std::max(fromInput, std::abs(left - x));
+        furthest = std::max(furthest, std::abs(left - before));
+        before = left;
+    }
+    CHECK(fromInput == 0.0f);
+    CHECK(furthest < 2.0 * step); // the tone's own steepest step is `step`
+}
+
+TEST_CASE("Sub Anchor switches on and off alike at every Mix", "[v2][sub-anchor]") {
+    livecut::OutputMixer cuts, blend;
+    cuts.prepare(48000.0, 1.0f, 0.0f, 0.0f, false);
+    blend.prepare(48000.0, 0.25f, 0.0f, 0.0f, false);
+    float apart = 0.0f;
+    for (int i = 0; i < 36000; ++i) {
+        if (i % 12000 == 0) {
+            const float anchorHz = i == 12000 ? 110.0f : 0.0f;
+            cuts.setTargets(1.0f, 0.0f, anchorHz, false);
+            blend.setTargets(0.25f, 0.0f, anchorHz, false);
+        }
+        const auto x = static_cast<float>(std::sin(2.0 * std::numbers::pi * 110.0 * i / 48000.0));
+        float a = x, b = x, unused = x;
+        cuts.process(x, x, a, unused);
+        unused = x;
+        blend.process(x, x, b, unused);
+        apart = std::max(apart, std::abs(a - b));
+    }
+    CHECK(apart < 1.0e-5f);
+}
+
 TEST_CASE("OutputMixer Safety Limiter is unity below knee and caps hot peaks cleanly", "[v2][limiter]") {
     livecut::OutputMixer mixer;
     mixer.prepare(48000.0, 1.0f, 0.0f, 0.0f, true);

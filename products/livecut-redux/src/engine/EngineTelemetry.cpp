@@ -14,8 +14,7 @@ int PhraseWaves::binOf(double units, int unitsPerBar) noexcept HBA_NONBLOCKING {
     return bin < static_cast<double>(lc::kWaveBins) ? static_cast<int>(bin) : -1;
 }
 
-void PhraseWaves::add(const Cutter& cutter, float inLeft, float inRight, float outLeft,
-                      float outRight) noexcept HBA_NONBLOCKING {
+void PhraseWaves::add(const Cutter& cutter, float inLeft, float inRight) noexcept HBA_NONBLOCKING {
     if (!cutter.isCutting())
         return;
     if (cutter.phraseNumber() != phrase) {
@@ -27,20 +26,14 @@ void PhraseWaves::add(const Cutter& cutter, float inLeft, float inRight, float o
         return;
     const auto at = static_cast<std::size_t>(bin);
     input[at] = std::max(input[at], std::max(std::abs(inLeft), std::abs(inRight)));
-    output[at] = std::max(output[at], std::max(std::abs(outLeft), std::abs(outRight)));
 }
 
 void PhraseWaves::clear() noexcept HBA_NONBLOCKING {
     for (auto& x : input)
         x = 0.0f;
-    for (auto& x : output)
-        x = 0.0f;
 }
 
-void PhraseWaves::copyTo(lc::Telemetry& telemetry) const noexcept HBA_NONBLOCKING {
-    telemetry.inputWave = input;
-    telemetry.outputWave = output;
-}
+void PhraseWaves::copyTo(lc::Telemetry& telemetry) const noexcept HBA_NONBLOCKING { telemetry.inputWave = input; }
 
 void SlicePeaks::clear() noexcept HBA_NONBLOCKING {
     if (cursor.frames > 0) {
