@@ -97,7 +97,9 @@ builds the changed products, a sample of other consumers and Torus Glide's share
 toolchain change builds every product there.
 
 The merge queue and main use the same plan for the same changes. The queue runs the full selected product suites
-on Windows, macOS and Linux, including Livecut Redux, clang-tidy and the Linux RealtimeSanitizer suite.
+on Windows, macOS and Linux, including Livecut Redux, clang-tidy and the Linux RealtimeSanitizer suite. It leaves out
+a Linux job that the pull request's own run passed less than three hours earlier on the same tree and base, and its
+plan job's summary links that run. The factory job always runs again.
 A shared header can select every product. Each platform builds products in batches, one step per product on
 the same runner. The queue checks each candidate against its merge group base, then moves main to that commit.
 Main's build covers everything since its last green build and saves the caches that pull requests and merge groups

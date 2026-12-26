@@ -224,7 +224,9 @@ CCACHE_RUNS = 3
 CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
 # Every test step prints its product's test count and times as a notice (ci_summary.py), and the RealtimeSanitizer job
 # its batch's as one notice, a line each. The table compares merge-queue runs, which test at full depth; main's build
-# only refreshes its caches once the queue has passed its range (native.py passed_by_queue).
+# only refreshes its caches once the queue has passed its range (native.py passed_by_queue). A queue run leaves out the
+# Linux lanes its pull request passed on the same tree (native.py without_passed_lanes), so the sample is of runs that
+# tested on Ubuntu.
 TEST_RUNS = 3
 TESTS_NOTICE = re.compile(
     r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
@@ -454,6 +456,17 @@ def ccache_rates(jobs: Sequence[AnnotatedJob]) -> dict[str, CcacheLaneStats]:
         }
         for name, v in sorted(rates.items())
     }
+
+
+def tested_runs(runs: Sequence[RunRecord]) -> list[RunRecord]:
+    """The newest TEST_RUNS merge-queue runs that tested on Ubuntu."""
+
+    def on_ubuntu(run: RunRecord) -> bool:
+        return any(
+            lane(j.get("name", "")) == "ubuntu" and j.get("conclusion") != "skipped" for j in run.get("jobs", ())
+        )
+
+    return [r for r in runs if r.get("event") == "merge_group" and on_ubuntu(r)][-TEST_RUNS:]
 
 
 def test_times(
@@ -901,7 +914,7 @@ def collect(
         return jobs
 
     compiled = annotated(runs[-CCACHE_RUNS:])
-    tested = annotated([r for r in runs if r.get("event") == "merge_group"][-TEST_RUNS:])
+    tested = annotated(tested_runs(runs))
     caches, open_prs, queue_refs = collect_caches(repo)
     return runs, flaky, compiled, tested, caches, open_prs, queue_refs
 
