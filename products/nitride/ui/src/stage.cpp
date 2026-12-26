@@ -1438,8 +1438,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         const float u = std::clamp((px - ctx_.px(12.0f)) / std::max(16.0f, width() - ctx_.px(24.0f)), 0.0f, 1.0f);
         const float v =
             std::clamp(1.0f - (py - ctx_.px(28.0f)) / std::max(16.0f, height() - ctx_.px(38.0f)), 0.0f, 1.0f);
-        ctx_.model.set(ParamId::driveAmt, u);
-        ctx_.model.set(ParamId::filt1FmAmt, v);
+        ctx_.model.set(ParamId::driveAmt, ctx_.model.throughRoutes(ParamId::driveAmt, u));
+        ctx_.model.set(ParamId::filt1FmAmt, ctx_.model.throughRoutes(ParamId::filt1FmAmt, v));
         redraw();
     }
 

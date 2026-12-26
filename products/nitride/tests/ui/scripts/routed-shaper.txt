@@ -1,0 +1,17 @@
+# The Shaper card's graph stores through the routes: whatever a macro adds, Drive and Filter FM come to rest where the
+# pointer is.
+tick 5
+down 660 360
+drag 700 340
+up 700 340
+expect rest.driveAmt 0.323 0.003
+expect rest.filt1FmAmt 0.744 0.003
+param macro4 0.2
+param macro5 0.2
+tick 5
+down 660 360
+drag 700 340
+up 700 340
+expect rest.driveAmt 0.323 0.003
+expect rest.filt1FmAmt 0.744 0.003
+expect driveAmt 0.180 0.003

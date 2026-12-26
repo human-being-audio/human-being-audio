@@ -757,8 +757,11 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
             return visage::Point{toNormalized(spec(ParamId::echoTime), tm), std::clamp(fb / 0.90f, 0.0f, 1.0f)};
         };
         eh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoTime, fromNormalized(spec(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f)));
-            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.90f, 0.0f, 0.90f));
+            ctx.model.set(ParamId::echoTime,
+                          ctx.model.throughRoutes(
+                              ParamId::echoTime, fromNormalized(spec(ParamId::echoTime), std::clamp(u.x, 0.0f, 1.0f))));
+            ctx.model.set(ParamId::echoFeedback,
+                          ctx.model.throughRoutes(ParamId::echoFeedback, std::clamp(u.y * 0.90f, 0.0f, 0.90f)));
         };
         g.addHandle(std::move(eh));
     }
@@ -776,8 +779,10 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
             return visage::Point{std::clamp(diff, 0.0f, 1.0f), std::clamp(fb / 0.90f, 0.0f, 1.0f)};
         };
         sh.pick = [&ctx](visage::Point u) {
-            ctx.model.set(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f));
-            ctx.model.set(ParamId::echoFeedback, std::clamp(u.y * 0.90f, 0.0f, 0.90f));
+            ctx.model.set(ParamId::echoDiffusion,
+                          ctx.model.throughRoutes(ParamId::echoDiffusion, std::clamp(u.x, 0.0f, 1.0f)));
+            ctx.model.set(ParamId::echoFeedback,
+                          ctx.model.throughRoutes(ParamId::echoFeedback, std::clamp(u.y * 0.90f, 0.0f, 0.90f)));
         };
         g.addHandle(std::move(sh));
     }
