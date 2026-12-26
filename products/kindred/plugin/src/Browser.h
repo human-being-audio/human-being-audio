@@ -150,7 +150,6 @@ class Browser final : private juce::Timer {
     const std::array<Id, kFamilies>& familyCounts() const;
     // The shown sounds in the chosen order. Until the map's orders are worked out the list keeps the map's own order.
     const std::vector<Id>& results() const;
-    bool sorting() const;
     // How far a nearby slot sits from the pin in the current match, as the model measures it; below zero if unknown.
     float distance(Id slot) const;
 

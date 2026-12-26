@@ -2016,6 +2016,5 @@ const std::vector<Id>& Browser::results() const {
     }
     return shelf->listedResults;
 }
-bool Browser::sorting() const { return data && shelf->readyFor != data.get(); }
 float Browser::distance(Id slot) const { return slot > 0 && slot < kBankSize ? shelf->distance[slot] : -1.f; }
 } // namespace kd

@@ -246,7 +246,6 @@ void LushMpeSynth::noteOn(int ch, int note, double vel) {
         v.channel = ch;
         v.note = note;
         v.vel = vel;
-        v.cc74 = 0.5;
         v.pan = ((slot & 1) ? 0.34 : -0.34) * (0.4 + 0.6 * ((slot % 5) / 4.0));
         v.lpL.reset();
         v.lpR.reset();
@@ -256,12 +255,6 @@ void LushMpeSynth::noteOff(int ch, int note) {
         for (auto& v : voices) {
             if (v.active && v.gate && v.note == note && (ch <= 1 || v.channel == ch))
                 v.gate = false;
-        }
-    }
-
-void LushMpeSynth::slideCc74(int ch, double norm01) {
-        for (auto& v : voices) {
-            if (v.active && (ch <= 1 || v.channel == ch)) v.cc74 = norm01;
         }
     }
 
@@ -287,7 +280,7 @@ void LushMpeSynth::tick(float& outL, float& outR, float roomWet) {
 
             const double sawL = (2.0 * v.phA - 1.0) * 0.55 + std::sin(kTwoPi * v.phSub) * 0.32;
             const double sawR = (2.0 * v.phB - 1.0) * 0.55 + std::sin(kTwoPi * v.phSub) * 0.32;
-            const double cut = std::clamp(globalCutoffHz * (0.38 + 1.85 * v.cc74) * (0.55 + 0.65 * v.env), 140.0, 12000.0);
+            const double cut = std::clamp(globalCutoffHz * (0.38 + 1.85 * 0.5) * (0.55 + 0.65 * v.env), 140.0, 12000.0);
             const auto coefs = hba::dsp::SvfCoefs::make(cut, resonance, kSr);
             const double fl = v.lpL.lowpass(coefs, sawL);
             const double fr = v.lpR.lowpass(coefs, sawR);

@@ -76,7 +76,6 @@ struct LushMpeSynth {
         double vel = 0.8;
         double env = 0.0;
         bool gate = false;
-        double cc74 = 0.5;
         double phA = 0.0, phB = 0.0, phSub = 0.0;
         double pan = 0.0;
         hba::dsp::SvfState lpL{}, lpR{};
@@ -90,7 +89,6 @@ struct LushMpeSynth {
 
     void noteOn(int ch, int note, double vel);
     void noteOff(int ch, int note);
-    void slideCc74(int ch, double norm01);
     void tick(float& outL, float& outR, float roomWet = 0.28f);
 };
 

@@ -9,9 +9,6 @@ namespace kd {
 // into them: open and closed hats are one family, and so are its three synth labels.
 enum class Family { kicks, snares, claps, hats, toms, percussion, bass, synths, piano, harp, wind, guitar, pitched };
 inline constexpr std::size_t kFamilies = 13;
-inline constexpr std::array<const char*, kFamilies> familyNames{"Kicks",      "Snares", "Claps",  "Hats",  "Toms",
-                                                                "Percussion", "Bass",   "Synths", "Piano", "Harp",
-                                                                "Winds",      "Guitar", "Pitched"};
 inline constexpr std::uint32_t kAllFamilies = (1u << kFamilies) - 1;
 inline constexpr std::uint32_t familyBit(Family f) { return 1u << static_cast<unsigned>(f); }
 
