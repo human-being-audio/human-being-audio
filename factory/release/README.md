@@ -33,7 +33,7 @@ A red download check means the release is already published. After fixing the si
 gh workflow run verify-downloads.yml --ref main -f tag=pole-field/v0.1.0
 ```
 
-Each release records a universal macOS PKG, a Windows x64 installer and an Ubuntu 26.04 x86_64 archive in SHA256SUMS and release.json. Verify a downloaded file with `gh attestation verify FILE -R human-being-audio/human-being-audio`. The repository moved from `seandearnaley/human-being-audio` to the organization on December 4, 2026, and GitHub keeps attestations made before then with the former owner: for an older file, use `gh attestation verify FILE --owner seandearnaley --signer-repo seandearnaley/human-being-audio`. Clone the source at the commit recorded in release.json as described in the repository README.
+Each release records a universal macOS PKG, a Windows x64 installer and an Ubuntu 26.04 x86_64 archive in SHA256SUMS and release.json. Verify a downloaded file with `gh attestation verify FILE -R human-being-audio/human-being-audio`. The repository moved from `seandearnaley/human-being-audio` to the organization on December 4, 2026, and GitHub keeps attestations made before then with the former owner: for an older file, use `gh attestation verify FILE --owner seandearnaley --signer-repo seandearnaley/human-being-audio`. Clone the source at the commit recorded in release.json as described in [Development](../../docs/DEVELOPMENT.md#first-build).
 
 ## A product's stage
 
@@ -387,7 +387,9 @@ still need the [session kit](aax_kit/README.md).
 At 44.1, 48 and 96 kHz and 64 and 512 samples per block, check each row for the main channel counts and
 the mono key bus where offered. For Tract Form and Kick Stencil the input itself is the key. Instrument
 runs send MIDI notes 36 and 60. Kindred starts without samples, so use its pinned-sound processor test
-and load a pad in the session before judging its sound. Effect rows cover ordinary processing, offline
+and load a pad in the session before judging its sound. Products with separate outputs (Cutline and Kindred)
+are also rendered with every output on. The `all_out` column counts a row's channels over all its outputs, the
+main one's included. Effect rows cover ordinary processing, offline
 processing, sustained bypass and a bypass transition. The probe fails on nonfinite audio, unexpected silence,
 coupled parameters or a sustained bypass residual of at least 0.000001 against the dry input delayed by the
 reported latency. Peak and tail are linear amplitudes. Tail measures the largest sample in roughly the

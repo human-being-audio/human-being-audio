@@ -225,8 +225,9 @@ The original 35 host program numbers keep their order for session recall.
 
 Requirements: CMake 3.25+, Ninja and Clang: Apple Clang from Xcode on macOS,
 upstream LLVM with the Visual Studio C++ tools on Windows, clang-22 on Ubuntu
-26.04. The engine does not build with MSVC or GCC. The
-[repository README](../../README.md) has the setup for each platform.
+26.04. The engine does not build with MSVC or GCC.
+[Development](../../docs/DEVELOPMENT.md#first-build) has the setup for each
+platform.
 
 ```sh
 git clone https://github.com/human-being-audio/human-being-audio.git

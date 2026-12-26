@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import csv
+import json
+import re
 import struct
 import tempfile
 import unittest
@@ -129,6 +131,30 @@ class Inventory(unittest.TestCase):
 
 
 class Session(unittest.TestCase):
+    def test_the_automation_step_names_controls_as_the_plug_ins_do(self):
+        step = (Path(aax_kit.__file__).parent / "aax_kit/README.md").read_text(encoding="utf-8")
+        without_lane = re.search(r"Its (.+?) have no automation lane\.", step)
+        assert without_lane is not None
+        written = {
+            "peak-mantle": (r"Write opposing ramps on (.+?) in Peak Mantle\.",),
+            "livecut-redux": (r"In Livecut Redux write (.+?) separately\.", r"Move (.+?) in the editor"),
+        }
+        for slug, sentences in written.items():
+            reference = aax.ROOT / "products" / slug / "docs/parameters.json"
+            lanes = {
+                p["name"]: p["automatable"] for p in json.loads(reference.read_text(encoding="utf-8"))["parameters"]
+            }
+            for sentence in sentences:
+                found = re.search(sentence, step)
+                assert found is not None, sentence
+                for name in re.split(r", | and ", found[1]):
+                    self.assertIs(lanes.get(name), True, f"{slug}: {name} has no automation lane")
+            if slug == "livecut-redux":
+                self.assertEqual(
+                    re.split(r", | and ", without_lane[1]),
+                    [name for name, automatable in lanes.items() if not automatable],
+                )
+
     def test_synchronised_inputs_and_result_sheet(self):
         with tempfile.TemporaryDirectory() as directory:
             kit = Path(directory) / "kit"
