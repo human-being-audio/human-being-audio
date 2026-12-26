@@ -153,6 +153,32 @@ TEST_CASE("A project saved a few frames off its bars by a rounded tempo opens at
         CHECK_THROWS_WITH(readSong(saved(frames)), "Invalid project recording.");
 }
 
+TEST_CASE("A project saved with samples that are not numbers opens with silence in their place") {
+    constexpr float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    Song song;
+    song.grid = {120, 4, 4};
+    Clip recording{song.grid, 1, {}, std::vector<float>(96'000), 48000};
+    for (size_t i = 0; i < recording.audio.size(); ++i)
+        recording.audio[i] = .5f * std::sin(.01f * float(i));
+    recording.right.assign(recording.audio.size(), -.25f);
+    auto left = recording.audio, right = recording.right;
+    recording.audio[0] = nan;
+    recording.audio[200] = inf;
+    recording.right[300] = -inf;
+    recording.right.back() = nan;
+    left[0] = left[200] = right[300] = right.back() = 0.f;
+    song.lane().a = std::make_shared<Clip>(recording);
+    recording.right.clear();
+    song.lane().b = std::make_shared<Clip>(std::move(recording));
+    const auto reopened = readSong(saveSong(song));
+    REQUIRE(reopened.lane().a);
+    CHECK(reopened.lane().a->audio == left);
+    CHECK(reopened.lane().a->right == right);
+    REQUIRE(reopened.lane().b);
+    CHECK(reopened.lane().b->audio == left);
+    CHECK(reopened.lane().b->right.empty());
+}
+
 TEST_CASE("A project with an overlong recording or unreadable take details does not open") {
     Song song;
     song.grid = {120, 4, 4};

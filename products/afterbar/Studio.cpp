@@ -332,10 +332,9 @@ static Source readSource(const Json& j, bool take = false, bool print = false) {
             c.right.resize(c.audio.size());
             std::memcpy(c.right.data(), right.data(), right.size());
         }
+        // Afterbar 0.15.1 and earlier recorded what the host sent, samples that are not numbers included.
         for (auto* ch : {&c.audio, &c.right})
-            for (auto sample : *ch)
-                if (!std::isfinite(sample))
-                    throw Error("Invalid project sample.");
+            std::ranges::replace_if(*ch, [](float sample) { return !std::isfinite(sample); }, 0.f);
         c.fitGrid();
     } else {
         c.bendRange = j.value("bendRange", 2);
