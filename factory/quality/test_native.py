@@ -1931,7 +1931,7 @@ class NativeQualityTests(unittest.TestCase):
         )
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/core/testing/allocations.cpp"]),
-            ["skewline", "kymogram", "kindred"],
+            ["skewline", "hba-g96", "kymogram", "kindred"],
         )
         # Headers included via a product's shared module test source (e.g. pole-field -> DspModulesTests.cpp) are caught.
         self.assertEqual(
