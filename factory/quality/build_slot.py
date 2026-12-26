@@ -27,6 +27,7 @@ except ImportError:  # Windows, whose builds the Mac queues
 HERE = "mac"
 HELD = "HBA_BUILD_SLOTS_HELD"
 POLL_SECONDS = 1.0
+STOP_SECONDS = 2.0
 
 
 def slot_folder() -> Path:
@@ -67,17 +68,48 @@ def slot(queue: str, slots: int, folder: Path) -> Generator[None]:
         time.sleep(POLL_SECONDS)
 
 
+class Stopped(Exception):
+    """This process was told to stop, by signal `number`."""
+
+    def __init__(self, number: int) -> None:
+        super().__init__(number)
+        self.number = number
+
+
+def stop_group(process: subprocess.Popen[bytes], number: int) -> None:
+    """Pass the signal to the command and all it started, and wait for them to end: past STOP_SECONDS they are killed."""
+    deadline = time.monotonic() + STOP_SECONDS
+    with contextlib.suppress(ProcessLookupError, PermissionError):  # macOS refuses a group that has only ended members
+        os.killpg(process.pid, number)
+        while True:
+            process.poll()
+            os.killpg(process.pid, 0 if time.monotonic() < deadline else signal.SIGKILL)
+            time.sleep(0.05)
+    process.wait()
+
+
 def run(command: Sequence[str], held: Sequence[str]) -> int:
-    """The command's exit status as a shell reports it. Stopping this process stops the command, so a build never
-    outlives its slot."""
-    with subprocess.Popen(command, env={**os.environ, HELD: ",".join(held)}) as process:
-        for number in (signal.SIGTERM, signal.SIGHUP):
-            signal.signal(number, lambda received, _: process.send_signal(received))
-        try:
-            status = process.wait()
-        except KeyboardInterrupt:
-            process.wait()
-            return 130
+    """The command's exit status as a shell reports it. The command leads a process group of its own, so that stopping
+    this process stops a shell and the build it runs, and no build outlives its slot."""
+    environment = {**os.environ, HELD: ",".join(held)}
+    if fcntl is None:
+        return subprocess.run(command, env=environment, check=False).returncode
+
+    def stop(number: int, _: object) -> None:
+        raise Stopped(number)
+
+    process = subprocess.Popen(command, env=environment, start_new_session=True)
+    # One that is ignored already stays so: nohup ignores SIGHUP.
+    heard = [n for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if signal.getsignal(n) != signal.SIG_IGN]
+    for number in heard:
+        signal.signal(number, stop)
+    try:
+        status = process.wait()
+    except Stopped as told:
+        for number in heard:
+            signal.signal(number, signal.SIG_IGN)
+        stop_group(process, told.number)
+        return 128 + told.number
     return status if status >= 0 else 128 - status
 
 

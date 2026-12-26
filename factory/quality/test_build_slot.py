@@ -3,7 +3,6 @@ import signal
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -13,7 +12,7 @@ COUNT = (
     "import os, sys, time; from pathlib import Path; d = Path(sys.argv[1]); me = d / str(os.getpid()); me.touch(); "
     "time.sleep(0.3); print(len(list(d.iterdir()))); time.sleep(0.1); me.unlink()"
 )
-HOLD = "import time; print('in', flush=True); time.sleep(30)"
+HOLD = "import time; print('in', flush=True); time.sleep(25)"
 
 
 @unittest.skipIf(os.name == "nt", "Windows has no flock")
@@ -67,16 +66,29 @@ class BuildSlotTests(unittest.TestCase):
         holder.terminate()
         holder.communicate(timeout=20)
 
-    def test_stopping_the_holder_stops_its_command_and_frees_the_slot(self):
-        holder = self.hold()
-        began = time.monotonic()
-        holder.send_signal(signal.SIGTERM)
-        # Its command holds the pipe open, so this returns only once the command has ended too.
-        holder.communicate(timeout=20)
-        after = self.start(sys.executable, "-c", "pass")
-        after.communicate(timeout=20)
-        self.assertEqual((holder.returncode, after.returncode), (143, 0))
-        self.assertLess(time.monotonic() - began, 20)
+    def test_stopping_the_holder_stops_all_it_started_before_the_slot_is_free(self):
+        # A shell runs a build as its child, and one that ignores the signal must not outlive the slot either.
+        deaf = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+        report = "import os; print(os.getpid(), flush=True); "
+        listens, ignores = report + HOLD, deaf + report + HOLD
+        for name, command in (
+            ("a shell's child", ["sh", "-c", f'"{sys.executable}" -c "{listens}"; exit 3']),
+            ("a shell's child that ignores it", ["sh", "-c", f'"{sys.executable}" -c "{ignores}"; exit 3']),
+            ("a command that ignores it", [sys.executable, "-c", ignores]),
+        ):
+            with self.subTest(name):
+                holder = self.start(*command)
+                assert holder.stdout is not None
+                build = int(holder.stdout.readline())
+                self.assertEqual(holder.stdout.readline(), "in\n")
+                holder.send_signal(signal.SIGTERM)
+                self.assertEqual(holder.wait(timeout=20), 143)
+                with self.assertRaises(ProcessLookupError, msg="the build outlived its slot"):
+                    os.kill(build, 0)
+                holder.communicate(timeout=20)
+                after = self.start(sys.executable, "-c", "pass")
+                after.communicate(timeout=20)
+                self.assertEqual(after.returncode, 0)
 
 
 if __name__ == "__main__":
