@@ -1398,6 +1398,27 @@ def refresh_checks(
 CHECKS_WITHOUT_A_CACHE = frozenset({"format", "python", "stage-app", "website"})
 
 
+def queue_heads() -> set[str]:
+    """The head commit of each recent green merge-queue run. None while main's newest finished build is red, which must
+    pass whole before main counts as green, and none when GitHub does not answer: main then tests everything."""
+
+    def runs(*query: str) -> list[str]:
+        command = ["gh", "run", "list", "--workflow", "native.yml", *query]
+        return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()
+
+    try:
+        newest = runs(
+            "--branch", "main", "--status", "completed", "--limit", "1", "--json", "conclusion", "-q", ".[].conclusion"
+        )
+        if newest != ["success"]:
+            return set()
+        green = ("--event", "merge_group", "--status", "success", "--limit", "200")
+        return set(runs(*green, "--json", "headSha", "-q", ".[].headSha"))
+    except (OSError, subprocess.CalledProcessError) as error:
+        print(f"Testing everything because the merge queue's runs cannot be read: {error}", file=sys.stderr)
+        return set()
+
+
 def passed_by_queue(base: str | None, green: Collection[str], cwd: Path = ROOT) -> bool:
     """Whether the merge queue passed every commit since `base`. The queue plans a candidate as main_checks does and
     main then moves to that very commit, so the head of a green queue run (`green`) is a tree main need not test
@@ -1726,10 +1747,9 @@ def main() -> None:
         help="pull requests run focused checks; the merge queue and main run the full plan",
     )
     plan.add_argument(
-        "--queue-passed",
-        type=Path,
-        help="a file naming the head commit of each green merge-queue run, one a line; when they cover every commit "
-        "since --base, main's build only refreshes its caches",
+        "--trust-queue",
+        action="store_true",
+        help="with --event main: only refresh main's caches when the merge queue passed every commit since --base",
     )
     number = actions.add_parser("places", help="number a batch's products as step outputs for its lane's steps")
     number.add_argument("lane", choices=tuple(BATCH))
@@ -1765,8 +1785,7 @@ def main() -> None:
             event=args.event,
             base=args.base,
             keys_changed=lambda path: cache_keys_changed(args.base, path),
-            queue_passed=args.queue_passed is not None
-            and passed_by_queue(args.base, args.queue_passed.read_text(encoding="utf-8").split()),
+            queue_passed=args.trust_queue and passed_by_queue(args.base, queue_heads()),
         )
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")

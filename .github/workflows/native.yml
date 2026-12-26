@@ -64,22 +64,6 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/queue-guard
       - run: python3 -m unittest discover -s factory/quality
-      # The queue moves main to the very commit it tested, so main's build has no new tree to test, only caches to save.
-      # An empty list tests everything again: a failed lookup leaves one, and so does a red build of main, which must
-      # pass whole before main counts as green.
-      - name: Find what the merge queue passed
-        if: github.event_name == 'workflow_dispatch' && !inputs.full
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          passed="$RUNNER_TEMP/queue-passed"
-          : > "$passed"
-          newest=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow native.yml --branch main --status completed \
-            --limit 1 --json conclusion --jq '.[0].conclusion // ""') || newest=""
-          if [ "$newest" = success ]; then
-            gh run list --repo "$GITHUB_REPOSITORY" --workflow native.yml --event merge_group --status success \
-              --limit 200 --json headSha --jq '.[].headSha' > "$passed" || : > "$passed"
-          fi
       - id: green
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -98,12 +82,12 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.green.outputs.sha }}
+          TRUST_QUEUE: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' || '' }}
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event_name || 'main' }}
-          QUEUE_PASSED: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && format('{0}/queue-passed', runner.temp) || '' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" \
-            ${QUEUE_PASSED:+--queue-passed "$QUEUE_PASSED"} >> "$GITHUB_OUTPUT"
+          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" ${TRUST_QUEUE:+"$TRUST_QUEUE"} >> "$GITHUB_OUTPUT"
           # An empty lint base checks every translation unit (main's build). Pull requests and the merge queue use
           # Ninja's deps log to lint every changed unit and every unit that reads a changed header.
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi

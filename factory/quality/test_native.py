@@ -1246,21 +1246,31 @@ class NativeQualityTests(unittest.TestCase):
                         "Main must build whatever its ccache serves, or pull requests compile it again",
                     )
 
-    def test_main_reads_the_queues_results_before_it_plans(self):
+    def test_main_trusts_the_queue_only_while_main_is_green_and_github_answers(self):
+        def answers(*outputs: str | Exception) -> set[str]:
+            results = [o if isinstance(o, Exception) else unittest.mock.Mock(stdout=o) for o in outputs]
+            with unittest.mock.patch.object(native.subprocess, "run", side_effect=results) as run:
+                heads = native.queue_heads()
+            self.assertEqual(run.call_count, len(outputs))
+            self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
+            return heads
+
+        refused = subprocess.CalledProcessError(1, "gh")
+        self.assertEqual(answers("success\n", "a1\nb2\n"), {"a1", "b2"})
+        self.assertEqual(answers("failure\n"), set(), "A red main is tested whole until it passes")
+        self.assertEqual(answers("cancelled\n"), set())
+        self.assertEqual(answers(""), set())
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(answers(refused), set())
+            self.assertEqual(answers("success\n", refused), set())
+            self.assertEqual(answers(FileNotFoundError("gh")), set())
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
-        lookup = re.search(r"(?ms)^      - name: Find what the merge queue passed\n(.*?)^      - id: green\n", workflow)
-        self.assertIsNotNone(lookup)
-        assert lookup is not None
-        for part in (
-            "if: github.event_name == 'workflow_dispatch' && !inputs.full\n",
-            "--event merge_group --status success",
-            "--branch main --status completed",
-            'if [ "$newest" = success ]; then',
-            '|| : > "$passed"',
-        ):
-            with self.subTest(part=part):
-                self.assertIn(part, lookup.group(1), "A red main or a failed lookup must leave main testing everything")
-        self.assertIn('${QUEUE_PASSED:+--queue-passed "$QUEUE_PASSED"}', workflow)
+        self.assertIn(
+            "          TRUST_QUEUE: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' "
+            "|| '' }}\n          GH_TOKEN: ${{ github.token }}\n",
+            workflow,
+        )
+        self.assertIn('--event "$EVENT" ${TRUST_QUEUE:+"$TRUST_QUEUE"} >> "$GITHUB_OUTPUT"', workflow)
 
     def test_every_selected_livecut_mac_build_runs_its_tests(self):
         workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
