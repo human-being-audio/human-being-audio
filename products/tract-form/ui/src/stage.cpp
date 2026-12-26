@@ -576,7 +576,7 @@ class FormantField final : public visage::Frame, public Live {
         if (part < 0)
             return false;
         const auto id = e.isShiftDown() ? vertical(part) : horizontal(part);
-        const float delta = (e.wheel_delta_y > 0 ? 1.f : -1.f) * .05f;
+        const float delta = hba::kit::WheelSteps::notches(e) * .05f;
         ctx_.settle(id);
         ctx_.model.beginNudge(id);
         ctx_.model.set(id, clampValue(spec(id), ctx_.model.get(id) + delta));

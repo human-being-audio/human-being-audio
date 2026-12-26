@@ -328,9 +328,10 @@ class Caliper final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (drag_ != kNone)
             return true;
-        if (std::abs(e.wheel_delta_y) < 1.0e-5f || chipAt(e.position) >= 0)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (turn == 0.0f || chipAt(e.position) >= 0)
             return false;
-        const float factor = std::exp2((e.wheel_delta_y > 0.0f ? -1.0f : 1.0f) * (e.isShiftDown() ? 0.05f : 0.25f));
+        const float factor = std::exp2(-turn * (e.isShiftDown() ? 0.05f : 0.25f));
         const float now = ctx_.model.get(ParamId::loopLength);
         ctx_.model.beginNudge(ParamId::loopLength);
         ctx_.model.set(ParamId::loopLength, std::clamp(now * factor, kMinLoopFraction, 1.0f));

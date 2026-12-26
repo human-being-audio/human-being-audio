@@ -1549,6 +1549,38 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ],
             )
 
+    def test_a_wheel_moves_a_control_by_how_far_it_turned(self):
+        hits = repo_rules.wheel_sign_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Read a wheel event with `hba::kit::WheelSteps` (hba/kit/wheel.h): a member's `step(e)` for a choice "
+                "or a list, `WheelSteps::notches(e)` for a continuous value. A trackpad sends dozens of small events "
+                "a swipe, and one read by its sign moves a whole step for each:\n" + "\n".join(hits)
+            )
+
+    def test_wheel_sign_hits_finds_a_step_an_event_and_not_a_wheel_added_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/ui/src/stage.cpp": "\nconst int dir = e.wheel_delta_y > 0.0f ? 1 : -1;\n"
+                    "if (0.0f < e.wheel_delta_x)\n",
+                    "products/b/ui/src/stage.cpp": "if (e.wheel_delta_y == 0.0f) // wheel_delta_y > 0\n"
+                    "if (std::abs(e.wheel_delta_y) < 1.0e-5f)\ntouch_.wheel(e.wheel_delta_y);\n",
+                    "modules/visage-ui/src/kit/graph.cpp": "nudge(id, e.wheel_delta_y < 0 ? -1 : 1);\n",
+                    repo_rules.WHEEL_STEPS: "return e.wheel_delta_y > 0.0f;\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.wheel_sign_hits(files, root),
+                [
+                    "modules/visage-ui/src/kit/graph.cpp:1",
+                    "products/a/ui/src/stage.cpp:2",
+                    "products/a/ui/src/stage.cpp:3",
+                ],
+            )
+
     def test_every_dialog_is_drawn_as_the_editor_it_opens_over(self):
         hits = repo_rules.stock_dialog_hits(repo_rules.tracked_files())
         if hits:

@@ -1999,6 +1999,21 @@ def own_menu_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_WHEEL_SIGN = re.compile(r"\bwheel_delta_[xy]\s*[<>]|[<>]=?\s*(?:\w+(?:\.|->))?(?:precise_)?wheel_delta_[xy]\b")
+WHEEL_STEPS = "modules/visage-ui/include/hba/kit/wheel.h"
+
+
+def wheel_sign_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A wheel event read by its sign alone, which moves a control as far for a trackpad's point as for a notch."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if path == WHEEL_STEPS or "/third_party/" in path or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _WHEEL_SIGN.finditer(code))
+    return hits
+
+
 _STOCK_DIALOG = re.compile(r"\b(?:AlertWindow|NativeMessageBox)\b")
 
 

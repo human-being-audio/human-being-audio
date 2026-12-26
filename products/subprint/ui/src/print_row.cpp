@@ -165,9 +165,10 @@ void PrintRow::mouseDown(const visage::MouseEvent& e) {
 }
 
 bool PrintRow::mouseWheel(const visage::MouseEvent& e) {
-    if (!windowed() || e.wheel_delta_y == 0.0f)
+    if (!windowed() || hba::kit::WheelSteps::notches(e) == 0.0f)
         return false;
-    show(first_ + (e.wheel_delta_y > 0.0f ? -1 : 1));
+    if (const int by = wheelSteps_.step(e); by != 0)
+        show(first_ - by);
     return true;
 }
 
