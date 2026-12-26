@@ -156,7 +156,16 @@ void FakeModel::strikeLane(int lane, float velocity) {
         strikes_[static_cast<std::size_t>(lane)] = std::clamp(static_cast<int>(std::lround(velocity * 127.0f)), 1, 127);
 }
 
-ExportState FakeModel::exportState(ExportKind kind) const { return exports_[static_cast<std::size_t>(kind)]; }
+ExportState FakeModel::exportState(ExportKind kind) const {
+    RenderRequest request{params_, routes_, curves_, groove_.bank, visuals_.heldNotes};
+    if (!(request == exportAsked_)) {
+        exportAsked_ = std::move(request);
+        for (const ClipFile file : {ClipFile::midi, ClipFile::wav})
+            exportEmpty_[static_cast<std::size_t>(file)] = clipIsEmpty(exportAsked_, file);
+    }
+    const auto i = static_cast<std::size_t>(kind);
+    return exportEmpty_[i] ? ExportState::nothing : exports_[i];
+}
 
 void FakeModel::renderExport(ExportKind kind) { exports_[static_cast<std::size_t>(kind)] = ExportState::ready; }
 

@@ -6,6 +6,7 @@
 #include "Library.h"
 #include <hba/host/parameters.h>
 #include "cl/preset.h"
+#include "cl/smf.h"
 
 #include <algorithm>
 #include <cmath>
@@ -212,7 +213,32 @@ int PluginModel::exportScene() const {
     return std::clamp(static_cast<int>(get(ParamId::scene) + 0.5f), 0, kSceneCount - 1);
 }
 
+// The clip is what was heard: the mod wheel and the pitch bend where they are, for the routes that read them, and the
+// travel a wheel no route reads adds to Macro 1.
+RenderRequest PluginModel::clipRequest() const {
+    RenderRequest request = renderRequest();
+    request.controls = {.modWheel = static_cast<double>(reportedSource(static_cast<int>(ModSource::modWheel))),
+                        .pitchBend = static_cast<double>(reportedSource(static_cast<int>(ModSource::pitchBend)))};
+    float& macro = request.params[cl::macroParam(0)];
+    macro += (1.0f - macro) * processor_.midiLearn().table().macroWheel();
+    request.params[ParamId::scene] = static_cast<float>(exportScene());
+    return request;
+}
+
+bool PluginModel::nothingToExport(ui::ExportKind kind) const {
+    RenderRequest request = clipRequest();
+    if (!(request == exportAsked_)) {
+        exportAsked_ = std::move(request);
+        // A clip with nothing for MIDI has no note for a WAV either; an empty one is what costs a play through.
+        const bool midi = clipIsEmpty(exportAsked_, ClipFile::midi);
+        exportEmpty_ = {midi, midi || clipIsEmpty(exportAsked_, ClipFile::wav)};
+    }
+    return exportEmpty_[static_cast<std::size_t>(kind)];
+}
+
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
+    if (nothingToExport(kind))
+        return ui::ExportState::nothing;
     const auto i = static_cast<std::size_t>(kind);
     if (exportFailed_[i])
         return ui::ExportState::failed;
@@ -222,14 +248,10 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 // A render holds the message thread until the file is written: a few milliseconds for MIDI; for a WAV about 1/80 of
 // the audio, the clip played twice (0.2 s for four bars at 172 BPM, 9 s for sixteen at half rate and 20 BPM).
 void PluginModel::renderExport(ui::ExportKind kind) {
+    if (nothingToExport(kind))
+        return;
     const auto i = static_cast<std::size_t>(kind);
-    RenderRequest request = renderRequest();
-    // The clip is what was heard: the mod wheel and the pitch bend where they are, for the routes that read them, and
-    // the travel a wheel no route reads adds to Macro 1.
-    request.controls = {.modWheel = static_cast<double>(reportedSource(static_cast<int>(ModSource::modWheel))),
-                        .pitchBend = static_cast<double>(reportedSource(static_cast<int>(ModSource::pitchBend)))};
-    float& macro = request.params[cl::macroParam(0)];
-    macro += (1.0f - macro) * processor_.midiLearn().table().macroWheel();
+    const RenderRequest request = clipRequest();
     const auto name = hba::host::toJuce(processor_.presets.currentName());
     exported_[i] = kind == ui::ExportKind::midi ? processor_.exporter.writeTempFile(request, exportScene(), name)
                                                 : processor_.exporter.writeTempWav(request, exportScene(), name);
@@ -238,6 +260,8 @@ void PluginModel::renderExport(ui::ExportKind kind) {
 
 // A drag hands over the clip as it is now: rendered again first, so it never carries an older pattern.
 void PluginModel::dragExport(ui::ExportKind kind) {
+    if (nothingToExport(kind))
+        return;
     renderExport(kind);
     const auto i = static_cast<std::size_t>(kind);
     if (dragSource_ == nullptr || !exported_[i].existsAsFile())

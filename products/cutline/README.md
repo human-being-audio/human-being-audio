@@ -109,7 +109,8 @@ plays from bar 1, rendered through it (macros, routes, Motion and Shift included
 WAV is the kit playing it. Both play with the mod wheel and the pitch bend where they are when you drag; Cutline sends
 neither on to the instrument, so the MIDI clip has no events of theirs. Both are rendered twice and the second pass
 kept, so the loop's start carries the end's tails and a hit pushed early by a flam, a nudge or Shift sits at the
-clip's end.
+clip's end. While the clip has nothing in it (no steps, or in the MIDI Slicer no chord held or Clip Slice, whose phrase
+is what the plug-in heard) the corner is greyed and hands nothing over; MIDI stays on where Motion sends controllers.
 
 ## MIDI Slicer
 

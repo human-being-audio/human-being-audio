@@ -41,7 +41,8 @@ if(CL_BUILD_PLUGIN)
     target_link_libraries(cl-plugin-tests PRIVATE Cutline hba_plugin_host_testing Catch2::Catch2WithMain cl_warnings)
     catch_discover_tests(cl-plugin-tests DISCOVERY_MODE PRE_TEST)
 
-    add_executable(cl-ui-tests ui/GridEditTests.cpp ui/UiTruthTests.cpp)
+    add_executable(cl-ui-tests ui/GridEditTests.cpp ui/UiTruthTests.cpp
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/DragOutTests.cpp")
     hba_build_for_host_only(cl-ui-tests)
     target_include_directories(cl-ui-tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/src)
     target_link_libraries(cl-ui-tests PRIVATE cl_ui_harness Catch2::Catch2WithMain cl_warnings)

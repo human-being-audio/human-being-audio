@@ -56,3 +56,25 @@ move 600 300
 tick 10
 expect bars 2
 expect contrast.846.126.14.40 210 25
+# The stage's corner is greyed while the clip has no notes (no chord held, or Clip Slice), and a click there does nothing.
+expect export.midi 3
+expect export.wav 3
+shot build/shots/script-slicer-nothing.png
+note on
+tick 20
+expect export.midi 0
+expect export.wav 0
+param slicerStyle 4
+tick 20
+expect export.midi 3
+expect export.wav 3
+down 1012 436
+up 1012 436
+param slicerStyle 0
+tick 20
+expect export.midi 0
+down 1012 436
+up 1012 436
+tick 2
+expect export.midi 1
+note off

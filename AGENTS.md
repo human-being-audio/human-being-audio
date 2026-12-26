@@ -195,7 +195,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - deck pages and their grammar (`page.h`, `deck.h`: `display()` the picture in the centre, `valueAt()` its compact values on the right)
       - hover tooltips (`tip.h`, which keep their own copy of the text a control gives them; its tests are `modules/visage-ui/tests/TipTests.cpp`, which Diptych's UI tests build)
       - the one text field (`field.h`)
-      - a one-shot's audition pads and WAV drag-out corner (`play.h`)
+      - a one-shot's audition pads and WAV drag-out corner (`play.h`, whose `DragOut` is greyed while the product's `Status` says `empty`; its tests are `modules/visage-ui/tests/DragOutTests.cpp`, which Cutline's UI tests build)
       - a stage's Touch Play: a press that plays only while the product's `touchPlay` is on, HOLD (local or backed by a host `holdParam`), the chord, the PLAY and HOLD chips' grammar, and the press ended by any release, a cancelled one too (`touch.h`: `TouchAudition`, told only how the product plays; `git grep -l TouchAudition -- products` names those that have it)
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)

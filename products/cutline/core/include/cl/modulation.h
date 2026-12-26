@@ -251,6 +251,8 @@ inline double motionSendAt(const ModReading& reading, const Params& params, cons
 struct PlayedControls {
     double modWheel = 0.0;
     double pitchBend = 0.0;
+
+    bool operator==(const PlayedControls&) const = default;
 };
 
 inline void readModulation(const Params& params, const ModRoutes& routes, const MotionCurves& curves, double ppq,

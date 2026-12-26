@@ -1086,6 +1086,51 @@ TEST_CASE("A dragged clip is played with the mod wheel and the pitch bend where 
     CHECK(bool(clip(ui::ExportKind::midi) == wheelUp));
 }
 
+TEST_CASE("The stage's corner hands over nothing while the clip is empty", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    PluginModel model(proc);
+    juce::AudioBuffer<float> audio(2, 512);
+    const auto play = [&](std::initializer_list<int> pressed, std::initializer_list<int> released) {
+        juce::MidiBuffer midi;
+        for (const int note : pressed)
+            midi.addEvent(juce::MidiMessage::noteOn(1, note, static_cast<juce::uint8>(100)), 0);
+        for (const int note : released)
+            midi.addEvent(juce::MidiMessage::noteOff(1, note), 0);
+        proc.processBlock(audio, midi);
+        model.refreshVisuals();
+    };
+    const auto exports = [&] { // what each corner does when clicked
+        std::array<ui::ExportState, 2> after{};
+        for (const auto kind : {ui::ExportKind::midi, ui::ExportKind::wav}) {
+            const auto before = model.exportedFile(kind);
+            const bool nothing = model.exportState(kind) == ui::ExportState::nothing;
+            model.renderExport(kind);
+            after[static_cast<std::size_t>(kind)] = model.exportState(kind);
+            CHECK((model.exportedFile(kind) == before) == nothing);
+        }
+        return after;
+    };
+    using enum ui::ExportState;
+    play({}, {});
+    CHECK(exports() == std::array{ready, ready});
+
+    model.set(ParamId::engineMode, 1.0f);
+    play({}, {});
+    CHECK(exports() == std::array{nothing, nothing});
+    play({48, 55}, {});
+    CHECK(exports() == std::array{ready, ready});
+
+    model.set(ParamId::slicerStyle, static_cast<float>(SlicerStyle::clipSlice));
+    play({}, {});
+    CHECK(exports() == std::array{nothing, nothing});
+
+    model.set(ParamId::slicerStyle, static_cast<float>(SlicerStyle::stabChop));
+    play({}, {48, 55});
+    CHECK(exports() == std::array{nothing, nothing});
+}
+
 TEST_CASE("Playing the pad records no undo step, and Undo or A/B never re-engage Hold", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;

@@ -251,8 +251,11 @@ void DragOut::tick() {
     if (status_) {
         Status s = status_();
         if (s.ready != shown_.ready || s.working != shown_.working || s.failed != shown_.failed ||
-            s.detail != shown_.detail) {
+            s.detail != shown_.detail || s.empty != shown_.empty) {
             shown_ = std::move(s);
+            setAcceptsKeystrokes(!shown_.empty);
+            if (hover_.target > 0.0f)
+                showCursor();
             dirty = true;
         }
     }
@@ -263,8 +266,8 @@ void DragOut::tick() {
 void DragOut::draw(visage::Canvas& canvas) {
     const auto& ctx = context_;
     const float h = height(), r = ctx.px(5.0f);
-    const float a = shown_.ready ? lerp(0.55f, 1.0f, hover_.value) : 0.35f;
-    canvas.setColor(ctx.theme.inkA(0.22f + 0.2f * hover_.value));
+    const float a = shown_.empty ? 0.2f : (shown_.ready ? lerp(0.55f, 1.0f, hover_.value) : 0.35f);
+    canvas.setColor(ctx.theme.inkA(shown_.empty ? 0.1f : 0.22f + 0.2f * hover_.value));
     canvas.roundedRectangleBorder(0.0f, 0.0f, width(), h, r, std::max(1.0f, ctx.px(1.0f)));
     // A down arrow into a tray: "this goes out".
     const float cx = ctx.px(16.0f), cy = h * 0.5f, s = ctx.px(5.0f), t = std::max(1.0f, ctx.px(1.3f));
@@ -283,7 +286,7 @@ void DragOut::draw(visage::Canvas& canvas) {
 }
 
 void DragOut::mouseDown(const visage::MouseEvent& e) {
-    if (pressed_ || e.isRightButton() || e.shouldTriggerPopup())
+    if (pressed_ || shown_.empty || e.isRightButton() || e.shouldTriggerPopup())
         return;
     button_ = e.button_id;
     pressed_ = true;
@@ -292,7 +295,7 @@ void DragOut::mouseDown(const visage::MouseEvent& e) {
 }
 
 void DragOut::mouseDrag(const visage::MouseEvent& e) {
-    if (!pressed_ || dragged_ || !shown_.ready)
+    if (!pressed_ || dragged_ || !shown_.ready || shown_.empty)
         return;
     const float dx = e.position.x - pressAt_.x, dy = e.position.y - pressAt_.y;
     if (std::hypot(dx, dy) < context_.px(kDragStart))
@@ -317,14 +320,18 @@ void DragOut::mouseUp(const visage::MouseEvent& e) {
     const bool click = !dragged_ && !e.isCancelled() && localBounds().contains(e.position);
     pressed_ = false;
     button_ = visage::kMouseButtonNone;
-    if (click && render_)
+    if (click && !shown_.empty && render_)
         render_();
+}
+
+void DragOut::showCursor() {
+    setCursorStyle(shown_.empty ? visage::MouseCursor::Arrow : visage::MouseCursor::Pointing);
 }
 
 void DragOut::mouseEnter(const visage::MouseEvent&) {
     hover_.target = 1.0f;
-    setCursorStyle(visage::MouseCursor::Pointing);
-    if (hoverAsk_)
+    showCursor();
+    if (hoverAsk_ && !shown_.empty)
         hoverAsk_();
 }
 
@@ -335,7 +342,7 @@ void DragOut::mouseExit(const visage::MouseEvent&) {
 
 // Return renders again (a file can't be dragged from the keyboard).
 bool DragOut::keyPress(const visage::KeyEvent& key) {
-    if (key.isMainModifier() || focusCue_.byClick || key.keyCode() != visage::KeyCode::Return)
+    if (shown_.empty || key.isMainModifier() || focusCue_.byClick || key.keyCode() != visage::KeyCode::Return)
         return false;
     if (!key.isRepeat() && render_)
         render_();

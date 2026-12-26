@@ -29,79 +29,103 @@ struct ClipNote {
     std::uint32_t start = 0;
     std::uint32_t end = 0;
 };
+
+struct Played {
+    double on = 0.0;
+    double off = -1.0;
+    int note = 0;
+    int velocity = 0;
+};
+struct Control {
+    double at = 0.0;
+    std::uint8_t status = 0, a = 0, b = 0;
+};
+
+// What the engine sends as it plays the clip, in host beats.
+struct Take {
+    double loopBeats = 0.0; // the clip the WAV is (clipBeats: the pattern, or the fill's cycle with it)
+    double from = 0.0, to = 0.0;
+    std::vector<Played> played;
+    std::vector<Control> controls;
+    bool hasNote = false, hasControl = false; // in the part kept; a control from before it is what it opens with
+
+    bool keeps(double at) const { return at >= from && at < to; }
+    bool holds(ClipFile file) const { return hasNote || (hasControl && file == ClipFile::midi); }
+};
+
+double clipBpm(const RenderRequest& request) { return std::clamp(request.bpm, 20.0, 400.0); }
+
+// The engine plays the loop twice from the start of the timeline; one loop's worth is kept, from `margin` before the
+// second pass to `margin` before its end. So the second pass's early hits (a flam, an early nudge, pocket or Shift on
+// its first step) are in, wrapped to the clip's end, and the first pass's late hits on its last step are in, at the
+// clip's start: each hit once, where it falls when the clip loops. `done(take)`, asked after each block, ends it early.
+template <typename Done> Take playClip(const RenderRequest& request, Done&& done) {
+    constexpr double kSr = 48000.0;
+    constexpr int kBlock = 256;
+    RenderRequest clip = clipOf(request);
+    clip.params[ParamId::audition] = 0.0f;
+    const double bpm = clipBpm(request);
+    const double beatsPerSample = bpm / 60.0 / kSr;
+    Take take;
+    take.loopBeats = clipBeats(clip.params, clip.bank);
+    const double margin = std::min(0.5, take.loopBeats * 0.5);
+    take.from = take.loopBeats - margin;
+    take.to = 2.0 * take.loopBeats - margin;
+    auto engine = std::make_unique<Engine>();
+    engine->prepare(kSr, kBlock);
+    engine->setGroove(GrooveState(clip.bank));
+    engine->setRoutes(clip.routes);
+    engine->setMotionCurves(clip.curves);
+    engine->inputControls(clip.controls);
+    for (int i = 0; i < clip.held.count; ++i)
+        engine->inputNoteOn(clip.held.notes[static_cast<std::size_t>(i)],
+                            clip.held.velocities[static_cast<std::size_t>(i)]);
+
+    std::array<int, 128> open{};
+    open.fill(-1);
+    const auto frames = static_cast<std::int64_t>(std::ceil((2.0 * take.loopBeats + 1.0) / beatsPerSample));
+    auto midi = std::make_unique<MidiEventBuffer>();
+    for (std::int64_t at = 0; at < frames && !done(take); at += kBlock) {
+        engine->process(clip.params, {bpm, static_cast<double>(at) * beatsPerSample, true}, *midi, nullptr, nullptr,
+                        kBlock);
+        for (int i = 0; i < midi->count; ++i) {
+            const auto& ev = midi->events[static_cast<std::size_t>(i)];
+            const double beat = static_cast<double>(at + ev.sampleOffset) * beatsPerSample;
+            const int note = ev.noteNumber() & 0x7F;
+            if (ev.isNoteOn()) {
+                open[static_cast<std::size_t>(note)] = static_cast<int>(take.played.size());
+                take.played.push_back({beat, -1.0, note, ev.data[2]});
+                take.hasNote = take.hasNote || take.keeps(beat);
+            } else if (ev.isNoteOff()) {
+                int& index = open[static_cast<std::size_t>(note)];
+                if (index >= 0) {
+                    take.played[static_cast<std::size_t>(index)].off = beat;
+                    index = -1;
+                }
+            } else if (ev.size >= 2) {
+                take.controls.push_back({beat, ev.data[0], ev.data[1], ev.size >= 3 ? ev.data[2] : std::uint8_t{0}});
+                take.hasControl = take.hasControl || beat < take.to;
+            }
+        }
+    }
+    return take;
+}
 } // namespace
+
+bool clipIsEmpty(const RenderRequest& request, ClipFile file) {
+    return !playClip(request, [file](const Take& take) { return take.holds(file); }).holds(file);
+}
 
 std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& routes, const MotionCurves& curves,
                                     const HeldNotes& held, double bpm, int scene, const GrooveBank& bank,
                                     const PlayedControls& playedControls) {
-    const double safeBpm = std::clamp(bpm, 20.0, 400.0);
-    const auto sceneIdx = static_cast<std::size_t>(std::clamp(scene, 0, kSceneCount - 1));
-    const bool drum = params.choice(ParamId::engineMode) == static_cast<int>(EngineMode::drum);
-    Params p = params;
-    p[ParamId::scene] = static_cast<float>(sceneIdx);
-    p[ParamId::audition] = 0.0f;
-    // The loop: the clip the WAV is (clipBeats: the pattern, or the fill's cycle with it), in host beats.
-    const double loopBeats = clipBeats(p, bank);
+    RenderRequest request{params, routes, curves, bank, held, playedControls, bpm};
+    request.params[ParamId::scene] = static_cast<float>(std::clamp(scene, 0, kSceneCount - 1));
+    const Take take = playClip(request, [](const Take&) { return false; });
+    if (!take.holds(ClipFile::midi))
+        return {};
+    const double loopBeats = take.loopBeats;
     const auto clipTicks = static_cast<long long>(std::llround(loopBeats * kSmfPpq));
-
-    // The engine plays the loop twice from the start of the timeline; one loop's worth is kept, from `margin` before
-    // the second pass to `margin` before its end. So the second pass's early hits (a flam, an early nudge, pocket or
-    // Shift on its first step) are in, wrapped to the clip's end, and the first pass's late hits on its last step are
-    // in, at the clip's start: each hit once, where it falls when the clip loops.
-    constexpr double kSr = 48000.0;
-    constexpr int kBlock = 256;
-    const double beatsPerSample = safeBpm / 60.0 / kSr;
-    const double margin = std::min(0.5, loopBeats * 0.5);
-    auto engine = std::make_unique<Engine>();
-    engine->prepare(kSr, kBlock);
-    engine->setGroove(GrooveState(bank));
-    engine->setRoutes(routes);
-    engine->setMotionCurves(curves);
-    engine->inputControls(playedControls);
-    // Clip Slice replays a clip the plug-in captured from its input, which an export cannot have: it writes no notes.
-    const bool clip = !drum && params.choice(ParamId::slicerStyle) == static_cast<int>(SlicerStyle::clipSlice);
-    for (int i = 0; i < held.count && !clip; ++i)
-        engine->inputNoteOn(held.notes[static_cast<std::size_t>(i)], held.velocities[static_cast<std::size_t>(i)]);
-
-    struct Played {
-        double on = 0.0;
-        double off = -1.0;
-        int note = 0;
-        int velocity = 0;
-    };
-    struct Control {
-        double at = 0.0;
-        std::uint8_t status = 0, a = 0, b = 0;
-    };
-    std::vector<Played> played;
-    std::vector<Control> controls;
-    std::array<int, 128> open{};
-    open.fill(-1);
-    const auto frames = static_cast<std::int64_t>(std::ceil((2.0 * loopBeats + 1.0) / beatsPerSample));
-    auto midi = std::make_unique<MidiEventBuffer>();
-    for (std::int64_t done = 0; done < frames; done += kBlock) {
-        engine->process(p, {safeBpm, static_cast<double>(done) * beatsPerSample, true}, *midi, nullptr, nullptr,
-                        kBlock);
-        for (int i = 0; i < midi->count; ++i) {
-            const auto& ev = midi->events[static_cast<std::size_t>(i)];
-            const double at = static_cast<double>(done + ev.sampleOffset) * beatsPerSample;
-            const int note = ev.noteNumber() & 0x7F;
-            if (ev.isNoteOn()) {
-                open[static_cast<std::size_t>(note)] = static_cast<int>(played.size());
-                played.push_back({at, -1.0, note, ev.data[2]});
-            } else if (ev.isNoteOff()) {
-                int& index = open[static_cast<std::size_t>(note)];
-                if (index >= 0) {
-                    played[static_cast<std::size_t>(index)].off = at;
-                    index = -1;
-                }
-            } else if (ev.size >= 2) {
-                controls.push_back({at, ev.data[0], ev.data[1], ev.size >= 3 ? ev.data[2] : std::uint8_t{0}});
-            }
-        }
-    }
-
-    const double from = loopBeats - margin, to = 2.0 * loopBeats - margin;
     // The second pass's start is the clip's start, and its early hits close the clip. The tick is rounded before it
     // wraps: a hit the engine lands on the sample before its beat is that beat's tick, not the clip's last.
     const auto tickOf = [&](double hostBeat) {
@@ -109,8 +133,8 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
         return tick < 0 ? tick + clipTicks : tick;
     };
     std::vector<ClipNote> notes;
-    for (const auto& n : played) {
-        if (n.on < from || n.on >= to)
+    for (const auto& n : take.played) {
+        if (!take.keeps(n.on))
             continue;
         const long long startTick = std::min(tickOf(n.on), clipTicks - 16);
         const double dur = n.off > n.on ? n.off - n.on : 0.1;
@@ -170,14 +194,14 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
         const int hi = c.status & 0xF0;
         return hi == 0xB0 ? (c.a & 0x7F) : (hi == 0xD0 ? 256 : 257);
     };
-    for (const auto& c : controls) {
+    for (const auto& c : take.controls) {
         if (c.at >= loopBeats)
             break;
         last[static_cast<std::size_t>(slot(c))] = static_cast<int>(c.a) | (static_cast<int>(c.b) << 8);
     }
     std::array<bool, 512> hasTick0{};
-    for (const auto& c : controls) {
-        if (c.at < from || c.at >= to)
+    for (const auto& c : take.controls) {
+        if (!take.keeps(c.at))
             continue;
         if (tickOf(c.at) == 0)
             hasTick0[static_cast<std::size_t>(slot(c))] = true;
@@ -193,8 +217,8 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
         else if (i == 257)
             events.push_back(hba::core::SmfEvent::msg(0, 27, 0xE0, a, b));
     }
-    for (const auto& c : controls) {
-        if (c.at < from || c.at >= to)
+    for (const auto& c : take.controls) {
+        if (!take.keeps(c.at))
             continue;
         const auto tick = static_cast<std::uint32_t>(tickOf(c.at));
         const int hi = c.status & 0xF0;
@@ -205,7 +229,7 @@ std::vector<std::uint8_t> exportSmf(const Params& params, const ModRoutes& route
                 hba::core::SmfEvent::msg(tick, hi == 0xB0 ? 25 : 27, static_cast<std::uint8_t>(hi), c.a, c.b));
     }
 
-    return hba::core::encodeSmfType0(std::move(events), kSmfPpq, safeBpm, endTick);
+    return hba::core::encodeSmfType0(std::move(events), kSmfPpq, clipBpm(request), endTick);
 }
 
 } // namespace cl

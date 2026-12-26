@@ -1342,6 +1342,11 @@ class Stage final : public Panel {
     static hba::kit::DragOut::Status status(Context& ctx, ExportKind kind) {
         hba::kit::DragOut::Status s;
         const auto state = ctx.model.exportState(kind);
+        if (state == ExportState::nothing) {
+            s.empty = true;
+            s.detail = "no notes";
+            return s;
+        }
         s.ready = state == ExportState::ready;
         s.failed = state == ExportState::failed; // never `working`: the render is done before the click returns
         // The clip's bars as the file has them: the pattern, or the fill's cycle with it (clipBars).
