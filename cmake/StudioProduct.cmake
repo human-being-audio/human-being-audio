@@ -43,10 +43,10 @@ function(hba_product_programs folder)
     set(HBA_preset_version "${newest}" PARENT_SCOPE)
 endfunction()
 
-# hba_product(<slug>) reads the product's identity from studio.json into HBA_* variables, generates
-# studio/Product.h from cmake/Product.h.in, and defines the hba_studio_ui target: that header and the studio mark the
-# About page draws (HbaStudioArt.h). Call it after JUCE is available (it uses juce_add_binary_data). Each product
-# configures on its own, so this also works when an IDE opens a single product.
+# hba_product(<slug>) reads the product's identity from studio.json into HBA_* variables, compiles it from
+# cmake/Product.cpp.in, and defines the hba_studio_ui target: that identity (studio/Product.h, in cmake/include) and
+# the studio mark the About page draws (HbaStudioArt.h). Call it after JUCE is available (it uses
+# juce_add_binary_data). Each product configures on its own, so this also works when an IDE opens a single product.
 function(hba_product slug)
     set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
     set(catalog "${root}/studio.json")
@@ -61,12 +61,16 @@ function(hba_product slug)
         set(HBA_${key} "${HBA_${key}}" PARENT_SCOPE)
     endforeach()
     hba_product_programs("${root}/products/${slug}/presets")
-    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Product.h.in" "studio/Product.h" @ONLY)
+    configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Product.cpp.in" "studio/Product.cpp" @ONLY)
+    add_library(hba_product_identity STATIC "${CMAKE_CURRENT_BINARY_DIR}/studio/Product.cpp")
+    target_include_directories(hba_product_identity PUBLIC "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/include")
+    # Every plug-in defines these names with its own values. Exported, a Linux host that loads plug-ins with
+    # RTLD_GLOBAL would give the second one the first one's.
+    set_target_properties(hba_product_identity PROPERTIES CXX_VISIBILITY_PRESET hidden)
     juce_add_binary_data(hba_studio_art HEADER_NAME HbaStudioArt.h NAMESPACE HbaStudioArt
         SOURCES "${root}/design/studio/mark.png")
     add_library(hba_studio_ui INTERFACE)
-    target_link_libraries(hba_studio_ui INTERFACE hba_studio_art)
-    target_include_directories(hba_studio_ui INTERFACE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(hba_studio_ui INTERFACE hba_studio_art hba_product_identity)
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" PROPERTY HBA_PLUGIN_NAME "${HBA_name}")
     # A deferred call reads its arguments when it runs, in the directory's scope, where this function's slug is gone.

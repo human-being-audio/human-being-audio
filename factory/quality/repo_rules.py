@@ -3083,7 +3083,7 @@ _SHIPPED_TEXT = {
 
 def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
     """What a file shows: a C++ file's string literals, a CMake file without its comments, any other file whole."""
-    if Path(path).suffix in _C_SUFFIXES or path.endswith(".h.in"):
+    if Path(path).suffix in _C_SUFFIXES or path.endswith((".h.in", ".cpp.in")):
         return [
             (text.count("\n", 0, m.start()) + 1, m.group())
             for m in _C_TOKENS.finditer(text)

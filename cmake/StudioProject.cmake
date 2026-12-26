@@ -214,7 +214,7 @@ function(hba_add_recall_tests target)
         set(reader "${HBA_STUDIO_ROOT}/modules/plugin-host/tests/RecallTests.cpp")
         target_sources(${target} PRIVATE "${reader}")
         set_property(SOURCE "${reader}" APPEND PROPERTY COMPILE_DEFINITIONS CATCH_CONFIG_NO_COUNTER)
-        target_compile_definitions(${target} PRIVATE HBA_RECALL_KEY="${key}" HBA_RECALL_FIXTURES="${fixtures}")
+        target_compile_definitions(${target} PRIVATE HBA_RECALL_FIXTURES="${fixtures}")
     endif()
 endfunction()
 

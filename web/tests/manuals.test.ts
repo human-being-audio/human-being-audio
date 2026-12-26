@@ -450,16 +450,16 @@ void test("the kit's sections say what the shared code does", () => {
 const ABOUT_MANUAL_PATTERN = /manual = "@HBA_website@(?<manualPath>\/[^"]*)"/u;
 
 void test("the editors' About pages, the plug-in pages and the sitemap reach each manual", () => {
-  const template = read("cmake/Product.h.in");
+  const template = read("cmake/Product.cpp.in");
   const about = ABOUT_MANUAL_PATTERN.exec(template)?.groups?.manualPath;
   if (about === undefined) {
-    throw new Error("Product.h.in no longer names the manual");
+    throw new Error("Product.cpp.in no longer names the manual");
   }
   for (const { slug } of RELEASED_PRODUCTS) {
     assert.equal(
       about.replace("@slug@", slug),
       manualPath(slug),
-      `cmake/Product.h.in links ${slug}'s manual at another address than the site gives it`
+      `cmake/Product.cpp.in links ${slug}'s manual at another address than the site gives it`
     );
   }
   assert.ok(

@@ -908,7 +908,7 @@ class CatalogueNameTests(unittest.TestCase):
                     "products/ab/patterns/akai-swing.json": "{}\n",
                     "products/ab/presets/Rhodes Keys/01-warm.json": '{"name": "Warm"}\n',
                     "products/ab/packaging/macos/scripts/preinstall": 'echo "Kemper"\n',
-                    "cmake/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
+                    "cmake/Product.cpp.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
                     "factory/release/windows.nsi": '!define WELCOME "Like a Nord"\n',
                     "factory/release/test_release.py": '"Nord"\n',
                     "products/ab/presets/03-red-chili.json": '{"name": "Red Chili", "drive": "Chili", "m": "Curry Drive"}\n',
@@ -925,7 +925,7 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(
                 hits,
                 [
-                    "cmake/Product.h.in:2: Serum",
+                    "cmake/Product.cpp.in:2: Serum",
                     "factory/release/windows.nsi:1: Nord",
                     "products/ab/README.md:1: MS-20",
                     "products/ab/README.md:2: Moog",
