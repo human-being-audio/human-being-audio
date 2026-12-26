@@ -860,6 +860,97 @@ TEST_CASE("Backplane reports an infinite tail where it can sound on its own, and
     CHECK(eng.tailSeconds(p, lowering) > finite);
 }
 
+TEST_CASE("Pedal Drive's Tone sweeps through its six pedals without a click", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 16, start = 12000, sweep = 24000, total = start + sweep + 12000;
+    std::vector<float> in(total);
+    for (std::size_t i = 0; i < in.size(); ++i)
+        in[i] = static_cast<float>(0.5 * std::sin(2.0 * hba::dsp::kPi * 60.0 * static_cast<double>(i) / sr));
+
+    const auto largestThirdDifference = [&](auto quality, float amt, auto toneAt) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, quality);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(bn::ModuleKind::spiceAdaa);
+        p[bn::ParamId::laneAAmt1] = amt;
+        p[bn::ParamId::laneAChar1] = 0.0f;
+        p[bn::ParamId::laneATone1] = toneAt(0.0);
+        p[bn::ParamId::laneASolo] = 1.0f;
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, block);
+        std::vector<float> left(in.size()), right(in.size());
+        for (int at = 0; at < total; at += block) {
+            p[bn::ParamId::laneATone1] = toneAt(std::clamp(static_cast<double>(at - start) / sweep, 0.0, 1.0));
+            eng.setParams(p);
+            eng.process(in.data() + at, in.data() + at, left.data() + at, right.data() + at, block, {}, {});
+        }
+        double largest = 0.0;
+        for (std::size_t i = start; i < left.size(); ++i)
+            largest = std::max(largest, std::abs(static_cast<double>(left[i]) - 3.0 * static_cast<double>(left[i - 1]) +
+                                                 3.0 * static_cast<double>(left[i - 2]) -
+                                                 static_cast<double>(left[i - 3])));
+        return largest;
+    };
+
+    for (const auto quality : {bn::QualityMode::fast1x, bn::QualityMode::studio2x, bn::QualityMode::ultra4x})
+        for (const float amt : {0.1f, 0.5f, 1.0f}) {
+            double steady = 0.0;
+            for (int pedal = 0; pedal < 6; ++pedal)
+                steady = std::max(steady, largestThirdDifference(quality, amt, [&](double) {
+                                      return (static_cast<float>(pedal) + 0.5f) / 6.0f;
+                                  }));
+            for (const bool up : {true, false}) {
+                const double swept = largestThirdDifference(
+                    quality, amt, [&](double at) { return static_cast<float>(up ? at : 1.0 - at); });
+                INFO(bn::kQualityChoices[static_cast<std::size_t>(quality)]
+                     << ", Amt " << amt << (up ? ", up" : ", down") << ": " << swept << ", the worst pedal held "
+                     << steady);
+                CHECK(swept < 1.2 * steady + 1.0e-3);
+            }
+        }
+}
+
+TEST_CASE("A module turned up after silence plays nothing it held from before", "[engine]") {
+    constexpr double sr = 48000.0;
+    constexpr int block = 256, second = 188;
+    for (int m = 1; m < static_cast<int>(bn::ModuleKind::count); ++m) {
+        bn::Params p = bypassAllSlots(bn::SplitMode::parallel, bn::QualityMode::studio2x);
+        p[bn::ParamId::laneAMod1] = static_cast<float>(m);
+        p[bn::ParamId::laneAAmt1] = 0.8f;
+        p[bn::ParamId::laneATone1] = 0.6f;
+        p[bn::ParamId::laneAChar1] = 0.7f;
+        p[bn::ParamId::laneASolo] = 1.0f;
+        bn::Engine eng;
+        eng.setParams(p);
+        eng.setRoutes(bn::ModRoutes{});
+        eng.prepare(sr, block);
+        std::uint32_t seed = 1;
+        std::array<float, block> in{}, left{}, right{};
+        const auto play = [&](int blocks, float level) {
+            float peak = 0.0f;
+            for (int b = 0; b < blocks; ++b) {
+                for (auto& x : in) {
+                    seed = seed * 1664525u + 1013904223u;
+                    x = level * (static_cast<float>(seed >> 8) / 8388608.0f - 1.0f);
+                }
+                eng.process(in.data(), in.data(), left.data(), right.data(), block, {}, {});
+                for (std::size_t i = 0; i < in.size(); ++i)
+                    peak = std::max({peak, std::abs(left[i]), std::abs(right[i])});
+            }
+            return peak;
+        };
+        REQUIRE(play(second, 0.5f) > 0.01f);
+        p[bn::ParamId::laneAAmt1] = 0.0f;
+        eng.setParams(p);
+        play(second, 0.5f);
+        play(5 * second, 0.0f);
+        p[bn::ParamId::laneAAmt1] = 0.8f;
+        eng.setParams(p);
+        INFO(bn::kModuleChoices[static_cast<std::size_t>(m)]);
+        CHECK(play(second, 0.0f) == 0.0f);
+    }
+}
+
 TEST_CASE("Sweeping LUT mix and Spice drive across 1e-5 produces no latency jump or stale-state click", "[engine]") {
     constexpr double sr = 48000.0;
     constexpr int blockSize = 64;

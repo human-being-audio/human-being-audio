@@ -23,8 +23,13 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace bn::dsp {
+
+// At this Amt or less a module that mixes itself in by Amt plays the dry sound. It empties itself there, or it would
+// bring what it held back with it.
+inline constexpr double kIdleAmt = 1.0e-5;
 
 struct SlotContext {
     double osRate = 48000.0;
@@ -105,6 +110,7 @@ struct LoopbackFmModule {
     double fbR = 0.0;
     double lpL = 0.0;
     double lpR = 0.0;
+    bool looping = false;
     hba::dsp::DcBlocker dcL{};
     hba::dsp::DcBlocker dcR{};
 
@@ -120,9 +126,14 @@ struct LoopbackFmModule {
         for (auto& x : ringR)
             x = 0.0;
         writePos = 0;
+        clearLoop();
+    }
+
+    void clearLoop() noexcept HBA_NONBLOCKING {
         fbL = fbR = lpL = lpR = 0.0;
         dcL.reset();
         dcR.reset();
+        looping = false;
     }
 
     static double readCubic(const std::array<double, kBufSize>& ring, int wPos, double delay) noexcept HBA_NONBLOCKING {
@@ -149,17 +160,16 @@ struct LoopbackFmModule {
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         const double index = std::clamp(amt, 0.0, 1.0);
-        if (index <= 1.0e-5) {
-            // Drain ring smoothly so re-engaging Amt never replays stale audio.
-            ringL[static_cast<std::size_t>(writePos)] = 0.0;
-            ringR[static_cast<std::size_t>(writePos)] = 0.0;
+        if (index <= kIdleAmt) {
+            // The ring goes on recording what the loop would at this Amt, so Amt coming up reads the sound just played.
+            if (looping)
+                clearLoop();
+            ringL[static_cast<std::size_t>(writePos)] = hba::dsp::softS1Limit(l, 1.8);
+            ringR[static_cast<std::size_t>(writePos)] = hba::dsp::softS1Limit(r, 1.8);
             writePos = (writePos + 1) & kMask;
-            fbL *= 0.98;
-            fbR *= 0.98;
-            lpL *= 0.98;
-            lpR *= 0.98;
             return;
         }
+        looping = true;
         const double sr = std::max(ctx.osRate, 8000.0);
         const double baseHz = ctx.midiActive ? std::clamp(ctx.midiHz * std::exp2((tone - 0.5) * 4.0), 40.0, 0.22 * sr)
                                              : 55.0 * std::exp2(tone * 5.2);
@@ -203,6 +213,7 @@ struct SchumannPllModule {
     double loopState = 0.0;
     double env = 0.0;
     double refLp = 0.0;
+    bool locking = false;
     hba::dsp::SvfState postL{};
     hba::dsp::SvfState postR{};
     hba::dsp::DcBlocker dcL{};
@@ -233,16 +244,21 @@ struct SchumannPllModule {
     }
 
     void reset() noexcept HBA_NONBLOCKING {
+        env = 0.0;
+        clearLoop();
+    }
+
+    void clearLoop() noexcept HBA_NONBLOCKING {
         vcoPhase = 0.0;
         outPhase = 0.0;
         vcoHz = 110.0;
         loopState = 0.0;
-        env = 0.0;
         refLp = 0.0;
         postL.reset();
         postR.reset();
         dcL.reset();
         dcR.reset();
+        locking = false;
     }
 
     void process(double& l, double& r, double amt, double tone, double ch,
@@ -259,8 +275,12 @@ struct SchumannPllModule {
         env += envCoef * (mag - env);
 
         const double mix = std::clamp(amt, 0.0, 1.0);
-        if (mix <= 1.0e-5)
+        if (mix <= kIdleAmt) {
+            if (locking)
+                clearLoop();
             return;
+        }
+        locking = true;
 
         // Input conditioning soft comparator + rate-invariant 1-pole high-pass edge detector.
         const double ref = std::tanh(mono * 10.0);
@@ -327,6 +347,7 @@ struct RattleSavModule {
     };
     std::array<ModeState, kModes> modesL{};
     std::array<ModeState, kModes> modesR{};
+    bool running = false;
     hba::dsp::DcBlocker dcL{};
     hba::dsp::DcBlocker dcR{};
 
@@ -343,6 +364,7 @@ struct RattleSavModule {
             m = {0.0, 0.0, 1.0};
         dcL.reset();
         dcR.reset();
+        running = false;
     }
 
     static double stepMode(ModeState& m, double drive, double omega, double damp, double stiffRatio, double rattleAmt,
@@ -379,8 +401,12 @@ struct RattleSavModule {
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         const double mix = std::clamp(amt, 0.0, 1.0);
-        if (mix <= 1.0e-5)
+        if (mix <= kIdleAmt) {
+            if (running)
+                reset();
             return;
+        }
+        running = true;
         const double sr = std::max(ctx.osRate, 8000.0);
         const double dt = 1.0 / sr;
         const double f0 = ctx.midiActive ? std::clamp(ctx.midiHz * std::exp2((tone - 0.5) * 2.0), 45.0, 1400.0)
@@ -578,8 +604,38 @@ struct PostP1Module {
 
 // Spice ADAA2 Overdrive + Buchla 259 West-Coast Wavefolder
 struct SpiceAdaaModule {
-    hba::dsp::SpiceOverdrive spiceL{};
-    hba::dsp::SpiceOverdrive spiceR{};
+    static constexpr int kLatency = 3;
+    static constexpr double kBlendSeconds = 0.010;
+
+    // One pedal in stereo, two samples late whichever it is: Metal clips twice, the others wait a sample for it.
+    struct Pedal {
+        hba::dsp::SpiceModel model = hba::dsp::SpiceModel::mint;
+        hba::dsp::SpiceOverdrive left{};
+        hba::dsp::SpiceOverdrive right{};
+        double heldL = 0.0;
+        double heldR = 0.0;
+
+        void reset() noexcept HBA_NONBLOCKING {
+            left.reset();
+            right.reset();
+            heldL = heldR = 0.0;
+        }
+
+        void process(double& l, double& r, double drive) noexcept HBA_NONBLOCKING {
+            l = left.process(l, drive, model);
+            r = right.process(r, drive, model);
+            if (model != hba::dsp::SpiceModel::chili) {
+                std::swap(l, heldL);
+                std::swap(r, heldR);
+            }
+        }
+    };
+
+    std::array<Pedal, 2> pedals{};
+    std::size_t active = 0;
+    double blend = 1.0; // the active pedal's share, the other's the rest
+    double blendInc = 0.002;
+    bool started = false;
     hba::dsp::Adaa2<hba::dsp::Buchla259Shaper> foldL{};
     hba::dsp::Adaa2<hba::dsp::Buchla259Shaper> foldR{};
     std::array<double, 4> dryHistL{};
@@ -589,14 +645,19 @@ struct SpiceAdaaModule {
     int histPos = 0;
 
     void prepare(double osRate) noexcept HBA_NONBLOCKING {
-        spiceL.prepare(osRate);
-        spiceR.prepare(osRate);
+        for (auto& pedal : pedals) {
+            pedal.left.prepare(osRate);
+            pedal.right.prepare(osRate);
+        }
+        blendInc = 1.0 / std::max(1.0, kBlendSeconds * osRate);
         reset();
     }
 
     void reset() noexcept HBA_NONBLOCKING {
-        spiceL.reset();
-        spiceR.reset();
+        for (auto& pedal : pedals)
+            pedal.reset();
+        blend = 1.0;
+        started = false;
         foldL.reset();
         foldR.reset();
         for (auto& x : dryHistL)
@@ -615,11 +676,30 @@ struct SpiceAdaaModule {
         histPos = (histPos + 1) & 3;
 
         const double drive = std::clamp(amt, 0.0, 1.0);
-        const int modelIdx = std::clamp(static_cast<int>(std::floor(std::clamp(tone, 0.0, 0.9999) * 6.0)), 0, 5);
-        const auto model = static_cast<hba::dsp::SpiceModel>(modelIdx);
-        // Always advance Spice + ADAA2 folder and align dry to totalDelay so sweeping drive/fold across 0 never jumps.
-        const double yL = spiceL.process(l, drive, model);
-        const double yR = spiceR.process(r, drive, model);
+        const auto model = static_cast<hba::dsp::SpiceModel>(
+            std::clamp(static_cast<int>(std::floor(std::clamp(tone, 0.0, 0.9999) * 6.0)), 0, 5));
+        if (!started) {
+            pedals[active].model = model;
+            started = true;
+        } else if (blend >= 1.0 && model != pedals[active].model) {
+            // A change waits for a blend in progress to finish, so at most two pedals ever run.
+            active = 1 - active;
+            pedals[active].model = model;
+            pedals[active].reset();
+            blend = 0.0;
+        }
+        // Always advance Spice + ADAA2 folder and align dry to them so sweeping drive/fold across 0 never jumps.
+        double yL = l;
+        double yR = r;
+        pedals[active].process(yL, yR, drive);
+        if (blend < 1.0) {
+            double oldL = l;
+            double oldR = r;
+            pedals[1 - active].process(oldL, oldR, drive);
+            blend = std::min(1.0, blend + blendInc);
+            yL = oldL + blend * (yL - oldL);
+            yR = oldR + blend * (yR - oldR);
+        }
 
         // Align yPrev (1-sample) with foldL/R's 1-sample ADAA2 latency so foldAmt crossfading never comb-notches!
         const double yAlignL = prevYL;
@@ -634,9 +714,7 @@ struct SpiceAdaaModule {
         const double shapedL = yAlignL + foldAmt * (fL - yAlignL);
         const double shapedR = yAlignR + foldAmt * (fR - yAlignR);
 
-        // Exact ADAA2 group-delay dry alignment: SpiceOverdrive (1 sample, 2 for chili) + 1 sample fold alignment.
-        const int totalDelay = (model == hba::dsp::SpiceModel::chili) ? 3 : 2;
-        const std::size_t dIdx = static_cast<std::size_t>((curPos - totalDelay) & 3);
+        const std::size_t dIdx = static_cast<std::size_t>((curPos - kLatency) & 3);
         const double dryL = dryHistL[dIdx];
         const double dryR = dryHistR[dIdx];
 
@@ -724,15 +802,23 @@ struct TransientChirpModule {
 // Bode Single-Sideband Frequency Shifter (Laurent de Soras Elliptic Hilbert)
 struct BodeShiftModule {
     hba::dsp::StereoFreqShifter shifter{};
+    bool running = false;
 
     void prepare(double osRate) noexcept HBA_NONBLOCKING { shifter.prepare(osRate); }
-    void reset() noexcept HBA_NONBLOCKING { shifter.reset(); }
+    void reset() noexcept HBA_NONBLOCKING {
+        shifter.reset();
+        running = false;
+    }
 
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext&) noexcept HBA_NONBLOCKING {
         const double a = std::clamp(amt, 0.0, 1.0);
-        if (a <= 1.0e-5)
+        if (a <= kIdleAmt) {
+            if (running)
+                reset();
             return;
+        }
+        running = true;
         // Cubic signed shift mapping: fine micro-detuning near center (0.5), up to +/-520 Hz at extremes.
         const double norm = (std::clamp(tone, 0.0, 1.0) - 0.5) * 2.0;
         const double shiftHz = (24.0 * norm + 500.0 * norm * norm * norm) * (0.25 + 0.75 * a);
@@ -774,6 +860,7 @@ struct RateFollowModule {
 
     Channel crushL{};
     Channel crushR{};
+    bool running = false;
     double cachedSr = 0.0;
     double lpAlpha = 1.0;
     double lastTone = -1.0;
@@ -799,13 +886,18 @@ struct RateFollowModule {
     void reset() noexcept HBA_NONBLOCKING {
         crushL.reset();
         crushR.reset();
+        running = false;
     }
 
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         const double mix = std::clamp(amt, 0.0, 1.0);
-        if (mix <= 1.0e-5)
+        if (mix <= kIdleAmt) {
+            if (running)
+                reset();
             return;
+        }
+        running = true;
         const double sr = std::max(ctx.osRate, 8000.0);
         if (sr != cachedSr)
             updateRateCoefs(sr);
@@ -834,6 +926,7 @@ struct Phaser12Module {
     std::array<double, kPoles> sR{};
     double fbL = 0.0;
     double fbR = 0.0;
+    bool running = false;
     hba::dsp::DcBlocker dcL{};
     hba::dsp::DcBlocker dcR{};
     double cachedSr = 0.0;
@@ -857,13 +950,18 @@ struct Phaser12Module {
         fbL = fbR = 0.0;
         dcL.reset();
         dcR.reset();
+        running = false;
     }
 
     void process(double& l, double& r, double amt, double tone, double ch,
                  const SlotContext& ctx) noexcept HBA_NONBLOCKING {
         const double depth = std::clamp(amt, 0.0, 1.0);
-        if (depth <= 1.0e-5)
+        if (depth <= kIdleAmt) {
+            if (running)
+                reset();
             return;
+        }
+        running = true;
         const double sr = std::max(ctx.osRate, 8000.0);
         if (std::abs(tone - lastTone) > 1.0e-6 || sr != cachedSr) {
             const double centerHz = std::clamp(120.0 * std::exp2(std::clamp(tone, 0.0, 1.0) * 5.8), 40.0, 0.42 * sr);
