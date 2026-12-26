@@ -69,7 +69,6 @@ struct TelemetrySnapshot {
     std::array<float, kTelemetryWavePts> outWaveR{};
     std::array<float, kTelemetrySpecBins> spectrum{};
 
-    ModSends modSends{};
     std::array<float, kModSourceCount> source{};
     std::array<float, kModCount> modPhases{};
     std::array<float, kModCount> modValues{};

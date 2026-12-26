@@ -320,7 +320,6 @@ inline constexpr double kMaxBpm = 400.0;
 inline constexpr auto& kModRateQuarters = hba::dsp::kLaneLengthQuarters;
 
 using ModMode = hba::dsp::LaneMode;
-using ModShape = hba::dsp::LaneWaveform;
 
 // Shared geometric Orbit path offset (dx, dy) in [-0.38, +0.38] evaluated identically by Engine and Voronoi Stage!
 struct OrbitPoint {

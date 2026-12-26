@@ -705,7 +705,6 @@ struct Engine::Impl {
 
         ModConfigs lastLiveMods{};
         ModSums lastSums{};
-        ModSends lastSends{};
         const Voice* lead = nullptr;
         const double gainAlpha = 1.0 - std::exp(-1.0 / (0.005 * sampleRate));
         const double paramAlpha = 1.0 - std::exp(-1.0 / (0.0015 * sampleRate));
@@ -842,7 +841,7 @@ struct Engine::Impl {
             laneClock.freeSec = freeClockSec;
             lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
                                                                   motionScale, &modPlayback);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
 
             auto mv = [&](ParamId id) noexcept HBA_NONBLOCKING -> double {
                 return Matrix::moved(params, lastSums, id);
@@ -862,8 +861,7 @@ struct Engine::Impl {
                 } else {
                     ModSourceValues vs = modSources;
                     voiceSources(vs, v);
-                    ModSends voiceSends{};
-                    const ModSums vSums = Matrix::sums(routes, vs, voiceSends);
+                    const ModSums vSums = Matrix::sums(routes, vs);
                     voiceChunk[static_cast<std::size_t>(vi)] = fillVoiceChunk(vSums);
                 }
             }
@@ -1150,7 +1148,7 @@ struct Engine::Impl {
         const Voice* newest = latestVoice();
         if (newest && newest != lead) {
             voiceSources(modSources, *newest);
-            lastSums = Matrix::sums(routes, modSources, lastSends);
+            lastSums = Matrix::sums(routes, modSources);
         }
         telemetry.modulated = Matrix::apply(params, lastSums);
         if (vowels.played().mix >= 1.e-7) {
@@ -1161,7 +1159,6 @@ struct Engine::Impl {
         }
 
         // Populate Motion modulator telemetry for the UI curves and live playheads
-        telemetry.modSends = lastSends;
         for (int s = 0; s < kModSourceCount; ++s)
             telemetry.source[static_cast<std::size_t>(s)] = static_cast<float>(modSources[static_cast<std::size_t>(s)]);
         for (int m = 0; m < kModCount; ++m) {

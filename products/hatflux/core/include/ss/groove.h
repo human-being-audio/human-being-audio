@@ -17,8 +17,6 @@
 
 namespace ss {
 
-enum class GrooveLane : std::uint8_t { hat = 0, shk = 1, cym = 2, met = 3, count = 4 };
-
 inline constexpr std::array<std::string_view, kGrooveLanes> kGrooveLaneNames{"HAT", "SHK", "CYM", "MET"};
 // Standard GM / Live Drum Rack MIDI output notes for each lane (HAT open uses 46, closed uses 42!)
 inline constexpr std::array<int, kGrooveLanes> kGrooveLaneMidiNotes{42, 70, 51, 56};

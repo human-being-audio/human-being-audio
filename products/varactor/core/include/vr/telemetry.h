@@ -20,15 +20,12 @@ struct VoiceTelemetry {
     bool active = false;
     int midiNote = 60;
     float ampEnv = 0.0f;
-    float vactrolG = 0.0f;
-    float foldDrive = 0.0f;
 };
 
 struct TelemetrySnapshot {
     float peakL = 0.0f;
     float peakR = 0.0f;
     float limiterGrDb = 0.0f;
-    float stereoCorr = 1.0f;
 
     // Live music-reactive visual drivers (0..1)
     float ampEnvPeak = 0.0f;
@@ -45,17 +42,12 @@ struct TelemetrySnapshot {
     float effectiveFoldSym = 0.0f;
     float effectiveFmIndex = 0.24f;
     float effectiveLpgHz = 1800.0f;
-    float effectiveLpgRes = 0.22f;
     float effectiveAcidHz = 3200.0f;
     float effectiveAcidRes = 0.32f;
-    float effectiveNoteHz = 261.63f;
 
     // Live polymetric sequencer playheads (-1 when idle/off)
     int seqPitchStep = -1;
     int seqLockStep = -1;
-    bool seqRunning = false;
-    bool seqLatched = false;
-    float seqStepPhase = 0.0f; // 0..1 progress within active step
 
     int activeVoices = 0;
     bool active = false;
@@ -68,7 +60,6 @@ struct TelemetrySnapshot {
     std::array<float, kTelemetryWavePts> outWaveR{};
     std::array<float, kTelemetrySpecBins> spectrum{};
 
-    ModSends modSends{};
     std::array<float, kModSourceCount> source{};
     std::array<float, kModCount> modPhases{};
     std::array<float, kModCount> modValues{};

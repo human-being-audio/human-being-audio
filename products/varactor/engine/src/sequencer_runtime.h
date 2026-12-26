@@ -91,7 +91,6 @@ struct SequencerRuntime {
     // Live per-step lock state exported to modulation matrix & UI telemetry
     int pitchStep = -1;
     int lockStep = -1;
-    float stepPhase01 = 0.0f;
     float liveFoldLock = 0.0f;
     float liveCutoffLock = 0.0f;
     float liveAccent = 0.0f;
@@ -121,7 +120,6 @@ struct SequencerRuntime {
         songRun = {};
         pitchStep = -1;
         lockStep = -1;
-        stepPhase01 = 0.0f;
         liveFoldLock = 0.0f;
         liveCutoffLock = 0.0f;
         liveAccent = 0.0f;
@@ -400,7 +398,6 @@ struct SequencerRuntime {
         const auto place = placeAt(phaseSteps);
         const std::int64_t swungIdx = place.index;
         const double fracInStep = place.frac;
-        stepPhase01 = static_cast<float>(std::clamp(fracInStep, 0.0, 1.0));
 
         const int pStep = static_cast<int>((swungIdx % pitchLen + pitchLen) % pitchLen);
         const int lStep = static_cast<int>((swungIdx % lockLen + lockLen) % lockLen);

@@ -138,11 +138,6 @@ inline Matrix::Sums modSums(const ModRoutes& routes, const ModSourceValues& sour
 inline Params applySums(const Params& params, const Matrix::Sums& sums) noexcept HBA_NONBLOCKING {
     return Matrix::apply(params, sums);
 }
-// The parameters as the routes move them for `sources`, wrapping destinations shown wrapped: what a control's
-// modulation ring shows.
-inline Params modulated(const Params& params, const ModRoutes& routes, const ModSourceValues& sources) noexcept {
-    return Matrix::shown(params, Matrix::sums(routes, sources));
-}
 
 // Sources at rest: nothing heard, no MIDI, the modulators and Random at 0, the macros where they are set, Key at
 // `rootNote`.

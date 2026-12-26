@@ -38,19 +38,15 @@ struct TelemetrySnapshot {
 
     float ampEnvPeak = 0.0f;
     float modEnvPeak = 0.0f;
-    float exciterActivity = 0.0f;
     float wgEnergy = 0.0f;
     float bodyEnergy = 0.0f;
 
     float effectivePos = 0.28f;
     float effectiveForce = 0.72f;
     float effectiveDispersion = 0.22f;
-    float effectiveMorph = 0.0f;
     float effectiveVowel = 0.35f;
-    float effectiveShiftSt = 0.0f;
     float effectiveSkirt = 0.48f;
     float effectiveFiltHz = 8500.0f;
-    float effectiveFiltRes = 0.20f;
     float effectiveBodyMorph = 0.25f;
     float effectiveBodyInharm = 0.0f;
     float effectiveNoteHz = 261.63f;
@@ -70,7 +66,6 @@ struct TelemetrySnapshot {
     std::array<float, kTelemetryWavePts> outWaveR{};
     std::array<float, kTelemetrySpecBins> spectrum{};
 
-    ModSends modSends{};
     std::array<float, kModSourceCount> source{};
     std::array<float, kModCount> modPhases{};
     std::array<float, kModCount> modValues{};

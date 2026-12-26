@@ -2531,7 +2531,6 @@ RenderResult renderAudition(const Params& params, const ModRoutes& routes, const
         done += n;
     }
 
-    out.lastTelemetry = engine.telemetry();
     return out;
 }
 

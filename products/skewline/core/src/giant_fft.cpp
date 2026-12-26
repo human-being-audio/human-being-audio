@@ -382,7 +382,6 @@ void GroupDelayTransformer::slice(int index) noexcept HBA_NONBLOCKING {
     auto& gain = w.gain;
     if (index == 0) {
         const float inRms = static_cast<float>(std::sqrt(w.inEnergy / (2 * cap)));
-        report.inputRms = inRms;
         const float outRms = static_cast<float>(std::sqrt(w.outEnergy / (2 * cap)));
         if (settings.crestSafe > 1.0e-4f && inRms > 1.0e-5f && outRms > 1.0e-5f) {
             const float rmsMatch = std::clamp(inRms / outRms, 0.25f, 3.0f);

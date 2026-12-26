@@ -50,8 +50,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     bool restoreSession(const void* data, int size) override;
     hba::host::MidiLearn& midiLearn() override { return learn_; }
 
-    Params currentParams() const noexcept { return values_.snapshot(); }
-
     // What this track plays (kDrumsRole, or a layer 1 to 4). The session keeps it; presets and undo leave it alone.
     int role() const noexcept { return role_.load(); }
     void setRole(int role);

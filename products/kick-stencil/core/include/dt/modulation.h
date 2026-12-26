@@ -50,26 +50,25 @@ constexpr ModSource macroSource(int macro) noexcept {
 struct ModSourceInfo {
     std::string_view name;
     bool bipolar = false; // -1..1; otherwise 0..1
-    bool perHit = false;  // each voice has its own value (set or restarted by its hit)
 };
 
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
-    {"Off", false, false},
-    {"Env 1", true, true},
-    {"Env 2", true, true},
-    {"LFO", true, false},
-    {"Velocity", false, true},
-    {"Note", true, true},
-    {"Random", true, true},
-    {"Wheel", false, false},
-    {"Macro 1", false, false},
-    {"Macro 2", false, false},
-    {"Macro 3", false, false},
-    {"Macro 4", false, false},
-    {"Macro 5", false, false},
-    {"Macro 6", false, false},
-    {"Macro 7", false, false},
-    {"Macro 8", false, false},
+    {"Off", false},
+    {"Env 1", true},
+    {"Env 2", true},
+    {"LFO", true},
+    {"Velocity", false},
+    {"Note", true},
+    {"Random", true},
+    {"Wheel", false},
+    {"Macro 1", false},
+    {"Macro 2", false},
+    {"Macro 3", false},
+    {"Macro 4", false},
+    {"Macro 5", false},
+    {"Macro 6", false},
+    {"Macro 7", false},
+    {"Macro 8", false},
 }};
 
 constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
@@ -87,7 +86,6 @@ using ModDest = Matrix::Dest;
 using ModDestInfo = Matrix::DestInfo;
 inline constexpr int kModDestCount = Matrix::kDestCount;
 inline constexpr auto& kModDests = Matrix::kDests;
-inline constexpr auto& kModDestIndex = Matrix::kDestIndex;
 static_assert(kModDestCount < 256, "ModDest is a byte");
 
 constexpr const ModDestInfo& modDestInfo(ModDest dest) noexcept { return Matrix::destInfo(dest); }

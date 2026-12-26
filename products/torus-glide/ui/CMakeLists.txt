@@ -1,6 +1,6 @@
-# The logotype and the mark for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(tg_ui_brand "tg_brand.h" "tg::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/torus-glide-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/torus-glide-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/torus-glide-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/torus-glide-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/torus-glide-tile.svg")
 
 # The interface, built on the studio kit (modules/visage-ui, hba_studio_kit).
 add_library(tg_ui STATIC
