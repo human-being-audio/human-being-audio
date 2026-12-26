@@ -9,7 +9,8 @@ namespace sk {
 
 inline constexpr std::array<hba::core::ParamHelp, 53> kParamHelp{{
     {"macro{n}", "Moves whatever the modulation matrix routes it to, each destination by its route's amount."},
-    {"captureLen", "Sets the capture duration and halves bar lengths as needed to fit the selected FFT size."},
+    {"captureLen",
+     "Sets the capture length, halving bars until they fit the FFT: in Full 2.7 s at 48 kHz, or 5.5 s in Circular 1×."},
     {"padMode", "Crops overflow outside the capture in Linear 2× or wraps it around the loop in Circular 1×."},
     {"taper", "Applies a smooth Tukey fade to the capture edges to prevent splice clicks."},
     {"focus", "Sets the adaptive spectral peak threshold used to segment acoustic features."},
@@ -27,8 +28,8 @@ inline constexpr std::array<hba::core::ParamHelp, 53> kParamHelp{{
     {"bounce", "Modulates group delay periodically across log frequency to create multi-rate spectral echoes."},
     {"bounceRate", "Sets the number of periodic group-delay cycles across the audible spectrum."},
     {"bouncePhase", "Shifts the phase of the periodic group-delay modulation curve."},
-    {"snap", "Quantizes detected event clusters toward the nearest rhythmic subdivision inside the capture."},
-    {"snapDiv", "Selects the rhythmic grid division used by Snap."},
+    {"snap", "Pulls detected event clusters toward the nearest of the Grid's steps."},
+    {"snapDiv", "Divides the capture, whatever its length, into this many equal steps for Snap."},
     {"warp{n}", "Offsets arrival time at one of 16 log-frequency control knots drawn across the spectrum."},
     {"stereoSpread", "Offsets left and right group delays symmetrically above Sub Pivot for spatial separation."},
     {"scrub", "Shifts the real-time playback readhead through the transformed capture buffer."},

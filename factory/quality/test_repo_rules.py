@@ -2731,6 +2731,45 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 ],
             )
 
+    def test_factory_presets_hold_each_route_once(self):
+        hits = repo_rules.repeated_routes(repo_rules.preset_products())
+        if hits:
+            self.fail(
+                "These routes share a source, destination, via and response map, and their amounts fit in one. Fold "
+                "them into one route with the summed amount, in the script that builds the preset too:\n"
+                + "\n".join(hits)
+            )
+
+    def test_a_repeated_route_is_named_where_one_slot_would_hold_it(self):
+        bend = [[0.0, 0.0, 0.0, "line"], [1.0, 0.5, 0.0, "line"]]
+        routes = [
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.4},
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.5, "map": []},
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.1, "map": bend},
+            {"source": "Mod 1", "dest": "cutoff", "amount": 0.1, "via": "Velocity"},
+            {"source": "Mod 1", "dest": "mix", "amount": 0.1},
+            {"source": "Mod 2", "dest": "cutoff", "amount": 0.7, "via": "Env"},
+            {"source": "Mod 2", "dest": "cutoff", "amount": -0.7, "via": "Env"},
+            {"source": "Mod 3", "dest": "cutoff", "amount": -1.0},
+            {"source": "Mod 3", "dest": "cutoff", "amount": -1.0},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(
+                root,
+                {
+                    "products/a/presets/none.json": "{}",
+                    "products/a/presets/twice.json": json.dumps({"modMatrix": routes}),
+                },
+            )
+            self.assertEqual(
+                repo_rules.repeated_routes(("a",), root),
+                [
+                    "products/a/presets/twice.json: Mod 1 to cutoff, 2 times, 0.9 in all",
+                    "products/a/presets/twice.json: Mod 2 to cutoff via Env, 2 times, 0 in all",
+                ],
+            )
+
     def test_assign_macros_tables_match_presets(self):
         failures = repo_rules.assign_macros_failures(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if failures:

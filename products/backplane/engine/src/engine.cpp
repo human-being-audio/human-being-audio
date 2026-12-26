@@ -513,7 +513,37 @@ struct AuditionSynth {
 
 } // namespace
 
+constexpr int kControlInterval = 16;
+
+// What the last control tick worked out. The samples up to the next one play it, in this process() call or a later one.
+struct ControlTick {
+    ModValues sources{};
+    ModSums sums{};
+    double mix = 1.0;
+    double outGain = 1.0;
+    double busFb = 0.0;
+    double filterHz = 16000.0;
+    double filterRes = 0.10;
+    double tiltDb = 0.0;
+    double width = 1.0;
+    double splitLowHz = 180.0;
+    double splitHighHz = 2400.0;
+    double subSplit = 95.0;
+    double splitFocus = 0.55;
+    double perfX = 0.0;
+    double perfY = 0.0;
+    double curveDrive = 0.45;
+    std::array<double, kLaneCount> laneGain{1.0, 1.0, 1.0};
+    std::array<double, kLaneCount> laneWidth{1.0, 1.0, 1.0};
+    std::array<std::array<double, kSlotsPerLane>, kLaneCount> slotAmt{};
+    std::array<std::array<double, kSlotsPerLane>, kLaneCount> slotTone{};
+    std::array<std::array<double, kSlotsPerLane>, kLaneCount> slotChar{};
+};
+
 struct Engine::Impl {
+    ControlTick tick{};
+    int controlCountdown = 0;
+
     double sr = 48000.0;
     int stftSize = 2048;
     int osFactor = 2;
@@ -546,6 +576,10 @@ struct Engine::Impl {
     hba::dsp::Oversampler dryOs2R{};
     hba::dsp::Oversampler dryOs4L{};
     hba::dsp::Oversampler dryOs4R{};
+    // The dry sound held back as long as a lane's two slots hold theirs.
+    std::array<double, law::laneLatency(1)> dryHeldL{};
+    std::array<double, law::laneLatency(1)> dryHeldR{};
+    std::size_t dryHeldPos = 0;
 
     // 3 lanes x 2 serial modular slots (prepared for 1x, 2x, 4x rates).
     std::array<std::array<dsp::ModuleSlot, kSlotsPerLane>, kLaneCount> slots{};
@@ -725,6 +759,9 @@ struct Engine::Impl {
         dryOs2R.reset();
         dryOs4L.reset();
         dryOs4R.reset();
+        dryHeldL = {};
+        dryHeldR = {};
+        dryHeldPos = 0;
         postSvfL.reset();
         postSvfR.reset();
         tiltL.reset();
@@ -738,6 +775,7 @@ struct Engine::Impl {
         limiter.reset();
         audition.reset();
         sideEnv = 0.0;
+        controlCountdown = 0;
     }
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -788,7 +826,7 @@ struct Engine::Impl {
             osLat = dryOs2L.latencySamples();
         else if (osFactor == 4)
             osLat = dryOs4L.latencySamples();
-        return stftSize + osLat + limiter.latency();
+        return stftSize + osLat + law::laneLatency(osFactor) + limiter.latency();
     }
 };
 
@@ -913,6 +951,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         // A block folds its notes into one state, so a note can start here already let go.
         d.releasePpq = midi.gate ? -1.0 : 0.0;
         ++d.noteSeed;
+        d.controlCountdown = 0; // an envelope starts with its note
     } else if (!midi.gate && d.prevGate) {
         d.releasePpq = d.noteAgeBeats;
     }
@@ -960,9 +999,9 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     double blockOutEnergy = 0.0;
     double blockMinLimGain = 1.0;
 
-    // Control-rate modulation evaluation (every 16 samples) keeps CPU tight & modulation crisp.
-    ModValues modSources{};
-    ModSums modSums{};
+    auto& tick = d.tick;
+    auto& modSources = tick.sources;
+    auto& modSums = tick.sums;
     const auto evalMods = [&](double curBeat) noexcept HBA_NONBLOCKING {
         LaneClock clk{};
         clk.hostPpq = curBeat;
@@ -1037,57 +1076,38 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
     double curBeat = (transport.playing && transport.hasPpq) ? transport.ppq : d.internalBeat;
 
-    double tgtMix = 1.0;
-    double tgtOutGain = 1.0;
-    double tgtBusFb = 0.0;
-    double tgtFilterHz = 16000.0;
-    double tgtFilterRes = 0.10;
-    double tgtTiltDb = 0.0;
-    double tgtWidth = 1.0;
-    double tgtSplitLowHz = 180.0;
-    double tgtSplitHighHz = 2400.0;
-    double tgtSubSplit = 95.0;
-    double tgtSplitFocus = 0.55;
-    double tgtPerfX = 0.0;
-    double tgtPerfY = 0.0;
-    double tgtCurveDrive = 0.45;
-    std::array<double, kLaneCount> tgtLaneGain{1.0, 1.0, 1.0};
-    std::array<double, kLaneCount> tgtLaneWidth{1.0, 1.0, 1.0};
-    std::array<std::array<double, kSlotsPerLane>, kLaneCount> slotAmt{};
-    std::array<std::array<double, kSlotsPerLane>, kLaneCount> slotTone{};
-    std::array<std::array<double, kSlotsPerLane>, kLaneCount> slotChar{};
-
     const auto updateControlTargets = [&]() noexcept HBA_NONBLOCKING {
-        tgtMix = std::clamp(modSums.read(ParamId::mix, static_cast<double>(d.params[ParamId::mix])), 0.0, 1.0);
-        tgtOutGain =
+        tick.mix = std::clamp(modSums.read(ParamId::mix, static_cast<double>(d.params[ParamId::mix])), 0.0, 1.0);
+        tick.outGain =
             hba::dsp::dbToGain(modSums.read(ParamId::outputGain, static_cast<double>(d.params[ParamId::outputGain])));
-        tgtBusFb = std::clamp(modSums.read(ParamId::busFeedback, static_cast<double>(d.params[ParamId::busFeedback])),
-                              0.0, 0.75);
-        tgtFilterHz =
+        tick.busFb = std::clamp(modSums.read(ParamId::busFeedback, static_cast<double>(d.params[ParamId::busFeedback])),
+                                0.0, 0.75);
+        tick.filterHz =
             law::clampFilterHz(modSums.read(ParamId::filterHz, static_cast<double>(d.params[ParamId::filterHz])), sr);
-        tgtFilterRes =
+        tick.filterRes =
             std::clamp(modSums.read(ParamId::filterRes, static_cast<double>(d.params[ParamId::filterRes])), 0.0, 0.90);
-        tgtTiltDb =
+        tick.tiltDb =
             std::clamp(modSums.read(ParamId::toneTilt, static_cast<double>(d.params[ParamId::toneTilt])), -12.0, 12.0);
-        tgtWidth = std::clamp(modSums.read(ParamId::width, static_cast<double>(d.params[ParamId::width])), 0.0, 2.0);
-        tgtSplitLowHz = law::clampSplitLowHz(
+        tick.width = std::clamp(modSums.read(ParamId::width, static_cast<double>(d.params[ParamId::width])), 0.0, 2.0);
+        tick.splitLowHz = law::clampSplitLowHz(
             modSums.read(ParamId::splitLowHz, static_cast<double>(d.params[ParamId::splitLowHz])), sr);
-        tgtSplitHighHz = law::clampSplitHighHz(
-            tgtSplitLowHz, modSums.read(ParamId::splitHighHz, static_cast<double>(d.params[ParamId::splitHighHz])), sr);
-        tgtSubSplit =
+        tick.splitHighHz = law::clampSplitHighHz(
+            tick.splitLowHz, modSums.read(ParamId::splitHighHz, static_cast<double>(d.params[ParamId::splitHighHz])),
+            sr);
+        tick.subSplit =
             law::clampSubSplitHz(modSums.read(ParamId::subSplit, static_cast<double>(d.params[ParamId::subSplit])), sr);
-        tgtSplitFocus =
+        tick.splitFocus =
             std::clamp(modSums.read(ParamId::splitFocus, static_cast<double>(d.params[ParamId::splitFocus])), 0.0, 1.0);
-        tgtPerfX = std::clamp(modSums.read(ParamId::perfX, static_cast<double>(d.params[ParamId::perfX])), -1.0, 1.0);
-        tgtPerfY = std::clamp(modSums.read(ParamId::perfY, static_cast<double>(d.params[ParamId::perfY])), -1.0, 1.0);
-        tgtCurveDrive =
+        tick.perfX = std::clamp(modSums.read(ParamId::perfX, static_cast<double>(d.params[ParamId::perfX])), -1.0, 1.0);
+        tick.perfY = std::clamp(modSums.read(ParamId::perfY, static_cast<double>(d.params[ParamId::perfY])), -1.0, 1.0);
+        tick.curveDrive =
             std::clamp(modSums.read(ParamId::curveDrive, static_cast<double>(d.params[ParamId::curveDrive])), 0.0, 1.0);
 
         for (int lane = 0; lane < kLaneCount; ++lane) {
             const auto lu = static_cast<std::size_t>(lane);
-            tgtLaneGain[lu] = hba::dsp::dbToGain(
+            tick.laneGain[lu] = hba::dsp::dbToGain(
                 modSums.read(laneGainParam(lane), static_cast<double>(d.params[laneGainParam(lane)])));
-            tgtLaneWidth[lu] = std::clamp(
+            tick.laneWidth[lu] = std::clamp(
                 modSums.read(laneWidthParam(lane), static_cast<double>(d.params[laneWidthParam(lane)])), 0.0, 2.0);
             for (int s = 0; s < kSlotsPerLane; ++s) {
                 const auto su = static_cast<std::size_t>(s);
@@ -1097,9 +1117,9 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
                     modSums.read(laneToneParam(lane, s), static_cast<double>(d.params[laneToneParam(lane, s)]));
                 const double baseChar =
                     modSums.read(laneCharParam(lane, s), static_cast<double>(d.params[laneCharParam(lane, s)]));
-                slotAmt[lu][su] = std::clamp(baseAmt + 0.30 * d.smPerfY, 0.0, 1.0);
-                slotTone[lu][su] = std::clamp(baseTone + 0.35 * d.smPerfX, 0.0, 1.0);
-                slotChar[lu][su] = std::clamp(baseChar + 0.25 * d.smPerfY, 0.0, 1.0);
+                tick.slotAmt[lu][su] = std::clamp(baseAmt + 0.30 * d.smPerfY, 0.0, 1.0);
+                tick.slotTone[lu][su] = std::clamp(baseTone + 0.35 * d.smPerfX, 0.0, 1.0);
+                tick.slotChar[lu][su] = std::clamp(baseChar + 0.25 * d.smPerfY, 0.0, 1.0);
             }
         }
     };
@@ -1112,37 +1132,39 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     slotCtx.lutVersion = d.lutVersion;
 
     for (int i = 0; i < numSamples; ++i) {
-        if ((i & 15) == 0) {
+        if (d.controlCountdown <= 0) {
             evalMods(curBeat);
             updateControlTargets();
+            d.controlCountdown = kControlInterval;
         }
+        --d.controlCountdown;
 
         // Smooth continuous parameters per sample (zipper-free).
-        d.smMix += smoothParam * (tgtMix - d.smMix);
-        d.smOutGain += smoothParam * (tgtOutGain - d.smOutGain);
-        d.smBusFb += smoothParam * (tgtBusFb - d.smBusFb);
-        d.smFilterHz += smoothParam * (tgtFilterHz - d.smFilterHz);
-        d.smFilterRes += smoothParam * (tgtFilterRes - d.smFilterRes);
-        d.smTiltDb += smoothParam * (tgtTiltDb - d.smTiltDb);
-        d.smWidth += smoothParam * (tgtWidth - d.smWidth);
-        d.smSplitLowHz += smoothParam * (tgtSplitLowHz - d.smSplitLowHz);
-        d.smSplitHighHz += smoothParam * (tgtSplitHighHz - d.smSplitHighHz);
-        d.smSubSplit += smoothParam * (tgtSubSplit - d.smSubSplit);
-        d.smPerfX += smoothParam * (tgtPerfX - d.smPerfX);
-        d.smPerfY += smoothParam * (tgtPerfY - d.smPerfY);
-        d.smCurveDrive += smoothParam * (tgtCurveDrive - d.smCurveDrive);
+        d.smMix += smoothParam * (tick.mix - d.smMix);
+        d.smOutGain += smoothParam * (tick.outGain - d.smOutGain);
+        d.smBusFb += smoothParam * (tick.busFb - d.smBusFb);
+        d.smFilterHz += smoothParam * (tick.filterHz - d.smFilterHz);
+        d.smFilterRes += smoothParam * (tick.filterRes - d.smFilterRes);
+        d.smTiltDb += smoothParam * (tick.tiltDb - d.smTiltDb);
+        d.smWidth += smoothParam * (tick.width - d.smWidth);
+        d.smSplitLowHz += smoothParam * (tick.splitLowHz - d.smSplitLowHz);
+        d.smSplitHighHz += smoothParam * (tick.splitHighHz - d.smSplitHighHz);
+        d.smSubSplit += smoothParam * (tick.subSplit - d.smSubSplit);
+        d.smPerfX += smoothParam * (tick.perfX - d.smPerfX);
+        d.smPerfY += smoothParam * (tick.perfY - d.smPerfY);
+        d.smCurveDrive += smoothParam * (tick.curveDrive - d.smCurveDrive);
         slotCtx.curveDrive = d.smCurveDrive;
 
         for (int lane = 0; lane < kLaneCount; ++lane) {
             const auto lu = static_cast<std::size_t>(lane);
-            d.smLaneGain[lu] += smoothParam * (tgtLaneGain[lu] - d.smLaneGain[lu]);
-            d.smLaneWidth[lu] += smoothParam * (tgtLaneWidth[lu] - d.smLaneWidth[lu]);
+            d.smLaneGain[lu] += smoothParam * (tick.laneGain[lu] - d.smLaneGain[lu]);
+            d.smLaneWidth[lu] += smoothParam * (tick.laneWidth[lu] - d.smLaneWidth[lu]);
             d.laneMuteGain[lu] += smoothFast * (targetLaneMute[lu] - d.laneMuteGain[lu]);
             for (int s = 0; s < kSlotsPerLane; ++s) {
                 const auto su = static_cast<std::size_t>(s);
-                d.smSlotAmt[lu][su] += smoothParam * (slotAmt[lu][su] - d.smSlotAmt[lu][su]);
-                d.smSlotTone[lu][su] += smoothParam * (slotTone[lu][su] - d.smSlotTone[lu][su]);
-                d.smSlotChar[lu][su] += smoothParam * (slotChar[lu][su] - d.smSlotChar[lu][su]);
+                d.smSlotAmt[lu][su] += smoothParam * (tick.slotAmt[lu][su] - d.smSlotAmt[lu][su]);
+                d.smSlotTone[lu][su] += smoothParam * (tick.slotTone[lu][su] - d.smSlotTone[lu][su]);
+                d.smSlotChar[lu][su] += smoothParam * (tick.slotChar[lu][su] - d.smSlotChar[lu][su]);
             }
         }
 
@@ -1171,7 +1193,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
         // Run STN splitter (full 3-IFFT synthesis in STN mode, light 1-FFT analyzer in other modes).
         float stnAL = 0.0f, stnAR = 0.0f, stnBL = 0.0f, stnBR = 0.0f, stnCL = 0.0f, stnCR = 0.0f;
-        d.stn.processSample(xL, xR, d.playsStn(), splitMode, static_cast<float>(tgtSplitFocus), d.smSplitLowHz,
+        d.stn.processSample(xL, xR, d.playsStn(), splitMode, static_cast<float>(tick.splitFocus), d.smSplitLowHz,
                             d.smSplitHighHz, stnAL, stnAR, stnBL, stnBR, stnCL, stnCR);
 
         const auto playSplit = [&](SplitMode mode) noexcept HBA_NONBLOCKING {
@@ -1327,6 +1349,11 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
             dryR = static_cast<double>(dOsR.down(bufR.data()));
         }
 
+        std::swap(dryL, d.dryHeldL[d.dryHeldPos]);
+        std::swap(dryR, d.dryHeldR[d.dryHeldPos]);
+        if (++d.dryHeldPos == static_cast<std::size_t>(law::laneLatency(d.osFactor)))
+            d.dryHeldPos = 0;
+
         double wetL = 0.0;
         double wetR = 0.0;
         for (int lane = 0; lane < kLaneCount; ++lane) {
@@ -1440,17 +1467,17 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         if (const auto dest = modDestFor(pid))
             d.telemetry.playedDests[static_cast<std::size_t>(*dest)] = static_cast<float>(val);
     };
-    setPlayed(ParamId::splitLowHz, tgtSplitLowHz);
-    setPlayed(ParamId::splitHighHz, tgtSplitHighHz);
-    setPlayed(ParamId::subSplit, tgtSubSplit);
-    setPlayed(ParamId::filterHz, tgtFilterHz);
+    setPlayed(ParamId::splitLowHz, tick.splitLowHz);
+    setPlayed(ParamId::splitHighHz, tick.splitHighHz);
+    setPlayed(ParamId::subSplit, tick.subSplit);
+    setPlayed(ParamId::filterHz, tick.filterHz);
     for (int lane = 0; lane < kLaneCount; ++lane) {
         const auto lu = static_cast<std::size_t>(lane);
         for (int s = 0; s < kSlotsPerLane; ++s) {
             const auto su = static_cast<std::size_t>(s);
-            setPlayed(laneAmtParam(lane, s), slotAmt[lu][su]);
-            setPlayed(laneToneParam(lane, s), slotTone[lu][su]);
-            setPlayed(laneCharParam(lane, s), slotChar[lu][su]);
+            setPlayed(laneAmtParam(lane, s), tick.slotAmt[lu][su]);
+            setPlayed(laneToneParam(lane, s), tick.slotTone[lu][su]);
+            setPlayed(laneCharParam(lane, s), tick.slotChar[lu][su]);
         }
     }
     for (int lane = 0; lane < kLaneCount; ++lane) {

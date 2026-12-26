@@ -243,7 +243,7 @@ void FakeModel::compute() {
     const int os = oversampleFactorFor(params_);
     visuals_.osFactor = os;
     const int osLat = os == 4 ? 5 : (os == 2 ? 4 : 0);
-    visuals_.latencySamples = fft + osLat + 99;
+    visuals_.latencySamples = fft + osLat + law::laneLatency(os) + 99;
 
     const double beats = time_ * (128.0 / 60.0);
     LaneClock clk{};

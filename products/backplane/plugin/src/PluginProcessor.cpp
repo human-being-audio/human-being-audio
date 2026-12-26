@@ -137,10 +137,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onTimbre(float) noexcept {}
         void onChannelPressure(float norm01) noexcept { state.pressure = std::clamp(norm01, 0.0f, 1.0f); }
         void onPolyAftertouch(int, float norm01) noexcept { state.pressure = std::clamp(norm01, 0.0f, 1.0f); }
-        void onResetControllers() noexcept {
-            state.pressure = 0.0f;
-            letGo();
-        }
+        void onResetControllers() noexcept { state.pressure = 0.0f; }
         void onAllNotesOff() noexcept { letGo(); }
     };
     midiParser_.process(message, Sink{midiState_, presses_, notes_});

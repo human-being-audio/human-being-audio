@@ -140,7 +140,6 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         void onResetControllers() noexcept {
             state.wheel = 0.0f;
             state.pressure = 0.0f;
-            letGo();
         }
         void onAllNotesOff() noexcept { letGo(); }
     };

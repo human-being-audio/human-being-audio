@@ -2,6 +2,7 @@
 // Mathematical truth tests verifying Skewline's Giant-FFT group-delay and phase-scaling identities
 // against Apel (DAFx26) and Välimäki et al. (DAFx25 / JAES 2026).
 #include "sk/giant_fft.h"
+#include "sk/params.h"
 
 #include <hba/core/test/allocations.h>
 
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <string>
 #include <vector>
 
 namespace {
@@ -349,6 +351,27 @@ TEST_CASE("Every order puts each event into its intended chronological slot", "[
                     CHECK(level < 0.01);
             }
         }
+    }
+}
+
+TEST_CASE("Grid divides the capture into as many steps as its label says", "[truth]") {
+    constexpr int n = 15000, event = 5700;
+    std::vector<float> in(n, 0.f), left(n), right(n);
+    in[event] = 0.5f;
+    sk::GroupDelayTransformer tr;
+    tr.prepare(4 * n);
+    auto settings = fullBand();
+    settings.snap = 1.0f;
+    sk::FieldReport report;
+    const auto labels = sk::spec(sk::ParamId::snapDiv).choices;
+    for (std::size_t grid = 0; grid < labels.size(); ++grid) {
+        CAPTURE(labels[grid]);
+        settings.snapDiv = static_cast<int>(grid);
+        tr.process(in.data(), in.data(), left.data(), right.data(), n, settings, report, false);
+        const double step = static_cast<double>(n) / std::stoi(std::string(labels[grid]));
+        const auto peak =
+            std::max_element(left.begin(), left.end(), [](float a, float b) { return std::fabs(a) < std::fabs(b); });
+        CHECK(std::fabs(static_cast<double>(peak - left.begin()) - std::round(event / step) * step) <= 1.0);
     }
 }
 

@@ -80,7 +80,7 @@ struct TransformSettings {
     float bounceRate = 3.0f; // 1..16 cycles across log frequency
     float bouncePhaseDeg = 0.0f;
     float snap = 0.0f;                     // 0..1 rhythmic grid quantization
-    int snapDiv = 2;                       // 0=1/4, 1=1/8, 2=1/16, 3=1/32
+    int snapDiv = 2;                       // 4, 8, 16 or 32 steps across the capture
     std::array<float, kWarpPoints> warp{}; // -1..1 drawn log-freq GD curve
     float stereoSpread = 0.0f;             // -1..1 symmetric L/R GD offset above subPivot
     float subPivotHz = 120.0f;             // <= 20.5 Hz enables full-band transform
