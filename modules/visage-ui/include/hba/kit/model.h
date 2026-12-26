@@ -303,6 +303,8 @@ class Model {
     // Whether the parameter reaches the sound the controls show now; the control of one that does not recedes to
     // kOutOfPlay.
     virtual bool inPlay(int /*id*/) const { return true; }
+    // Whether moving macro k can change the sound now; its slot recedes too when it cannot.
+    virtual bool macroInPlay(int /*k*/) const { return true; }
 
     // Called once per frame before anything ticks: pick up what the engine reported since the last.
     virtual void refreshVisuals() {}

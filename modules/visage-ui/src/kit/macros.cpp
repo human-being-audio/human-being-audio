@@ -44,14 +44,21 @@ class MacroSlot final : public ParamFrame {
 
     void tick() override {
         shown_.target = normalised();
+        presence_.target = context_.model.macroInPlay(k_) || active() || carrying_ ? 1.0f : kOutOfPlay;
         if (!primed_) {
             shown_.snap(shown_.target);
+            presence_.value = presence_.target;
+            setAlphaTransparency(presence_.value);
             primed_ = true;
             redraw();
         }
         hover_.target = active() || carrying_ ? 1.0f : 0.0f;
         bool moving = shown_.step(context_.dt, 0.24f, 0.9f);
         moving = hover_.step(context_.dt, 0.05f) || moving;
+        if (presence_.step(context_.dt, 0.07f)) {
+            setAlphaTransparency(presence_.value > 0.996f ? 1.0f : presence_.value);
+            moving = true;
+        }
         if (const auto* table = context_.model.midiLearn(); k_ == 0 && table) {
             const float wheel = table->macroWheel();
             const bool assigned = table->wheelOnMacro();
@@ -260,7 +267,7 @@ class MacroSlot final : public ParamFrame {
     int k_;
     MacroLook look_;
     Spring shown_;
-    Smooth hover_;
+    Smooth hover_, presence_;
     float wheel_ = 0.0f;
     bool wheelAssigned_ = false;
     float key_ = -1.0f, downX_ = 0.0f, downY_ = 0.0f;
