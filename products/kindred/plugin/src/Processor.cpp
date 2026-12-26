@@ -52,8 +52,7 @@ Processor::BusesProperties Processor::makeOutputBuses() {
 }
 
 Processor::Processor(juce::File cache)
-    : StudioProcessor(makeOutputBuses()),
-      state(*this, nullptr, "Kindred", hba::host::makeParameterLayout(kParams)),
+    : StudioProcessor(makeOutputBuses()), state(*this, nullptr, "Kindred", hba::host::makeParameterLayout(kParams)),
       curves(state, defaultModCurves(), juce::Identifier("KindredModCurves"), true), modulation(state), kit(state),
       presets(state, curves, modulation, kit), folder(std::move(cache)), values_(state, kParams) {}
 Processor::~Processor() { stopUpdates(); }
@@ -62,8 +61,7 @@ bool Processor::isBusesLayoutSupported(const BusesLayout& buses) const {
     for (const auto& in : buses.inputBuses)
         if (!in.isDisabled())
             return false;
-    if (buses.outputBuses.size() != kOutputCount ||
-        buses.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+    if (buses.outputBuses.size() != kOutputCount || buses.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
         return false;
     for (int b = 1; b < kOutputCount; ++b) {
         const auto& aux = buses.outputBuses.getReference(b);

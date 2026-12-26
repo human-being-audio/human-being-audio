@@ -565,12 +565,11 @@ inline constexpr std::array<ParamSpec, kit::kVoiceCount> kOutputRows{{
     detail::choice("voice8Output", "Perc B output", choices::voiceOutput, 0, voiceGroup(7), false),
 }};
 
-inline constexpr auto kParams =
-    hba::core::hostTable(hba::core::joinRows(kBaseRows, CL_VOICE(1, "Kick"), CL_VOICE(2, "Snare"), CL_VOICE(3, "Ghost"),
-                                             CL_VOICE(4, "Clap"), CL_VOICE(5, "Closed hat"), CL_VOICE(6, "Open hat"),
-                                             CL_VOICE(7, "Perc A"), CL_VOICE(8, "Perc B"), kBusRows, kKeysRows,
-                                             kOutputRows),
-                         {"noteMap", "padTouch", "padHold", "audition"});
+inline constexpr auto kParams = hba::core::hostTable(
+    hba::core::joinRows(kBaseRows, CL_VOICE(1, "Kick"), CL_VOICE(2, "Snare"), CL_VOICE(3, "Ghost"), CL_VOICE(4, "Clap"),
+                        CL_VOICE(5, "Closed hat"), CL_VOICE(6, "Open hat"), CL_VOICE(7, "Perc A"),
+                        CL_VOICE(8, "Perc B"), kBusRows, kKeysRows, kOutputRows),
+    {"noteMap", "padTouch", "padHold", "audition"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
 
 #undef CL_VOICE

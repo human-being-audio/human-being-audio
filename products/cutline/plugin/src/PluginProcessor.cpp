@@ -36,9 +36,9 @@ PluginProcessor::BusesProperties PluginProcessor::makeOutputBuses() {
 }
 
 PluginProcessor::PluginProcessor()
-    : StudioProcessor(makeOutputBuses()),
-      state(*this, nullptr, "Cutline", parameterLayout()), curves(state, defaultMotionCurves()), patterns(state),
-      matrix(state), presets(state, curves, patterns, matrix), values_(state, kParams) {}
+    : StudioProcessor(makeOutputBuses()), state(*this, nullptr, "Cutline", parameterLayout()),
+      curves(state, defaultMotionCurves()), patterns(state), matrix(state), presets(state, curves, patterns, matrix),
+      values_(state, kParams) {}
 
 void PluginProcessor::strikeLane(int lane, int velocity) noexcept {
     if (lane >= 0 && lane < kDrumLaneCount)

@@ -296,8 +296,8 @@ inline constexpr std::array<std::string_view, 3> mode{"One shot", "Gate", "Loop"
 inline constexpr std::array<std::string_view, 4> engine{"Classic", "Granular", "Additive", "Spectral"};
 inline constexpr std::array<std::string_view, 5> choke{"Off", "1", "2", "3", "4"};
 inline constexpr std::array<std::string_view, 2> bus{"Body", "Air"};
-inline constexpr std::array<std::string_view, kOutputCount> output{
-    "Main", "Kick", "Snare", "Clap", "Closed hat", "Open hat", "Tom", "Flex 1", "Flex 2", "Flex 3"};
+inline constexpr std::array<std::string_view, kOutputCount> output{"Main",     "Kick", "Snare",  "Clap",   "Closed hat",
+                                                                   "Open hat", "Tom",  "Flex 1", "Flex 2", "Flex 3"};
 
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;
 inline constexpr auto& modFeel = hba::dsp::kLaneFeelLabels;
@@ -579,11 +579,11 @@ constexpr auto lane(int m, const hba::core::LaneDefaults& defaults) {
                     "pad" #n "Decay",   "pad" #n "Sustain", "pad" #n "Release", "pad" #n "Mode",   "pad" #n "Engine",  \
                     "pad" #n "Reverse", "pad" #n "Mute",    "pad" #n "Solo",    "pad" #n "Choke",  "pad" #n "Bus",     \
                     "pad" #n "Output"},                                                                                \
-        detail::PadText{Name " level",   Name " tune",    Name " speed",   Name " start",  Name " end",                \
-                        Name " loop",    Name " pan",     Name " fade",    Name " attack", Name " hold",               \
-                        Name " decay",   Name " sustain", Name " release", Name " mode",   Name " engine",             \
-                        Name " reverse", Name " mute",    Name " solo",    Name " choke",  Name " bus",                \
-                        Name " output"}
+        detail::PadText{                                                                                               \
+            Name " level",   Name " tune", Name " speed",  Name " start",   Name " end",   Name " loop",               \
+            Name " pan",     Name " fade", Name " attack", Name " hold",    Name " decay", Name " sustain",            \
+            Name " release", Name " mode", Name " engine", Name " reverse", Name " mute",  Name " solo",               \
+            Name " choke",   Name " bus",  Name " output"}
 
 namespace detail {
 inline constexpr std::array<std::pair<PadText, PadText>, kPadCount> kPadText{{
