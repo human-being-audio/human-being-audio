@@ -14,7 +14,7 @@ hba::host::FactoryPresets PresetTraits::factory() {
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (isPerformanceParam(static_cast<ParamId>(i)))
+        if (!presetCarries(static_cast<ParamId>(i)))
             continue;
         if (auto* parameter = stores.state.getParameter(hba::host::toJuce(kParams[i].key)))
             parameter->setValueNotifyingHost(parameter->convertTo0to1(preset.params.values[i]));
@@ -28,8 +28,8 @@ void PresetTraits::apply(Stores& stores, const Preset& preset) {
 Preset PresetTraits::capture(const Stores& stores) {
     Preset preset;
     for (std::size_t i = 0; i < kParams.size(); ++i) {
-        if (isPerformanceParam(static_cast<ParamId>(i)))
-            continue; // played, not saved: see isPerformanceParam
+        if (!presetCarries(static_cast<ParamId>(i)))
+            continue;
         if (auto* parameter = stores.state.getParameter(hba::host::toJuce(kParams[i].key)))
             preset.params.values[i] = parameter->convertFrom0to1(parameter->getValue());
     }

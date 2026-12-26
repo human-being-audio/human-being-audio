@@ -88,3 +88,16 @@ TEST_CASE("A preset does not carry the pad's live gestures", "[preset]") {
         CHECK(json.find("\"" + std::string(spec(id).key) + "\"") == std::string::npos);
     }
 }
+
+TEST_CASE("A preset leaves out each lane's output, and one that names an output still loads", "[preset]") {
+    Preset preset;
+    preset.params[ParamId::density] = 0.7f;
+    for (int lane = 0; lane < kit::kVoiceCount; ++lane)
+        preset.params[voiceOutputParam(lane)] = static_cast<float>(lane + 1);
+    const std::string json = serialisePreset(preset);
+    CHECK(json.find("\"density\"") != std::string::npos);
+    CHECK(json.find("Output\"") == std::string::npos);
+    const auto named = parsePreset(R"({"format":3,"name":"Bare","swing":0.2,"voice1Output":"Kick"})");
+    REQUIRE(named.has_value());
+    CHECK(named->params[ParamId::swing] == Approx(0.2f));
+}

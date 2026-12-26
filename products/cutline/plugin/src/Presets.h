@@ -33,8 +33,7 @@ struct PresetTraits : FactoryOrder {
     static hba::host::FactoryPresets factory();
     static std::optional<Preset> parse(std::string_view json, std::string* error) { return parsePreset(json, error); }
     static std::string serialise(const Preset& preset) { return serialisePreset(preset); }
-    // Its parameters (a load neither engages nor releases Hold, nor moves the pad), curves, routes, macro names and
-    // patterns.
+    // The parameters it carries (presetCarries), curves, routes, macro names and patterns.
     static void apply(Stores& stores, const Preset& preset);
     static Preset capture(const Stores& stores);
 };

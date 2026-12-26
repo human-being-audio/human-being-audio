@@ -2553,6 +2553,31 @@ TEST_CASE("Kindred exposes stereo multi-output buses, validates layouts, routes 
     CHECK(recalled.currentParams().choice(kd::padParam(2, kd::PadField::output)) == 0);
 }
 
+TEST_CASE("Loading a kit leaves every pad on the output the session gave it", "[multiout]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 128);
+    auto params = p.currentParams();
+    params[kd::padParam(0, kd::PadField::output)] = 1;
+    params[kd::padParam(5, kd::PadField::output)] = 6;
+    p.setParams(params);
+    const auto routed = [&] {
+        const auto now = p.currentParams();
+        CHECK(now.choice(kd::padParam(0, kd::PadField::output)) == 1);
+        CHECK(now.choice(kd::padParam(5, kd::PadField::output)) == 6);
+        CHECK(now.choice(kd::padParam(1, kd::PadField::output)) == 0);
+    };
+    p.presets.load(3);
+    routed();
+    // Nor does one that names an output of its own.
+    auto& presets = const_cast<std::vector<kd::Preset>&>(p.presets.all()); // the processor's own, not const
+    presets[4].params[kd::padParam(0, kd::PadField::output)] = 4;
+    presets[4].params[kd::padParam(1, kd::PadField::output)] = 3;
+    p.presets.load(4);
+    routed();
+}
+
 TEST_CASE("Two open copies keep each other's stars, and a damaged list is left as it is", "[favourites]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile(juce::Uuid().toString());

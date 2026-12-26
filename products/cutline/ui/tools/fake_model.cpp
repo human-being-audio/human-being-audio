@@ -287,7 +287,9 @@ bool FakeModel::loadFile(const std::string& path) {
         presetFiles_.push_back(std::move(item.file));
     presetIndex_ = static_cast<int>(std::find(presetFiles_.begin(), presetFiles_.end(), path) - presetFiles_.begin());
     preset_ = *preset;
-    params_ = preset->params;
+    for (int i = 0; i < kParamCount; ++i)
+        if (presetCarries(static_cast<ParamId>(i)))
+            params_.values[static_cast<std::size_t>(i)] = preset->params.values[static_cast<std::size_t>(i)];
     routes_ = preset->routes;
     names_ = preset->macroNames;
     curves_ = preset->curves;

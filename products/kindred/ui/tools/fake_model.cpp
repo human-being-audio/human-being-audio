@@ -643,7 +643,9 @@ void FakeModel::loadPreset(int index) {
     const auto list = presets();
     preset_ = std::clamp(index, 0, static_cast<int>(list.size()) - 1);
     name_ = list[static_cast<std::size_t>(preset_)].name;
-    params_ = Params::defaults();
+    for (const auto& s : kParams)
+        if (presetCarries(s.id))
+            params_[s.id] = s.def;
     routes_ = defaultRoutes();
     pattern_.variations[0] = grooves_[static_cast<std::size_t>(preset_) % grooves_.size()].steps;
     if (preset_ < kRecipes) { // a recipe fills what the player has not locked

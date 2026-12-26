@@ -788,11 +788,16 @@ constexpr int featuredCount() noexcept {
 }
 
 // Live-performance gestures (the PLAY pad's X/Y, touch and Hold, and Fill now) are played, not edited: Undo and
-// A/B neither record them as steps nor restore them (an Undo must never re-engage Hold), and presets neither save
-// nor load them.
+// A/B neither record them as steps nor restore them (an Undo must never re-engage Hold), and presets leave them out.
 constexpr bool isPerformanceParam(ParamId id) noexcept {
     return id == ParamId::padX || id == ParamId::padY || id == ParamId::padTouch || id == ParamId::padHold ||
            id == ParamId::fillNow;
+}
+
+// What a preset saves and loads. The performer's gestures and each lane's output bus stay the session's: a preset that
+// moved a lane to another bus would undo the mixer set up in the host.
+constexpr bool presetCarries(ParamId id) noexcept {
+    return !isPerformanceParam(id) && (id < voiceOutputParam(0) || id > voiceOutputParam(kit::kVoiceCount - 1));
 }
 
 struct Params {

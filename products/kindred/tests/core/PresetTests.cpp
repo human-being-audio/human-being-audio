@@ -49,6 +49,21 @@ TEST_CASE("A kit writes and reads back as itself, its pads, labels, beat and mat
     CHECK(*session == kit.kit);
 }
 
+TEST_CASE("A kit leaves out each pad's output, and one that names an output still loads", "[preset]") {
+    auto kit = savedKit();
+    for (int pad = 0; pad < kd::kPadCount; ++pad)
+        kit.params[kd::padParam(pad, kd::PadField::output)] = static_cast<float>(pad + 1);
+    auto text = kd::serialisePreset(kit);
+    CHECK(text.find("Output\"") == std::string::npos);
+    const std::string_view before = "\"pad3Tune\"";
+    text.insert(text.find(before), "\"pad1Output\": \"Snare\", ");
+    std::string error;
+    const auto named = kd::parsePreset(text, &error);
+    INFO(error);
+    REQUIRE(named);
+    CHECK(named->params[kd::ParamId::pad3Tune] == -5.f);
+}
+
 TEST_CASE("A kit that breaks its document's rules is refused with the reason", "[preset]") {
     auto text = kd::serialisePreset(savedKit());
     const auto refuse = [](std::string json, std::string_view why) {
