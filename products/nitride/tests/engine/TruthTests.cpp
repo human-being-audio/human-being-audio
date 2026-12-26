@@ -307,6 +307,48 @@ TEST_CASE("GlideMode::always glides from previous note and high-rate 192kHz Spac
     CHECK(engine.tailSeconds(params, {}) > 4.0);
 }
 
+TEST_CASE(
+    "With Always, a Poly note glides from the last one played, on a stolen voice too, and Mono and Legato carry on",
+    "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a 500 ms glide, so whatever sounds is still far above the last of them.
+    const auto play = [](hl::VoiceMode mode, int held) {
+        hl::Params p;
+        p[hl::ParamId::voiceMode] = static_cast<float>(mode);
+        p[hl::ParamId::glideMode] = static_cast<float>(hl::GlideMode::always);
+        p[hl::ParamId::glideMs] = 500.0f;
+        p[hl::ParamId::ampAttack] = 1.0f;
+        p[hl::ParamId::ampSustain] = 1.0f;
+        hl::Engine engine;
+        engine.prepare(48000.0, 480);
+        engine.setVoicing(mode, hl::GlideMode::always);
+        std::array<float, 480> l{}, r{};
+        const auto pitchAfter = [&](int samples) {
+            engine.process(p, {}, {}, l.data(), r.data(), samples);
+            return 60.0 + 48.0 * engine.telemetry().source[static_cast<std::size_t>(hl::ModSource::key)];
+        };
+        double sounding = 0.0;
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 3 * k, 0.8f);
+            sounding = pitchAfter(480);
+        }
+        engine.noteOn(73, 0.8f);
+        const double start = pitchAfter(1);
+        REQUIRE(engine.telemetry().activeVoices == (mode == hl::VoiceMode::poly ? hl::kMaxVoices : 1));
+        return std::pair{sounding, start};
+    };
+    for (const int held : {hl::kMaxVoices - 1, hl::kMaxVoices}) {
+        const double last = 84.0 - 3.0 * (held - 1);
+        CAPTURE(held, last);
+        CHECK(play(hl::VoiceMode::poly, held).second == Catch::Approx(last).margin(0.05));
+        for (const auto mode : {hl::VoiceMode::mono, hl::VoiceMode::legato}) {
+            const auto [sounding, start] = play(mode, held);
+            CAPTURE(static_cast<int>(mode), sounding);
+            REQUIRE(sounding > last + 12.0);
+            CHECK(start == Catch::Approx(sounding).margin(0.1));
+        }
+    }
+}
+
 namespace {
 
 // The loudest sample a short note leaves once the tail the engine reported at its end has passed.

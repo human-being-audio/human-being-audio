@@ -252,6 +252,48 @@ TEST_CASE("Changing voice mode with keys held leaves no note sounding once they 
     }
 }
 
+TEST_CASE(
+    "With Always, a Poly note glides from the last one played, on a stolen voice too, and Mono and Legato carry on",
+    "[engine][glide]") {
+    // Keys falling from C6, 10 ms apart under a 500 ms glide, so whatever sounds is still far above the last of them.
+    const auto play = [](vn::VoiceMode mode, int held) {
+        vn::Params p;
+        p[vn::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vn::ParamId::glideMode] = static_cast<float>(vn::GlideMode::always);
+        p[vn::ParamId::glideMs] = 500.0f;
+        p[vn::ParamId::ampAttack] = 1.0f;
+        p[vn::ParamId::ampSustain] = 1.0f;
+        vn::Engine engine;
+        engine.prepare(48000.0, 480);
+        engine.setNoteParams(p);
+        std::array<float, 480> l{}, r{};
+        const auto pitchAfter = [&](int samples) {
+            engine.process(p, {}, {}, l.data(), r.data(), samples);
+            return 60.0 + 48.0 * engine.telemetry().source[static_cast<std::size_t>(vn::ModSource::key)];
+        };
+        double sounding = 0.0;
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(84 - 3 * k, 0.8f);
+            sounding = pitchAfter(480);
+        }
+        engine.noteOn(73, 0.8f);
+        const double start = pitchAfter(1);
+        REQUIRE(engine.telemetry().activeVoices == (mode == vn::VoiceMode::poly ? vn::kMaxVoices : 1));
+        return std::pair{sounding, start};
+    };
+    for (const int held : {vn::kMaxVoices - 1, vn::kMaxVoices}) {
+        const double last = 84.0 - 3.0 * (held - 1);
+        CAPTURE(held, last);
+        CHECK(play(vn::VoiceMode::poly, held).second == Catch::Approx(last).margin(0.05));
+        for (const auto mode : {vn::VoiceMode::mono, vn::VoiceMode::legato}) {
+            const auto [sounding, start] = play(mode, held);
+            CAPTURE(static_cast<int>(mode), sounding);
+            REQUIRE(sounding > last + 12.0);
+            CHECK(start == Catch::Approx(sounding).margin(0.1));
+        }
+    }
+}
+
 TEST_CASE("Mono: letting go of a held key that is not sounding leaves the sounding note alone", "[engine]") {
     vn::Engine engine;
     engine.prepare(48000.0, kBlock);
@@ -653,6 +695,46 @@ TEST_CASE("Retriggering a sounding note fades it out before starting again", "[e
     }
     INFO("steady " << steady << " retrigger " << retrig);
     CHECK(retrig < 2.0f * steady + 1.0e-3f);
+}
+
+TEST_CASE("A voice stolen under a glide fades out as smoothly as one stolen without", "[engine][glide]") {
+    // The steepest sample-to-sample move in the 20 ms from the steal, wherever in the wave it lands. The voice taken is
+    // the loud one, so what is heard is its end.
+    const auto steepest = [](vn::GlideMode glide) {
+        float most = 0.0f;
+        for (int late = 0; late < 8; ++late) {
+            auto p = dryParams();
+            p[vn::ParamId::source] = 0.0f;
+            p[vn::ParamId::playMode] = static_cast<float>(vn::PlayMode::wavescan);
+            p[vn::ParamId::ampAttack] = 1.0f;
+            p[vn::ParamId::velToAmp] = 1.0f;
+            p[vn::ParamId::glideMode] = static_cast<float>(glide);
+            p[vn::ParamId::glideMs] = 200.0f;
+            vn::Engine engine;
+            engine.prepare(48000.0, 32);
+            engine.setNoteParams(p);
+            float prev = 0.0f;
+            const auto run = [&](int blocks) {
+                float step = 0.0f;
+                for (const float x : render(engine, p, blocks).left) {
+                    step = std::max(step, std::abs(x - prev));
+                    prev = x;
+                }
+                return step;
+            };
+            for (int k = 0; k < vn::kMaxVoices; ++k) {
+                engine.noteOn(28 + k, k == 0 ? 1.0f : 0.05f);
+                run(10);
+            }
+            run(10 + late);
+            engine.noteOn(52, 0.05f);
+            most = std::max(most, run(4));
+        }
+        return most;
+    };
+    const float off = steepest(vn::GlideMode::legato), always = steepest(vn::GlideMode::always);
+    CAPTURE(off, always);
+    CHECK(always < 1.2f * off);
 }
 
 TEST_CASE("A note of another velocity steps neither the level nor the filter of the voice it takes over",
