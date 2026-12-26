@@ -439,7 +439,8 @@ QUOTING_LESSONS = ("web/lib/practice.ts", "web/lib/blind-corner.ts")
 # What the film's tests read besides Python (film/tests/run_ci.py, in the python job).
 FILM_TEST_INPUTS = re.compile(
     r"film/.*\.(?:json|txt|html|js|css)$|\.claude/skills/hba-product-media/scripts/profiles\.json$|"
-    r"factory/release/former-names\.json$|web/lib/practice-charts\.json$|web/public/learn/[^/]+/part\.mid$"
+    r"factory/release/former-names\.json$|web/lib/practice-charts\.json$|"
+    r"web/public/learn/[^/]+/(?:part\.mid|audio/[^/]+\.flac)$"
 )
 
 

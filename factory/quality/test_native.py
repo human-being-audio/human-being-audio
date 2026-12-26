@@ -695,6 +695,10 @@ class NativeQualityTests(unittest.TestCase):
             "factory/release/former-names.json",
             "web/lib/practice-charts.json",
             "web/public/learn/cutline/part.mid",
+            "web/public/learn/cutline/audio/backing.flac",
+            "web/public/learn/lumenverb/audio/x.flac",
+            "web/public/learn/lumenverb/audio/y.flac",
+            "web/public/learn/lumenverb/audio/z.flac",
         ):
             for event in native.EVENTS:
                 with self.subTest(path=path, event=event):
