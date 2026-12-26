@@ -648,19 +648,18 @@ class InstallerPluginTests(unittest.TestCase):
 
 
 class AuvalTests(unittest.TestCase):
-    TOOLS = {
-        "pkill": "#!/bin/sh\nexit 1\n",
-        "plutil": "#!/bin/sh\necho code\n",
-        # Says which copy is installed while it runs, and fails for the plug-in named Broken.
-        "auval": '#!/bin/sh\nfor unit in "$HOME"/Library/Audio/Plug-Ins/Components/*.component; do\n'
-        '  echo "$(basename "$unit") $(cat "$unit/Contents/Info.plist")"\ndone\n'
-        '[ ! -e "$HOME/Library/Audio/Plug-Ins/Components/Broken.component" ]\n',
-    }
-
     def test_auval_runs_the_build_and_leaves_the_installed_copy_as_it_was(self):
+        tools = {
+            "pkill": "#!/bin/sh\nexit 1\n",
+            "plutil": "#!/bin/sh\necho code\n",
+            # Says which copy is installed while it runs, and fails for the plug-in named Broken.
+            "auval": '#!/bin/sh\nfor unit in "$HOME"/Library/Audio/Plug-Ins/Components/*.component; do\n'
+            '  echo "$(basename "$unit") $(cat "$unit/Contents/Info.plist")"\ndone\n'
+            '[ ! -e "$HOME/Library/Audio/Plug-Ins/Components/Broken.component" ]\n',
+        }
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            for name, script in self.TOOLS.items():
+            for name, script in tools.items():
                 (root / "bin").mkdir(exist_ok=True)
                 (root / "bin" / name).write_text(script)
                 (root / "bin" / name).chmod(0o755)
@@ -682,6 +681,7 @@ class AuvalTests(unittest.TestCase):
                     env={**os.environ, "HOME": folder, "PATH": f"{root / 'bin'}:{os.environ['PATH']}"},
                     capture_output=True,
                     text=True,
+                    check=False,
                 )
 
             def installed():
