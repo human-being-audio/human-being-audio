@@ -203,7 +203,6 @@ struct Engine::Impl {
     double activeHold = 0.0;
     double lastFluxH = 0.0;
     double lastFluxM = 0.0;
-    double tapeSatEnv = 0.0;
     double motorSpeed = 1.0;
     double brakeDelayMs = 0.0;
     double brakeAtkCoef = 0.0001;
@@ -214,7 +213,6 @@ struct Engine::Impl {
     double dropoutRelCoef = 0.004;
     double dropoutStepScale = 1.0;
     double loopOsLat = 4.0;
-    double lastCapstanDrift = 0.0;
     TelemetrySnapshot telemetry{};
 
     static double processTape(hba::dsp::Oversampler& os, int factor, detail::BiasedTapeHead& head, double x,
@@ -333,8 +331,6 @@ struct Engine::Impl {
         busDryDelayR.clear();
         lastFluxH = 0.0;
         lastFluxM = 0.0;
-        lastCapstanDrift = 0.0;
-        tapeSatEnv = 0.0;
         motorSpeed = 1.0;
         brakeDelayMs = 0.0;
         wetTone.reset();
@@ -893,7 +889,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double flutModR = (d.flutR.next() * 0.72 + d.scrapeR.next() * 0.28) * d.smFlutter * 0.85;
         const double driftMsL = wowModL + flutModL;
         const double driftMsR = wowModR + flutModR + 0.08 * d.smWear; // subtle L/R azimuth skew
-        d.lastCapstanDrift = 0.5 * (driftMsL + driftMsR) / 5.0;
 
         // Sample-rate-invariant oxide wear dropout micro-envelope
         if (d.smWear > 0.05) {
@@ -1032,8 +1027,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             Engine::Impl::processTape(d.loopOsR, d.osFactor, d.loopTapeR, xWriteR, excDrive, dcBias * 0.96);
         d.lastFluxH = tapeInDry ? d.busTapeL.lastH() : d.loopTapeL.lastH();
         d.lastFluxM = tapeInDry ? d.busTapeL.lastM() : d.loopTapeL.lastM();
-        const double satAbs = std::min(1.0, std::abs(d.lastFluxM) * 1.15);
-        d.tapeSatEnv += (satAbs > d.tapeSatEnv ? rmsCoef * 2.0 : rmsCoef * 0.35) * (satAbs - d.tapeSatEnv);
 
         // 8 Hz DC blocker inside loop
         const double cleanL = d.dcL.process(magL);
@@ -1096,9 +1089,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.duckGain = static_cast<float>(lastDuckGain);
     t.tapeFluxH = static_cast<float>(d.lastFluxH);
     t.tapeFluxM = static_cast<float>(d.lastFluxM);
-    t.tapeSatLevel = static_cast<float>(std::clamp(d.tapeSatEnv, 0.0, 1.0));
     t.motorSpeed = static_cast<float>(std::clamp(d.motorSpeed, 0.0, 1.0));
-    t.capstanDrift = static_cast<float>(d.lastCapstanDrift);
     t.tankGain = static_cast<float>(d.energyTank.gain());
     for (std::size_t h = 0; h < kHeadCount; ++h) {
         t.headLevel[h] = static_cast<float>(std::clamp(d.headRms[h] * 2.5, 0.0, 1.0));
