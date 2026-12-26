@@ -432,6 +432,7 @@ TEST_CASE("A shape menu edits only the record it showed and stars it as requeste
             CAPTURE(action, static_cast<int>(change));
             dp::ui::FakeModel model;
             REQUIRE(model.setShapeLibrary({{original}, {}}));
+            model.set(dp::ParamId::mod1Rate, 4.0f); // two bars: not the length the shape was saved with
             Context ctx(model);
             ctx.keepMenus = true;
             Page page(ctx, {}, [] { return std::string{}; });
@@ -486,6 +487,7 @@ TEST_CASE("A shape menu edits only the record it showed and stars it as requeste
                         other.favourites.front() = "Yours/Changed";
                 } else if (action == "Replace with this curve") {
                     other.shapes.front().curve = model.curvePlayed(0) ? model.curve(0) : model.stockCurve(0);
+                    other.shapes.front().quarters = 8.0;
                 } else {
                     other.favourites = {"Yours/Twin"};
                 }

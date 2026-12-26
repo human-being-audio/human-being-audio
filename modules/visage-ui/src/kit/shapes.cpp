@@ -321,19 +321,24 @@ class ShapeState {
     // Saves the modulator's curve as one of the player's shapes, with its length. Returns the name, or empty.
     std::string save(std::string name) {
         std::string final;
-        double quarters = 0.0;
-        if (const auto t = ctx_.model.curveTime(lane_); t && t->tempo())
-            quarters = t->gridQuarters * hba::dsp::laneFeelFactor(t->feel);
-        const Curve curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
         if (!store([&](ShapeLibrary& lib) {
                 final = freshName(lib, trim(std::move(name)));
-                lib.shapes.push_back({final, curve, quarters});
+                lib.shapes.push_back(asShape(final));
                 return true;
             }))
             return {};
         picked_ = shapeKey(kUserBank, final);
         say("SAVED AS " + upper(final));
         return final;
+    }
+
+    // What the modulator plays, as a shape to keep: its curve and, against the tempo, how long it lasts.
+    Shape asShape(std::string name) const {
+        double quarters = 0.0;
+        if (const auto t = ctx_.model.curveTime(lane_); t && t->tempo())
+            quarters = t->gridQuarters * hba::dsp::laneFeelFactor(t->feel);
+        return {std::move(name), ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_),
+                quarters};
     }
 
     bool rename(const Shape& expected, std::string to) {
@@ -370,7 +375,7 @@ class ShapeState {
             auto* target = matching(lib, expected);
             if (!target)
                 return false;
-            target->curve = ctx_.model.curvePlayed(lane_) ? ctx_.model.curve(lane_) : ctx_.model.stockCurve(lane_);
+            *target = asShape(target->name);
             return true;
         });
     }
