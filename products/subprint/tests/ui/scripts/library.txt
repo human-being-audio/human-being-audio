@@ -1,20 +1,28 @@
 # Subprint 2.0 Preset Library: open library, filter categories, search, and close via top bar.
+# The list has four presets a row, so how many it shows is read from where the names end.
 focus 9
 tick 15
-# Click Strata category filter
+# Click Strata category filter: twelve presets, three full rows and nothing under them.
 down 225 492
 up 225 492
 tick 10
-# Click All filter
+expect contrast.982.581.76.22 200 60
+expect contrast.60.611.1160.22 0 4
+# Click All filter: the rows go on.
 down 72 492
 up 72 492
 tick 10
-# Click search box and type "Fuzz"
+expect contrast.94.611.76.22 200 60
+# Click search box and type "Fuzz": one preset.
 down 1050 492
 up 1050 492
 type Fuzz
 tick 10
-# Close library by clicking preset name in top bar (x=640, y=28)
+expect contrast.94.521.76.22 200 60
+expect contrast.356.521.864.22 0 4
+expect contrast.60.551.1160.150 0 4
+# Close library by clicking preset name in top bar (x=640, y=28): the Strata page's waveform is back.
 down 640 28
 up 640 28
 tick 15
+expect contrast.450.551.300.150 200 60

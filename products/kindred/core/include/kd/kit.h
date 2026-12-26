@@ -49,10 +49,12 @@ bool validLabels(const Labels&);
 // the map by and the name a missing sound is reported by. A recipe's pad names no sound: it is filled from the
 // player's library, from the pad's label, when the kit loads.
 struct KitPad {
-    std::string sha256, reference, sound;
+    std::string sha256, reference, sound; // `sound` as soundName cuts it
     bool locked = false, fill = false;
     bool operator==(const KitPad&) const = default;
 };
+// A sound's name as a kit holds it: at most 256 bytes of UTF-8, never cut inside a character.
+std::string soundName(std::string name);
 struct Kit {
     std::array<KitPad, kPads> pads{};
     Labels labels = defaultLabels();

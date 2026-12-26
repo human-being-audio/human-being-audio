@@ -672,11 +672,13 @@ struct Browser::Files : juce::Timer {
         }
         return fresh;
     }
-    static bool beats(const KitAudio& audio, const Beat& beat) {
+    static bool beats(const KitAudio& audio, const DragBeat& job) {
+        const auto& beat = job.beat;
         for (std::size_t b = 0; b < chainBars(beat.chain); ++b)
             for (Id i = 0; i < kPads; ++i)
-                if (audio[i].source && std::ranges::any_of(beat.patterns[variationAt(beat.chain, b)].steps[i],
-                                                           [](auto v) { return v > 0; }))
+                if (audio[i].source && audible(job.params, i) &&
+                    std::ranges::any_of(beat.patterns[variationAt(beat.chain, b)].steps[i],
+                                        [](auto v) { return v > 0; }))
                     return true;
         return false;
     }
@@ -729,7 +731,7 @@ struct Browser::Files : juce::Timer {
             else
                 out->failed[i] = true;
         }
-        if (beats(job.audio, job.beat.beat)) {
+        if (beats(job.audio, job.beat)) {
             if (prior && prior->beatInput == job.beat && prior->mod == job.mod && prior->beat.existsAsFile())
                 out->beat = prior->beat;
             else if (job.wanted[kBeatPrint]) {
@@ -798,7 +800,9 @@ struct Browser::Files : juce::Timer {
                 ++exportDone;
         }
         if (out->error.isEmpty()) {
-            const auto midi = kit::beatMidi(job.preset.kit.beat, job.params, job.mod, job.bpm);
+            const auto& beat = job.preset.kit.beat;
+            const auto midi = kit::beatMidi(
+                beat, job.params, beatSteps(job.audio, job.keys, job.params, beat, job.bpm, rate, job.mod), job.bpm);
             const auto text = serialisePreset(job.preset);
             if (!folder.getChildFile(name + ".mid").replaceWithData(midi.data(), midi.size()) ||
                 !folder.getChildFile(name + ".json").replaceWithText(Text::fromUTF8(text.c_str())))
@@ -1331,7 +1335,7 @@ void Browser::adopt() {
                 const auto& ref = work->references[i] = PadReference::from(*data, drawn[i]);
                 pad.sha256 = digest(ref->sound).toStdString();
                 pad.reference = ref->key.toStdString();
-                pad.sound = ref->sound.caption().toStdString();
+                pad.sound = soundName(ref->sound.caption().toStdString());
                 pad.fill = false;
                 written = true;
             }
@@ -1543,7 +1547,7 @@ void Browser::placePads(const Pads& next, bool hand) {
         auto& pad = kit.pads[i];
         pad.sha256 = ref ? digest(ref->sound).toStdString() : std::string{};
         pad.reference = ref ? ref->key.toStdString() : std::string{};
-        pad.sound = ref ? ref->sound.caption().toStdString() : std::string{};
+        pad.sound = ref ? soundName(ref->sound.caption().toStdString()) : std::string{};
         pad.fill = false;
         resetRegion(params, i);
         // A map sound placed by hand names a Flex pad's label. A recalled one keeps the pad's.
@@ -1568,7 +1572,7 @@ void Browser::put(Id pad, std::shared_ptr<const PadReference> ref) {
     auto& entry = kit.pads[pad];
     entry.sha256 = digest(placed.sound).toStdString();
     entry.reference = placed.key.toStdString();
-    entry.sound = placed.sound.caption().toStdString();
+    entry.sound = soundName(placed.sound.caption().toStdString());
     entry.fill = false;
     if (pad >= kFlex)
         kit.labels[pad] = static_cast<std::uint8_t>(placed.sound.label());
@@ -1621,8 +1625,9 @@ void Browser::copyPad(Id pad) {
 }
 bool Browser::canPaste() const { return work->clipboard != nullptr; }
 void Browser::pastePad(Id pad) {
-    if (work->clipboard)
-        files->place(pad, work->clipboard);
+    const auto& held = work->clipboard;
+    if (pad < kPads && held && !(work->references[pad] && work->references[pad]->key == held->key))
+        put(pad, held);
 }
 void Browser::focus(Match mode) {
     if (state.match == mode)
@@ -1844,9 +1849,11 @@ Browser::Print Browser::print(Id what) const {
         return Print::none;
     const auto revision = printRevision();
     const auto& now = files->job(*this, revision);
-    if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat.beat))
+    if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat))
         return Print::none;
-    if (files->freshFor(*this, revision)[what])
+    // The system may have emptied its temporary folder since.
+    if (files->freshFor(*this, revision)[what] &&
+        (what < kPads ? files->freshDone->pads[what] : files->freshDone->beat).existsAsFile())
         return Print::ready;
     const auto done = files->drags.latest();
     const bool answered = done && done->ticket >= files->asked.ticket;
@@ -1862,7 +1869,7 @@ void Browser::askPrint(Id what) {
     if (state == Print::ready || (state == Print::working && files->askedAt == revision))
         return;
     const auto& now = files->job(*this, revision);
-    if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat.beat))
+    if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat))
         return;
     auto job = now;
     const auto done = files->drags.latest();
@@ -1879,18 +1886,17 @@ Path Browser::padFile(Id pad) const {
     return pad < kPads && print(pad) == Print::ready ? files->freshDone->pads[pad] : Path();
 }
 Path Browser::beatFile() const { return print(kBeatPrint) == Print::ready ? files->freshDone->beat : Path(); }
-bool Browser::hasPattern() const { return kit::beatNotes(host.kit.get().beat) != 0; }
+bool Browser::hasPattern() const { return kit::beatNotes(host.kit.get().beat, host.currentParams()) != 0; }
 Path Browser::patternFile() const {
-    const auto& k = host.kit.get();
-    if (!kit::beatNotes(k.beat))
+    if (!hasPattern())
         return {};
-    auto p = host.currentParams();
-    const float wheel = host.midiLearn().exportWheel(p[macroParam(0)]);
-    const auto bytes =
-        kit::beatMidi(k.beat, p, {host.playedRoutes(), host.curves.all(), wheel}, beatTempo(p, host.sampler));
-    const auto kitName = host.presets.currentName();
-    const auto name = juce::File::createLegalFileName(
-        (kitName.empty() ? Text("Kindred") : Text::fromUTF8(kitName.c_str())) + " beat.mid");
+    const auto& now = files->job(*this, printRevision());
+    const auto& beat = now.beat.beat;
+    const auto rate = Files::rateOf(now.audio);
+    const auto bytes = kit::beatMidi(
+        beat, now.params, beatSteps(now.audio, now.keys, now.params, beat, now.bpm, rate > 0 ? rate : 48000., now.mod),
+        now.bpm);
+    const auto name = now.beat.name + ".mid";
     hba::core::Fnv1a key;
     key.bytes(bytes.data(), bytes.size());
     key(std::string_view(name.toRawUTF8()));
@@ -1965,6 +1971,9 @@ void Browser::star(Id id, bool on) {
     if (!s || starred(id) == on)
         return;
     shelf->favourites->set(s->clip.digest, on);
+    if (!shelf->favourites->readable())
+        warn("Stars last until Kindred closes: " + shelf->favourites->file().getFullPathName() +
+             " cannot be read. Move it away to keep new ones.");
     refilter();
 }
 bool Browser::starred(Id id) const {

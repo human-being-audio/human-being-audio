@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
         }
     }
     if (runAlign) {
-        const auto res = sb::solveAutoAlign(params, 48000.0);
+        const auto res = sb::solveAutoAlign(params, preset.routes, preset.curves, 0.0f);
         params.set(sb::ParamId::bodyPhase, res.bodyPhaseDeg);
         params.set(sb::ParamId::shellOffsetMs, res.shellOffsetMs);
         params.set(sb::ParamId::shellInvert, res.shellInvert ? 1.0f : 0.0f);

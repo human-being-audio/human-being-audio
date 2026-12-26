@@ -740,6 +740,8 @@ void Engine::process(const Params& params, const Transport& transport, float* ou
             const double bM = 0.5 * (alignedBodyL + alignedBodyR);
             const double sM = 0.5 * (alignedShellL + alignedShellR);
             const double wM = 0.5 * (alignedWireL + alignedWireR);
+            if (static_cast<std::size_t>(lockSample_) < lockLayers_.size())
+                lockLayers_[static_cast<std::size_t>(lockSample_)] = {bM, sM, wM};
             lockLpBody_ += lockLpAlpha * (bM - lockLpBody_);
             lockLpOther_ += lockLpAlpha * ((sM + wM) - lockLpOther_);
             lockBandBodySq_ += lockLpBody_ * lockLpBody_;

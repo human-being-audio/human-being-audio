@@ -701,13 +701,14 @@ struct Voice {
 struct Sends {
     std::array<Ramp, 2> left{}, right{};
     std::array<Ramp, kOutputCount> outs{};
-    bool steadyMain = true;
+    // The one output the pad plays through, -1 while it crosses over between two.
+    int settled = 0;
     Sends() noexcept { outs[0].snap(1.0); }
     void resetOutputs() noexcept HBA_NONBLOCKING {
         for (auto& o : outs)
             o.snap(0.0);
         outs[0].snap(1.0);
-        steadyMain = true;
+        settled = 0;
     }
     void route(const PadPlay& p, int frames) noexcept HBA_NONBLOCKING {
         for (std::size_t i = 0; i < 2; ++i) {
@@ -715,18 +716,24 @@ struct Sends {
             aim(left[i], level * (1 - std::max(0.0, p.pan)), frames);
             aim(right[i], level * (1 + std::min(0.0, p.pan)), frames);
         }
-        const int target = std::clamp(p.output, 0, kOutputCount - 1);
-        for (std::size_t o = 0; o < static_cast<std::size_t>(kOutputCount); ++o)
-            aim(outs[o], o == static_cast<std::size_t>(target) ? 1.0 : 0.0, frames);
-        steadyMain = target == 0 && outs[0].value >= 1.0;
-        if (steadyMain) {
-            for (std::size_t o = 1; o < static_cast<std::size_t>(kOutputCount); ++o)
-                if (outs[o].value > 0.0)
-                    steadyMain = false;
-        }
+        const auto target = static_cast<std::size_t>(std::clamp(p.output, 0, kOutputCount - 1));
+        if (settled == static_cast<int>(target))
+            return;
+        for (std::size_t o = 0; o < outs.size(); ++o)
+            aim(outs[o], o == target ? 1.0 : 0.0, frames);
+        settle();
     }
-    bool isSteadyMain() const noexcept HBA_NONBLOCKING {
-        return steadyMain && outs[0].target >= 1.0 && outs[0].value >= 1.0;
+    // Settled, every output's ramp rests at 0 or 1, so none has to move on.
+    void settle() noexcept HBA_NONBLOCKING {
+        settled = -1;
+        int only = -1;
+        for (std::size_t o = 0; o < outs.size(); ++o) {
+            if (outs[o].value != outs[o].target)
+                return;
+            if (outs[o].target > 0.0)
+                only = static_cast<int>(o);
+        }
+        settled = only;
     }
 };
 // A pad's hit `hit` since the matrix's Random restarted, hashed with `salt`: its engine's seed and its Random draw, so
@@ -738,11 +745,9 @@ std::uint32_t hitHash(std::size_t pad, std::uint32_t hit, std::uint32_t salt) no
 double busGain(const Params& p, std::size_t bus) noexcept HBA_NONBLOCKING {
     return outputGain(p) * hba::dsp::dbToGain(static_cast<double>(p[bus ? ParamId::airLevel : ParamId::bodyLevel]));
 }
-// What a print plays: the kit as set and routed, but at the output's unity, every pad sounding.
+// What a print plays: the kit as set and routed, but at the output's unity.
 Params printed(const Params& params) noexcept {
     auto set = params;
-    for (int i = 0; i < kPadCount; ++i)
-        set[padParam(i, PadField::mute)] = set[padParam(i, PadField::solo)] = 0;
     set[ParamId::level] = 0;
     return set;
 }
@@ -970,7 +975,7 @@ struct Sampler::Impl {
     bool matchHits = true, deadline = true;
     // The beat counts four bars so that every chain finds its variation. On its own clock a tempo or swing change
     // rescales what is left of the sounding step, so no step is dropped or doubled.
-    double ms = 48, until{}, stepLength{}, bpm = 96;
+    double ms = 48, until{}, stepLength{}, stepAt = -1, bpm = 96;
     float swing{};
     bool initial = true, clock = false;
     // Locked to the host, the beat's next step starts at `nextPpq` on the host's clock, and each block places it from
@@ -1228,6 +1233,7 @@ struct Sampler::Impl {
         step = static_cast<int>(t);
         variation = static_cast<int>(v);
         tick = (tick + 1) % (kSteps * 4);
+        stepAt = now;
         stepLength = ms * 60000. / bpm * stepBeats(t, swing);
         until += stepLength;
         nextPpq += stepBeats(t, swing);
@@ -1523,6 +1529,7 @@ bool Sampler::running() const { return impl_->armed; }
 int Sampler::step() const { return impl_->step; }
 int Sampler::variation() const { return impl_->variation; }
 double Sampler::tempo() const { return impl_->tempo; }
+double Sampler::stepStart() const { return impl_->stepAt; }
 float Sampler::position(std::size_t pad) const {
     return pad < kPads ? impl_->position[pad].load(std::memory_order_relaxed) : -1.f;
 }
@@ -1777,55 +1784,56 @@ void Sampler::Impl::addToImpl(float* l, float* r, int frames, float gain,
         const std::array<float, 2> amount{level * static_cast<float>(a.buses[0].next()),
                                           level * static_cast<float>(a.buses[1].next())};
         std::array<Frame, 2> groups{};
+        const auto play = [&](std::size_t output, Frame x) noexcept HBA_NONBLOCKING {
+            if (output > 0 && aux != nullptr)
+                if (const auto& dst = (*aux)[output - 1]; dst.left != nullptr && dst.right != nullptr) {
+                    dst.left[n] += x.left;
+                    dst.right[n] += x.right;
+                    return;
+                }
+            l[n] += x.left;
+            r[n] += x.right;
+        };
         for (std::size_t i = 0; i < kPads; ++i) {
             Frame f;
+            bool heard = false;
             for (auto& layer : a.layers) {
                 auto& v = layer[i];
                 if (!v.active())
                     continue;
+                heard = true;
                 const auto sample = v.next();
                 f.left += sample.left;
                 f.right += sample.right;
             }
             const auto gate = static_cast<float>(a.gates[i].next());
+            // A silent pad's sends stay where they are: its next hit places them at once.
+            if (!heard)
+                continue;
             f.left *= gate;
             f.right *= gate;
             auto& s = a.sends[i];
             float& loudest = a.peak[i];
-            const bool mainOnly = s.isSteadyMain();
-            Frame padMain{};
+            Frame mix{};
             for (std::size_t j = 0; j < 2; ++j) {
                 const float sl = f.left * static_cast<float>(s.left[j].next());
                 const float sr = f.right * static_cast<float>(s.right[j].next());
                 loudest = std::max(loudest, std::max(std::abs(sl), std::abs(sr)));
-                if (mainOnly) {
+                if (s.settled == 0) {
                     groups[j].left += sl;
                     groups[j].right += sr;
                 } else {
-                    padMain.left += sl * amount[j];
-                    padMain.right += sr * amount[j];
+                    mix.left += sl * amount[j];
+                    mix.right += sr * amount[j];
                 }
             }
-            if (!mainOnly) {
-                bool stillMain = s.outs[0].target >= 1.0 && s.outs[0].value >= 1.0;
-                for (std::size_t o = 0; o < static_cast<std::size_t>(kOutputCount); ++o) {
-                    const float w = static_cast<float>(s.outs[o].next());
-                    if (o > 0 && (s.outs[o].value > 0.0 || s.outs[o].target > 0.0))
-                        stillMain = false;
-                    if (w == 0.0f)
-                        continue;
-                    if (o > 0 && aux != nullptr) {
-                        const auto& dst = (*aux)[o - 1];
-                        if (dst.left != nullptr && dst.right != nullptr) {
-                            dst.left[n] += padMain.left * w;
-                            dst.right[n] += padMain.right * w;
-                            continue;
-                        }
-                    }
-                    l[n] += padMain.left * w;
-                    r[n] += padMain.right * w;
-                }
-                s.steadyMain = stillMain && s.outs[0].value >= 1.0;
+            if (s.settled > 0)
+                play(static_cast<std::size_t>(s.settled), mix);
+            else if (s.settled < 0) {
+                for (std::size_t o = 0; o < s.outs.size(); ++o)
+                    if (const auto w = static_cast<float>(s.outs[o].next()); w != 0.0f)
+                        play(o, {mix.left * w, mix.right * w});
+                s.settle();
             }
         }
         for (std::size_t j = 0; j < 2; ++j) {
@@ -1883,7 +1891,9 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     kit[pad] = a;
     if (!sampler.adopt(kit, {}))
         return out;
-    const auto set = printed(params);
+    auto set = printed(params);
+    for (int i = 0; i < kPadCount; ++i)
+        set[padParam(i, PadField::mute)] = set[padParam(i, PadField::solo)] = 0;
     sampler.setRoutes(printedRoutes(mod.routes));
     sampler.setModCurves(mod.curves);
     sampler.setWheel(mod.wheel, set[macroParam(0)]);
@@ -1920,9 +1930,17 @@ std::vector<float> renderPad(const PadAudio& a, const Params& params, std::size_
     return out;
 }
 
-std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& mod, const std::function<bool()>& cancelled) {
-    std::vector<float> out;
+namespace {
+// The beat's chain played twice, the first pass letting every tail and the matrix reach the loop's start; empty when
+// there is nothing to play or it is stopped.
+struct Passes {
+    std::vector<float> l, r;
+    // Every step that started, in the order they did, each `beats` counted from the second pass's start.
+    std::vector<BeatStep> steps;
+};
+Passes playPasses(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat, double bpm,
+                  double rate, const Modulation& mod, const std::function<bool()>& cancelled) {
+    Passes out;
     const auto pass = chainFrames(beat.chain, bpm, rate);
     if (!pass)
         return out;
@@ -1939,20 +1957,71 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     sampler.setWheel(mod.wheel, set[macroParam(0)]);
     sampler.controls(beat, keys);
     sampler.beat(true);
-    std::vector<float> l(2 * pass), r(2 * pass);
-    for (std::size_t at = 0; at < l.size();) {
-        const auto n = std::min<std::size_t>(512, l.size() - at);
+    out.l.resize(2 * pass);
+    out.r.resize(2 * pass);
+    // Shorter than any step, so each is seen to start.
+    const auto block = std::clamp<std::size_t>(static_cast<std::size_t>(rate / 80), 1, 512);
+    double started = sampler.stepStart();
+    for (std::size_t at = 0; at < out.l.size();) {
+        const auto n = std::min(block, out.l.size() - at);
         if (stopped(cancelled))
             return {};
         sampler.begin(set, false, {bpm, static_cast<double>(at) * bpm / (60 * rate), grid, grid});
         makeAsked(sampler, audio, cancelled);
-        sampler.addTo(l.data() + at, r.data() + at, static_cast<int>(n), 1);
+        sampler.addTo(out.l.data() + at, out.r.data() + at, static_cast<int>(n), 1);
+        if (const double start = sampler.stepStart(); start != started) {
+            started = start;
+            out.steps.push_back({static_cast<std::size_t>(sampler.variation()),
+                                 static_cast<std::size_t>(sampler.step()),
+                                 (start - static_cast<double>(pass)) * bpm / (60 * rate)});
+        }
         at += n;
     }
-    out.resize(2 * pass);
+    return out;
+}
+} // namespace
+
+std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                              double bpm, double rate, const Modulation& mod, const std::function<bool()>& cancelled) {
+    const auto played = playPasses(audio, keys, params, beat, bpm, rate, mod, cancelled);
+    const auto pass = played.l.size() / 2;
+    std::vector<float> out(2 * pass);
     for (std::size_t n = 0; n < pass; ++n) {
-        out[2 * n] = l[pass + n];
-        out[2 * n + 1] = r[pass + n];
+        out[2 * n] = played.l[pass + n];
+        out[2 * n + 1] = played.r[pass + n];
+    }
+    return out;
+}
+std::vector<BeatStep> beatSteps(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                                double bpm, double rate, const Modulation& mod) {
+    const auto still = [](ModSource s) {
+        return s == ModSource::off || s == ModSource::wheel ||
+               (s >= macroSource(0) && s <= macroSource(kMacroCount - 1));
+    };
+    const auto bars = chainBars(beat.chain);
+    const bool moves = std::ranges::any_of(mod.routes, [&](const ModRoute& r) {
+        return r.source != ModSource::off && r.amount != 0 && r.dest == modDestFor(ParamId::swing) &&
+               !(still(r.source) && still(r.via));
+    });
+    std::vector<BeatStep> out;
+    if (moves) {
+        out = playPasses(audio, keys, params, beat, bpm, rate, mod, {}).steps;
+        // A step starts on the first frame after its place, and a pass on the nearest to its own.
+        const double edge = 2 * bpm / (60 * rate), end = static_cast<double>(4 * bars) - edge;
+        std::erase_if(out, [&](const BeatStep& s) { return s.beats < -edge || s.beats >= end; });
+        for (auto& s : out)
+            s.beats = std::max(0.0, s.beats);
+        return out;
+    }
+    auto sources = restingSources(params);
+    sources[static_cast<std::size_t>(ModSource::wheel)] = mod.wheel;
+    const float swing = std::clamp(Matrix::apply(params, Matrix::sums(mod.routes, sources))[ParamId::swing], 0.f, 1.f);
+    for (std::size_t bar = 0; bar < bars; ++bar) {
+        double beats = static_cast<double>(4 * bar);
+        for (std::size_t t = 0; t < kSteps; ++t) {
+            out.push_back({variationAt(beat.chain, bar), t, beats});
+            beats += stepBeats(t, swing);
+        }
     }
     return out;
 }

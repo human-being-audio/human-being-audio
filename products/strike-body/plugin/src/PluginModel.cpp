@@ -133,9 +133,14 @@ void PluginModel::applyParamsBatch(const Params& next, const std::string& label,
 
 void PluginModel::triggerAudition(Articulation art, float velocity) { processor_.triggerAudition(art, velocity); }
 
+// The best alignment for `params` as the matrix, the curves and the wheel play them now.
+AlignResult PluginModel::alignmentOf(Params params) const {
+    const float wheel = processor_.midiLearn().exportWheel(params[ParamId::macro1]);
+    return solveAutoAlign(params, processor_.playedRoutes(), processor_.modCurves(), wheel, bounceRate(processor_));
+}
+
 void PluginModel::runAutoAlign() {
-    const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    const AlignResult res = solveAutoAlign(processor_.currentParams(), sr);
+    const AlignResult res = alignmentOf(processor_.currentParams());
     Params next = processor_.currentParams();
     next.set(ParamId::bodyPhase, res.bodyPhaseDeg);
     next.set(ParamId::shellOffsetMs, res.shellOffsetMs);
@@ -148,8 +153,7 @@ void PluginModel::runAutoAlign() {
 
 void PluginModel::loadArchetype(ui::Archetype kind) {
     auto recipe = makeArchetypeRecipe(kind);
-    const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    const auto align = solveAutoAlign(recipe.params, sr);
+    const auto align = solveAutoAlign(recipe.params, defaultRoutes(), defaultModCurves(), 0.0f, bounceRate(processor_));
     recipe.params.set(ParamId::bodyPhase, align.bodyPhaseDeg);
     recipe.params.set(ParamId::shellOffsetMs, align.shellOffsetMs);
     recipe.params.set(ParamId::shellInvert, align.shellInvert ? 1.0f : 0.0f);
@@ -165,8 +169,9 @@ hba::core::Level PluginModel::hitLevel(const Params& params) const {
     request.params = params;
     request.routes = processor_.playedRoutes();
     request.curves = processor_.modCurves();
+    request.wheel = processor_.midiLearn().exportWheel(request.params[ParamId::macro1]);
     request.velocity = kShownVelocity;
-    request.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
+    request.sampleRate = bounceRate(processor_);
     request.oversampling = kQualityFactors[static_cast<std::size_t>(params.choice(ParamId::quality))];
     request.normalizePeak = false;
     auto hit = renderOneShot(request);
@@ -185,8 +190,7 @@ void PluginModel::finishMutation(std::span<float> values) const {
     Params p = processor_.currentParams();
     for (std::size_t i = 0; i < kParamCount && i < values.size(); ++i)
         p.set(static_cast<ParamId>(i), values[i]);
-    const double sr = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    const auto align = solveAutoAlign(p, sr);
+    const auto align = alignmentOf(p);
     const auto put = [&values](ParamId id, float v) { values[static_cast<std::size_t>(id)] = v; };
     put(ParamId::bodyPhase, align.bodyPhaseDeg);
     put(ParamId::shellOffsetMs, align.shellOffsetMs);

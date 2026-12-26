@@ -3,13 +3,19 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/core/mutate.h>
+#include <hba/core/test/sweep.h>
 #include <hba/host/mutate_probe.h>
 
+#include "sb/engine.h"
+
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <vector>
 
 namespace {
 constexpr int kPresses = 8;
@@ -113,4 +119,59 @@ TEST_CASE(
     auto fresh = std::make_unique<sb::PluginProcessor>();
     fresh->prepareToPlay(48000.0, 256);
     CHECK(sb::PluginModel(*fresh).mutateAmount() == hba::core::kMutateDefaultAmount);
+}
+
+TEMPLATE_TEST_CASE_SIG("Auto-align and Mutate never lower Lock, in any factory preset with any macro at full",
+                       "[plugin][mutate]", ((std::size_t kSlice), kSlice), 0, 1, 2, 3) {
+    using P = sb::ParamId;
+    Session s;
+    auto& model = *s.model;
+    auto& proc = *s.processor;
+    // The meter as the hit the editor strikes reads it.
+    const auto lockOf = [&](sb::Params p) {
+        p.set(P::humanize, 0.0f);
+        auto engine = std::make_unique<sb::Engine>();
+        engine->prepare(48000.0, 64, 2);
+        engine->setRoutes(proc.playedRoutes());
+        engine->setCurves(proc.modCurves());
+        engine->process(p, nullptr, nullptr, 0);
+        engine->trigger(sb::Articulation::main, sb::kShownVelocity, 1.0f);
+        std::array<float, 64> l{}, r{};
+        for (int block = 0; block < 16; ++block)
+            engine->process(p, l.data(), r.data(), 64);
+        return engine->telemetry().phaseLockPct;
+    };
+    constexpr float kRead = 0.05f; // a value a host's 0..1 round trip moves
+    for (const auto at : hba::core::test::sweepSlice(proc.presets.all().size(), kSlice, 4, 11))
+        for (int macro = -1; macro < sb::kMacroCount; ++macro) {
+            const int i = static_cast<int>(at);
+            proc.presets.load(i);
+            if (macro >= 0)
+                model.set(sb::macroParam(macro), 1.0f);
+            const auto set = proc.currentParams();
+            INFO(proc.presets.all()[at].name << ", macro " << macro + 1);
+
+            // A variation as a press draws it.
+            std::vector<hba::core::MutateSlot> slots;
+            for (const auto& ps : sb::kParams)
+                slots.push_back({sb::toNormalised(ps, set[ps.id]), ps.mutate, static_cast<int>(ps.choices.size())});
+            const auto drawn = hba::core::drawMutation(slots, 1.0f, static_cast<std::uint32_t>(i * 9 + macro + 2));
+            std::vector<float> values(set.values.begin(), set.values.end());
+            for (std::size_t p = 0; p < values.size(); ++p)
+                if (drawn[p] != slots[p].position)
+                    values[p] = sb::fromNormalised(sb::kParams[p], drawn[p]);
+            const auto paramsOf = [&] {
+                sb::Params p = set;
+                for (std::size_t k = 0; k < values.size(); ++k)
+                    p.set(static_cast<P>(k), values[k]);
+                return p;
+            };
+            const float varied = lockOf(paramsOf());
+            model.finishMutation(values);
+            CHECK(lockOf(paramsOf()) >= varied - kRead);
+
+            const float before = lockOf(set);
+            model.runAutoAlign();
+            CHECK(lockOf(proc.currentParams()) >= before - kRead);
+        }
 }

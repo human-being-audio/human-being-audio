@@ -7,9 +7,13 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
+#include <memory>
 #include <vector>
+
+using Catch::Approx;
 
 namespace {
 std::vector<float> renderHit(const sb::Params& p, sb::Articulation art = sb::Articulation::main, double sr = 48000.0,
@@ -89,12 +93,83 @@ TEST_CASE("Auto Phase-Align solver stays grid-locked (>= 0 ms) and increases con
     p.set(sb::ParamId::shellOffsetMs, 2.2f);
     p.set(sb::ParamId::shellInvert, 1.0f);
 
-    const auto res = sb::solveAutoAlign(p, 48000.0);
+    const auto res = sb::solveAutoAlign(p, sb::defaultRoutes(), sb::defaultModCurves(), 0.0f);
     REQUIRE(std::isfinite(res.afterLockPct));
     REQUIRE(res.shellOffsetMs >= 0.0f);
     REQUIRE(res.wireOffsetMs >= 0.0f);
     REQUIRE(res.afterLockPct > res.beforeLockPct);
     REQUIRE(res.afterLockPct > 60.0f);
+}
+
+namespace {
+sb::Params aligned(sb::Params p, const sb::AlignResult& res) {
+    p.set(sb::ParamId::bodyPhase, res.bodyPhaseDeg);
+    p.set(sb::ParamId::shellOffsetMs, res.shellOffsetMs);
+    p.set(sb::ParamId::shellInvert, res.shellInvert ? 1.0f : 0.0f);
+    p.set(sb::ParamId::wireOffsetMs, res.wireOffsetMs);
+    p.set(sb::ParamId::wireInvert, res.wireInvert ? 1.0f : 0.0f);
+    return p;
+}
+
+float lockOf(const sb::Params& p, const sb::ModRoutes& routes, float wheel, double sr) {
+    auto eng = std::make_unique<sb::Engine>();
+    eng->prepare(sr, 64, 2);
+    eng->setRoutes(routes);
+    eng->setModWheel(wheel);
+    eng->process(p, nullptr, nullptr, 0);
+    eng->trigger(sb::Articulation::main, 1.0f, 1.0f);
+    std::array<float, 64> l{}, r{};
+    for (int done = 0; done < static_cast<int>(0.02 * sr); done += 64)
+        eng->process(p, l.data(), r.data(), 64);
+    return eng->telemetry().phaseLockPct;
+}
+} // namespace
+
+TEST_CASE("Auto Phase-Align lines up what the routes play, from what they add to the alignment itself", "[engine]") {
+    const double sr = GENERATE(44100.0, 96000.0);
+    auto p = sb::Params::defaults();
+    p.set(sb::ParamId::humanize, 0.0f);
+    p.set(sb::ParamId::macro1, 1.0f);
+    auto routes = sb::defaultRoutes();
+    routes[1] = {sb::ModSource::macro1, sb::destOf(sb::ParamId::shellTune), 0.5f};
+    routes[2] = {sb::ModSource::macro1, sb::destOf(sb::ParamId::bodyPhase), 0.35f};
+    routes[3] = {sb::ModSource::macro1, sb::destOf(sb::ParamId::shellOffsetMs), -0.2f};
+    routes[4] = {sb::ModSource::wheel, sb::destOf(sb::ParamId::wireOffsetMs), 0.1f};
+    const auto res = sb::solveAutoAlign(p, routes, sb::defaultModCurves(), 1.0f, sr);
+    const float before = lockOf(p, routes, 1.0f, sr), after = lockOf(aligned(p, res), routes, 1.0f, sr);
+    INFO("Lock " << before << " -> " << after << ", shell " << res.shellOffsetMs << " ms, wire " << res.wireOffsetMs);
+    CHECK(res.beforeLockPct == Approx(before).margin(0.01));
+    CHECK(res.afterLockPct == Approx(after).margin(0.01));
+    CHECK(after > before + 3.0f);
+    // Both layers play at or behind the body.
+    const auto played = sb::modulated(aligned(p, res), routes, [&] {
+        auto s = sb::restingSources(p);
+        s[static_cast<std::size_t>(sb::ModSource::wheel)] = 1.0;
+        return s;
+    }());
+    CHECK(played.real(sb::ParamId::shellOffsetMs) >= -0.001f);
+    CHECK(played.real(sb::ParamId::wireOffsetMs) >= -0.001f);
+}
+
+TEST_CASE("Auto Phase-Align leaves a muted layer's alignment alone, and a hit with nothing to line up", "[engine]") {
+    auto p = sb::Params::defaults();
+    p.set(sb::ParamId::shellOffsetMs, -1.5f);
+    p.set(sb::ParamId::shellInvert, 1.0f);
+    p.set(sb::ParamId::shellMute, 1.0f);
+    const auto noShell = sb::solveAutoAlign(p, sb::defaultRoutes(), sb::defaultModCurves(), 0.0f);
+    CHECK(noShell.shellOffsetMs == -1.5f);
+    CHECK(noShell.shellInvert);
+    p.set(sb::ParamId::wireMute, 1.0f);
+    p.set(sb::ParamId::bodyPhase, 100.0f);
+    CHECK(sb::solveAutoAlign(p, sb::defaultRoutes(), sb::defaultModCurves(), 0.0f).bodyPhaseDeg == 100.0f);
+    // Solo is how the player listens, not the sound: the layers line up under it.
+    p.set(sb::ParamId::shellMute, 0.0f);
+    p.set(sb::ParamId::wireMute, 0.0f);
+    const auto open = sb::solveAutoAlign(p, sb::defaultRoutes(), sb::defaultModCurves(), 0.0f);
+    p.set(sb::ParamId::layerSolo, static_cast<float>(sb::LayerSolo::shell));
+    const auto soloed = sb::solveAutoAlign(p, sb::defaultRoutes(), sb::defaultModCurves(), 0.0f);
+    CHECK(soloed.afterLockPct == open.afterLockPct);
+    CHECK(soloed.shellOffsetMs == open.shellOffsetMs);
 }
 
 TEST_CASE("16-stage series Disperser preserves total energy (no parallel comb-filter cancellation)", "[engine]") {
