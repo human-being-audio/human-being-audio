@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #import <Cocoa/Cocoa.h>
 #include "PluginEditor.h"
+#include "fake_screen.h"
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
@@ -21,7 +22,7 @@ void runMainLoopFor(double seconds) {
 
 TEST_CASE("A click on the Stage wordmark reveals About inside a native Mac host") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::PluginProcessor processor;
+    st::PluginProcessor processor(st::test::noScreen());
     juce::Component host;
     st::PluginEditor editor(processor);
     host.setSize(1100, 680);

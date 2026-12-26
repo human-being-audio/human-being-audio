@@ -12,9 +12,11 @@
     "start": "vite build && electron .",
     "typecheck": "tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
-    "e2e": "vite build && node tests/boundary.mjs && node tests/e2e.mjs",
+    "e2e": "vite build && node tests/boundary.mjs && node tests/lasts.mjs && electron tests/faults.mjs && node tests/e2e.mjs",
     "boundary": "vite build && node tests/boundary.mjs",
-    "scenes": "electron tests/scenes.mjs"
+    "lasts": "vite build && node tests/lasts.mjs",
+    "scenes": "electron tests/scenes.mjs",
+    "faults": "electron tests/faults.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",

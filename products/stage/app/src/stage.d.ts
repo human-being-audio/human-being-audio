@@ -8,7 +8,7 @@ export type Library = { scenes: Item[]; cuts: Item[]; looks: Item[] };
 export type Checks = { passed: boolean; lint?: string[]; errors?: string[]; blank?: boolean; followsDrums?: boolean; sameTwice?: boolean; changesAcrossTheCut?: boolean; scriptMsPerFrame?: number };
 export type MadeFile = { url: string; kind: "scenes" | "cuts"; passed: boolean; said: string; note: string | null; seconds: number; saves: number; checks: Checks | null };
 export type Made = MadeFile | { error: string };
-export type Take = { name: string; set: string | null; made: number; seconds: number | null; error?: string };
+export type Take = { name: string; set: string | null; made: number; seconds: number | null; recording: boolean; error?: string };
 export type ExportedFile = { file: string; frames: number; framesPerSecond: number; megabytes: number };
 export type Exported = ExportedFile | { error: string };
 // The model that writes, and where its sign-in comes from: a key typed here, the environment, or an
@@ -33,8 +33,8 @@ type Calls = {
   "claude:model": [{ id: string }, Claude];
   "claude:key": [{ key: string }, Claude];
   "claude:forget": [undefined, Claude];
-  "take:record": [{ soundId: string | null }, { name: string }];
-  "take:finish": [undefined, { lines: number; seconds: number | null }];
+  "take:record": [{ soundId: string | null }, { name: string } | { error: string }];
+  "take:finish": [undefined, { lines: number; seconds: number | null } | { error: string } | null];
   "take:list": [undefined, Take[]];
   "take:export": [{ take: string; height: number; fps: number }, Exported];
   reveal: [{ file: string }, void];
@@ -45,6 +45,8 @@ export type Bridge = {
   call<Name extends keyof Calls>(name: Name, ...payload: Calls[Name][0] extends undefined ? [] : [Calls[Name][0]]): Promise<Calls[Name][1]>;
   onLine(handler: (line: string) => void): () => void;
   onAgentEvent(handler: (event: { seconds: number; what: string }) => void): () => void;
+  onWake(handler: () => void): () => void;
+  onTakeEnded(handler: (why: string) => void): () => void;
 };
 declare global {
   interface Window { stage: Bridge }

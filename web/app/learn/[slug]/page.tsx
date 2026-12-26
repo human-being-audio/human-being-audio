@@ -12,6 +12,10 @@ import { PRODUCT_MEDIA } from "../../../lib/media.ts";
 import { lessonCard, pageMeta } from "../../../lib/metadata.ts";
 import { practice } from "../../../lib/practice.ts";
 import {
+  linkQuote,
+  readPoleFieldExcerpts,
+} from "../../../lib/source-quotes-fs.ts";
+import {
   breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
   lessonJsonLd,
@@ -19,6 +23,8 @@ import {
   pluginPath,
   videoJsonLd,
 } from "../../../lib/structured-data.ts";
+import { sourceRevision } from "../../../server/config.ts";
+import { run } from "../../../server/runtime.ts";
 import JsonLd from "../../json-ld.tsx";
 import { Film, Loop } from "../player.tsx";
 import PoleFieldGuide from "../pole-field/lazy-guide.tsx";
@@ -60,7 +66,11 @@ const Page = async (props: PageProps) => {
   const n = LISTED_LESSONS.indexOf(guide);
   const next = LISTED_LESSONS.at(n + 1);
   const style: CSSProperties & { "--hue": number } = { "--hue": hue };
-  const source = `${STUDIO.repository}/blob/main/products/${slug}/engine/src/engine.cpp#L${guide.line}`;
+  const revision = await run(sourceRevision);
+  const source = linkQuote(STUDIO.repository, revision, {
+    file: `products/${slug}/engine/src/engine.cpp`,
+    lines: guide.code,
+  });
   return (
     <main className="wrap guides lesson" id="main" style={style}>
       <JsonLd
@@ -236,17 +246,20 @@ const Page = async (props: PageProps) => {
             <pre>
               <code>{guide.code}</code>
             </pre>
-            <a href={source}>See it in engine.cpp on GitHub ↗</a>
+            <a href={source.href}>See it in engine.cpp on GitHub ↗</a>
           </details>
           <details className="guide-source guide-trace">
             <summary>Trace the studio challenge through the code</summary>
             <p>{study.trace}</p>
             <h3>Test the idea</h3>
             <p>{study.challenge}</p>
-            {study.sources.map(([file, line, , label]) => (
+            {study.sources.map(([file, fragment, label]) => (
               <a
                 key={file}
-                href={`${STUDIO.repository}/blob/main/${file}#L${line}`}
+                href={
+                  linkQuote(STUDIO.repository, revision, { file, fragment })
+                    .href
+                }
               >
                 {label} ↗
               </a>
@@ -268,7 +281,9 @@ const Page = async (props: PageProps) => {
             Try these simplified browser models one at a time. The four-bar
             examples above come from the plug-in itself.
           </p>
-          <PoleFieldGuide repository={STUDIO.repository} />
+          <PoleFieldGuide
+            excerpts={readPoleFieldExcerpts(STUDIO.repository, revision)}
+          />
         </section>
       )}
       <footer className="guide-end">

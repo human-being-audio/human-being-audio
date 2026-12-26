@@ -34,11 +34,6 @@ const STATUS: Record<
     form: true,
     title: "Check your email address",
   },
-  already: {
-    body: "We send an inbox one link a day, and today’s has already gone to this one. Open it and press Confirm to join with the address you gave first, or ask again tomorrow to use another.",
-    form: false,
-    title: "Today’s link is already sent",
-  },
   confirmed: {
     body: (
       <>
@@ -70,7 +65,7 @@ const STATUS: Record<
     title: "That link doesn’t work",
   },
   sent: {
-    body: "We’ve sent you an email with a link. Open it and press Confirm to join. Nothing more happens until you do.",
+    body: "Look for our email with a link, then press Confirm to join. We send an inbox one link a day, for the first address it gives. Nothing more happens until you confirm.",
     form: false,
     title: "Check your inbox",
   },

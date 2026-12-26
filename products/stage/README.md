@@ -63,8 +63,9 @@ The second port takes the sound of an instance that has any: a header line, `{"t
 - **A scene is one HTML file.** `app/skill/SCENE.md` is the contract the model writes to: musical time, drum hits, the song's sound, the layer's own sound, declared controls, and three.js with a helper for 3D.
 - **Every scene is checked before it is kept.** It is played against a drum pattern it has not seen. It must follow the hits, look the same twice and throw no error, and the model sees the frames.
 - **Scenes cannot reach the app or the network.** They run on an origin of their own with no bridge, may import only the modules Stage serves, and every request that is not Stage's own is cancelled. No name is looked up for them, and no permission (a microphone, a camera) is granted.
-- **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate. Closing the Screen while it records finishes the take.
-- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. In a set, a scene that does not load plays as an empty one, a Cut or Look that is missing gives way to the built-in one, and the window says which file and why. If the set last open cannot be read, the Screen opens another.
+- **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate. An export reads and writes in pieces, so a take can be as long as the disk has room for. Closing the Screen while it records finishes the take. If the disk fills, the take ends there, keeps what was written, and the window says so.
+- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. In a set, a scene that does not load, or has not finished after eight seconds, plays as an empty one, a Cut or Look that is missing or does not compile gives way to the built-in one, and the window says which file and why. An export is not made with a stand-in: if the take shows a scene, Cut or Look that did not load, it stops before it starts and names the file. A bad file the take never shows does not stop it. If the set last open cannot be read, the Screen opens another.
+- **The picture comes back.** When the computer wakes, or the graphics processor is reset, the Screen loads the picture again. If that keeps happening it waits longer each time.
 - **One Stage Screen is open at a time.** Opening a second brings the first to the front.
 
 ### Claude
@@ -96,10 +97,12 @@ npm test           # unit tests
 npm run scenes     # every starter scene through the app's own checks
 npm run typecheck
 npm run boundary   # a hostile scene tries to reach the main process
+npm run lasts      # the graphics process dies, the computer wakes, a scene never loads, a take is very long
+npm run faults     # files missing or broken: what stops an export and what does not
 HOST=../build/dev/tests/stage-host npm run e2e   # the real app, played by the real plug-ins
 ```
 
-CI runs the type check, the unit tests, the build and `npm run boundary` when anything under `app/` changes. Its runners have no graphics card, so it sets `STAGE_SOFTWARE=1`, which draws with Chromium's own renderer. That is too slow for `npm run e2e` and `npm run scenes`: run those on a Mac before you change how the picture is made.
+CI runs the type check, the unit tests, the build and `npm run boundary` when anything under `app/` changes. Its runners have no graphics card, so it sets `STAGE_SOFTWARE=1`, which draws with Chromium's own renderer. That is too slow for `npm run e2e`, `npm run lasts`, `npm run faults` and `npm run scenes`: run those on a Mac before you change how the picture is made.
 
 `stage-host [seconds] [bpm] [blockSize]` is a stand-in DAW: three tracks with Stage and one with Stage Sound, at real-time pace. `STAGE_HOME` keeps the app away from `~/Music/Stage`, and `STAGE_DATA` away from its data folder.
 

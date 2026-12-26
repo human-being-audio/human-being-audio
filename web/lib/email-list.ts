@@ -83,7 +83,6 @@ export const verifyToken = (
 
 export const SIGNUP_STATUSES = [
   "sent",
-  "already",
   "confirmed",
   "expired",
   "invalid",

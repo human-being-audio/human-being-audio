@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { PRODUCT_SLUGS } from "../lib/catalog.ts";
+import { PRODUCT_SLUGS, STUDIO } from "../lib/catalog.ts";
+import { readRepoFile } from "../lib/evidence-fs.ts";
+import { POLE_FIELD_EXCERPTS } from "../lib/pole-field-excerpts.ts";
+import { readPoleFieldExcerpts } from "../lib/source-quotes-fs.ts";
+import { locateQuote, sourceHref } from "../lib/source-quotes.ts";
 import { pluginPath } from "../lib/structured-data.ts";
 
-// The Field Guide quotes C++ from the repository with a file and line range (CodeExcerpt links to GitHub at those
-// lines). Each excerpt's first line must still be the source line its range starts at, so edits that move the code
-// fail here instead of silently linking to the wrong lines.
-
-const repo = new URL("../../", import.meta.url);
 const components = new URL(
   "../app/learn/pole-field/components/",
   import.meta.url
@@ -17,157 +16,101 @@ const components = new URL(
 
 const read = (url: URL): string => readFileSync(url, "utf-8");
 
-const normalise = (line: string): string => {
-  const trimmed = line.trim();
-  const code = trimmed.startsWith("//")
-    ? trimmed
-    : (trimmed.split("//")[0] ?? "");
-  return code.replaceAll(/\s+/gu, " ").trim();
-};
-
-const EXCERPT_PATTERN =
-  /export const (?<name>CPP_\w+)\s*=\s*`(?<body>[\s\S]*?)`;/gu;
-const CODE_EXCERPT_TAG_PATTERN = /<CodeExcerpt\b[\s\S]*?\/>/gu;
-const ATTR_FILE_PATTERN = /\bfile="(?<file>[^"]+)"/u;
-const ATTR_LINES_PATTERN = /\blines="(?<first>\d+)-(?<last>\d+)"/u;
-const ATTR_CODE_PATTERN = /\bcode=\{(?<code>CPP_\w+)\}/u;
-const HEADER_RANGE_PATTERN = /:(?<first>\d+)-(?<last>\d+)/u;
 const JSX_EXT_PATTERN = /\.(?:jsx|tsx)$/u;
 const ID_ATTR_PATTERN = /\bid="(?<id>[^"]+)"/gu;
 const HOME_CARD_HREF_PATTERN = /href="\/#(?<target>[a-z0-9-]+)"/gu;
-const excerpts = new Map<string, string[]>(
-  [
-    ...read(new URL("guide-primitives.tsx", components)).matchAll(
-      EXCERPT_PATTERN
-    ),
-  ]
-    .map((match): [string, string[]] | null => {
-      const name = match.groups?.name;
-      const body = match.groups?.body;
-      return name !== undefined && body !== undefined
-        ? [name, body.split("\n")]
-        : null;
-    })
-    .filter((entry): entry is [string, string[]] => entry !== null)
-);
 
-interface CodeQuote {
-  lab: string;
-  file: string;
-  first: number;
-  last: number;
-  code: string;
-}
-
-const quotes: CodeQuote[] = readdirSync(components)
-  .filter((name) => name.endsWith(".tsx"))
-  .flatMap((name) =>
-    [...read(new URL(name, components)).matchAll(CODE_EXCERPT_TAG_PATTERN)]
-      .map(([tag]): CodeQuote | null => {
-        const file = ATTR_FILE_PATTERN.exec(tag)?.groups?.file;
-        const linesMatch = ATTR_LINES_PATTERN.exec(tag);
-        const code = ATTR_CODE_PATTERN.exec(tag)?.groups?.code;
-        const first = linesMatch?.groups?.first;
-        const last = linesMatch?.groups?.last;
-        if (
-          file === undefined ||
-          first === undefined ||
-          last === undefined ||
-          code === undefined
-        ) {
-          return null;
-        }
-        return {
-          code,
-          file,
-          first: Number(first),
-          lab: name,
-          last: Number(last),
-        };
-      })
-      .filter((entry): entry is CodeQuote => entry !== null)
-  );
-
-void test("every Field Guide lab quotes a C++ excerpt", () => {
-  assert.ok(quotes.length >= 5, `found ${quotes.length} quoted excerpts`);
-});
-
-for (const quote of quotes) {
-  void test(`${quote.lab} quotes ${quote.file}:${quote.first}-${quote.last} where the code lives`, () => {
-    const lines = excerpts.get(quote.code);
-    assert.ok(
-      lines !== undefined,
-      `${quote.code} is not defined in guide-primitives.tsx`
-    );
-    const [header = "", anchor = ""] = lines;
-    assert.ok(
-      header.startsWith(`// ${quote.file}`),
-      `${quote.code} header names another file: ${header}`
-    );
-    const headerRange = HEADER_RANGE_PATTERN.exec(header);
-    if (headerRange?.groups?.first !== undefined) {
-      assert.equal(
-        Number(headerRange.groups.first),
-        quote.first,
-        `${quote.code} header and ${quote.lab} disagree on the start`
-      );
+// The C++ the Field Guide shows is found in its file when the page is built, so code that moved needs no change here.
+for (const [name, parts] of Object.entries(POLE_FIELD_EXCERPTS)) {
+  void test(`the Field Guide's ${name} excerpt is the code in the repository today`, () => {
+    for (const part of parts) {
+      const { first, last } = locateQuote(readRepoFile(part.file), part);
+      assert.equal(last - first + 1, part.lines.split("\n").length);
     }
-
-    const source = read(new URL(quote.file, repo)).split("\n");
-    assert.ok(
-      quote.last <= source.length,
-      `${quote.file} has only ${source.length} lines`
-    );
-    assert.deepEqual(
-      lines.slice(1, quote.last - quote.first + 2).map(normalise),
-      source.slice(quote.first - 1, quote.last).map(normalise),
-      quote.file
-    );
-    const sourceLine = source[quote.first - 1];
-    assert.ok(sourceLine !== undefined);
-    assert.equal(
-      normalise(sourceLine),
-      normalise(anchor),
-      `${quote.file}:${quote.first} moved`
-    );
   });
 }
 
-// A range quoted inside an excerpt, "(engine/src/pole_zero.h:87-89):", names the lines that follow it, by a path in
-// the excerpt's own product. Each of them must still be the source line it names.
-const INLINE_RANGE_PATTERN =
-  /\((?<file>[\w./-]+\.(?:h|cpp)):(?<first>\d+)-(?<last>\d+)\):?$/u;
-const HEADER_FILE_PATTERN = /^\/\/ (?<file>\S+)/u;
-
-void test("a line range quoted inside an excerpt is the source at those lines", () => {
-  let checked = 0;
-  for (const [name, lines] of excerpts) {
-    const headerFile = HEADER_FILE_PATTERN.exec(lines[0] ?? "")?.groups?.file;
-    if (headerFile === undefined) {
-      continue;
-    }
-    const product = headerFile.split("/").slice(0, 2).join("/");
-    for (const [at, line] of lines.entries()) {
-      const range = INLINE_RANGE_PATTERN.exec(line.trim())?.groups;
-      if (range?.file === undefined) {
-        continue;
-      }
-      const source = read(new URL(`${product}/${range.file}`, repo)).split(
-        "\n"
-      );
-      const first = Number(range.first);
-      const last = Number(range.last);
-      for (let n = first; n <= last; n += 1) {
-        assert.equal(
-          normalise(lines[at + 1 + n - first] ?? ""),
-          normalise(source[n - 1] ?? ""),
-          `${name} quotes ${product}/${range.file}:${n}, which moved`
-        );
-      }
-      checked += 1;
-    }
+void test("each Field Guide excerpt is shown by one lab", () => {
+  const labs = readdirSync(components)
+    .filter((name) => name.endsWith(".tsx"))
+    .map((name) => read(new URL(name, components)))
+    .join("\n");
+  for (const name of Object.keys(POLE_FIELD_EXCERPTS)) {
+    assert.equal(labs.split(`name="${name}"`).length, 2, name);
   }
-  assert.ok(checked >= 1, "no line range quoted inside an excerpt was found");
+});
+
+const SOURCE = [
+  "// A header",
+  "void other() { gain = 1.0; }",
+  "",
+  "void process() {",
+  "    const double g = drive * 2.0;  // twice",
+  "    out = in * g;",
+  "}",
+].join("\n");
+const QUOTE = {
+  file: "a.cpp",
+  lines: "const double g = drive * 2.0;\nout = in * g;",
+};
+
+void test("a quote is found wherever its code stands, whatever is added around it or how it is indented", () => {
+  assert.deepEqual(locateQuote(SOURCE, QUOTE), { first: 5, last: 6 });
+  assert.deepEqual(
+    locateQuote(
+      `#include <cmath>\n\n${SOURCE.replaceAll("    ", "\t")}`,
+      QUOTE
+    ),
+    { first: 7, last: 8 }
+  );
+  assert.deepEqual(
+    locateQuote(SOURCE, { file: "a.cpp", fragment: "drive * 2.0" }),
+    { first: 5, last: 5 }
+  );
+});
+
+void test("a quote whose code changed, or that stands in two places, says what to do", () => {
+  const edited = SOURCE.replace("in * g", "in * g * g");
+  assert.throws(
+    () => locateQuote(edited, QUOTE),
+    /a\.cpp no longer holds the code a guide quotes\. .*quote it as it is now/u
+  );
+  assert.throws(
+    () => locateQuote(`${SOURCE}\n${SOURCE}`, QUOTE),
+    /a\.cpp holds this quote at lines 5, 12: quote more of the code/u
+  );
+  // A displayed line is quoted whole.
+  assert.throws(
+    () => locateQuote(SOURCE, { file: "a.cpp", lines: "out = in" }),
+    /no longer holds/u
+  );
+});
+
+void test("a guide links to the lines as they are in the commit the site was built from", () => {
+  const at = { first: 5, last: 6 };
+  assert.equal(
+    sourceHref("https://github.com/x/y", "abc123", "a.cpp", at),
+    "https://github.com/x/y/blob/abc123/a.cpp#L5-L6"
+  );
+  const [main, ...others] = POLE_FIELD_EXCERPTS.dipole;
+  const { first, last } = locateQuote(readRepoFile(main.file), main);
+  const excerpt = readPoleFieldExcerpts(STUDIO.repository, "abc123").dipole;
+  assert.equal(excerpt.lines, `${first}-${last}`);
+  assert.equal(
+    excerpt.href,
+    `${STUDIO.repository}/blob/abc123/${main.file}#L${first}-L${last}`
+  );
+  assert.ok(
+    excerpt.code.startsWith(`// ${main.file}:${first}-${last}\n${main.lines}`)
+  );
+  for (const part of others) {
+    const place = locateQuote(readRepoFile(part.file), part);
+    assert.ok(
+      excerpt.code.includes(
+        `// ${part.note} (${part.file}:${place.first}-${place.last}):\n${part.lines}`
+      )
+    );
+  }
 });
 
 const jsxFiles = (dir: URL): URL[] => {

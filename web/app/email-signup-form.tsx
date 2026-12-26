@@ -134,7 +134,6 @@ const subscribeReducer = async (
       };
     }
     case "address":
-    case "already":
     case "failed": {
       return {
         attempt: payload.attempt,

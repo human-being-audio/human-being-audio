@@ -11,7 +11,7 @@ export function ExportSheet({ onClose }: { onClose(): void }) {
   const [fps, setFps] = useState(60);
   const [state, setState] = useState<"idle" | "working" | Exported>("idle");
 
-  useEffect(() => { window.stage.call("take:list").then((list) => { setTakes(list); setTake(list.find((entry) => !entry.error)?.name ?? ""); }); }, []);
+  useEffect(() => { window.stage.call("take:list").then((list) => { setTakes(list); setTake(list.find((entry) => !entry.error && !entry.recording)?.name ?? ""); }); }, []);
   const run = async () => { setState("working"); setState(await window.stage.call("take:export", { take, height, fps })); };
   const done = typeof state === "object" ? state : null;
   const file = done && !("error" in done) ? done : null;
@@ -28,8 +28,8 @@ export function ExportSheet({ onClose }: { onClose(): void }) {
             <div className="takes">
               {takes.map((entry) => (
                 <label key={entry.name} className={entry.name === take ? "choice on" : "choice"} title={entry.error}>
-                  <input type="radio" name="take" checked={entry.name === take} disabled={Boolean(entry.error)} onChange={() => setTake(entry.name)} />
-                  <span>{entry.name}</span>{entry.error ? <span className="unread">can’t be read</span> : <code>{length(entry.seconds)}</code>}
+                  <input type="radio" name="take" checked={entry.name === take} disabled={Boolean(entry.error) || entry.recording} onChange={() => setTake(entry.name)} />
+                  <span>{entry.name}</span>{entry.error ? <span className="unread">can’t be read</span> : <code>{entry.recording ? "recording" : length(entry.seconds)}</code>}
                 </label>
               ))}
             </div>

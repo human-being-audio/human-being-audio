@@ -24,6 +24,11 @@ std::unique_ptr<Processor> instance() {
     return std::unique_ptr<Processor>(createPluginFilter());
 }
 
+// As wide as the processor's layout, its separate outputs included.
+juce::AudioBuffer<float> bufferFor(const Processor& processor, int block) {
+    return {std::max(processor.getTotalNumInputChannels(), processor.getTotalNumOutputChannels()), block};
+}
+
 std::vector<Parameter*> controls(Processor& processor) {
     juce::StringArray ids{"macro1", "macro2"};
     if (processor.getName() == "Afterbar")
@@ -90,7 +95,7 @@ void editors() {
     std::atomic<bool> finite{true};
     std::atomic<bool> stop{};
     auto run = [&] {
-        juce::AudioBuffer<float> audio(2, 256);
+        auto audio = bufferFor(*first, 256);
         juce::MidiBuffer midi;
         while (!stop.load()) {
             for (auto* p : {first.get(), second.get()}) {
@@ -104,7 +109,7 @@ void editors() {
                     audio.setSample(0, 0, 0.25f);
                 const juce::ScopedLock lock(p->getCallbackLock());
                 p->processBlock(audio, midi);
-                for (int ch = 0; ch < 2; ++ch)
+                for (int ch = 0; ch < audio.getNumChannels(); ++ch)
                     for (int i = 0; i < audio.getNumSamples(); ++i)
                         if (!std::isfinite(audio.getSample(ch, i)))
                             finite.store(false);
@@ -141,8 +146,16 @@ void editors() {
 }
 
 enum class Mode { realtime, offline, bypass, transition };
+enum class Outputs { main, all };
 
-void render(int rate, int block, int inputs, int outputs, int key, Mode mode) {
+// JUCE registers a main layout only if the processor takes it with every bus on.
+bool registersMono(const Processor& p) {
+    auto layout = p.getBusesLayout();
+    layout.outputBuses.set(0, juce::AudioChannelSet::mono());
+    return p.checkBusesLayoutSupported(layout);
+}
+
+void render(int rate, int block, int inputs, int outputs, int key, Mode mode, Outputs buses = Outputs::main) {
     const bool bypass = mode == Mode::bypass;
     const bool offline = mode == Mode::offline;
     auto p = instance();
@@ -153,16 +166,19 @@ void render(int rate, int block, int inputs, int outputs, int key, Mode mode) {
     if (layout.inputBuses.size() > 1)
         layout.inputBuses.set(1, channels(key));
     layout.outputBuses.set(0, channels(outputs));
-    for (int b = 1; b < layout.outputBuses.size(); ++b)
-        layout.outputBuses.set(b, juce::AudioChannelSet::disabled());
+    if (buses == Outputs::main)
+        for (int b = 1; b < layout.outputBuses.size(); ++b)
+            layout.outputBuses.set(b, juce::AudioChannelSet::disabled());
     require(p->setBusesLayout(layout), "rejected layout");
+    const int allOutputs = p->getTotalNumOutputChannels();
+    require(buses == Outputs::main ? allOutputs == outputs : allOutputs > outputs, "wrong output channels");
     p->setNonRealtime(offline);
     p->setRateAndBufferSizeDetails(rate, block);
     p->prepareToPlay(rate, block);
     const int latency = p->getLatencySamples();
     require(latency >= 0 && latency < rate * 10, "invalid latency");
     auto params = controls(*p);
-    juce::AudioBuffer<float> audio(std::max(inputs + key, outputs), block);
+    auto audio = bufferFor(*p, block);
     juce::MidiBuffer midi;
     float peak = 0, residual = 0, tail = 0;
     for (int n = 0; n < latency + 4096 + rate / 2; n += block) {
@@ -184,10 +200,12 @@ void render(int rate, int block, int inputs, int outputs, int key, Mode mode) {
                 ramp(params, n / block * (block == 512 ? 5 : 1));
             p->processBlock(audio, midi);
         }
-        for (int ch = 0; ch < outputs; ++ch)
+        for (int ch = 0; ch < allOutputs; ++ch)
             for (int i = 0; i < block; ++i) {
                 float sample = audio.getSample(ch, i);
                 require(std::isfinite(sample), "nonfinite output");
+                if (ch >= outputs)
+                    continue;
                 peak = std::max(peak, std::abs(sample));
                 if (n + i >= latency + 4096)
                     tail = std::max(tail, std::abs(sample));
@@ -197,8 +215,8 @@ void render(int rate, int block, int inputs, int outputs, int key, Mode mode) {
     }
     p->releaseResources();
     std::cout << p->getName() << ',' << rate << ',' << block << ',' << inputs << ',' << outputs << ',' << key << ','
-              << bypass << ',' << offline << ',' << (mode == Mode::transition) << ',' << latency << ',' << peak << ','
-              << tail << ',' << residual << std::endl;
+              << allOutputs << ',' << bypass << ',' << offline << ',' << (mode == Mode::transition) << ',' << latency
+              << ',' << peak << ',' << tail << ',' << residual << std::endl;
     require(peak > 0 || p->getName() == "Kindred", "unexpected silence");
     require(residual < 1.0e-6f, "bypass or latency mismatch");
 }
@@ -210,14 +228,16 @@ int main() {
         editors();
         auto p = instance();
         const bool synth = JucePlugin_IsSynth;
-        std::cout << "product,rate,block,in,out,key,bypass,offline,transition,latency,peak,tail,residual\n";
+        std::cout << "product,rate,block,in,out,key,all_out,bypass,offline,transition,latency,peak,tail,residual\n";
         for (int rate : {44100, 48000, 96000})
             for (int block : {64, 512}) {
                 if (synth) {
                     const bool sidechain = p->getBusCount(true) > 0;
                     for (int in = sidechain ? 1 : 0; in <= (sidechain ? 2 : 0); ++in)
-                        for (int out = p->getName() == "Kindred" ? 2 : 1; out <= 2; ++out)
+                        for (int out = registersMono(*p) ? 1 : 2; out <= 2; ++out)
                             render(rate, block, in, out, 0, Mode::realtime);
+                    if (p->getBusCount(false) > 1)
+                        render(rate, block, 0, 2, 0, Mode::realtime, Outputs::all);
                     continue;
                 }
                 require(p->getBusCount(true) >= 1, "missing effect input");

@@ -11,12 +11,7 @@ import {
 } from "../dsp-math.ts";
 import type { DipoleStage } from "../dsp-math.ts";
 import { drawBodeCanvas, drawZPlaneCanvas } from "./field-guide-canvases.ts";
-import {
-  CPP_DIPOLE,
-  CodeExcerpt,
-  PlayButton,
-  SliderControl,
-} from "./guide-primitives.tsx";
+import { CodeExcerpt, PlayButton, SliderControl } from "./guide-primitives.tsx";
 import type { SharedLabProps } from "./use-pole-field-audio.ts";
 
 const LAB1_Z_W = 320;
@@ -266,11 +261,9 @@ const Lab1UnitCircle = ({
         </div>
       </div>
       <CodeExcerpt
-        file="products/pole-field/core/src/response.cpp"
-        lines="56-61"
+        name="dipole"
         explanation="The pole makes a peak and the zero makes a dip. The plug-in uses their frequency ratio to shape the response and adds damping as the signal grows."
         prompt="Add a switch to link the peak and dip. Keep their distance in semitones fixed as I sweep the peak. Test both ends of the range."
-        code={CPP_DIPOLE}
       />
     </>
   );

@@ -656,7 +656,7 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertIn("website", plan["jobs"], f"Add {path} to WEBSITE_INPUTS in native.py")
         self.assertEqual(native.plan_checks(CATALOGUE, ["products/kick-stencil/README.md"])["jobs"], ["website"])
 
-    def test_a_change_to_code_the_course_quotes_by_line_runs_the_website(self):
+    def test_a_change_to_code_the_course_quotes_runs_the_website(self):
         course = (native.ROOT / "web/lib/blind-corner.ts").read_text(encoding="utf-8")
         quoted = set(re.findall(r'source: \[\s*"((?:modules|products)/[^"]+)"', course))
         self.assertGreaterEqual(len(quoted), 4, "The course quotes its sources another way: read them here as it does")
@@ -695,6 +695,10 @@ class NativeQualityTests(unittest.TestCase):
             "factory/release/former-names.json",
             "web/lib/practice-charts.json",
             "web/public/learn/cutline/part.mid",
+            "web/public/learn/cutline/audio/backing.flac",
+            "web/public/learn/lumenverb/audio/x.flac",
+            "web/public/learn/lumenverb/audio/y.flac",
+            "web/public/learn/lumenverb/audio/z.flac",
         ):
             for event in native.EVENTS:
                 with self.subTest(path=path, event=event):

@@ -2,6 +2,7 @@
 // boiled down a few times a second to what the top bar, the drums row and the knob strip show.
 import { useEffect, useRef, useState } from "react";
 import { pickSound } from "./sound";
+import { knobsByRole, playingFirst } from "./tracks";
 
 type Track = { role: number; bpm: number; ppq: number; playing: boolean; sig: [number, number]; knobs: number[]; sound: boolean; us: number };
 export type Transport = {
@@ -32,8 +33,8 @@ export function useHub(forward: (line: string) => void): Transport {
     const timer = setInterval(() => {
       const now = nowMicros();
       for (const [id, track] of tracks) if (now - track.us > 1e6) tracks.delete(id);
-      const heard = [...tracks].sort(([, a], [, b]) => Number(b.playing) - Number(a.playing));
-      const clock = heard[0]?.[1];
+      const heard = playingFirst([...tracks].map(([id, track]) => ({ id, ...track })));
+      const clock = heard[0];
       let next = IDLE;
       if (clock) {
         const beat = clock.playing ? clock.ppq + ((now - clock.us) * clock.bpm) / 60e6 : clock.ppq;
@@ -42,9 +43,9 @@ export function useHub(forward: (line: string) => void): Transport {
         next = {
           connected: true, playing: clock.playing, bpm: Math.round(clock.bpm),
           position: `${Math.floor(beat / perBar) + 1} . ${Math.floor(inBar) + 1} . ${Math.floor((inBar % 1) * 4) + 1}`,
-          knobs: Object.fromEntries(heard.map(([, track]) => [track.role, track.knobs.map((value) => Math.round(value * 100) / 100)])),
+          knobs: knobsByRole(heard),
           hit: { kick: now - lastHit.kick < 12e4, snare: now - lastHit.snare < 12e4, hat: now - lastHit.hat < 8e4 },
-          soundId: pickSound(heard.map(([id, track]) => ({ id, ...track }))),
+          soundId: pickSound(heard),
         };
       }
       const key = JSON.stringify(next);

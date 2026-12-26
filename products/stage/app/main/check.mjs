@@ -60,7 +60,9 @@ function openCutChecker(origin, setUrl) {
   const play = async (url, keep) => {
     await window.loadURL(`${origin}/index.html?w=960&h=540&fx=0&set=${encodeURIComponent(setUrl)}&cut=${encodeURIComponent(url)}`);
     await page(`new Promise((resolve) => (function poll(n) { window.report?.ready || n > 200 ? resolve() : setTimeout(() => poll(n + 1), 50); })(0))`);
-    const errors = await page("window.report?.errors ?? ['the Stage did not start']");
+    // What is wrong with the set's other files is not this Cut's to mend.
+    const wrong = `[...report.errors, ...report.faults.filter((fault) => fault.url === ${JSON.stringify(url)}).map((fault) => fault.message)]`;
+    const errors = await page(`window.report ? ${wrong} : ["the Stage did not start"]`);
     const hashes = [];
     for (let n = 100; n <= CUT_FRAMES.at(-1) && !errors.length; n += 1) {
       await page(`stepTo(${n}, 60, 120)`);
@@ -68,7 +70,7 @@ function openCutChecker(origin, setUrl) {
       hashes.push((await page("hashFrame()")).hash);
       if (keep) keep.push((await window.webContents.capturePage()).resize({ width: 640 }).toJPEG(80).toString("base64"));
     }
-    return { errors: [...new Set(await page("window.report?.errors ?? []")), ...errors.filter((e) => e === "the Stage did not start")], hashes };
+    return { errors: await page(`window.report ? [...new Set(${wrong})] : ["the Stage did not start"]`), hashes };
   };
   async function check(url, source) {
     const lint = [!/fn\s+cut\s*\(/.test(source) && "no fn cut", /@(group|binding|fragment|vertex|compute)/.test(source) && "bindings or entry points"].filter(Boolean);

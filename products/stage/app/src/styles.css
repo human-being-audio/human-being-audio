@@ -117,6 +117,7 @@ input::placeholder { color: var(--ink-3); }
 /* What is wrong with the picture, under it. Three lines and part of the next, so a longer list shows that it scrolls. */
 .problems { flex: none; max-height: 57px; overflow-y: auto; margin: 0; padding: 0; list-style: none; user-select: text; }
 
+.notice { margin: 0; padding: 6px 16px; text-align: right; }
 .unread { color: #ffb4a8; font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
 
 /* Export sheet */
