@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -182,7 +183,9 @@ TEST_CASE("A value moves a hundredth a notch and in proportion to a trackpad's t
     }
     SECTION("on a display's handle") {
         hba::kit::Graph graph(bench.context);
-        graph.addHandle({.name = "Amount", .x = kAmount});
+        hba::kit::Graph::Handle handle;
+        handle.x = kAmount;
+        graph.addHandle(std::move(handle));
         bench.show(graph);
         check();
     }
