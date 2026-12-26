@@ -14,6 +14,7 @@
 #include "sequencer_runtime.h"
 #include "vactrol_lpg.h"
 
+#include <hba/core/test/click.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/random.h>
@@ -1646,6 +1647,82 @@ TEST_CASE("A key struck again while it fades carries on from the level it had", 
         const double carried = loudest(again - 0.02, again) / (0.002 * kParaRate);
         CAPTURE(strike, attack, carried);
         CHECK(sharpest(playKeys(params, struck, 0.8), again - 0.005, again + 0.05) < 1.5 * (strike + attack + carried));
+    }
+}
+
+TEST_CASE("A note that carries a sound on eases to its own velocity, and a fresh one starts at it",
+          "[engine][mono][velocity]") {
+    using enum KeyMove::Kind;
+    using enum vr::VoiceMode;
+    auto params = plainPara();
+    params[vr::ParamId::acidMix] = 1.0f;
+    params[vr::ParamId::acidCutoff] = 300.0f;
+    params[vr::ParamId::acidEnvAmt] = 0.5f;
+    params[vr::ParamId::velToAcid] = 1.0f;
+    params[vr::ParamId::velToLpg] = 1.0f;
+    params[vr::ParamId::lpgStrike] = 0.0f;
+    params[vr::ParamId::glideMs] = 60.0f;
+    // What a change of key plays far above these low notes, from just before it: `velocity` against the note's own.
+    const auto click = [&](vr::VoiceMode mode, bool goesBack, float velocity) {
+        params[vr::ParamId::voiceMode] = static_cast<float>(mode);
+        std::vector<KeyMove> moves{{0.0, on, 36, 1, goesBack ? velocity : 1.0f}};
+        moves.push_back({goesBack ? 0.2 : 0.5, on, 38, 1, goesBack ? 1.0f : velocity});
+        if (goesBack)
+            moves.push_back({0.5, off, 38});
+        return hba::core::test::peakAboveDb(playKeys(params, moves, 0.6), kParaRate,
+                                            static_cast<std::size_t>(0.499 * kParaRate));
+    };
+    for (const auto mode : {mono, legato})
+        for (const bool goesBack : {false, true})
+            for (const float velocity : {0.1f, 0.5f}) {
+                CAPTURE(static_cast<int>(mode), goesBack, velocity);
+                CHECK(click(mode, goesBack, velocity) < std::max(click(mode, goesBack, 1.0f) + 3.0, -75.0));
+            }
+
+    // The sequencer slides from an accented step onto a plain one, the pitch held.
+    const auto slide = [&](bool accent) {
+        auto played = params;
+        played[vr::ParamId::voiceMode] = static_cast<float>(mono);
+        played[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::seq);
+        played[vr::ParamId::acidAccent] = 0.0f;
+        vr::SeqPattern pattern{};
+        for (auto& step : pattern.steps)
+            step = {.active = true, .slide = true};
+        pattern.steps[0].accent = accent;
+        vr::Engine engine;
+        engine.prepare(kParaRate, 480);
+        engine.setOversamplingOverride(1);
+        engine.setSequence(pattern);
+        engine.syncParams(played);
+        engine.noteOn(36, 0.4f);
+        std::vector<float> heard;
+        std::array<float, 480> l{}, r{};
+        for (int block = 0; block < 25; ++block) {
+            engine.process(played, {120.0, 0.0, false}, {}, l.data(), r.data(), 480);
+            heard.insert(heard.end(), l.begin(), l.end());
+        }
+        // The second step comes 125 ms in.
+        return hba::core::test::peakAboveDb(heard, kParaRate, static_cast<std::size_t>(0.12 * kParaRate));
+    };
+    CHECK(slide(true) < std::max(slide(false) + 3.0, -75.0));
+
+    // Once the last note has gone, nothing of its velocity is in the next.
+    params[vr::ParamId::ampRelease] = 10.0f;
+    params[vr::ParamId::lpgDecay] = 20.0f;
+    for (const auto mode : {poly, mono, legato, para}) {
+        params[vr::ParamId::voiceMode] = static_cast<float>(mode);
+        const auto after = [&](float last) {
+            return playKeys(params, {{0.0, on, 36, 1, last}, {0.1, off, 36}, {3.0, on, 36, 1, 0.2f}}, 3.02);
+        };
+        const auto loud = after(1.0f), soft = after(0.2f);
+        double apart = 0.0, level = 0.0;
+        for (auto n = static_cast<std::size_t>(3.0 * kParaRate); n < soft.size(); ++n) {
+            apart = std::max(apart, std::abs(static_cast<double>(loud[n]) - static_cast<double>(soft[n])));
+            level = std::max(level, std::abs(static_cast<double>(soft[n])));
+        }
+        CAPTURE(static_cast<int>(mode), apart);
+        REQUIRE(level > 0.001);
+        CHECK(apart < 0.01 * level);
     }
 }
 
