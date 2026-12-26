@@ -274,6 +274,22 @@ inline double foldAntiderivative2(FoldModel model, double x) noexcept HBA_NONBLO
     return detail::evalBuchla5(x).f2;
 }
 
+// Both antiderivatives at one place, which the piecewise folds work out together. The trigonometric folds are left to
+// two calls: a sine and a cosine taken together can round differently from each alone.
+struct FoldAntiderivatives {
+    double f1 = 0.0, f2 = 0.0;
+};
+inline FoldAntiderivatives foldAntiderivatives(FoldModel model, double x) noexcept HBA_NONBLOCKING {
+    if (model == FoldModel::sineFold || model == FoldModel::chebyshev) {
+        const double f1 = foldAntiderivative1(model, x);
+        return {f1, foldAntiderivative2(model, x)};
+    }
+    const auto cell = model == FoldModel::waveWrap    ? detail::evalWaveWrap(x)
+                      : model == FoldModel::asymPinch ? detail::evalAsymPinch(x)
+                                                      : detail::evalBuchla5(x);
+    return {cell.f1, cell.f2};
+}
+
 // -----------------------------------------------------------------------------
 // Nonlinear CdS Vactrol 292e Low-Pass Gate Law
 // -----------------------------------------------------------------------------

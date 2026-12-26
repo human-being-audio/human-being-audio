@@ -52,27 +52,110 @@ struct AcidFilter {
 
     // Asymmetric diode clipper: exact identity at d = 0, unity small-signal slope at u = 0,
     // and full ~+/-1.0 headroom at high drive (no -12 dB loudness drop).
-    static inline double diodeSat(double u, double drive) noexcept HBA_NONBLOCKING {
-        const double d = std::clamp(drive, 0.0, 1.0);
-        if (d <= 1.0e-5)
-            return u;
-        const double preGain = 1.0 + 2.4 * d;
-        const double bias = 0.22 * d;
-        const double tb = std::tanh(bias);
-        const double ceilComp = 1.0 / (1.0 + 0.52 * d);
-        const double wet = (std::tanh(preGain * u + bias) - tb) * ceilComp;
-        return u * (1.0 - d) + wet * d;
-    }
+    struct Diode {
+        double d = 0.0, preGain = 1.0, bias = 0.0, tb = 0.0, ceilComp = 1.0;
+
+        static Diode at(double drive) noexcept HBA_NONBLOCKING {
+            const double d = std::clamp(drive, 0.0, 1.0);
+            if (d <= 1.0e-5)
+                return {};
+            const double bias = 0.22 * d;
+            return {d, 1.0 + 2.4 * d, bias, std::tanh(bias), 1.0 / (1.0 + 0.52 * d)};
+        }
+        double operator()(double u) const noexcept HBA_NONBLOCKING {
+            if (d == 0.0)
+                return u;
+            const double wet = (std::tanh(preGain * u + bias) - tb) * ceilComp;
+            return u * (1.0 - d) + wet * d;
+        }
+    };
+    static inline double diodeSat(double u, double drive) noexcept HBA_NONBLOCKING { return Diode::at(drive)(u); }
 
     // Symmetric soft feedback ceiling with unity small-signal slope (preserves linear probe accuracy).
     static inline double softRail(double u, double limit) noexcept HBA_NONBLOCKING {
         return limit * std::tanh(u / limit);
     }
 
+    // What a sample is played with at one setting: the same for both sides and for every oversampled sample the
+    // cutoff holds still for.
+    struct Tuning {
+        AcidModel model = AcidModel::bypass;
+        bool nonlinear = true;
+        double safeFs = 8000.0, r = 0.0, d = 0.0, rail = 1.0, dcR = 0.0;
+        double g = 0.0, G = 0.0;
+        double g1 = 0.0, G1 = 0.0, gHp = 0.0, Ghp = 0.0; // Acid 18
+        double k = 0.0, comp = 1.0, loop = 1.0;
+        double a1 = 0.0, a2 = 0.0, a3 = 0.0; // Liquid 12 and Notch Morph
+        Diode diode{};
+    };
+    static Tuning tuning(AcidModel model, double cutoffHz, double res, double drive, double fs,
+                         bool nonlinear = true) noexcept HBA_NONBLOCKING {
+        Tuning t;
+        t.model = model;
+        t.nonlinear = nonlinear;
+        t.safeFs = std::max(fs, 8000.0);
+        t.g = law::acidPoleG(cutoffHz, t.safeFs);
+        t.r = std::clamp(res, 0.0, 1.0);
+        t.d = (nonlinear && model != AcidModel::bypass) ? std::clamp(drive, 0.0, 1.0) : 0.0;
+        t.rail = law::stateRail(5.0, t.safeFs);
+        if (nonlinear && t.d > 1.0e-5)
+            t.dcR = std::exp(-2.0 * law::kPi * 14.0 / t.safeFs);
+        const double g = t.g;
+        const double G = g / (1.0 + g);
+        t.G = G;
+        switch (model) {
+        case AcidModel::acid18: {
+            t.g1 = law::acidFirstPoleG(g);
+            t.gHp = law::acidFeedbackHpG(t.safeFs);
+            t.G1 = t.g1 / (1.0 + t.g1);
+            t.Ghp = t.gHp / (1.0 + t.gHp);
+            t.k = law::acidFeedbackK(model, t.r);
+            t.comp = law::acidPassbandComp(model, t.r);
+            const double G2 = G * G;
+            const double G3 = G2 * G;
+            const double A = G3 * t.G1;
+            const double oneMinusGhp = 1.0 - t.Ghp;
+            t.loop = 1.0 + t.k * oneMinusGhp * A;
+            t.diode = Diode::at(t.d);
+            break;
+        }
+        case AcidModel::nord24:
+        case AcidModel::acidBp: {
+            t.k = law::acidFeedbackK(model, t.r);
+            t.comp = law::acidPassbandComp(model, t.r);
+            const double G2 = G * G;
+            const double G4 = G2 * G2;
+            t.loop = 1.0 + t.k * G4;
+            t.diode = Diode::at(model == AcidModel::nord24 ? t.d * 0.85 : t.d);
+            break;
+        }
+        case AcidModel::liquid12:
+        case AcidModel::notchMorph: {
+            const double R = law::liquidSvfR(model, t.r);
+            t.k = 2.0 * R;
+            t.a1 = 1.0 / (1.0 + g * (g + t.k));
+            t.a2 = g * t.a1;
+            t.a3 = g * t.a2;
+            t.diode = Diode::at(t.d * 0.75);
+            break;
+        }
+        case AcidModel::bypass:
+        case AcidModel::count:
+            break;
+        }
+        return t;
+    }
+
     double process(double inRaw, AcidModel model, double cutoffHz, double res, double drive, double fs,
                    bool nonlinear = true) noexcept HBA_NONBLOCKING {
+        return play(inRaw, tuning(model, cutoffHz, res, drive, fs, nonlinear));
+    }
+
+    double play(double inRaw, const Tuning& t) noexcept HBA_NONBLOCKING {
         const double in = std::isfinite(inRaw) ? inRaw : 0.0;
-        const double safeFs = std::max(fs, 8000.0);
+        const AcidModel model = t.model;
+        const bool nonlinear = t.nonlinear;
+        const double safeFs = t.safeFs;
 
         if (model != lastModel) {
             lastModel = model;
@@ -91,20 +174,20 @@ struct AcidFilter {
             }
         }
 
-        const double g = law::acidPoleG(cutoffHz, safeFs);
-        const double r = std::clamp(res, 0.0, 1.0);
-        const double d = (nonlinear && model != AcidModel::bypass) ? std::clamp(drive, 0.0, 1.0) : 0.0;
+        const double g = t.g;
+        const double r = t.r;
+        const double d = t.d;
 
-        const double rail = law::stateRail(5.0, safeFs);
+        const double rail = t.rail;
         double out = in;
 
         switch (model) {
         case AcidModel::acid18: {
-            const double g1 = law::acidFirstPoleG(g);
-            const double gHp = law::acidFeedbackHpG(safeFs);
-            const double G1 = g1 / (1.0 + g1);
-            const double G = g / (1.0 + g);
-            const double Ghp = gHp / (1.0 + gHp);
+            const double g1 = t.g1;
+            const double gHp = t.gHp;
+            const double G1 = t.G1;
+            const double G = t.G;
+            const double Ghp = t.Ghp;
 
             const double S1 = s1 / (1.0 + g1);
             const double S2 = s2 / (1.0 + g);
@@ -114,15 +197,14 @@ struct AcidFilter {
 
             const double G2 = G * G;
             const double G3 = G2 * G;
-            const double A = G3 * G1;
             const double B = G3 * S1 + G2 * S2 + G * S3 + S4;
 
-            const double k = law::acidFeedbackK(model, r);
-            const double comp = law::acidPassbandComp(model, r);
+            const double k = t.k;
+            const double comp = t.comp;
             const double oneMinusGhp = 1.0 - Ghp;
 
-            const double uLin = (comp * in - k * (oneMinusGhp * B - Shp)) / (1.0 + k * oneMinusGhp * A);
-            const double u = nonlinear ? diodeSat(uLin, d) : uLin;
+            const double uLin = (comp * in - k * (oneMinusGhp * B - Shp)) / t.loop;
+            const double u = nonlinear ? t.diode(uLin) : uLin;
 
             const double y1 = G1 * u + S1;
             const double y2 = G * y1 + S2;
@@ -140,20 +222,19 @@ struct AcidFilter {
             break;
         }
         case AcidModel::nord24: {
-            const double G = g / (1.0 + g);
+            const double G = t.G;
             const double S1 = s1 / (1.0 + g);
             const double S2 = s2 / (1.0 + g);
             const double S3 = s3 / (1.0 + g);
             const double S4 = s4 / (1.0 + g);
             const double G2 = G * G;
             const double G3 = G2 * G;
-            const double G4 = G2 * G2;
             const double B = G3 * S1 + G2 * S2 + G * S3 + S4;
 
-            const double k = law::acidFeedbackK(model, r);
-            const double comp = law::acidPassbandComp(model, r);
-            const double uLin = (comp * in - k * B) / (1.0 + k * G4);
-            const double u = nonlinear ? diodeSat(uLin, d * 0.85) : uLin;
+            const double k = t.k;
+            const double comp = t.comp;
+            const double uLin = (comp * in - k * B) / t.loop;
+            const double u = nonlinear ? t.diode(uLin) : uLin;
 
             const double y1 = G * u + S1;
             const double y2 = G * y1 + S2;
@@ -169,19 +250,18 @@ struct AcidFilter {
             break;
         }
         case AcidModel::acidBp: {
-            const double G = g / (1.0 + g);
+            const double G = t.G;
             const double S1 = s1 / (1.0 + g);
             const double S2 = s2 / (1.0 + g);
             const double S3 = s3 / (1.0 + g);
             const double S4 = s4 / (1.0 + g);
             const double G2 = G * G;
             const double G3 = G2 * G;
-            const double G4 = G2 * G2;
             const double B = G3 * S1 + G2 * S2 + G * S3 + S4;
 
-            const double k = law::acidFeedbackK(model, r);
-            const double uLin = (in - k * B) / (1.0 + k * G4);
-            const double u = nonlinear ? diodeSat(uLin, d) : uLin;
+            const double k = t.k;
+            const double uLin = (in - k * B) / t.loop;
+            const double u = nonlinear ? t.diode(uLin) : uLin;
 
             const double y1 = G * u + S1;
             const double y2 = G * y1 + S2;
@@ -198,13 +278,12 @@ struct AcidFilter {
         }
         case AcidModel::liquid12:
         case AcidModel::notchMorph: {
-            const double R = law::liquidSvfR(model, r);
-            const double k = 2.0 * R;
-            const double a1 = 1.0 / (1.0 + g * (g + k));
-            const double a2 = g * a1;
-            const double a3 = g * a2;
+            const double k = t.k;
+            const double a1 = t.a1;
+            const double a2 = t.a2;
+            const double a3 = t.a3;
 
-            const double x = nonlinear ? diodeSat(in, d * 0.75) : in;
+            const double x = nonlinear ? t.diode(in) : in;
             const double v3 = x - ic2;
             const double v1 = a1 * ic1 + a2 * v3;
             const double v2 = ic2 + a2 * ic1 + a3 * v3;
@@ -227,8 +306,7 @@ struct AcidFilter {
 
         // Remove any asymmetric diode-clipper DC offset when operating nonlinearly with drive.
         if (nonlinear && d > 1.0e-5) {
-            const double dcR = std::exp(-2.0 * law::kPi * 14.0 / safeFs);
-            const double dcOut = out - dcX + dcR * dcY;
+            const double dcOut = out - dcX + t.dcR * dcY;
             dcX = out;
             dcY = dcOut;
             out = dcOut;
