@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 TEST_CASE("Independent quadrature rotates every partial by the same angle", "[dsp]") {
     using Bank = hba::dsp::AnalyticBank<2, 1024, 3, 3, 4, 5>;
@@ -119,6 +120,57 @@ TEST_CASE("Crystal Echo reaches the selected whole note, including slow tempi an
     };
     checkTap(48000, 12);
     checkTap(192000, 4);
+}
+
+TEST_CASE("The ensemble's last tap arrives at the same time at every sample rate", "[dsp]") {
+    // An impulse played as the left side's third tap reaches its longest, 24.3 ms: when its wet sound last peaks.
+    const auto lastArrivalMs = [](double rate) {
+        hba::dsp::SymphonicEnsemble ensemble;
+        ensemble.prepare(rate);
+        constexpr double kLfoHz = 0.5;
+        const int impulse = static_cast<int>(rate * 210. / 360. / kLfoHz);
+        const int frames = static_cast<int>(rate * 0.04);
+        std::vector<double> wet;
+        for (int n = 0; n < impulse + frames; ++n) {
+            double l = n == impulse ? 1. : 0., r = 0.;
+            ensemble.process(rate, 1., 1., kLfoHz, l, r);
+            if (n > impulse)
+                wet.push_back(std::abs(l));
+        }
+        const double loud = 0.5 * *std::max_element(wet.begin(), wet.end());
+        const auto last = std::find_if(wet.rbegin(), wet.rend(), [loud](double x) { return x > loud; });
+        return static_cast<double>(wet.rend() - last) * 1000. / rate;
+    };
+    const double at48 = lastArrivalMs(48000);
+    CHECK(at48 == Catch::Approx(24.3).margin(0.15));
+    for (const double rate : {192000., 384000., 768000.}) {
+        CAPTURE(rate);
+        CHECK(lastArrivalMs(rate) == Catch::Approx(at48).margin(0.08));
+    }
+}
+
+TEST_CASE("Crystal Echo's diffusion lines keep their lengths at every sample rate", "[dsp]") {
+    // With no feedback nothing in the loop depends on the rate but the lengths, all whole samples at these rates.
+    const auto cloud = [](int times) {
+        hba::dsp::HadamardCrystalEcho echo;
+        const double rate = 48000. * times;
+        echo.prepare(rate);
+        std::vector<double> heard;
+        for (int n = 0; n < 9600 * times; ++n) {
+            double l = n == 0 ? 0.5 : 0., r = l;
+            echo.process(rate, 1., 0.02, 0., 1., 0., l, r);
+            if (n % times == 0) {
+                heard.push_back(l);
+                heard.push_back(r);
+            }
+        }
+        return heard;
+    };
+    const auto at48 = cloud(1);
+    for (const int times : {4, 8, 16}) {
+        CAPTURE(times);
+        CHECK(cloud(times) == at48);
+    }
 }
 
 TEST_CASE("One muted sample invalidates both Crystal Echo taps and the diffusion field", "[dsp]") {

@@ -71,6 +71,19 @@ TEST_CASE("A parameter reference lists each parameter as the plug-in shows it", 
           "}\n");
 }
 
+TEST_CASE("A parameter added after a release is written with its version hint", "[reference]") {
+    struct Hinted : Spec {
+        int versionHint = 1;
+    };
+    std::array<Hinted, 2> table{};
+    table[0].key = table[0].name = "drive";
+    table[1].key = table[1].name = "width";
+    table[1].versionHint = 2;
+    const std::string json = hba::core::parameterReferenceJson("example", table, format, sectionOf);
+    CHECK_THAT(json, Catch::Matchers::ContainsSubstring("\"default\": \"0 %\", \"automatable\": true},"));
+    CHECK_THAT(json, Catch::Matchers::ContainsSubstring("\"automatable\": true, \"versionHint\": 2}"));
+}
+
 TEST_CASE("A parameter's sentence is its own or its numbered family's, and the reference writes it", "[reference]") {
     using hba::core::ParamHelp;
     CHECK(hba::core::familyKey("mod3Rate") == "mod{n}Rate");

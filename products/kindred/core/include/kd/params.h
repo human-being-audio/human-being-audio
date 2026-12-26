@@ -288,6 +288,9 @@ struct ParamSpec {
     // A percentage placed finely (a region's points) is written to a tenth below 10%; every other is written whole.
     bool fine = false;
     bool automatable = true;
+    // Which release it came with, counted from 1. An Audio Unit lists its parameters by this first, so a row added
+    // after a release takes one more than any it shipped, and every older parameter keeps its place in the host's list.
+    int versionHint = 1;
 };
 
 namespace choices {
@@ -377,6 +380,10 @@ constexpr ParamSpec fine(ParamSpec s) {
     s.fine = true;
     return s;
 }
+constexpr ParamSpec hinted(int versionHint, ParamSpec s) {
+    s.versionHint = versionHint;
+    return s;
+}
 constexpr ParamSpec unrouted(ParamSpec s) {
     s.mod = ModScale::none;
     return s;
@@ -439,7 +446,8 @@ constexpr std::array<ParamSpec, kPadOwnFieldCount - kPadLiveFieldCount> padOwnSe
         toggle(id(F::solo), keys[at(F::solo)], names[at(F::solo)], false, Section::playback),
         choice(id(F::choke), keys[at(F::choke)], names[at(F::choke)], choices::choke, hat ? 1 : 0, Section::playback),
         choice(id(F::bus), keys[at(F::bus)], names[at(F::bus)], choices::bus, hat ? 1 : 0, Section::playback),
-        choice(id(F::output), keys[at(F::output)], names[at(F::output)], choices::output, 0, Section::playback),
+        hinted(2,
+               choice(id(F::output), keys[at(F::output)], names[at(F::output)], choices::output, 0, Section::playback)),
     }};
 }
 

@@ -281,5 +281,10 @@ function(hba_add_catch2)
         URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
         SYSTEM YES
     )
+    # Every test program links Catch2, and no plug-in, app or renderer does. On a Mac its main thread gets the 1 MB
+    # Windows gives it, so a test whose locals overflow there fails here first. A sanitizer's frames need more.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT "${CMAKE_CXX_FLAGS} ${CMAKE_EXE_LINKER_FLAGS}" MATCHES "-fsanitize=")
+        target_link_options(Catch2 INTERFACE "LINKER:-stack_size,0x100000")
+    endif()
     set(Catch2_SOURCE_DIR "${Catch2_SOURCE_DIR}" PARENT_SCOPE)
 endfunction()

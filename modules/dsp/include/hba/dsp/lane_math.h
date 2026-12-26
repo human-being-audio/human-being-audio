@@ -384,11 +384,6 @@ inline LaneMode resolveLaneMode(const std::array<LaneConfig, N>& lanes, int lane
     return laneModeInDomain(own, laneModeIsFree(leader));
 }
 
-template <std::size_t N>
-inline bool resolveLaneUsesFreeClock(const std::array<LaneConfig, N>& lanes, int lane) noexcept HBA_NONBLOCKING {
-    return laneModeIsFree(resolveLaneMode(lanes, lane));
-}
-
 // Cycle length in quarter notes for tempo-synced modes (leader rate divided by follower ratio).
 template <std::size_t N>
 inline double resolveLaneLengthQuarters(const std::array<LaneConfig, N>& lanes, int lane) noexcept HBA_NONBLOCKING {

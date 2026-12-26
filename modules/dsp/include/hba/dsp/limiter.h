@@ -45,21 +45,6 @@ inline double softClipLinked(double& left, double& right, double knee = kSoftCli
     return gain;
 }
 
-// First antiderivative F1(u) = integral_0^u softClip(s, knee, 1.0) ds for ADAA1 clipping.
-// Even, C^3-smooth, overflow-free for arbitrarily large |u|.
-inline double softClipUnitF1(double u, double knee = kSoftClipKnee) noexcept HBA_NONBLOCKING {
-    const double a = std::abs(u);
-    if (a <= knee)
-        return 0.5 * a * a;
-    const double r = 1.0 - knee;
-    if (r <= 1.0e-12)
-        return 0.5 * knee * knee + knee * (a - knee);
-    const double t = a - knee;
-    const double z = t / r;
-    const double logCosh = z - kLn2 + std::log1p(std::exp(-2.0 * z));
-    return 0.5 * knee * knee + knee * t + r * r * logCosh;
-}
-
 // 4x Kaiser-windowed-sinc true-peak detector. process() returns the linear inter-sample peak of a stereo
 // frame as it stood kDelay samples ago.
 class TruePeakDetector {

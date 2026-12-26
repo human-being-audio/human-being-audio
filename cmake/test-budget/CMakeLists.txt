@@ -21,3 +21,22 @@ if(_hba_count GREATER 0)
 endif()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/allowance.cmake" "${_hba_lines}")
 set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_BINARY_DIR}/allowance.cmake")
+
+# The tests' home: an empty folder in the build, made again each time CTest starts, so no test reads, counts or writes
+# what the developer keeps in ~/Music or ~/Library. JUCE finds both through these. X finds its display's key through
+# HOME too, so that keeps its place. Windows looks its folders up in the registry, which no variable reaches: there the
+# tests still use the real ones.
+if(NOT WIN32)
+    if(APPLE)
+        set(_hba_home_variables "set(ENV{CFFIXED_USER_HOME} [==[${PROJECT_BINARY_DIR}/test-home]==])\n")
+    else()
+        set(_hba_home_variables "if(NOT DEFINED ENV{XAUTHORITY})
+    set(ENV{XAUTHORITY} \"\$ENV{HOME}/.Xauthority\")
+endif()
+set(ENV{HOME} [==[${PROJECT_BINARY_DIR}/test-home]==])\n")
+    endif()
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/home.cmake" "file(REMOVE_RECURSE [==[${PROJECT_BINARY_DIR}/test-home]==])
+file(MAKE_DIRECTORY [==[${PROJECT_BINARY_DIR}/test-home]==])
+${_hba_home_variables}set(ENV{HBA_TEST_HOME} [==[${PROJECT_BINARY_DIR}/test-home]==])\n")
+    set_property(DIRECTORY APPEND PROPERTY TEST_INCLUDE_FILES "${CMAKE_CURRENT_BINARY_DIR}/home.cmake")
+endif()
