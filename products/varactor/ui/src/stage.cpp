@@ -390,6 +390,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
 
         const double baseDrive = law::foldDriveGain(foldAmt);
         const double baseBias = law::foldBiasOffset(foldSym);
+        const double biasLevel = law::foldTransfer(foldModel, baseBias);
 
         for (int s = 0; s < kSlices; ++s) {
             const float z = static_cast<float>(s) / static_cast<float>(kSlices - 1);
@@ -403,7 +404,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                 // FM phase modulation ripples the carrier surface
                 const double fmRipple = std::sin(theta * 2.0 + slicePhase) * static_cast<double>(fmIdx) * 1.65;
                 const double carrier = std::sin(theta + fmRipple);
-                double folded = law::foldTransfer(foldModel, carrier * sliceDrive + baseBias);
+                double folded = law::foldTransfer(foldModel, carrier * sliceDrive + baseBias) - biasLevel;
 
                 // Blend live post-wavefolder audio waveform directly onto the front slices!
                 if (snap.active) {

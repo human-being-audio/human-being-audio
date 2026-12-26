@@ -10,6 +10,7 @@
 #include "panels.h"
 
 #include "vr/dsp_law.h"
+#include "vr/osc_picture.h"
 
 #include <hba/kit/deck.h>
 #include <hba/kit/graph.h>
@@ -110,21 +111,19 @@ std::unique_ptr<Page> oscPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::modLevel));
         return k.asFloat();
     };
-    g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
+    g.onPaint = [&ctx, picture = std::make_shared<OscPicture>()](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const Params played = ctx.model.playedParams();
         const auto shape = static_cast<OscShape>(played.choice(ParamId::oscShape));
         const auto xmod = static_cast<XModMode>(played.choice(ParamId::xmodMode));
-        const double sym = std::clamp(static_cast<double>(played[ParamId::oscSym]), 0.06, 0.94);
-        const double fm = std::clamp(static_cast<double>(played[ParamId::fmIndex]), 0.0, 1.0);
-        const double fb = std::clamp(static_cast<double>(played[ParamId::fbAmount]), 0.0, 1.0);
-        const double mult =
-            modFreqMultiplier(played[ParamId::modRatio], played[ParamId::modFine], played.on(ParamId::modRatioLock));
+        const auto settings = OscPicture::settingsOf(played);
+        const auto& wave = picture->of(settings);
 
         char cap[112];
         std::snprintf(cap, sizeof cap, "%s  ·  %s  ·  RATIO %.2fx  ·  FM %.0f%%",
                       upper(choices::oscShape[static_cast<std::size_t>(shape)]).c_str(),
-                      upper(choices::xmodMode[static_cast<std::size_t>(xmod)]).c_str(), mult, fm * 100.0);
+                      upper(choices::xmodMode[static_cast<std::size_t>(xmod)]).c_str(), settings.ratio,
+                      settings.fmIndex * 100.0);
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX();
@@ -134,65 +133,24 @@ std::unique_ptr<Page> oscPage(Context& ctx) {
         const float midY = py0 + ph * 0.5f;
         hline(canvas, px0, midY, pw, graph.px(1.0f), t.inkA(0.08f));
 
-        // Modulator ghost wave in Electric Cyan + Complex Carrier wave in Acid Chartreuse
-        constexpr int kN = 144;
-        float ox = 0.0f, oy = 0.0f;
+        // Feedback, ring and Mod Mix can take the wave past full scale: the picture then shrinks to hold it whole.
+        const auto [low, high] = std::ranges::minmax(wave.main);
+        const float room = 1.25f / std::max({1.25f, high, -low});
+        const auto trace = [&](const std::array<float, OscPicture::kPoints>& points, float height, float stroke) {
+            float ox = 0.0f, oy = 0.0f;
+            for (std::size_t i = 0; i < points.size(); ++i) {
+                const float x = px0 + static_cast<float>(i) / static_cast<float>(points.size() - 1) * pw;
+                const float y = midY - points[i] * height;
+                if (i > 0)
+                    canvas.segment(ox, oy, x, y, stroke, true);
+                ox = x;
+                oy = y;
+            }
+        };
         canvas.setColor(hba::ui::colour::withAlpha(cyanLight(), 0.45f));
-        const double visMult = std::clamp(mult, 0.5, 6.0);
-        for (int i = 0; i < kN; ++i) {
-            const double p01 = static_cast<double>(i) / static_cast<double>(kN - 1);
-            const double m = std::sin(2.0 * law::kPi * p01 * visMult);
-            const float x = px0 + static_cast<float>(p01) * pw;
-            const float y = midY - static_cast<float>(m) * ph * 0.30f;
-            if (i > 0)
-                canvas.segment(ox, oy, x, y, graph.px(1.2f), true);
-            ox = x;
-            oy = y;
-        }
-
-        double phase = 0.0;
-        double prevFb1 = 0.0;
-        double prevFb2 = 0.0;
-        double prev = 0.0;
+        trace(wave.modulator, ph * 0.30f, graph.px(1.2f));
         canvas.setColor(acidLight());
-        for (int i = 0; i < kN; ++i) {
-            const double p01 = static_cast<double>(i) / static_cast<double>(kN - 1);
-            const double modSig = std::sin(2.0 * law::kPi * p01 * visMult);
-            double dp = 1.0 / static_cast<double>(kN - 1);
-            if (xmod == XModMode::tzFm)
-                dp *= (1.0 + fm * fm * 4.5 * modSig);
-            else if (xmod == XModMode::sync)
-                dp *= std::exp2(fm * 2.2);
-            phase += dp;
-            const double fbSmooth = 0.5 * (prevFb1 + prevFb2);
-            const double phW = (phase + fbSmooth * fb * 0.25) - std::floor(phase + fbSmooth * fb * 0.25);
-            const double fbNow = std::sin(2.0 * law::kPi * phW);
-            double s = 0.0;
-            if (shape == OscShape::sine)
-                s = std::sin(2.0 * law::kPi * (phW + (sym - 0.5) * 0.18 * std::sin(2.0 * law::kPi * phW)));
-            else if (shape == OscShape::triangle)
-                s = (phW < sym) ? (-1.0 + 2.0 * phW / sym) : (1.0 - 2.0 * (phW - sym) / (1.0 - sym));
-            else if (shape == OscShape::saw)
-                s = 2.0 * phW - 1.0;
-            else if (shape == OscShape::pulse)
-                s = (phW < sym) ? 1.0 : -1.0;
-            else
-                s = std::tanh((2.0 * phW - 1.0) * 0.8 + prev * (0.45 + 0.50 * fb) * 1.35);
-
-            if (xmod == XModMode::ring)
-                s = s * (1.0 - fm) + s * (modSig / (1.0 + 0.14 * std::abs(modSig))) * 1.12 * fm;
-            else if (xmod == XModMode::dualFold)
-                s = s * (1.0 + 0.6 * fm * modSig);
-            prevFb2 = prevFb1;
-            prevFb1 = fbNow;
-            prev = s;
-            const float x = px0 + static_cast<float>(p01) * pw;
-            const float y = midY - static_cast<float>(std::clamp(s, -1.25, 1.25)) * ph * 0.40f;
-            if (i > 0)
-                canvas.segment(ox, oy, x, y, graph.px(2.0f), true);
-            ox = x;
-            oy = y;
-        }
+        trace(wave.main, ph * 0.40f * room, graph.px(2.0f));
     };
 
     constexpr float kSubW = 154.0f;
@@ -265,9 +223,6 @@ std::unique_ptr<Page> foldLpgPage(Context& ctx) {
         const Params played = ctx.model.playedParams();
         const auto fModel = static_cast<FoldModel>(played.choice(ParamId::foldModel));
         const double drive = law::foldDriveGain(played[ParamId::foldAmount]);
-        const double bias = law::foldBiasOffset(played[ParamId::foldSym]);
-        const double mix = played[ParamId::foldMix];
-        const double od = played[ParamId::overdrive];
         const double decMs = played[ParamId::lpgDecay];
         const double damp = played[ParamId::lpgDamp];
 
@@ -285,15 +240,14 @@ std::unique_ptr<Page> foldLpgPage(Context& ctx) {
         hline(canvas, px0, midY, pw, graph.px(0.9f), t.inkA(0.08f));
         vline(canvas, midX, py0, ph, graph.px(0.9f), t.inkA(0.08f));
 
-        // Left half: exact static ADAA2 Wavefolder Transfer Curve (Chartreuse)
+        // Left half: the folder stage's level transfer (Chartreuse)
         constexpr int kN = 96;
         float ox = 0.0f, oy = 0.0f;
         canvas.setColor(acidLight());
         for (int i = 0; i < kN; ++i) {
             const double u = -1.0 + 2.0 * static_cast<double>(i) / static_cast<double>(kN - 1);
-            const double folded = law::foldTransfer(fModel, u * drive + bias);
-            const double blended = u * (1.0 - mix) + folded * mix;
-            const double yOut = law::nordOverdrive(blended, od);
+            const double yOut = law::foldStageTransfer(fModel, u, played[ParamId::foldAmount], played[ParamId::foldSym],
+                                                       played[ParamId::foldMix], played[ParamId::overdrive]);
             const float x = px0 + (static_cast<float>(i) / static_cast<float>(kN - 1)) * (pw * 0.48f);
             const float y = midY - static_cast<float>(std::clamp(yOut, -1.25, 1.25)) * ph * 0.40f;
             if (i > 0)

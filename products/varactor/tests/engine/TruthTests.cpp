@@ -7,12 +7,14 @@
 //   - Paraphonic, MPE isolation, manual PING, extreme fuzz passivity & real-time benchmark
 #include "vr/dsp_law.h"
 #include "vr/engine.h"
+#include "vr/osc_picture.h"
 #include "vr/preset.h"
 
 #include "acid_filter.h"
 #include "oscillator.h"
 #include "sequencer_runtime.h"
 #include "vactrol_lpg.h"
+#include "wavefolder.h"
 
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
@@ -1869,4 +1871,76 @@ TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[
             }
         }
     }
+}
+
+TEST_CASE("The oscillator picture draws the cycle a held note plays, in every shape and mode",
+          "[engine][truth][oscillator][picture]") {
+    constexpr double kNoteHz = 110.0;
+    constexpr int kSpans = vr::OscPicture::kPoints - 1;
+    vr::OscPicture picture;
+    for (int shape = 0; shape < static_cast<int>(vr::OscShape::count); ++shape)
+        for (int xmod = 0; xmod < static_cast<int>(vr::XModMode::count); ++xmod)
+            for (const double symmetry : {0.3, 0.5, 0.8})
+                for (const double fm : {0.24, 0.7})
+                    for (const double ratio : {1.5, 2.0}) {
+                        vr::OscPicture::Settings at;
+                        at.shape = static_cast<vr::OscShape>(shape);
+                        at.xmod = static_cast<vr::XModMode>(xmod);
+                        at.symmetry = symmetry;
+                        at.fmIndex = fm;
+                        at.ratio = ratio;
+                        at.feedback = 0.3;
+                        at.modLevel = 0.4;
+                        const auto& drawn = picture.of(at);
+
+                        // Feedback mode's loop, a sample long, can buzz at a pitch the sample rate sets: compare it
+                        // over as many samples a cycle as the picture plays.
+                        const int ticksPerPoint = at.xmod == vr::XModMode::feedback ? 2 : 4;
+                        const int ticksPerCycle = kSpans * ticksPerPoint;
+                        const double rate = kNoteHz * ticksPerCycle;
+                        const int heldCycles = at.shape == vr::OscShape::feedback ? vr::OscPicture::kLoopCycles : 32;
+                        vr::dsp::ComplexOscLayer layer;
+                        layer.reset();
+                        std::vector<double> played(static_cast<std::size_t>((heldCycles + 2) * ticksPerCycle));
+                        for (auto& y : played)
+                            y = layer
+                                    .tick(kNoteHz, kNoteHz * ratio, rate, at.shape, at.xmod, at.symmetry, at.fmIndex,
+                                          at.feedback, at.modLevel)
+                                    .mainSig;
+
+                        // A step drawn a point early or late is still that step: each point must lie within what the
+                        // note plays from the point before to the point after.
+                        const int start = heldCycles * ticksPerCycle - 1; // a tick moves the carrier before it plays
+                        double worst = 0.0;
+                        for (int i = 0; i <= kSpans; ++i) {
+                            const auto from = played.begin() + start + (i - 1) * ticksPerPoint;
+                            const auto [low, high] = std::minmax_element(from, from + 2 * ticksPerPoint + 1);
+                            const double y = drawn.main[static_cast<std::size_t>(i)];
+                            worst = std::max({worst, *low - y, y - *high});
+                        }
+                        CAPTURE(shape, xmod, symmetry, fm, ratio);
+                        CHECK(worst < 0.05);
+                    }
+}
+
+TEST_CASE("The Fold curve is the level the folder stage plays, its bias offset taken off",
+          "[engine][truth][fold][picture]") {
+    // At this rate the DC blocker has hardly begun when a held level has passed the folder's one-sample delay.
+    constexpr double kRate = 4.0e7;
+    for (int m = 0; m < static_cast<int>(vr::FoldModel::count); ++m)
+        for (const double amount : {0.0, 0.35, 0.9})
+            for (const double sym : {-0.7, 0.0, 0.4})
+                for (const double mix : {0.6, 1.0})
+                    for (const double overdrive : {0.0, 0.5})
+                        for (const double level : {-1.0, -0.4, 0.0, 0.25, 0.8}) {
+                            const auto model = static_cast<vr::FoldModel>(m);
+                            vr::dsp::Adaa2Wavefolder folder;
+                            folder.reset();
+                            double played = 0.0;
+                            for (int i = 0; i < 4; ++i)
+                                played = folder.process(level, model, amount, sym, 0.0, mix, overdrive, 0.0, kRate);
+                            CAPTURE(m, amount, sym, mix, overdrive, level);
+                            CHECK(vr::law::foldStageTransfer(model, level, amount, sym, mix, overdrive) ==
+                                  Catch::Approx(played).margin(1.0e-3));
+                        }
 }
