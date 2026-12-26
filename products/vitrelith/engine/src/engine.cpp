@@ -25,6 +25,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace vt {
@@ -34,6 +35,11 @@ namespace {
 inline constexpr int kMaxUnison = 5;
 inline constexpr int kControlBlock = 32;
 inline constexpr int kSpecFftSize = 256;
+// Every playing voice, and after them as many places for the ring a new strike takes the place of.
+inline constexpr int kVoiceSlots = 2 * kMaxVoices;
+// The old ring goes as the new strike comes in: over the attack, but never so fast it clicks or so slow it lingers.
+inline constexpr double kRingOutMinMs = 4.0;
+inline constexpr double kRingOutMaxMs = 25.0;
 
 inline int nextPow2(int n) noexcept {
     int p = 64;
@@ -429,6 +435,8 @@ struct Voice {
     bool active = false;
     bool held = false;
     bool sustained = false;
+    bool ringingOut = false;
+    double fade = 1.0;
     int midiNote = 60;
     int memberChannel = 1;
     std::uint64_t age = 0;
@@ -460,6 +468,8 @@ struct Voice {
         active = false;
         held = false;
         sustained = false;
+        ringingOut = false;
+        fade = 1.0;
         midiNote = 60;
         memberChannel = 1;
         age = 0;
@@ -612,12 +622,14 @@ struct Engine::Impl {
     int activeOs = 2;
     std::atomic<int> osOverride{0};
 
-    // Flat prepare()-allocated delay pools for all 12 voices (zero audio-thread allocations!).
+    // Flat prepare()-allocated delay pools for every voice slot (zero audio-thread allocations!).
     int wgRingSize = 16384;
     std::vector<float> wgPool;
     std::vector<float> combPool;
 
-    std::array<Voice, kMaxVoices> voices{};
+    std::array<Voice, kVoiceSlots> slots{};
+    const std::span<Voice, kMaxVoices> voices{slots.data(), static_cast<std::size_t>(kMaxVoices)};
+    const std::span<Voice, kMaxVoices> ringing{slots.data() + kMaxVoices, static_cast<std::size_t>(kMaxVoices)};
     hba::dsp::MemberNotes monoStack;
     std::uint64_t noteCounter = 0;
     int lastMidiNote = 60;
@@ -676,12 +688,12 @@ struct Engine::Impl {
 
         // Allocate per-voice waveguide & strike-comb delay pools sized for C0 (15.5 Hz) at 4x oversampling!
         wgRingSize = nextPow2(static_cast<int>(std::ceil(sampleRate * 4.0 / 15.5)) + 64);
-        wgPool.assign(static_cast<std::size_t>(wgRingSize) * static_cast<std::size_t>(kMaxVoices), 0.0f);
-        combPool.assign(static_cast<std::size_t>(wgRingSize) * static_cast<std::size_t>(kMaxVoices), 0.0f);
-        for (int i = 0; i < kMaxVoices; ++i) {
+        wgPool.assign(static_cast<std::size_t>(wgRingSize) * static_cast<std::size_t>(kVoiceSlots), 0.0f);
+        combPool.assign(static_cast<std::size_t>(wgRingSize) * static_cast<std::size_t>(kVoiceSlots), 0.0f);
+        for (int i = 0; i < kVoiceSlots; ++i) {
             float* wPtr = wgPool.data() + static_cast<std::size_t>(i) * static_cast<std::size_t>(wgRingSize);
             float* cPtr = combPool.data() + static_cast<std::size_t>(i) * static_cast<std::size_t>(wgRingSize);
-            voices[static_cast<std::size_t>(i)].waveguide.attachPool(wPtr, wgRingSize, cPtr, wgRingSize);
+            slots[static_cast<std::size_t>(i)].waveguide.attachPool(wPtr, wgRingSize, cPtr, wgRingSize);
         }
 
         decim2L.prepare(2);
@@ -699,6 +711,8 @@ struct Engine::Impl {
     void reset() noexcept HBA_NONBLOCKING {
         for (int i = 0; i < kMaxVoices; ++i)
             voices[static_cast<std::size_t>(i)].reset(i);
+        for (auto& v : ringing)
+            v.active = false;
         monoStack.clear();
         noteCounter = 0;
         hasLastNote = false;
@@ -762,10 +776,34 @@ struct Engine::Impl {
         return bestIdx;
     }
 
+    // Moves what a voice is sounding to a slot that fades it out, so the voice can be struck afresh.
+    void ringOut(Voice& v) noexcept HBA_NONBLOCKING {
+        Voice* slot = &ringing[0];
+        for (auto& r : ringing) {
+            if (!r.active) {
+                slot = &r;
+                break;
+            }
+            if (r.fade < slot->fade)
+                slot = &r;
+        }
+        const DispersiveWaveguide spare = slot->waveguide;
+        *slot = v;
+        slot->ringingOut = true;
+        v.waveguide = spare;
+        v.fade = 0.0;
+    }
+
     void triggerVoice(int idx, int midiNote, float velocity, int memberChannel, bool legatoSlide, bool shouldGlide,
                       double glideFromPitch) noexcept HBA_NONBLOCKING {
         auto& v = voices[static_cast<std::size_t>(idx)];
         const bool wasActive = v.active;
+        const bool strikes = !wasActive || !legatoSlide;
+        const bool startsAfresh = strikes && (!wasActive || !shouldGlide);
+        if (startsAfresh && wasActive)
+            ringOut(v);
+        else if (startsAfresh)
+            v.fade = 1.0;
         v.active = true;
         v.held = true;
         v.sustained = false;
@@ -781,9 +819,9 @@ struct Engine::Impl {
         } else {
             v.currentPitch = v.targetPitch;
         }
-        if (!wasActive || !legatoSlide) {
+        if (strikes) {
             v.contact = v.contactTravel = 0.0;
-            if (!wasActive || !shouldGlide) {
+            if (startsAfresh) {
                 v.waveguide.clearFast();
                 v.body.reset();
                 v.formantL.reset();
@@ -1049,6 +1087,8 @@ struct Engine::Impl {
                 if (v.active)
                     v.waveguide.clearFast();
             }
+            for (auto& v : ringing)
+                v.active = false;
             activeOs = os;
         }
 
@@ -1314,9 +1354,9 @@ struct Engine::Impl {
             };
 
             const VoiceChunkParams leadChunk = fillVoiceChunk(lastSums);
-            std::array<VoiceChunkParams, kMaxVoices> voiceChunk{};
-            for (int vi = 0; vi < kMaxVoices; ++vi) {
-                const auto& v = voices[static_cast<std::size_t>(vi)];
+            std::array<VoiceChunkParams, kVoiceSlots> voiceChunk{};
+            for (int vi = 0; vi < kVoiceSlots; ++vi) {
+                const auto& v = slots[static_cast<std::size_t>(vi)];
                 if (!v.active)
                     continue;
                 if (!hasVoiceRoutes || vi == leadVoice) {
@@ -1358,8 +1398,8 @@ struct Engine::Impl {
             // Member fingers touch the physical model directly, including patches with no matrix routes.
             // At rest the preset owns the strike. Moving towards an end progressively shortens the contact arm.
             const double touchAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.009 * sampleRate));
-            for (std::size_t i = 0; i < voices.size(); ++i) {
-                auto& v = voices[i];
+            for (std::size_t i = 0; i < slots.size(); ++i) {
+                auto& v = slots[i];
                 if (!v.active || v.memberChannel <= 1)
                     continue;
                 auto& vp = voiceChunk[i];
@@ -1384,6 +1424,10 @@ struct Engine::Impl {
             const AdsrCoefs modCoefs = makeAdsrCoefs(sampleRate, mv(ParamId::modEnvAttack), mv(ParamId::modEnvDecay),
                                                      mv(ParamId::modEnvSustain), mv(ParamId::modEnvRelease));
 
+            const double strikeInMs = std::clamp(mv(ParamId::ampAttack), 0.5, kRingOutMaxMs);
+            const double strikeInStep = 1000.0 / (strikeInMs * sampleRate);
+            const double ringOutStep = 1000.0 / (std::max(strikeInMs, kRingOutMinMs) * sampleRate);
+
             // Glide reaches 90% in glideMs (-ln(0.1) = 2.302585), matching voicing().glideProgress exactly!
             const double glideMs = std::clamp(mv(ParamId::glideMs), 0.0, 500.0);
             const double glideAlpha =
@@ -1401,18 +1445,18 @@ struct Engine::Impl {
 
             // Precompute per-voice modal bank & formant band coefficients once per 32-sample chunk;
             // waveguide tuning & note pitch update smoothly from smoothed voice state so glides never staircase!
-            std::array<WaveguideTuning, kMaxVoices> voiceWgTuning{};
-            std::array<ModalBankCoefs, kMaxVoices> voiceModalBank{};
-            std::array<FormantCavity::Bank, kMaxVoices> voiceFormants{};
-            std::array<HybridExciterA::Coefs, kMaxVoices> voiceExciter{};
-            std::array<double, kMaxVoices> voiceBendOffset{};
-            std::array<bool, kMaxVoices> voiceGliding{};
+            std::array<WaveguideTuning, kVoiceSlots> voiceWgTuning{};
+            std::array<ModalBankCoefs, kVoiceSlots> voiceModalBank{};
+            std::array<FormantCavity::Bank, kVoiceSlots> voiceFormants{};
+            std::array<HybridExciterA::Coefs, kVoiceSlots> voiceExciter{};
+            std::array<double, kVoiceSlots> voiceBendOffset{};
+            std::array<bool, kVoiceSlots> voiceGliding{};
 
             const double chunkFormAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.002 * sampleRate));
 
-            for (int vi = 0; vi < kMaxVoices; ++vi) {
+            for (int vi = 0; vi < kVoiceSlots; ++vi) {
                 const auto vu = static_cast<std::size_t>(vi);
-                auto& v = voices[vu];
+                auto& v = slots[vu];
                 if (!v.active)
                     continue;
                 const auto& vp = voiceChunk[vu];
@@ -1460,9 +1504,9 @@ struct Engine::Impl {
                 std::array<float, 4> osL{0.0f, 0.0f, 0.0f, 0.0f};
                 std::array<float, 4> osR{0.0f, 0.0f, 0.0f, 0.0f};
 
-                for (int vi = 0; vi < kMaxVoices; ++vi) {
+                for (int vi = 0; vi < kVoiceSlots; ++vi) {
                     const auto vu = static_cast<std::size_t>(vi);
-                    auto& v = voices[vu];
+                    auto& v = slots[vu];
                     if (!v.active)
                         continue;
 
@@ -1477,7 +1521,8 @@ struct Engine::Impl {
 
                     const double amp = v.ampEnv.tick(ampCoefs);
                     const double menv = v.modEnv.tick(modCoefs);
-                    if (!v.ampEnv.active()) {
+                    v.fade = v.ringingOut ? v.fade - ringOutStep : std::min(1.0, v.fade + strikeInStep);
+                    if (!v.ampEnv.active() || v.fade <= 0.0) {
                         v.active = false;
                         v.held = false;
                         v.sustained = false;
@@ -1581,7 +1626,8 @@ struct Engine::Impl {
                     const double vPanL = 1.0 - voicePan;
                     const double vPanR = 1.0 + voicePan;
 
-                    const double voiceGain = amp * velAmpScale * 0.40;
+                    const double fade = v.fade * v.fade * (3.0 - 2.0 * v.fade);
+                    const double voiceGain = amp * velAmpScale * 0.40 * fade;
 
                     for (int k = 0; k < os; ++k) {
                         // 1. Exciter A: Physical Impulse/Bow/Blow + Unvoiced Formant Spectral Noise

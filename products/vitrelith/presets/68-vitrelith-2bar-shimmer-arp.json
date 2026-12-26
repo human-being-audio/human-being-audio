@@ -437,8 +437,8 @@
             "source": "Mod 2"
         },
         {
-            "amount": 0.45,
-            "dest": "tankGlide",
+            "amount": 0.3,
+            "dest": "tankMix",
             "source": "Mod 3"
         },
         {

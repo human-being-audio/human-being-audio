@@ -6,6 +6,7 @@
 #include "vt/preset.h"
 #include "vt/resonator_law.h"
 
+#include <hba/core/test/click.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -995,5 +997,86 @@ TEST_CASE("A note struck again on a sounding voice is struck at its own velocity
         const double afterLoud = strikeDb(model, 1.0f), afterSoft = strikeDb(model, 0.3f);
         CAPTURE(vt::choices::excModel[static_cast<std::size_t>(model)], afterLoud, afterSoft);
         CHECK(std::abs(afterLoud - afterSoft) < 0.2);
+    }
+}
+
+TEST_CASE("A ring that a new strike takes the place of fades out without a click", "[engine][click]") {
+    constexpr double kRate = 48000.0;
+    // The first strikes ring on; the new one plays nothing itself, so whatever is heard is the old ring's end.
+    const auto takeDb = [](vt::ParamId resonator, vt::VoiceMode mode, float attackMs, int held, int struck) {
+        vt::Params p = oneSource(vt::ParamId::excLevel);
+        p[vt::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vt::ParamId::excModel] = static_cast<float>(vt::ExciterModel::mallet);
+        p[vt::ParamId::excHardness] = 0.0f;
+        p[vt::ParamId::excNoiseAmt] = 0.0f;
+        p[vt::ParamId::wgDamp] = 0.8f;
+        p[vt::ParamId::bodyTilt] = -1.0f;
+        p[vt::ParamId::wgLevel] = p[vt::ParamId::bodyLevel] = 0.0f;
+        p[resonator] = 1.0f;
+        p[vt::ParamId::limit] = 0.0f;
+        p[vt::ParamId::ampAttack] = attackMs;
+        p[vt::ParamId::ampRelease] = 4000.0f;
+        vt::Engine engine;
+        engine.prepare(kRate, 256);
+        engine.setVoicing(mode, vt::GlideMode::legato);
+        engine.setRoutes(vt::ModRoutes{});
+        std::vector<float> l, r;
+        const auto run = [&](int frames) {
+            const auto at = l.size();
+            l.resize(at + static_cast<std::size_t>(frames));
+            r.resize(l.size());
+            engine.process(p, {120.0, 0.0, false}, {}, l.data() + at, r.data() + at, frames);
+        };
+        for (int k = 0; k < held; ++k) {
+            engine.noteOn(36 + k, 0.9f);
+            run(480);
+        }
+        run(9600);
+        p[vt::ParamId::excLevel] = 0.0f;
+        run(2400);
+        for (int k = 0; k < held; ++k)
+            engine.noteOff(36 + k);
+        run(2400);
+        const auto from = l.size();
+        const double before = hba::core::test::peakAboveDb(std::span(l).last(2400), kRate);
+        engine.noteOn(struck, 0.9f);
+        run(2400);
+        return std::pair{before, hba::core::test::peakAboveDb(std::span(l).subspan(from - 200), kRate)};
+    };
+    for (const auto resonator : {vt::ParamId::wgLevel, vt::ParamId::bodyLevel})
+        for (const float attackMs : {0.5f, 2.0f, 80.0f}) {
+            CAPTURE(vt::spec(resonator).name, attackMs);
+            const auto [ring, again] = takeDb(resonator, vt::VoiceMode::poly, attackMs, 1, 36);
+            CHECK(again < std::max(ring + 3.0, -80.0));
+            const auto [mono, monoAgain] = takeDb(resonator, vt::VoiceMode::mono, attackMs, 1, 36);
+            CHECK(monoAgain < std::max(mono + 3.0, -80.0));
+            const auto [chord, stolen] = takeDb(resonator, vt::VoiceMode::poly, attackMs, vt::kMaxVoices, 60);
+            CHECK(stolen < std::max(chord + 3.0, -80.0));
+        }
+}
+
+TEST_CASE("A held tone keeps its level when its key is struck again", "[engine][click]") {
+    vt::Params p = oneSource(vt::ParamId::vpmDirect);
+    p[vt::ParamId::vpmIndex] = p[vt::ParamId::vpmFeedback] = p[vt::ParamId::vpmShape] = 0.0f;
+    p[vt::ParamId::ampAttack] = 300.0f;
+    vt::Engine engine;
+    engine.prepare(48000.0, 480);
+    engine.setRoutes(vt::ModRoutes{});
+    std::array<float, 480> l{}, r{};
+    const auto blockDb = [&] {
+        engine.process(p, {120.0, 0.0, false}, {}, l.data(), r.data(), 480);
+        double power = 0.0;
+        for (const float x : l)
+            power += static_cast<double>(x) * x;
+        return 10.0 * std::log10(power);
+    };
+    engine.noteOn(69, 0.8f);
+    double before = 0.0;
+    for (int b = 0; b < 100; ++b)
+        before = blockDb();
+    engine.noteOn(69, 0.8f);
+    for (int b = 0; b < 6; ++b) {
+        CAPTURE(b);
+        CHECK(std::abs(blockDb() - before) < 0.5);
     }
 }

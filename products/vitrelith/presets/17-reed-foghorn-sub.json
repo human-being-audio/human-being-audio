@@ -436,8 +436,8 @@
             "source": "Macro 8"
         },
         {
-            "amount": -0.58,
-            "dest": "tankGlide",
+            "amount": 0.22,
+            "dest": "tankSize",
             "source": "Macro 8"
         },
         {
