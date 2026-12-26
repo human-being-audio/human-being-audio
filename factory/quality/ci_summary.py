@@ -12,10 +12,12 @@ a job whose rate cannot be read says why in a warning.
 
 `junit` writes each suite's test count, the sum of its tests' times, its real time and its slowest tests, and prints
 them as a `tests` notice, which ci_health.py reads back too. A test that ran out of its time (the test presets'
-budget, or its allowance in cmake/test-budget/allowance.json) is an error that says what to do, and a test that passed
-on a second try, saying so in a line of its output that begins with RECOVERED, is a warning. GitHub keeps 50
-annotations a job, so a job of more products than that allows sets HBA_TESTS_NOTICES: each `junit` adds its lines to
-that file, and `tests` prints them as one notice at the job's end.
+budget, or its allowance in cmake/test-budget/allowance.json) is an error that says what to do, a test that passed with
+more than three quarters of that time gone is a warning that says the same, and a test that passed on a second try,
+saying so in a line of its output that begins with RECOVERED, is a warning. GitHub keeps 50 annotations a job, so each
+`junit` warns about the NEAR_LISTED tests nearest their time and the summary lists them all, and a job of more products
+than that allows sets HBA_TESTS_NOTICES: each `junit` adds its lines to that file, and `tests` prints them as one notice
+at the job's end.
 
 `ccache` then evicts every entry this build did not use, when the job set HBA_CCACHE_SINCE (the Unix time it cleared
 its ccache) before restoring it: ccache marks an entry used on each hit, so what main saves is one build's entries, not
@@ -48,6 +50,8 @@ RECOVERED_TITLE = "recovered test"
 RECOVERED = "Recovered: "
 MAX_LISTED = 50
 SLOWEST_LISTED = 10
+NEAR_LIMIT = 0.75
+NEAR_LISTED = 3
 OUTPUT_LINES = 30
 ROOT = Path(__file__).resolve().parents[2]
 PRESETS = ROOT / "cmake/native-presets.json"
@@ -277,23 +281,41 @@ def read_cases(suite: ET.Element) -> list[CaseResult]:
     return cases
 
 
+def time_limit(label: str, name: str, budget: float | None, allowed: Mapping[tuple[str, str], float]) -> str:
+    """Whose limit a test has, in words."""
+    allowance = allowed.get((label, name))
+    if allowance:
+        return f"its allowance of {allowance:g} s in cmake/test-budget/allowance.json"
+    return f"the {budget:g} s every test has (cmake/native-presets.json)" if budget else "its time"
+
+
+def cheaper(has_allowance: bool) -> str:
+    """What to do about a test that needs more time than it has, or nearly."""
+    return (
+        "Make it cheaper (sample its sweep with hba/core/test/sweep.h, render less), split it into tests that each "
+        "fit, or "
+        + ("raise its allowance" if has_allowance else "add it to cmake/test-budget/allowance.json")
+        + " with the reason it needs longer."
+    )
+
+
 def over_budget(
     label: str, name: str, took: float, budget: float | None, allowed: Mapping[tuple[str, str], float]
 ) -> str:
     """What to do about a test CTest stopped at its time."""
-    allowance = allowed.get((label, name))
-    where = (
-        f"its allowance of {allowance:g} s in cmake/test-budget/allowance.json"
-        if allowance
-        else f"the {budget:g} s every test has (cmake/native-presets.json)"
-        if budget
-        else "its time"
-    )
     return (
-        f"{label}: “{name}” ran past {where} and was stopped after {took:.0f} s. Make it cheaper (sample its sweep "
-        "with hba/core/test/sweep.h, render less), split it into tests that each fit, or "
-        + ("raise its allowance" if allowance else "add it to cmake/test-budget/allowance.json")
-        + " with the reason it needs longer."
+        f"{label}: “{name}” ran past {time_limit(label, name, budget, allowed)} and was stopped after {took:.0f} s. "
+        + cheaper((label, name) in allowed)
+    )
+
+
+def near_budget(
+    label: str, name: str, took: float, budget: float | None, allowed: Mapping[tuple[str, str], float]
+) -> str:
+    """What to do about a test that passed with little of its time left."""
+    return (
+        f"{label}: “{name}” passed in {took:.1f} s, near {time_limit(label, name, budget, allowed)}: a slower runner "
+        "would stop it. " + cheaper((label, name) in allowed)
     )
 
 
@@ -305,7 +327,7 @@ def junit_report(
 ) -> tuple[str, list[str]]:
     """The step summary's markdown and the lines to print: for each of CTest's JUnit files, its test count, the sum of
     its tests' times, its real time and its slowest tests (also printed as a `tests` notice), and every failed test,
-    with an error saying what to do about one stopped at its time. `outcome` is the test step's: with "failure" and no
+    with an error saying what to do about one stopped at its time and a warning about one that passed near it. `outcome` is the test step's: with "failure" and no
     failed test, the summary says the step failed elsewhere."""
     if not paths:
         return "### Tests\n\nNo JUnit results: the tests did not run.\n", []
@@ -315,6 +337,7 @@ def junit_report(
     total = 0
     failed: list[tuple[str, str, str]] = []
     recovered: list[tuple[str, str]] = []
+    near: dict[tuple[str, str], tuple[float, float]] = {}
     for path in paths:
         label = suite_label(path)
         try:
@@ -326,9 +349,14 @@ def junit_report(
         total += len(cases)
         for name, took, message, output in cases:
             if message is None:
-                for said in (line for line in output.splitlines() if line.startswith(RECOVERED)):
+                tries = [line for line in output.splitlines() if line.startswith(RECOVERED)]
+                for said in tries:
                     recovered.append((name, said.removeprefix(RECOVERED)))
                     lines.append(f"::warning title={RECOVERED_TITLE}::{command_data(f'{label}: {name}: {said}')}")
+                # A second try's time says nothing about the test's own.
+                limit = allowed.get((label, name), budget)
+                if limit and took > NEAR_LIMIT * limit and not tries:
+                    near[label, name] = max(near.get((label, name), (0.0, 0.0)), (took / limit, took))
                 continue
             failed.append((name, message, output))
             if message == "Timeout":
@@ -354,6 +382,16 @@ def junit_report(
             if (label, case_name) in allowed and case_name != name:
                 notice_lines.append(f"{label}: allowance={case_took:.1f} {case_name}")
         lines.append(f"::notice title={TESTS_TITLE}::{command_data(chr(10).join(notice_lines))}")
+    if near:
+        nearest = sorted(near.items(), key=lambda item: -item[1][0])
+        advice_lines = [near_budget(label, name, took, budget, allowed) for (label, name), (_, took) in nearest]
+        warned = advice_lines[:NEAR_LISTED]
+        if len(advice_lines) > NEAR_LISTED:
+            warned[-1] += f" {len(advice_lines) - NEAR_LISTED} more near their time are in the job's summary."
+        lines += [f"::warning title={BUDGET_TITLE}::{command_data(advice)}" for advice in warned]
+        markdown.append(
+            "### Tests near their time\n\n" + "\n".join(f"- {html.escape(advice)}" for advice in advice_lines) + "\n"
+        )
     if failed:
         out = [f"### Failed tests\n\n{len(failed)} of {total} tests failed.\n"]
         for name, message, output in failed[:MAX_LISTED]:
