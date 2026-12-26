@@ -376,7 +376,7 @@ struct Engine::Impl {
         }
     }
 
-    // The lattice that plays becomes the one that fades out (equal power, 10 ms), and a fresh one fades in at the
+    // The lattice that plays becomes the one that fades out over 10 ms, and a fresh one fades in at the
     // new settings.
     void beginModeFade(Topology topology, DrivePos drivePos, StereoMode stereoMode) noexcept HBA_NONBLOCKING {
         prevTopology = activeTopology;
@@ -671,9 +671,10 @@ struct Engine::Impl {
                     double oldL = 0.0, oldR = 0.0;
                     processRouted(xfadeLattice, xfadeMsPassDelay, prevStereoMode, prevTopology, prevDrivePos, osInL,
                                   osInR, prevMakeupL, prevMakeupR, sDrive, sAsym, foldType, fmScale, oldL, oldR);
-                    const double ang = xfadeMix * (hba::dsp::kPi * 0.5);
-                    const double gNew = std::sin(ang);
-                    const double gOld = std::cos(ang);
+                    // The two play nearly the same signal, so their gains add to one: at equal power they would
+                    // add up to 3 dB halfway.
+                    const double gNew = 0.5 - 0.5 * std::cos(hba::dsp::kPi * xfadeMix);
+                    const double gOld = 1.0 - gNew;
                     wL = gNew * wL + gOld * oldL;
                     wR = gNew * wR + gOld * oldR;
                     xfadeMix = std::min(1.0, xfadeMix + xfadeStep);
