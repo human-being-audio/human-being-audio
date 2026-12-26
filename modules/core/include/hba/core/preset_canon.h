@@ -74,7 +74,7 @@ inline std::error_code replacePresetText(const std::filesystem::path& path, cons
 inline std::string rewriteError(const Json& source, const Json& output, const auto& parameters) {
     if (!source.is_object() || !output.is_object())
         return "cannot verify preset rewrite";
-    for (const auto* key : {"version", "format"})
+    for (const auto* key : {"version", "schemaVersion", "format"})
         if (source.contains(key) && (!output.contains(key) || source[key] != output[key]))
             return std::string("cannot rewrite a preset with a different ") + key;
 

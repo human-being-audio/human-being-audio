@@ -192,9 +192,10 @@ inline std::string withPresetName(std::string_view text, std::string_view name) 
     return root.dump(2, ' ', false, hba::core::Json::error_handler_t::replace) + "\n";
 }
 
-// The version a preset says it was written in: its "version", or a numeric "format"; 0 when it says neither.
+// The version a preset says it was written in: its "version" or "schemaVersion", or a numeric "format"; 0 when it
+// says none.
 inline int presetVersionIn(const hba::core::Json& root) {
-    for (const char* key : {"version", "format"}) {
+    for (const char* key : {"version", "schemaVersion", "format"}) {
         const auto it = root.find(key);
         if (it != root.end() && it->is_number_integer())
             return it->get<int>();

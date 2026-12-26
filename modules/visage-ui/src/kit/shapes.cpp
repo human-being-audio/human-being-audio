@@ -223,7 +223,8 @@ class ShapeState {
     }
 
     // Where the shape the modulator plays sits: in the bank in view if it is there, else the first bank that
-    // has it. Empty while it plays a built-in wave, or a curve that is no shape on the shelves.
+    // has it. Of shapes drawn alike in a bank it is the one last picked. Empty while it plays a built-in wave, or a
+    // curve that is no shape on the shelves.
     struct Found {
         int bank = -1;
         int index = -1;
@@ -235,12 +236,17 @@ class ShapeState {
         const Curve current = m.curve(lane_);
         const auto search = [&](int b) -> std::optional<Found> {
             const int n = bankSize(b);
+            std::optional<Found> first;
             for (int i = 0; i < n; ++i) {
                 const Entry e = at(b, i);
-                if (e.shape && e.shape->curve == current)
+                if (!e.shape || e.shape->curve != current)
+                    continue;
+                if (e.key == picked_)
                     return Found{b, i};
+                if (!first)
+                    first = Found{b, i};
             }
-            return std::nullopt;
+            return first;
         };
         if (auto f = search(bank))
             return f;
@@ -251,6 +257,13 @@ class ShapeState {
                 return f;
         }
         return std::nullopt;
+    }
+
+    // Plays the shape picked from a bank.
+    void pick(const Entry& entry) {
+        picked_ = entry.key;
+        const Shape s = *entry.shape; // the model may have the library re-read meanwhile
+        apply(s);
     }
 
     // Plays a shape as one undo step: the curve, the modulator switched to it, and the length it was made for.
@@ -318,6 +331,7 @@ class ShapeState {
                 return true;
             }))
             return {};
+        picked_ = shapeKey(kUserBank, final);
         say("SAVED AS " + upper(final));
         return final;
     }
@@ -341,6 +355,8 @@ class ShapeState {
                 final = to + " " + std::to_string(k);
             target->name = final;
             const std::string oldKey = shapeKey(kUserBank, from), newKey = shapeKey(kUserBank, final);
+            if (picked_ == oldKey)
+                picked_ = newKey;
             for (auto& f : lib.favourites) {
                 if (f == oldKey)
                     f = newKey;
@@ -405,6 +421,7 @@ class ShapeState {
         for (const auto& f : library_.favourites)
             addText(f);
         add(bank);
+        addText(picked_);
         addText(note());
         return k.value();
     }
@@ -426,6 +443,7 @@ class ShapeState {
     int lane_;
     ShapeLibrary library_;
     std::vector<Entry> favouritesCache_;
+    std::string picked_; // the key of the shape last picked or saved, whichever others are drawn like it
     std::string note_;
     double noteUntil_ = 0.0;
 };
@@ -728,8 +746,7 @@ class ShapeBrowser final : public Panel {
                 close_();
             return;
         }
-        const Shape s = *entry.shape; // the library may be re-read below
-        state_->apply(s);
+        state_->pick(entry);
         redraw();
     }
 
@@ -1243,8 +1260,7 @@ class ShapeStrip final : public Panel {
         if (!e.shape)
             return;
         state_->bank = b;
-        const Shape s = *e.shape;
-        state_->apply(s);
+        state_->pick(e);
     }
 
     static std::string upper(std::string s) { return ShapeState::upper(std::move(s)); }

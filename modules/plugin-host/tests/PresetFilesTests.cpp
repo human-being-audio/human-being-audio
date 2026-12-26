@@ -317,6 +317,31 @@ TEST_CASE("An import is read and checked before anything is written", "[preset-f
     CHECK(readPresetImport(scratch.root / "absent.json", 2, ours).result.status == PresetFileStatus::missing);
 }
 
+TEST_CASE("A preset from a newer version is refused whichever field its product writes", "[preset-files]") {
+    const auto versionOf = [](std::string_view text) { return presetVersionIn(hba::core::Json::parse(text)); };
+    CHECK(versionOf(R"({"version": 4})") == 4);
+    CHECK(versionOf(R"({"schemaVersion": 4})") == 4);
+    CHECK(versionOf(R"({"format": 4})") == 4);
+    CHECK(versionOf(R"({"format": "hba"})") == 0);
+
+    // One Nitride ships, as a later Nitride would write it.
+    auto text = readText(fs::path(HBA_PRODUCTS_DIR) / "nitride/presets/00-init.json");
+    const int version = versionOf(text);
+    REQUIRE(version > 0);
+    const std::string field = "\"schemaVersion\": ";
+    const auto at = text.find(field + std::to_string(version));
+    REQUIRE(at != std::string::npos);
+    Scratch scratch;
+    writeText(scratch.root / "now.json", text);
+    CHECK(readPresetImport(scratch.root / "now.json", version, ours).result.ok());
+    writeText(scratch.root / "later.json", text.replace(at, field.size() + 1, field + std::to_string(version + 1)));
+    const auto later = readPresetImport(scratch.root / "later.json", version, ours).result;
+    CHECK(later.status == PresetFileStatus::newer);
+    const auto told = describePresetFile(later, "Nitride", "be imported");
+    CHECK(told.find("newer version of Nitride") != std::string::npos);
+    CHECK(told.find("pdate") != std::string::npos);
+}
+
 TEST_CASE("An import is written under its name, and a clash asks first", "[preset-files]") {
     Scratch scratch;
     Bin bin(scratch.root / "Trash");

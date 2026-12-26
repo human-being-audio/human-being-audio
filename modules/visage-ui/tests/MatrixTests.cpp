@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The matrix in the wide layout (hba/kit/motion.h: makeMatrixEditor), a press on each part of a row: what a click, a
-// drag and a finger leave in the matrix, and in how many undo steps.
+// drag and a finger leave in the matrix, and in how many undo steps. And the response editor's (hba/kit/mapping.h).
+#include <hba/kit/mapping.h>
 #include <hba/kit/motion.h>
+#include <hba/kit/page.h>
 #include <hba/kit/shell.h>
 
 #include <hba/ui/touch_router.h>
@@ -117,6 +119,22 @@ struct Matrix {
     ~Matrix() { shell.release(); }
 };
 
+// The Responses page in a window as wide as its design.
+struct Responses {
+    RoutesModel model;
+    hba::kit::Context context{model};
+    hba::kit::Shell shell{context, 1280.0f, 330.0f};
+    std::unique_ptr<hba::kit::Panel> panel = hba::kit::makeResponsesPage(context);
+
+    Responses() {
+        shell.place(panel.get(), {0.0f, 0.0f, 1280.0f, 330.0f});
+        shell.finish();
+        shell.openOffscreen(1280, 330);
+        shell.advance(2);
+    }
+    ~Responses() { shell.release(); }
+};
+
 // Where the first row's parts are: a source, what scales it, a destination and the middle of its bar.
 constexpr float kRow = 16.0f, kSource = 40.0f, kVia = 95.0f, kDest = 160.0f, kBar = 275.0f;
 
@@ -225,4 +243,57 @@ TEST_CASE("A bar dragged while the host moves its depth goes on from where the h
     shell.pointer(Pointer::up, kBar + 12.0f, kRow);
     CHECK(model.open == 0);
     CHECK(model.steps == 1);
+}
+
+TEST_CASE("A route's response and depth keep the hand while the host moves the depth", "[kit][matrix]") {
+    Responses page;
+    auto& [model, context, shell, panel] = page;
+    const Route patch{.source = 2, .dest = 1, .amount = 0.1f};
+    model.routes[0] = patch;
+    model.held.assign(0, model.depthKey(0), "Depth", 0.2f);
+    context.mapSource = 2;
+    context.mapSlot = 0;
+    shell.advance(2);
+
+    SECTION("its depth dragged") {
+        const visage::Point bar{1090.0f, 48.0f};
+        shell.pointer(Pointer::move, bar.x, bar.y);
+        shell.pointer(Pointer::down, bar.x, bar.y);
+        shell.pointer(Pointer::drag, bar.x + 4.0f, bar.y);
+        const float step = model.held.depth - 0.2f;
+        CHECK(step > 0.0f);
+        model.held.depth = -0.4f; // the host's automation
+        shell.pointer(Pointer::drag, bar.x + 8.0f, bar.y);
+        CHECK(std::abs(model.held.depth - (-0.4f + step)) < 1.0e-4f);
+        CHECK(model.held.moves == 2);
+
+        // A preset loaded under the pointer is still not dragged.
+        model.routes[0].dest = 2;
+        shell.pointer(Pointer::drag, bar.x + 12.0f, bar.y);
+        CHECK(model.routes[0] == Route{.source = 2, .dest = 2, .amount = patch.amount});
+        CHECK(model.held.moves == 2);
+        shell.pointer(Pointer::up, bar.x + 12.0f, bar.y);
+    }
+    SECTION("its curve drawn") {
+        const visage::Point plot{hba::kit::kCentreX + 309.0f, 145.0f};
+        shell.pointer(Pointer::move, plot.x, plot.y + 26.0f);
+        shell.pointer(Pointer::down, plot.x, plot.y + 26.0f); // a point added
+        shell.pointer(Pointer::up, plot.x, plot.y + 26.0f);
+        const auto added = model.routes[0].map;
+        REQUIRE_FALSE(added.empty());
+        shell.advance(60);
+
+        shell.pointer(Pointer::down, plot.x, plot.y + 26.0f);
+        shell.pointer(Pointer::drag, plot.x, plot.y + 52.0f);
+        const auto once = model.routes[0].map;
+        CHECK_FALSE(once == added);
+        model.held.depth = -0.4f;
+        shell.pointer(Pointer::drag, plot.x, plot.y + 78.0f);
+        CHECK_FALSE(model.routes[0].map == once);
+        shell.pointer(Pointer::up, plot.x, plot.y + 78.0f);
+        CHECK(model.held.depth == -0.4f);
+        CHECK(model.held.moves == 0);
+    }
+    CHECK(model.open == 0);
+    CHECK(model.routes[0].amount == patch.amount); // the patch keeps its own
 }
