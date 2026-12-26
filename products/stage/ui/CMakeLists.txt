@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(st_ui_brand "st_brand.h" "st::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/stage-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/stage-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/stage-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/stage-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/stage-tile.svg")
 
 add_library(st_ui STATIC
     include/st/ui/editor.h
