@@ -652,8 +652,12 @@ TEST_CASE("Swap, clear, copy and paste are each one undo step, and a locked pad 
     b.lockPad(4, false);
     b.pastePad(4);
     CHECK(b.padSound(4) == 5);
+    CHECK(b.padSound(1) == 5);
     REQUIRE(undo(p));
     CHECK_FALSE(b.padSource(4));
+    const auto kept = p.kit.get();
+    b.pastePad(1);
+    CHECK(p.kit.get() == kept);
     ready(b);
 }
 
@@ -1756,6 +1760,13 @@ TEST_CASE("A still editor allocates and writes nothing, a print renders only whe
     REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
     CHECK(b.beatFile().existsAsFile());
     CHECK(b.print(0) == kd::Browser::Print::none);
+
+    // The system may empty its temporary folder while the editor is open: the print is asked for and made again.
+    REQUIRE(b.beatFile().deleteFile());
+    CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+    model.dragExport(kd::ui::ExportKind::wav);
+    REQUIRE(untilWorkers([&] { return model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::ready; }));
+    CHECK(b.beatFile().existsAsFile());
     model.askPadPrint(0);
     REQUIRE(untilWorkers([&] { return b.print(0) == kd::Browser::Print::ready; }));
     CHECK(b.padFile(0).existsAsFile());

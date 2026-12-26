@@ -64,7 +64,7 @@ Json writeKitInto(Json root, const Kit& kit) {
             if (!pad.reference.empty())
                 entry["reference"] = pad.reference;
             if (!pad.sound.empty())
-                entry["sound"] = pad.sound;
+                entry["sound"] = soundName(pad.sound);
         }
         if (pad.locked)
             entry["locked"] = true;
@@ -121,8 +121,9 @@ bool readPad(const Json& entry, std::size_t i, Kit& kit, std::string* error) {
     if ((!pad.sha256.empty() && !isHex(pad.sha256)) ||
         (!pad.reference.empty() && (pad.sha256.empty() || !isHex(pad.reference))))
         return fail("its sound is not a SHA-256 with a reference");
-    if (pad.sound.size() > 256 || (pad.sha256.empty() && !pad.sound.empty()))
+    if (pad.sha256.empty() && !pad.sound.empty())
         return fail("its sound's name is not one sound's");
+    pad.sound = soundName(std::move(pad.sound));
     if (pad.fill && !pad.sha256.empty())
         return fail("a pad to fill names no sound");
     return true;
@@ -186,6 +187,16 @@ bool readKitFrom(const Json& root, Kit& out, std::string* error) {
     return true;
 }
 } // namespace
+
+std::string soundName(std::string name) {
+    std::size_t cut = 256;
+    if (name.size() <= cut)
+        return name;
+    while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xc0) == 0x80)
+        --cut;
+    name.resize(cut);
+    return name;
+}
 
 std::string modCurveKey(int mod) { return "mod" + std::to_string(std::clamp(mod, 0, kModCount - 1) + 1) + "Curve"; }
 

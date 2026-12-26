@@ -1335,7 +1335,7 @@ void Browser::adopt() {
                 const auto& ref = work->references[i] = PadReference::from(*data, drawn[i]);
                 pad.sha256 = digest(ref->sound).toStdString();
                 pad.reference = ref->key.toStdString();
-                pad.sound = ref->sound.caption().toStdString();
+                pad.sound = soundName(ref->sound.caption().toStdString());
                 pad.fill = false;
                 written = true;
             }
@@ -1547,7 +1547,7 @@ void Browser::placePads(const Pads& next, bool hand) {
         auto& pad = kit.pads[i];
         pad.sha256 = ref ? digest(ref->sound).toStdString() : std::string{};
         pad.reference = ref ? ref->key.toStdString() : std::string{};
-        pad.sound = ref ? ref->sound.caption().toStdString() : std::string{};
+        pad.sound = ref ? soundName(ref->sound.caption().toStdString()) : std::string{};
         pad.fill = false;
         resetRegion(params, i);
         // A map sound placed by hand names a Flex pad's label. A recalled one keeps the pad's.
@@ -1572,7 +1572,7 @@ void Browser::put(Id pad, std::shared_ptr<const PadReference> ref) {
     auto& entry = kit.pads[pad];
     entry.sha256 = digest(placed.sound).toStdString();
     entry.reference = placed.key.toStdString();
-    entry.sound = placed.sound.caption().toStdString();
+    entry.sound = soundName(placed.sound.caption().toStdString());
     entry.fill = false;
     if (pad >= kFlex)
         kit.labels[pad] = static_cast<std::uint8_t>(placed.sound.label());
@@ -1625,8 +1625,9 @@ void Browser::copyPad(Id pad) {
 }
 bool Browser::canPaste() const { return work->clipboard != nullptr; }
 void Browser::pastePad(Id pad) {
-    if (work->clipboard)
-        files->place(pad, work->clipboard);
+    const auto& held = work->clipboard;
+    if (pad < kPads && held && !(work->references[pad] && work->references[pad]->key == held->key))
+        put(pad, held);
 }
 void Browser::focus(Match mode) {
     if (state.match == mode)
@@ -1850,7 +1851,9 @@ Browser::Print Browser::print(Id what) const {
     const auto& now = files->job(*this, revision);
     if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat))
         return Print::none;
-    if (files->freshFor(*this, revision)[what])
+    // The system may have emptied its temporary folder since.
+    if (files->freshFor(*this, revision)[what] &&
+        (what < kPads ? files->freshDone->pads[what] : files->freshDone->beat).existsAsFile())
         return Print::ready;
     const auto done = files->drags.latest();
     const bool answered = done && done->ticket >= files->asked.ticket;
