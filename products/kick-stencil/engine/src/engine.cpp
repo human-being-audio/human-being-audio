@@ -1134,7 +1134,8 @@ struct Engine::Impl {
                 v.played = p;
         bus = p;
 
-        // The internal clock runs whether or not the pattern does. A playing host keeps its own place.
+        // The internal clock runs whether or not the pattern does. A playing host keeps its own place, and sets the
+        // clock.
         if (seqOn && !wasRunning && !tr.playing) {
             internalPpq = 0.0;
             lastSeqStep = -1;
@@ -1196,6 +1197,7 @@ struct Engine::Impl {
                 lastRatchetSub = -1;
             }
             expectedPpq = tr.ppq + ppqPerSample * static_cast<double>(numSamples);
+            internalPpq = loop.place(expectedPpq); // where the pattern goes on from if the host stops here
             heardPpq = std::max(heardUpTo, expectedPpq - ppqPerSample);
         }
         wasPlaying = tr.playing;
