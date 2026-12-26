@@ -260,7 +260,7 @@ inline constexpr std::array<std::string_view, 8> captureLen{"1/4 bar", "1/2 bar"
 inline constexpr std::array<std::string_view, 2> padMode{"Linear 2×", "Circular 1×"};
 inline constexpr std::array<std::string_view, 8> reorderMode{"Chrono",     "Reverse",     "Pitch Up",   "Pitch Down",
                                                              "Loud First", "Quiet First", "Interleave", "Shuffle"};
-inline constexpr std::array<std::string_view, 4> snapDiv{"1/4", "1/8", "1/16", "1/32"};
+inline constexpr std::array<std::string_view, 4> snapDiv{"4 steps", "8 steps", "16 steps", "32 steps"};
 inline constexpr std::array<std::string_view, 2> envSource{"Input", "Sidechain"};
 inline constexpr std::array<std::string_view, 3> quality{"Compact 64k", "Standard 128k", "Full 256k"};
 inline constexpr auto& modRate = hba::dsp::kLaneLengthLabels;

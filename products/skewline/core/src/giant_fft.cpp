@@ -501,7 +501,7 @@ void GroupDelayTransformer::cluster(float stereoSign, FieldReport* writeReport) 
         }
     }
 
-    const int divs = 4 << std::clamp(settings.snapDiv, 0, 3); // 4, 8, 16, 32 steps per capture
+    const int divs = 4 << std::clamp(settings.snapDiv, 0, 3);
     const float gridStep = static_cast<float>(copyLen) / static_cast<float>(divs);
     const float lenF = static_cast<float>(copyLen);
 
