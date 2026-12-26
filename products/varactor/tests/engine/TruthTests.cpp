@@ -1825,20 +1825,21 @@ TEST_CASE("A hot resonance rings as loud at each sample rate and Quality", "[eng
     });
 }
 
-TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[engine][truth][oscillator]") {
+TEST_CASE("The wave's steps and hard sync's are band-limited where feedback moves them",
+          "[engine][truth][oscillator]") {
     // The modulator's cycle is a whole number of the record's bins, so whatever lands between its harmonics is an
     // alias.
     constexpr std::size_t kRecord = 32768;
     constexpr double kRate = 96000.0, kHeardHz = 16000.0;
     const auto fft = std::make_unique<hba::dsp::RealFft<static_cast<int>(kRecord)>>();
     fft->prepare(static_cast<int>(kRecord));
-    const auto aliasesDb = [&](vr::OscShape shape, double symmetry, std::size_t bin, double ratio) {
+    const auto aliasesDb = [&](vr::OscShape shape, vr::XModMode mode, double symmetry, std::size_t bin, double index,
+                               double feedback) {
         vr::dsp::ComplexOscLayer layer;
         layer.reset();
         const double hz = static_cast<double>(bin) * kRate / static_cast<double>(kRecord);
         const auto next = [&] {
-            return layer.tick(hz, hz, kRate, shape, vr::XModMode::sync, symmetry, std::log2(ratio) / 3.0, 0.0, 0.0)
-                .mainSig;
+            return layer.tick(hz, hz, kRate, shape, mode, symmetry, index, feedback, 0.0).mainSig;
         };
         for (std::size_t i = 0; i < 4096; ++i)
             next();
@@ -1861,15 +1862,37 @@ TEST_CASE("Hard sync's steps are band-limited on both sides, in every shape", "[
         }
         return 10.0 * std::log10(aliases / harmonics);
     };
-    for (const auto shape : {vr::OscShape::sine, vr::OscShape::triangle, vr::OscShape::saw, vr::OscShape::pulse}) {
+    using Shape = vr::OscShape;
+    using Mode = vr::XModMode;
+    for (const auto shape : {Shape::sine, Shape::triangle, Shape::saw, Shape::pulse}) {
         for (const double symmetry : {0.3, 0.5}) {
             for (const double ratio : {1.05, 1.37, 2.6}) {
+                const double index = std::log2(ratio) / 3.0;
                 CAPTURE(static_cast<int>(shape), symmetry, ratio);
-                CHECK(aliasesDb(shape, symmetry, 75u, ratio) < -62.0);
-                CHECK(aliasesDb(shape, symmetry, 301u, ratio) < -50.0);
+                CHECK(aliasesDb(shape, Mode::sync, symmetry, 75u, index, 0.0) < -62.0);
+                CHECK(aliasesDb(shape, Mode::sync, symmetry, 301u, index, 0.0) < -50.0);
             }
         }
     }
+    // Osc Feedback moves the phase the wave is read at from one sample to the next.
+    for (const auto shape : {Shape::saw, Shape::pulse}) {
+        for (const double feedback : {0.1, 0.3}) {
+            CAPTURE(static_cast<int>(shape), feedback);
+            for (const auto mode : {Mode::tzFm, Mode::sync, Mode::ring, Mode::dualFold}) {
+                CAPTURE(static_cast<int>(mode));
+                CHECK(aliasesDb(shape, mode, 0.5, 150u, 0.0, feedback) < -62.0);
+            }
+            CHECK(aliasesDb(shape, Mode::tzFm, 0.5, 150u, 0.2, feedback) < -62.0);
+            CHECK(aliasesDb(shape, Mode::feedback, 0.5, 150u, 0.3, feedback) < -44.0);
+            for (const double ratio : {1.37, 2.2, 5.5})
+                CHECK(aliasesDb(shape, Mode::sync, 0.5, 150u, std::log2(ratio) / 3.0, feedback) < -56.0);
+            // Restarted just before the wave would have wrapped, it wraps again at once.
+            CHECK(aliasesDb(shape, Mode::sync, 0.5, 150u, std::log2(2.6) / 3.0, feedback) < -39.0);
+        }
+    }
+    // Feedback's loop is driven by that saw.
+    CHECK(aliasesDb(Shape::feedback, Mode::tzFm, 0.5, 150u, 0.2, 0.3) < -48.0);
+    CHECK(aliasesDb(Shape::feedback, Mode::sync, 0.5, 150u, std::log2(1.37) / 3.0, 0.3) < -48.0);
 }
 
 namespace {
