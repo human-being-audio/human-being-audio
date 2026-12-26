@@ -174,7 +174,7 @@
         },
         {
             "amount": 0.45,
-            "dest": "tankGlide",
+            "dest": "tankMix",
             "source": "Wheel"
         },
         {

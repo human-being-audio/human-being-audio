@@ -20,20 +20,6 @@ inline constexpr double kTwoPi = 2.0 * std::numbers::pi_v<double>;
 inline constexpr int kFeedbackBufSize = 8192; // Float ring buffer: supports down to ~24 Hz at 4x@48k & 47 Hz at 4x@96k
 inline constexpr int kFeedbackBufMask = kFeedbackBufSize - 1;
 
-inline double polyBlep(double t, double dt) noexcept HBA_NONBLOCKING {
-    if (dt <= 1.0e-9)
-        return 0.0;
-    if (t < dt) {
-        const double u = t / dt;
-        return u + u - u * u - 1.0;
-    }
-    if (t > 1.0 - dt) {
-        const double u = (t - 1.0) / dt;
-        return u * u + u + u + 1.0;
-    }
-    return 0.0;
-}
-
 inline double cyclePart(double phase) noexcept HBA_NONBLOCKING { return phase - std::floor(phase); }
 
 // What band-limiting adds to the sample `ago` samples after a step up of 1 (negative: before it).
@@ -42,72 +28,64 @@ inline double stepResidue(double ago) noexcept HBA_NONBLOCKING {
     return (ago < 0.0 ? 0.5 : -0.5) * m * m;
 }
 
-// Hard sync `ago` samples since (negative: still to come), which takes the wave from phase `from` to phase `to`.
-struct Restart {
-    double ago = 2.0;
-    double from = 0.0;
-    double to = 0.0;
-};
-
-// What band-limiting adds to a saw at `phase`, `offset` on from the wave's own. By a restart that is the saw's step
-// there, and only those of its own wraps that the restart leaves it.
-inline double sawEdge(double phase, double dt, double offset, const Restart* restart) noexcept HBA_NONBLOCKING {
-    if (restart == nullptr)
-        return -polyBlep(cyclePart(phase), dt);
-    const double from = cyclePart(restart->from + offset), to = cyclePart(restart->to + offset);
-    return 2.0 * ((to - from) * stepResidue(restart->ago) - stepResidue(restart->ago + from / dt) -
-                  stepResidue(restart->ago - (1.0 - to) / dt));
+// How much of a second saw, `sym` of a cycle on, Symmetry blends into the saw.
+inline double sawSecond(double sym) noexcept HBA_NONBLOCKING {
+    const double off = std::abs(sym - 0.5);
+    return off < 1.0e-3 ? 0.0 : 0.63 * off;
 }
 
-// Band-limited carrier/modulator evaluation with symmetry warp (0..1).
-inline double evalCoreWave(OscShape shape, double phase, double dt, double sym,
-                           const Restart* restart = nullptr) noexcept HBA_NONBLOCKING {
+// The carrier/modulator wave at `phase` with symmetry warp (0..1), its steps as sharp as they are.
+inline double coreWave(OscShape shape, double phase, double sym) noexcept HBA_NONBLOCKING {
     const double p = cyclePart(phase);
-    // A wave without steps of its own has only the restart's.
-    const auto smooth = [&](auto&& wave) noexcept HBA_NONBLOCKING {
-        const double y = wave(p);
-        return restart == nullptr
-                   ? y
-                   : y + (wave(cyclePart(restart->to)) - wave(cyclePart(restart->from))) * stepResidue(restart->ago);
-    };
     const double s = std::clamp(sym, 0.06, 0.94);
     switch (shape) {
     case OscShape::sine: {
         // Phase-skewed sine: s = 0.5 is pure sine; off-center adds smooth warm 2nd harmonic belly.
         const double skew = (s - 0.5) * 1.15;
-        return smooth([skew](double at) noexcept HBA_NONBLOCKING {
-            return std::sin(kTwoPi * (at + skew * (0.5 / std::numbers::pi_v<double>)*std::sin(kTwoPi * at)));
-        });
+        return std::sin(kTwoPi * (p + skew * (0.5 / std::numbers::pi_v<double>)*std::sin(kTwoPi * p)));
     }
-    case OscShape::triangle: {
+    case OscShape::triangle:
         // Variable-symmetry triangle (saw-down <-> symmetric triangle <-> saw-up).
-        return smooth([s](double at) noexcept HBA_NONBLOCKING {
-            return at < s ? -1.0 + 2.0 * (at / s) : 1.0 - 2.0 * ((at - s) / (1.0 - s));
-        });
-    }
+        return p < s ? -1.0 + 2.0 * (p / s) : 1.0 - 2.0 * ((p - s) / (1.0 - s));
     case OscShape::saw: {
-        const double raw = 2.0 * p - 1.0 + sawEdge(p, dt, 0.0, restart);
-        if (std::abs(s - 0.5) < 1.0e-3)
-            return raw;
-        const double p2 = p + s;
-        const double p2w = p2 - std::floor(p2);
-        const double saw2 = 2.0 * p2w - 1.0 + sawEdge(p2w, dt, s, restart);
-        const double blend = std::abs(s - 0.5) * 1.4;
-        return raw * (1.0 - 0.45 * blend) + saw2 * (0.45 * blend);
+        const double raw = 2.0 * p - 1.0;
+        const double second = sawSecond(s);
+        return second == 0.0 ? raw : raw * (1.0 - second) + (2.0 * cyclePart(p + s) - 1.0) * second;
     }
-    case OscShape::pulse: {
-        double raw = (p < s) ? 1.0 : -1.0;
-        raw -= sawEdge(p, dt, 0.0, restart);
-        raw += sawEdge(p - s, dt, -s, restart);
+    case OscShape::pulse:
         // Remove DC offset of asymmetric pulse width.
-        const double dc = 2.0 * s - 1.0;
-        return raw - dc;
-    }
+        return ((p < s) ? 1.0 : -1.0) - (2.0 * s - 1.0);
     case OscShape::feedback:
     case OscShape::count:
         break;
     }
     return std::sin(kTwoPi * p);
+}
+
+// Calls `step(height, at)` for each step the wave takes as its phase runs evenly from `from` to `to`, `at` of the way
+// there. Running backwards through zero, it takes them the other way up.
+template <typename Step>
+void coreSteps(OscShape shape, double from, double to, double sym, const Step& step) noexcept HBA_NONBLOCKING {
+    const auto edge = [&](double place, double height) noexcept HBA_NONBLOCKING {
+        const double before = std::floor(from - place), after = std::floor(to - place);
+        if (before == after)
+            return;
+        const double way = after > before ? 1.0 : -1.0;
+        const int passes = static_cast<int>(std::min(std::abs(after - before), 8.0));
+        const double first = (after > before ? before + 1.0 : before) + place;
+        for (int i = 0; i < passes; ++i)
+            step(way * height, std::clamp((first + way * i - from) / (to - from), 0.0, 1.0));
+    };
+    const double s = std::clamp(sym, 0.06, 0.94);
+    if (shape == OscShape::saw) {
+        const double second = sawSecond(s);
+        edge(0.0, -2.0 * (1.0 - second));
+        if (second != 0.0)
+            edge(1.0 - s, -2.0 * second);
+    } else if (shape == OscShape::pulse) {
+        edge(0.0, 2.0);
+        edge(s, -2.0);
+    }
 }
 
 // JP-8000 inspired Feedback Oscillator: tuned fractional cubic-Hermite comb loop with soft saturation & DC block.
@@ -175,6 +153,7 @@ struct ComplexOscLayer {
     double prevFb1 = 0.0;
     double prevFb2 = 0.0;
     double prevMod = 0.0;
+    double lastEval = 0.0, lastOffset = 0.0; // where the wave was read, and how far feedback had moved that
     double syncDelaySig = 0.0;
     bool syncDelayPrimed = false;
     double ringModLp = 0.0;
@@ -186,6 +165,8 @@ struct ComplexOscLayer {
         prevFb1 = 0.0;
         prevFb2 = 0.0;
         prevMod = 0.0;
+        lastEval = carrierPhase;
+        lastOffset = 0.0;
         syncDelaySig = 0.0;
         syncDelayPrimed = false;
         ringModLp = 0.0;
@@ -207,10 +188,8 @@ struct ComplexOscLayer {
         const double fbSmooth = 0.5 * (prevFb1 + prevFb2);
 
         // Advance modulator oscillator (with optional cross-feedback from carrier in Feedback mode).
-        double modPhaseEval = modPhase;
-        if (xmod == XModMode::feedback) {
-            modPhaseEval += fbSmooth * (0.35 * fmIndex + 0.25 * fbAmount);
-        }
+        const double modFbDepth = xmod == XModMode::feedback ? 0.35 * fmIndex + 0.25 * fbAmount : 0.0;
+        const double modPhaseEval = modPhase + fbSmooth * modFbDepth;
         const double modSig = std::sin(kTwoPi * (modPhaseEval - std::floor(modPhaseEval)));
         modPhase += dtM;
         bool modWrapped = false;
@@ -221,88 +200,115 @@ struct ComplexOscLayer {
 
         // Advance carrier according to XModMode.
         double dtCEff = dtC;
-        double phaseOffset = 0.0;
         double crossBias = 0.0;
 
         bool syncReset = false;
-        double syncFracAfter = 0.0;
-        double syncPrePhase = 0.0;
+        double fbDepth = 0.25 * fbAmount;
+        double modDepth = 0.0;
+        double tzDepth = 0.0;
         if (xmod == XModMode::tzFm) {
             // True Thru-Zero Linear FM: instantaneous frequency reverses cleanly through zero;
             // gentle anti-alias taper only when carrier+modulator approach Nyquist on top octaves.
             const double hiGuard = 1.0 / (1.0 + std::pow(std::max(0.0, (carrierHz + modHz) / (safeFs * 0.28)), 2.0));
-            const double tzDepth = fmIndex * fmIndex * 6.2 * hiGuard;
+            tzDepth = fmIndex * fmIndex * 6.2 * hiGuard;
             dtCEff = dtC * (1.0 + tzDepth * modSig);
-            phaseOffset = fbSmooth * (0.28 * fbAmount);
+            fbDepth = 0.28 * fbAmount;
         } else if (xmod == XModMode::sync) {
-            // Hard Sync: carrier frequency swept up to +3 octaves and reset on modulator wrap with exact PolyBLEP.
-            const double syncRatio = std::exp2(fmIndex * 3.0);
-            dtCEff = std::clamp(dtC * syncRatio, 1.0e-6, 0.44);
-            if (modWrapped && fmIndex > 0.005) {
-                syncFracAfter = std::clamp(modPhase / std::max(dtM, 1.0e-7), 0.0, 1.0);
-                syncPrePhase = carrierPhase + (1.0 - syncFracAfter) * dtCEff;
-                syncPrePhase -= std::floor(syncPrePhase);
-                const double overshoot = syncFracAfter * dtCEff;
-                carrierPhase = overshoot - std::floor(overshoot);
-                syncReset = true;
-            }
-            phaseOffset = fbSmooth * (0.22 * fbAmount);
+            // Hard Sync: carrier frequency swept up to +3 octaves and reset on modulator wrap.
+            dtCEff = std::clamp(dtC * std::exp2(fmIndex * 3.0), 1.0e-6, 0.44);
+            syncReset = modWrapped && fmIndex > 0.005;
+            fbDepth = 0.22 * fbAmount;
         } else if (xmod == XModMode::feedback) {
-            phaseOffset = modSig * (0.48 * fmIndex) + fbSmooth * (0.42 * fbAmount);
+            modDepth = 0.48 * fmIndex;
+            fbDepth = 0.42 * fbAmount;
         } else if (xmod == XModMode::dualFold) {
-            phaseOffset = fbSmooth * (0.22 * fbAmount);
+            fbDepth = 0.22 * fbAmount;
             crossBias = modSig * fmIndex * 0.85;
-        } else {
-            // Ring mode
-            phaseOffset = fbSmooth * (0.25 * fbAmount);
         }
+        const double phaseOffset = modSig * modDepth + fbSmooth * fbDepth;
 
-        if (!syncReset)
+        // Hard sync restarts the carrier `restartAt` of the way into this sample, where the wave is read at one phase
+        // and then at another. The offset runs on through it.
+        double restartAt = 1.0, restartFrom = 0.0, restartTo = 0.0;
+        if (syncReset) {
+            const double since = std::clamp(modPhase / std::max(dtM, 1.0e-7), 0.0, 1.0);
+            restartAt = 1.0 - since;
+            restartTo = lastOffset + restartAt * (phaseOffset - lastOffset);
+            restartFrom = carrierPhase + restartAt * dtCEff + restartTo;
+            carrierPhase = since * dtCEff;
+        } else {
             carrierPhase += dtCEff;
-        carrierPhase -= std::floor(carrierPhase);
+        }
+        const double cycles = std::floor(carrierPhase);
+        carrierPhase -= cycles;
 
         const double evalP = carrierPhase + phaseOffset;
         const double evalPWrapped = evalP - std::floor(evalP);
-        const double fbNow = std::sin(kTwoPi * evalPWrapped);
-        double carrierSig = 0.0;
-        const double clampedDt = std::min(std::abs(dtCEff), 0.42);
-        if (shape == OscShape::feedback) {
-            const double sawDrive = evalCoreWave(OscShape::saw, evalP, clampedDt, 0.5);
-            carrierSig = fbLine.tick(sawDrive, carrierHz, safeFs, fbAmount, oscSym);
-        } else {
-            carrierSig = evalCoreWave(shape, evalP, clampedDt, oscSym);
-            if (fbAmount > 0.01 && xmod != XModMode::feedback) {
-                const double fbWave = std::sin(kTwoPi * (evalPWrapped + 0.18 * fbAmount * fbSmooth));
-                carrierSig = carrierSig * (1.0 - 0.30 * fbAmount) + fbWave * (0.30 * fbAmount);
-            }
-        }
+        double fbNow = std::sin(kTwoPi * evalPWrapped);
+        const OscShape played = shape == OscShape::feedback ? OscShape::saw : shape;
+        const double playedSym = shape == OscShape::feedback ? 0.5 : oscSym;
+        double carrierSig = coreWave(played, evalP, playedSym);
+        const bool addsSine = fbAmount > 0.01 && xmod != XModMode::feedback && shape != OscShape::feedback;
+        const double wet = addsSine ? 1.0 - 0.30 * fbAmount : 1.0;
+        const auto sineAt = [&](double at) noexcept HBA_NONBLOCKING {
+            return std::sin(kTwoPi * (at + 0.18 * fbAmount * fbSmooth));
+        };
+        if (addsSine)
+            carrierSig = carrierSig * wet + sineAt(evalPWrapped) * (0.30 * fbAmount);
 
-        // Hard sync is known only once it has happened, so the carrier plays a sample late and both sides are
-        // corrected.
-        if (xmod == XModMode::sync && shape != OscShape::feedback) {
+        // What a step `at` of the way from the last sample to this one adds to each, for both to be band-limited.
+        double before = 0.0;
+        const auto step = [&](double height, double at) noexcept HBA_NONBLOCKING {
+            before += wet * height * stepResidue(-at);
+            carrierSig += wet * height * stepResidue(1.0 - at);
+        };
+        if (syncReset) {
+            coreSteps(played, lastEval, restartFrom, playedSym,
+                      [&](double height, double at) noexcept HBA_NONBLOCKING { step(height, at * restartAt); });
+            step(coreWave(played, restartTo, playedSym) - coreWave(played, restartFrom, playedSym), restartAt);
+            coreSteps(played, restartTo, evalP + cycles, playedSym,
+                      [&](double height, double at) noexcept HBA_NONBLOCKING {
+                          step(height, restartAt + at * (1.0 - restartAt));
+                      });
+            if (addsSine)
+                step((sineAt(restartTo) - sineAt(restartFrom)) * (0.30 * fbAmount) / wet, restartAt);
+            // Feedback hears the restart too, and moves the samples after it by when it came, not by the sample.
+            const double jump = std::sin(kTwoPi * restartTo) - std::sin(kTwoPi * restartFrom);
+            prevFb1 += jump * stepResidue(-restartAt);
+            fbNow += jump * stepResidue(1.0 - restartAt);
+        } else {
+            coreSteps(played, lastEval, evalP + cycles, playedSym, step);
+        }
+        lastEval = evalP;
+        lastOffset = phaseOffset;
+
+        // The last sample had its share of an ordinary step as it played, from where the next one would be read. Hard
+        // sync is known only once it has happened, so with it the carrier plays a sample late.
+        if (xmod == XModMode::sync) {
             if (!syncDelayPrimed) {
                 syncDelaySig = carrierSig;
                 syncDelayPrimed = true;
             } else {
-                double emitted = syncDelaySig;
-                double nextCurr = carrierSig;
-                if (syncReset) {
-                    // Both samples beside the restart, as they are with it rather than with the cycle it cut short.
-                    const double wet = fbAmount > 0.01 ? 1.0 - 0.30 * fbAmount : 1.0;
-                    const double from = syncPrePhase + phaseOffset;
-                    const double lastPhase = from - (1.0 - syncFracAfter) * dtCEff;
-                    const Restart next{syncFracAfter - 1.0, from, phaseOffset}, now{syncFracAfter, from, phaseOffset};
-                    emitted += wet * (evalCoreWave(shape, lastPhase, clampedDt, oscSym, &next) -
-                                      evalCoreWave(shape, lastPhase, clampedDt, oscSym));
-                    nextCurr += wet * (evalCoreWave(shape, evalP, clampedDt, oscSym, &now) -
-                                       evalCoreWave(shape, evalP, clampedDt, oscSym));
-                }
-                syncDelaySig = nextCurr;
-                carrierSig = emitted;
+                const double late = syncDelaySig + before;
+                syncDelaySig = carrierSig;
+                carrierSig = late;
             }
         } else {
             syncDelayPrimed = false;
+            if (played == OscShape::saw || played == OscShape::pulse) {
+                const double fbNext = 0.5 * (fbNow + prevFb1);
+                double next = carrierPhase + dtCEff + fbNext * fbDepth;
+                if (xmod == XModMode::tzFm)
+                    next += dtC * tzDepth * (std::sin(kTwoPi * modPhase) - modSig);
+                else if (xmod == XModMode::feedback)
+                    next += modDepth * std::sin(kTwoPi * (modPhase + fbNext * modFbDepth));
+                coreSteps(played, evalP, next, playedSym, [&](double height, double at) noexcept HBA_NONBLOCKING {
+                    carrierSig += wet * height * stepResidue(-at);
+                });
+            }
         }
+        if (shape == OscShape::feedback)
+            carrierSig = fbLine.tick(carrierSig, carrierHz, safeFs, fbAmount, oscSym);
 
         // Apply Ring or Dual-Fold modulation.
         double mainSig = carrierSig;

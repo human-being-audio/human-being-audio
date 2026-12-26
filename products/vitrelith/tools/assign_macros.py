@@ -199,7 +199,7 @@ MACROS = {
         ("Body", {"wgLevel": (-0.76, EASE), "bodyLevel": 0.56, "bodyInharm": 0.78}),
         ("Hollow", {"formantVowel": (-0.86, EASE), "formantShift": 0.72, "formantMix": 0.46}),
         ("Snap", {"ampSustain": (-0.76, EASE), "wgDecay": -0.68, "wgDamp": 0.48}),
-        ("Chamber", {"tankMix": (0.74, EASE), "tankGlide": -0.58, "tankDecay": 0.36}),
+        ("Chamber", {"tankMix": (0.74, EASE), "tankSize": 0.22, "tankDecay": 0.36}),
     ],
     "18-chrome-neuro-roller.json": [
         ("Growl", {"filtDrive": (0.3, EARLY), "filtCutoff": 0.38, "vpmFeedback": (0.36, LATE), "outputGain": -0.08}),

@@ -205,18 +205,35 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
     std::vector<hba::core::SmfEvent> events;
     events.reserve(static_cast<std::size_t>(totalSteps) * 4u);
     const auto lockStep = [&](int i) -> const SeqStep& { return pattern.steps[static_cast<std::size_t>(i % lLen)]; };
-    // Nothing where the step is off or its chance doesn't come up.
+    const auto ratchets = [&](int i) { return std::clamp<int>(lockStep(i).ratchet, 1, 4); };
+    const auto skipped = [&](int i) { // its chance doesn't come up
+        const int prob = lockStep(i).prob;
+        const std::uint32_t h =
+            (static_cast<std::uint32_t>(i) * 2654435761u) ^ (static_cast<std::uint32_t>(i % lLen) * 1597334677u);
+        return prob < 100 && static_cast<int>(h % 100u) >= prob;
+    };
     const auto noteAt = [&](int i) -> std::optional<std::uint8_t> {
         const auto& pSt = pattern.steps[static_cast<std::size_t>(i % pLen)];
-        if (!pSt.active)
+        if (!pSt.active || skipped(i))
             return std::nullopt;
-        if (const int prob = lockStep(i).prob; prob < 100) {
-            const std::uint32_t h =
-                (static_cast<std::uint32_t>(i) * 2654435761u) ^ (static_cast<std::uint32_t>(i % lLen) * 1597334677u);
-            if (static_cast<int>(h % 100u) >= prob)
-                return std::nullopt;
-        }
         return static_cast<std::uint8_t>(std::clamp(baseNote + static_cast<int>(pSt.semi), 0, 127));
+    };
+    // The place `lengths` of a ratchet after ratchet `r` of step `i` starts; ratchet and step may be one past their
+    // last.
+    const auto after = [&](int i, int r, const auto& lengths) {
+        return [&, i, r](const SeqTiming& t) {
+            const bool odd = (i & 1) != 0;
+            const double swing = std::clamp(t.swing, 0.0, 1.0) * 0.32;
+            const double startQ = static_cast<double>(i) * stepQ + (odd ? swing * stepQ : 0.0);
+            const double lengthQ = stepQ * (odd ? (1.0 - swing) : (1.0 + swing)) / static_cast<double>(ratchets(i));
+            return startQ + (static_cast<double>(r) + lengths(t)) * lengthQ;
+        };
+    };
+    constexpr auto start = [](const SeqTiming&) { return 0.0; };
+    constexpr auto gate = [](const SeqTiming& t) { return std::clamp(t.gate, 0.05, 1.0); };
+    constexpr auto overlap = [](const SeqTiming&) { return 1.08; }; // tells a synth that plays the file to glide
+    const auto tickAt = [&](double beat, std::uint32_t low, std::uint32_t high) {
+        return static_cast<std::uint32_t>(std::clamp<long long>(std::llround(beat * kPpq), low, high));
     };
     bool tied = false; // the note before holds on into this one
     for (int i = 0; i < totalSteps; ++i) {
@@ -224,45 +241,33 @@ std::vector<std::uint8_t> buildSeqMidiBytes(const SeqPattern& pattern, int pitch
         if (!note)
             continue;
         const auto& lSt = lockStep(i);
-        const bool odd = (i & 1) != 0;
-        const int ratch = std::clamp<int>(lSt.ratchet, 1, 4);
+        const int ratch = ratchets(i);
         const std::uint8_t vel = lSt.accent ? 122u : 94u;
-        struct Ratchet {
-            double start, length;
-        };
-        const auto ratchetAt = [&](int r, const SeqTiming& t) {
-            const double swing = std::clamp(t.swing, 0.0, 1.0) * 0.32;
-            const double startQ = static_cast<double>(i) * stepQ + (odd ? swing * stepQ : 0.0);
-            const double stepSpanQ = stepQ * (odd ? (1.0 - swing) : (1.0 + swing));
-            const double subStepQ = stepSpanQ / static_cast<double>(ratch);
-            return Ratchet{startQ + static_cast<double>(r) * subStepQ, subStepQ};
-        };
-        const auto strike = [&](int r) { return [&, r](const SeqTiming& t) { return ratchetAt(r, t).start; }; };
-        double onQ = firstBeat(static_cast<double>(i) * stepQ, strike(0));
+        double onQ = firstBeat(static_cast<double>(i) * stepQ, after(i, 0, start));
         for (int r = 0; r < ratch; ++r) {
-            const bool slideTail = lSt.slide && (r == ratch - 1);
-            const double offQ = firstBeat(onQ, [&](const SeqTiming& t) {
-                const auto at = ratchetAt(r, t);
-                const double gate = std::clamp(t.gate, 0.05, 1.0);
-                const double durQ = slideTail ? (at.length * 1.08)
-                                              : std::max(0.03, at.length * (ratch > 1 ? std::min(gate, 0.90) : gate));
-                return at.start + durQ;
-            });
-            const double nextQ = r + 1 < ratch ? firstBeat(onQ, strike(r + 1)) : 0.0;
-            const auto tOn =
-                static_cast<std::uint32_t>(std::clamp<long long>(std::llround(onQ * kPpq), 0, endTick - 1));
-            const auto nextSubTick =
-                (r + 1 < ratch)
-                    ? static_cast<std::uint32_t>(std::clamp<long long>(std::llround(nextQ * kPpq), tOn + 1, endTick))
-                    : endTick;
-            const auto tOff =
-                static_cast<std::uint32_t>(std::clamp<long long>(std::llround(offQ * kPpq), tOn + 1, nextSubTick));
+            const bool last = r + 1 == ratch;
+            const double nextQ = last ? 0.0 : firstBeat(onQ, after(i, r + 1, start));
+            const auto tOn = tickAt(onQ, 0, endTick - 1);
+            const auto tNext = last ? endTick : tickAt(nextQ, tOn + 1, endTick);
+            const bool slides = last && lSt.slide && i + 1 < totalSteps;
+            const auto into = slides ? noteAt(i + 1) : std::nullopt;
+            // A full gate never closes in a step, so not after its first ratchet either.
+            const auto skippedGate = [&](const SeqTiming& t) {
+                return gate(t) < 1.0 ? gate(t) : static_cast<double>(ratchets(i + 1));
+            };
+            // A slide keeps the gate open: from one ratchet to the next, into the next note, and over a step whose
+            // chance doesn't come up to where that one's gate would close.
+            const double offQ = !lSt.slide                 ? firstBeat(onQ, after(i, r, gate))
+                                : !last                    ? nextQ
+                                : into                     ? firstBeat(onQ, after(i, r, overlap))
+                                : slides && skipped(i + 1) ? firstBeat(onQ, after(i + 1, 0, skippedGate))
+                                                           : firstBeat(onQ, after(i, ratch, start));
             if (!tied)
                 events.push_back(hba::core::SmfEvent::msg(tOn, 1, 0x90u, *note, vel));
             // Two notes of one pitch can't overlap: the first to end would cut the other short.
-            tied = slideTail && i + 1 < totalSteps && noteAt(i + 1) == note;
+            tied = into == note;
             if (!tied)
-                events.push_back(hba::core::SmfEvent::msg(tOff, 0, 0x80u, *note, 0u));
+                events.push_back(hba::core::SmfEvent::msg(tickAt(offQ, tOn + 1, tNext), 0, 0x80u, *note, 0u));
             onQ = nextQ;
         }
     }

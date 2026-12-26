@@ -137,6 +137,7 @@ struct Voice {
     std::uint64_t age = 0;
 
     double velocity = 0.8;
+    double playedVelocity = 0.8; // a fresh note's own; one that carries the sound on is eased to
     double voiceRnd = 0.0;
     double currentNotePitch = 60.0;
     double targetNotePitch = 60.0;
@@ -188,6 +189,7 @@ struct Voice {
         memberChannel = 1;
         age = 0;
         velocity = 0.8;
+        playedVelocity = 0.8;
         currentNotePitch = 60.0;
         targetNotePitch = 60.0;
         slideRateMs = -1.0;
@@ -579,6 +581,8 @@ struct Engine::Impl {
         }
 
         v.struckAgain = voiceMode != VoiceMode::para && v.active;
+        if (!v.active)
+            v.playedVelocity = vel;
         v.active = true;
         v.gate = true;
         v.sustained = false;
@@ -942,7 +946,7 @@ struct Engine::Impl {
                 maxAccent = std::max(maxAccent, v.accentCap);
                 if (v.age >= newestAge) {
                     newestAge = v.age;
-                    newestVel = v.velocity;
+                    newestVel = v.playedVelocity;
                     leadVoiceIdx = vi;
                 }
             }
@@ -950,7 +954,7 @@ struct Engine::Impl {
                 maxVacG = std::max(maxVacG, paraLpgL.conductance);
                 maxVacFast = std::max(maxVacFast, paraLpgL.vFast);
                 maxVacSlow = std::max(maxVacSlow, paraLpgL.vSlow);
-                newestVel = newestVoice().velocity;
+                newestVel = newestVoice().playedVelocity;
             }
 
             laneClock.hostPpq = internalBeatPos;
@@ -1068,7 +1072,7 @@ struct Engine::Impl {
                 vSrc[static_cast<std::size_t>(ModSource::ampEnv)] = v.ampEnv.value;
                 vSrc[static_cast<std::size_t>(ModSource::key)] =
                     std::clamp((v.currentNotePitch - 60.0) / 48.0, -1.0, 1.0);
-                vSrc[static_cast<std::size_t>(ModSource::vel)] = v.velocity;
+                vSrc[static_cast<std::size_t>(ModSource::vel)] = v.playedVelocity;
                 vSrc[static_cast<std::size_t>(ModSource::bend)] =
                     std::clamp(static_cast<double>(expression.pitchBend) +
                                    mBendSt / std::max(1.0, static_cast<double>(memberBendRange)),
@@ -1094,6 +1098,7 @@ struct Engine::Impl {
                 const double punchDecay = std::exp(-1.0 / (0.0075 * sampleRate));
                 const double accentDecay = std::exp(-1.0 / (0.140 * sampleRate));
                 const double gainSlipDecay = std::exp(-1.0 / (0.002 * sampleRate));
+                const double velocityCoef = 1.0 - std::exp(-1.0 / (0.003 * sampleRate));
                 const double noiseBurstDecay = std::exp(-1.0 / (0.024 * sampleRate));
                 // Subtle per-voice discrete analog thermal pitch & filter tolerance (organic hardware warmth on
                 // chords).
@@ -1125,7 +1130,7 @@ struct Engine::Impl {
                 const double velToAcid = static_cast<double>(vp[ParamId::velToAcid]);
                 const double lpgBaseHz = static_cast<double>(vp[ParamId::lpgCutoff]);
                 const double lpgStrike =
-                    static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.velocity);
+                    static_cast<double>(vp[ParamId::lpgStrike]) * (1.0 - velToLpg + velToLpg * v.playedVelocity);
                 const double lpgDecayMs = static_cast<double>(vp[ParamId::lpgDecay]);
                 const double lpgRes = static_cast<double>(vp[ParamId::lpgRes]);
                 const double lpgDamp = static_cast<double>(vp[ParamId::lpgDamp]);
@@ -1144,10 +1149,10 @@ struct Engine::Impl {
                     v.folderR.reset();
                 v.lastUniCount = uniCount;
 
-                const double velAmpScale = 0.45 + 0.55 * v.velocity;
-
                 for (int n = 0; n < chunk; ++n) {
                     v.currentNotePitch += glideAlpha * (v.targetNotePitch - v.currentNotePitch);
+                    v.playedVelocity += velocityCoef * (v.velocity - v.playedVelocity);
+                    const double velAmpScale = 0.45 + 0.55 * v.playedVelocity;
                     v.pitchPunchEnv *= punchDecay;
                     v.accentCap *= accentDecay;
                     v.noiseBurstEnv *= noiseBurstDecay;
@@ -1174,7 +1179,7 @@ struct Engine::Impl {
                     // identically!
                     const double ktOct = acidKeytrack * ((v.currentNotePitch - 60.0) / 12.0);
                     const double envOct = acidEnvAmt * 5.0 * law::acidCvCurve(mEnv) *
-                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * v.velocity);
+                                          (1.0 - velToAcid * 0.45 + velToAcid * 0.45 * v.playedVelocity);
                     const double accOct = acidAccentAmt * 2.5 * v.accentCap;
                     const double lockOct = v.stepCutLock * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
@@ -1194,7 +1199,7 @@ struct Engine::Impl {
                         v.lpgR.vSlow = v.lpgL.vSlow;
                     } else if (v.ownGate > 0.0) {
                         vactrolG = v.lpgL.tickCell(
-                            sampleRate, lpgMode, paraStrike * (1.0 - paraVelToLpg + paraVelToLpg * v.velocity),
+                            sampleRate, lpgMode, paraStrike * (1.0 - paraVelToLpg + paraVelToLpg * v.playedVelocity),
                             paraDecayMs, paraDamp, paraEnvAmt, mEnv, aEnv, v.accentCap * paraAccentAmt);
                         // Struck again before it had gone: back onto the shared gate, without a jump.
                         if (v.gate)
