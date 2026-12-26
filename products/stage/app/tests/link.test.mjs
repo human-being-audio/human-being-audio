@@ -2,6 +2,7 @@
 // and never one passed off as the other.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { layerAt } from "../engine/arrangement.js";
 import { deliver, trackFrame, applyKnobs } from "../engine/link.js";
 
 const heard = (over = {}) => ({ low: 0.4, mid: 0.3, high: 0.2, onset: 0.1, bright: 0.6, noise: 0.25, pitch: 45.5, bands: Array(8).fill(0.5), spectrum: Array(64).fill(0.25), ...over });
@@ -69,4 +70,53 @@ test("a knob at the middle is the scene's default, and a switch is only ever 0 o
 test("the same lines at the same moment give the same frame", () => {
   const lines = [line("mix", 5, 1e6, { hear: heard() }), line("drums", 0, 1e6, { notes: [[1, 38, 1, 0.7, 2, 1e6]] })];
   assert.deepEqual(frame(hear(lines), 1.1e6), frame(hear(lines), 1.1e6));
+});
+
+// One layer's track at 120 BPM (a beat is half a second), a line every 10 ms: notes are [time, on, note] and the
+// transport runs outside `stopped`. What the layer shows with a Cut of two beats, asked as the output page asks.
+function played(notes, stopped, seconds) {
+  const lines = [], holding = new Map();
+  let ppq = 8;
+  for (let us = 0; us < seconds * 1e6; us += 1e4) {
+    const playing = !stopped.some(([from, to]) => us >= from * 1e6 && us < to * 1e6);
+    const now = notes.filter(([at]) => at * 1e6 >= us && at * 1e6 < us + 1e4).map(([at, on, note]) => [on, note, 1, on, ppq + (playing ? (at * 1e6 - us) / 5e5 : 0), at * 1e6]);
+    for (const [on, note, , , at] of now) if (on) holding.set(note, at); else holding.delete(note);
+    lines.push(line("layer", 1, us, { ppq, playing, notes: now, held: [...holding].map(([note, at]) => [note, 1, at]) }));
+    if (playing) ppq += 0.02;
+  }
+  const states = (moments, late = 0) => {
+    const links = new Map(), waiting = [...lines];
+    return moments.map((at) => {
+      while (waiting.length && waiting[0].us + late <= at * 1e6) { const one = waiting.shift(); deliver(links, one, one.us + late); }
+      const { frame, layers: [layer] } = trackFrame(links, at * 1e6, { n: 0, dt: 1 / 60, width: 960, height: 540, startBeat: 0, layers: 1 });
+      const state = layerAt(layer.notes, layer.beat ?? frame.beat, 2);
+      return state && [state.from?.note ?? null, state.to.note, Number(state.progress.toFixed(2))];
+    });
+  };
+  return { lines, states };
+}
+test("a cut played while the DAW is stopped moves on at the song's tempo", () => {
+  const { states } = played([[0.1, 1, 60], [1.1, 1, 62]], [[0, 9]], 3);
+  assert.deepEqual(states([1.0, 1.1, 1.35, 1.6, 2.0, 2.2]), [[null, 60, 1], [60, 62, 0], [60, 62, 0.25], [60, 62, 0.5], [60, 62, 0.9], [null, 62, 1]]);
+});
+test("letting go of the old note while stopped does not end the cut early", () => {
+  const { states } = played([[0.1, 1, 60], [1.1, 1, 62], [1.3, 0, 60]], [[0, 9]], 3);
+  assert.deepEqual(states([1.35, 1.6, 2.2]), [[60, 62, 0.25], [60, 62, 0.5], [null, 62, 1]]);
+});
+test("a note let go while stopped shows nothing, and one played after it is a hard cut", () => {
+  const { states } = played([[0.1, 1, 60], [0.5, 0, 60], [1.1, 1, 62]], [[0, 9]], 3);
+  assert.deepEqual(states([0.4, 0.8, 1.15]), [[null, 60, 1], null, [null, 62, 1]]);
+});
+test("a cut the DAW stops in goes on, and pressing play does not run it again", () => {
+  const { states } = played([[0.1, 1, 60], [1.1, 1, 62]], [[1.35, 3]], 4);
+  assert.deepEqual(states([1.2, 1.35, 1.6, 2.2, 2.99, 3.05, 3.5]), [[60, 62, 0.1], [60, 62, 0.25], [60, 62, 0.5], [null, 62, 1], [null, 62, 1], [null, 62, 1], [null, 62, 1]]);
+});
+test("notes played while stopped replay from a take as they were seen, late lines or not", () => {
+  const { states } = played([[0.1, 1, 60], [1.1, 1, 62], [1.3, 0, 60], [2.4, 1, 64], [2.7, 0, 62]], [[0, 2.5]], 5);
+  const moments = Array.from({ length: 230 }, (_, i) => 0.2 + i / 50);
+  const live = states(moments, 0), again = states(moments, 0);
+  assert.deepEqual(live, again);
+  // Away from the moments a note starts or ends, a line that arrives 4 ms late changes nothing.
+  const clear = moments.filter((at) => [1.1, 1.3, 2.4, 2.5, 2.7].every((edge) => Math.abs(at - edge) > 0.03));
+  assert.deepEqual(states(clear, 4000), states(clear, 0));
 });

@@ -81,7 +81,7 @@ let loaded = 0;
 const arrangedLayers = setLayers.map((layer) => ({
   cutBeats: layer.cutBeats,
   sceneForNote: new Map(Object.keys(layer.scenes).map((note) => [Number(note), scenes[loaded++]])),
-  notes: (layer.clip ?? []).map(([note, on, off]) => ({ note, on, off })),
+  notes: (layer.clip ?? []).map(([note, on, off]) => ({ note, ppq: on, on, off })),
   state: null,
 }));
 const empty = texture(LAYER_USAGE, 1, 1);
@@ -258,18 +258,18 @@ canvas.onpaint = () => {
   });
 };
 
-function arrange(next) {
-  for (const layer of arrangedLayers) layer.state = layerAt(layer.notes.filter((n) => layer.sceneForNote.has(n.note)), next.beat, layer.cutBeats);
+function arrange() {
+  for (const layer of arrangedLayers) layer.state = layerAt(layer.notes.filter((n) => layer.sceneForNote.has(n.note)), layer.beat, layer.cutBeats);
 }
 // Each arranged scene gets its own clock, which starts at its note, and what its own track hears.
 function driveArranged(next) {
-  arrange(next);
+  arrange();
   for (const layer of arrangedLayers) {
     for (const note of [layer.state?.from, layer.state?.to]) {
       if (!note) continue;
       const scene = layer.sceneForNote.get(note.note);
       if (layer.knobs) applyKnobs(scene, layer.knobs);   // each layer's knobs are its own track's
-      drive(scene, { ...next, age: next.beat - note.on, own: layer.own ?? null });
+      drive(scene, { ...next, age: next.beat - note.ppq, own: layer.own ?? null });
     }
   }
 }
@@ -363,7 +363,9 @@ function tick(now) {
   if (!next) {
     next = frameAtTime((now - liveStart) / 1000, { bpm: 120, width: W, height: H });
     arrangedLayers.forEach((layer, i) => {
-      layer.notes = audition?.layer === i ? [{ note: audition.note, on: audition.beat ?? (audition.beat = next.beat), off: Infinity }] : [];
+      const began = audition?.layer === i ? (audition.beat ??= next.beat) : null;
+      layer.notes = began === null ? [] : [{ note: audition.note, ppq: began, on: began, off: Infinity }];
+      layer.beat = next.beat;
       layer.knobs = undefined;
       layer.own = null;
     });
@@ -386,7 +388,9 @@ window.hubStats = () => alive(hub).map((track) => ({ role: track.role, playing: 
 window.stepTo = (n, fps = 60, bpm = 174) =>
   new Promise((resolve) => {
     afterPaint = resolve;
-    render(frameAt(n, { fps, bpm, width: W, height: H }));
+    const next = frameAt(n, { fps, bpm, width: W, height: H });
+    for (const layer of arrangedLayers) layer.beat = next.beat;
+    render(next);
   });
 
 window.stepTake = async (n, fps = 60) => {
@@ -453,7 +457,8 @@ async function takeSound(file) {
 async function faultsShown(frames, fps) {
   const shown = new Set(useLook ? [set.look] : []);
   for (let n = 0; n < frames; n += 1) {
-    arrange(await takeFrame(n, fps));
+    await takeFrame(n, fps);
+    arrange();
     for (const { state, sceneForNote } of arrangedLayers) {
       for (const note of [state?.from, state?.to]) if (note) shown.add(sceneForNote.get(note.note).url);
       if (state?.from) shown.add(set.cut);

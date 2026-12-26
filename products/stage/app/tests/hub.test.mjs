@@ -71,7 +71,7 @@ test("a hub that stops while recording finishes the take", async (t) => {
   await playing.play(100, 0.25);
   await hub.stop();
   assert.deepEqual(await wav("a"), { sized: true, rate: 48000, values: [0.25], frames: 100 });
-  assert.equal(hub.recording, false);
+  assert.equal(hub.recording, null);
 });
 test("a hub that stops takes away its own address, never another's", async (t) => {
   const { hub, file } = await open(t);
@@ -89,7 +89,7 @@ test("a take that cannot be written is refused, and leaves nothing behind", asyn
   const takes = path.join(folder, "takes");
   await fs.mkdir(path.join(takes, "a.wav"), { recursive: true });
   await assert.rejects(hub.record(takes, "a", "song"), /EISDIR/);
-  assert.equal(hub.recording, false);
+  assert.equal(hub.recording, null);
   assert.deepEqual(await fs.readdir(takes), ["a.wav"]);
 });
 test("a disk that fills ends the take, keeps what was written and says why", async (t) => {
@@ -103,7 +103,7 @@ test("a disk that fills ends the take, keeps what was written and says why", asy
   await settled();
   await playing.play(100, 0.5);
   assert.deepEqual(ended, ["ENOSPC: no space left on device"]);
-  assert.equal(hub.recording, false);
+  assert.equal(hub.recording, null);
   assert.equal((await hub.finish()).seconds, 100 / 48000);
   assert.equal((await header("a")).take, 1);
   assert.deepEqual(await wav("a"), { sized: true, rate: 48000, values: [0.25], frames: 100 });
@@ -114,4 +114,12 @@ test("finishing twice, or with nothing recorded, gives the last take", async (t)
   await hub.record(folder, "a", null);
   const [first, second] = await Promise.all([hub.finish(), hub.finish()]);
   assert.deepEqual([first, second], [{ lines: 0, seconds: null }, { lines: 0, seconds: null }]);
+});
+test("the hub names the take it is recording", async (t) => {
+  const { hub, folder } = await open(t);
+  assert.equal(hub.recording, null);
+  await hub.record(folder, "a", null);
+  assert.equal(hub.recording, "a");
+  await hub.finish();
+  assert.equal(hub.recording, null);
 });

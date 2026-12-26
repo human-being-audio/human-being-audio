@@ -108,10 +108,11 @@ export async function openLibrary(home, starter) {
       return withAddresses(set);
     },
     writeSet: (name, set) => saveFile(file("sets", name), `${JSON.stringify(set, null, 2)}\n`),
-    // Takes, newest first, each with its length when it has sound. One that cannot be read has why in `error`.
-    async takes() {
+    // Takes, newest first, each with its length when it has sound. One that cannot be read has why in `error`, and the
+    // one being recorded, if its name is given, says so.
+    async takes(recording = null) {
       const names = (await fs.readdir(file("takes"))).filter((name) => name.endsWith(".take"));
-      return (await Promise.all(names.map(describeTake))).sort((a, b) => b.made - a.made);
+      return (await Promise.all(names.map(describeTake))).map((take) => ({ ...take, recording: take.name === recording })).sort((a, b) => b.made - a.made);
     },
   };
 }

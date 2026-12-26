@@ -8,7 +8,7 @@ export type Library = { scenes: Item[]; cuts: Item[]; looks: Item[] };
 export type Checks = { passed: boolean; lint?: string[]; errors?: string[]; blank?: boolean; followsDrums?: boolean; sameTwice?: boolean; changesAcrossTheCut?: boolean; scriptMsPerFrame?: number };
 export type MadeFile = { url: string; kind: "scenes" | "cuts"; passed: boolean; said: string; note: string | null; seconds: number; saves: number; checks: Checks | null };
 export type Made = MadeFile | { error: string };
-export type Take = { name: string; set: string | null; made: number; seconds: number | null; error?: string };
+export type Take = { name: string; set: string | null; made: number; seconds: number | null; recording: boolean; error?: string };
 export type ExportedFile = { file: string; frames: number; framesPerSecond: number; megabytes: number };
 export type Exported = ExportedFile | { error: string };
 // The model that writes, and where its sign-in comes from: a key typed here, the environment, or an

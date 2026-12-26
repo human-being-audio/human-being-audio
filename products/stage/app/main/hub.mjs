@@ -124,7 +124,7 @@ export async function startHub(file, deliver, ended = () => {}) {
       const header = { take: 1, ...about, sound: source && { id: source.id, file: `${name}.wav`, rate: source.rate, channels: source.channels, frame: from / frameBytes } };
       events.write(`${JSON.stringify(header)}\n`);
       if (source) wav.write(wavHeader(source.rate, source.channels, 0));
-      const mine = take = { folder, events, wav: source ? wav : null, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
+      const mine = take = { name, folder, events, wav: source ? wav : null, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
       for (const stream of [events, wav]) stream?.on("error", (error) => lost(mine, error));
       if (wav && !source) await drop(wav, files.wav);   // its plug-in left as the file opened
     },
@@ -135,8 +135,9 @@ export async function startHub(file, deliver, ended = () => {}) {
       if (done) closing = close(done);
       return closing;
     },
+    // The name of the take being recorded, or null.
     get recording() {
-      return take !== null;
+      return take?.name ?? null;
     },
     // Stopping: hang up on every plugin, or the process cannot exit while they are connected, and finish the take.
     async stop() {

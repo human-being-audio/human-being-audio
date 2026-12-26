@@ -179,8 +179,9 @@ app.whenReady().then(async () => {
       return hub.record(library.file("takes"), name, soundId, { set: { file: setFile, ...set } }).then(() => ({ name }), saidWhy);
     },
     "take:finish": () => hub.finish().catch(saidWhy),
-    "take:list": () => library.takes(),
+    "take:list": () => library.takes(hub.recording),
     "take:export": ({ take, height, fps }) => exports.start(async () => {
+      if (take === hub.recording) throw new Error("the take is still being recorded");
       const header = await library.takeHeader(take);
       // Takes made before the set was stored in the header only name its file.
       const played = header.set && typeof header.set === "object" ? header.set : await library.readSet(header.set ?? setFile);

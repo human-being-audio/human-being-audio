@@ -137,3 +137,10 @@ test("a set saved with plain addresses opens with the ones its files are listed 
   await library.writeSet("old.json", set);
   assert.deepEqual(await library.readSet("old.json"), set);
 });
+test("the take being recorded is listed as that, not as one to export", async () => {
+  const library = await fresh();
+  for (const name of ["done", "going"]) await fs.writeFile(library.file(`takes/${name}.take`), '{"take":1,"set":{"name":"Night Drive"},"sound":null}\n');
+  const recording = async (name) => (await library.takes(name)).filter((take) => take.recording).map((take) => take.name);
+  assert.deepEqual(await recording("going"), ["going"]);
+  assert.deepEqual(await recording(null), []);
+});

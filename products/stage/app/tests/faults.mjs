@@ -64,6 +64,31 @@ app.whenReady().then(async () => {
         await refuses(setOf(good, { cut: `${CUTS}broken.wgsl` }), /broken\.wgsl did not load: line 5: .*nothing_by_this_name/);
         await plays(setOf({ 60: "one" }, { cut: `${CUTS}gone.wgsl` }));
       },
+      "a take played with the DAW stopped cuts, and is the same picture each time": async () => {
+        // The transport stands at beat 8 throughout: 60 from the start, 62 at half a second, 60 let go soon after.
+        const still = Array.from({ length: 31 }, (_, n) => {
+          const us = 1e15 + n * 5e4;
+          const notes = { 0: [[1, 60, 1, 1, 8, us]], 10: [[1, 62, 1, 1, 8, us]], 12: [[0, 60, 1, 0, 8, us]] }[n] ?? [];
+          return { id: "one", role: 1, us, ppq: 8, bpm: 120, playing: false, sig: [4, 4], level: 0.1, knobs: Array(8).fill(0.5), notes, held: [] };
+        });
+        await fs.writeFile(library.file("takes", "still.take"), [{ take: 1, set: null, sound: null }, ...still].map((line) => `${JSON.stringify(line)}\n`).join(""));
+        const set = await save(setOf(good));
+        const run = async () => {   // a page of its own, as an export has: the picture feeds on the frame before
+          const window = new BrowserWindow({ width: 320, height: 180, show: false, webPreferences: { offscreen: true, backgroundThrottling: false } });
+          const page = (code) => window.webContents.executeJavaScript(code);
+          await window.loadURL(`${OUTPUT}/index.html?w=320&h=180&take=${encodeURIComponent(library.address("takes", "still.take"))}&set=${encodeURIComponent(set)}`);
+          await page("new Promise((resolve, reject) => (function poll(n) { window.report?.ready ? resolve() : n > 400 ? reject(new Error('it did not start')) : setTimeout(() => poll(n + 1), 50); })(0))");
+          const seen = await page(`(async () => { const seen = []; for (let n = 0; n < 45; n += 1) { await stepTake(n, 30); const { layers: [layer] } = layersAt(); seen.push({ ...layer, hash: (await hashFrame()).hash }); } return seen; })()`);
+          window.destroy();
+          return seen;
+        };
+        const [first, second] = [await run(), await run()];
+        assert.deepEqual(first, second);
+        const cutting = first.filter(({ from }) => from === 60);
+        assert.ok(cutting.length >= 7 && cutting.at(-1).progress > 0.8, `the cut went ${cutting.map(({ progress }) => progress).join(", ")}`);
+        assert.ok(new Set(cutting.map(({ hash }) => hash)).size > 5, "the picture stood still during the cut");
+        assert.deepEqual([first.at(-1).from, first.at(-1).to], [null, 62]);
+      },
       "live, a set with a broken Look, Cut and scene still plays, and each is named": async () => {
         const window = new BrowserWindow({ width: 320, height: 180, show: false, webPreferences: { offscreen: true, backgroundThrottling: false } });
         const set = setOf({ 60: "one", 62: "torn" }, { look: `${LOOKS}broken.wgsl`, cut: `${CUTS}broken.wgsl` });
