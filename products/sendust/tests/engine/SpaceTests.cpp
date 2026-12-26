@@ -321,14 +321,30 @@ TEST_CASE("Freeze takes hold and lets go without a click", "[engine][space]") {
     CHECK(moveDb(frozen, open, 0.0) < -65.0);
 }
 
-TEST_CASE("A tape frozen from the start takes nothing in", "[engine][space]") {
+TEST_CASE("A tape frozen, gated or choked from the start, or while its audio is cleared, takes nothing in",
+          "[engine][space]") {
+    const auto tone = [](int i) { return static_cast<float>(0.25 * std::cos(2.0 * kPi * 110.0 * i / kSr)); };
+    const auto id = GENERATE(rm::ParamId::freeze, rm::ParamId::sendThrow, rm::ParamId::midiMode);
+    const bool cleared = GENERATE(false, true);
+    CAPTURE(rm::spec(id).key, cleared);
     rm::Engine eng;
     eng.prepare(kSr, 256);
     rm::Params p = cleanEcho(120.0);
-    p[rm::ParamId::freeze] = 1.0f;
-    const auto tone = [](int i) { return static_cast<float>(0.25 * std::cos(2.0 * kPi * 110.0 * i / kSr)); };
-    const Render out = render(eng, p, ms(400.0), tone);
-    CHECK(peak(out.l, 0, ms(400.0)) < 1.0e-6);
+    if (cleared) {
+        render(eng, p, ms(400.0), tone);
+        eng.clearAudio();
+    }
+    if (id == rm::ParamId::midiMode) {
+        p[id] = static_cast<float>(rm::MidiMode::choke);
+        eng.noteOn(60);
+        CHECK(peak(render(eng, p, ms(50.0), tone).l, 0, ms(50.0)) < 1.0e-6);
+        eng.noteOff(60);
+        // The tape head stays faintly magnetised by what it was choked on, 55 dB down.
+        CHECK(peak(render(eng, p, ms(300.0), [](int) { return 0.0f; }).l, 0, ms(300.0)) < 3.0e-3);
+        return;
+    }
+    p[id] = 1.0f;
+    CHECK(peak(render(eng, p, ms(400.0), tone).l, 0, ms(400.0)) < 1.0e-6);
 }
 
 TEST_CASE("Env falls by 63% in its Release however loud the input, and Duck goes on hearing one past full scale",

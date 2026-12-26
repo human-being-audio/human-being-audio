@@ -726,8 +726,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         if (!d.primed) {
             d.primed = true;
             // Frozen from the start holds nothing, so nothing may slip in as the send closes.
-            if (freezeNow)
-                d.smSendGate = 0.0;
+            d.smSendGate = sendGateOn && !freezeNow ? 1.0 : 0.0;
+            d.smChokeGate = chokeNow ? 0.0 : 1.0;
             d.freezeHold = freezeNow ? 1.0 : 0.0;
             d.busRamp = tapeInDry ? 1.0 : 0.0;
             d.subLockRamp = subLock ? 1.0 : 0.0;

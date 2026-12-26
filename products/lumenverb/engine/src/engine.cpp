@@ -248,6 +248,7 @@ struct Engine::Impl {
     // What the room holds of its input: the delays, rings, diffusers, shimmer, tank, limiter and followers.
     void clearAudio() noexcept HBA_NONBLOCKING {
         controlCountdown = 0;
+        smoothReady = false;
         for (auto& s : subSplit)
             s.reset();
         transientSplit.reset();
@@ -321,7 +322,6 @@ struct Engine::Impl {
             lfoCos[i] = std::cos(angle);
             lfoSin[i] = std::sin(angle);
         }
-        smoothReady = false;
         pulsesDensity = -1.0;
         for (auto& x : sources)
             x = 0.0;

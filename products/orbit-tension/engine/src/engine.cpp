@@ -1299,18 +1299,6 @@ struct Engine::Impl {
         envLevel = keyLevel = 0.0;
         duckGain = 1.0;
         fbEnergyBtoA = fbEnergyDtoC = fbEnergySpiral = 0.0;
-        controlCountdown = 0;
-    }
-
-    void reset() noexcept HBA_NONBLOCKING {
-        clearAudio();
-        keySmooth.reset();
-        noteStack.clear();
-        for (auto& x : heldSources)
-            x = 0.0;
-        activeNote = -1;
-        noteHeld = false;
-        targetKeyValue = 0.0;
         subSplitActive = false;
         crossFbActive = false;
         morphSmooth.reset();
@@ -1333,6 +1321,18 @@ struct Engine::Impl {
         duckSmooth.reset();
         ceilingSmooth.reset();
         subLockSmooth.reset();
+        controlCountdown = 0;
+    }
+
+    void reset() noexcept HBA_NONBLOCKING {
+        clearAudio();
+        keySmooth.reset();
+        noteStack.clear();
+        for (auto& x : heldSources)
+            x = 0.0;
+        activeNote = -1;
+        noteHeld = false;
+        targetKeyValue = 0.0;
         freePhaseQuarters = 0.0;
         freeSec = 0.0;
         modPlayback = {};

@@ -843,6 +843,27 @@ TEST_CASE("Duck and Env to Morph go on hearing an input past full scale", "[engi
     CHECK(engine.telemetry().effectiveMorph == Catch::Approx(0.1 * level).epsilon(1.0e-3));
 }
 
+TEST_CASE("A rack frozen while its audio is cleared takes no more in than one frozen from the start", "[engine]") {
+    for (int e = 0; e < co::kNodeEngineCount; ++e) {
+        std::vector<float> held[2];
+        for (const bool fromStart : {false, true}) {
+            NodeRig rig(static_cast<co::NodeEngine>(e));
+            rig.params.set(co::ParamId::freeze, fromStart ? 1.0f : 0.0f);
+            rig.play(0.5, NodeRig::Input::silence);
+            rig.engine.clearAudio();
+            rig.params.set(co::ParamId::freeze, 1.0f);
+            rig.play(0.5, NodeRig::Input::sine);
+            rig.play(1.0, NodeRig::Input::silence);
+            held[fromStart] = rig.out;
+        }
+        float apart = 0.0f;
+        for (std::size_t i = 0; i < held[0].size(); ++i)
+            apart = std::max(apart, std::abs(held[0][i] - held[1][i]));
+        CAPTURE(co::choices::nodeEngine[static_cast<std::size_t>(e)]);
+        CHECK(apart < 1.0e-6f);
+    }
+}
+
 TEST_CASE("A node brought back from Level 0 plays nothing from before it was turned down", "[engine]") {
     for (int e = 0; e < co::kNodeEngineCount; ++e) {
         NodeRig rig(static_cast<co::NodeEngine>(e));
