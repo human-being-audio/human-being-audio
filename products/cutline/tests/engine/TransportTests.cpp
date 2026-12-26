@@ -333,7 +333,7 @@ TEST_CASE("Round a host's loop every step it holds plays once a pass, early and 
             bank.scenes[0] = pattern;
             const GrooveState groove(bank);
             for (const float shiftMs : {0.0f, 25.0f, -25.0f}) {
-                for (const int rate : {0, 1, 2}) {
+                for (const int rate : hba::core::test::sweep({0, 1, 2})) {
                     for (const int buffer : kBuffers) {
                         for (const bool splits : {false, true}) {
                             if (buffer == 1 && (splits || seed != 1u))

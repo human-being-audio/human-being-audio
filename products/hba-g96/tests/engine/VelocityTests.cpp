@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -40,6 +41,12 @@ struct Played {
         params[P::limit] = 0.0f;
         params[P::quality] = 0.0f;
         params[P::voiceMode] = static_cast<float>(mode);
+        // The built-in sounds are made again whenever no engine holds them, which takes longer than any take here.
+        static const auto holdsSounds = [] {
+            auto open = std::make_unique<ts::Engine>();
+            open->prepare(48000.0, kBlock);
+            return open;
+        }();
         engine.prepare(48000.0, kBlock);
         engine.setRoutes({});
         engine.setMpeEnabled(true);
