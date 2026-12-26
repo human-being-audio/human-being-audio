@@ -13,6 +13,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/curve.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
@@ -184,6 +185,9 @@ struct HybridExciterA {
         TptSvf::Coefs first, second;
     };
 
+    hba::dsp::LastValue<> contactPace{}, scrapeRise{};
+    hba::dsp::LastValue<2> malletPole{}, pickPole{}, bowRise{}, breathRise{};
+
     static Coefs coefficients(double sr, double pitchHz, double noiseFreqHz, double noiseSkirt01, double noiseKeyTrk,
                               double burstMs) noexcept HBA_NONBLOCKING {
         const double fs = std::max(8000.0, sr);
@@ -213,7 +217,8 @@ struct HybridExciterA {
 
         // Smooth 0.4 ms physical contact rise so sample-0 impulses never click harshly while keeping crisp transient
         // snap.
-        const double contactRise = 1.0 - std::exp(-1.0 / (0.0004 * fs));
+        const double contactRise = contactPace(
+            [](double rate) noexcept HBA_NONBLOCKING { return 1.0 - std::exp(-1.0 / (0.0004 * rate)); }, fs);
         if (model == ExciterModel::mallet || model == ExciterModel::pick || model == ExciterModel::click)
             attackRise += (1.0 - attackRise) * contactRise;
 
@@ -242,7 +247,11 @@ struct HybridExciterA {
             phase1 = wrapPhase01(phase1 + f1 / fs);
             phase2 = wrapPhase01(phase2 + f2 / fs);
             const double impact = (0.62 * std::sin(kTwoPi * phase1) + 0.38 * hard * std::sin(kTwoPi * phase2));
-            const double lpPole = std::exp(-kTwoPi * (600.0 + 14000.0 * hard * hard) / fs);
+            const double lpPole = malletPole(
+                [](double h, double rate) noexcept HBA_NONBLOCKING {
+                    return std::exp(-kTwoPi * (600.0 + 14000.0 * h * h) / rate);
+                },
+                hard, fs);
             lpState = (1.0 - lpPole) * (impact + formedNoise * (0.35 + 0.70 * noiseAmt01)) + lpPole * lpState;
             exc = lpState * shapedBurst * (0.85 + 1.25 * force) * vel;
             cont = 0.0;
@@ -251,7 +260,11 @@ struct HybridExciterA {
         }
         case ExciterModel::pick: {
             // Asymmetric plectrum pluck: sharp up-down edge + bright transient burst into string position comb.
-            const double lpPole = std::exp(-kTwoPi * (900.0 + 17000.0 * hard * hard) / fs);
+            const double lpPole = pickPole(
+                [](double h, double rate) noexcept HBA_NONBLOCKING {
+                    return std::exp(-kTwoPi * (900.0 + 17000.0 * h * h) / rate);
+                },
+                hard, fs);
             const double raw = noise * kPickNoise * (0.65 + 0.55 * hard) + formedNoise * noiseAmt01 * 0.80;
             lpState = (1.0 - lpPole) * raw + lpPole * lpState;
             const double edge = (raw - lpState) * hard * 0.85;
@@ -263,7 +276,11 @@ struct HybridExciterA {
         }
         case ExciterModel::bow: {
             // Continuous stick-slip bow velocity + rosin micro-texture noise while note is held!
-            const double riseAlpha = 1.0 - std::exp(-1.0 / ((0.008 + 0.055 * (1.0 - hard)) * fs));
+            const double riseAlpha = bowRise(
+                [](double h, double rate) noexcept HBA_NONBLOCKING {
+                    return 1.0 - std::exp(-1.0 / ((0.008 + 0.055 * (1.0 - h)) * rate));
+                },
+                hard, fs);
             attackRise += (ampGate - attackRise) * riseAlpha;
             const double rosin = formedNoise * (0.18 + 0.62 * noiseAmt01) * (0.5 + 0.5 * hard);
             cont = (0.48 + 0.92 * force) * vel * attackRise * (1.0 + 0.35 * rosin);
@@ -273,7 +290,11 @@ struct HybridExciterA {
         }
         case ExciterModel::breath: {
             // Continuous turbulent air-jet breath pressure driving bore / lip / reed waveguides & formant cavity.
-            const double riseAlpha = 1.0 - std::exp(-1.0 / ((0.006 + 0.045 * (1.0 - hard)) * fs));
+            const double riseAlpha = breathRise(
+                [](double h, double rate) noexcept HBA_NONBLOCKING {
+                    return 1.0 - std::exp(-1.0 / ((0.006 + 0.045 * (1.0 - h)) * rate));
+                },
+                hard, fs);
             attackRise += (ampGate - attackRise) * riseAlpha;
             const double puff = burstEnv * (0.55 + 0.65 * hard);
             const double jetNoise = formedNoise * (0.36 + 0.88 * noiseAmt01);
@@ -284,7 +305,8 @@ struct HybridExciterA {
         }
         case ExciterModel::scrape: {
             // Granular metallic/glass bow-scrape: high-Q formant friction + crisp continuous texture.
-            const double riseAlpha = 1.0 - std::exp(-1.0 / (0.012 * fs));
+            const double riseAlpha = scrapeRise(
+                [](double rate) noexcept HBA_NONBLOCKING { return 1.0 - std::exp(-1.0 / (0.012 * rate)); }, fs);
             attackRise += (ampGate - attackRise) * riseAlpha;
             const double scrapeMod = 0.5 + 0.5 * std::sin(kTwoPi * phase1);
             phase1 = wrapPhase01(phase1 + (18.0 + 95.0 * hard) / fs);
@@ -330,6 +352,7 @@ struct VpmExciterB {
     std::array<double, kMaxUnison> modPhase{};
     std::array<double, kMaxUnison> fbPrev1{};
     std::array<double, kMaxUnison> fbPrev2{};
+    std::array<hba::dsp::LastExp2, kMaxUnison> detuneRatio{};
 
     void reset(int voiceIdx) noexcept HBA_NONBLOCKING {
         for (int u = 0; u < kMaxUnison; ++u) {
@@ -367,7 +390,7 @@ struct VpmExciterB {
         for (int u = 0; u < uniCount; ++u) {
             const auto uu = static_cast<std::size_t>(u);
             const double det = kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)][uu] * uniDetuneCents;
-            const double fCar = std::clamp(baseHz * std::exp2(det / 1200.0), 16.0, 0.44 * fs);
+            const double fCar = std::clamp(baseHz * detuneRatio[uu](det / 1200.0), 16.0, 0.44 * fs);
             const double fMod = std::clamp(fCar * ratioMult, 8.0, 0.44 * fs);
 
             const double prevCar = carPhase[uu];
@@ -459,6 +482,14 @@ struct Voice {
     PostFilter filterL;
     PostFilter filterR;
     VoiceSmooth sm;
+
+    // The coefficients the voice plays with, kept until a control or its pitch moves.
+    hba::dsp::LastValue<6, WaveguideTuning> waveguideTuning{};
+    hba::dsp::LastValue<9, ModalBankCoefs> modalBank{};
+    hba::dsp::LastValue<5, FormantCavity::Bank> formantBank{};
+    hba::dsp::LastValue<6, HybridExciterA::Coefs> exciterCoefs{};
+    hba::dsp::LastValue<5, PostFilter::Coefs> filterCoefs{};
+    hba::dsp::LastExp2 noteRatio{}, chunkNoteRatio{}, cutoffHz{};
 
     void reset(int idx) noexcept HBA_NONBLOCKING {
         active = false;
@@ -1436,10 +1467,6 @@ struct Engine::Impl {
 
             // Precompute per-voice modal bank & formant band coefficients once per 32-sample chunk;
             // waveguide tuning & note pitch update smoothly from smoothed voice state so glides never staircase!
-            std::array<WaveguideTuning, kVoiceSlots> voiceWgTuning{};
-            std::array<ModalBankCoefs, kVoiceSlots> voiceModalBank{};
-            std::array<FormantCavity::Bank, kVoiceSlots> voiceFormants{};
-            std::array<HybridExciterA::Coefs, kVoiceSlots> voiceExciter{};
             std::array<double, kVoiceSlots> voiceBendOffset{};
             std::array<bool, kVoiceSlots> voiceGliding{};
 
@@ -1464,15 +1491,20 @@ struct Engine::Impl {
 
                 const double glideDelta = v.currentPitch - v.targetPitch;
                 const double hz =
-                    std::clamp(tuning.noteToHz(v.midiNote, glideDelta + voiceBendOffset[vu]), 16.35, 0.22 * osSr);
+                    std::clamp(tuning.noteToHz(v.midiNote, glideDelta + voiceBendOffset[vu], v.chunkNoteRatio), 16.35,
+                               0.22 * osSr);
 
                 const double effDamp = v.sm.init ? v.sm.wgDamp : vp.wgDamp;
                 const double effDisp = v.sm.init ? v.sm.wgDispersion : vp.wgDispersion;
-                voiceWgTuning[vu] = computeWaveguideTuning(hz, osSr, vp.wgDecay, effDamp, effDisp, wgModel);
-
-                const ModalSpec ms{bodyMaterial,  vp.bodyMorph, vp.bodyInharm, vp.bodyDecay, vp.bodyTilt,
-                                   vp.bodyTuneSt, hz,           vp.excPos};
-                voiceModalBank[vu] = resolveModalBank(ms, osSr);
+                v.waveguideTuning(computeWaveguideTuning, hz, osSr, vp.wgDecay, effDamp, effDisp, wgModel);
+                v.modalBank(
+                    [](BodyMaterial material, double morph, double inharm, double decay, double tilt, double tuneSt,
+                       double baseHz, double strikePos, double rate) noexcept HBA_NONBLOCKING {
+                        return resolveModalBank({material, morph, inharm, decay, tilt, tuneSt, baseHz, strikePos},
+                                                rate);
+                    },
+                    bodyMaterial, vp.bodyMorph, vp.bodyInharm, vp.bodyDecay, vp.bodyTilt, vp.bodyTuneSt, hz, vp.excPos,
+                    osSr);
 
                 if (!v.sm.init) {
                     v.sm.formantVowel = vp.formantVowel;
@@ -1484,8 +1516,11 @@ struct Engine::Impl {
                     v.sm.formantSkirt += (vp.formantSkirt - v.sm.formantSkirt) * chunkFormAlpha;
                 }
                 const double effFormMix = v.sm.init ? v.sm.formantMix : vp.formantMix;
-                const FormantSpec fs{effFormMix, v.sm.formantVowel, v.sm.formantShiftSt, v.sm.formantSkirt};
-                voiceFormants[vu] = FormantCavity::coefficients(resolveFormants(fs, osSr), osSr);
+                v.formantBank(
+                    [](double mix, double vowel, double shiftSt, double skirt, double rate) noexcept HBA_NONBLOCKING {
+                        return FormantCavity::coefficients(resolveFormants({mix, vowel, shiftSt, skirt}, rate), rate);
+                    },
+                    effFormMix, v.sm.formantVowel, v.sm.formantShiftSt, v.sm.formantSkirt, osSr);
             }
 
             double leadEffectiveFiltHz = leadChunk.filtCutoffBase;
@@ -1576,11 +1611,12 @@ struct Engine::Impl {
                     const double velExcScale = 1.0 - vp.velToExc + vp.velToExc * v.sm.excVelocity;
                     const double velAmpScale = 1.0 - vp.velToAmp + vp.velToAmp * v.sm.levelVelocity;
                     const double glideDeltaNow = v.currentPitch - v.targetPitch;
-                    const double noteHz = std::clamp(tuning.noteToHz(v.midiNote, glideDeltaNow + voiceBendOffset[vu]),
-                                                     16.35, 0.22 * osSr);
+                    const double noteHz =
+                        std::clamp(tuning.noteToHz(v.midiNote, glideDeltaNow + voiceBendOffset[vu], v.noteRatio), 16.35,
+                                   0.22 * osSr);
                     if (voiceGliding[vu]) {
-                        voiceWgTuning[vu] =
-                            computeWaveguideTuning(noteHz, osSr, vp.wgDecay, v.sm.wgDamp, v.sm.wgDispersion, wgModel);
+                        v.waveguideTuning(computeWaveguideTuning, noteHz, osSr, vp.wgDecay, v.sm.wgDamp,
+                                          v.sm.wgDispersion, wgModel);
                     }
                     const double ampGate = v.held || v.sustained ? 1.0 : 0.0;
                     const double contactTarget =
@@ -1593,21 +1629,22 @@ struct Engine::Impl {
                     // Compute keytracked + envelope-modulated post-filter spec
                     const double keyOct = (v.currentPitch - 60.0) / 12.0;
                     const double filtCutHz =
-                        std::clamp(std::exp2(v.sm.logFiltCut + keyOct * vp.filtKeyTrack + menv * vp.filtEnvAmt * 5.0),
+                        std::clamp(v.cutoffHz(v.sm.logFiltCut + keyOct * vp.filtKeyTrack + menv * vp.filtEnvAmt * 5.0),
                                    20.0, std::min(20000.0, 0.44 * osSr));
                     if (vi == leadVoice)
                         leadEffectiveFiltHz = filtCutHz;
-                    const PostFilterSpec pfSpec{filtModel, filtCutHz, v.sm.filtRes, v.sm.filtDrive};
-                    const auto filter = PostFilter::coefficients(pfSpec, osSr);
-                    // Noise controls are fixed for this chunk, but even a sub-cent glide changes the key tracking.
-                    auto& exciter = voiceExciter[vu];
-                    if (exciter.pitchHz != noteHz)
-                        exciter = HybridExciterA::coefficients(osSr, noteHz, vp.excNoiseFreq, vp.excNoiseSkirt,
-                                                               vp.excNoiseKeyTrk, vp.excBurstMs);
-                    const auto& wgT = voiceWgTuning[vu];
-                    const auto& mBank = voiceModalBank[vu];
+                    const auto& filter = v.filterCoefs(
+                        [](FilterModel model, double hz, double res, double drive,
+                           double rate) noexcept HBA_NONBLOCKING {
+                            return PostFilter::coefficients({model, hz, res, drive}, rate);
+                        },
+                        filtModel, filtCutHz, v.sm.filtRes, v.sm.filtDrive, osSr);
+                    const auto& exciter = v.exciterCoefs(HybridExciterA::coefficients, osSr, noteHz, vp.excNoiseFreq,
+                                                         vp.excNoiseSkirt, vp.excNoiseKeyTrk, vp.excBurstMs);
+                    const auto& wgT = v.waveguideTuning.value();
+                    const auto& mBank = v.modalBank.value();
                     // Apply per-sample smoothed formant mix cleanly so fast automation never zippers!
-                    const auto& formants = voiceFormants[vu];
+                    const auto& formants = v.formantBank.value();
                     const double smMix = std::clamp(v.sm.formantMix, 0.0, 1.0);
                     const double dryGain = 1.0 - smMix * (0.66 + 0.30 * v.sm.formantSkirt);
                     const double wetGain = smMix * (0.82 + 0.28 * v.sm.formantSkirt);
