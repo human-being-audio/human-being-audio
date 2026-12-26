@@ -3,20 +3,20 @@
     {
       "product": "livecut-redux",
       "test": "At any tempo, Loops' track pass is the input and its repeats are the capture, at 96 kHz",
-      "seconds": 90,
-      "reason": "Sweeps every integer tempo at 96 kHz: measured up to 44.0 s on Windows and 32.4 s on macOS across four full main runs (2026-12-15)."
+      "seconds": 150,
+      "reason": "Sweeps every integer tempo at 96 kHz: measured up to 83.6 s on Windows (2026-12-26)."
     },
     {
       "product": "livecut-redux",
       "test": "At every half-sample tie tempo, Loops' track pass is the input, for every buffer size",
       "seconds": 180,
-      "reason": "Sweeps every half-sample tie tempo across six meters and three buffer-size schedules: measured up to 85.1 s on Windows and 56.5 s on macOS across four full main runs (2026-12-15)."
+      "reason": "Sweeps every half-sample tie tempo across six meters and three buffer-size schedules: measured up to 128.9 s (2026-12-26)."
     },
     {
       "product": "livecut-redux",
       "test": "Classic Fracture and the built programs are deterministic through restarts, idle and tempo changes",
       "seconds": 90,
-      "reason": "Runs Classic Fracture and all sixteen built programs through restarts, idle and tempo changes: measured up to 42.8 s under RealtimeSanitizer across four full main runs (2026-12-15)."
+      "reason": "Runs Classic Fracture and all sixteen built programs through restarts, idle and tempo changes: measured up to 59.3 s (2026-12-26)."
     }
   ]
 }

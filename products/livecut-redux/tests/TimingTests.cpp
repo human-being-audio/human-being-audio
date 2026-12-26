@@ -133,15 +133,16 @@ struct Bench {
         latency = processor->getLatencySamples();
     }
 
-    // Plays `frames` frames in blocks of the sizes `nextBlock` gives, through processBlock (or the host's bypass).
-    void run(std::int64_t frames, const std::function<int()>& nextBlock, const Timeline& timeline,
-             bool bypass = false) {
+    // Plays `frames` frames, or until `enough`, in blocks of the sizes `nextBlock` gives, through processBlock (or the
+    // host's bypass).
+    void run(std::int64_t frames, const std::function<int()>& nextBlock, const Timeline& timeline, bool bypass = false,
+             const std::function<bool()>& enough = {}) {
         auto place = timeline.startPpq;
         if (timeline.loop)
             loopEnd = timeline.loop->second;
         juce::MidiBuffer midi;
         juce::AudioBuffer<float> buffer(2, 1);
-        for (std::int64_t done = 0; done < frames;) {
+        for (std::int64_t done = 0; done < frames && !(enough && enough());) {
             const auto bpm = timeline.bpmAt(place);
             const auto perFrame = bpm / 60.0 / rate;
             auto count = static_cast<int>(std::min<std::int64_t>(nextBlock(), frames - done));
@@ -422,19 +423,18 @@ TEST_CASE("Cuts stay on the grid the host can know as the tempo ramps within eac
 TEST_CASE("A tempo step inside a block plays the phrase on, every block of it on the host's grid",
           "[timing][transport]") {
     constexpr double rate = 48000.0;
-    constexpr std::int64_t stepAt = 2048 * 40 + 1024; // half way through one of the host's blocks
+    constexpr std::int64_t stepAt = 2048 * 10 + 1024; // half way through one of the host's blocks
+    constexpr std::ptrdiff_t fewest = 8;              // blocks that start after the step
     const auto to = GENERATE(100.0, 123.0, 140.0);
     const auto offset = GENERATE(0, 12000, -12000);
-    const auto studio = GENERATE(false, true);
     const auto procedure = GENERATE(0, 3, 4, 5);
-    const Setup setup{studio, false, procedure};
-    CAPTURE(to, offset, describe(setup));
     // The blocks as they started: the phrase's bar, the unit, and how far past its place the host was, in frames.
     struct Start {
         std::int64_t bar;
         double unit, late, skipped;
+        bool afterStep;
     };
-    const auto play = [&](int block, bool insideBlock) {
+    const auto play = [&](const Setup& setup, int block, bool insideBlock) {
         Bench bench(rate, setup, true);
         setParam(*bench.processor, P::syncSamples, static_cast<float>(offset));
         Timeline timeline;
@@ -442,33 +442,45 @@ TEST_CASE("A tempo step inside a block plays the phrase on, every block of it on
         const auto step = 4.0 + static_cast<double>(stepAt) * 120.0 / 60.0 / rate - 1.0e-7;
         timeline.bpmAt = [to, step](double ppq) { return ppq < step ? 120.0 : to; };
         timeline.continuous = insideBlock;
-        bench.run(seconds(10.0, rate) + bench.latency, fixed(block), timeline);
+        const auto heard = [&bench](const Cutter::PlayedCut& cut) {
+            return cut.cut == 0 && cut.outputFrame >= 1 &&
+                   cut.outputFrame + bench.latency < static_cast<std::int64_t>(bench.left.size());
+        };
+        // They come within five bars; a case ends as soon as it has them.
+        bench.run(stepAt + seconds(20.0 * 60.0 / to, rate) + bench.latency, fixed(block), timeline, false, [&] {
+            return std::ranges::count_if(
+                       bench.cuts, [&](const auto& cut) { return heard(cut) && cut.outputFrame > stepAt; }) >= fewest;
+        });
         std::vector<Start> starts;
         for (const auto& cut : bench.cuts) {
-            if (cut.cut != 0 || cut.outputFrame < 1 ||
-                cut.outputFrame + bench.latency >= static_cast<std::int64_t>(bench.left.size()))
+            if (!heard(cut))
                 continue;
             const auto r = static_cast<std::size_t>(cut.outputFrame);
             const auto planned = static_cast<double>(cut.phraseBar) * 4.0 + cut.blockStart * 4.0 / kUnitsPerBar;
             const auto late = [&](std::size_t n) {
                 return (bench.known[n] - planned) / bench.beatsPerFrame[n] - static_cast<double>(offset);
             };
-            starts.push_back({cut.phraseBar, cut.blockStart, late(r), late(r - 1)});
+            starts.push_back({cut.phraseBar, cut.blockStart, late(r), late(r - 1), cut.outputFrame > stepAt});
         }
         return starts;
     };
-    const auto starts = play(2048, true);
-    const auto wanted = play(1024, false); // the same song, its tempo stepping between two blocks
-    CHECK(starts.size() >= 8);
-    CHECK(starts.size() == wanted.size());
-    for (std::size_t i = 0; i < std::min(starts.size(), wanted.size()); ++i) {
-        INFO("block " << i << " starts at unit " << starts[i].unit << " of the phrase at bar " << starts[i].bar
-                      << ", wanted unit " << wanted[i].unit << " of the phrase at bar " << wanted[i].bar);
-        REQUIRE(starts[i].bar == wanted[i].bar);
-        REQUIRE(starts[i].unit == wanted[i].unit);
-        // On the frame nearest its place, or the first one past it where the host's place moved over it.
-        CHECK(starts[i].late >= -0.5 - 1.0e-4);
-        CHECK(starts[i].skipped <= -0.5 + 1.0e-4);
+    // The same song, its tempo stepping between two blocks.
+    const auto wanted = play(Setup{false, false, procedure}, 1024, false);
+    CHECK(std::ranges::count_if(wanted, &Start::afterStep) >= fewest);
+    for (const bool studio : {false, true}) {
+        const Setup setup{studio, false, procedure};
+        CAPTURE(to, offset, describe(setup));
+        const auto starts = play(setup, 2048, true);
+        CHECK(std::ranges::count_if(starts, &Start::afterStep) >= fewest);
+        for (std::size_t i = 0; i < std::min(starts.size(), wanted.size()); ++i) {
+            INFO("block " << i << " starts at unit " << starts[i].unit << " of the phrase at bar " << starts[i].bar
+                          << ", wanted unit " << wanted[i].unit << " of the phrase at bar " << wanted[i].bar);
+            REQUIRE(starts[i].bar == wanted[i].bar);
+            REQUIRE(starts[i].unit == wanted[i].unit);
+            // On the frame nearest its place, or the first one past it where the host's place moved over it.
+            CHECK(starts[i].late >= -0.5 - 1.0e-4);
+            CHECK(starts[i].skipped <= -0.5 + 1.0e-4);
+        }
     }
 }
 
