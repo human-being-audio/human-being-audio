@@ -10,6 +10,11 @@ inputs:
       translation unit, as main's build does.
     required: false
     default: ''
+  cache-only:
+    description: "'true' on main's build of commits the merge queue passed: builds for the ccache only main saves,
+      without the tests, the Linux requirements or clang-tidy."
+    required: false
+    default: 'false'
 
 # native.yml's ubuntu job runs this once for each product of its batch, after setting up the runner. A status check
 # here reads this product's steps alone, so a failure stops this product and not the batch.
@@ -62,6 +67,7 @@ runs:
       run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
     - id: tests
       name: Run the tests
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: |
@@ -82,17 +88,18 @@ runs:
         if-no-files-found: ignore
         overwrite: true
     - name: Play the editor with assertions on
-      if: inputs.product == 'diptych'
+      if: inputs.product == 'diptych' && inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset assertions
     # A Retina display lays text out at twice the pixels, and a click at a control's edge can land outside it there.
     - name: Play the editor at a Retina display's scale with assertions on
-      if: inputs.product == 'diptych'
+      if: inputs.product == 'diptych' && inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset assertions-2x
     - name: Hold the Linux plug-ins to the requirements the website prints
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       env:
@@ -108,6 +115,7 @@ runs:
         python3 ../../factory/release/linux_runtime.py check "$stage"
         bash ../../factory/release/linux-distros.sh "$stage"
     - name: Check studio C++ with clang-tidy
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       env:

@@ -30,6 +30,7 @@ class PlanBase(TypedDict):
     windows: list[str]
     windows_editor_only: bool
     windows_skip_tests: bool
+    cache_only: bool
     livecut_windows_only: bool
     livecut_build_only: bool
     research_gain: bool
@@ -1070,13 +1071,17 @@ def plan_checks(
     event: str = "main",
     keys_changed: Callable[[str], bool] = lambda path: True,
     base: str | None = None,
+    queue_passed: bool = False,
 ) -> Plan:
-    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing."""
+    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing, so main's own
+    build repeats none of it when the queue passed every commit in its range (passed_by_queue)."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     if event == "pull_request":
         return _selected_checks(products, changes, version_only, root, pull_request=True, base=base)
-    return main_checks(products, changes, version_only, root, keys_changed, base=base)
+    return main_checks(
+        products, changes, version_only, root, keys_changed, base=base, cache_only=event == "main" and queue_passed
+    )
 
 
 def _selected_checks(
@@ -1287,6 +1292,7 @@ def _selected_checks(
             "windows": windows,
             "windows_editor_only": windows_editor_only,
             "windows_skip_tests": windows_skip_tests,
+            "cache_only": False,
             "livecut_windows_only": livecut_windows_only,
             "livecut_build_only": livecut_build_only,
             "research_gain": research_gain,
@@ -1379,12 +1385,28 @@ def refresh_checks(
             "windows": plugins if "windows" in stale else [],
             "windows_editor_only": False,
             "windows_skip_tests": False,
+            "cache_only": False,
             "livecut_windows_only": livecut_windows_only,
             "livecut_build_only": False,
             "research_gain": False,
             "jobs": [job for job in order if job in stale],
         }
     )
+
+
+# Jobs that only check: main's build saves nothing from them unless refresh_checks finds their cache stale.
+CHECKS_WITHOUT_A_CACHE = frozenset({"format", "python", "stage-app", "website"})
+
+
+def passed_by_queue(base: str | None, green: Collection[str], cwd: Path = ROOT) -> bool:
+    """Whether the merge queue passed every commit since `base`. The queue plans a candidate as main_checks does and
+    main then moves to that very commit, so the head of a green queue run (`green`) is a tree main need not test
+    again. No base, no commits or one commit without a green run answers no."""
+    if not base:
+        return False
+    found = subprocess.run(["git", "rev-list", f"{base}..HEAD"], cwd=cwd, check=False, capture_output=True, text=True)
+    commits = found.stdout.split()
+    return found.returncode == 0 and bool(commits) and set(commits) <= set(green)
 
 
 def main_checks(
@@ -1395,16 +1417,22 @@ def main_checks(
     keys_changed: Callable[[str], bool] = lambda path: True,
     *,
     base: str | None = None,
+    cache_only: bool = False,
 ) -> Plan:
     """Plan main's build: every product the change selects, on every platform and with its tests, and every job whose
-    saved cache it made stale."""
+    saved cache it made stale. `cache_only` still builds them all, for the caches only main can save, and leaves out
+    the tests, lint and validators."""
     built = _selected_checks(products, changes, version_only, root, pull_request=False, base=base)
     fresh = refresh_checks(products, changes, keys_changed)
 
     def union(key: ProductListKey) -> list[str]:
         return [p for p in products if p in built[key] or p in fresh[key]]
 
-    jobs = [job for job in JOB_ORDER if job in built["jobs"] or job in fresh["jobs"]]
+    jobs = [
+        job
+        for job in JOB_ORDER
+        if job in fresh["jobs"] or (job in built["jobs"] and not (cache_only and job in CHECKS_WITHOUT_A_CACHE))
+    ]
     windows = union("windows")
     livecut_macos = any("livecut" in plan["jobs"] and not plan["livecut_windows_only"] for plan in (built, fresh))
     return with_batches(
@@ -1414,7 +1442,8 @@ def main_checks(
             "macos": union("macos"),
             "windows": windows,
             "windows_editor_only": built["windows_editor_only"] and "torus-glide" not in fresh["windows"],
-            "windows_skip_tests": False,
+            "windows_skip_tests": cache_only,
+            "cache_only": cache_only,
             "livecut_windows_only": "livecut" in jobs and not livecut_macos,
             "livecut_build_only": False,
             "research_gain": built["research_gain"],
@@ -1696,6 +1725,12 @@ def main() -> None:
         required=True,
         help="pull requests run focused checks; the merge queue and main run the full plan",
     )
+    plan.add_argument(
+        "--queue-passed",
+        type=Path,
+        help="a file naming the head commit of each green merge-queue run, one a line; when they cover every commit "
+        "since --base, main's build only refreshes its caches",
+    )
     number = actions.add_parser("places", help="number a batch's products as step outputs for its lane's steps")
     number.add_argument("lane", choices=tuple(BATCH))
     number.add_argument("products", nargs="*")
@@ -1730,6 +1765,8 @@ def main() -> None:
             event=args.event,
             base=args.base,
             keys_changed=lambda path: cache_keys_changed(args.base, path),
+            queue_passed=args.queue_passed is not None
+            and passed_by_queue(args.base, args.queue_passed.read_text(encoding="utf-8").split()),
         )
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
