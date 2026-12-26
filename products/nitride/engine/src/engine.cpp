@@ -771,6 +771,8 @@ struct Engine::Impl {
             (transport.bpm >= 20.0 && transport.bpm <= 400.0 && std::isfinite(transport.bpm)) ? transport.bpm : 120.0;
         lastBpm.store(bpm, std::memory_order_relaxed);
         const double beatsPerSample = bpm / (60.0 * sampleRate);
+        if (transport.playing)
+            internalPpq = transport.ppq;
 
         // Pre-populate block-constant modulation sources (macros, wheel, global bend/pressure/slide)
         for (int m = 0; m < kMacroCount; ++m)

@@ -886,6 +886,51 @@ TEST_CASE("A held note keeps its Free phase through an automated Hz change", "[e
     CHECK(t.modPhases[0] == Catch::Approx(change + 2 * (t.modClock[0] - change)).margin(1e-6));
 }
 
+TEST_CASE("A synced lane runs on while the song is stopped, at any block size", "[engine][motion]") {
+    hl::Params p;
+    p[hl::ParamId::ampAttack] = 1.0f;
+    p[hl::ParamId::ampSustain] = 1.0f;
+    p[hl::ParamId::mod1On] = 1.0f;
+    p[hl::ParamId::mod1Mode] = static_cast<float>(hl::ModMode::sync);
+    p[hl::ParamId::mod1Shape] = static_cast<float>(hl::ModShape::sine);
+    p[hl::ParamId::mod1Rate] = static_cast<float>(hba::dsp::kLaneLengthQuarters.size() - 1); // the shortest
+    p[hl::ParamId::mod1Depth] = 1.0f;
+    hl::ModRoutes routes{};
+    routes[0] = hl::Matrix::route(hl::ModSource::mod1, hl::ParamId::filt1Cutoff, 0.5f);
+    // A note a beat into a song that plays from between two of the lane's cycles and, with `stops`, halts there: the
+    // host then reports the place it stopped at.
+    const auto take = [&](int block, bool stops) {
+        constexpr int kBeat = 24576, kHeard = 8192; // samples: a block of each size starts there
+        constexpr double kPerSample = 1.0 / kBeat;
+        hl::Engine eng;
+        eng.prepare(48000.0, block);
+        eng.setOversamplingOverride(1);
+        eng.setRoutes(routes);
+        std::vector<float> heard(kHeard), l(static_cast<std::size_t>(block)), r(l.size());
+        for (int n = 0; n < kBeat + kHeard; n += block) {
+            const bool playing = !stops || n < kBeat;
+            if (n == kBeat)
+                eng.noteOn(48, 0.9f, 1);
+            eng.process(p, {60.0 * 48000.0 * kPerSample, 1.1 + (playing ? n : kBeat) * kPerSample, playing}, {},
+                        l.data(), r.data(), block);
+            if (n >= kBeat)
+                std::copy(l.begin(), l.end(), heard.begin() + (n - kBeat));
+        }
+        return heard;
+    };
+    for (const int block : {64, 512, 2048}) {
+        const auto rolling = take(block, false), stopped = take(block, true);
+        double sound = 0.0, apart = 0.0;
+        for (std::size_t i = 0; i < rolling.size(); ++i) {
+            sound = std::max(sound, std::abs(static_cast<double>(rolling[i])));
+            apart = std::max(apart, std::abs(static_cast<double>(rolling[i]) - stopped[i]));
+        }
+        CAPTURE(block, sound);
+        REQUIRE(sound > 0.05);
+        CHECK(apart < 1.0e-4);
+    }
+}
+
 TEST_CASE("Motion telemetry modClock publishes the clock matching each lane's clock mode", "[engine]") {
     hl::Engine eng;
     eng.prepare(48000.0, 256);
