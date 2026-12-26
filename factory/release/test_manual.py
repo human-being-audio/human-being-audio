@@ -126,7 +126,7 @@ def job(workflow, name):
 
 def manual_staging(env, checkout, runner_temp, slug):
     """Runs bundle.yml's payload job's line that stages the manual, from a release's tag checked out at `checkout`."""
-    stage = test_bundle.steps("bundle.yml", "payload")["Stage the plug-ins in the private draft"]
+    stage = test_bundle.steps("bundle.yml", "payload")["Pack the plug-ins"]
     (line,) = [line.strip() for line in stage.splitlines() if "web/scripts/manual.ts" in line and "release.py" in line]
     (Path(runner_temp) / "payload" / slug).mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -660,7 +660,7 @@ class WorkflowTests(unittest.TestCase):
             "LICENSE, when the tag has web/scripts/manual.ts, so the bundle never packs main's manual under "
             "that release's version"
         )
-        stage = test_bundle.steps("bundle.yml", "payload")["Stage the plug-ins in the private draft"]
+        stage = test_bundle.steps("bundle.yml", "payload")["Pack the plug-ins"]
         self.assertRegex(
             stage,
             r'if \[\[ -f web/scripts/manual\.ts \]\]; then "\$PY" factory/release/release\.py '

@@ -29,7 +29,8 @@ MACHINES = {
     "windows": "win25 20261213.340.1, node v26.15.1",
     "linux": "ubuntu26 20261214.36.1, node v26.15.1, packages " + "a" * 64,
 }
-RUN = "https://github.com/human-being-audio/human-being-audio/actions/runs/1"
+RUN = 50644576626
+IMAGES = {"macos": "macos-26", "windows": "windows-2025-vs2026", "linux": "ubuntu-26.04"}
 STAGING = 7
 
 
@@ -45,6 +46,63 @@ def payload(slug, toolchain, content=b"plug-in"):
             member.size = len(data)
             packed.addfile(member, io.BytesIO(data))
     return out.getvalue()
+
+
+class FakeRun(test_archive.FakeGitHub):
+    """The public repository, with the jobs of one workflow run and the notices each left on its check run."""
+
+    def __init__(self):
+        super().__init__(repository=archive.PUBLIC)
+        self.jobs = []
+        self.notes = {}
+        self.attempt = 1
+
+    def ran(self, name, *notes, conclusion="success"):
+        """Records that job `name` ran in this attempt and left `notes`, as (title, message)."""
+        number = 9000 + len(self.jobs)
+        self.jobs.append(
+            {
+                "id": number,
+                "name": name,
+                "run_attempt": self.attempt,
+                "started_at": f"2026-12-20T15:{len(self.jobs) // 60:02}:{len(self.jobs) % 60:02}Z",
+                "conclusion": conclusion,
+                "check_run_url": f"{archive.API}/repos/{self.repository}/check-runs/{number}",
+            }
+        )
+        self.notes[number] = list(notes)
+
+    def again(self, *names):
+        """Runs jobs `names` again. As GitHub does, lists every other job in the new attempt too: under a new id, with
+        the start it had and none of its notices."""
+        before = [job for job in self.jobs if job["run_attempt"] == self.attempt]
+        self.attempt += 1
+        for job in before:
+            if job["name"] not in names:
+                number = 9000 + len(self.jobs)
+                url = f"{archive.API}/repos/{self.repository}/check-runs/{number}"
+                self.jobs.append(dict(job, id=number, run_attempt=self.attempt, check_run_url=url))
+                self.notes[number] = []
+
+    def __call__(self, method, url, headers, body):
+        path, _, query = url.removeprefix(f"{archive.API}/repos/{self.repository}").partition("?")
+        asked = {name: value for name, _, value in (part.partition("=") for part in query.split("&"))}
+        run = re.fullmatch(r"/actions/runs/(\d+)/jobs", path)
+        check = re.fullmatch(r"/check-runs/(\d+)/annotations", path)
+        if method != "GET" or not (run or check):
+            return super().__call__(method, url, headers, body)
+        self.requests.append((method, url, headers, body))
+        if check:
+            due = {"path": ".github", "annotation_level": "notice", "title": "", "message": "Longer queue times."}
+            found = [due, *(dict(due, title=title, message=text) for title, text in self.notes[int(check[1])])]
+        elif path != f"/actions/runs/{RUN}/jobs":
+            return 404, {}, b"{}"
+        else:
+            newest = [job for job in self.jobs if job["run_attempt"] == self.attempt]
+            found = self.jobs if asked.get("filter") == "all" else newest
+        page, size = int(asked["page"]), int(asked["per_page"])
+        part = found[(page - 1) * size : page * size]
+        return 200, {}, json.dumps(part if check else {"total_count": len(found), "jobs": part}).encode()
 
 
 class Kept(test_bundle.Planned):
@@ -73,7 +131,8 @@ class Kept(test_bundle.Planned):
 
     def new_run(self):
         """The next bundle's empty staging draft."""
-        self.public = test_archive.FakeGitHub(repository=archive.PUBLIC)
+        self.public = FakeRun()
+        self.reused = {}
         self.public.add("bundle-staging/1", {}, id=STAGING, draft=True)
         self.seen = len(self.shelf.requests)
 
@@ -90,12 +149,26 @@ class Kept(test_bundle.Planned):
     def names(self):
         return [(p["slug"], platform) for p in self.manifest["products"] for platform in payloads.RUNNERS]
 
+    def job(self, slug, platform):
+        product = next(p for p in self.manifest["products"] if p["slug"] == slug)
+        return f"{product['name']} {product['version']} on {IMAGES[platform]}"
+
+    def stage(self, slug, platform, data):
+        """Puts `data` in the draft as a payload, as any payload job can."""
+        name = payloads.archive_name(slug, platform)
+        self.public.releases["bundle-staging/1"]["assets"].pop(name, None)
+        self.public.add("bundle-staging/1", {name: data})
+
+    def note(self, slug, platform, data):
+        """The notice a payload job leaves for the archive `data`."""
+        return payloads.NOTICE, f"{payloads.archive_name(slug, platform)} {hashlib.sha256(data).hexdigest()}"
+
     def build(self, content=b"plug-in", machines=MACHINES, only=None):
-        """What the payload jobs stage: every payload, or those of `only`."""
+        """What the payload jobs of every product, or of `only`, stage and report."""
         for slug, platform in only or self.names():
-            name = payloads.archive_name(slug, platform)
-            self.public.releases["bundle-staging/1"]["assets"].pop(name, None)
-            self.public.add("bundle-staging/1", {name: payload(slug, machines[platform], content)})
+            data = payload(slug, machines[platform], content)
+            self.stage(slug, platform, data)
+            self.public.ran(self.job(slug, platform), self.note(slug, platform, data))
 
     def staged(self):
         assets = self.public.releases["bundle-staging/1"]["assets"]
@@ -110,14 +183,14 @@ class Kept(test_bundle.Planned):
 
     def keep(self, packed=None):
         with contextlib.redirect_stderr(io.StringIO()) as err:
-            entries = payloads.keep(self.manifest, packed or self.packed(), *self.clients(), STAGING, RUN)
+            entries = payloads.keep(self.manifest, packed or self.packed(), self.reused, *self.clients(), STAGING, RUN)
         self.said = err.getvalue()
         return entries
 
     def restore(self):
         with contextlib.redirect_stderr(io.StringIO()) as err:
             kept, outcome = payloads.restore(self.manifest, *self.clients(), STAGING)
-        self.said = err.getvalue()
+        self.said, self.reused = err.getvalue(), kept
         self.assertEqual(
             sorted(name for name, data in self.staged().items()),
             sorted(payloads.archive_name(*pair) for pair, why in outcome.items() if not why),
@@ -306,7 +379,17 @@ class StoreTests(Kept):
                 self.assertRegex(said, r"\A::warning::Every payload is built.*\n\Z")
                 self.assertIn("Every payload is built", summary.read_text())
                 printed, said = self.main(
-                    "keep", manifest, "--draft", str(STAGING), "--packed", "{}", "--run", RUN, **options
+                    "keep",
+                    manifest,
+                    "--draft",
+                    str(STAGING),
+                    "--packed",
+                    "{}",
+                    "--reused",
+                    "",
+                    "--run",
+                    str(RUN),
+                    **options,
                 )
                 self.assertRegex(said, r"\A::warning::The payloads of this bundle are not kept.*\n\Z")
         self.assertEqual(self.staged(), {})
@@ -337,6 +420,7 @@ class StoreTests(Kept):
     def test_a_payload_that_names_no_toolchain_is_not_kept(self):
         for toolchain in (None, "", "x" * 2000, "two\nlines"):
             with self.subTest(toolchain=toolchain and toolchain[:10]):
+                self.new_run()
                 self.build(machines={**MACHINES, "linux": toolchain})
                 entries = self.keep()
                 self.assertEqual({entry["platform"] for entry in entries}, {"macos", "windows"})
@@ -375,7 +459,7 @@ class StoreTests(Kept):
 
         index = self.shelved()[payloads.INDEX]["id"]
         clients = (archive.GitHub("t", send=watch), self.clients()[1])
-        payloads.keep(self.manifest, self.packed(), *clients, STAGING, RUN)
+        payloads.keep(self.manifest, self.packed(), {}, *clients, STAGING, RUN)
         self.assertEqual(
             order,
             [("POST", "payload")] * 6 + [("DELETE", "index"), ("POST", "index")] + [("DELETE", "payload")] * 6,
@@ -437,8 +521,171 @@ class StoreTests(Kept):
             self.main("packed", str(self.manifest_file()), "macos", str(folder))
 
 
+class ProofTests(Kept):
+    """Every payload job can write any file of the staging draft, so `keep` takes a payload only by the SHA-256 the job
+    that made it gave."""
+
+    def setUp(self):
+        super().setUp()
+        self.build()
+        self.victim = (self.first, "macos")
+        self.other = (self.second, "linux")
+        self.good = self.staged()[payloads.archive_name(*self.victim)]
+        self.planted = payload(self.first, MACHINES["macos"], b"planted")
+
+    def notes(self, pair, *notes):
+        """Replaces the notices the job that built `pair` left."""
+        name = self.job(*pair)
+        self.public.notes[max(job["id"] for job in self.public.jobs if job["name"] == name)] = list(notes)
+
+    def assert_only_lost(self, *lost, why=""):
+        """`keep` keeps every payload but `lost`, each named in a warning, and the shelf holds no planted byte."""
+        entries = self.keep()
+        kept = {(entry["product"]["slug"], entry["platform"]) for entry in entries}
+        self.assertEqual(kept, set(self.names()) - set(lost))
+        for pair in lost:
+            self.assertRegex(self.said, rf"(?m)^::warning::{payloads.archive_name(*pair)} is not kept: .*{why}")
+        self.assertEqual(self.said.count("::warning::"), len(lost), self.said)
+        held = [self.shelf.blobs[asset["id"]] for asset in self.shelved().values()]
+        self.assertNotIn(self.planted, held)
+        self.assertEqual(self.good in held, self.victim not in lost)
+
+    def test_a_payload_another_job_put_in_the_draft_is_not_kept(self):
+        self.stage(*self.victim, self.planted)
+        self.assert_only_lost(self.victim, why="the job that built it reported")
+
+    def test_another_products_job_cannot_vouch_for_a_payload(self):
+        self.stage(*self.victim, self.planted)
+        mine = self.note(*self.other, self.staged()[payloads.archive_name(*self.other)])
+        self.notes(self.other, mine, self.note(*self.victim, self.planted))
+        self.assert_only_lost(self.victim, self.other)
+
+    def test_another_products_job_cannot_stand_in_for_a_job_that_reported_nothing(self):
+        self.stage(*self.victim, self.planted)
+        self.notes(self.victim)
+        self.notes(self.other, self.note(*self.victim, self.planted))
+        self.assert_only_lost(self.victim, self.other)
+
+    def test_a_payload_with_no_report_two_or_a_malformed_one_is_not_kept(self):
+        title, message = self.note(*self.victim, self.good)
+        name, sha256 = message.split()
+        for case, notes in (
+            ("none", []),
+            ("two", [(title, message), self.note(*self.victim, self.planted)]),
+            ("the same twice", [(title, message)] * 2),
+            ("another title", [("SHA-256", message)]),
+            ("another platform", [(title, f"{self.first}-linux.tar.gz {sha256}")]),
+            ("another product", [(title, f"{self.second}-macos.tar.gz {sha256}")]),
+            ("no name", [(title, sha256)]),
+            ("cut short", [(title, message[:-1])]),
+            ("upper case", [(title, f"{name} {sha256.upper()}")]),
+            ("more after it", [(title, f"{message}\n{name} {sha256}")]),
+            ("another SHA-256", [self.note(*self.victim, self.planted)]),
+        ):
+            with self.subTest(case):
+                self.notes(self.victim, *notes)
+                self.assert_only_lost(self.victim)
+
+    def test_a_reused_payload_swapped_after_plan_staged_it_is_not_kept(self):
+        self.keep()
+        self.new_run()
+        self.assertEqual(self.built(self.restore()[1]), [])
+        # A payload job that reuses its payload builds nothing and reports nothing.
+        for pair in self.names():
+            self.public.ran(self.job(*pair))
+        self.assertEqual(len(self.keep()), 6)
+        self.assertEqual(self.writes(), [])
+        self.stage(*self.victim, self.planted)
+        self.assert_only_lost(self.victim, why="gave 0 SHA-256s")
+        self.new_run()
+        self.assertEqual(self.built(self.restore()[1]), [self.victim], "the next bundle builds it again")
+
+    def test_a_reused_payload_built_again_on_another_toolchain_is_kept_by_its_report(self):
+        self.keep()
+        self.new_run()
+        self.restore()
+        for pair in self.names():
+            if pair != self.victim:
+                self.public.ran(self.job(*pair))
+        newer = dict(MACHINES, macos="macos26 20261222.1, node v26.15.1")
+        self.build(b"rebuilt", newer, only=[self.victim])
+        entries = self.keep()
+        self.assertEqual(self.said, "")
+        self.assertEqual([e["toolchain"] for e in entries if e["toolchain"] == newer["macos"]], [newer["macos"]])
+        self.assertEqual(len(entries), 6)
+
+    def test_running_failed_jobs_again_leaves_the_jobs_that_passed_their_reports(self):
+        self.public.again()
+        self.assertEqual({len(self.public.notes[job["id"]]) for job in self.public.jobs[6:]}, {0})
+        self.assert_only_lost()
+
+    def test_a_job_that_ran_again_is_believed_only_by_its_newest_report(self):
+        self.public.again(self.job(*self.victim))
+        self.build(b"built again", only=[self.victim])
+        self.public.again()
+        self.good = self.staged()[payloads.archive_name(*self.victim)]
+        self.assert_only_lost()
+        # The first attempt's archive put back over the newest one.
+        self.stage(*self.victim, payload(self.first, MACHINES["macos"]))
+        self.planted = self.staged()[payloads.archive_name(*self.victim)]
+        self.assert_only_lost(self.victim, why="the job that built it reported")
+
+    def test_a_job_that_ran_again_without_a_report_is_not_believed_by_its_old_one(self):
+        self.public.again(self.job(*self.victim))
+        self.public.ran(self.job(*self.victim))
+        self.assert_only_lost(self.victim, why="gave 0 SHA-256s")
+
+    def test_a_payload_whose_job_is_missing_failed_or_doubled_is_not_kept(self):
+        jobs, name = list(self.public.jobs), self.job(*self.victim)
+        mine = next(job for job in jobs if job["name"] == name)
+        rest = [job for job in jobs if job is not mine]
+        for why, changed in (
+            ("no job that built it", rest),
+            ("ended as failure", [*rest, dict(mine, conclusion="failure")]),
+            ("ended as None", [*rest, dict(mine, conclusion=None)]),
+            ("two jobs that built it", [*jobs, mine]),
+            ("two jobs that built it", [*jobs, dict(mine, name=name.replace("macos-26", "macos-27"))]),
+            ("no job that built it", [*rest, dict(mine, name=f"Not {name}")]),
+            ("no job that built it", [*rest, dict(mine, name=name.replace(" on ", "0 on "))]),
+        ):
+            with self.subTest(why):
+                self.public.jobs = changed
+                self.assert_only_lost(self.victim, why=why)
+
+    def test_jobs_on_every_page_of_the_run_are_read(self):
+        for _ in range(3):
+            self.public.again()
+        with mock.patch.object(payloads, "PAGE", 5):
+            self.assert_only_lost()
+
+    def test_notices_that_cannot_be_read_lose_their_payload_and_nothing_else(self):
+        name = self.job(*self.victim)
+        checked = f"/check-runs/{next(job['id'] for job in self.public.jobs if job['name'] == name)}/"
+
+        def send(method, url, headers, body):
+            return (502, {}, b"Server Error") if checked in url else self.public(method, url, headers, body)
+
+        clients = (self.clients()[0], archive.GitHub("t", archive.PUBLIC, send=send))
+        with mock.patch.object(self, "clients", return_value=clients):
+            self.assert_only_lost(self.victim, why="returned 502")
+
+    def test_jobs_that_cannot_be_read_leave_the_shelf_as_it_was(self):
+        self.keep()
+        self.new_run()
+        self.build(b"newer")
+
+        def send(method, url, headers, body):
+            return (502, {}, b"Server Error") if "/actions/runs/" in url else self.public(method, url, headers, body)
+
+        clients = (self.clients()[0], archive.GitHub("t", archive.PUBLIC, send=send))
+        with mock.patch.object(self, "clients", return_value=clients), self.assertRaisesRegex(RuntimeError, "502"):
+            self.keep()
+        self.assertEqual(self.writes(), [])
+
+
 SAME = "steps.kept.outputs.same != 'true'"
 COMPARE = "Compare this runner with the one that built the staged payload"
+REPORT = "Report the SHA-256 of the packed plug-ins"
 
 
 def script(step):
@@ -535,7 +782,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(f'"{platform}": ${{{{ needs.{platform}.outputs.packed }}}}', self.jobs["keep-payloads"])
 
     def test_the_payload_job_names_its_archive_and_toolchain_as_the_store_reads_them(self):
-        stage = test_bundle.steps("bundle.yml", "payload")["Stage the plug-ins in the private draft"]
+        stage = test_bundle.steps("bundle.yml", "payload")["Pack the plug-ins"]
         compare = test_bundle.steps("bundle.yml", "payload")[COMPARE]
         self.assertIn('archive="$temp/$PRODUCT-$platform.tar.gz"', stage)
         for platform, runner in payloads.RUNNERS.items():
@@ -544,6 +791,36 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(f'bash "$temp/toolchain.sh" > "$stage/{payloads.TOOLCHAIN}"', stage)
         self.assertLess(stage.index("toolchain.sh"), stage.index("tar -C"))
         self.assertEqual(compare.count("format('{0}-{1}', matrix.product.slug, runner.os)"), 2)
+
+    def test_a_payload_job_reports_its_archive_before_any_other_job_can_have_it(self):
+        steps = test_bundle.steps("bundle.yml", "payload")
+        self.assertEqual(
+            list(steps)[-3:], ["Pack the plug-ins", REPORT, "Stage the packed plug-ins in the private draft"]
+        )
+        self.assertEqual(sum("gh release upload" in step for step in steps.values()), 1)
+        self.assertRegex(steps[REPORT], r"(?m)^        continue-on-error: true$", "a bundle needs no report")
+        self.assertNotIn("GH_TOKEN", steps[REPORT])
+        for name in ("payload", "payload-macos"):
+            title = "${{ matrix.product.name }} ${{ matrix.product.version }} on ${{ matrix.os }}"
+            self.assertIn(f"    name: {title}\n", self.jobs[name], "payloads.py finds a payload's job by this name")
+        images = re.findall(r"(?m)^        os: \[(.*)\]$", self.jobs["payload"] + self.jobs["payload-macos"])
+        labels = sorted(label for found in images for label in found.split(", "))
+        self.assertEqual(len(labels), len(payloads.LABELS))
+        for label, prefix in zip(labels, sorted(payloads.LABELS.values())):
+            self.assertTrue(label.startswith(prefix), f"payloads.py's LABELS has no {label}")
+
+    def test_no_job_can_write_a_check_run_and_only_keep_payloads_reads_them(self):
+        found = {
+            name: dict(re.findall(r"(?m)^      ([\w-]+): (\w+)$", permissions[1]))
+            for name, job in self.jobs.items()
+            if (permissions := re.search(r"(?m)^    permissions:\n((?:      .*\n)+)", job + "\n"))
+        }
+        self.assertEqual(found.keys(), self.jobs.keys(), "a job with no permissions of its own takes the workflow's")
+        message = "a payload job that could write check runs could report another product's payload"
+        for name in ("payload", "payload-macos"):
+            self.assertEqual(found[name], {"contents": "write"}, message)
+        self.assertEqual({name for name, scopes in found.items() if "checks" in scopes}, {"keep-payloads"}, message)
+        self.assertEqual(found["keep-payloads"], {"actions": "read", "checks": "read", "contents": "write"})
 
     def test_the_windows_installer_names_each_file_it_packs(self):
         # test_manual.py runs the macOS and Ubuntu packagers over payloads that hold the toolchain file.
@@ -666,6 +943,29 @@ class CompareTests(unittest.TestCase):
         kept = {"TOOLCHAIN": self.toolchain("Linux"), "SHA256": "a" * 64, "STAGED": "sha256:" + "a" * 64}
         path.write_text(STUBS["dpkg-query"].replace("22.1.2-1ubuntu1", "22.1.3-1ubuntu1"))
         self.assertFalse(self.compare("Linux", **kept)[0], "an upgraded package")
+
+    def test_the_notice_a_job_prints_is_the_one_the_store_reads(self):
+        step = script(test_bundle.steps("bundle.yml", "payload")[REPORT])
+        product = {"slug": "cutline", "name": "Cutline", "version": "9.0.0"}
+        for platform, runner in payloads.RUNNERS.items():
+            with self.subTest(runner=runner):
+                data = payload("cutline", MACHINES[platform])
+                packed = self.work / payloads.archive_name("cutline", platform)
+                packed.write_bytes(data)
+                done = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", step],
+                    env=self.env(runner, ARCHIVE=str(packed)),
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                notice = re.fullmatch(r"::notice title=([^:,]+)::(.+)\n", done.stdout)
+                assert notice is not None, done.stdout
+                public = FakeRun()
+                public.ran(f"Cutline 9.0.0 on {IMAGES[platform]}", (notice[1], notice[2]))
+                github = archive.GitHub("t", archive.PUBLIC, send=public)
+                found = payloads.reported(github, payloads.jobs(github, RUN), product, platform)
+                self.assertEqual(found, hashlib.sha256(data).hexdigest())
 
     def test_an_error_answer_never_takes_the_toolchain_scripts_place(self):
         self.assertNotEqual(self.compare("macOS", GH_FAILS="1")[2], 0)

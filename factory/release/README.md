@@ -153,7 +153,16 @@ A bundle keeps the unsigned plug-ins it was packed from, its payloads, for the n
 
 `plan` can't know which image a payload job will get, so every payload job still starts. One whose payload is kept ends in under a minute with the notice "Not built again". Anything else, a failed comparison and an archive that can't be read included, builds as if nothing were kept.
 
-The `keep-payloads` job stores payloads only once all three installers are signed, installed and validated, and only the bytes they were packed from, by the SHA-256 each installer job recorded. It deletes the payloads they replace. The payloads are unsigned and not notarized: every bundle signs its plug-ins and installers itself, so a new certificate leaves the payloads usable.
+The `keep-payloads` job stores payloads only once all three installers are signed, installed and validated, and only the bytes they were packed from, by the SHA-256 each installer job recorded. It deletes the payloads they replace.
+
+Each payload job runs a release's own build with a token that can write any file of the staging draft, so what the draft holds doesn't show which build made it. Stored on the draft's word, a payload one product's build had put in another's place would come back in every later bundle. So `keep-payloads` also needs the SHA-256 from the job that made the payload:
+
+- For a payload reused in this run, `plan`'s own output gives it.
+- For one built in this run, its job prints it in a `payload SHA-256` notice before uploading the archive. The notice lands on that job's check run, which takes a `checks: write` token to change, and no job here has one. After **Re-run failed jobs**, `keep-payloads` reads each job's newest run: GitHub lists the jobs it didn't run again under the new attempt too, but without their notices.
+
+A payload whose job gave no SHA-256, two, a malformed one or another one isn't stored, and a warning on the run names it. The bundle goes on, and the next one builds that payload again. Look into a warning that names two different SHA-256s: something replaced that file after its job packed it.
+
+The payloads are unsigned and not notarized: every bundle signs its plug-ins and installers itself, so a new certificate leaves the payloads usable.
 
 A plug-in that isn't built again doesn't run its tests again either. Dispatch with `-f rebuild=true` to build and test everything whatever is kept; the new payloads then replace the old. Deleting the `bundle-payloads` draft does the same for the next bundle.
 
