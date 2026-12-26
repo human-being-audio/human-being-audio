@@ -125,6 +125,9 @@ struct Voice {
     double chickHp = 0.0;
     bool plateDirty = true;
     bool plateSounds = false;
+    bool metalSounds = false;
+    double metalHz = 0.0;
+    double metalBandHz = 0.0;
 
     dsp::MetallicMatrix metal{};
     dsp::CymbalPlate plate{};
@@ -1054,10 +1057,13 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             // 3. Oversampled 6-Oscillator Schmitt-Trigger Metallic Matrix (1x / 2x / 4x!)
             double metL = 0.0;
             double metR = 0.0;
-            if (wMetal > 0.002) {
+            v.metalSounds = wMetal > 0.002;
+            if (v.metalSounds) {
                 const double vMetalHz = metalBaseHz * static_cast<double>(v.pitchMult) * hand.tuning;
                 const double vBpHz = std::clamp(metalBpFreq * velBright * hand.bright * (0.78 + 0.32 * effClutch),
                                                 400.0, std::min(18000.0, sr * 0.43));
+                v.metalHz = vMetalHz;
+                v.metalBandHz = vBpHz;
                 if (osFactor == 1) {
                     const auto mOut = v.metal.tick(sr, metalBank, metalLogic, vMetalHz, metalSpread, metalDetune, vBpHz,
                                                    metalBpQ, panSpread);
@@ -1205,6 +1211,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const Voice* newestShaker = nullptr;
     std::uint64_t newestShkAge = 0;
     std::uint64_t newestPlateAge = 0;
+    std::uint64_t newestMetalAge = 0;
+    d.telem.effectiveBpHz = static_cast<float>(metalBpFreq);
+    d.telem.metalHz = static_cast<float>(metalBaseHz);
     d.telem.plateRings = false;
     for (auto& level : d.telem.plateBands)
         level = 0.0f;
@@ -1217,6 +1226,11 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         if (v.age >= newestShkAge) {
             newestShkAge = v.age;
             newestShaker = &v;
+        }
+        if (v.metalSounds && v.age >= newestMetalAge) {
+            newestMetalAge = v.age;
+            d.telem.effectiveBpHz = static_cast<float>(v.metalBandHz);
+            d.telem.metalHz = static_cast<float>(v.metalHz);
         }
         if (!v.plateSounds || v.role == VoiceRole::shaker)
             continue;
@@ -1242,7 +1256,6 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     d.telem.rivetSpark = blockRivet;
     d.telem.shakerEnergy = blockShaker;
     d.telem.chokeFlash = d.chokeFlash;
-    d.telem.effectiveBpHz = static_cast<float>(metalBpFreq);
     d.telem.effectiveHpHz = static_cast<float>(hpCutoff);
     d.telem.lastStrikePos = d.lastStrikePos;
     d.telem.lastLane = d.lastLane;

@@ -60,10 +60,18 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
 }
 
+double Model::metalBandHz(const Params& p) const {
+    return static_cast<double>(visuals().active ? visuals().effectiveBpHz : p[ParamId::metalBpFreq]);
+}
+
+double Model::metalBaseHz(const Params& p) const {
+    if (visuals().active)
+        return static_cast<double>(visuals().metalHz);
+    return static_cast<double>(p[ParamId::metalFreq]) * std::exp2(static_cast<double>(p[ParamId::pitchTune]) / 12.0);
+}
+
 double Model::probeMetalBpDb(const Params& p, double hz) const {
-    const auto& v = visuals();
-    const double fc = v.active ? std::clamp(static_cast<double>(v.effectiveBpHz), 600.0, 18000.0)
-                               : static_cast<double>(p[ParamId::metalBpFreq]);
+    const double fc = metalBandHz(p);
     const double q = static_cast<double>(p[ParamId::metalBpQ]);
     const auto h = law::svfBandpassResponse(fc, q, hz, engineRate());
     return 20.0 * std::log10(std::max(std::abs(h), 1.0e-5));

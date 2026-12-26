@@ -78,7 +78,7 @@ std::unique_ptr<Page> matrixStationPage(Context& ctx) {
         h.y = static_cast<int>(ParamId::metalBpQ);
         static constexpr const ParamSpec& kQ = spec(ParamId::metalBpQ);
         h.place = [&ctx](bool played) {
-            const float f = played ? ctx.model.played(static_cast<int>(ParamId::metalBpFreq))
+            const float f = played ? static_cast<float>(ctx.model.metalBandHz(ctx.model.playedParams()))
                                    : ctx.model.restParams()[ParamId::metalBpFreq];
             const float q = played ? ctx.model.played(static_cast<int>(ParamId::metalBpQ))
                                    : ctx.model.restParams()[ParamId::metalBpQ];
@@ -105,6 +105,7 @@ std::unique_ptr<Page> matrixStationPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::metalBpFreq));
         k.add(ctx.model.get(ParamId::metalBpQ));
         k.add(ctx.model.get(ParamId::metalLevel));
+        k.add(ctx.model.get(ParamId::pitchTune));
         return k.asFloat();
     };
     g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
@@ -117,8 +118,8 @@ std::unique_ptr<Page> matrixStationPage(Context& ctx) {
         char cap[112];
         std::snprintf(cap, sizeof cap, "%s  ·  %s  ·  BP %.0f Hz  ·  Q %.2f",
                       upper(choices::metalBank[static_cast<std::size_t>(bank)]).c_str(),
-                      upper(choices::metalLogic[static_cast<std::size_t>(logic)]).c_str(), played[ParamId::metalBpFreq],
-                      played[ParamId::metalBpQ]);
+                      upper(choices::metalLogic[static_cast<std::size_t>(logic)]).c_str(),
+                      ctx.model.metalBandHz(played), played[ParamId::metalBpQ]);
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX();
@@ -128,7 +129,7 @@ std::unique_ptr<Page> matrixStationPage(Context& ctx) {
         hline(canvas, px0, py0 + ph * 0.5f, pw, graph.px(1.0f), t.inkA(0.08f));
 
         // 6 Oscillator fundamental + upper intermodulation cluster bars
-        const double baseHz = played[ParamId::metalFreq];
+        const double baseHz = ctx.model.metalBaseHz(played);
         const double spread = played[ParamId::metalSpread];
         const double detune = played[ParamId::metalDetune];
         for (int i = 0; i < law::kMetalOscCount; ++i) {

@@ -1,0 +1,25 @@
+# A macro turned while nothing sounds moves what the stage and the pages draw: they show what the next hit plays.
+param clutchOpen 0.18
+param hpCutoff 460
+param hpRes 0.6
+param metalBpQ 6
+tick 40
+# The clutch's top plate stands low, H at 460 Hz and M at 7.2 kHz; the macros lift the plate and bring H to 2.3 kHz and
+# M to 1.75 kHz.
+expect contrast.674.118.16.18 0 12
+expect contrast.1061.142.8.12 0 20
+expect contrast.1037.138.8.12 0 20
+param macro1 1
+param macro2 1
+param macro4 1
+tick 40
+expect contrast.674.118.16.18 240 40
+expect contrast.1061.142.8.12 240 40
+expect contrast.1037.138.8.12 240 40
+param macro1 0
+param macro2 0
+param macro4 0
+tick 40
+expect contrast.674.118.16.18 0 12
+expect contrast.1061.142.8.12 0 20
+expect contrast.1037.138.8.12 0 20
