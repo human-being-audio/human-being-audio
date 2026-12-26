@@ -1342,8 +1342,9 @@ struct Engine::Impl {
             }
 
             // Evaluate 4 shared Motion modulators & 48-slot via-scaled Matrix!
-            laneClock.hostPpq =
-                transport.playing ? (transport.ppq + beatsPerSample * static_cast<double>(pos)) : internalPpq;
+            if (transport.playing)
+                internalPpq = transport.ppq + beatsPerSample * static_cast<double>(pos);
+            laneClock.hostPpq = internalPpq;
             laneClock.freeSec = freeClockSec;
             lastLiveMods = hba::core::runModulators<MotionTraits>(params, routes, modCurves, laneClock, modSources,
                                                                   motionScale, &modPlayback);

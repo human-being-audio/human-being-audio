@@ -1080,3 +1080,40 @@ TEST_CASE("A held tone keeps its level when its key is struck again", "[engine][
         CHECK(std::abs(blockDb() - before) < 0.5);
     }
 }
+
+TEST_CASE("A synced lane runs on while the song is stopped, at any block size", "[engine][motion]") {
+    vt::Params p = oneSource(vt::ParamId::subLevel);
+    p[vt::ParamId::mod1On] = 1.0f;
+    p[vt::ParamId::mod1Mode] = static_cast<float>(hba::dsp::LaneMode::sync);
+    vt::ModRoutes routes{};
+    routes[0] = {vt::ModSource::mod1, *vt::Matrix::destFor(vt::ParamId::subLevel), -0.6f, {}};
+    // The song plays from between two of the lane's cycles and, with `stops`, halts a beat on: the host then reports
+    // the place it stopped at.
+    const auto take = [&](int block, bool stops) {
+        constexpr int kBeat = 24576, kHeard = 24576; // samples: a block of each size starts there
+        constexpr double kPerSample = 1.0 / kBeat;
+        vt::Engine engine;
+        engine.prepare(48000.0, block);
+        engine.setRoutes(routes);
+        engine.noteOn(48, 0.8f);
+        std::vector<float> l(kBeat + kHeard), r(l.size());
+        for (int n = 0; n < kBeat + kHeard; n += block) {
+            const bool playing = !stops || n < kBeat;
+            const vt::Transport song{60.0 * 48000.0 * kPerSample, 1.1 + (playing ? n : kBeat) * kPerSample, playing};
+            engine.process(p, song, {}, l.data() + n, r.data() + n, block);
+        }
+        return std::vector(l.begin() + kBeat, l.end());
+    };
+    for (const int block : {64, 512, 2048}) {
+        CAPTURE(block);
+        const auto rolling = take(block, false);
+        const auto stopped = take(block, true);
+        double loudest = 0.0, apart = 0.0;
+        for (std::size_t i = 0; i < rolling.size(); ++i) {
+            loudest = std::max(loudest, std::abs(static_cast<double>(rolling[i])));
+            apart = std::max(apart, std::abs(static_cast<double>(rolling[i]) - stopped[i]));
+        }
+        REQUIRE(loudest > 0.05);
+        CHECK(apart < 1.0e-4);
+    }
+}
