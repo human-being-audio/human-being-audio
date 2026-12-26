@@ -288,7 +288,9 @@ std::unique_ptr<Page> foldLpgPage(Context& ctx) {
     p.value(ParamId::foldTone, "FOLD TILT", kCentreX, kSubY, kSubW);
     p.value(ParamId::foldMix, "FOLD MIX", kCentreX + kSubPitch, kSubY, kSubW);
     p.value(ParamId::overdrive, "OVERDRIVE", kCentreX + 2.0f * kSubPitch, kSubY, kSubW);
-    p.value(ParamId::lpgEnvAmt, "LPG ENV", kCentreX + 3.0f * kSubPitch, kSubY, kSubW);
+    p.value(ParamId::lpgEnvAmt, "LPG ENV", kCentreX + 3.0f * kSubPitch, kSubY, kSubW).setRelevant([&ctx] {
+        return static_cast<LpgMode>(choiceOf(ctx, ParamId::lpgMode)) != LpgMode::ping;
+    });
 
     p.valueAt(ParamId::foldAmount, "FOLD DEPTH", 0, 0);
     p.valueAt(ParamId::foldSym, "FOLD BIAS", 1, 0);
@@ -311,7 +313,10 @@ std::unique_ptr<Page> acidPage(Context& ctx) {
     p.setRole("Diode-acid ladder, bass-compensated 24 dB filter, and wow-capacitor accent.");
     p.chooser(ParamId::acidModel, "FILTER MODEL");
     p.chooser(ParamId::circuitRoute, "CIRCUIT ROUTE");
-    p.leftValue(ParamId::acidMix, "FILTER MIX");
+    const auto filters = [&ctx] {
+        return static_cast<AcidModel>(choiceOf(ctx, ParamId::acidModel)) != AcidModel::bypass;
+    };
+    p.leftValue(ParamId::acidMix, "FILTER MIX").setRelevant(filters);
 
     auto& g = p.display(kCentreX, kPlotTop, kCentreW, 184.0f);
     g.setInsets(34.0f, 24.0f, 10.0f, 18.0f);
@@ -388,16 +393,16 @@ std::unique_ptr<Page> acidPage(Context& ctx) {
 
     constexpr float kSubW = 154.0f;
     constexpr float kSubY = 212.0f;
-    p.value(ParamId::acidKeytrack, "KEY TRACK", kCentreX, kSubY, kSubW);
-    p.value(ParamId::velToAcid, "VEL -> ACID", kCentreX + 166.0f, kSubY, kSubW);
+    p.value(ParamId::acidKeytrack, "KEY TRACK", kCentreX, kSubY, kSubW).setRelevant(filters);
+    p.value(ParamId::velToAcid, "VEL -> ACID", kCentreX + 166.0f, kSubY, kSubW).setRelevant(filters);
     p.value(ParamId::pitchPunch, "PITCH PUNCH", kCentreX + 332.0f, kSubY, kSubW);
 
-    p.valueAt(ParamId::acidCutoff, "ACID CUTOFF", 0, 0);
-    p.valueAt(ParamId::acidRes, "ACID RES", 1, 0);
-    p.valueAt(ParamId::acidEnvAmt, "ACID ENV", 0, 1);
+    p.valueAt(ParamId::acidCutoff, "ACID CUTOFF", 0, 0).setRelevant(filters);
+    p.valueAt(ParamId::acidRes, "ACID RES", 1, 0).setRelevant(filters);
+    p.valueAt(ParamId::acidEnvAmt, "ACID ENV", 0, 1).setRelevant(filters);
     p.valueAt(ParamId::acidAccent, "ACCENT", 1, 1);
-    p.valueAt(ParamId::acidDrive, "DIODE DRIVE", 0, 2);
-    p.valueAt(ParamId::acidMix, "FILTER MIX", 1, 2);
+    p.valueAt(ParamId::acidDrive, "DIODE DRIVE", 0, 2).setRelevant(filters);
+    p.valueAt(ParamId::acidMix, "FILTER MIX", 1, 2).setRelevant(filters);
     p.valueAt(ParamId::lpgCutoff, "VACTROL HZ", 0, 3);
     p.valueAt(ParamId::lpgDecay, "CdS DECAY", 1, 3);
     return page;
@@ -845,8 +850,19 @@ std::unique_ptr<Page> seqPage(Context& ctx) {
     Page& p = *page;
     p.setRole("Thirty-two-step polymetric parameter-lock sequencer and seven-pattern arpeggiator.");
     p.chooser(ParamId::seqMode, "SEQ MODE");
-    p.chooser(ParamId::arpPattern, "ARP PATTERN");
-    p.tokens(ParamId::arpOctaves, "ARP OCTAVES", 10.5f, 12.0f);
+    const auto mode = [&ctx] { return static_cast<SeqMode>(choiceOf(ctx, ParamId::seqMode)); };
+    const auto pattern = [&ctx] { return static_cast<ArpPattern>(choiceOf(ctx, ParamId::arpPattern)); };
+    const auto runs = [mode] { return mode() != SeqMode::off; };
+    const auto arps = [mode] { return mode() == SeqMode::arp || mode() == SeqMode::arpLock; };
+    const auto locks = [mode] { return mode() == SeqMode::seq || mode() == SeqMode::arpLock; };
+    // The locks' slides, or the Acid pattern's own; a chord takes none.
+    const auto slides = [pattern, arps, locks] {
+        return arps() ? pattern() == ArpPattern::acid || (locks() && pattern() != ArpPattern::chord) : locks();
+    };
+    p.chooser(ParamId::arpPattern, "ARP PATTERN").setRelevant(arps);
+    p.tokens(ParamId::arpOctaves, "ARP OCTAVES", 10.5f, 12.0f).setRelevant([arps, pattern] {
+        return arps() && pattern() != ArpPattern::chord;
+    });
     p.toggle(ParamId::seqLatch, "Latch Held Notes");
 
     auto& editor = p.own<DeckSeqEditor>(ctx);
@@ -854,15 +870,17 @@ std::unique_ptr<Page> seqPage(Context& ctx) {
 
     constexpr float kSubW = 154.0f;
     constexpr float kSubY = 212.0f;
-    p.value(ParamId::seqPitchLen, "PITCH STEPS", kCentreX, kSubY, kSubW);
-    p.value(ParamId::seqLockLen, "LOCK STEPS", kCentreX + 166.0f, kSubY, kSubW);
-    p.value(ParamId::seqTranspose, "TRANSPOSE", kCentreX + 332.0f, kSubY, kSubW);
+    p.value(ParamId::seqPitchLen, "PITCH STEPS", kCentreX, kSubY, kSubW).setRelevant([mode] {
+        return mode() == SeqMode::seq;
+    });
+    p.value(ParamId::seqLockLen, "LOCK STEPS", kCentreX + 166.0f, kSubY, kSubW).setRelevant(locks);
+    p.value(ParamId::seqTranspose, "TRANSPOSE", kCentreX + 332.0f, kSubY, kSubW).setRelevant(runs);
 
-    p.valueAt(ParamId::seqRate, "STEP RATE", 0, 0);
-    p.valueAt(ParamId::seqSwing, "SWING", 1, 0);
-    p.valueAt(ParamId::seqGate, "STEP GATE", 0, 1);
-    p.valueAt(ParamId::seqSlideTime, "SLIDE TIME", 1, 1);
-    p.valueAt(ParamId::seqLockDepth, "LOCK DEPTH", 0, 2);
+    p.valueAt(ParamId::seqRate, "STEP RATE", 0, 0).setRelevant(runs);
+    p.valueAt(ParamId::seqSwing, "SWING", 1, 0).setRelevant(runs);
+    p.valueAt(ParamId::seqGate, "STEP GATE", 0, 1).setRelevant(runs);
+    p.valueAt(ParamId::seqSlideTime, "SLIDE TIME", 1, 1).setRelevant(slides);
+    p.valueAt(ParamId::seqLockDepth, "LOCK DEPTH", 0, 2).setRelevant(locks);
     p.valueAt(ParamId::acidAccent, "ACCENT", 1, 2);
     p.valueAt(ParamId::lpgStrike, "LED STRIKE", 0, 3);
     p.valueAt(ParamId::foldAmount, "FOLD DEPTH", 1, 3);
@@ -1006,8 +1024,12 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
 
     constexpr float kSubW = 154.0f;
     constexpr float kSubY = 212.0f;
-    p.value(ParamId::delayFreeMs, "DELAY FREE", kCentreX, kSubY, kSubW);
-    p.value(ParamId::ceiling, "CEILING", kCentreX + 166.0f, kSubY, kSubW);
+    p.value(ParamId::delayFreeMs, "DELAY FREE", kCentreX, kSubY, kSubW).setRelevant([&ctx] {
+        return choiceOf(ctx, ParamId::delayTime) == static_cast<int>(choices::delayTime.size()) - 1;
+    });
+    p.value(ParamId::ceiling, "CEILING", kCentreX + 166.0f, kSubY, kSubW).setRelevant([&ctx] {
+        return flagOf(ctx, ParamId::limit);
+    });
     auto& tp = p.own<hba::kit::Toggle>(ctx, ParamId::touchPlay, "Touch Play");
     p.place(tp, kCentreX + 332.0f, kSubY + 12.0f, kSubW, 24.0f);
 

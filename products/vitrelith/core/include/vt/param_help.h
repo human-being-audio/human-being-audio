@@ -45,7 +45,8 @@ inline constexpr std::array<hba::core::ParamHelp, 148> kParamHelp{{
     {"wgDamp", "Controls frequency-dependent high-frequency absorption inside the waveguide loop."},
     {"wgDispersion", "Adds cascaded allpass stiffness dispersion with compensated fundamental tuning."},
     {"wgNonlin", "Drives passive zero-phase nonlinear reflection, bow stick-slip, lip valve buzz, or reed closure."},
-    {"wgCoupling", "Controls bidirectional scattering polarity and strength between waveguide and modal body."},
+    {"wgCoupling",
+     "Controls bidirectional scattering polarity and strength between waveguide and modal body, in Coupled routing."},
     {"wgLevel", "Adjusts the output balance of the dispersive waveguide resonator."},
     {"resRouting", "Routes the waveguide and modal body in series, parallel, coupled scattering, or split."},
 

@@ -1,0 +1,32 @@
+# A control the mode ignores is drawn dimmed, its value kept: lit it reads about 215 against the page, dimmed 70.
+# The bell is Spiral's and Möbius's; Copedent's voices pass under none.
+focus 1
+param mode 0
+tick 30
+expect contrast.924.498.40.20 215 40
+expect contrast.1084.498.40.20 215 40
+expect contrast.110.637.60.14 215 40
+expect contrast.58.604.28.16 215 40
+param mode 2
+tick 30
+expect contrast.924.498.40.20 215 40
+expect contrast.1084.498.40.20 215 40
+param mode 1
+tick 30
+expect contrast.924.498.40.20 70 40
+expect contrast.1084.498.40.20 70 40
+expect contrast.110.637.60.14 70 40
+expect contrast.58.604.28.16 70 40
+# The chords are Copedent's and Möbius's; Spiral stacks its own.
+focus 2
+tick 30
+expect contrast.924.498.40.20 215 40
+expect contrast.1084.498.40.20 215 40
+expect contrast.924.556.40.20 215 40
+expect contrast.174.678.60.14 215 40
+param mode 0
+tick 30
+expect contrast.924.498.40.20 70 40
+expect contrast.1084.498.40.20 70 40
+expect contrast.924.556.40.20 70 40
+expect contrast.174.678.60.14 70 40

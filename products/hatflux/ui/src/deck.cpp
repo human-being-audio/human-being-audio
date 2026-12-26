@@ -1106,7 +1106,9 @@ std::unique_ptr<Page> voicingStationPage(Context& ctx) {
     constexpr float kSubW = 154.0f;
     constexpr float kSubY = 212.0f;
     p.value(ParamId::bendRange, "BEND RANGE", kCentreX, kSubY, kSubW);
-    p.value(ParamId::ceiling, "LIMIT CEILING", kCentreX + 166.0f, kSubY, kSubW);
+    p.value(ParamId::ceiling, "LIMIT CEILING", kCentreX + 166.0f, kSubY, kSubW).setRelevant([&ctx] {
+        return flagOf(ctx, ParamId::limit);
+    });
     p.value(ParamId::outputGain, "OUTPUT", kCentreX + 332.0f, kSubY, kSubW);
 
     p.valueAt(ParamId::attackMs, "ATTACK", 0, 0);

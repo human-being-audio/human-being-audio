@@ -34,8 +34,8 @@ inline constexpr std::array<hba::core::ParamHelp, 64> kParamHelp{{
      "Sets the interval Spiral's seven partials are stacked by, which is also how far each loop climbs."},
     {"spiralStack",
      "Stacks Spiral on up to five chord tones, from the root alone to a minor ninth, each its own climbing bank."},
-    {"bellCenter", "Sets the pitch where Spiral's partials and Möbius' copies are loudest; Spiral's moves 0.75 octave "
-                   "per octave played."},
+    {"bellCenter",
+     "Sets the pitch where Spiral's partials, moving 0.75 octave per octave played, and Möbius' copies are loudest."},
     {"bellWidth",
      "Widens the bell so more of Spiral's partials or Möbius' copies sound at once; narrow, one tone dominates."},
     {"phaseOffset",
@@ -44,18 +44,16 @@ inline constexpr std::array<hba::core::ParamHelp, 64> kParamHelp{{
      "Pulses the level in beats that quicken across each loop; more deepens them, to -18 dB on the body at full."},
     {"voicingPack",
      "Loads a set of four chord scenes for Copedent and Möbius, replacing the scenes you edited or captured."},
-    {"morph", "Glides the voices through Scenes A to D in Copedent (A at 0, D at 100%); in Möbius it sets or offsets "
-              "the turn."},
+    {"morph", "Glides the voices through Scenes A to D in Copedent, 0 to 100%, or sets or offsets the turn in Möbius."},
     {"morphAuto",
      "Turns Möbius round its four scenes once per loop, with Morph as an offset; off, Morph alone places it."},
     {"gravity", "Bends the gliding voices to linger on Gravity Mode's notes and hurry between them; Copedent and "
                 "Möbius only."},
-    {"gravityMode",
-     "Chooses what Scale Gravity pulls toward: the Scale's notes, pure just ratios above voice 1, or both."},
-    {"stagger", "Spreads when each voice moves in a scene change, in Stagger Order, like pedals pressed one after "
-                "another."},
-    {"staggerOrder", "Orders a staggered change: voice 1, 3, 2, 4 then 5 (Inner First), low to high, high to low, or "
-                     "outer voices first."},
+    {"gravityMode", "Chooses Copedent's and Möbius' pull: the Scale's notes, pure just ratios above voice 1, or both."},
+    {"stagger",
+     "Spreads when each Copedent or Möbius voice moves in a scene change, in Stagger Order, like pedals in turn."},
+    {"staggerOrder",
+     "Orders Copedent's and Möbius' staggers: voice 1, 3, 2, 4, 5 (Inner First), low up, high down, or outer first."},
     {"anchorSub", "Holds voice 1, and the sub with it, on its Scene A note while the other four move; Copedent only."},
     {"detune", "Sets how far apart each line's two oscillators sit, up to 45 cents in all: more beats faster."},
     {"width", "Spreads the voices across the stereo field and widens each detuned pair; the sub below the crossover "
