@@ -1759,17 +1759,23 @@ def _c_files(files: Iterable[str], prefixes: tuple[str, ...]) -> list[str]:
     return [path for path in files if path.startswith(prefixes) and Path(path).suffix in _C_SUFFIXES]
 
 
+# Afterbar's JUCE editor does not build under the studio's conversion warnings.
+UNWARNED_PLUGINS = frozenset({"Afterbar"})
+
+
 def product_warning_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     gaps: list[str] = []
     for path in sorted(files):
         if not (path.startswith("products/") and Path(path).name == "CMakeLists.txt") or not (root / path).is_file():
             continue
         text = _strip_cmake_comments((root / path).read_text(encoding="utf-8", errors="replace"))
-        for match in re.finditer(r"\badd_(?:library|executable)\s*\(([^)]+)\)", text, re.S):
-            tokens = match.group(1).split()
+        for match in re.finditer(r"\b(add_library|add_executable|juce_add_plugin)\s*\(([^)]+)\)", text, re.S):
+            tokens = match.group(2).split()
             if not tokens or any(kind in tokens[1:] for kind in ("ALIAS", "INTERFACE", "IMPORTED")):
                 continue
             target = tokens[0]
+            if match.group(1) == "juce_add_plugin" and target in UNWARNED_PLUGINS:
+                continue
             linked = any(
                 re.search(r"\w+_warnings\b", link.group(1))
                 for link in re.finditer(rf"\btarget_link_libraries\s*\(\s*{re.escape(target)}\b([^)]*)\)", text, re.S)

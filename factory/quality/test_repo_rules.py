@@ -1436,8 +1436,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
         if gaps:
             self.fail(
-                "Every product CMake library or executable must link its `<ns>_warnings` target "
-                "(from `hba_product_setup` in `cmake/StudioProject.cmake`):\n" + "\n".join(gaps)
+                "Every product CMake library, executable or plug-in must link its `<ns>_warnings` target "
+                "(from `hba_product_setup` in `cmake/StudioProject.cmake`). A plug-in without it also compiles "
+                "JUCE with other flags than the rest do, so none of it comes from their compile cache:\n"
+                + "\n".join(gaps)
             )
 
     def test_every_engine_enforces_nonblocking(self):
@@ -3061,11 +3063,20 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                         "add_executable(a_tool tool.cpp)\n"
                         "target_link_libraries(a_tool PRIVATE a_core)\n"
                     ),
+                    "products/a/plugin/CMakeLists.txt": (
+                        "juce_add_plugin(A\n    FORMATS AU VST3)\n"
+                        "target_link_libraries(A PRIVATE a_core a_warnings)\n"
+                        "juce_add_plugin(Bare FORMATS VST3)\n"
+                        "target_link_libraries(Bare PRIVATE a_core)\n"
+                    ),
                 },
             )
             self.assertEqual(
                 repo_rules.product_warning_gaps(files, root),
-                ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"],
+                [
+                    "products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings",
+                    "products/a/plugin/CMakeLists.txt: target Bare does not link <ns>_warnings",
+                ],
             )
 
     def test_realtime_exclusions_belong_to_the_target(self):

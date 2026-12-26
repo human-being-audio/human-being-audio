@@ -805,10 +805,10 @@ struct Browser::Files : juce::Timer {
         }
         if (out->error.isEmpty()) {
             const auto& beat = job.preset.kit.beat;
-            const auto midi = kit::beatMidi(
+            const auto notes = kit::beatMidi(
                 beat, job.params, beatSteps(job.audio, job.keys, job.params, beat, job.bpm, rate, job.mod), job.bpm);
             const auto text = serialisePreset(job.preset);
-            if (!folder.getChildFile(name + ".mid").replaceWithData(midi.data(), midi.size()) ||
+            if (!folder.getChildFile(name + ".mid").replaceWithData(notes.data(), notes.size()) ||
                 !folder.getChildFile(name + ".json").replaceWithText(Text::fromUTF8(text.c_str())))
                 out->error = "Could not write the kit's MIDI and kit file.";
             else
@@ -1868,9 +1868,9 @@ Browser::Print Browser::print(Id what) const {
 void Browser::askPrint(Id what) {
     if (!files || what > kPads || work->building || !host.prepared())
         return;
-    const auto state = print(what);
+    const auto current = print(what);
     const auto revision = printRevision();
-    if (state == Print::ready || (state == Print::working && files->askedAt == revision))
+    if (current == Print::ready || (current == Print::working && files->askedAt == revision))
         return;
     const auto& now = files->job(*this, revision);
     if (what < kPads ? !now.audio[what].source : !Files::beats(now.audio, now.beat))

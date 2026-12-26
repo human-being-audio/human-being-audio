@@ -34,7 +34,7 @@ target_include_directories(Kindred PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_include_directories(Kindred SYSTEM INTERFACE "${JUCE_SOURCE_DIR}/modules")
 target_compile_definitions(Kindred PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_MODAL_LOOPS_PERMITTED=0)
-target_link_libraries(Kindred PRIVATE hba_plugin_host KindredPresets kd_brand juce::juce_audio_utils
+target_link_libraries(Kindred PRIVATE hba_plugin_host kd_warnings KindredPresets kd_brand juce::juce_audio_utils
     juce::juce_cryptography
     PUBLIC KindredData hba_plugin_host_headers kd_ui kd_engine kd_core juce::juce_recommended_config_flags)
 
