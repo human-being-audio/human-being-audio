@@ -798,6 +798,42 @@ TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged ou
     CHECK(model.resampleState() == ln::ui::ResampleState::ready);
 }
 
+TEST_CASE("A resampled file of an earlier note is not dragged out", "[plugin][export]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    ln::PluginModel model(proc);
+    model.set(ln::ParamId::printBars, 0.0f);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    const auto play = [&](const juce::MidiMessage& message) {
+        juce::AudioBuffer<float> audio(2, 512);
+        juce::MidiBuffer midi;
+        midi.addEvent(message, 0);
+        proc.processBlock(audio, midi);
+        model.refreshVisuals();
+    };
+    const auto resample = [&] {
+        model.resample();
+        REQUIRE(
+            hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; }));
+        const auto file = proc.resampler.file();
+        const auto name = file.getFileName();
+        file.deleteFile();
+        return name;
+    };
+    play(juce::MidiMessage::noteOn(1, 40, 0.95f));
+    const auto first = resample();
+    // The same key again, let go, harder, bent and pressed: the file is this note, played plainly.
+    play(juce::MidiMessage::noteOff(1, 40));
+    play(juce::MidiMessage::noteOn(1, 40, 0.3f));
+    play(juce::MidiMessage::pitchWheel(1, 12000));
+    play(juce::MidiMessage::channelPressureChange(1, 100));
+    CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+    play(juce::MidiMessage::noteOn(1, 43, 0.95f));
+    CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+    CHECK(resample() != first);
+}
+
 TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plugin][export]") {
     using P = ln::ParamId;
     const juce::ScopedJuceInitialiser_GUI gui;

@@ -129,8 +129,9 @@ std::string PluginModel::printLabel() const {
     return openPrint() == 0 ? processor_.printStore.label() : read != nullptr ? read->label : prints().front().label;
 }
 
-// The mod wheel, a Route Depth the host holds and the host's tempo and sample rate are none of the sound's parameters,
-// so nothing else tells the resample it is out of date.
+// The note last played, the mod wheel, a Route Depth the host holds and the host's tempo and sample rate are none of
+// the sound's parameters, so nothing else tells the resample it is out of date. How a note is played (its velocity,
+// bend, pressure and slide) is not in the file.
 void PluginModel::keepResampleCurrent() {
     auto& resampler = processor_.resampler;
     const auto state = resampler.state();
@@ -138,8 +139,9 @@ void PluginModel::keepResampleCurrent() {
         return;
     float macro1 = processor_.currentParams()[ParamId::macro1];
     const float wheel = processor_.exportWheel(macro1);
-    if (!resampler.playsAt(macro1, wheel, processor_.playedRoutes(), processor_.currentSampleRate(),
-                           processor_.lastPerformance().bpm))
+    const auto perf = processor_.lastPerformance();
+    if (!resampler.playsAt(perf.note, macro1, wheel, processor_.playedRoutes(), processor_.currentSampleRate(),
+                           perf.bpm))
         resampler.invalidate();
 }
 
