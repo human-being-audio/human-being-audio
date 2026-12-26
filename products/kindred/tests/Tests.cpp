@@ -2017,11 +2017,21 @@ TEST_CASE("The beat's MIDI swings as a Motion lane or a hit's velocity moves Swi
     params[kd::ParamId::swing] = 0;
     params[kd::modParam(0, kd::ModField::on)] = 1;
     p.setParams(params);
+    constexpr auto midi = kd::ui::ExportKind::midi;
     // How late each second step of a pair is, in quarter notes past where a straight one plays.
     const auto late = [&](kd::ModSource source, float amount) {
         kd::ModRoutes routes{};
         routes[0] = kd::Matrix::route(source, kd::ParamId::swing, amount);
         p.setRoutes(routes);
+        // One that moves is read from the beat played: the drag waits for a worker, and the editor never does.
+        const bool moves = source != kd::ModSource::off;
+        CHECK(model.exportState(midi) == (moves ? kd::ui::ExportState::idle : kd::ui::ExportState::ready));
+        if (moves) {
+            CHECK(b.patternFile() == juce::File());
+            model.renderExport(midi);
+            CHECK(model.exportState(midi) == kd::ui::ExportState::working);
+            REQUIRE(untilWorkers([&] { return model.exportState(midi) == kd::ui::ExportState::ready; }));
+        }
         const auto notes = notesOf(b.patternFile());
         REQUIRE(notes.size() == kd::kSteps);
         std::vector<double> out;

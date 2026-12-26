@@ -832,6 +832,7 @@ class Stage final : public Panel {
             ctx.model.setBrowse(b);
         });
         newKit_.setJustification(visage::Font::kRight);
+        midi_.onHover([&ctx] { ctx.model.renderExport(ExportKind::midi); });
         wav_.onHover([&ctx] { ctx.model.renderExport(ExportKind::wav); });
 
         legend_ = makeFamilyLegend(ctx);

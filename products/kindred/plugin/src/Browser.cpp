@@ -578,6 +578,7 @@ struct Browser::Files : juce::Timer {
         std::array<Path, kPads> pads{};
         DragBeat beatInput;
         Path beat;
+        std::vector<BeatStep> steps; // where the beat's print played each of its steps
         Prints failed{};
     };
     struct ExportJob {
@@ -682,6 +683,8 @@ struct Browser::Files : juce::Timer {
                     return true;
         return false;
     }
+    // Whether the beat's MIDI is read from its print. A beat with nothing to print plays nothing, which takes no time.
+    static bool reads(const DragJob& job) { return swingIsPlayed(job.mod) && beats(job.audio, job.beat); }
     static double rateOf(const KitAudio& audio) {
         for (const auto& a : audio)
             if (a.source)
@@ -732,14 +735,15 @@ struct Browser::Files : juce::Timer {
                 out->failed[i] = true;
         }
         if (beats(job.audio, job.beat)) {
-            if (prior && prior->beatInput == job.beat && prior->mod == job.mod && prior->beat.existsAsFile())
+            if (prior && prior->beatInput == job.beat && prior->mod == job.mod && prior->beat.existsAsFile()) {
                 out->beat = prior->beat;
-            else if (job.wanted[kBeatPrint]) {
+                out->steps = prior->steps;
+            } else if (job.wanted[kBeatPrint]) {
                 const auto rate = rateOf(job.audio);
                 const auto dir = folder("beat");
                 const auto file = dir.getChildFile(job.beat.name + ".wav");
-                const auto print =
-                    renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat, job.bpm, rate, job.mod, closing);
+                const auto print = renderBeat(job.audio, job.keys, job.beat.params, job.beat.beat, job.bpm, rate,
+                                              job.mod, closing, &out->steps);
                 if (closing())
                     return {};
                 if (dir != Path() && kit::writeWav(file, print, rate))
@@ -1886,16 +1890,29 @@ Path Browser::padFile(Id pad) const {
     return pad < kPads && print(pad) == Print::ready ? files->freshDone->pads[pad] : Path();
 }
 Path Browser::beatFile() const { return print(kBeatPrint) == Print::ready ? files->freshDone->beat : Path(); }
-bool Browser::hasPattern() const { return kit::beatNotes(host.kit.get().beat, host.currentParams()) != 0; }
+Browser::Print Browser::pattern() const {
+    if (kit::beatNotes(host.kit.get().beat, host.currentParams()) == 0)
+        return Print::none;
+    if (!files)
+        return Print::ready;
+    const auto& now = files->job(*this, printRevision());
+    return files->reads(now) ? print(kBeatPrint) : Print::ready;
+}
+void Browser::askPattern() {
+    if (pattern() != Print::ready)
+        askPrint(kBeatPrint);
+}
 Path Browser::patternFile() const {
-    if (!hasPattern())
+    if (pattern() != Print::ready || !files)
         return {};
     const auto& now = files->job(*this, printRevision());
     const auto& beat = now.beat.beat;
     const auto rate = Files::rateOf(now.audio);
-    const auto bytes = kit::beatMidi(
-        beat, now.params, beatSteps(now.audio, now.keys, now.params, beat, now.bpm, rate > 0 ? rate : 48000., now.mod),
-        now.bpm);
+    const auto bytes = kit::beatMidi(beat, now.params,
+                                     files->reads(now) ? files->freshDone->steps
+                                                       : beatSteps(now.audio, now.keys, now.params, beat, now.bpm,
+                                                                   rate > 0 ? rate : 48000., now.mod),
+                                     now.bpm);
     const auto name = now.beat.name + ".mid";
     hba::core::Fnv1a key;
     key.bytes(bytes.data(), bytes.size());

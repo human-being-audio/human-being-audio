@@ -130,8 +130,11 @@ class Browser final : private juce::Timer {
     // The print when it is ready, else none.
     juce::File padFile(Id pad) const;
     juce::File beatFile() const;
-    bool hasPattern() const;
-    // The pattern as MIDI, written when it is dragged and again only when its notes, swing, tempo or name change.
+    // The pattern as MIDI, written when it is dragged and again only when its notes, swing, tempo or name change. It is
+    // ready at once, except while a Motion lane or a hit moves Swing: then it waits for the beat's print, which plays
+    // the beat it is read from. None while no note plays.
+    void askPattern();
+    Print pattern() const;
     juce::File patternFile() const;
     // Changes with anything a print or an export reads (parameters, the wheel, matrix, Motion, the kit, its sounds and
     // name), and costs a read of each: what the editor keys its work on.

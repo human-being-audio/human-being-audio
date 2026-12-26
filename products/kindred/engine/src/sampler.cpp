@@ -1979,11 +1979,23 @@ Passes playPasses(const KitAudio& audio, const SoundKeys& keys, const Params& pa
     }
     return out;
 }
+// The steps of the pass kept, the one after the first. A step starts on the first frame after its place, and a pass on
+// the nearest to its own.
+std::vector<BeatStep> stepsKept(std::vector<BeatStep> steps, Chain chain, double bpm, double rate) {
+    const double edge = 2 * bpm / (60 * rate), end = static_cast<double>(4 * chainBars(chain)) - edge;
+    std::erase_if(steps, [&](const BeatStep& s) { return s.beats < -edge || s.beats >= end; });
+    for (auto& s : steps)
+        s.beats = std::max(0.0, s.beats);
+    return steps;
+}
 } // namespace
 
 std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& mod, const std::function<bool()>& cancelled) {
-    const auto played = playPasses(audio, keys, params, beat, bpm, rate, mod, cancelled);
+                              double bpm, double rate, const Modulation& mod, const std::function<bool()>& cancelled,
+                              std::vector<BeatStep>* steps) {
+    auto played = playPasses(audio, keys, params, beat, bpm, rate, mod, cancelled);
+    if (steps)
+        *steps = stepsKept(std::move(played.steps), beat.chain, bpm, rate);
     const auto pass = played.l.size() / 2;
     std::vector<float> out(2 * pass);
     for (std::size_t n = 0; n < pass; ++n) {
@@ -1992,31 +2004,25 @@ std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, cons
     }
     return out;
 }
-std::vector<BeatStep> beatSteps(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                                double bpm, double rate, const Modulation& mod) {
+bool swingIsPlayed(const Modulation& mod) noexcept {
     const auto still = [](ModSource s) {
         return s == ModSource::off || s == ModSource::wheel ||
                (s >= macroSource(0) && s <= macroSource(kMacroCount - 1));
     };
-    const auto bars = chainBars(beat.chain);
-    const bool moves = std::ranges::any_of(mod.routes, [&](const ModRoute& r) {
+    return std::ranges::any_of(mod.routes, [&](const ModRoute& r) {
         return r.source != ModSource::off && r.amount != 0 && r.dest == modDestFor(ParamId::swing) &&
                !(still(r.source) && still(r.via));
     });
+}
+std::vector<BeatStep> beatSteps(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                                double bpm, double rate, const Modulation& mod) {
+    if (swingIsPlayed(mod))
+        return stepsKept(playPasses(audio, keys, params, beat, bpm, rate, mod, {}).steps, beat.chain, bpm, rate);
     std::vector<BeatStep> out;
-    if (moves) {
-        out = playPasses(audio, keys, params, beat, bpm, rate, mod, {}).steps;
-        // A step starts on the first frame after its place, and a pass on the nearest to its own.
-        const double edge = 2 * bpm / (60 * rate), end = static_cast<double>(4 * bars) - edge;
-        std::erase_if(out, [&](const BeatStep& s) { return s.beats < -edge || s.beats >= end; });
-        for (auto& s : out)
-            s.beats = std::max(0.0, s.beats);
-        return out;
-    }
     auto sources = restingSources(params);
     sources[static_cast<std::size_t>(ModSource::wheel)] = mod.wheel;
     const float swing = std::clamp(Matrix::apply(params, Matrix::sums(mod.routes, sources))[ParamId::swing], 0.f, 1.f);
-    for (std::size_t bar = 0; bar < bars; ++bar) {
+    for (std::size_t bar = 0; bar < chainBars(beat.chain); ++bar) {
         double beats = static_cast<double>(4 * bar);
         for (std::size_t t = 0; t < kSteps; ++t) {
             out.push_back({variationAt(beat.chain, bar), t, beats});

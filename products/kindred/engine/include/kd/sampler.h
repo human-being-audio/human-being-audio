@@ -87,21 +87,24 @@ std::vector<float> padPeaks(const PadAudio&, std::size_t bins);
 // regionFrames. `cancelled` is asked once a block and once a model frame: true stops the render, which returns nothing.
 std::vector<float> renderPad(const PadAudio&, const Params&, std::size_t pad, const Modulation& = {},
                              const std::function<bool()>& cancelled = {});
-// One chain pass of the beat as an offline sampler with no deadline plays the bank `audio` was rendered into, after one
-// pass that lets every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the
-// output level, every pad on Main. A pad muted or left out by a solo is silent, as it is live. It plays on the host's
-// grid where Follow host is on and on the beat's own clock where it is off, which a swing that moves tells apart.
-// `cancelled` as renderPad's.
-std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
-                              double bpm, double rate, const Modulation& = {},
-                              const std::function<bool()>& cancelled = {});
-// Where each step of that pass starts, through its chain, in quarter notes from the pass's start: what a MIDI file of
-// the beat plays the same notes by. A swing only the macros and the wheel move is worked out; one a Motion lane or a
-// hit moves is read from the beat played, which takes as long as its print.
+// Where a step of the beat's chain starts, in quarter notes from the pass's start: what a MIDI file of the beat plays
+// the same notes by.
 struct BeatStep {
     std::size_t variation = 0, step = 0;
     double beats = 0;
 };
+// One chain pass of the beat as an offline sampler with no deadline plays the bank `audio` was rendered into, after one
+// pass that lets every tail reach the loop's start: interleaved stereo at `rate`, through the routes, without the
+// output level, every pad on Main. A pad muted or left out by a solo is silent, as it is live. It plays on the host's
+// grid where Follow host is on and on the beat's own clock where it is off, which a swing that moves tells apart.
+// `cancelled` as renderPad's; `steps`, where it is given, gets each step of the pass as it played.
+std::vector<float> renderBeat(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
+                              double bpm, double rate, const Modulation& = {},
+                              const std::function<bool()>& cancelled = {}, std::vector<BeatStep>* steps = nullptr);
+// Whether a Motion lane or a hit moves Swing, so only the beat played tells where its steps start.
+bool swingIsPlayed(const Modulation&) noexcept;
+// Each step of that pass, through its chain. A swing only the macros and the wheel move is worked out. One that is
+// played is read from the beat, which takes as long as its print: for a worker, never the message thread.
 std::vector<BeatStep> beatSteps(const KitAudio& audio, const SoundKeys& keys, const Params& params, const Beat& beat,
                                 double bpm, double rate, const Modulation& = {});
 // Additive's model of a pad's clip (hba/dsp/partial_model.h), made by one worker, never the audio thread, unless it is

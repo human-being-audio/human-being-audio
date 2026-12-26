@@ -554,9 +554,8 @@ juce::File PluginModel::kitFolder() const {
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
     switch (kind) {
     case ui::ExportKind::midi:
-        return browser_.hasPattern() ? ui::ExportState::ready : ui::ExportState::idle;
     case ui::ExportKind::wav:
-        switch (browser_.print(Browser::kBeatPrint)) {
+        switch (kind == ui::ExportKind::midi ? browser_.pattern() : browser_.print(Browser::kBeatPrint)) {
         case Browser::Print::ready:
             return ui::ExportState::ready;
         case Browser::Print::working:
@@ -581,6 +580,8 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
 }
 
 void PluginModel::renderExport(ui::ExportKind kind) {
+    if (kind == ui::ExportKind::midi)
+        browser_.askPattern();
     if (kind == ui::ExportKind::wav)
         browser_.askPrint(Browser::kBeatPrint);
     if (kind != ui::ExportKind::kit)
@@ -608,6 +609,8 @@ void PluginModel::dragExport(ui::ExportKind kind) {
     switch (kind) {
     case ui::ExportKind::midi:
         file = browser_.patternFile();
+        if (!file.existsAsFile())
+            browser_.askPattern();
         break;
     case ui::ExportKind::wav:
         file = browser_.beatFile();
