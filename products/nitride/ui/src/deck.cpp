@@ -504,8 +504,8 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     fh.x = static_cast<int>(ParamId::filt1Cutoff);
     fh.y = static_cast<int>(ParamId::filt1Res);
     fh.place = [&ctx](bool played) {
-        const float cut = played ? ctx.model.played(static_cast<int>(ParamId::filt1Cutoff))
-                                 : ctx.model.restParams()[ParamId::filt1Cutoff];
+        const float cut =
+            played ? ctx.model.playedFilters()[ParamId::filt1Cutoff] : ctx.model.restParams()[ParamId::filt1Cutoff];
         const float res =
             played ? ctx.model.played(static_cast<int>(ParamId::filt1Res)) : ctx.model.restParams()[ParamId::filt1Res];
         return visage::Point{kFreqAxis.unit(cut), std::clamp(res, 0.0f, 1.0f)};
@@ -528,12 +528,14 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
         k.add(ctx.model.get(ParamId::filt1Shape));
         k.add(ctx.model.get(ParamId::filtGainComp));
         k.add(ctx.model.get(ParamId::driveMode));
+        k.add(static_cast<float>(ctx.model.filterRate()));
+        k.add(ctx.model.visuals().effectiveF1Hz);
         return k.asFloat();
     };
     g.onPaint = [&ctx, trace, restTrace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const auto& snap = ctx.model.visuals();
-        const Params played = ctx.model.playedParams();
+        const Params played = ctx.model.playedFilters();
 
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
                            Axis{kFloorDb, kCeilingDb}, dbLines());
@@ -588,7 +590,9 @@ std::unique_ptr<Page> filter1Page(Context& ctx) {
     p.valueAt(ParamId::filt1FmAmt, "F1 AUDIO FM", 0, 2);
     p.valueAt(ParamId::filt1KeyTrack, "F1 KEY TRK", 1, 2);
     p.group("Shaper");
-    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 0, 3);
+    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 0, 3).setRelevant([&ctx] {
+        return choiceOf(ctx, ParamId::driveMode) != 0;
+    });
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 1, 3);
 
     p.onTick = [&ctx, &shp1Tape, last = -1]() mutable {
@@ -626,8 +630,8 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     fh.y = static_cast<int>(ParamId::filt2Res);
     fh.shown = [&ctx] { return filt2ModelAt(choiceOf(ctx, ParamId::filt2Model)) != FilterModel::bypass; };
     fh.place = [&ctx](bool played) {
-        const float cut = played ? ctx.model.played(static_cast<int>(ParamId::filt2Cutoff))
-                                 : ctx.model.restParams()[ParamId::filt2Cutoff];
+        const float cut =
+            played ? ctx.model.playedFilters()[ParamId::filt2Cutoff] : ctx.model.restParams()[ParamId::filt2Cutoff];
         const float res =
             played ? ctx.model.played(static_cast<int>(ParamId::filt2Res)) : ctx.model.restParams()[ParamId::filt2Res];
         return visage::Point{kFreqAxis.unit(cut), std::clamp(res, 0.0f, 1.0f)};
@@ -656,10 +660,13 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
         k.add(ctx.model.get(ParamId::filtRouting));
         k.add(ctx.model.get(ParamId::filtBalance));
         k.add(ctx.model.get(ParamId::filtGainComp));
+        k.add(static_cast<float>(ctx.model.filterRate()));
+        k.add(ctx.model.visuals().effectiveF1Hz);
+        k.add(ctx.model.visuals().effectiveF2Hz);
         return k.asFloat();
     };
     g.onPaint = [&ctx, trace1, trace2, traceDual](visage::Canvas& canvas, Graph& graph) {
-        const Params played = ctx.model.playedParams();
+        const Params played = ctx.model.playedFilters();
         const bool f2Active = (filt2ModelAt(played.choice(ParamId::filt2Model)) != FilterModel::bypass);
 
         hba::kit::drawGrid(canvas, graph, kFreqAxis, hba::kit::frequencyLines(kLowHz, kHighHz),
@@ -701,10 +708,14 @@ std::unique_ptr<Page> filter2Page(Context& ctx) {
     shp2Tape.setRelevant([&ctx] { return filterHasShape(filt2ModelAt(choiceOf(ctx, ParamId::filt2Model))); });
     p.valueAt(ParamId::filt2EnvAmt, "F2 ENV AMT", 1, 1).setRelevant(f2On);
     p.valueAt(ParamId::filt2KeyTrack, "F2 KEY TRK", 0, 2).setRelevant(f2On);
-    p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant(f2On);
+    p.valueAt(ParamId::filtBalance, "F1 / F2 BAL", 1, 2).setRelevant([&ctx, f2On] {
+        return f2On() && static_cast<FilterRouting>(choiceOf(ctx, ParamId::filtRouting)) != FilterRouting::series;
+    });
     p.group("Routing");
     p.valueAt(ParamId::subLevel, "SUB ANCHOR", 0, 3);
-    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 1, 3);
+    p.valueAt(ParamId::driveAmt, "SHAPER DRIVE", 1, 3).setRelevant([&ctx] {
+        return choiceOf(ctx, ParamId::driveMode) != 0;
+    });
 
     p.onTick = [&ctx, &shp2Tape, last = -1]() mutable {
         const int m = choiceOf(ctx, ParamId::filt2Model);

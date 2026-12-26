@@ -58,6 +58,15 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {v.modPhases[i], v.modClock[i], v.modValues[i], v.modTime[i]};
 }
 
+Params Model::playedFilters() const {
+    Params p = playedParams();
+    if (const auto& v = visuals(); v.activeVoices > 0) {
+        p[ParamId::filt1Cutoff] = v.effectiveF1Hz;
+        p[ParamId::filt2Cutoff] = v.effectiveF2Hz;
+    }
+    return p;
+}
+
 // The three responses as the pictures draw them: kPicturePoints from 20 Hz to 20 kHz.
 static const double kPictureStep = hba::dsp::pictureStep(20.0, 20000.0);
 

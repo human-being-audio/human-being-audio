@@ -752,7 +752,7 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         const float r = ctx_.px(8.0f);
         const auto& t = ctx_.theme;
         const auto& snap = ctx_.model.visuals();
-        const Params played = ctx_.model.playedParams();
+        const Params played = ctx_.model.playedFilters();
         const int f1Idx = played.choice(ParamId::filt1Model);
         const int f2Idx = played.choice(ParamId::filt2Model);
         const int routeIdx = played.choice(ParamId::filtRouting);
@@ -1438,8 +1438,8 @@ class ShaperTransferCard final : public visage::Frame, public Live {
         const float u = std::clamp((px - ctx_.px(12.0f)) / std::max(16.0f, width() - ctx_.px(24.0f)), 0.0f, 1.0f);
         const float v =
             std::clamp(1.0f - (py - ctx_.px(28.0f)) / std::max(16.0f, height() - ctx_.px(38.0f)), 0.0f, 1.0f);
-        ctx_.model.set(ParamId::driveAmt, u);
-        ctx_.model.set(ParamId::filt1FmAmt, v);
+        ctx_.model.set(ParamId::driveAmt, ctx_.model.throughRoutes(ParamId::driveAmt, u));
+        ctx_.model.set(ParamId::filt1FmAmt, ctx_.model.throughRoutes(ParamId::filt1FmAmt, v));
         redraw();
     }
 

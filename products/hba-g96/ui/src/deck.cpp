@@ -294,7 +294,9 @@ std::unique_ptr<Page> grainPage(Context& ctx) {
     p.valueAt(ParamId::smoothness, "SMOOTH", 0, 1);
     p.valueAt(ParamId::shimmer, "SHIMMER", 1, 1);
     p.valueAt(ParamId::stereoSpread, "SPREAD", 0, 2);
-    p.valueAt(ParamId::attackSnap, "ATTACK SNAP", 1, 2);
+    p.valueAt(ParamId::attackSnap, "ATTACK SNAP", 1, 2).setRelevant([&ctx] {
+        return static_cast<GrainMode>(choiceOf(ctx, ParamId::grainMode)) == GrainMode::prism;
+    });
     p.valueAt(ParamId::jitter, "JITTER", 0, 3);
     p.valueAt(ParamId::reverseProb, "REVERSE", 1, 3);
     return page;
@@ -319,8 +321,8 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     fh.x = static_cast<int>(ParamId::filterCutoff);
     fh.y = static_cast<int>(ParamId::filterRes);
     fh.place = [&ctx](bool played) {
-        const float cut = played ? ctx.model.played(static_cast<int>(ParamId::filterCutoff))
-                                 : ctx.model.restParams()[ParamId::filterCutoff];
+        const float cut =
+            played ? ctx.model.playedFilter()[ParamId::filterCutoff] : ctx.model.restParams()[ParamId::filterCutoff];
         const float res = played ? ctx.model.played(static_cast<int>(ParamId::filterRes))
                                  : ctx.model.restParams()[ParamId::filterRes];
         return visage::Point{kFreqAxis.unit(cut), std::clamp(res, 0.0f, 1.0f)};
@@ -343,12 +345,14 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::filterShape));
         k.add(ctx.model.get(ParamId::subSplitHz));
         k.add(ctx.model.get(ParamId::subLock));
+        k.add(static_cast<float>(ctx.model.filterRate()));
+        k.add(ctx.model.visuals().effectiveCutoffHz);
         return k.asFloat();
     };
     g.onPaint = [&ctx, trace, restTrace](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
         const auto& snap = ctx.model.visuals();
-        const Params played = ctx.model.playedParams();
+        const Params played = ctx.model.playedFilter();
         const auto fm = filterModelAt(played.choice(ParamId::filterModel));
         const auto& finfo = hba::dsp::filterInfo(fm);
 
@@ -397,6 +401,13 @@ std::unique_ptr<Page> filterPage(Context& ctx) {
     auto& cutTape = p.valueAt(ParamId::filterCutoff, "CUTOFF", 0, 0);
     auto& resTape = p.valueAt(ParamId::filterRes, "RESONANCE", 1, 0);
     auto& shpTape = p.valueAt(ParamId::filterShape, "SHAPE", 0, 1);
+    // The table leaves a control's name empty where the model has no such control.
+    const auto info = [&ctx]() -> const hba::dsp::FilterInfo& {
+        return hba::dsp::filterInfo(filterModelAt(choiceOf(ctx, ParamId::filterModel)));
+    };
+    cutTape.setRelevant([info] { return !info().cutoff.empty(); });
+    resTape.setRelevant([info] { return !info().res.empty(); });
+    shpTape.setRelevant([info] { return !info().shape.empty(); });
     p.valueAt(ParamId::filterEnvAmt, "ENV AMT", 1, 1);
     p.valueAt(ParamId::filterKeyTrack, "KEY TRACK", 0, 2);
     p.valueAt(ParamId::warmth, "WARMTH", 1, 2);
@@ -561,7 +572,7 @@ std::unique_ptr<Page> haloPage(Context& ctx) {
     p.valueAt(ParamId::haloShimmer, "SHIMMER", 1, 1);
     p.valueAt(ParamId::haloWidth, "WIDTH", 0, 2);
     p.valueAt(ParamId::outputGain, "OUTPUT", 1, 2);
-    p.valueAt(ParamId::ceiling, "CEILING", 0, 3);
+    p.valueAt(ParamId::ceiling, "CEILING", 0, 3).setRelevant([&ctx] { return flagOf(ctx, ParamId::limit); });
     p.valueAt(ParamId::glideMs, "GLIDE", 1, 3);
     return page;
 }

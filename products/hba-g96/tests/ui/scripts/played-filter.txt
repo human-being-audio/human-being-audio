@@ -1,0 +1,23 @@
+# While a note sounds the Filter page and Sculpt draw the cutoff where the note plays it, here four octaves above the
+# knob, and the ring stays on the knob; with no note they draw the knob's.
+focus 2
+param filterModel 3
+param filterCutoff 120
+param filterRes 0
+param filterEnvAmt 1
+param filterKeyTrack 0
+param envAttack 1
+param envSustain 1
+tick 30
+# The page's curve at 400 Hz, its ring at 120 Hz and its live dot at 2 kHz; Sculpt's curve over its middle.
+expect contrast.580.592.12.10 185 40
+expect contrast.516.712.10.10 240 40
+expect contrast.697.712.9.9 15 20
+expect contrast.1020.296.20.8 174 40
+note on
+tick 60
+expect contrast.580.592.12.10 55 40
+expect contrast.516.712.10.10 240 40
+expect contrast.697.712.9.9 200 40
+expect contrast.1020.296.20.8 20 40
+note off

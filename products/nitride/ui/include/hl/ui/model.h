@@ -50,6 +50,9 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void prepareWavBounce(bool /*force*/ = false) {}
     virtual void startWavDrag() {}
 
+    // As playedParams(), with each cutoff where the newest voice's key tracking, envelope and velocity have it.
+    Params playedFilters() const;
+
     // Exact analytical filter frequency responses matching hl/filter_law.h.
     double sampleRate() const { return std::max(8000.0, static_cast<double>(visuals().sampleRate)); }
     int oversampling() const { return std::max(1, visuals().oversampling); }

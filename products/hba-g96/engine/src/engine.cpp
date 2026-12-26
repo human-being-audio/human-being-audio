@@ -86,6 +86,7 @@ struct Voice {
     double slideOffset = 0.0, pressureOctaves = 0.0;
     double cursorX = 0.42;
     double cursorY = 0.45;
+    double cutoffHz = 0.0;
 
     hba::dsp::Adsr ampEnv{kEnvShape};
     hba::dsp::Adsr modEnv{kEnvShape};
@@ -1470,9 +1471,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
                                             ? 1.8 * std::max(v.mpePressure, static_cast<double>(expr.pressure))
                                             : 0.0;
                 const double cutRatio = member ? static_cast<double>(vp[ParamId::filterCutoff]) / targetCut : 1.0;
-                const double cutHz =
+                v.cutoffHz =
                     std::clamp(impl_->smCutoff * cutRatio * std::pow(2.0, ktOct + envOct + pressOct), 20.0, 19500.0);
-                v.filtCoefs.set({filterModel, cutHz, filtRes, filtShape}, activeRate);
+                v.filtCoefs.set({filterModel, v.cutoffHz, filtRes, filtShape}, activeRate);
             }
 
             double fL = gSumL;
@@ -1699,6 +1700,8 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         // Fill active voice orbs & active grain dots for luminous Voronoi tendrils!
         const auto mIdx = static_cast<std::size_t>(std::clamp<int>(static_cast<int>(mapMode), 0, 2));
         int activeV = 0;
+        std::uint64_t newestAge = 0u;
+        telemetry->effectiveCutoffHz = static_cast<float>(impl_->smCutoff);
         int grainCursor = 0;
         double heroGrainStart = 0.0;
         double heroGrainLen =
@@ -1713,6 +1716,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             if (!v.active)
                 continue;
             ++activeV;
+            if (v.age > newestAge) {
+                newestAge = v.age;
+                telemetry->effectiveCutoffHz = static_cast<float>(v.cutoffHz);
+            }
             orbOut.midiNote = static_cast<int>(std::lround(v.currentMidi));
             orbOut.x = static_cast<float>(v.cursorX);
             orbOut.y = static_cast<float>(v.cursorY);
