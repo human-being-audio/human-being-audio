@@ -226,9 +226,9 @@ RenderRequest PluginModel::clipRequest() const {
 }
 
 bool PluginModel::nothingToExport(ui::ExportKind kind) const {
-    RenderRequest request = clipRequest();
+    const RenderRequest request = clipRequest();
     if (!(request == exportAsked_)) {
-        exportAsked_ = std::move(request);
+        exportAsked_ = request;
         // A clip with nothing for MIDI has no note for a WAV either; an empty one is what costs a play through.
         const bool midi = clipIsEmpty(*exportAsked_, ClipFile::midi);
         exportEmpty_ = {midi, midi || clipIsEmpty(*exportAsked_, ClipFile::wav)};

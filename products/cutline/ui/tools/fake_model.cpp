@@ -157,9 +157,9 @@ void FakeModel::strikeLane(int lane, float velocity) {
 }
 
 ExportState FakeModel::exportState(ExportKind kind) const {
-    RenderRequest request{params_, routes_, curves_, groove_.bank, visuals_.heldNotes};
+    const RenderRequest request{params_, routes_, curves_, groove_.bank, visuals_.heldNotes};
     if (!(request == exportAsked_)) {
-        exportAsked_ = std::move(request);
+        exportAsked_ = request;
         for (const ClipFile file : {ClipFile::midi, ClipFile::wav})
             exportEmpty_[static_cast<std::size_t>(file)] = clipIsEmpty(*exportAsked_, file);
     }
