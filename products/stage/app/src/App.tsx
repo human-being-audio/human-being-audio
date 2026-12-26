@@ -26,12 +26,14 @@ export function App() {
   const [view, setView] = useState<"stage" | "library" | "export">("stage");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [recording, setRecording] = useState<number | null>(null);   // when the take started
+  const [notRecorded, setNotRecorded] = useState("");                 // why the last take could not start, or ended early
   const [, tick] = useState(0);
   const output = useRef<OutputHandle>(null);
   const transport = useHub((line) => output.current?.line(line));
 
   const refresh = (next: StageSet) => { setSet(next); setVersion((n) => n + 1); window.stage.call("library:list").then(setLibrary); };
   useEffect(() => { window.stage.call("set:get").then(refresh); window.stage.call("claude:get").then(setClaude); }, []);
+  useEffect(() => window.stage.onTakeEnded((why) => { setRecording(null); setNotRecorded(`The take ended early: ${why}`); }), []);
   // A set opens on its first scene, so there is a picture before there is a DAW.
   useEffect(() => {
     const first = set?.layers.findIndex((entry) => Object.keys(entry.scenes).length > 0) ?? -1;
@@ -51,7 +53,7 @@ export function App() {
   const preview = made?.kind === "scenes" ? made.url : null;
   const src = preview
     ? `${OUTPUT}/index.html?live=port&fx=0&layers=${encodeURIComponent(preview)}`
-    : `${OUTPUT}/index.html?live=port&fx=${set.look ? 1 : 0}&set=${encodeURIComponent(`/home/sets/${set.file}`)}&v=${version}`;
+    : `${OUTPUT}/index.html?live=port&fx=${set.look ? 1 : 0}&set=${encodeURIComponent(`/home/sets/${encodeURIComponent(set.file)}`)}&v=${version}`;
 
   const pick = (pad: Pad) => {
     setLayer(pad.layer);
@@ -86,8 +88,11 @@ export function App() {
     window.stage.call("library:list").then(setLibrary);
   };
   const record = async () => {
-    if (recording === null) { await window.stage.call("take:record", { soundId: transport.soundId }); setRecording(Date.now()); }
-    else { await window.stage.call("take:finish"); setRecording(null); }
+    const starting = recording === null;
+    const answer = await (starting ? window.stage.call("take:record", { soundId: transport.soundId }) : window.stage.call("take:finish"));
+    const why = answer && "error" in answer ? answer.error : null;
+    setNotRecorded(why === null ? "" : starting ? `Nothing is recorded: ${why}` : `The take may not be whole: ${why}`);
+    setRecording(starting && why === null ? Date.now() : null);
   };
 
   const free = (() => { let note = 60; while (set.layers[layer]?.scenes[note]) note += 1; return note; })();
@@ -112,6 +117,7 @@ export function App() {
           <button onClick={() => setView("export")}>Export</button>
         </nav>
       </header>
+      {notRecorded && <p className="unread notice" role="alert">{notRecorded}</p>}
 
       <div className="body">
         <Rail set={set} names={names} showing={showing} transport={transport} layer={layer} picked={picked} landing={made?.kind === "scenes" && !draft?.target ? free : null}

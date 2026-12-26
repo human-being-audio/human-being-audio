@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
         const frames = [];
         for (let n = 0; n <= 90; n += 1) { await page(`stepTo(${n}, 60, 120)`); if (n % 15 === 0) frames.push(await page("hashFrame()")); }
         if (keep) await fs.writeFile(path.join(out, `composited-${name}.png`), (await window.webContents.capturePage()).toPNG());
-        const errors = await page("[...report.errors, ...report.layers.flatMap((layer) => layer.errors)]");
+        const errors = await page("[...report.errors, ...report.faults.map((fault) => fault.message), ...report.layers.flatMap((layer) => layer.errors)]");
         window.destroy();
         return { frames, errors };
       };

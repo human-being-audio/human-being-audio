@@ -110,3 +110,12 @@ export const onVercel: Effect.Effect<boolean> = siteConfig.pipe(
   Effect.map((site) => site.onVercel),
   Effect.orElseSucceed(() => false)
 );
+
+// The commit a deployment is built from, which Vercel gives its builds, for links to the source as it was then.
+// Anywhere else, the main branch.
+export const sourceRevision: Effect.Effect<string> = trimmed(
+  "VERCEL_GIT_COMMIT_SHA"
+).pipe(
+  Effect.map(Option.getOrElse(() => "main")),
+  Effect.orElseSucceed(() => "main")
+);

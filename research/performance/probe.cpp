@@ -161,6 +161,9 @@ struct Trial {
         require(layout.inputBuses.size() >= inputs, "Missing input bus");
         for (int i = 0; i < layout.inputBuses.size(); ++i)
             layout.inputBuses.getReference(i) = i < inputs ? AudioChannelSet::stereo() : AudioChannelSet::disabled();
+        // The benchmark plays the main output. Separate outputs are off, as in a stereo track.
+        for (int i = 1; i < layout.outputBuses.size(); ++i)
+            layout.outputBuses.getReference(i) = AudioChannelSet::disabled();
         require(plugin->setBusesLayout(layout) && plugin->getTotalNumOutputChannels() == 2 &&
                     plugin->getTotalNumInputChannels() == 2 * inputs,
                 "Cannot open requested stereo buses");

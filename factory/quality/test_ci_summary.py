@@ -261,6 +261,57 @@ class JunitTests(unittest.TestCase):
         self.assertIn("or raise its allowance with the reason it needs longer.", allowed[0])
         self.assertTrue(lines[1].startswith("::notice title=tests::kick-stencil: tests=3"), lines)
 
+    def passing(self, times, output="ok", folder="ci"):
+        junit = self.junit.parent.parent / folder / "junit.xml"
+        junit.parent.mkdir(exist_ok=True)
+        cases = "".join(
+            f'<testcase name="{name}" time="{took}" status="run"><system-out>{output}</system-out></testcase>'
+            for name, took in times.items()
+        )
+        junit.write_text(f'<testsuite time="1">{cases}</testsuite>')
+        return junit
+
+    def warnings(self, *paths, allowance=()):
+        files = budget_files(self.tmp.name, 60, allowance)
+        markdown, lines = ci_summary.junit_report([str(p) for p in paths], None, *files)
+        return markdown, [line for line in lines if line.startswith("::warning")]
+
+    def test_a_passing_test_near_its_time_is_a_warning_that_says_what_to_do(self):
+        markdown, warnings = self.warnings(self.passing({"slow sweep": 45.1, "at three quarters": 45, "quick": 1}))
+        said = (
+            "kick-stencil: “slow sweep” passed in 45.1 s, near the 60 s every test has (cmake/native-presets.json): a "
+            "slower runner would stop it. Make it cheaper (sample its sweep with hba/core/test/sweep.h, render less), "
+            "split it into tests that each fit, or add it to cmake/test-budget/allowance.json with the reason it needs "
+            "longer."
+        )
+        self.assertEqual(warnings, [f"::warning title=test budget::{said}"])
+        self.assertIn(f"### Tests near their time\n\n- {said}\n", markdown)
+        # An allowance is the test's own limit, whether it leaves room or not.
+        slow = self.passing({"slow sweep": 80})
+        self.assertEqual(self.warnings(slow, allowance=[("kick-stencil", "slow sweep", 120)])[1], [])
+        _, (allowed,) = self.warnings(slow, allowance=[("kick-stencil", "slow sweep", 90)])
+        self.assertIn("passed in 80.0 s, near its allowance of 90 s in cmake/test-budget/allowance.json", allowed)
+        self.assertIn("or raise its allowance with the reason it needs longer.", allowed)
+
+    def test_no_warning_for_a_test_with_time_left_or_that_failed_or_ran_twice(self):
+        markdown, warnings = self.warnings(self.passing({"steady": 44, "quick": 1}))
+        self.assertEqual(warnings, [])
+        self.assertNotIn("near their time", markdown)
+        self.assertEqual(self.warnings(self.passing({"launch": 50}, "Recovered: on launch 2 of 2"))[1][1:], [])
+        self.junit.write_text(JUNIT.replace('time="0.2"', 'time="50"'))
+        self.assertEqual(self.warnings(self.junit)[1], [], "the failure is what to read")
+
+    def test_the_warnings_near_the_time_are_few_and_one_a_test(self):
+        slow = self.passing({f"sweep {i}": 46 + i for i in range(6)})
+        again = self.passing({"sweep 5": 58}, folder="dev")
+        markdown, warnings = self.warnings(slow, again)
+        self.assertEqual(len(warnings), ci_summary.NEAR_LISTED)
+        self.assertIn("“sweep 5” passed in 58.0 s", warnings[0])
+        self.assertIn("“sweep 4” passed in 50.0 s", warnings[1])
+        self.assertTrue(warnings[-1].endswith(" 3 more near their time are in the job's summary."), warnings[-1])
+        for i in range(6):
+            self.assertEqual(markdown.count(f"“sweep {i}”"), 1)
+
     def test_the_budget_is_read_from_the_test_presets_and_the_allowance(self):
         budget, allowed = ci_summary.test_budget()
         self.assertIsInstance(budget, int, "cmake/native-presets.json's `tests` preset sets execution.timeout")

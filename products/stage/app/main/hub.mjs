@@ -8,25 +8,30 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+const opened = async (file) => { const stream = fs.createWriteStream(file); await once(stream, "open"); return stream; };
 const finished = (stream) => new Promise((resolve) => stream.end(resolve));
 
-function wavHeader(rate, channels, bytes) {
+// A size past what the header's 32 bits count is written as all ones, which readers take as "to the end of the file".
+const size32 = (bytes) => Math.min(bytes, 0xffffffff);
+export function wavHeader(rate, channels, bytes) {
   const header = Buffer.alloc(44);
-  header.write("RIFF", 0); header.writeUInt32LE(36 + bytes, 4); header.write("WAVEfmt ", 8);
+  header.write("RIFF", 0); header.writeUInt32LE(size32(36 + bytes), 4); header.write("WAVEfmt ", 8);
   header.writeUInt32LE(16, 16); header.writeUInt16LE(3, 20); header.writeUInt16LE(channels, 22);   // 3 = float
   header.writeUInt32LE(rate, 24); header.writeUInt32LE(rate * channels * 4, 28); header.writeUInt16LE(channels * 4, 32);
-  header.writeUInt16LE(32, 34); header.write("data", 36); header.writeUInt32LE(bytes, 40);
+  header.writeUInt16LE(32, 34); header.write("data", 36); header.writeUInt32LE(size32(bytes), 40);
   return header;
 }
 
-export async function startHub(file, deliver) {
+// `ended` is told why a take ended by itself.
+export async function startHub(file, deliver, ended = () => {}) {
   const token = randomBytes(16).toString("hex");
   const prefix = `{"token":"${token}",`;
   const sockets = new Set();
   const sources = new Map();   // plugin id -> its sound: { rate, channels, bytes } with bytes the stream position so far
-  let take = null, closing = null;   // the take being recorded, and the last one being closed
+  let take = null, closing = null;   // the take being recorded, and how the last one closed
   const accept = (socket) => {
     sockets.add(socket);
     socket.setNoDelay(true);
@@ -81,14 +86,23 @@ export async function startHub(file, deliver) {
     await finished(done.events);
     if (!done.wav) return { lines: done.lines, seconds: null };
     await finished(done.wav);
-    // Whole frames only, and the real sizes in the header.
-    const bytes = done.sound.bytes - (done.sound.bytes % done.sound.frameBytes);
+    // Whole frames only, and the real sizes in the header. A full disk can have kept less than was sent.
     const wavFile = path.join(done.folder, done.sound.file);
+    const kept = Math.min(done.sound.bytes, Math.max(0, (await fs.promises.stat(wavFile)).size - 44));
+    const bytes = kept - (kept % done.sound.frameBytes);
     await fs.promises.truncate(wavFile, 44 + bytes);
     const handle = await fs.promises.open(wavFile, "r+");
     await handle.write(wavHeader(done.sound.rate, done.sound.channels, bytes), 0, 44, 0);
     await handle.close();
     return { lines: done.lines, seconds: bytes / done.sound.frameBytes / done.sound.rate };
+  }
+
+  // A disk that fills, or is taken away, ends the take with what was written by then.
+  function lost(done, error) {
+    if (take !== done) return;
+    take = null;
+    closing = close(done).catch(() => ({ lines: done.lines, seconds: null }));
+    ended(error.message);
   }
 
   await fs.promises.writeFile(file, JSON.stringify({ port: await listen(lines), soundPort: await listen(sound), token }), { mode: 0o600 });
@@ -99,23 +113,31 @@ export async function startHub(file, deliver) {
     // `about` goes into the header, so a take says which set it was played on.
     async record(folder, name, soundId, about = {}) {
       await fs.promises.mkdir(folder, { recursive: true });
-      const source = sources.get(soundId);
+      const files = { take: path.join(folder, `${name}.take`), wav: path.join(folder, `${name}.wav`) };
+      const drop = async (stream, made) => { stream.destroy(); await fs.promises.rm(made, { force: true }); };
+      const events = await opened(files.take);
+      const wav = sources.has(soundId) ? await opened(files.wav).catch(async (error) => { await drop(events, files.take); throw error; }) : null;
+      // From here to the take nothing waits, so no sound arrives in between.
+      const source = wav && sources.get(soundId);
       const frameBytes = source ? source.channels * 4 : 0;
       const from = source ? Math.ceil(source.bytes / frameBytes) * frameBytes : 0;
       const header = { take: 1, ...about, sound: source && { id: source.id, file: `${name}.wav`, rate: source.rate, channels: source.channels, frame: from / frameBytes } };
-      const events = fs.createWriteStream(path.join(folder, `${name}.take`));
       events.write(`${JSON.stringify(header)}\n`);
-      const wav = source && fs.createWriteStream(path.join(folder, header.sound.file));
-      wav?.write(wavHeader(source.rate, source.channels, 0));
-      take = { folder, events, wav, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
+      if (source) wav.write(wavHeader(source.rate, source.channels, 0));
+      const mine = take = { name, folder, events, wav: source ? wav : null, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
+      for (const stream of [events, wav]) stream?.on("error", (error) => lost(mine, error));
+      if (wav && !source) await drop(wav, files.wav);   // its plug-in left as the file opened
     },
-    finish() {
+    // How the take closed, or the last one if none is being recorded.
+    async finish() {
       const done = take;
       take = null;
-      return (closing = close(done));
+      if (done) closing = close(done);
+      return closing;
     },
+    // The name of the take being recorded, or null.
     get recording() {
-      return take !== null;
+      return take?.name ?? null;
     },
     // Stopping: hang up on every plugin, or the process cannot exit while they are connected, and finish the take.
     async stop() {
@@ -123,7 +145,7 @@ export async function startHub(file, deliver) {
       lines.close();
       sound.close();
       await withdraw();
-      await (take ? this.finish() : closing);
+      await this.finish();
     },
   };
 }

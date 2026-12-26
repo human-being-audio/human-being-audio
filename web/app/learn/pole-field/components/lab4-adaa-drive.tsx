@@ -6,7 +6,6 @@ import { evaluateAdaaSpectrum } from "../dsp-math.ts";
 import type { AdaaOversampleRate, AdaaShaperKind } from "../dsp-math.ts";
 import { drawLab4SpectrumCanvas } from "./field-guide-canvases.ts";
 import {
-  CPP_ADAA,
   Choices,
   CodeExcerpt,
   PlayButton,
@@ -173,11 +172,9 @@ const Lab4AdaaDrive = ({
         </div>
       </div>
       <CodeExcerpt
-        file="modules/dsp/include/hba/dsp/adaa.h"
-        lines="465-472"
+        name="adaa"
         explanation="Distortion can create overtones too high to reproduce. They fold back as new pitches. This part of the plug-in uses three successive samples to reduce those extra tones."
         prompt="Compare the same distortion with and without anti-aliasing at the same volume. Plot the strongest unwanted tone for each version."
-        code={CPP_ADAA}
       />
     </>
   );

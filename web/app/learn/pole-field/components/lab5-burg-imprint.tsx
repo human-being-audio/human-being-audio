@@ -12,7 +12,7 @@ import {
 } from "../dsp-math.ts";
 import type { CubeCorner, ImprintKind } from "../dsp-math.ts";
 import { drawBodeCanvas, drawZPlaneCanvas } from "./field-guide-canvases.ts";
-import { CPP_BURG, CodeExcerpt, PlayButton } from "./guide-primitives.tsx";
+import { CodeExcerpt, PlayButton } from "./guide-primitives.tsx";
 import {
   closeContextQuietly,
   getAudioContextConstructor,
@@ -239,11 +239,9 @@ const Lab5BurgImprint = ({
         </div>
       </div>
       <CodeExcerpt
-        file="products/pole-field/core/src/imprint_lpc.cpp"
-        lines="123-131"
+        name="burg"
         explanation="The plug-in measures how each sample relates to its neighbours. From those measurements it estimates which frequencies ring out and sets the filter peaks."
         prompt="Show the part of my sample used to find the peaks. Let me select the sustained note after the attack and compare the two results."
-        code={CPP_BURG}
       />
     </>
   );

@@ -2,6 +2,7 @@ import {
   Clock,
   DateTime,
   Effect,
+  Fiber,
   Option,
   Redacted,
   Result,
@@ -19,7 +20,6 @@ import {
   classifyEmail,
   EMAIL_ISSUE_MESSAGES,
   normalizeEmail,
-  SUBSCRIBE_ALREADY_MESSAGE,
   SUBSCRIBE_FAILED_MESSAGE,
 } from "../lib/email-input.ts";
 import type { TokenCheck } from "../lib/email-list.ts";
@@ -153,9 +153,6 @@ const subscribeResponse = (
     case "address": {
       return Response.json(reply, { headers: NO_STORE, status: 422 });
     }
-    case "already": {
-      return Response.json(reply, { headers: NO_STORE, status: 429 });
-    }
     case "failed": {
       return Response.json(reply, { headers: NO_STORE, status: 502 });
     }
@@ -164,6 +161,9 @@ const subscribeResponse = (
     }
   }
 };
+
+// Refusing a second mail to an inbox needn't take Resend as long as sending the first, so both answers wait this long.
+const SHORTEST_ANSWER = "1 second";
 
 // POST /api/email/subscribe: mails a link to confirm the address, and adds nothing to the list.
 // Plain form posts get a 303 to /email; enhanced clients asking for JSON get a typed SubscribeReply.
@@ -181,6 +181,7 @@ export const subscribe = Effect.fn("subscribe")(function* (request: Request) {
   if (!postedFromHere(request.headers)) {
     return new Response("Forbidden", { status: 403 });
   }
+  const shortest = yield* Effect.forkChild(Effect.sleep(SHORTEST_ANSWER));
   const url = new URL(request.url);
   const form = yield* formOf(request);
   if (Option.isNone(form)) {
@@ -221,23 +222,22 @@ export const subscribe = Effect.fn("subscribe")(function* (request: Request) {
     yield* Clock.currentTimeMillis
   );
   const resend = yield* Resend;
-  const sent = yield* resend.sendEmail(to, mail, idempotencyKey).pipe(
+  // False from Resend means the inbox was sent today's link for another spelling of its address. The visitor is
+  // answered as if this one had gone: anything else tells a stranger that someone at that inbox asked.
+  const answered = yield* resend.sendEmail(to, mail, idempotencyKey).pipe(
+    Effect.tap((sent) =>
+      sent ? countSignup("signup", signupTags(product, source)) : Effect.void
+    ),
     Effect.tapError((error) => Effect.logError("No confirmation mail", error)),
     Effect.option
   );
-  if (Option.isNone(sent)) {
+  yield* Fiber.join(shortest);
+  if (Option.isNone(answered)) {
     return subscribeResponse(url, json, {
       message: SUBSCRIBE_FAILED_MESSAGE,
       status: "failed",
     });
   }
-  if (!sent.value) {
-    return subscribeResponse(url, json, {
-      message: SUBSCRIBE_ALREADY_MESSAGE,
-      status: "already",
-    });
-  }
-  yield* countSignup("signup", signupTags(product, source));
   return subscribeResponse(url, json, { status: "sent" });
 });
 

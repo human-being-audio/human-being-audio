@@ -117,11 +117,14 @@
     /* The note on one line (.ai-note: its padding, line and border), so the hero's height is right
        before AiNote measures it; AiNote replaces it with its measured height. */
     --ai-note-h: calc(2 * var(--space-2) + 1.35 * var(--step--2) + 1px);
+    --buybar-pad: var(--space-3);
     @media (width < 42rem) {
       --header-h: 3.25rem;
       --ai-note-h: 0px;
+      --buybar-pad: var(--space-2);
     }
     --hit: 1.75rem; /* ≥ 24px targets (WCAG 2.5.8) */
+    --btn-h: max(var(--hit), 2.5rem);
     --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   @media (pointer: coarse) {
@@ -151,6 +154,12 @@
     scroll-padding-block-start: calc(var(--header-h) + 1rem);
     scroll-padding-block-end: calc(var(--ai-note-h) + 1rem);
     hanging-punctuation: first allow-end last;
+  }
+  /* The bar pinned to a plug-in page's bottom covers what the page scrolls into view behind it. */
+  html:has(.buybar) {
+    scroll-padding-block-end: calc(
+      var(--ai-note-h) + 2 * var(--buybar-pad) + var(--btn-h) + 1px + 1rem
+    );
   }
   @media (prefers-reduced-motion: no-preference) {
     html {
@@ -500,7 +509,7 @@
     align-items: center;
     justify-content: center;
     gap: 0.5em;
-    min-block-size: max(var(--hit), 2.5rem);
+    min-block-size: var(--btn-h);
     min-inline-size: var(--hit);
     padding: 0.5rem 1rem;
     border: 1px solid var(--_bd);
@@ -1960,6 +1969,7 @@
     overflow: hidden;
     clip-path: inset(50%);
     pointer-events: none;
+    visibility: hidden;
   }
 
   /* Hide interactive JS deck controls until client JS hydrates (no-JS shows clean native <audio>) */
@@ -3610,10 +3620,7 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-4);
-    padding-block: var(--space-3);
-    @media (width < 42rem) {
-      padding-block: var(--space-2);
-    }
+    padding-block: var(--buybar-pad);
   }
   .buybar__actions {
     display: flex;

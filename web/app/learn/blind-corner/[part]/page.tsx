@@ -7,12 +7,15 @@ import { course, LISTED_COURSE } from "../../../../lib/blind-corner.ts";
 import { PRODUCTS_BY_SLUG, STUDIO } from "../../../../lib/catalog.ts";
 import { manualPath } from "../../../../lib/manuals.ts";
 import { courseCard, pageMeta } from "../../../../lib/metadata.ts";
+import { linkQuote } from "../../../../lib/source-quotes-fs.ts";
 import {
   breadcrumbTrailJsonLd,
   FIELD_GUIDE_UPLOAD_DATE,
   lessonJsonLd,
   videoJsonLd,
 } from "../../../../lib/structured-data.ts";
+import { sourceRevision } from "../../../../server/config.ts";
+import { run } from "../../../../server/runtime.ts";
 import JsonLd from "../../../json-ld.tsx";
 import { Film } from "../../player.tsx";
 import { Comparison, Rack, Transport } from "../studio.tsx";
@@ -65,7 +68,11 @@ const Page = async (props: Props) => {
   } = chapter;
   const index = course.indexOf(chapter);
   const next = course.at(index + 1);
-  const [file, line, text] = source;
+  const [file, fragment] = source;
+  const { href } = linkQuote(STUDIO.repository, await run(sourceRevision), {
+    file,
+    fragment,
+  });
   const style: CSSProperties & { "--hue": number } = {
     "--hue": PRODUCTS_BY_SLUG[products[0]].hue,
   };
@@ -236,11 +243,9 @@ const Page = async (props: Props) => {
           <details className="bc-answer">
             <summary>See the source</summary>
             <pre>
-              <code>{text}</code>
+              <code>{fragment}</code>
             </pre>
-            <a href={`${STUDIO.repository}/blob/main/${file}#L${line}`}>
-              Read the surrounding code ↗
-            </a>
+            <a href={href}>Read the surrounding code ↗</a>
           </details>
         </div>
         <div className="guide-check">

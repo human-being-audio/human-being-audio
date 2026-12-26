@@ -93,3 +93,54 @@ test("a malformed set never stops the app opening, and its file is left as it wa
   assert.equal((await library.readSet(made)).name, "Untitled");
   assert.equal(await fs.readFile(library.file("sets/mine.json"), "utf8"), text);
 });
+test("saves of a set that meet leave the last one, whole", async () => {
+  const library = await fresh();
+  const [name] = await library.sets();
+  for (let n = 0; n < 100; n += 1) {
+    const long = { name: "Long".repeat(n * 10), layers: [] }, last = { name: `Set ${n}`, layers: [] };
+    await Promise.all([library.writeSet(name, long), library.writeSet(name, last), library.rememberSet("x".repeat(n)), library.rememberSet(name)]);
+    assert.deepEqual(await library.readSet(name), last);
+    assert.equal(await library.lastSet(), name);
+  }
+  assert.deepEqual(await library.sets(), [name]);
+});
+test("with every set gone the starter set comes back, and a starter scene the person changed stays changed", async () => {
+  const library = await fresh();
+  const scene = library.file("library/scenes", (await fs.readdir(library.file("library/scenes"))).find((name) => name.endsWith(".html")));
+  await fs.writeFile(scene, "mine");
+  await fs.rm(library.file("sets/night-drive.json"));
+  const again = await openLibrary(library.home, starter);
+  assert.deepEqual(await again.sets(), ["night-drive.json"]);
+  assert.equal(await fs.readFile(scene, "utf8"), "mine");
+});
+test("a file has one address whatever is in its name, and it leads back to the file", async () => {
+  const library = await fresh();
+  const names = ["100% wild.html", "a #1 take?.html", "a%20b.html", "é & ü.html"];
+  for (const name of names) await fs.writeFile(library.file("library/scenes", name), "<!doctype html>");
+  const { scenes } = await library.list();
+  for (const name of names) {
+    const { url } = scenes.find((scene) => library.resolve(scene.url) === library.file("library/scenes", name));
+    assert.equal(new URL(url, "stage://output/").pathname, url);
+  }
+  assert.equal(library.resolve("/home/library/scenes/100%.html"), null);
+});
+test("a set saved with plain addresses opens with the ones its files are listed under", async () => {
+  const library = await fresh();
+  for (const name of ["100% wild", "a #1 take?", "two words"]) await fs.writeFile(library.file("library/scenes", `${name}.html`), "<!doctype html>");
+  await fs.writeFile(library.file("library/cuts/my cut.wgsl"), "");
+  const plain = (name) => `/home/library/scenes/${name}.html`;
+  await fs.writeFile(library.file("sets/old.json"), JSON.stringify({ name: "Old", cut: "/home/library/cuts/my cut.wgsl", look: null, layers: [{ name: "Back", cutBeats: 2, scenes: { 60: plain("100% wild"), 61: plain("a #1 take?"), 62: plain("two words") } }] }));
+  const set = await library.readSet("old.json");
+  const { scenes, cuts } = await library.list();
+  for (const url of Object.values(set.layers[0].scenes)) assert.ok(scenes.some((scene) => scene.url === url), url);
+  assert.ok(cuts.some((cut) => cut.url === set.cut), set.cut);
+  await library.writeSet("old.json", set);
+  assert.deepEqual(await library.readSet("old.json"), set);
+});
+test("the take being recorded is listed as that, not as one to export", async () => {
+  const library = await fresh();
+  for (const name of ["done", "going"]) await fs.writeFile(library.file(`takes/${name}.take`), '{"take":1,"set":{"name":"Night Drive"},"sound":null}\n');
+  const recording = async (name) => (await library.takes(name)).filter((take) => take.recording).map((take) => take.name);
+  assert.deepEqual(await recording("going"), ["going"]);
+  assert.deepEqual(await recording(null), []);
+});

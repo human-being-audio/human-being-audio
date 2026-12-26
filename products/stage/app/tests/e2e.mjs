@@ -54,7 +54,7 @@ try {
   await page.waitForSelector(".pad img");
   await page.waitForTimeout(2500);
   report.pads = await page.locator(".pad img").count();
-  report.outputErrors = await engine()?.evaluate(() => window.report?.errors);
+  report.outputErrors = await engine()?.evaluate(() => window.report && [...report.faults, ...report.errors]);
   await shot("01-idle");
 
   // A scene can borrow the engine page's fetch. Neither may reach the network, by any road.
@@ -120,6 +120,16 @@ try {
       // The drum lights flash for about a tenth of a second: sample them fast for two seconds.
       if (i === 10) { report.drumLights = 0; for (let n = 0; n < 40; n += 1) { report.drumLights += await page.locator(".hit.on").count(); await page.waitForTimeout(50); } }
       if (i === 4) { await page.locator("nav button", { hasText: "Record" }).click(); report.recording = true; }
+      if (i === 7) {
+        await page.locator("nav button", { hasText: "Export" }).click();
+        await page.waitForSelector(".sheet .choice");
+        report.whileRecording = {
+          disabled: await page.locator(".sheet .choice input").first().isDisabled(), chosen: await page.locator(".sheet .choice input:checked").count(),
+          says: await page.locator(".sheet .choice code").first().textContent(), exports: await page.locator(".sheet button.primary").isEnabled(),
+        };
+        if (JSON.stringify(report.whileRecording) !== '{"disabled":true,"chosen":0,"says":"recording","exports":false}') problems.push(`the take being recorded was offered: ${JSON.stringify(report.whileRecording)}`);
+        await page.locator(".sheet button", { hasText: "Cancel" }).click();
+      }
       if (i === 20) await page.locator("nav button[aria-pressed=true]").first().click();
     }
     report.seen = seen;
@@ -143,7 +153,7 @@ try {
           while (!window.report?.ready) await new Promise((resolve) => setTimeout(resolve, 50));
           const hashes = [];
           for (let n = 0; n <= 420; n += 1) { await stepTake(n, 60); if (n % 60 === 0) hashes.push((await hashFrame()).hash); }
-          return { hashes, errors: report.errors };
+          return { hashes, errors: [...report.faults, ...report.errors] };
         })()`));
         window.destroy();
       }

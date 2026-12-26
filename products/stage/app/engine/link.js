@@ -5,7 +5,12 @@ import { soundFromHits } from "./take.js";
 const DRUMS = { kick: [36, 35], snare: [38, 40, 37], hat: [42, 44, 46] };
 export const nowMicros = () => (performance.timeOrigin + performance.now()) * 1000;
 
-const createLink = () => ({ role: 1, block: null, hits: [], lastArrival: 0, arrangement: [], heard: null });
+const createLink = () => ({ role: 1, block: null, hits: [], lastArrival: 0, arrangement: [], heard: null, still: 0 });
+
+// The song's beat stands still while the DAW is stopped, and a Cut played then must not. So a layer's notes are placed,
+// and its Cuts timed, on a beat that also counts the time spent stopped, at the tempo: `still` beats up to the last
+// block, and the time since if it was a stopped one.
+const beatsStill = ({ still, block }, us) => still + (block.playing ? 0 : (Math.max(0, us - block.us) * block.bpm) / 60e6);
 
 // What a plugin heard at its input, checked before any scene sees it. A take is a file a person can
 // edit, so a bad value here must not become a NaN in every scene.
@@ -40,17 +45,20 @@ function receive(link, message, now = nowMicros()) {
   link.lastArrival = now;
   // A loop or a jump back in the DAW: forget the notes that are now in the future.
   if (link.block && message.ppq < link.block.ppq - 0.5) link.arrangement.length = 0;
+  if (link.block) link.still = beatsStill(link, message.us);
   link.block = message;
   if (message.hear) link.heard = { us: message.us, hear: clean(message.hear) };
   for (const [on, note, channel, velocity, ppq, us] of message.notes) {
     if (on) link.hits.push({ note, channel, velocity, ppq, us });
-    // Every note with its span in beats, for the arrangement. Off stays Infinity while held.
-    if (on) link.arrangement.push({ note, on: ppq, off: Infinity });
-    else { const held = link.arrangement.findLast((n) => n.note === note && n.off === Infinity); if (held) held.off = ppq; }
+    // Every note with its span, for the arrangement, and the song's beat it began on. Off stays Infinity while held.
+    const at = ppq + beatsStill(link, us);
+    if (on) link.arrangement.push({ note, ppq, on: at, off: Infinity });
+    else { const held = link.arrangement.findLast((n) => n.note === note && n.off === Infinity); if (held) held.off = at; }
   }
   // What is held now, for a Stage that connected mid-note or just forgot its notes after a loop.
-  for (const [note, , ppq] of message.held ?? []) {
-    if (!link.arrangement.some((n) => n.note === note && n.off === Infinity)) link.arrangement.push({ note, on: Math.min(ppq, message.ppq), off: Infinity });
+  for (const [note, , began] of message.held ?? []) {
+    const ppq = Math.min(began, message.ppq);
+    if (!link.arrangement.some((n) => n.note === note && n.off === Infinity)) link.arrangement.push({ note, ppq, on: ppq + link.still, off: Infinity });
   }
   while (link.hits.length && now - link.hits[0].us > 4e6) link.hits.shift();
   // The arrangement only ever needs the notes still held and the last few that ended.
@@ -97,7 +105,7 @@ export function trackFrame(links, now, { n, dt, width, height, startBeat = null,
     layers: Array.from({ length: layers }, (_, i) => {
       const track = tracks.find((candidate) => candidate.role === i + 1);
       const own = hearing(track, now);
-      return { notes: track?.arrangement ?? [], knobs: track && (track.block.knobs ?? track.block.macros), own: own && { ...own, level: loudness(track) } };
+      return { notes: track?.arrangement ?? [], beat: beat + (track ? beatsStill(track, now) : 0), knobs: track && (track.block.knobs ?? track.block.macros), own: own && { ...own, level: loudness(track) } };
     }),
   };
 }

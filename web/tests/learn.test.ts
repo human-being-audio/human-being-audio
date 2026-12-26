@@ -3,10 +3,12 @@ import { readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 
 import { PRODUCTS } from "../lib/catalog.ts";
+import { readRepoFile } from "../lib/evidence-fs.ts";
 import { lessons } from "../lib/lessons.ts";
 import { PRODUCT_MEDIA } from "../lib/media.ts";
 import nativeSources from "../lib/native-sources.json" with { type: "json" };
 import { buildSitemap } from "../lib/sitemap.ts";
+import { locateQuote } from "../lib/source-quotes.ts";
 import { lessonPath } from "../lib/structured-data.ts";
 
 void test("four playable lessons link from the correct products and sitemap", () => {
@@ -31,11 +33,7 @@ for (const lesson of lessons) {
     assert.equal(lesson.steps.length, 3);
     const source = nativeSources.lessonEngines[slug];
     assert.equal(source, `products/${slug}/engine/src/engine.cpp`);
-    const engine = readFileSync(
-      new URL(`../../${source}`, import.meta.url),
-      "utf-8"
-    ).split("\n");
-    assert.equal(engine[lesson.line - 1]?.trim(), lesson.code, slug);
+    locateQuote(readRepoFile(source), { file: source, lines: lesson.code });
     assert.ok(lesson.prompt.includes("?"), slug);
   });
   void test(`${slug} shows the preset its steps load`, () => {
@@ -81,15 +79,8 @@ void test("the deeper studies match verified engine and test lines and offer a f
     assert.equal(study.settings.length, 3);
     assert.equal(study.reasons.length, 3);
     assert.ok(study.manual.startsWith("page-"));
-    for (const [file, line, fragment] of study.sources) {
-      const src = readFileSync(
-        new URL(`../../${file}`, import.meta.url),
-        "utf-8"
-      );
-      assert.ok(
-        src.split("\n")[line - 1]?.includes(fragment),
-        `Check ${slug} source at ${file}#L${line}`
-      );
+    for (const [file, fragment] of study.sources) {
+      locateQuote(readRepoFile(file), { file, fragment });
     }
     const part = readFileSync(
       new URL(`../public/learn/${slug}/part.mid`, import.meta.url)

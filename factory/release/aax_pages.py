@@ -19,7 +19,8 @@ def layouts(slug: str, synth: bool) -> tuple[str, ...]:
         return ("jcbb", "jcbc", "jccc", "jybb", "jybc", "jycc")
     if slug in ("tract-form", "kick-stencil"):
         return ("jcbb", "jcbc", "jccb", "jccc")
-    if slug == "kindred":
+    # Neither takes a mono main with its separate outputs on, so JUCE registers only the stereo layout.
+    if slug in ("cutline", "kindred"):
         return ("jcac",)
     return ("jcab", "jcac")
 

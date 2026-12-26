@@ -18,7 +18,7 @@ export interface Chapter {
   challenge: string;
   reference: [string, string];
   finding: string;
-  source: [string, number, string];
+  source: [file: string, fragment: string];
   meaning: string;
   spec: string;
 }
@@ -68,7 +68,6 @@ export const course: Chapter[] = [
       "The blind pair compares straight timing with delayed weak strokes. The third take slides the whole straight kit by 30 ms. In isolation you can hear the jump when switching, but the internal rhythm stays the same.",
     source: [
       "products/kick-stencil/engine/src/engine.cpp",
-      376,
       "lengthSec = kick::hitLengthSec",
     ],
     meaning:
@@ -119,8 +118,7 @@ export const course: Chapter[] = [
       "In this passage the 125 Hz cut reduces the Reese’s level below 90 Hz by about 24 dB. Summing the bass pair to mono changes that low band by less than 0.01 dB even with the cut bypassed. The competing pitches survive mono.",
     source: [
       "products/subprint/engine/src/engine.cpp",
-      2463,
-      "std::clamp(eff(ParamId::subLevel), 0.0, 1.0)",
+      "const double tSubLvl = std::clamp(eff(ParamId::subLevel), 0.0, 1.0)",
     ],
     meaning:
       "Subprint has its own sub control. This line reads its effective level after modulation and keeps the value between zero and one. Lowering that control removes one source of bass. The high-pass filter also catches lows from the rest of the patch.",
@@ -170,7 +168,6 @@ export const course: Chapter[] = [
       "The blind pair compares a continuous send with selected throws plus a reversed print. Two things changed. Mute the reverse lane in Live to decide how much the send automation did on its own.",
     source: [
       "products/sendust/core/include/rm/tape.h",
-      85,
       "{0.750, 1.500, 2.250, 3.000}",
     ],
     meaning:
@@ -221,7 +218,6 @@ export const course: Chapter[] = [
       "The blind pair is bypass against the final pass. The latter uses +8.5 dB input, +2.2 dB clip drive and 20% OTT depth. The pushed pass uses +18 dB, +12 dB and 75%. Both ceilings are −1.2 dB. The three excerpts are level-matched independently of the full master.",
     source: [
       "products/peak-mantle/engine/src/engine.cpp",
-      368,
       "clipCfg.driveDb = evalParam(ParamId::clipDrive)",
     ],
     meaning:

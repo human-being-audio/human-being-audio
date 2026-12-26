@@ -1,11 +1,6 @@
 import type { Takes, lessons } from "./lessons.ts";
 
-type Source = readonly [
-  file: string,
-  line: number,
-  fragment: string,
-  label: string,
-];
+type Source = readonly [file: string, fragment: string, label: string];
 
 export type GuideSlug = (typeof lessons)[number]["slug"];
 
@@ -60,13 +55,11 @@ export const practice = {
     sources: [
       [
         "modules/dsp/include/hba/dsp/lane_math.h",
-        260,
-        "phaseDegrees / 360.0",
+        "ppq / lengthInQuarters + phaseDegrees / 360.0",
         "Beat position to phase",
       ],
       [
         "modules/dsp/tests/CurveTests.cpp",
-        85,
         "lanePhase(1.0, 4.0, 90.0)",
         "Phase arithmetic test",
       ],
@@ -104,13 +97,11 @@ export const practice = {
     sources: [
       [
         "products/tract-form/engine/src/engine.cpp",
-        410,
         "vMode == VoiceMode::legato",
         "Legato skips a new attack when notes overlap",
       ],
       [
         "products/tract-form/tests/engine/TruthTests.cpp",
-        696,
         "Mono and legato restore the previous held member",
         "Returning to the held note",
       ],
@@ -148,13 +139,11 @@ export const practice = {
     sources: [
       [
         "products/cutline/engine/src/resolve.cpp",
-        122,
         "laneFilled && step >= fillFrom",
         "Choosing the lane",
       ],
       [
         "products/cutline/tests/engine/ResolveTests.cpp",
-        96,
         "replaces only the lanes",
         "Lane and Density test",
       ],
@@ -192,13 +181,11 @@ export const practice = {
     sources: [
       [
         "products/lumenverb/engine/src/engine.cpp",
-        1029,
         "d.smDryG * dryL + d.smWetG * wetL",
         "Direct and wet signals",
       ],
       [
         "products/lumenverb/tests/engine/TruthTests.cpp",
-        102,
         "FDN RT60 decay",
         "Decay measurement test",
       ],

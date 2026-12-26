@@ -2,14 +2,16 @@
 
 import { createContext, use } from "react";
 
+import type { ExcerptName } from "../../../../lib/pole-field-excerpts.ts";
+import type { Excerpts } from "../../../../lib/source-quotes-fs.ts";
 import type {
   AudioLabId,
   AudioSourceKind,
   SharedLabProps,
 } from "./use-pole-field-audio.ts";
 
-// The studio's repository on GitHub, which the page reads from the catalogue on the server.
-export const Repository = createContext("");
+// The C++ the labs quote, which the page finds in the repository when it is built.
+export const ExcerptsContext = createContext<Excerpts | null>(null);
 
 export interface LatticeRecipe {
   name: string;
@@ -79,59 +81,6 @@ export const RECIPES: readonly LatticeRecipe[] = [
     source: "drums",
   },
 ];
-
-export const CPP_DIPOLE = `// products/pole-field/core/src/response.cpp:56-61
-const double gp = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.poleHz), rate);
-const double gz = hba::dsp::SvfCoefs::prewarp(static_cast<double>(s.zeroHz), rate);
-const double kp = 1.0 / std::clamp(static_cast<double>(s.poleQ), 0.5, 45.0);
-const double kz = 1.0 / std::clamp(static_cast<double>(s.zeroQ), 0.5, 24.0);
-const double r = gz / gp;
-const double norm = 1.0 / std::max(0.25, r);
-
-// Resonance damping (engine/src/pole_zero.h:217-219):
-const double e = v1Lin * (1.0 / 3.2);
-const double kAdd = 0.28 * (e * e) / (1.0 + e * e);
-const double a1 = 1.0 / (1.0 + g * (g + c.svf.k + kAdd));`;
-
-export const CPP_POLAR = `// products/pole-field/core/src/lattice_eval.cpp:172-179
-const auto interpolate = [&](double Section::* field) noexcept HBA_NONBLOCKING {
-    return std::exp(linTrilerp(corners_[0].stages[s].*field, corners_[1].stages[s].*field,
-                               corners_[2].stages[s].*field, corners_[3].stages[s].*field,
-                               corners_[4].stages[s].*field, corners_[5].stages[s].*field,
-                               corners_[6].stages[s].*field, corners_[7].stages[s].*field, x, y, z));
-};
-const auto pf = interpolate(&Section::poleHz);
-const auto pq = interpolate(&Section::poleQ);`;
-
-export const CPP_SUBLOCK = `// products/pole-field/engine/src/engine.cpp:624-630
-double loL = 0.0, hiL = 0.0, loR = 0.0, hiR = 0.0;
-subSplit[0].process(splitCoefs, inL, loL, hiL);
-subSplit[1].process(splitCoefs, inR, loR, hiR);
-
-const double feedL = (1.0 - sSubLock) * inL + sSubLock * hiL;
-const double feedR = (1.0 - sSubLock) * inR + sSubLock * hiR;
-const double subMono = sSubLock * subFit.processCosSin(0.5 * (loL + loR), cFit, sFit);`;
-
-export const CPP_ADAA = `// modules/dsp/include/hba/dsp/adaa.h:465-472
-const double f2_0 = Shaper::ad2(x0);
-const double diff01 = x0 - x1_;
-const double d1_0 = std::abs(diff01) > kEps1 ? (f2_0 - f2_1_) / diff01 : Shaper::ad1(0.5 * (x0 + x1_));
-
-const double diff02 = x0 - x2_;
-double y = 0.0;
-if (std::abs(diff02) > kEps2) {
-    y = 2.0 * (d1_0 - d1_1_) / diff02;`;
-
-export const CPP_BURG = `// products/pole-field/core/src/imprint_lpc.cpp:123-131
-for (int m = 1; m <= P; ++m) {
-    double num = 0.0, den = 0.0;
-    for (std::size_t i = static_cast<std::size_t>(m); i < n; ++i) {
-        num += ef[i] * eb[i - 1];
-        den += ef[i] * ef[i] + eb[i - 1] * eb[i - 1];
-    }
-    if (den < 1.0e-18)
-        break;
-    const double km = std::clamp(-2.0 * num / den, -0.992, 0.992);`;
 
 interface ChoicesProps<T extends number | string> {
   label: string;
@@ -235,30 +184,29 @@ export const SliderControl = ({
 );
 
 interface CodeExcerptProps {
-  file: string;
-  lines: string;
-  code: string;
+  name: ExcerptName;
   explanation: string;
   prompt: string;
 }
 
 export const CodeExcerpt = ({
-  file,
-  lines,
-  code,
+  name,
   explanation,
   prompt,
 }: CodeExcerptProps) => {
-  const href = `${use(Repository)}/blob/main/${file}#L${lines.replaceAll("-", "-L")}`;
+  const excerpt = use(ExcerptsContext)?.[name];
+  if (excerpt === undefined) {
+    throw new Error("A lab shows its code only inside the guide");
+  }
   return (
     <details className="pf-source">
       <summary>View the source</summary>
       <p>{explanation}</p>
       <pre>
-        <code>{code}</code>
+        <code>{excerpt.code}</code>
       </pre>
-      <a href={href} target="_blank" rel="noopener noreferrer">
-        {file} · lines {lines} ↗
+      <a href={excerpt.href} target="_blank" rel="noopener noreferrer">
+        {excerpt.file} · lines {excerpt.lines} ↗
       </a>
       <p>
         <strong>Ask a coding assistant</strong> “{prompt}”

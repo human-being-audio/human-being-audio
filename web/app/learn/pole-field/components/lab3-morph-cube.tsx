@@ -15,7 +15,6 @@ import {
   drawZPlaneCanvas,
 } from "./field-guide-canvases.ts";
 import {
-  CPP_SUBLOCK,
   Choices,
   CodeExcerpt,
   PlayButton,
@@ -422,11 +421,9 @@ const Lab3MorphCube = ({
         </div>
       </div>
       <CodeExcerpt
-        file="products/pole-field/engine/src/engine.cpp"
-        lines="624-630"
+        name="subLock"
         explanation="Sub Lock sends the low frequencies around the moving filter. This browser example uses a simplified split. The plug-in splits both channels, then combines the lows in mono."
         prompt="Add a button to hear only the protected low end. When I release it, restore the normal output without a click."
-        code={CPP_SUBLOCK}
       />
     </>
   );

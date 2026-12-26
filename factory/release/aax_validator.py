@@ -78,7 +78,7 @@ def check_report(output: bytes, test: str, slug: str, synth: bool) -> None:
         expected = {
             fourcc(code) for code in layouts(slug, synth) if test != "info.support.audiosuite" or code.startswith("jy")
         }
-        # One layout (Kindred) comes back as a single object, several as an array.
+        # One layout (Cutline, Kindred) comes back as a single object, several as an array.
         rows = [result] if isinstance(result, dict) else result
         found = set()
         for row in rows:

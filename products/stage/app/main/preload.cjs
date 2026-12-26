@@ -14,4 +14,6 @@ contextBridge.exposeInMainWorld("stage", {
   call: (name, payload) => (CALLS.includes(name) ? ipcRenderer.invoke(name, payload) : Promise.reject(new Error(`unknown call ${name}`))),
   onLine: listen("line"),
   onAgentEvent: listen("agent:event"),
+  onWake: listen("wake"),
+  onTakeEnded: listen("take:ended"),
 });

@@ -18,8 +18,10 @@ export function sceneFile(url, base) {
   return mine ? address.pathname.slice("/home/".length) + address.search : null;
 }
 
+// A null address loads an empty scene. One that is not there, or not a scene file, is refused.
 export async function loadScene(iframe, url) {
-  const file = sceneFile(url, location.href);
+  const file = url === null ? null : sceneFile(url, location.href);
+  if (url !== null && file === null) throw new Error(`not a scene file: ${String(url).slice(0, 80)}`);
   await new Promise((resolve, reject) => {
     iframe.addEventListener("load", resolve, { once: true });
     iframe.addEventListener("error", reject, { once: true });
@@ -28,11 +30,7 @@ export async function loadScene(iframe, url) {
   const win = iframe.contentWindow;
   const doc = win.document;
   const errors = win.stageErrors ?? [];   // collected from the page's first line on (main/scene-page.mjs)
-  if (file === null) errors.push(`not a scene file: ${String(url).slice(0, 80)}`);
-  else if (!win.stageErrors) {
-    errors.push("the file is missing");
-    doc.documentElement.replaceChildren();   // the server's own "Not found"
-  }
+  if (file !== null && !win.stageErrors) throw new Error("the file is missing");   // the server's own "Not found"
 
   const manifest = JSON.parse(doc.getElementById("scene")?.textContent ?? "{}");
   const params = Object.fromEntries((manifest.params ?? []).map((p) => [p.name, p.default]));

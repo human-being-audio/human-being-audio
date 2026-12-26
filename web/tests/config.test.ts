@@ -10,6 +10,7 @@ import {
   githubConfig,
   polarConfig,
   siteConfig,
+  sourceRevision,
 } from "../server/config.ts";
 import { capturedLogs, environment, runWith } from "./effect.ts";
 
@@ -180,5 +181,17 @@ void test("the site is on Vercel only where VERCEL is 1, in production where NOD
       { building, onVercel, production },
       JSON.stringify(variables)
     );
+  }
+});
+
+void test("source links name the commit a deployment is built from, and main anywhere else", async () => {
+  for (const [variables, revision] of [
+    [{}, "main"],
+    [{ VERCEL: "1", VERCEL_GIT_COMMIT_SHA: " " }, "main"],
+    [{ VERCEL: "1", VERCEL_GIT_COMMIT_SHA: "355707297297" }, "355707297297"],
+  ] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one environment at a time
+    const { value } = await read(sourceRevision, variables);
+    assert.equal(value, revision);
   }
 });
