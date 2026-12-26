@@ -27,7 +27,7 @@ bool same(const juce::AudioBuffer<float>& a, int ca, const juce::AudioBuffer<flo
 
 TEST_CASE("Stage Sound passes the mix through bit for bit, bypassed or not", "[sound]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::SoundProcessor processor;
+    st::SoundProcessor processor(st::test::noScreen());
     processor.setRateAndBufferSizeDetails(48000.0, 512);
     processor.prepareToPlay(48000.0, 512);
     juce::MidiBuffer midi;
@@ -49,7 +49,7 @@ TEST_CASE("Stage Sound passes the mix through bit for bit, bypassed or not", "[s
 
 TEST_CASE("On a mono track with a stereo output both sides play the input", "[sound]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::SoundProcessor processor;
+    st::SoundProcessor processor(st::test::noScreen());
     juce::AudioProcessor::BusesLayout layout;
     layout.inputBuses.add(juce::AudioChannelSet::mono());
     layout.outputBuses.add(juce::AudioChannelSet::stereo());
@@ -88,7 +88,7 @@ TEST_CASE("Bypassed, the Screen hears nothing of the song, and hears it again af
 
 TEST_CASE("With nothing to set, its session is still never empty", "[sound][state]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::SoundProcessor processor;
+    st::SoundProcessor processor(st::test::noScreen());
     INFO("factory/release/clap-validator.sh leaves param-conversions out for Stage Sound because it has no parameters: "
          "with one, take that exception out");
     CHECK(processor.getParameters().isEmpty());
@@ -102,7 +102,7 @@ TEST_CASE("With nothing to set, its session is still never empty", "[sound][stat
 
 TEST_CASE("Its editor opens, and closes before its processor", "[sound][editor]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::SoundProcessor processor;
+    st::SoundProcessor processor(st::test::noScreen());
     const std::unique_ptr<juce::AudioProcessorEditor> editor(processor.createEditor());
     REQUIRE(editor != nullptr);
     CHECK(editor->getWidth() == 420);

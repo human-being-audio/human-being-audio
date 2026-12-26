@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include "fake_screen.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -12,7 +13,7 @@
 #include <vector>
 
 namespace {
-using st::ParamId;
+using st::ParamId, st::test::noScreen;
 
 // Plays `seconds` of a tone into the sidechain (none at amplitude 0) and returns the scene controls as played.
 std::array<float, st::kKnobCount> play(st::PluginProcessor& processor, double seconds, double hz = 0.0,
@@ -36,7 +37,7 @@ std::array<float, st::kKnobCount> play(st::PluginProcessor& processor, double se
 }
 
 std::unique_ptr<st::PluginProcessor> make(bool sidechain) {
-    auto processor = std::make_unique<st::PluginProcessor>();
+    auto processor = std::make_unique<st::PluginProcessor>(noScreen());
     if (sidechain)
         processor->enableAllBuses();
     processor->setRateAndBufferSizeDetails(48000.0, 256);
@@ -60,7 +61,7 @@ TEST_CASE("The sidechain moves the scene's controls, and Stage itself stays sile
 
 TEST_CASE("Stage makes no sound, so nothing rings on: its tail is none", "[plugin][tail]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    CHECK(st::PluginProcessor{}.getTailLengthSeconds() == 0.0);
+    CHECK(st::PluginProcessor{noScreen()}.getTailLengthSeconds() == 0.0);
 }
 
 TEST_CASE("Without a sidechain nothing is heard, whatever is in the output's channels", "[plugin][sound]") {
@@ -72,51 +73,51 @@ TEST_CASE("Without a sidechain nothing is heard, whatever is in the output's cha
 
 TEST_CASE("A host is told the first input is a sidechain, not the instrument's main input", "[plugin][formats]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::PluginProcessor processor;
+    st::PluginProcessor processor(noScreen());
     REQUIRE(processor.getVST3ClientExtensions() != nullptr);
     CHECK_FALSE(processor.getVST3ClientExtensions()->getPluginHasMainInput());
 }
 
 TEST_CASE("Each new instance takes the lowest free layer, and gives it back", "[plugin][role]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    auto first = std::make_unique<st::PluginProcessor>();
-    const st::PluginProcessor second;
+    auto first = std::make_unique<st::PluginProcessor>(noScreen());
+    const st::PluginProcessor second(noScreen());
     CHECK(first->role() == 1);
     CHECK(second.role() == 2);
     first.reset();
-    const st::PluginProcessor third;
+    const st::PluginProcessor third(noScreen());
     CHECK(third.role() == 1);
 }
 
 TEST_CASE("The layer an instance leaves is free for the next one, and one that two play is taken until both go",
           "[plugin][role]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    const st::PluginProcessor picture;
-    st::PluginProcessor drums;
+    const st::PluginProcessor picture(noScreen());
+    st::PluginProcessor drums(noScreen());
     drums.setRole(st::kDrumsRole);
-    auto third = std::make_unique<st::PluginProcessor>();
+    auto third = std::make_unique<st::PluginProcessor>(noScreen());
     CHECK(third->role() == 2);
 
     juce::MemoryBlock session;
     drums.getStateInformation(session);
     third->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
     CHECK(third->role() == st::kDrumsRole);
-    CHECK(st::PluginProcessor{}.role() == 2);
+    CHECK(st::PluginProcessor{noScreen()}.role() == 2);
 
     third->setRole(1);
     third.reset();
-    CHECK(st::PluginProcessor{}.role() == 2);
+    CHECK(st::PluginProcessor{noScreen()}.role() == 2);
     drums.setRole(2);
-    CHECK(st::PluginProcessor{}.role() == 3);
+    CHECK(st::PluginProcessor{noScreen()}.role() == 3);
 }
 
 TEST_CASE("What a track plays comes back with the session, and no preset moves it", "[plugin][role][state]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::PluginProcessor drums;
+    st::PluginProcessor drums(noScreen());
     drums.setRole(st::kDrumsRole);
     juce::MemoryBlock session;
     drums.getStateInformation(session);
-    st::PluginProcessor opened;
+    st::PluginProcessor opened(noScreen());
     opened.setStateInformation(session.getData(), static_cast<int>(session.getSize()));
     CHECK(opened.role() == st::kDrumsRole);
     for (int i = 0; i < opened.getNumPrograms(); ++i) {
@@ -154,18 +155,28 @@ TEST_CASE("Bypassed, the editor is told Stage is at rest and the notes keep thei
 
 TEST_CASE("The model reads and sets what the track plays", "[plugin][model]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::PluginProcessor processor;
+    const st::test::Screen screen;
+    st::PluginProcessor processor(screen.file.getFile()); // the file is still empty: no Screen
     st::PluginModel model(processor);
     model.setTrackRole(3);
     CHECK(processor.role() == 3);
     CHECK(model.trackRole() == 3);
     model.refreshVisuals();
-    CHECK(model.visuals().connected == processor.screenConnected());
+    CHECK_FALSE(model.visuals().connected);
+    screen.announce();
+    processor.setRateAndBufferSizeDetails(48000.0, 256);
+    processor.prepareToPlay(48000.0, 256);
+    REQUIRE(st::test::waitFor([&] {
+        play(processor, 0.005);
+        return processor.screenConnected();
+    }));
+    model.refreshVisuals();
+    CHECK(model.visuals().connected);
 }
 
 TEST_CASE("A preset's fingerprint is its own", "[plugin][model]") {
     const juce::ScopedJuceInitialiser_GUI gui;
-    st::PluginProcessor processor;
+    st::PluginProcessor processor(noScreen());
     const st::PluginModel model(processor);
     std::uint64_t first = 0, second = 0;
     std::function<std::array<float, 24>()> job, other;

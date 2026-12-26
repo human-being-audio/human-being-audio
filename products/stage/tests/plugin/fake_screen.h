@@ -83,6 +83,12 @@ class Port {
     std::thread thread_;
 };
 
+// Where no Screen writes, for a plug-in whose test is not about one. Without it the plug-in would connect to the Stage
+// Screen open on this computer, take one of its layers and play into its take.
+inline juce::File noScreen() {
+    return juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("no Stage Screen here.json");
+}
+
 struct Screen {
     juce::TemporaryFile file{".json"};
     std::unique_ptr<Port> lines = std::make_unique<Port>(), sound = std::make_unique<Port>();
