@@ -1,4 +1,4 @@
-# Phase Weld live sound, idle settle, and frame timing across all 6 stations, motion views, and library.
+# Phase Weld live sound and idle settle across all 6 stations, motion views, and library.
 focus 0 0
 note on
 tick 20
@@ -23,6 +23,6 @@ tick 10
 note off
 tick 90
 focus 0 0
-tick 30
-time 120
+tick 149
+time 1
 still 120
