@@ -376,9 +376,9 @@ class MappingEditor final : public Panel {
     bool mouseWheel(const visage::MouseEvent& e) override {
         const Places z = places();
         if (!z.list || e.position.x > px(z.listX + z.listW + 20.0f) || e.position.y < px(z.rowsY) ||
-            e.wheel_delta_y == 0.0f)
+            WheelSteps::notches(e) == 0.0f)
             return false;
-        scrollBy(e.wheel_delta_y > 0.0f ? -1 : 1);
+        scrollBy(-wheel_.step(e));
         return true;
     }
 
@@ -1027,6 +1027,7 @@ class MappingEditor final : public Panel {
     DraggedPress finger_;  // on the list
     LiftedPress lifted_;   // on the source's name or a shape
     float dragged_ = 0.0f; // the part of a row a finger has dragged the list
+    WheelSteps wheel_{*this};
     float lastX_ = 0.0f, drawnKey_ = -1.0f;
 };
 

@@ -73,6 +73,7 @@ if(NOT TARGET hba_studio_kit)
         include/hba/kit/top_bar.h
         include/hba/kit/touch.h
         include/hba/kit/voicing.h
+        include/hba/kit/wheel.h
         src/kit/controls.cpp
         src/kit/editor.cpp
         src/kit/field.cpp

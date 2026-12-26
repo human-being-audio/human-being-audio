@@ -8,6 +8,7 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/page.h>
 #include <hba/kit/text.h>
+#include <hba/kit/wheel.h>
 #include <hba/ui/editor_size.h>
 #include <hba/ui/touch_router.h>
 
@@ -635,9 +636,7 @@ class ShapeBrowser final : public Panel {
         if (maxRow() <= 0.0f)
             return true; // the browser covers the page: the wheel goes nowhere else
         const bool precise = e.precise_wheel_delta_y != e.wheel_delta_y;
-        float delta = precise ? e.precise_wheel_delta_y * (125.0f / kPitch) : 0.0f;
-        if (!precise && e.wheel_delta_y != 0.0f)
-            delta = e.wheel_delta_y > 0.0f ? 0.5f : -0.5f;
+        const float delta = precise ? e.precise_wheel_delta_y * (125.0f / kPitch) : 0.5f * WheelSteps::notches(e);
         row_.target = std::clamp(row_.target - delta, 0.0f, maxRow());
         scrolling_ = true;
         lastWheel_ = context_.now;
@@ -1320,7 +1319,7 @@ class ShapeShelf final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        row_.target = std::clamp(row_.target - (e.wheel_delta_y > 0.0f ? 0.5f : -0.5f), 0.0f, maxRow());
+        row_.target = std::clamp(row_.target - 0.5f * WheelSteps::notches(e), 0.0f, maxRow());
         redraw();
         return true;
     }
