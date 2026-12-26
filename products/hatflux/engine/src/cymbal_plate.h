@@ -11,6 +11,7 @@
 
 #include "ss/dsp_law.h"
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/random.h>
 
@@ -373,8 +374,20 @@ struct CymbalPlate {
         double rivet = 0.0;
     };
 
+    // How fast each envelope and follower moves in a sample.
+    struct Pace {
+        double slosh = 0.0, chatter = 0.0, rivet = 0.0, tank = 0.0, shimmer = 0.0;
+    };
+    hba::dsp::LastValue<1, Pace> paces{};
+
     Out tick(double rivetsAmt, double chokeGain, double exciterIn, double panSpread) noexcept HBA_NONBLOCKING {
         const double invFs = bc.invFs;
+        const auto& pace = paces(
+            [](double step) noexcept HBA_NONBLOCKING {
+                return Pace{std::exp(-step / 0.14), std::exp(-step / 0.008), std::exp(-step / 0.015),
+                            1.0 - std::exp(-step / 0.016), 1.0 - std::exp(-step / 0.022)};
+            },
+            invFs);
         const double open01 = bc.open01;
         const double choke = std::clamp(chokeGain, 0.012, 1.0);
 
@@ -383,7 +396,7 @@ struct CymbalPlate {
         betaEnv *= bc.betaDecMul;
         pingImpEnv *= bc.pingImpDecMul;
         pingRingEnv *= bc.pingRingDecMul;
-        sloshEnv *= std::exp(-invFs / 0.14);
+        sloshEnv *= pace.slosh;
 
         // Chatter feeds the bands the tank follows, so what the strike put in bounds it, or it would sustain itself.
         strikeEnergy *= bc.strikeDecMul;
@@ -398,7 +411,7 @@ struct CymbalPlate {
                         std::min(1.15, bandEnv[static_cast<std::size_t>(b)] + 0.14 * sloshBuzz);
             }
         }
-        rimChatterEnv *= std::exp(-invFs / 0.008);
+        rimChatterEnv *= pace.chatter;
 
         // Quick sleep check when completely decayed -> 0% idle CPU!
         double maxBandEnv = 0.0;
@@ -507,7 +520,7 @@ struct CymbalPlate {
                     rivIm[um] += kick * std::sin(ph);
                 }
             }
-            rivetEnv *= std::exp(-invFs / 0.015);
+            rivetEnv *= pace.rivet;
             for (int m = 0; m < kRivetModes; ++m) {
                 const auto um = static_cast<std::size_t>(m);
                 const double nRe = bc.rivCos[um] * rivRe[um] - bc.rivSin[um] * rivIm[um];
@@ -533,8 +546,8 @@ struct CymbalPlate {
         outR -= plateHpR;
 
         const double instE = std::sqrt(energySum * (1.0 / 16.0) + 1.0e-16) * choke;
-        tankEnergy += (1.0 - std::exp(-invFs / 0.016)) * (instE - tankEnergy);
-        shimmerLp += (1.0 - std::exp(-invFs / 0.022)) * (instE - shimmerLp);
+        tankEnergy += pace.tank * (instE - tankEnergy);
+        shimmerLp += pace.shimmer * (instE - shimmerLp);
 
         return {
             outL,
