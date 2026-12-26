@@ -17,6 +17,7 @@
 #include "wavefolder.h"
 
 #include <hba/core/test/click.h>
+#include <hba/core/test/render_clock.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/random.h>
@@ -29,7 +30,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <complex>
 #include <memory>
@@ -316,11 +316,10 @@ TEST_CASE("Varactor 6-voice chord 2x oversampling renders well inside real-time 
     std::array<float, 256> l{}, r{};
 
     constexpr int kBlocks = 188; // ~1.0 second of audio at 48 kHz
-    const auto t0 = std::chrono::steady_clock::now();
+    const double t0 = hba::core::test::threadSeconds();
     for (int b = 0; b < kBlocks; ++b)
         eng.process(p, tr, expr, l.data(), r.data(), 256);
-    const auto t1 = std::chrono::steady_clock::now();
-    const double elapsed = std::chrono::duration<double>(t1 - t0).count();
+    const double elapsed = hba::core::test::threadSeconds() - t0;
     const double audioSec = static_cast<double>(kBlocks * 256) / 48000.0;
     const double xRealtime = audioSec / std::max(1.0e-6, elapsed);
     INFO("6-voice 2x OS chord: " << xRealtime << "x real time (" << (elapsed * 1000.0) << " ms for " << audioSec

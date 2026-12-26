@@ -156,6 +156,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the four tests every product runs over its parameter table and its factory presets' numbers (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
       - how loud a click is above the low sines it breaks (`hba/core/test/click.h`: `peakAboveDb`, which an engine's tests hold a moved control to)
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
+      - what a render costs, other work on the machine left out (`hba/core/test/render_clock.h`: `threadSeconds`, for a render on the test's own thread, and `leastMs`, for one that starts threads)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
       - a preset as a release before a label was renamed wrote it (`hba/core/test/renamed.h`: `restoreOldLabel`)
   - `modules/visage-ui` (`hba_visage_ui`):
