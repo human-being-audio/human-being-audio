@@ -233,9 +233,10 @@ class SeamView final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (trim_ != kNone || usesEngine(ctx_))
             return true;
-        if (std::abs(e.wheel_delta_y) < 1.0e-5f)
+        const float turn = hba::kit::WheelSteps::notches(e);
+        if (turn == 0.0f)
             return false;
-        const float step = (e.wheel_delta_y > 0.0f ? 1.0f : -1.0f) * (e.isShiftDown() ? 0.01f : 0.05f);
+        const float step = turn * (e.isShiftDown() ? 0.01f : 0.05f);
         ctx_.model.beginNudge(ParamId::loopXfade);
         ctx_.model.set(ParamId::loopXfade, std::clamp(ctx_.model.get(ParamId::loopXfade) + step, 0.0f, 1.0f));
         ctx_.model.end(ParamId::loopXfade);

@@ -723,7 +723,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float turn = hba::kit::WheelSteps::notches(e);
         if (const int chip = chipAt(e.position.x, e.position.y); chip == 3 || chip == 4) {
             if (touch_.wheel(e.wheel_delta_y))
                 redraw();
@@ -732,11 +732,11 @@ class VoronoiCanvas final : public visage::Frame, public Live {
         if (e.isShiftDown()) {
             const float cur = ctx_.model.get(ParamId::radius);
             ctx_.model.beginNudge(ParamId::radius);
-            ctx_.model.set(ParamId::radius, std::clamp(cur + dir * 0.03f, 0.02f, 0.60f));
+            ctx_.model.set(ParamId::radius, std::clamp(cur + turn * 0.03f, 0.02f, 0.60f));
             ctx_.model.end(ParamId::radius);
         } else {
             const float cur = ctx_.model.get(ParamId::grainSizeMs);
-            const float factor = dir > 0.0f ? 1.10f : (1.0f / 1.10f);
+            const float factor = std::pow(1.10f, turn);
             ctx_.model.beginNudge(ParamId::grainSizeMs);
             ctx_.model.set(ParamId::grainSizeMs, std::clamp(cur * factor, 18.0f, 360.0f));
             ctx_.model.end(ParamId::grainSizeMs);
@@ -1186,10 +1186,10 @@ class GrainPrismCard final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float turn = hba::kit::WheelSteps::notches(e);
         const float cur = ctx_.model.get(ParamId::density);
         ctx_.model.beginNudge(ParamId::density);
-        ctx_.model.set(ParamId::density, std::clamp(cur + dir * 0.35f, 1.0f, 8.0f));
+        ctx_.model.set(ParamId::density, std::clamp(cur + turn * 0.35f, 1.0f, 8.0f));
         ctx_.model.end(ParamId::density);
         redraw();
         return true;
@@ -1419,10 +1419,10 @@ class SculptPadCard final : public visage::Frame, public Live {
     bool mouseWheel(const visage::MouseEvent& e) override {
         if (std::abs(e.wheel_delta_y) < 1.0e-5f)
             return false;
-        const float dir = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
+        const float turn = hba::kit::WheelSteps::notches(e);
         const float cur = ctx_.model.get(ParamId::subLevel);
         ctx_.model.beginNudge(ParamId::subLevel);
-        ctx_.model.set(ParamId::subLevel, std::clamp(cur + dir * 0.05f, 0.0f, 1.0f));
+        ctx_.model.set(ParamId::subLevel, std::clamp(cur + turn * 0.05f, 0.0f, 1.0f));
         ctx_.model.end(ParamId::subLevel);
         redraw();
         return true;

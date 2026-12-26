@@ -601,15 +601,17 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (std::abs(e.wheel_delta_y) < 1.0e-4f)
+        if (hba::kit::WheelSteps::notches(e) == 0.0f)
             return false;
         if (chipAt(e.position.x, e.position.y) == 0 && ctx_.model.setMpe) {
-            ctx_.model.setMpe(e.wheel_delta_y > 0.f);
+            ctx_.model.setMpe(hba::kit::WheelSteps::notches(e) > 0.0f);
             redraw();
             return true;
         }
-        const int cur = choiceOf(ctx_, ParamId::plateAlloy);
-        const int next = (cur + (e.wheel_delta_y > 0.0f ? -1 : 1) + 5) % 5;
+        const int by = wheelSteps_.step(e);
+        if (by == 0)
+            return true;
+        const int next = (choiceOf(ctx_, ParamId::plateAlloy) - by + 5) % 5;
         ctx_.model.beginNudge(ParamId::plateAlloy);
         ctx_.model.set(ParamId::plateAlloy, static_cast<float>(next));
         ctx_.model.end(ParamId::plateAlloy);
@@ -618,6 +620,7 @@ class CymbalDiscStage final : public visage::Frame, public Live {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     struct ChipRect {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     };
@@ -914,10 +917,12 @@ class ClutchShakerCard final : public visage::Frame, public Live {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (std::abs(e.wheel_delta_y) < 1.0e-4f)
+        if (hba::kit::WheelSteps::notches(e) == 0.0f)
             return false;
-        const int cur = choiceOf(ctx_, ParamId::shakerModel);
-        const int next = (cur + (e.wheel_delta_y > 0.0f ? -1 : 1) + 6) % 6;
+        const int by = wheelSteps_.step(e);
+        if (by == 0)
+            return true;
+        const int next = (choiceOf(ctx_, ParamId::shakerModel) - by + 6) % 6;
         ctx_.model.beginNudge(ParamId::shakerModel);
         ctx_.model.set(ParamId::shakerModel, static_cast<float>(next));
         ctx_.model.end(ParamId::shakerModel);
@@ -926,6 +931,7 @@ class ClutchShakerCard final : public visage::Frame, public Live {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     struct Rect {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     };
@@ -1234,13 +1240,15 @@ class MetalSpectrumCard final : public visage::Frame, public Live {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        if (std::abs(e.wheel_delta_y) < 1.0e-4f)
+        if (hba::kit::WheelSteps::notches(e) == 0.0f)
             return false;
-        cycleBank();
+        if (wheelSteps_.step(e) != 0)
+            cycleBank();
         return true;
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     struct Rect {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
     };

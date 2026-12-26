@@ -200,6 +200,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
+      - what a wheel event moves a control by, a mouse's notch or a trackpad's travel (`WheelSteps`, `wheel.h`, which no control or stage reads by its sign instead; its tests are `modules/visage-ui/tests/WheelTests.cpp`, and `WheelControlTests.cpp`, which Diptych's UI tests build)
       - words side by side as fingers press them, each in a square of 44 points where the row has the width (`FingerRow`, `finger_row.h`; the tokens, tabs and source strip lay themselves out by it with `touch`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
       - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)

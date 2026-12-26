@@ -253,10 +253,13 @@ void ParamFrame::mouseUp(const visage::MouseEvent& e) {
 }
 
 bool ParamFrame::mouseWheel(const visage::MouseEvent& e) {
-    if (e.wheel_delta_y == 0.0f)
+    const float turn = WheelSteps::notches(e);
+    if (turn == 0.0f)
         return false;
-    const float direction = e.wheel_delta_y > 0.0f ? 1.0f : -1.0f;
-    nudge(direction * 0.01f * (e.isShiftDown() ? 0.1f : 1.0f));
+    if (!stepped())
+        nudge(turn * 0.01f * (e.isShiftDown() ? 0.1f : 1.0f));
+    else if (const int step = wheel_.step(e); step != 0)
+        nudge(static_cast<float>(step));
     return true;
 }
 
@@ -711,15 +714,9 @@ bool Tape::mouseWheel(const visage::MouseEvent& e) {
     endGesture();    // a wheel notch during a flick must not nest inside the open gesture
     if (e.isShiftDown())
         return ParamFrame::mouseWheel(e);
-    // One tick per notch; a trackpad moves a tick per stretch of travel.
-    // A notch is about 1; touchpads (and Windows, which reports no separate precise delta) send
-    // fractions, which add up.
-    const bool precise = e.precise_wheel_delta_y != e.wheel_delta_y;
-    wheelAccum_ += precise ? e.precise_wheel_delta_y * 4.0f : e.wheel_delta_y;
-    while (std::abs(wheelAccum_) >= 1.0f) {
-        stepGrid(wheelAccum_ > 0.0f ? 1 : -1);
-        wheelAccum_ -= wheelAccum_ > 0.0f ? 1.0f : -1.0f;
-    }
+    const int ticks = wheel_.add(WheelSteps::turned(e));
+    for (int i = 0; i < std::abs(ticks); ++i)
+        stepGrid(ticks > 0 ? 1 : -1);
     return true;
 }
 

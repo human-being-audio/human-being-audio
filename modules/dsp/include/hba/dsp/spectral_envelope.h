@@ -7,8 +7,13 @@
 // critical bands follow a body's resonances and not its harmonics, so moving the shape moves the formants and
 // leaves the partials where they are. A band with nothing in it takes its level from its neighbours.
 //
-// Use: clear(), add() each bin or partial (its frequency and power), finish(), then formantGain() per frequency.
-// Everything is nonblocking and allocation-free; an estimate is 24 doubles.
+// Nor is the shape hollow where a sound's partials stand further apart than a band is wide: the noise floor between
+// them says nothing of the body, and a shape that dived to it would lift the partial that moves off it by the whole
+// limit. So below the highest partial, a band that holds none is at least the level between those that do. Noise
+// louder than that is the sound's own and shapes it, as does all noise above the partials, or with none.
+//
+// Use: clear(), add() each bin or noise band (its frequency and power), addPartial() each partial, finish(), then
+// formantGain() per frequency. Everything is nonblocking and allocation-free; an estimate is 48 doubles.
 #pragma once
 
 #include <hba/dsp/bark_bands.h>
@@ -29,8 +34,10 @@ class SpectralEnvelope {
     static constexpr int kBands = kBarkCount;
 
     void clear() noexcept HBA_NONBLOCKING {
-        for (int b = 0; b < kBands; ++b)
-            power_[static_cast<std::size_t>(b)] = log_[static_cast<std::size_t>(b)] = 0.0;
+        for (std::size_t b = 0; b < static_cast<std::size_t>(kBands); ++b) {
+            power_[b] = log_[b] = 0.0;
+            partial_[b] = false;
+        }
         finished_ = false;
     }
 
@@ -42,11 +49,27 @@ class SpectralEnvelope {
         power_[static_cast<std::size_t>(bandOf(hz))] += power;
     }
 
-    // Each band's density (power per Hz) as a natural log of amplitude; empty bands from their neighbours.
+    // Adds a partial's power, and marks its band as one that holds a partial.
+    void addPartial(double hz, double power) noexcept HBA_NONBLOCKING {
+        if (!(power > 0.0) || !std::isfinite(power) || !std::isfinite(hz))
+            return;
+        const auto band = static_cast<std::size_t>(bandOf(hz));
+        power_[band] += power;
+        partial_[band] = true;
+    }
+
+    // Each band's density (power per Hz) as a natural log of amplitude; hollow bands from their neighbours.
     void finish() noexcept HBA_NONBLOCKING {
+        std::array<double, kBands> density;
         double loudest = 0.0;
-        for (int b = 0; b < kBands; ++b)
-            loudest = std::max(loudest, density(b));
+        int top = -1; // the highest band with a partial
+        for (int b = 0; b < kBands; ++b) {
+            const auto i = static_cast<std::size_t>(b);
+            density[i] = power_[i] / (kBarkEdgesHz[i + 1] - kBarkEdgesHz[i]);
+            loudest = std::max(loudest, density[i]);
+            if (partial_[i])
+                top = b;
+        }
         finished_ = loudest > 0.0;
         if (!finished_) {
             for (auto& l : log_)
@@ -55,17 +78,22 @@ class SpectralEnvelope {
         }
         // An empty band would ask for an unbounded gain: fill it from the nearest bands that have power.
         const double floor = loudest * 1.0e-12;
+        const auto solid = [&](int b) {
+            const auto i = static_cast<std::size_t>(b);
+            return density[i] > floor && (b > top || partial_[i]);
+        };
+        int lo = -1, hi = 0; // the nearest solid bands below and above
         for (int b = 0; b < kBands; ++b) {
-            double d = density(b);
-            if (d <= floor) {
-                int lo = b - 1, hi = b + 1;
-                while (lo >= 0 && density(lo) <= floor)
-                    --lo;
-                while (hi < kBands && density(hi) <= floor)
+            double d = density[static_cast<std::size_t>(b)];
+            if (solid(b)) {
+                lo = b;
+            } else {
+                hi = std::max(hi, b + 1);
+                while (hi < kBands && !solid(hi))
                     ++hi;
-                const double dl = lo >= 0 ? density(lo) : 0.0;
-                const double dh = hi < kBands ? density(hi) : 0.0;
-                d = lo >= 0 && hi < kBands ? std::sqrt(dl * dh) : std::max(dl, dh);
+                const double dl = lo >= 0 ? density[static_cast<std::size_t>(lo)] : 0.0;
+                const double dh = hi < kBands ? density[static_cast<std::size_t>(hi)] : 0.0;
+                d = std::max(d, lo >= 0 && hi < kBands ? std::sqrt(dl * dh) : std::max(dl, dh));
             }
             log_[static_cast<std::size_t>(b)] = 0.5 * std::log(std::max(d, floor));
         }
@@ -107,11 +135,6 @@ class SpectralEnvelope {
     const std::array<double, kBands>& bands() const noexcept HBA_NONBLOCKING { return log_; }
 
   private:
-    double density(int b) const noexcept HBA_NONBLOCKING {
-        const auto i = static_cast<std::size_t>(b);
-        return power_[i] / (kBarkEdgesHz[i + 1] - kBarkEdgesHz[i]);
-    }
-
     // Log level at a Bark position, linear between band centres (b + 0.5), held beyond the outer ones.
     double logAt(double bark) const noexcept HBA_NONBLOCKING {
         const double x = std::clamp(bark - 0.5, 0.0, static_cast<double>(kBands - 1));
@@ -122,6 +145,7 @@ class SpectralEnvelope {
 
     std::array<double, kBands> power_{};
     std::array<double, kBands> log_{};
+    std::array<bool, kBands> partial_{};
     bool finished_ = false;
 };
 

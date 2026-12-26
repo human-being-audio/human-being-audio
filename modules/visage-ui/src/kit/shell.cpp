@@ -225,6 +225,22 @@ void Shell::pointer(Pointer phase, float designX, float designY, bool shift, flo
     }
 }
 
+// As Visage's macOS window reports it: lines of ten points, and the points in 125ths.
+void Shell::trackpad(float designX, float designY, float points) {
+    auto& window = host_.window();
+    const visage::Point at(designX * context_.scale, designY * context_.scale);
+    visage::Frame* target = window.frameAtPoint(at);
+    if (target == nullptr)
+        return;
+    visage::MouseEvent e;
+    e.event_frame = target;
+    e.window_position = at;
+    e.position = e.relative_position = at - target->positionInWindow();
+    e.wheel_delta_y = points * 0.1f;
+    e.precise_wheel_delta_y = points * 0.008f;
+    target->onMouseWheel().callback(e);
+}
+
 bool Shell::fingerHeld(int finger) const { return host_.touch().isDown(finger); }
 
 // The iPad's own rules (hba/ui/touch_router.h), with the shell's pointer as the mouse beside them.

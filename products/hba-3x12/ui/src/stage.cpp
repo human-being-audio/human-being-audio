@@ -586,7 +586,11 @@ class HarmonicField final : public visage::Frame, public Live {
         if (part < 0)
             return false;
         const auto id = e.isShiftDown() ? vertical(part) : horizontal(part);
-        const float delta = (e.wheel_delta_y > 0 ? 1.f : -1.f) * (part == 3 ? .05f : 1.f);
+        const bool counted = part != 3 && !e.isShiftDown(); // a band's beats a bar are whole
+        const float turn = counted ? static_cast<float>(wheelSteps_.step(e)) : hba::kit::WheelSteps::notches(e);
+        if (turn == 0.f)
+            return true;
+        const float delta = turn * (part == 3 ? .05f : 1.f);
         ctx_.settle(id);
         ctx_.model.beginNudge(id);
         ctx_.model.set(id, clampValue(spec(id), ctx_.model.get(id) + delta));
@@ -595,6 +599,7 @@ class HarmonicField final : public visage::Frame, public Live {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     struct Chip {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const char* label = "";

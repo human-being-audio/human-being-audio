@@ -6,6 +6,7 @@
 #pragma once
 
 #include "model.h"
+#include "wheel.h"
 
 #include <hba/ui/held_press.h>
 
@@ -150,11 +151,9 @@ class TouchAudition {
     // Whole chord steps from wheel deltas, so a trackpad's stream of fractions steps once per notch's worth rather
     // than once per event. True when it stepped.
     bool wheel(float deltaY) {
-        wheel_ += deltaY;
-        const int steps = static_cast<int>(std::trunc(wheel_));
+        const int steps = wheel_.add(deltaY);
         if (steps == 0)
             return false;
-        wheel_ -= static_cast<float>(steps);
         stepChord(steps);
         return true;
     }
@@ -205,7 +204,7 @@ class TouchAudition {
     Setup setup_;
     Sound sound_;
     int chord_ = 0;
-    float wheel_ = 0.0f;
+    WheelSteps wheel_;
     bool touching_ = false;
     bool gated_ = false; // the press sounds because Touch Play is on, so it ends when it goes off
     bool held_ = false;

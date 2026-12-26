@@ -603,6 +603,35 @@ TEST_CASE("Formant moves the spectrum's shape, not its partials", "[dsp][partial
     CHECK(highSide > lowSide);
 }
 
+TEST_CASE("Formant keeps a tone's level over the noise floor it was recorded with", "[dsp][partial]") {
+    for (const double f0 : {55.0, 110.0, 196.0, 523.0}) {
+        auto x = harmonicTone(f0, kRate, 1.0, static_cast<int>(20000.0 / f0));
+        std::minstd_rand random(5);
+        std::normal_distribution<float> floor(0.0f, std::pow(10.0f, -72.0f / 20.0f));
+        for (auto& s : x)
+            s += floor(random);
+        const SampleView v = monoView(x, kRate);
+        const PartialModel m = analyse(v);
+        const auto level = [&](float semitones) {
+            Setup s;
+            s.position = 0.25 * kRate;
+            s.params.formant = semitones;
+            s.stereo = false;
+            const Take t = play({&m, v}, s, seconds(0.6));
+            double power = 0.0;
+            for (std::size_t i = seconds(0.2); i < t.left.size(); ++i)
+                power += static_cast<double>(t.left[i]) * t.left[i];
+            return 0.5 * toDb(power);
+        };
+        const double rest = level(0.0f);
+        for (const float semitones : {-5.0f, -2.0f, 2.0f, 5.0f}) {
+            const double change = level(semitones) - rest;
+            CAPTURE(f0, semitones, change);
+            CHECK(std::abs(change) <= 4.0);
+        }
+    }
+}
+
 TEST_CASE("A head jump glides without a click", "[dsp][partial]") {
     std::vector<float> x = harmonicTone(220.0, kRate, 1.0, 5);
     const auto b = harmonicTone(330.0, kRate, 1.0, 5);
