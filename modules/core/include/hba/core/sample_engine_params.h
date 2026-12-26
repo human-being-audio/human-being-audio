@@ -203,15 +203,6 @@ constexpr SampleText sampleText(int index, const SampleDesign& design = {}) {
     return text;
 }
 
-// The texts of instances 1..Count.
-template <std::size_t Count> constexpr std::array<SampleText, Count> sampleTexts(const SampleDesign& design = {}) {
-    static_assert(Count <= 9, "an instance's number is one digit in its key");
-    std::array<SampleText, Count> texts{};
-    for (std::size_t i = 0; i < Count; ++i)
-        texts[i] = sampleText(static_cast<int>(i), design);
-    return texts;
-}
-
 constexpr SampleRow sampleRow(const SampleText& text, int index, SampleField field) {
     const SampleRange& r = sampleRange(field);
     return {field, index,  text.key(field), text.name(field), r.min,   r.max,

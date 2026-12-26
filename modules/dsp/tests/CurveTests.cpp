@@ -112,9 +112,8 @@ TEST_CASE("hba::dsp shared lane router handles follow chains, loops, Free Hz inh
     CHECK(resolveLaneSource(lanes, 2) == 2);
     CHECK(resolveLaneSource(lanes, 3) == 3);
 
-    CHECK(resolveLaneUsesFreeClock(lanes, 0));
-    CHECK(resolveLaneUsesFreeClock(lanes, 1));
-    CHECK_FALSE(resolveLaneUsesFreeClock(lanes, 2));
+    CHECK(resolveLaneMode(lanes, 1) == LaneMode::freeRun);
+    CHECK(resolveLaneMode(lanes, 2) == LaneMode::oneShot);
     CHECK(resolveLaneRateHz(lanes, 0) == Approx(0.5));
     CHECK(resolveLaneRateHz(lanes, 1) == Approx(1.0));
 
@@ -139,7 +138,6 @@ TEST_CASE("hba::dsp shared lane router handles follow chains, loops, Free Hz inh
     lanes[0].mode = LaneMode::sync;
     lanes[1].mode = LaneMode::freeRun;
     CHECK(resolveLaneMode(lanes, 1) == LaneMode::sync);
-    CHECK_FALSE(resolveLaneUsesFreeClock(lanes, 1));
     lanes[1].mode = LaneMode::freeRetrig;
     CHECK(resolveLaneMode(lanes, 1) == LaneMode::retrig);
     lanes[0].mode = LaneMode::oneShot;

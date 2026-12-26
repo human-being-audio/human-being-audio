@@ -35,8 +35,8 @@ private:
 };
 
 // 4th-order Butterworth as 2 cascaded TPT SVF sections: k = 2 cos(pi/8) and 2 cos(3 pi/8)
-// (Q 0.54 and 1.31). -3 dB at the cutoff. Run the sections as high-passes (Bw4Highpass) or
-// low-passes; the coefficients are the same.
+// (Q 0.54 and 1.31). -3 dB at the cutoff. Run the sections as high-passes or low-passes; the
+// coefficients are the same.
 inline constexpr double kButterworth4K1 = 1.8477590650225735;
 inline constexpr double kButterworth4K2 = 0.7653668647301796;
 
@@ -50,20 +50,6 @@ struct Bw4Coefs {
     static Bw4Coefs fromPrewarped(double g) noexcept HBA_NONBLOCKING {
         return {SvfCoefs::fromGK(g, kButterworth4K1), SvfCoefs::fromGK(g, kButterworth4K2)};
     }
-};
-
-class Bw4Highpass {
-  public:
-    void reset() noexcept HBA_NONBLOCKING {
-        a_.reset();
-        b_.reset();
-    }
-    double process(const Bw4Coefs& c, double x) noexcept HBA_NONBLOCKING {
-        return b_.highpass(c.second, a_.highpass(c.first, x));
-    }
-
-  private:
-    SvfState a_, b_;
 };
 
 // The all-pass that an LR4 pair at the same frequency sums to.

@@ -209,8 +209,8 @@ TEST_CASE("Subprint 2.0 shared motion timing resolves Free-Hz followers, feel, s
     p[ln::ParamId::mod2Ratio] = 4.0f;  // x2
     p[ln::ParamId::mod2Mode] = static_cast<float>(ln::ModMode::sync);
 
-    CHECK(hba::dsp::resolveLaneUsesFreeClock(ln::modConfigs(p), 0));
-    CHECK(hba::dsp::resolveLaneUsesFreeClock(ln::modConfigs(p), 1));
+    CHECK(hba::dsp::laneModeIsFree(hba::dsp::resolveLaneMode(ln::modConfigs(p), 0)));
+    CHECK(hba::dsp::laneModeIsFree(hba::dsp::resolveLaneMode(ln::modConfigs(p), 1)));
     CHECK(hba::dsp::resolveLaneRateHz(ln::modConfigs(p), 0) == Catch::Approx(1.60).margin(1e-6));
     CHECK(hba::dsp::resolveLaneRateHz(ln::modConfigs(p), 1) == Catch::Approx(3.20).margin(1e-6));
 

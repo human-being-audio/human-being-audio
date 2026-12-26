@@ -9,18 +9,21 @@
 using hba::core::SampleField;
 
 namespace {
-inline constexpr auto kPads = hba::core::sampleTexts<9>({.keyStem = "pad", .nameStem = "Pad"});
+constexpr auto pad(int index) { return hba::core::sampleText(index, {.keyStem = "pad", .nameStem = "Pad"}); }
+inline constexpr auto kPad1 = pad(0);
+inline constexpr auto kPad2 = pad(1);
+inline constexpr auto kPad9 = pad(8);
 inline constexpr auto kAlone = hba::core::sampleText(-1);
 inline constexpr auto kStemmed = hba::core::sampleText(-1, {.keyStem = "eng", .nameStem = "Engine"});
 } // namespace
 
 TEST_CASE("A sample engine row's key and name come from the product's stem and number", "[core][sample]") {
-    STATIC_CHECK(kPads[0].key(SampleField::size) == "pad1Size");
-    STATIC_CHECK(kPads[8].key(SampleField::oddEven) == "pad9OddEven");
-    STATIC_CHECK(kPads[1].key(SampleField::taper) == "pad2Taper");
-    STATIC_CHECK(kPads[1].name(SampleField::taper) == "Pad 2 Taper");
-    STATIC_CHECK(kPads[2].name(SampleField::formant) == "Pad 3 Formant");
-    STATIC_CHECK(kPads[0].name(SampleField::oddEven) == "Pad 1 Odd/Even");
+    STATIC_CHECK(kPad1.key(SampleField::size) == "pad1Size");
+    STATIC_CHECK(kPad9.key(SampleField::oddEven) == "pad9OddEven");
+    STATIC_CHECK(kPad2.key(SampleField::taper) == "pad2Taper");
+    STATIC_CHECK(kPad2.name(SampleField::taper) == "Pad 2 Taper");
+    STATIC_CHECK(kPad9.name(SampleField::formant) == "Pad 9 Formant");
+    STATIC_CHECK(kPad1.name(SampleField::oddEven) == "Pad 1 Odd/Even");
     STATIC_CHECK(kAlone.key(SampleField::size) == "size");
     STATIC_CHECK(kAlone.key(SampleField::oddEven) == "oddEven");
     STATIC_CHECK(kAlone.name(SampleField::low) == "Low");
@@ -30,7 +33,7 @@ TEST_CASE("A sample engine row's key and name come from the product's stem and n
 
 TEST_CASE("The rows carry the spec's ranges, defaults, skews and units", "[core][sample]") {
     using hba::core::Unit;
-    constexpr auto rows = hba::core::sampleRows(kPads[4], 4);
+    constexpr auto rows = hba::core::sampleRows(kPad1, 4);
     STATIC_CHECK(rows.size() == hba::core::kSampleFieldCount);
     STATIC_CHECK(rows[0].index == 4);
     const auto row = [&](SampleField f) {
