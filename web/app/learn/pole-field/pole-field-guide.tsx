@@ -2,7 +2,8 @@
 
 import type { ReactNode } from "react";
 
-import { Repository } from "./components/guide-primitives.tsx";
+import type { Excerpts } from "../../../lib/source-quotes-fs.ts";
+import { ExcerptsContext } from "./components/guide-primitives.tsx";
 import Lab1UnitCircle from "./components/lab1-unit-circle.tsx";
 import Lab2MorphStability from "./components/lab2-morph-stability.tsx";
 import Lab3MorphCube from "./components/lab3-morph-cube.tsx";
@@ -45,12 +46,12 @@ const Experiment = ({ children, title, onClose, error }: ExperimentProps) => (
   </details>
 );
 
-const PoleFieldGuide = ({ repository }: { readonly repository: string }) => {
+const PoleFieldGuide = ({ excerpts }: { readonly excerpts: Excerpts }) => {
   const { stopAllAudio, audioError, ...audio } = usePoleFieldAudio();
 
   const panel = { onClose: stopAllAudio, error: audioError };
   return (
-    <Repository value={repository}>
+    <ExcerptsContext value={excerpts}>
       <div className="pf-experiments">
         <Experiment title="Move the filter" {...panel}>
           <Lab3MorphCube {...audio} />
@@ -68,7 +69,7 @@ const PoleFieldGuide = ({ repository }: { readonly repository: string }) => {
           <Lab4AdaaDrive {...audio} />
         </Experiment>
       </div>
-    </Repository>
+    </ExcerptsContext>
   );
 };
 

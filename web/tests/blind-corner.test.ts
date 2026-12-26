@@ -8,7 +8,9 @@ import { Schema } from "effect";
 import { locations, stems } from "../lib/arrangement.ts";
 import { course, LISTED_COURSE } from "../lib/blind-corner.ts";
 import { RELEASED_PRODUCTS } from "../lib/catalog.ts";
+import { readRepoFile } from "../lib/evidence-fs.ts";
 import { buildSitemap } from "../lib/sitemap.ts";
+import { locateQuote } from "../lib/source-quotes.ts";
 
 const root = new URL("../public/learn/blind-corner/", import.meta.url);
 const audio = (name: string) => {
@@ -36,14 +38,8 @@ void test("four advanced chapters follow one 128-bar arrangement", () => {
       LISTED_COURSE.includes(chapter),
       `the sitemap lists /learn/blind-corner/${chapter.slug} exactly when the site shows the course`
     );
-    const [file, line, text] = chapter.source;
-    assert.ok(
-      readFileSync(new URL(`../../${file}`, import.meta.url), "utf-8")
-        .split("\n")
-        .at(line - 1)
-        ?.includes(text) === true,
-      `Refresh the ${chapter.slug} source link`
-    );
+    const [file, fragment] = chapter.source;
+    locateQuote(readRepoFile(file), { file, fragment });
     assert.equal(file.split("/")[1], chapter.products[0]);
     assert.equal(chapter.options.length, 3);
     assert.ok(chapter.steps.length >= 4);

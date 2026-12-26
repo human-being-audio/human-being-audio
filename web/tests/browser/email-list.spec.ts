@@ -10,7 +10,6 @@ import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 
 import { PRODUCTS } from "../../lib/catalog.ts";
-import { SUBSCRIBE_ALREADY_MESSAGE } from "../../lib/email-input.ts";
 import { pluginPath } from "../../lib/structured-data.ts";
 import { emailListOn } from "../../server/email-list.ts";
 import { contrastOf, fitsTheScreen, runSequentially } from "./helpers.ts";
@@ -248,30 +247,6 @@ test.describe("when the email list is configured", () => {
     // Escape resets back to the empty value.
     await page.keyboard.press("Escape");
     await expect(input).toHaveValue("");
-  });
-
-  test("an inbox that already has today's link is told so, and its address stays in the field", async ({
-    page,
-  }) => {
-    await page.route("**/api/email/subscribe", async (route) => {
-      await route.fulfill({
-        json: { message: SUBSCRIBE_ALREADY_MESSAGE, status: "already" },
-        status: 429,
-      });
-    });
-    await page.goto(`${configuredUrl}/email`);
-    const input = page.locator("#signup-email");
-    await input.fill("you+drums@example.test");
-    await page.locator("button.signup__submit").click();
-    await expect(page.locator("#signup-status")).toContainText(
-      SUBSCRIBE_ALREADY_MESSAGE
-    );
-    await expect(input).toHaveValue("you+drums@example.test");
-
-    await page.goto(`${configuredUrl}/email?status=already`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Today’s link is already sent"
-    );
   });
 
   test("the empty field's example address reads at 4.5:1 in light and dark", async ({

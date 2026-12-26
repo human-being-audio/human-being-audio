@@ -11,7 +11,7 @@ import {
   drawBodeCanvas,
   drawLab2TrajectoryCanvas,
 } from "./field-guide-canvases.ts";
-import { CPP_POLAR, CodeExcerpt, SliderControl } from "./guide-primitives.tsx";
+import { CodeExcerpt, SliderControl } from "./guide-primitives.tsx";
 
 const LAB2_Z_W = 320;
 const LAB2_Z_H = 240;
@@ -117,11 +117,9 @@ const Lab2MorphStability = () => {
         </div>
       </div>
       <CodeExcerpt
-        file="products/pole-field/core/src/lattice_eval.cpp"
-        lines="172-179"
+        name="polar"
         explanation="Q measures how narrow the peak is. Pole Field blends pitch and Q separately across eight corners. Equal steps in pitch cover equal musical intervals."
         prompt="Make a slow sweep from 220 Hz to 5,200 Hz. Keep Q at 26 and check that the halfway point is about 1,070 Hz."
-        code={CPP_POLAR}
       />
     </>
   );

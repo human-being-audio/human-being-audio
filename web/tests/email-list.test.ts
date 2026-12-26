@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 
-import { Effect, Fiber, Layer } from "effect";
+import { Duration, Effect, Fiber, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 
@@ -11,7 +11,6 @@ import * as digestRoute from "../app/api/email/digest/route.ts";
 import { PRODUCT_SLUGS } from "../lib/catalog.ts";
 import { readProductChangelog } from "../lib/changelog-fs.ts";
 import { UNSUBSCRIBE } from "../lib/digest.ts";
-import { SUBSCRIBE_ALREADY_MESSAGE } from "../lib/email-input.ts";
 import type { BuyerOrder } from "../lib/email-list.ts";
 import {
   isSignupStatus,
@@ -165,7 +164,10 @@ const post = (
 const signup = (
   fields: Record<string, string>,
   headers?: Record<string, string>
-) => subscribe(post("/api/email/subscribe", fields, headers));
+) =>
+  subscribe(post("/api/email/subscribe", fields, headers)).pipe(
+    after("1 second")
+  );
 
 const confirming = (token: string) =>
   confirm(post("/api/email/confirm", { token }));
@@ -704,16 +706,10 @@ const resendWithKeys = () => {
   return { ...list, sent };
 };
 
-void test("one inbox gets one confirmation a day whatever plus-tag it is asked under, and a second tag is told so", async () => {
+void test("one inbox gets one confirmation a day whatever plus-tag it is asked under, and no answer says which was first", async () => {
   const list = resendWithKeys();
-  const asks = async (email: string, time: number, json = false) =>
-    await runWith(
-      list.layer,
-      signup(
-        { email, website: "" },
-        json ? { accept: "application/json" } : undefined
-      ).pipe(at(time))
-    );
+  const asks = async (email: string, time: number) =>
+    await runWith(list.layer, signup({ email, website: "" }).pipe(at(time)));
   assert.equal(landing(await asks("A+one@Example.test", NOW)), "?status=sent");
   assert.deepEqual(
     [...list.sent.values()].map((body) => field(JSON.parse(body), "to")),
@@ -729,17 +725,10 @@ void test("one inbox gets one confirmation a day whatever plus-tag it is asked u
       landing(await asks(`${name}@example.test`, NOW))
     )
   );
-  assert.deepEqual([...new Set(answers)], ["?status=already"]);
+  assert.deepEqual([...new Set(answers)], ["?status=sent"]);
   assert.equal(list.sent.size, 1, "51 more spellings of the address, no mail");
   assert.equal(list.counted.length, 2, "nothing sent, nothing counted");
   assert.equal(list.logs.length, 0, "no fault of ours or Resend's");
-
-  const reply = await asks("a+two@example.test", NOW, true);
-  assert.equal(reply.status, 429);
-  assert.deepEqual(await reply.json(), {
-    message: SUBSCRIBE_ALREADY_MESSAGE,
-    status: "already",
-  });
 
   assert.equal(landing(await asks("b@example.test", NOW)), "?status=sent");
   assert.equal(landing(await asks("a@elsewhere.test", NOW)), "?status=sent");
@@ -750,6 +739,37 @@ void test("one inbox gets one confirmation a day whatever plus-tag it is asked u
     "?status=sent"
   );
   assert.equal(list.sent.size, 6);
+});
+
+// What a visitor can see of the answer to one signup.
+const answerTo = async (
+  list: ReturnType<typeof resendWithKeys>,
+  email: string,
+  accept: string
+) => {
+  const [time, response] = await runWith(
+    list.layer,
+    signup({ email, website: "" }, { accept }).pipe(Effect.timed, at(NOW))
+  );
+  return {
+    body: await response.text(),
+    headers: [...response.headers],
+    milliseconds: Duration.toMillis(time),
+    status: response.status,
+  };
+};
+
+void test("the answer to an inbox that has today's link is the answer to one that hasn't, and takes as long", async () => {
+  for (const accept of ["application/json", "text/html"]) {
+    const list = resendWithKeys();
+    // oxlint-disable-next-line no-await-in-loop -- one address must be first
+    const first = await answerTo(list, "a+one@example.test", accept);
+    // oxlint-disable-next-line no-await-in-loop -- and the other second
+    const second = await answerTo(list, "a+two@example.test", accept);
+    assert.deepEqual(second, first);
+    assert.equal(first.milliseconds, 1000);
+    assert.equal(list.sent.size, 1);
+  }
 });
 
 void test("a second press while the first mail is still being sent hears it was sent", async () => {
@@ -1162,7 +1182,12 @@ void test("no address reaches a log line when Resend refuses, can't be reached o
       const answers = await runWith(
         list.layer,
         Effect.all([
-          signup({ email: "a@example.test", website: "" }),
+          subscribe(
+            post("/api/email/subscribe", {
+              email: "a@example.test",
+              website: "",
+            })
+          ),
           confirming(token),
         ]).pipe(after("30 seconds"), at(NOW))
       );
