@@ -327,8 +327,8 @@ def junit_report(
 ) -> tuple[str, list[str]]:
     """The step summary's markdown and the lines to print: for each of CTest's JUnit files, its test count, the sum of
     its tests' times, its real time and its slowest tests (also printed as a `tests` notice), and every failed test,
-    with an error saying what to do about one stopped at its time and a warning about one that passed near it. `outcome` is the test step's: with "failure" and no
-    failed test, the summary says the step failed elsewhere."""
+    with an error saying what to do about one stopped at its time and a warning about one that passed near it. `outcome`
+    is the test step's: with "failure" and no failed test, the summary says the step failed elsewhere."""
     if not paths:
         return "### Tests\n\nNo JUnit results: the tests did not run.\n", []
     budget, allowed = test_budget(budget_file, allowance_file)
