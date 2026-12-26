@@ -195,8 +195,7 @@ static void checkSound(const Clip& midi, const Clip& sound) {
         sound.audio.size() > maxSeconds * sound.sampleRate ||
         (!sound.right.empty() && sound.right.size() != sound.audio.size()))
         throw Error("Use a mono or stereo recording of up to 150 seconds for a MIDI clip.");
-    if (midi.grid != sound.grid || (midi.bars != sound.bars && sound.bars != 1) ||
-        std::abs(sound.ticks() * 60. * sound.sampleRate / (resolution * sound.grid.bpm) - sound.audio.size()) > 2.)
+    if (midi.grid != sound.grid || (midi.bars != sound.bars && sound.bars != 1) || !sound.fitsGrid())
         throw Error("Match the MIDI tempo and meter. Print one bar or the whole clip.");
     bool signal = false;
     for (auto* ch : {&sound.audio, &sound.right})
@@ -303,6 +302,8 @@ static Json encode(const Source& c) {
     }
     return data;
 }
+// A saved recording this far off its tempo still opens, at its bars' length: a host may show one decimal.
+constexpr double tempoRounding = .05;
 static Source readSource(const Json& j, bool take = false, bool print = false) {
     if (!take && j.is_null())
         return {};
@@ -319,7 +320,8 @@ static Source readSource(const Json& j, bool take = false, bool print = false) {
         if (!(c.sampleRate >= 8000 && c.sampleRate <= 192000) || bytes.empty() ||
             bytes.size() > maxFrames * sizeof(float) || bytes.size() % sizeof(float) ||
             bytes.size() / sizeof(float) > maxSeconds * c.sampleRate ||
-            std::abs(c.ticks() * 60. * c.sampleRate / (resolution * c.grid.bpm) - bytes.size() / sizeof(float)) > 2.)
+            std::abs(c.gridFrames() - double(bytes.size() / sizeof(float))) >
+                gridSlack + c.gridFrames() * tempoRounding / c.grid.bpm)
             throw Error("Invalid project recording.");
         c.audio.resize(bytes.size() / sizeof(float));
         std::memcpy(c.audio.data(), bytes.data(), bytes.size());
@@ -334,6 +336,7 @@ static Source readSource(const Json& j, bool take = false, bool print = false) {
             for (auto sample : *ch)
                 if (!std::isfinite(sample))
                     throw Error("Invalid project sample.");
+        c.fitGrid();
     } else {
         c.bendRange = j.value("bendRange", 2);
         if (!validBendRange(c.bendRange))

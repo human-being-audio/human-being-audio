@@ -127,6 +127,32 @@ TEST_CASE("A project carries the selected alternatives, source audio, settings a
     CHECK_THROWS(readSong(midiFile(phrase(39))));
 }
 
+TEST_CASE("A project saved a few frames off its bars by a rounded tempo opens at their length") {
+    constexpr size_t expected = 529'655; // eight bars at 174 BPM and 48 kHz
+    auto saved = [](size_t frames) {
+        Song song;
+        song.grid = {174, 4, 4};
+        song.lane().a = std::make_shared<Clip>(Clip{song.grid, 8, {}, std::vector<float>(frames, .2f), 48000});
+        auto stereo = *song.lane().a;
+        stereo.right.assign(frames, .1f);
+        song.lane().b = std::make_shared<Clip>(std::move(stereo));
+        return saveSong(song);
+    };
+    for (size_t frames : {expected - 30, expected, expected + 30}) {
+        CAPTURE(frames);
+        const auto song = readSong(saved(frames));
+        for (const auto& clip : {song.lane().a, song.lane().b}) {
+            REQUIRE(clip->audio.size() == expected);
+            CHECK(clip->audio[expected - 31] == .2f);
+            CHECK(clip->audio.back() == (frames < expected ? 0.f : .2f));
+        }
+        CHECK(song.lane().a->right.empty());
+        CHECK(song.lane().b->right.size() == expected);
+    }
+    for (size_t frames : {expected - 1000, expected + 1000, expected / 2})
+        CHECK_THROWS_WITH(readSong(saved(frames)), "Invalid project recording.");
+}
+
 TEST_CASE("A project with an overlong recording or unreadable take details does not open") {
     Song song;
     song.grid = {120, 4, 4};

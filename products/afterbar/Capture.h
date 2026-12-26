@@ -20,6 +20,7 @@ constexpr int maxLanes = 16;
 constexpr int maxNotes = 16384;
 constexpr int maxSeconds = 150;
 constexpr int maxFrames = 18'000'000;
+constexpr double gridSlack = 2.; // frames a recording may differ from its bars
 
 struct Note {
     int tick, pitch, length, velocity;
@@ -62,6 +63,15 @@ struct Clip {
         return std::ranges::find_if(notes, [&](const Note& event) { return event == target; });
     }
     size_t frameAt(int tick) const { return size_t(std::round(tick * 60. * sampleRate / (resolution * grid.bpm))); }
+    double gridFrames() const { return ticks() * 60. * sampleRate / (resolution * grid.bpm); }
+    bool fitsGrid() const { return std::abs(gridFrames() - double(audio.size())) <= gridSlack; }
+    void fitGrid() {
+        if (fitsGrid())
+            return;
+        audio.resize(frameAt(ticks()));
+        if (!right.empty())
+            right.resize(audio.size());
+    }
     bool alignedPrint() const { return sound && sound->bars == bars; }
     size_t soundStart() const {
         if (!sound || use != SoundUse::last || sound->bars <= 1)
@@ -215,9 +225,13 @@ class Capture {
         data.notes.resize(size_t(count));
         data.bends.resize(size_t(bendCount));
         data.bends.shrink_to_fit();
-        data.audio.resize(size_t(samples));
+        if (!data.audio.empty()) {
+            data.audio.resize(size_t(samples));
+            data.right.resize(size_t(samples));
+            // A host may round the tempo it shows, so the bars it plays are not quite as long as the grid's.
+            data.fitGrid();
+        }
         data.audio.shrink_to_fit();
-        data.right.resize(size_t(samples));
         if (data.audio == data.right)
             data.right.clear();
         data.right.shrink_to_fit();
@@ -370,9 +384,11 @@ class Capture {
         }
         float level = peak.load(std::memory_order_relaxed);
         for (int i = first; i < last; ++i) {
-            data.audio[size_t(samples)] = left[i];
-            data.right[size_t(samples++)] = right[i];
-            level = std::max(level, std::max(std::abs(left[i]), std::abs(right[i])));
+            const float l = std::isfinite(left[i]) ? left[i] : 0.f;
+            const float r = std::isfinite(right[i]) ? right[i] : 0.f;
+            data.audio[size_t(samples)] = l;
+            data.right[size_t(samples++)] = r;
+            level = std::max(level, std::max(std::abs(l), std::abs(r)));
         }
         peak.store(level, std::memory_order_relaxed);
     }
