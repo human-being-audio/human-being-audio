@@ -1031,7 +1031,6 @@ std::shared_ptr<SampleData> buildUserSample(std::span<const float> left, std::sp
     s->user = true;
     s->rate = std::clamp(std::isfinite(rate) ? rate : 48000.0, 4000.0, 384000.0);
     const auto maxLen = static_cast<std::size_t>(kMaxImportSeconds * s->rate);
-    const bool truncated = left.size() > maxLen;
     const std::size_t len = std::min(left.size(), maxLen);
     // At least a few hundred samples, so the shortest loop and the mips always have room.
     const std::size_t padded = std::max<std::size_t>(len, 512);
@@ -1088,7 +1087,6 @@ std::shared_ptr<SampleData> buildUserSample(std::span<const float> left, std::sp
         report->detectedHz = hz;
         report->slices = s->sliceCount;
         report->peakDb = peakDb;
-        report->truncated = truncated;
     }
     return s;
 }

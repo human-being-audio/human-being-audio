@@ -101,8 +101,7 @@ const std::array<std::shared_ptr<const SampleData>, kVaultCount>& vault();
 struct ImportReport {
     double detectedHz = 0.0; // 0 when no steady pitch was found
     int slices = 0;
-    double peakDb = 0.0;    // the file's own peak, before it was raised to the house level
-    bool truncated = false; // longer than kMaxImportSeconds
+    double peakDb = 0.0; // the file's own peak, before it was raised to the house level
 };
 
 // The player's own sample from mono audio at `rate`: DC removed, the peak set to -1 dBFS, its pitch detected (or

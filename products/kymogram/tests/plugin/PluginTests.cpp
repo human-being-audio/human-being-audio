@@ -945,6 +945,46 @@ TEST_CASE("Kymogram reads a damaged float file with its bad samples silent, and 
     dir.deleteRecursively();
 }
 
+TEST_CASE("Kymogram says a long file was cut to its first 30 seconds, also when the session is recalled",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    vn::PluginModel m(p);
+    const auto dir = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                         .getChildFile("kymogram-long-" + juce::Uuid().toString());
+    REQUIRE(dir.createDirectory());
+    constexpr int rate = 8000;
+    const auto load = [&](const char* name, int seconds) {
+        std::vector<float> tone(static_cast<std::size_t>(rate * seconds));
+        for (std::size_t i = 0; i < tone.size(); ++i)
+            tone[i] =
+                static_cast<float>(0.5 * std::sin(2.0 * std::numbers::pi * 220.0 * static_cast<double>(i) / rate));
+        const auto file = dir.getChildFile(name);
+        REQUIRE(hba::core::writeWavFloat(file.getFullPathName().toStdString(), tone, 1, rate));
+        const auto before = p.samples.loads();
+        REQUIRE(m.loadSampleFile(file.getFullPathName().toStdString()));
+        for (int tries = 0; tries < 3000 && p.samples.loads() == before; ++tries)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        REQUIRE(p.samples.loads() == before + 1);
+    };
+
+    load("Short.wav", 2);
+    CHECK(m.sampleNote().find("2.00 s") != std::string::npos);
+    CHECK(m.sampleNote().find("First") == std::string::npos);
+
+    load("Long.wav", 31);
+    REQUIRE(p.samples.current() != nullptr);
+    CHECK(p.samples.current()->length == 30 * rate);
+    CHECK(m.sampleNote().find("First 30.00 s") != std::string::npos);
+
+    juce::MemoryBlock session;
+    p.getStateInformation(session);
+    auto reopened = std::make_unique<vn::PluginProcessor>();
+    reopened->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    CHECK(reopened->samples.note() == m.sampleNote());
+    dir.deleteRecursively();
+}
+
 TEST_CASE("Kymogram microtuning follows A4 pitch, Scala .scl/.kbm, live MTS-ESP, MTS SysEx, and session recall",
           "[plugin][tuning]") {
     const juce::ScopedJuceInitialiser_GUI gui;
