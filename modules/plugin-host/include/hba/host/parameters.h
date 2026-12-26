@@ -62,7 +62,8 @@ inline juce::NormalisableRange<float> withRoundTripSnap(juce::NormalisableRange<
 
 // Builds one JUCE parameter per spec. A spec needs key, name, kind (toggle / choice / continuous), def,
 // choices and automatable; makeRange(spec) gives a continuous parameter's NormalisableRange and
-// formatValue(spec, real) its display text.
+// formatValue(spec, real) its display text. A spec may have a versionHint, the release it came with: an Audio Unit
+// lists its parameters by that first, so one added with the hint of those before it would move them.
 //
 // The overload taking parseValue(spec, text) -> std::optional<float> also reads typed text back (JUCE's
 // valueFromString), so a host's own value entry accepts what the editor shows ("2.4k", "350 ms").
@@ -73,7 +74,10 @@ makeParameterLayout(const SpecRangeT& specs, MakeRangeFn&& makeRange, FormatFn&&
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     for (const auto& spec : specs) {
         using Kind = decltype(spec.kind);
-        const juce::ParameterID pid{toJuce(spec.key), parameterVersion};
+        int versionHint = parameterVersion;
+        if constexpr (requires { spec.versionHint; })
+            versionHint = spec.versionHint;
+        const juce::ParameterID pid{toJuce(spec.key), versionHint};
         const auto name = toJuce(spec.name);
 
         if (spec.kind == Kind::toggle) {

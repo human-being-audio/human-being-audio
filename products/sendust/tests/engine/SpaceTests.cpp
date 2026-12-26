@@ -321,14 +321,57 @@ TEST_CASE("Freeze takes hold and lets go without a click", "[engine][space]") {
     CHECK(moveDb(frozen, open, 0.0) < -65.0);
 }
 
-TEST_CASE("A tape frozen from the start takes nothing in", "[engine][space]") {
+TEST_CASE("A tape frozen, gated or choked from the start, or while its audio is cleared, takes nothing in",
+          "[engine][space]") {
+    const auto tone = [](int i) { return static_cast<float>(0.25 * std::cos(2.0 * kPi * 110.0 * i / kSr)); };
+    const auto id = GENERATE(rm::ParamId::freeze, rm::ParamId::sendThrow, rm::ParamId::midiMode);
+    const bool cleared = GENERATE(false, true);
+    CAPTURE(rm::spec(id).key, cleared);
     rm::Engine eng;
     eng.prepare(kSr, 256);
     rm::Params p = cleanEcho(120.0);
-    p[rm::ParamId::freeze] = 1.0f;
-    const auto tone = [](int i) { return static_cast<float>(0.25 * std::cos(2.0 * kPi * 110.0 * i / kSr)); };
-    const Render out = render(eng, p, ms(400.0), tone);
-    CHECK(peak(out.l, 0, ms(400.0)) < 1.0e-6);
+    if (cleared) {
+        render(eng, p, ms(400.0), tone);
+        eng.clearAudio();
+    }
+    if (id == rm::ParamId::midiMode) {
+        p[id] = static_cast<float>(rm::MidiMode::choke);
+        eng.noteOn(60);
+        CHECK(peak(render(eng, p, ms(50.0), tone).l, 0, ms(50.0)) < 1.0e-6);
+        eng.noteOff(60);
+        // The tape head stays faintly magnetised by what it was choked on, 55 dB down.
+        CHECK(peak(render(eng, p, ms(300.0), [](int) { return 0.0f; }).l, 0, ms(300.0)) < 3.0e-3);
+        return;
+    }
+    p[id] = 1.0f;
+    CHECK(peak(render(eng, p, ms(400.0), tone).l, 0, ms(400.0)) < 1.0e-6);
+}
+
+TEST_CASE("Env falls by 63% in its Release however loud the input, and Duck goes on hearing one past full scale",
+          "[engine][space]") {
+    rm::Engine eng;
+    eng.prepare(kSr, 48);
+    eng.setRoutes({});
+    rm::Params p = cleanEcho(120.0);
+    p[rm::ParamId::duck] = 0.5f;
+    p[rm::ParamId::envRelease] = 260.0f;
+    for (const float sens : {6.0f, 18.0f}) {
+        CAPTURE(sens);
+        p[rm::ParamId::envSens] = sens;
+        const auto env = [&eng] { return eng.telemetry().source[static_cast<std::size_t>(rm::ModSource::env)]; };
+        render(eng, p, ms(3000.0), [](int) { return 1.0f; });
+        CHECK(env() > 0.999f);
+        CHECK(eng.telemetry().envLevel == Catch::Approx(1.0).margin(1.0e-3));
+        CHECK(eng.telemetry().duckGain == Catch::Approx(1.0 / (1.0 + 4.5 * 0.5 * 2.0)).epsilon(5.0e-3));
+        int fell = 0;
+        while (env() > std::exp(-1.0)) {
+            REQUIRE(fell < 2000);
+            render(eng, p, ms(1.0), [](int) { return 0.0f; }, {}, 48);
+            ++fell;
+        }
+        CHECK(std::abs(fell - 260) < 4);
+        CHECK(eng.telemetry().envLevel < 0.37f);
+    }
 }
 
 TEST_CASE("Smear blurs each repeat toward a wash at the same level", "[engine][space]") {

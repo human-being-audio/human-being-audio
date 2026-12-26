@@ -11,6 +11,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace cl {
 
@@ -83,7 +84,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     std::uint32_t previewSerial_ = 0;                    // bumps on every preview compile (tags visuals_.slicerPlan)
     std::array<juce::File, 2> exported_{};               // the last MIDI and WAV written
     std::array<bool, 2> exportFailed_{};
-    mutable RenderRequest exportAsked_{.bpm = 0.0}; // what exportEmpty_ was worked out for
+    mutable std::optional<RenderRequest> exportAsked_; // what exportEmpty_ was worked out for
     mutable std::array<bool, 2> exportEmpty_{};
 };
 

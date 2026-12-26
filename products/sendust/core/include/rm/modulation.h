@@ -90,9 +90,6 @@ using MacroNames = std::array<std::string, kMacroCount>;
 using ModSourceValues = Matrix::SourceValues;
 using ModSums = Matrix::Sums;
 
-inline constexpr double kKeyRootMidi = 60.0;
-inline constexpr double kKeySpanSemitones = 48.0;
-
 ModRoute makeRoute(ModSource source, ParamId param, float amount, hba::dsp::MapCurve map = {},
                    ModSource via = ModSource::off) noexcept;
 

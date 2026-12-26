@@ -860,6 +860,110 @@ TEST_CASE("The follower rises and falls as the Follow page draws it: 90% of the 
     }
 }
 
+TEST_CASE("Switching Drive At, Topology or Routing stays within 1 dB of the louder of its two settings", "[engine]") {
+    constexpr int kSwitch = 7200, kTotal = kSwitch + 1200;
+    // A tone, and a kick with a hat over a low tone, each side its own.
+    const auto input = [](bool drums) {
+        Stereo in{std::vector<float>(kTotal), std::vector<float>(kTotal)};
+        std::uint32_t seed = 7;
+        const auto noise = [&seed] {
+            seed = seed * 1664525u + 1013904223u;
+            return static_cast<double>(seed) / 2147483648.0 - 1.0;
+        };
+        for (int i = 0; i < kTotal; ++i) {
+            const double t = i / 48000.0, hit = std::fmod(t, 0.14);
+            const auto side = [&](double phase) {
+                if (!drums)
+                    return 0.25 * std::sin(kTwoPi * 1000.0 * t + phase);
+                return 0.4 * std::exp(-18.0 * hit) *
+                           std::sin(kTwoPi * (50.0 * hit + 6.0 - 6.0 * std::exp(-30.0 * hit))) +
+                       0.12 * std::exp(-40.0 * hit) * noise() + 0.06 * std::sin(kTwoPi * 110.0 * t + phase);
+            };
+            in.first[static_cast<std::size_t>(i)] = static_cast<float>(side(0.0));
+            in.second[static_cast<std::size_t>(i)] = static_cast<float>(side(0.7));
+        }
+        return in;
+    };
+    for (const bool drums : {false, true}) {
+        const Stereo in = input(drums);
+        for (const pf::ParamId id : {pf::ParamId::drivePos, pf::ParamId::topology, pf::ParamId::stereoMode}) {
+            // The loudest sample on each side once `to` has taken over from `from`.
+            const auto peaks = [&](int from, int to) {
+                auto p = pf::Params::defaults();
+                p[pf::ParamId::limit] = 0.0f;
+                p[pf::ParamId::motion] = 0.0f;
+                p[id] = static_cast<float>(from);
+                pf::Engine eng;
+                eng.prepare(48000.0, 4);
+                eng.setRoutes(pf::ModRoutes{});
+                Stereo out = in;
+                eng.process(p, {}, out.first.data(), out.second.data(), kSwitch);
+                p[id] = static_cast<float>(to);
+                eng.process(p, {}, out.first.data() + kSwitch, out.second.data() + kSwitch, kTotal - kSwitch);
+                std::array<double, 2> peak{};
+                for (auto i = static_cast<std::size_t>(kSwitch); i < out.first.size(); ++i) {
+                    peak[0] = std::max(peak[0], static_cast<double>(std::abs(out.first[i])));
+                    peak[1] = std::max(peak[1], static_cast<double>(std::abs(out.second[i])));
+                }
+                return peak;
+            };
+            const std::array held{peaks(0, 0), peaks(1, 1), peaks(2, 2)};
+            for (int from = 0; from < 3; ++from)
+                for (int to = 0; to < 3; ++to) {
+                    if (from == to)
+                        continue;
+                    const auto switched = peaks(from, to);
+                    for (std::size_t ch = 0; ch < 2; ++ch) {
+                        const double louder =
+                            std::max(held[static_cast<std::size_t>(from)][ch], held[static_cast<std::size_t>(to)][ch]);
+                        const double overDb = 20.0 * std::log10(switched[ch] / louder);
+                        CAPTURE(drums, pf::spec(id).key, from, to, ch);
+                        CHECK(overDb < 1.0);
+                    }
+                }
+        }
+    }
+}
+
+TEST_CASE("A touch of Filter FM leaves the lowest Freq where it was, and deep FM there is stable", "[engine]") {
+    constexpr double kRate = 192000.0;
+    constexpr std::size_t kTotal = 57600;
+    const auto play = [](int cube, float fm, double hz, double level) {
+        pf::Engine eng;
+        eng.prepare(kRate, 8);
+        eng.setRoutes(pf::ModRoutes{});
+        auto p = pf::Params::defaults();
+        for (const auto id : {pf::ParamId::limit, pf::ParamId::motion, pf::ParamId::subLock, pf::ParamId::drive})
+            p[id] = 0.0f;
+        p[pf::ParamId::cube] = static_cast<float>(cube);
+        p[pf::ParamId::freq] = pf::spec(pf::ParamId::freq).min;
+        p[pf::ParamId::fmAmount] = fm;
+        std::vector<float> l(kTotal);
+        for (std::size_t i = 0; i < kTotal; ++i)
+            l[i] = static_cast<float>(level * std::sin(kTwoPi * hz * static_cast<double>(i) / kRate));
+        std::vector<float> r = l;
+        eng.process(p, {}, l.data(), r.data(), static_cast<int>(kTotal));
+        return l;
+    };
+    for (int cube = 0; cube < 8; ++cube) {
+        CAPTURE(cube);
+        const auto levelDb = [&](float fm) {
+            double sum = 0.0;
+            const auto out = play(cube, fm, 40.0, 0.05);
+            for (std::size_t i = kTotal / 2; i < kTotal; ++i)
+                sum += static_cast<double>(out[i]) * static_cast<double>(out[i]);
+            return 10.0 * std::log10(sum);
+        };
+        CHECK(std::abs(levelDb(0.0005f) - levelDb(0.0f)) < 0.1);
+        float loudest = 0.0f;
+        for (const float x : play(cube, 1.0f, 55.0, 1.0)) {
+            REQUIRE(std::isfinite(x));
+            loudest = std::max(loudest, std::abs(x));
+        }
+        CHECK(loudest < 8.0f);
+    }
+}
+
 TEST_CASE("Audio-rate Filter FM (Input, Sidechain, Pitch Sine) modulates cutoff stably", "[engine]") {
     constexpr double fs = 48000.0;
     constexpr int total = 4096;

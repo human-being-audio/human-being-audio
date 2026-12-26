@@ -950,13 +950,18 @@ class Stage final : public Panel {
     }
 
     bool mouseWheel(const visage::MouseEvent& e) override {
-        const float delta = e.wheel_delta_y != 0.0f ? e.wheel_delta_y : e.wheel_delta_x;
-        if (std::abs(delta) < 1.0e-5f)
+        const bool sideways = e.wheel_delta_y == 0.0f;
+        const float wheel = sideways ? e.wheel_delta_x : e.wheel_delta_y;
+        const float precise = sideways ? e.precise_wheel_delta_x : e.precise_wheel_delta_y;
+        const float turn = hba::kit::WheelSteps::notches(wheel, precise);
+        if (turn == 0.0f)
             return false;
-        const int dir = delta > 0.0f ? 1 : -1;
         const float x = e.position.x, y = e.position.y;
 
         if (modeAt(x, y) >= 0) {
+            const int dir = wheelSteps_.step(wheel, precise);
+            if (dir == 0)
+                return true;
             if (performanceOn(context_)) {
                 chooseMode(std::clamp(activeMode() - dir, 0, kGestures - 1));
                 return true;
@@ -976,21 +981,22 @@ class Stage final : public Panel {
         if (pillIdx < 0)
             return false;
         const auto pill = static_cast<Pill>(pillIdx);
+        const auto step = [&] { return static_cast<float>(wheelSteps_.step(wheel, precise)); };
         switch (pill) {
         case Pill::seed:
-            nudgeParam(ParamId::seed, static_cast<float>(dir));
+            nudgeParam(ParamId::seed, step());
             return true;
         case Pill::grid:
-            nudgeParam(ParamId::grid, static_cast<float>(dir));
+            nudgeParam(ParamId::grid, step());
             return true;
         case Pill::bars:
-            nudgeParam(e.isShiftDown() ? ParamId::phraseMin : ParamId::phraseMax, static_cast<float>(dir));
+            nudgeParam(e.isShiftDown() ? ParamId::phraseMin : ParamId::phraseMax, step());
             return true;
         case Pill::declick:
-            nudgeParam(ParamId::declick, (e.isShiftDown() ? 0.2f : 0.5f) * static_cast<float>(dir));
+            nudgeParam(ParamId::declick, (e.isShiftDown() ? 0.2f : 0.5f) * turn);
             return true;
         case Pill::mix:
-            nudgeParam(ParamId::mix, (e.isShiftDown() ? 0.01f : 0.05f) * static_cast<float>(dir));
+            nudgeParam(ParamId::mix, (e.isShiftDown() ? 0.01f : 0.05f) * turn);
             return true;
         default:
             return false;
@@ -998,6 +1004,7 @@ class Stage final : public Panel {
     }
 
   private:
+    hba::kit::WheelSteps wheelSteps_{*this};
     void nudgeParam(ParamId id, float step) {
         const auto& info = context_.model.param(id);
         const float cur = context_.model.get(id);

@@ -1316,7 +1316,7 @@ CACHE_INPUTS = {
     ".github/workflows/factory.yml": ("factory",),
     ".github/workflows/website.yml": ("website",),
 }
-CACHE_KEY_LINE = re.compile(r"(?i:cache)|\bkey:|restore-keys:|\b[A-Z0-9_]+_(?:VERSION|TAG):|^\s*(?:CC|CXX):")
+CACHE_KEY_LINE = re.compile(r"(?i:cache)|\bkey:|restore-keys:|\b[A-Z0-9_]+_(?:VERSION|TAG|COMMIT):|^\s*(?:CC|CXX):")
 # Comments, and the actions a step uses: a cache is versioned by its paths and compression, not by the version of
 # actions/cache that saved it, so bumping an action (or a comment that mentions a cache) leaves every key as it was.
 NOT_A_CACHE_KEY = re.compile(r"^\s*(?:#|(?:-\s+)?uses:\s)")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -145,6 +146,60 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(set(dead), {1, 4, 6, 9, 12, 18, 20, 23})
         self.assertIn("superseded by a newer node-cache-Linux-x64-npm- entry on refs/heads/main", dead[1])
         self.assertIn("cpm-plugin-v3-macOS-", dead[6])
+
+    def test_a_products_older_release_ccache_is_superseded(self):
+        old, new = "2026-12-24T00:00:00Z", "2026-12-25T00:00:00Z"
+        release = "ccache-universal-release-v1-{}-Apple clang version {}-26.5-{}"
+        clang, next_clang = "21.0.0 (clang-2100.1.1.101)", "21.0.1 (clang-2101.0.0.1)"
+        caches = [
+            cache(1, release.format("hba-2x9", clang, HASH_A), created=old),
+            cache(2, release.format("hba-2x9", clang, HASH_B), created=new),
+            cache(3, release.format("hba-3x12", clang, HASH_A), created=old),  # another product: kept
+            cache(4, release.format("kindred", clang, HASH_A), created=old),  # built by an Xcode the runners left
+            cache(5, release.format("kindred", next_clang, HASH_A), created=new),
+            # The nightly bundle restored this release's since the next one was built: kept.
+            cache(6, release.format("nitride", clang, HASH_A), created=old, restored="2026-12-25T06:00:00Z"),
+            cache(7, release.format("nitride", clang, HASH_B), created=new),
+            cache(8, f"cpm-aax-macos-{HASH_A}", created=old),
+            cache(9, f"cpm-aax-macos-{HASH_B}", created=new),
+            cache(10, f"cpm-aax-windows-{HASH_A}", created=old),  # another platform: kept
+        ]
+        dead = {c["id"]: why for c, why in ci_health.dead_caches(caches, open_prs=set())}
+        self.assertEqual(set(dead), {1, 4, 8})
+        self.assertIn("superseded by a newer ccache-universal-release-v1-hba-2x9- entry", dead[1])
+
+    def test_the_sweep_knows_every_cache_key_that_ends_in_a_hash(self):
+        values = {
+            "github.sha": SHA_A,
+            "runner.os": "macOS",
+            "runner.arch": "ARM64",
+            "inputs.product": "hba-2x9",
+            "matrix.product.slug": "hba-2x9",
+            "matrix.platform": "macos",
+            "steps.mac-toolchain.outputs.version": "Apple clang version 21.0.0 (clang-2100.1.1.101)-26.5",
+        }
+
+        def saved(expression: re.Match[str]) -> str:
+            inner = expression.group(1).strip()
+            return HASH_A if "hashFiles(" in inner else values.get(inner, "1.2.3")
+
+        keys: dict[str, str] = {}
+        for path in sorted((native.ROOT / ".github").rglob("*.yml")):
+            for key in re.findall(r"(?m)^\s+key: (\S.*)$", path.read_text(encoding="utf-8")):
+                keys[re.sub(r"\$\{\{(.*?)\}\}", saved, key)] = f"{path.relative_to(native.ROOT)}: {key}"
+        hashed = {name: where for name, where in keys.items() if name.endswith((SHA_A, HASH_A))}
+        self.assertGreater(len(hashed), 10)
+        unswept = [
+            where
+            for name, where in hashed.items()
+            if not (ci_health.PER_COMMIT.match(name) or ci_health.CONTENT_HASHED.match(name))
+        ]
+        self.assertEqual(
+            unswept,
+            [],
+            "a changed input saves another entry under these keys, and the sweep never deletes the one before: add "
+            "the family to CONTENT_HASHED in factory/quality/ci_health.py",
+        )
 
     def test_an_entry_restored_since_a_newer_one_was_saved_is_kept(self):
         # The nightly bundle builds older tags on main, so its entry is the newest; main's builds restore their own.

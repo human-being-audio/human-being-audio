@@ -40,7 +40,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `RunTidy.cmake`
   - `VisageClasses.cmake` and `CheckVisageClasses.cmake` (the Visage Objective-C classes each product renames with its own prefix on macOS, and the test that a built bundle holds no other)
   - `native-presets.json` (the `engine`, `dev`, `rtsan`, `release` and `ci` configure and build presets every product includes, `assertions`, the one build without `NDEBUG`, which is what compiles Visage's assertions in, and the test presets' shared settings, JUnit output and the 60 s a test may run included)
-  - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined)
+  - `test-budget/` (`allowance.json`: the tests that may run longer, each with its seconds and why; `hba_product_tests` reads it after every test is defined; and the tests' home, an empty folder in the build in place of the developer's, except on Windows)
   - `native-test-presets.json` (every product's test and workflow presets: its tests run four at a time, and one that measures elapsed time is discovered `RUN_SERIAL`; `cmake --workflow --preset assertions` plays the editor's scripted sessions with assertions on, at a display's scale of 1 and, as `assertions-2x`, of 2, and the Ubuntu job builds and plays Diptych's)
   - `windows-release.ps1`
   - `with-window-manager.sh`
@@ -200,6 +200,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the hit picture — heat map, cached layer, engine-clock playhead (`hit.h`)
       - the sample engines' pictures, Granular, Additive and Spectral, each the control of its engine (`sample_engine.h`: plain data plus parameter ids, the engine's laws passed in; Kindred’s `kd-ui-tests` build `modules/visage-ui/tests/SampleEngineTests.cpp` and Kymogram’s `vn_ui_tests` check the voice pictures against the same laws)
       - a place on a drawn surface that the keyboard and a screen reader can reach (`Hotspot`, `hotspot.h`)
+      - what a wheel event moves a control by, a mouse's notch or a trackpad's travel (`WheelSteps`, `wheel.h`, which no control or stage reads by its sign instead; its tests are `modules/visage-ui/tests/WheelTests.cpp`, and `WheelControlTests.cpp`, which Diptych's UI tests build)
       - words side by side as fingers press them, each in a square of 44 points where the row has the width (`FingerRow`, `finger_row.h`; the tokens, tabs and source strip lay themselves out by it with `touch`)
       - MIDI learn on any control (`learn.h`: the menu's Learn and Forget, the control waiting, its CC mark, the editor's notices)
       - `Shell` (window, clock, overlay, off-screen driving, keyboard focus as a window gives it: a click to the control it lands on, Tab along the window's order; `shell.h`)
@@ -228,6 +229,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
       - a host driving blocks at device speed, back to back with the real-time flag, or offline (`playback_modes.h`)
+      - the order an Audio Unit lists a plug-in's parameters in (`audio_unit_order.h`: `audioUnitOrder`)
       - an instrument run as JUCE's player runs its app, and what it plays with nobody touching it (`standalone_probe.h`)
       - one edit of each kind a session keeps beside the parameters, a route, a Motion curve and a macro's name, made through the model as the editor makes them (`model_edits.h`)
     - `testing/clap_probe.cpp` is the CLAP host every product's CLAP plays in: noise, a tail in range, Quality or Oversample read back during state loads while it plays, and the tail states its plug-in target declares through `HBA_CLAP_INFINITE_TAIL` and `HBA_CLAP_FINITE_TAIL`, with `HBA_CLAP_TAIL_STATE_TEST` for a state fixture

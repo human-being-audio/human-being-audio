@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(rc_ui_brand "rc_brand.h" "rc::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/hitglide-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/hitglide-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/hitglide-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/hitglide-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/hitglide-tile.svg")
 
 add_library(rc_ui STATIC
     include/rc/ui/editor.h

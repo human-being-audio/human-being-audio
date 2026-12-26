@@ -2000,6 +2000,21 @@ def own_menu_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_WHEEL_SIGN = re.compile(r"\bwheel_delta_[xy]\s*[<>]|[<>]=?\s*(?:\w+(?:\.|->))?(?:precise_)?wheel_delta_[xy]\b")
+WHEEL_STEPS = "modules/visage-ui/include/hba/kit/wheel.h"
+
+
+def wheel_sign_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A wheel event read by its sign alone, which moves a control as far for a trackpad's point as for a notch."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/")):
+        if path == WHEEL_STEPS or "/third_party/" in path or not (root / path).is_file():
+            continue
+        code = strip_c((root / path).read_text(encoding="utf-8", errors="replace"))
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _WHEEL_SIGN.finditer(code))
+    return hits
+
+
 _STOCK_DIALOG = re.compile(r"\b(?:AlertWindow|NativeMessageBox)\b")
 
 
@@ -3845,6 +3860,29 @@ def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
         if any(_APT_GET.search(line) for line in body):
             gaps.append(f"{path}:{number}: {body[0].strip()} calls apt-get itself")
     return gaps
+
+
+def job_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow jobs with steps and no `timeout-minutes` of their own."""
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
+            continue
+        if not (root / path).is_file():
+            continue
+        for job, block in _workflow_jobs((root / path).read_text(encoding="utf-8")).items():
+            if re.search(r"(?m)^    steps:", block) and not re.search(r"(?m)^    timeout-minutes:\s*\d", block):
+                gaps.append(f"{path}: {job}")
+    return gaps
+
+
+def unchecked_clone_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that clone a repository and never read which commit they got."""
+    return [
+        f"{path}:{number}: {body[0].strip()}"
+        for path, number, body in _workflow_steps(files, root)
+        if any("git clone " in line for line in body) and not any("rev-parse HEAD" in line for line in body)
+    ]
 
 
 def playwright_apt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:

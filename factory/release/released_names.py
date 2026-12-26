@@ -123,6 +123,18 @@ def shipped(tag: str, root: Path = ROOT) -> dict:
     }
 
 
+def version_hints(text: str) -> dict[str, int]:
+    """Each parameter in a parameter reference and its version hint, which the reference leaves out when it is 1."""
+    return {p["id"]: p.get("versionHint", 1) for p in json.loads(text)["parameters"]}
+
+
+def shipped_version_hints(tag: str, root: Path = ROOT) -> dict[str, int]:
+    """Each parameter a release shipped and its version hint; empty for a release from before the reference."""
+    path = f"products/{tag.split('/', 1)[0]}/docs/parameters.json"
+    listed = _git(root, "ls-tree", "-z", tag, "--", path).decode().strip("\0")
+    return version_hints(_read(root, {path: listed.split()[2]})[path]) if listed else {}
+
+
 def fold(pinned: dict | None, release: dict) -> dict:
     """The pinned names with a release's added; none is dropped, and the tag is the newer of the two."""
     if pinned is None:

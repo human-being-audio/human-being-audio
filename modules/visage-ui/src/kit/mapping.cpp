@@ -376,9 +376,9 @@ class MappingEditor final : public Panel {
     bool mouseWheel(const visage::MouseEvent& e) override {
         const Places z = places();
         if (!z.list || e.position.x > px(z.listX + z.listW + 20.0f) || e.position.y < px(z.rowsY) ||
-            e.wheel_delta_y == 0.0f)
+            WheelSteps::notches(e) == 0.0f)
             return false;
-        scrollBy(e.wheel_delta_y > 0.0f ? -1 : 1);
+        scrollBy(-wheel_.step(e));
         return true;
     }
 
@@ -481,11 +481,11 @@ class MappingEditor final : public Panel {
         if (drag_ == Drag::none)
             return;
         const int slot = context_.mapSlot;
-        const Route now = m.route(slot);
-        if (!(now == written_)) { // replaced underneath (a preset, a host's program change): let go
+        if (!stillWritten()) { // replaced underneath (a preset, a host's program change): let go
             finish();
             return;
         }
+        const Route now = m.route(slot);
         if (drag_ == Drag::depth) {
             const float delta =
                 (e.position.x - lastX_) / (px(places().sideW - 56.0f) * 0.5f) * (e.isShiftDown() ? 0.1f : 1.0f);
@@ -515,14 +515,14 @@ class MappingEditor final : public Panel {
         if (drag_ == Drag::none || (e.button_id != button_ && !e.isCancelled()))
             return; // only the button that started it ends it
         // A finger held still opens the menu, and leaves what its press did undone.
-        if (context_.touch && e.isCancelled() && context_.model.route(context_.mapSlot) == written_ &&
+        if (context_.touch && e.isCancelled() && stillWritten() &&
             std::hypot(e.position.x - pressedAt_.x, e.position.y - pressedAt_.y) <= hba::ui::TouchRouter::kSlop) {
             context_.model.setRoute(context_.mapSlot, pressedRoute_);
             addedPoint_ = -1;
         }
         // A line clicked (not dragged) gains a point on release; a cancelled release commits nothing.
         if (drag_ == Drag::plot && !e.isCancelled() && gesture_.release(edit_, innerArea(), e.isShiftDown())) {
-            if (context_.model.route(context_.mapSlot) == written_ && fits(edit_))
+            if (stillWritten() && fits(edit_))
                 apply(context_.mapSlot);
         }
         finish();
@@ -768,6 +768,15 @@ class MappingEditor final : public Panel {
     }
 
     static bool fits(const MapCurve& map) { return map.count >= 2; }
+
+    // Whether the route being edited is as this last wrote it. While the host holds its depth it may move that
+    // meanwhile: the edit goes on from there, and undoing the press leaves the depth there.
+    bool stillWritten() {
+        const Route now = context_.model.route(context_.mapSlot);
+        if (context_.model.hostHoldsDepth(context_.mapSlot) && now.amount != written_.amount)
+            written_.amount = pressedRoute_.amount = now.amount;
+        return now == written_;
+    }
 
     void apply(int slot) {
         Route next = context_.model.route(slot);
@@ -1027,6 +1036,7 @@ class MappingEditor final : public Panel {
     DraggedPress finger_;  // on the list
     LiftedPress lifted_;   // on the source's name or a shape
     float dragged_ = 0.0f; // the part of a row a finger has dragged the list
+    WheelSteps wheel_{*this};
     float lastX_ = 0.0f, drawnKey_ = -1.0f;
 };
 

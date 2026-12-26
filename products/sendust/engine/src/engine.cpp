@@ -133,7 +133,8 @@ struct Engine::Impl {
     hba::dsp::Lr4Split wetOutSubSplitL{}, wetOutSubSplitR{};
     double subLockRamp = 1.0, subLockMix = 1.0; // how much of the anchored sound plays: a switch between the two clicks
     hba::dsp::TransientSplit transientSplit{};
-    double envFollower = 0.0;
+    // Env stops at 1. What Duck hears goes on past it, so a louder input ducks further.
+    double envFollower = 0.0, duckFollower = 0.0;
     hba::dsp::Limiter limiter{};
 
     // Control-rate smoothed parameters & cached gains
@@ -202,7 +203,6 @@ struct Engine::Impl {
     double activeHold = 0.0;
     double lastFluxH = 0.0;
     double lastFluxM = 0.0;
-    double tapeSatEnv = 0.0;
     double motorSpeed = 1.0;
     double brakeDelayMs = 0.0;
     double brakeAtkCoef = 0.0001;
@@ -213,7 +213,6 @@ struct Engine::Impl {
     double dropoutRelCoef = 0.004;
     double dropoutStepScale = 1.0;
     double loopOsLat = 4.0;
-    double lastCapstanDrift = 0.0;
     TelemetrySnapshot telemetry{};
 
     static double processTape(hba::dsp::Oversampler& os, int factor, detail::BiasedTapeHead& head, double x,
@@ -332,8 +331,6 @@ struct Engine::Impl {
         busDryDelayR.clear();
         lastFluxH = 0.0;
         lastFluxM = 0.0;
-        lastCapstanDrift = 0.0;
-        tapeSatEnv = 0.0;
         motorSpeed = 1.0;
         brakeDelayMs = 0.0;
         wetTone.reset();
@@ -358,7 +355,7 @@ struct Engine::Impl {
         limiter.reset();
         dcL.reset();
         dcR.reset();
-        envFollower = 0.0;
+        envFollower = duckFollower = 0.0;
         smSendGate = 1.0;
         smChokeGate = 1.0;
         activeHold = 0.0;
@@ -725,8 +722,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         if (!d.primed) {
             d.primed = true;
             // Frozen from the start holds nothing, so nothing may slip in as the send closes.
-            if (freezeNow)
-                d.smSendGate = 0.0;
+            d.smSendGate = sendGateOn && !freezeNow ? 1.0 : 0.0;
+            d.smChokeGate = chokeNow ? 0.0 : 1.0;
             d.freezeHold = freezeNow ? 1.0 : 0.0;
             d.busRamp = tapeInDry ? 1.0 : 0.0;
             d.subLockRamp = subLock ? 1.0 : 0.0;
@@ -826,8 +823,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double keyL = useSc ? (std::isfinite(scLeft[i]) ? static_cast<double>(scLeft[i]) : 0.0) : inL;
         const double keyR = useSc ? (std::isfinite(scR[i]) ? static_cast<double>(scR[i]) : 0.0) : inR;
         const double keyEnv = std::max(std::abs(keyL), std::abs(keyR)) * d.envSensGain;
-        const double envCoef = keyEnv > d.envFollower ? d.envAttackCoef : d.envReleaseCoef;
-        d.envFollower += envCoef * (std::min(keyEnv, 2.0) - d.envFollower);
+        const auto follow = [&d](double& level, double target) noexcept HBA_NONBLOCKING {
+            level += (target > level ? d.envAttackCoef : d.envReleaseCoef) * (target - level);
+        };
+        follow(d.envFollower, std::min(keyEnv, 1.0));
+        follow(d.duckFollower, std::min(keyEnv, 2.0));
 
         // Tape Bus mode: 2x oversampled Jiles-Atherton WDF head with stereo magnetic crosstalk & exact latency
         // alignment
@@ -889,7 +889,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double flutModR = (d.flutR.next() * 0.72 + d.scrapeR.next() * 0.28) * d.smFlutter * 0.85;
         const double driftMsL = wowModL + flutModL;
         const double driftMsR = wowModR + flutModR + 0.08 * d.smWear; // subtle L/R azimuth skew
-        d.lastCapstanDrift = 0.5 * (driftMsL + driftMsR) / 5.0;
 
         // Sample-rate-invariant oxide wear dropout micro-envelope
         if (d.smWear > 0.05) {
@@ -1028,8 +1027,6 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             Engine::Impl::processTape(d.loopOsR, d.osFactor, d.loopTapeR, xWriteR, excDrive, dcBias * 0.96);
         d.lastFluxH = tapeInDry ? d.busTapeL.lastH() : d.loopTapeL.lastH();
         d.lastFluxM = tapeInDry ? d.busTapeL.lastM() : d.loopTapeL.lastM();
-        const double satAbs = std::min(1.0, std::abs(d.lastFluxM) * 1.15);
-        d.tapeSatEnv += (satAbs > d.tapeSatEnv ? rmsCoef * 2.0 : rmsCoef * 0.35) * (satAbs - d.tapeSatEnv);
 
         // 8 Hz DC blocker inside loop
         const double cleanL = d.dcL.process(magL);
@@ -1054,7 +1051,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         wetL = (mid + side) * chokeDoor;
         wetR = (mid - side) * chokeDoor;
 
-        const double duckGain = 1.0 / (1.0 + 4.5 * d.smDuck * d.envFollower);
+        const double duckGain = 1.0 / (1.0 + 4.5 * d.smDuck * d.duckFollower);
         lastDuckGain = duckGain;
         wetL *= duckGain;
         wetR *= duckGain;
@@ -1092,9 +1089,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     t.duckGain = static_cast<float>(lastDuckGain);
     t.tapeFluxH = static_cast<float>(d.lastFluxH);
     t.tapeFluxM = static_cast<float>(d.lastFluxM);
-    t.tapeSatLevel = static_cast<float>(std::clamp(d.tapeSatEnv, 0.0, 1.0));
     t.motorSpeed = static_cast<float>(std::clamp(d.motorSpeed, 0.0, 1.0));
-    t.capstanDrift = static_cast<float>(d.lastCapstanDrift);
     t.tankGain = static_cast<float>(d.energyTank.gain());
     for (std::size_t h = 0; h < kHeadCount; ++h) {
         t.headLevel[h] = static_cast<float>(std::clamp(d.headRms[h] * 2.5, 0.0, 1.0));

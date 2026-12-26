@@ -158,15 +158,15 @@ TEST_CASE("The soft-knee shapers are the studio soft clipper, with exact antider
             CHECK(std::abs(S::eval(u)) <= 1.0);
         }
         CHECK(S::eval(0.5 * knee) == 0.5 * knee);
-        // F1 is the limiter's own soft-clip antiderivative.
-        for (double u : {-9.0, -1.0, -0.6, 0.0, 0.3, 0.6, 0.95, 2.5, 12.0})
-            CHECK_THAT(S::ad1(u), Catch::Matchers::WithinAbs(hba::dsp::softClipUnitF1(u, knee), 1e-12));
         // Both antiderivatives are continuous at the knee (the step across 2e-9 is the slope's), with matching
         // slopes from either side.
         const double e = 1e-9;
         CHECK_THAT(S::ad2(knee + e) - S::ad2(knee - e), Catch::Matchers::WithinAbs(2.0 * e * S::ad1(knee), 1e-14));
         CHECK_THAT(S::ad1(knee + e) - S::ad1(knee - e), Catch::Matchers::WithinAbs(2.0 * e * knee, 1e-14));
         const double h = 1e-6;
+        CHECK(S::ad1(0.0) == 0.0);
+        for (double u : {-9.0, -1.0, -0.6, 0.0, 0.3, 0.95, 2.5, 12.0})
+            CHECK_THAT((S::ad1(u + h) - S::ad1(u - h)) / (2.0 * h), Catch::Matchers::WithinAbs(S::eval(u), 1e-8));
         for (double u : {knee - 0.01, knee + 0.01, -knee - 0.01, -knee + 0.01}) {
             CHECK_THAT((S::ad2(u + h) - S::ad2(u - h)) / (2.0 * h), Catch::Matchers::WithinAbs(S::ad1(u), 1e-8));
             CHECK_THAT((S::ad1(u + h) - S::ad1(u - h)) / (2.0 * h), Catch::Matchers::WithinAbs(S::eval(u), 1e-8));

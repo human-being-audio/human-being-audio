@@ -59,7 +59,7 @@
         "spread": 0.3,
         "drift": 0.1,
         "velToAmp": 0.6,
-        "outputGain": -4.8,
+        "outputGain": -0.3,
         "timeMode": "Varispeed",
         "timeSpeed": 0.47,
         "timeGrain": 60.0,

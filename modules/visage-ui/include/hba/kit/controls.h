@@ -6,6 +6,7 @@
 
 #include "anim.h"
 #include "text.h"
+#include "wheel.h"
 
 #include <hba/ui/accessible_controls.h>
 #include <hba/ui/controls.h>
@@ -139,6 +140,7 @@ class ParamFrame : public visage::Frame, public Live, public hba::ui::ParameterC
 
     Context& context_;
     LiftedPress press_; // of a switch, a dropdown or a row of words: a drag's control acts as it moves
+    WheelSteps wheel_{*this};
 
   private:
     void choose(const visage::MouseEvent& press); // a switch's or a dropdown's press
@@ -294,7 +296,7 @@ class Tape final : public ParamFrame, public Context::Settler {
     std::function<std::vector<GridTick>()> grid_;
     bool readoutPress_ = false; // the press began on the number: a click there types a value
     bool coastFree_ = false;    // a flick made with Shift glides off the grid
-    float pressX_ = 0.0f, pressY_ = 0.0f, wheelAccum_ = 0.0f;
+    float pressX_ = 0.0f, pressY_ = 0.0f;
     Smooth presence_;
     float shownPresence_ = 1.0f;
     bool log_ = false;

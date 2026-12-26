@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(rm_ui_brand "rm_brand.h" "rm::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/sendust-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/sendust-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/sendust-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/sendust-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/sendust-tile.svg")
 
 add_library(rm_ui STATIC
     include/rm/ui/editor.h

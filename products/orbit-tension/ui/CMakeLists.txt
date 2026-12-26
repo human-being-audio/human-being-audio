@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(co_ui_brand "co_brand.h" "co::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/orbit-tension-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/orbit-tension-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/orbit-tension-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/orbit-tension-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/orbit-tension-tile.svg")
 
 add_library(co_ui STATIC
     include/co/ui/editor.h

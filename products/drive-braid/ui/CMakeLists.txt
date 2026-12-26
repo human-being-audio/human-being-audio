@@ -1,6 +1,6 @@
-# The logotype, the mark and the icon's tile for the About page.
+# The logotype and the icon's tile for the About page.
 add_embedded_resources(xd_ui_brand "xd_brand.h" "xd::ui::brand"
-    "${PROJECT_SOURCE_DIR}/brand/logo/drive-braid-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/logo/drive-braid-mark-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/drive-braid-tile.svg")
+    "${PROJECT_SOURCE_DIR}/brand/logo/drive-braid-logotype-on-dark.svg;${PROJECT_SOURCE_DIR}/brand/icon/drive-braid-tile.svg")
 
 add_library(xd_ui STATIC
     include/xd/ui/editor.h
