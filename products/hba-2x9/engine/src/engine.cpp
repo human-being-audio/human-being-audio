@@ -53,6 +53,8 @@ constexpr ParamId macroParam(int k) noexcept {
     return static_cast<ParamId>(static_cast<int>(ParamId::macro1) + std::clamp(k, 0, kMacroCount - 1));
 }
 
+constexpr bool isMacro(ModSource s) noexcept { return s >= ModSource::macro1 && s <= ModSource::macro8; }
+
 // 0..7 for a macro source.
 constexpr int macroIndex(ModSource s) noexcept {
     return std::clamp(static_cast<int>(s) - static_cast<int>(ModSource::macro1), 0, kMacroCount - 1);
@@ -766,6 +768,10 @@ struct Voice {
     detail::AdsrEnvelope ampEnv{};
     detail::AdsrEnvelope filtEnv{};
     hba::dsp::XorShift32 noiseRng{0xCAFEBABEu};
+
+    // What the pitch, cutoff and detune laws gave last, kept while nothing moves them.
+    hba::dsp::LastExp2 osc1Ratio{}, osc2Ratio{}, subRatio{}, cutoff1Ratio{}, cutoff2Ratio{};
+    hba::dsp::LastValue<> detuneCurve{};
 
     void prepare(double osRate, std::uint32_t seed) {
         satL.prepare(osRate);
@@ -1913,6 +1919,31 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     std::array<hba::dsp::LaneTime, kLfoLaneCount> lastLfoTime{lfo1Set, lfo2Set};
 
     d.tuning.setRefPitch(static_cast<double>(params[ParamId::refPitch]));
+
+    // The matrix's routes to what each voice has of its own, in slot order. One whose source every voice shares is
+    // worked out once a sample (`value`); the rest are, on every oversampled sample of every voice.
+    struct VoiceRoute {
+        std::size_t slot = 0;
+        ModSource source = ModSource::off;
+        ModDest dest{};
+        double amount = 0.0, reach = 0.0, value = 0.0;
+        bool shared = false;
+    };
+    std::array<VoiceRoute, std::tuple_size_v<decltype(d.modMatrix)>> voiceRoutes{};
+    std::size_t voiceRouteCount = 0;
+    for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
+        const auto& slot = d.modMatrix[slotIdx];
+        if (slot.source == ModSource::off || slot.source == ModSource::count || std::abs(slot.amount) < 1.0e-4f ||
+            !modDestInfo(slot.dest).perVoice)
+            continue;
+        voiceRoutes[voiceRouteCount++] = {.slot = slotIdx,
+                                          .source = slot.source,
+                                          .dest = slot.dest,
+                                          .amount = static_cast<double>(slot.amount),
+                                          .reach = modDestInfo(slot.dest).reach,
+                                          .shared = slot.source == ModSource::modWheel || isMacro(slot.source)};
+    }
+
     for (int i = 0; i < numSamples; ++i) {
         const double cut1Base = d.smCutoff1.next(static_cast<double>(params[ParamId::cutoff1]));
         const double cut2Base = d.smCutoff2.next(static_cast<double>(params[ParamId::cutoff2]));
@@ -2224,6 +2255,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         const double o1Gain = mixGains.osc1 * kOscMixLevel;
         const double o2Gain = mixGains.osc2 * kOscMixLevel;
 
+        for (std::size_t r = 0; r < voiceRouteCount; ++r) {
+            auto& route = voiceRoutes[r];
+            if (!route.shared)
+                continue;
+            const double src =
+                route.source == ModSource::modWheel ? mw : macros[static_cast<std::size_t>(macroIndex(route.source))];
+            route.value = d.modMaps[route.slot](src) * route.amount * route.reach;
+        }
+
         std::array<float, 4> osBufL{};
         std::array<float, 4> osBufR{};
         std::array<float, 4> osDirectSub{};
@@ -2249,15 +2289,18 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     continue;
 
                 const auto& hm = v.held;
-                const double ampEnvVal = v.ampEnv.process(osDt, ampA * std::exp2(hm.ampA), ampD * std::exp2(hm.ampD),
-                                                          ampS + hm.ampS, ampR * std::exp2(hm.ampR));
+                const auto stageSec = [](double sec, double octaves) noexcept HBA_NONBLOCKING {
+                    return octaves == 0.0 ? sec : sec * std::exp2(octaves);
+                };
+                const double ampEnvVal = v.ampEnv.process(osDt, stageSec(ampA, hm.ampA), stageSec(ampD, hm.ampD),
+                                                          ampS + hm.ampS, stageSec(ampR, hm.ampR));
                 if (!v.ampEnv.active()) {
                     v.active = false;
                     v.lastEnvFilt = 0.0;
                     continue;
                 }
-                const double filtEnvVal = v.filtEnv.process(osDt, fltA * std::exp2(hm.fltA), fltD * std::exp2(hm.fltD),
-                                                            fltS + hm.fltS, fltR * std::exp2(hm.fltR));
+                const double filtEnvVal = v.filtEnv.process(osDt, stageSec(fltA, hm.fltA), stageSec(fltD, hm.fltD),
+                                                            fltS + hm.fltS, stageSec(fltR, hm.fltR));
                 v.lastEnvFilt = filtEnvVal;
                 v.punchEnv *= punchDecay;
                 v.playedVelocity += d.velocityCoef * (static_cast<double>(v.velocity) - v.playedVelocity);
@@ -2336,20 +2379,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
                 const double vKeyNorm = std::clamp((v.currentPitchMidi - 60.0) / 36.0, -1.0, 1.0);
 
-                for (std::size_t slotIdx = 0; slotIdx < d.modMatrix.size(); ++slotIdx) {
-                    const auto& slot = d.modMatrix[slotIdx];
-                    if (slot.source == ModSource::off || std::abs(slot.amount) < 1.0e-4f)
-                        continue;
+                for (std::size_t r = 0; r < voiceRouteCount; ++r) {
+                    const auto& route = voiceRoutes[r];
                     double src = 0.0;
-                    switch (slot.source) {
-                    case ModSource::off:
-                    case ModSource::count:
-                        continue;
+                    switch (route.source) {
                     case ModSource::velocity:
                         src = v.playedVelocity;
-                        break;
-                    case ModSource::modWheel:
-                        src = mw;
                         break;
                     case ModSource::aftertouch:
                         src = vPressure;
@@ -2375,16 +2410,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                     case ModSource::bend:
                         src = vWheel;
                         break;
-                    default: // the macros
-                        src = macros[static_cast<std::size_t>(macroIndex(slot.source))];
+                    default: // one every voice shares: `route.value` has it
                         break;
                     }
                     // The route's map bends its source first (straight through while it is empty). How far
                     // a full-depth route moves each destination comes from one table, which the editor
                     // draws from too.
                     const double val =
-                        d.modMaps[slotIdx](src) * static_cast<double>(slot.amount) * modDestInfo(slot.dest).reach;
-                    switch (slot.dest) {
+                        route.shared ? route.value : d.modMaps[route.slot](src) * route.amount * route.reach;
+                    switch (route.dest) {
                     case ModDest::cutoff1:
                         mCut1 += val;
                         break;
@@ -2530,14 +2564,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 }
 
                 const double punchSemi = (subShape == SubShape::directPunch) ? (18.0 * v.punchEnv) : 0.0;
-                const double unisonDetuneSemi = v.unisonDetuneFactor * hba::dsp::hyperDetuneCurve(vDetune) * 0.42;
+                const double unisonDetuneSemi =
+                    v.unisonDetuneFactor * v.detuneCurve(hba::dsp::hyperDetuneCurve, vDetune) * 0.42;
                 const double voiceMidi = v.currentPitchMidi + octaveSemi + vBend + pitchModSemi +
                                          envToPitchSt * filtEnvVal + punchSemi + unisonDetuneSemi;
                 const double glideDelta = v.currentPitchMidi - v.targetPitchMidi;
                 const double freq1Offset = glideDelta + octaveSemi + vBend + pitchModSemi + envToPitchSt * filtEnvVal +
                                            punchSemi + unisonDetuneSemi;
-                const double freq1 = std::clamp(d.tuning.noteToHz(v.note, freq1Offset), hba::dsp::midiToHz(8.0),
-                                                hba::dsp::midiToHz(127.0));
+                const double freq1 = std::clamp(d.tuning.noteToHz(v.note, freq1Offset, v.osc1Ratio),
+                                                hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(127.0));
 
                 const double vSync = std::clamp(syncBase + envToSync * filtEnvVal + mSync, 0.0, 1.0);
                 const double vFm = std::clamp(effFmBase + envToFm * filtEnvVal + mFm, 0.0, 1.0);
@@ -2552,8 +2587,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double syncSweepSemi = vSync * 24.0;
                 const double freq2Offset =
                     freq1Offset + osc2Semi + (osc2Fine + mFine) * 0.01 + syncSweepSemi + osc2PitchModSemi + mOsc2Semi;
-                const double freq2 = std::clamp(d.tuning.noteToHz(v.note, freq2Offset), hba::dsp::midiToHz(8.0),
-                                                hba::dsp::midiToHz(132.0));
+                const double freq2 = std::clamp(d.tuning.noteToHz(v.note, freq2Offset, v.osc2Ratio),
+                                                hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(132.0));
 
                 double o1L = 0.0, o1R = 0.0;
                 const double o1Ago =
@@ -2570,10 +2605,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 // Phase-coherent Sub Oscillator (-1 octave, or Direct Mono Sub Bypass!)
                 const double subFreq =
                     subShape == SubShape::directPunch
-                        ? std::clamp(d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + punchSemi - 12.0),
-                                     hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(110.0))
-                        : (std::clamp(d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + pitchModSemi +
-                                                                    envToPitchSt * filtEnvVal + punchSemi),
+                        ? std::clamp(
+                              d.tuning.noteToHz(v.note, glideDelta + octaveSemi + vBend + punchSemi - 12.0, v.subRatio),
+                              hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(110.0))
+                        : (std::clamp(d.tuning.noteToHz(v.note,
+                                                        glideDelta + octaveSemi + vBend + pitchModSemi +
+                                                            envToPitchSt * filtEnvVal + punchSemi,
+                                                        v.subRatio),
                                       hba::dsp::midiToHz(8.0), hba::dsp::midiToHz(127.0)) *
                            0.5);
                 const double subDt = std::clamp(subFreq / d.osRate, 1.0e-6, 0.45);
@@ -2609,15 +2647,16 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const double envOct = vEnvAmt * (0.45 + 0.55 * v.playedVelocity) * filtEnvVal * 5.2;
                 const double punchFiltOct = v.monoPunchMode ? (1.8 * v.punchEnv) : 0.0;
                 const double audioFmOct = filterFmDepth * 2.2 * o1Mono;
-                const double fc1 =
-                    std::clamp(cut1Base * std::exp2(ktOct + envOct + cut1OctMod + mCut1 + punchFiltOct + audioFmOct),
-                               22.0, 19500.0);
+                const double fc1 = std::clamp(
+                    cut1Base * v.cutoff1Ratio(ktOct + envOct + cut1OctMod + mCut1 + punchFiltOct + audioFmOct), 22.0,
+                    19500.0);
                 double fc2 = cut2Base;
                 if (cutoffLink) {
                     const double offsetRatio = cut2Base / 2400.0;
-                    fc2 = std::clamp(fc1 * offsetRatio * std::exp2(mCut2), 22.0, 19500.0);
+                    fc2 = std::clamp(fc1 * offsetRatio * v.cutoff2Ratio(mCut2), 22.0, 19500.0);
                 } else {
-                    fc2 = std::clamp(cut2Base * std::exp2(ktOct + envOct * 0.75 + cut2OctMod + mCut2), 22.0, 19500.0);
+                    fc2 = std::clamp(cut2Base * v.cutoff2Ratio(ktOct + envOct * 0.75 + cut2OctMod + mCut2), 22.0,
+                                     19500.0);
                 }
 
                 double sigL = mixL;

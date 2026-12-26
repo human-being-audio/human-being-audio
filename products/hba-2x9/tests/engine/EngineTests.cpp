@@ -11,6 +11,7 @@
 #include "shapers.h"
 #include "wavetables.h"
 
+#include <hba/core/test/held_laws.h>
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/probe.h>
@@ -3038,4 +3039,9 @@ TEST_CASE("Hard sync's steps are band-limited on both sides in every oscillator 
             CHECK(at880 < of.at880);
         }
     }
+}
+
+TEST_CASE("Holding a law's last answer changes no bit of the sound", "[engine][held-laws]") {
+    hba::core::test::checkHoldingChangesNothing(vl::kParams, vl::fromNormalised, 4, {{"filtEnvAmt", 0.0f}},
+                                                {45, 52, 52, 48, 57, 40, 40});
 }

@@ -80,6 +80,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `gain.h`
     - `harmonic_phase.h`
     - `lane_math.h` (shared Motion clocks, phase integration and edit transitions)
+    - `last_value.h` (`LastValue`: a law's last answer, worked out again only when a number it is given changes)
     - `limiter.h`
     - `loop_math.h` (`hba::dsp::loop`: powers, sines and magnitudes without a branch or a library call, for loops over a spectrum's bins that must vectorise)
     - `nonblocking.h`
@@ -158,6 +159,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
       - a preset as a release before a label was renamed wrote it (`hba/core/test/renamed.h`: `restoreOldLabel`)
+      - an engine that holds its laws' last answers (`last_value.h`) playing the bits of one that works each out afresh, one setting moved at a time (`hba/core/test/held_laws.h`: `checkHoldingChangesNothing`, given both engines by the product's player, `held_laws_player.h`, through `hba_held_laws_tests` in `cmake/StudioHelpers.cmake`)
   - `modules/visage-ui` (`hba_visage_ui`):
     - single embedded Inter font bundle (`hba::ui::fonts`)
     - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
