@@ -230,8 +230,8 @@ bool PluginModel::nothingToExport(ui::ExportKind kind) const {
     if (!(request == exportAsked_)) {
         exportAsked_ = std::move(request);
         // A clip with nothing for MIDI has no note for a WAV either; an empty one is what costs a play through.
-        const bool midi = clipIsEmpty(exportAsked_, ClipFile::midi);
-        exportEmpty_ = {midi, midi || clipIsEmpty(exportAsked_, ClipFile::wav)};
+        const bool midi = clipIsEmpty(*exportAsked_, ClipFile::midi);
+        exportEmpty_ = {midi, midi || clipIsEmpty(*exportAsked_, ClipFile::wav)};
     }
     return exportEmpty_[static_cast<std::size_t>(kind)];
 }

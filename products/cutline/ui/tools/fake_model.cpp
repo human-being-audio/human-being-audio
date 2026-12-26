@@ -161,7 +161,7 @@ ExportState FakeModel::exportState(ExportKind kind) const {
     if (!(request == exportAsked_)) {
         exportAsked_ = std::move(request);
         for (const ClipFile file : {ClipFile::midi, ClipFile::wav})
-            exportEmpty_[static_cast<std::size_t>(file)] = clipIsEmpty(exportAsked_, file);
+            exportEmpty_[static_cast<std::size_t>(file)] = clipIsEmpty(*exportAsked_, file);
     }
     const auto i = static_cast<std::size_t>(kind);
     return exportEmpty_[i] ? ExportState::nothing : exports_[i];
