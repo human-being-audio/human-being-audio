@@ -4088,6 +4088,69 @@ class SweepDepthTests(unittest.TestCase):
             )
 
 
+class JobTimeoutTests(unittest.TestCase):
+    def test_every_job_has_its_own_timeout(self):
+        gaps = repo_rules.job_timeout_gaps(repo_rules.tracked_files())
+        if gaps:
+            self.fail(
+                "GitHub lets a job without `timeout-minutes` hang for six hours, holding a runner. Give it a limit "
+                "a few times its longest run (`gh run view <id> --json jobs`):\n" + "\n".join(gaps)
+            )
+
+    def test_job_timeout_gaps_name_each_job(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    ".github/workflows/a.yml": "on: push\n\njobs:\n"
+                    "  hangs:\n"
+                    "    runs-on: ubuntu-26.04\n"
+                    "    steps:\n"
+                    "      - timeout-minutes: 5\n"
+                    "        run: a step's limit is not the job's\n\n"
+                    "  limited:\n"
+                    "    runs-on: ubuntu-26.04\n"
+                    "    timeout-minutes: 10\n"
+                    "    steps:\n"
+                    "      - run: true\n\n"
+                    "  called:\n"
+                    "    uses: ./.github/workflows/b.yml\n",
+                    ".github/actions/b/action.yml": "runs:\n  using: composite\n  steps:\n    - run: true\n",
+                },
+            )
+            self.assertEqual(repo_rules.job_timeout_gaps(files, root), [".github/workflows/a.yml: hangs"])
+
+
+class ClonePinTests(unittest.TestCase):
+    def test_every_clone_checks_the_commit_it_got(self):
+        hits = repo_rules.unchecked_clone_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "A tag or a branch can be moved to other code. After `git clone`, compare `git rev-parse HEAD` with "
+                "the commit pinned beside the tag, and stop when they differ, as livecut.yml does for the VST3 "
+                "SDK:\n" + "\n".join(hits)
+            )
+
+    def test_unchecked_clone_hits_name_each_step(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            clone = "git clone --depth 1 --branch v1 https://example.com/sdk"
+            files = _write_tree(
+                root,
+                {
+                    ".github/workflows/a.yml": "jobs:\n  a:\n    steps:\n"
+                    f"      - name: By tag\n        run: {clone}\n"
+                    f"      - name: Checked\n        run: |\n          {clone}\n"
+                    '          test "$(git -C sdk rev-parse HEAD)" = "$COMMIT"\n'
+                    f"      # {clone}\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.unchecked_clone_hits(files, root), [".github/workflows/a.yml:4: - name: By tag"]
+            )
+
+
 class AptStepTests(unittest.TestCase):
     def test_every_step_that_installs_with_apt_has_its_own_timeout(self):
         gaps = repo_rules.apt_step_timeout_gaps(repo_rules.tracked_files())

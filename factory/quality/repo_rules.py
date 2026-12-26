@@ -3824,6 +3824,29 @@ def apt_step_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return gaps
 
 
+def job_timeout_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow jobs with steps and no `timeout-minutes` of their own."""
+    gaps: list[str] = []
+    for path in sorted(files):
+        if not path.startswith(".github/workflows/") or not path.endswith((".yml", ".yaml")):
+            continue
+        if not (root / path).is_file():
+            continue
+        for job, block in _workflow_jobs((root / path).read_text(encoding="utf-8")).items():
+            if re.search(r"(?m)^    steps:", block) and not re.search(r"(?m)^    timeout-minutes:\s*\d", block):
+                gaps.append(f"{path}: {job}")
+    return gaps
+
+
+def unchecked_clone_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Workflow steps that clone a repository and never read which commit they got."""
+    return [
+        f"{path}:{number}: {body[0].strip()}"
+        for path, number, body in _workflow_steps(files, root)
+        if any("git clone " in line for line in body) and not any("rev-parse HEAD" in line for line in body)
+    ]
+
+
 def playwright_apt_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Workflow steps that have Playwright install its browsers' Ubuntu packages itself."""
     hits: list[str] = []

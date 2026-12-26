@@ -421,7 +421,7 @@ Use the last command after installation on a test machine with verification tool
 is `%CommonProgramFiles%\Avid\Audio\Plug-Ins`. The Windows component stages a replacement alongside the old
 bundle and checks the previous installation against its adjacent hash receipt before upgrading or removing it.
 Run that component with `/S /REMOVE` for a silent removal. A foreign or edited bundle and an interrupted swap
-require inspection. Keep the `.previous` folder and receipt until recovery. Mac packages request whole-bundle
+require inspection. A receipt whose bundle is gone is deleted, and the installation goes on. Keep the `.previous` folder and receipt until recovery. Mac packages request whole-bundle
 upgrades at a fixed destination. These components are for local qualification only. Installer
 signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
 and retail Pro Tools validation still precede public distribution.

@@ -17,6 +17,8 @@ permissions:
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: 4
   VST3SDK_TAG: v3.8.1_build_84
+  # The commit the tag must name. Its tree pins each submodule's.
+  VST3SDK_COMMIT: 3cdf9ca5d1f5b1b21e0a86832aa4abe55607bd96
   ARTEFACTS: build/ci/Livecut_artefacts/Release
   CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm-cache
   HBA_TOOLS_DIR: ${{ github.workspace }}/.tools
@@ -120,7 +122,7 @@ jobs:
         if: ${{ !inputs.build_only }}
         with:
           path: .vst3validator
-          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_TAG }}
+          key: vst3sdk-validator-${{ runner.os }}-${{ env.VST3SDK_COMMIT }}
 
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pluginval
@@ -183,6 +185,11 @@ jobs:
           VAL_BIN="$GITHUB_WORKSPACE/.vst3validator/validator"
           if [[ ! -x "$VAL_BIN" ]]; then
             git clone --depth 1 --branch "$VST3SDK_TAG" https://github.com/steinbergmedia/vst3sdk "$RUNNER_TEMP/vst3sdk"
+            head=$(git -C "$RUNNER_TEMP/vst3sdk" rev-parse HEAD)
+            if [[ "$head" != "$VST3SDK_COMMIT" ]]; then
+              echo "::error::$VST3SDK_TAG of the VST3 SDK is $head, not the pinned $VST3SDK_COMMIT"
+              exit 1
+            fi
             git -C "$RUNNER_TEMP/vst3sdk" submodule update --init --depth 1 base cmake pluginterfaces public.sdk
             cmake -S "$RUNNER_TEMP/vst3sdk" -B "$RUNNER_TEMP/vst3sdk/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DSMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF \
@@ -208,6 +215,10 @@ jobs:
             $sdk = Join-Path $env:RUNNER_TEMP 'vst3sdk'
             git clone --depth 1 --branch $env:VST3SDK_TAG https://github.com/steinbergmedia/vst3sdk $sdk
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $head = git -C $sdk rev-parse HEAD
+            if ($head -ne $env:VST3SDK_COMMIT) {
+              throw "$env:VST3SDK_TAG of the VST3 SDK is $head, not the pinned $env:VST3SDK_COMMIT"
+            }
             git -C $sdk submodule update --init --depth 1 base cmake pluginterfaces public.sdk
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             cmake -S $sdk -B "$sdk\build" -G Ninja -DCMAKE_BUILD_TYPE=Release `

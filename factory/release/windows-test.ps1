@@ -21,6 +21,8 @@ $app = Join-Path $env:ProgramFiles "$env:PUBLISHER\$env:NAME\$env:NAME.exe"
 . "$PSScriptRoot/windows-common.ps1"
 $publisher = Test-Signature $installer
 $uninstaller = Join-Path (Split-Path $app) 'Uninstall.exe'
+# A bundle deleted by hand leaves its receipt, which must stop neither the install nor the uninstall below.
+foreach ($plugin in $aaxBundles) { New-Item -Force -Path "$($plugin.Aax).hba-installed" -Value 'stale' | Out-Null }
 Invoke-Installer $installer '/S'
 try {
     foreach ($file in @($plugins.PE) + $claps + @($app, $uninstaller)) {
@@ -84,4 +86,19 @@ try {
 }
 foreach ($file in @($plugins.PE) + $claps + @($app) + @($aaxBundles | ForEach-Object { $_.Aax; "$($_.Aax).hba-installed" })) {
     if (Test-Path -LiteralPath $file) { throw "Uninstall left $file behind" }
+}
+# A bundle the studio did not install stays as it is, with a stale receipt beside it or none.
+if (!$env:PLUGIN_LIST) {
+    foreach ($plugin in $aaxBundles) {
+        New-Item -ItemType Directory -Path $plugin.Aax | Out-Null
+        Set-Content -LiteralPath "$($plugin.Aax)\foreign.txt" -Value 'foreign'
+        foreach ($stale in $false, $true) {
+            if ($stale) { Set-Content -LiteralPath "$($plugin.Aax).hba-installed" -Value 'stale' }
+            $refused = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if (!$refused.ExitCode -or (Get-Content -LiteralPath "$($plugin.Aax)\foreign.txt") -ne 'foreign') {
+                throw "The installer took over $($plugin.Aax), which it did not install"
+            }
+        }
+        Remove-Item -Recurse -LiteralPath $plugin.Aax, "$($plugin.Aax).hba-installed"
+    }
 }
