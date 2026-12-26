@@ -46,8 +46,8 @@ you have and report it.
   adding it.
 
 ## Build and test
-Export these in every shell that builds, so ccache hits across worktrees:
-`export CCACHE_BASEDIR=<main checkout root> CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=12G`
+ccache hits across worktrees by itself: configuring writes its settings into the build folder. Export no `CCACHE_*`
+variable. `CCACHE_BASEDIR` stops that file being written, and `CCACHE_MAXSIZE` in one shell is undone by the next.
 
 - Build products one at a time, from `products/<slug>`, with the dev and engine presets as in `AGENTS.md`. Keep at
   most three build folders, delete each once it passes, and delete all of yours before you report. Disk is
