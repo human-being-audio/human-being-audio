@@ -939,7 +939,7 @@ class CatalogueNameTests(unittest.TestCase):
                     "products/ab/patterns/akai-swing.json": "{}\n",
                     "products/ab/presets/Rhodes Keys/01-warm.json": '{"name": "Warm"}\n',
                     "products/ab/packaging/macos/scripts/preinstall": 'echo "Kemper"\n',
-                    "cmake/Product.h.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
+                    "cmake/Product.cpp.in": '// Roland\nconstexpr auto kName = "@NAME@ for Serum users";\n',
                     "factory/release/windows.nsi": '!define WELCOME "Like a Nord"\n',
                     "factory/release/test_release.py": '"Nord"\n',
                     "products/ab/presets/03-red-chili.json": '{"name": "Red Chili", "drive": "Chili", "m": "Curry Drive"}\n',
@@ -956,7 +956,7 @@ class CatalogueNameTests(unittest.TestCase):
             self.assertEqual(
                 hits,
                 [
-                    "cmake/Product.h.in:2: Serum",
+                    "cmake/Product.cpp.in:2: Serum",
                     "factory/release/windows.nsi:1: Nord",
                     "products/ab/README.md:1: MS-20",
                     "products/ab/README.md:2: Moog",
@@ -1467,8 +1467,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.product_warning_gaps(repo_rules.tracked_files())
         if gaps:
             self.fail(
-                "Every product CMake library or executable must link its `<ns>_warnings` target "
-                "(from `hba_product_setup` in `cmake/StudioProject.cmake`):\n" + "\n".join(gaps)
+                "Every product CMake library, executable or plug-in must link its `<ns>_warnings` target "
+                "(from `hba_product_setup` in `cmake/StudioProject.cmake`). A plug-in without it also compiles "
+                "JUCE with other flags than the rest do, so none of it comes from their compile cache:\n"
+                + "\n".join(gaps)
             )
 
     def test_every_engine_enforces_nonblocking(self):
@@ -2538,6 +2540,34 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps = repo_rules.unlisted_module_headers(set(files), root)
         self.assertEqual(gaps, ["modules/a/include/hba/a/two.h: not in modules/a/CMakeLists.txt"])
 
+    def test_the_headers_every_editor_source_reads_leave_out_the_json_library(self):
+        hits = repo_rules.json_in_light_headers(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Every editor source reads these headers, and the JSON library adds about a second to compiling each. "
+                "Include hba/core/user_library_types.h or renamed_name.h, and the codecs only where they are used:\n"
+                + "\n".join(hits)
+            )
+
+    def test_json_in_light_headers_follows_includes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "modules/visage-ui/include/hba/kit/model.h": "#include <hba/core/library.h>\n",
+                    "modules/core/include/hba/core/library.h": "#include <hba/core/codec.h>\n#include <string>\n",
+                    "modules/core/include/hba/core/codec.h": "#include <nlohmann/json.hpp>\n",
+                    "products/p/core/include/p/renamed.h": '#include "p/names.h"\n',
+                    "products/p/core/include/p/names.h": "",
+                    "products/p/core/include/p/preset.h": "#include <hba/core/codec.h>\n",
+                },
+            )
+            hits = repo_rules.json_in_light_headers(files, root)
+        self.assertEqual(
+            hits, ["modules/visage-ui/include/hba/kit/model.h: through modules/core/include/hba/core/codec.h"]
+        )
+
     def test_test_probes_stay_off_the_shipped_include_path(self):
         hits = repo_rules.shipped_probe_hits(repo_rules.tracked_files())
         if hits:
@@ -3092,11 +3122,20 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                         "add_executable(a_tool tool.cpp)\n"
                         "target_link_libraries(a_tool PRIVATE a_core)\n"
                     ),
+                    "products/a/plugin/CMakeLists.txt": (
+                        "juce_add_plugin(A\n    FORMATS AU VST3)\n"
+                        "target_link_libraries(A PRIVATE a_core a_warnings)\n"
+                        "juce_add_plugin(Bare FORMATS VST3)\n"
+                        "target_link_libraries(Bare PRIVATE a_core)\n"
+                    ),
                 },
             )
             self.assertEqual(
                 repo_rules.product_warning_gaps(files, root),
-                ["products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings"],
+                [
+                    "products/a/CMakeLists.txt: target a_tool does not link <ns>_warnings",
+                    "products/a/plugin/CMakeLists.txt: target Bare does not link <ns>_warnings",
+                ],
             )
 
     def test_realtime_exclusions_belong_to_the_target(self):

@@ -35,7 +35,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `hba_clap_plugins`, which wraps each plug-in in a CLAP beside its VST3 and Audio Unit, on every platform but iOS: JUCE builds no CLAP
     - `hba_standalone_devices`, which gives every Linux app JACK beside ALSA, opening libjack only where it is installed, and GPL-3.0 Windows apps (Livecut Redux) ASIO beside WASAPI and DirectSound (non-GPL Windows standalone apps use WASAPI and DirectSound without linking the ASIO SDK)
     - `HBA_AAX`, off by default and in CI, which adds an unsigned AAX on macOS and Windows: each plug-in lists `${HBA_aax_format}` last in its FORMATS beside its `AAX_CATEGORY`, every AAX reports `studio.json`'s `aaxManufacturerCode` and offers no multi-mono, no instrument's AAX registers for AudioSuite, and [the AAX workflow](factory/release/README.md#build-aax-for-pro-tools-developer) builds and checks each bundle with control surface pages from its parameter reference
-  - `Product.h.in` (the product's identity, `studio/Product.h`, which `hba_product` generates into the product's `hba_studio_ui` target beside the studio mark its About page draws)
+  - `include/studio/Product.h` and `Product.cpp.in` (the product's identity: a header every product shares, whose values `hba_product` compiles into the product's `hba_studio_ui` target beside the studio mark its About page draws, so a file that reads them is one compile for all products)
   - `StudioQuality.cmake`
   - `RunTidy.cmake`
   - `VisageClasses.cmake` and `CheckVisageClasses.cmake` (the Visage Objective-C classes each product renames with its own prefix on macOS, and the test that a built bundle holds no other)
@@ -80,6 +80,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `gain.h`
     - `harmonic_phase.h`
     - `lane_math.h` (shared Motion clocks, phase integration and edit transitions)
+    - `last_value.h` (`LastValue`: a law's last answer, worked out again only when a number it is given changes)
     - `limiter.h`
     - `loop_math.h` (`hba::dsp::loop`: powers, sines and magnitudes without a branch or a library call, for loops over a spectrum's bins that must vectorise)
     - `nonblocking.h`
@@ -125,7 +126,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - All audio-path functions are zero-allocation and `[[clang::nonblocking]]` compatible.
   - `modules/core` (`hba_core`):
     - shared serialization, binary export & math primitives:
-      - `preset_json.h`
+      - `preset_json.h`, and `renamed_name.h` (the names a release changed, without the JSON library)
       - `preset_codec.h` (`PresetCodec<Traits>`: a product's presets and session state on `preset_json.h`, its studio, schema or flat layout declared in its traits, with `cleanFloat` and fixed-decimal rounding)
       - `preset_order.h` (the order of factory presets in the plug-in and the snapshot editor, with `InitFirst`, `CategoryOrder`, `snapshotBank` and `stepPresetIndex`)
       - `preset_canon.h`
@@ -147,7 +148,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - the rows Granular, Spectral and Additive read, written once for every product's table as `lane_params.h` writes Motion's (`sample_engine_params.h`: `SampleField`, `sampleRows`, `kPartialLimit`; Kindred's pads and Kymogram's voices)
     - how values read and are typed (`value_text.h`: units, formatting, parsing)
     - the Quality step a bounce plays at (`render_quality.h`)
-    - the JSON of the player's favourites and saved shapes (`user_library.h`)
+    - the JSON of the player's favourites and saved shapes (`user_library.h`), and what the kit shows of them (`user_library_types.h`, without the JSON library)
     - Mutate's variation drawn from the shares a product's table marks and pulled back until it plays within the level limit (`mutate.h`: `drawMutation`, `mutateWithinLevel`, `measureLevel`, `kMutateMaxRiseDb`)
     - MIDI learn's table, which controller moves which host parameter, decided on the audio thread through atomics alone (`midi_learn.h`: `MidiLearn`, the controllers and parameters never learned and why)
     - the bass-and-drums material Diptych's and Pole Field's renderers play and their library prints are measured over (`test_signals.h`)
@@ -159,6 +160,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - what a render costs, other work on the machine left out (`hba/core/test/render_clock.h`: `threadSeconds`, for a render on the test's own thread, and `leastMs`, for one that starts threads)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
       - a preset as a release before a label was renamed wrote it (`hba/core/test/renamed.h`: `restoreOldLabel`)
+      - an engine that holds its laws' last answers (`last_value.h`) playing the bits of one that works each out afresh, one setting moved at a time (`hba/core/test/held_laws.h`: `checkHoldingChangesNothing`, given both engines by the product's player, `held_laws_player.h`, through `hba_held_laws_tests` in `cmake/StudioHelpers.cmake`)
   - `modules/visage-ui` (`hba_visage_ui`):
     - single embedded Inter font bundle (`hba::ui::fonts`)
     - studio dark-chrome colour tokens, `colour::lerpArgb`/`scaleRgb`, `fontPx`, the one place a font is made and always with its display's scale, and the `Live` flag (`theme.h`)
@@ -264,7 +266,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - saving a user preset the one way every product does (`preset_save.h`: `writeUserPreset`, which never overwrites unasked and reports why a write failed, and `PresetSaveFlow`, the name / replace-or-rename / error conversation; `preset_save_dialog.h`: `PresetSaveDialog`, that conversation in the studio's dialogs, owned by each `PluginModel`)
       - the player's preset files (`preset_files.h`, no JUCE: sub-folders as categories, rename, import, export and the trash via `system_trash.h`, none overwriting unasked)
       - the library's actions on them (`preset_library.h`: `PresetLibrary`, which `StudioPluginEditor` wires for every product)
-      - a product's presets as one bank: factory and the player's, the session's name, load, step and save (`studio_preset_bank.h`: `StudioPresetBank<Traits>`, the traits naming the product's preset, stores, name property, opening preset (and whether the bank loads it) and the factory's and player's orders)
+      - a product's presets as one bank: factory, read once a process, and the player's, the session's name, load, step and save (`studio_preset_bank.h`: `StudioPresetBank<Traits>`, the traits naming the product's preset, stores, name property, opening preset (and whether the bank loads it) and the factory's and player's orders)
       - a model's parameters with host gestures and undo, two fingers on one parameter included (`parameter_gestures.h`: `ParameterGestureModel`, which the next one builds on and Livecut Redux's model uses directly)
       - the editor model every product's `PluginModel` derives from: parameters with gestures, Undo, Redo and A/B, presets and the save conversation, favourites and shapes, MIDI learn, the Mutate amount, and the matrix's routes and the Motion curves where the product keeps them (`studio_plugin_model.h`: `StudioPluginModel<Model, Processor, Id>`)
       - the processor every product's `PluginProcessor` derives from: the product's name, an editor, MIDI in, the factory presets as the host's programs, MIDI learn's host, an instrument's bypass (its block played unheard, so nothing let go meanwhile hangs), and the session written and read back as XML (`studio_processor.h`: `StudioProcessor<Processor>`)

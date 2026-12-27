@@ -2,7 +2,7 @@
 // The factory presets Livecut Redux renamed, by what its sessions and favourites saved before.
 #pragma once
 
-#include <hba/core/preset_json.h>
+#include <hba/core/renamed_name.h>
 
 #include <array>
 

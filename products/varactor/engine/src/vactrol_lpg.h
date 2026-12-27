@@ -6,6 +6,7 @@
 
 #include "vr/dsp_law.h"
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -23,6 +24,15 @@ struct VactrolLpg {
     // 2-pole ZDF TPT SVF state (exact match to vr::law::lpgResponse in small-signal regime)
     double ic1 = 0.0;
     double ic2 = 0.0;
+
+    // The cell's rates, which only the sample rate and the decay controls move, and the LED curve while its envelope
+    // holds.
+    struct CellRates {
+        double strikeDecay = 0.0, riseFast = 0.0, riseSlow = 0.0;
+    };
+    hba::dsp::LastValue<1, CellRates> cellRates{};
+    hba::dsp::LastValue<2> fallFast{}, fallSlow{};
+    hba::dsp::LastValue<> ledCurve{};
 
     void reset() noexcept HBA_NONBLOCKING {
         strikeEnv = 0.0;
@@ -66,11 +76,19 @@ struct VactrolLpg {
         const double safeFs = std::max(fs, 8000.0);
 
         // Strike impulse decays over ~16 ms (like a 292e trigger pulse into the LED).
-        const double strikeDecay = std::exp(-1.0 / (0.016 * safeFs));
-        strikeEnv *= strikeDecay;
+        const auto& rates = cellRates(
+            [](double rate) noexcept HBA_NONBLOCKING {
+                return CellRates{std::exp(-1.0 / (0.016 * rate)), 1.0 - std::exp(-1.0 / (0.0022 * rate)),
+                                 1.0 - std::exp(-1.0 / (0.018 * rate))};
+            },
+            safeFs);
+        const auto fall = [](double tau, double rate) noexcept HBA_NONBLOCKING {
+            return 1.0 - std::exp(-1.0 / (tau * rate));
+        };
+        strikeEnv *= rates.strikeDecay;
 
         // Compute instantaneous LED drive current (0..1).
-        const double envCurved = law::waldorfCvCurve(std::clamp(modEnv, 0.0, 1.0));
+        const double envCurved = ledCurve(law::waldorfCvCurve, std::clamp(modEnv, 0.0, 1.0));
         double ledTarget = strikeEnv * (0.25 + 0.95 * std::clamp(lpgStrike, 0.0, 1.0)) + accentBoost * 0.45;
         if (mode != LpgMode::ping) {
             ledTarget += lpgEnvAmt * envCurved;
@@ -85,19 +103,17 @@ struct VactrolLpg {
         const double decaySec = std::clamp(lpgDecayMs, 15.0, 2400.0) * 0.001;
         const double damp = std::clamp(lpgDamp, 0.0, 1.0);
 
-        const double alphaRiseFast = 1.0 - std::exp(-1.0 / (0.0022 * safeFs));
         const double tauFast = std::max(0.010, decaySec * (0.38 + 0.35 * (1.0 - damp)));
-        const double alphaFallFast = 1.0 - std::exp(-1.0 / (tauFast * safeFs));
+        const double alphaFallFast = fallFast(fall, tauFast, safeFs);
         if (ledTarget > vFast)
-            vFast += alphaRiseFast * (ledTarget - vFast);
+            vFast += rates.riseFast * (ledTarget - vFast);
         else
             vFast += alphaFallFast * (ledTarget - vFast);
 
-        const double alphaRiseSlow = 1.0 - std::exp(-1.0 / (0.018 * safeFs));
         const double tauSlow = slowSeconds(lpgDecayMs, lpgDamp);
-        const double alphaFallSlow = 1.0 - std::exp(-1.0 / (tauSlow * safeFs));
+        const double alphaFallSlow = fallSlow(fall, tauSlow, safeFs);
         if (ledTarget > vSlow)
-            vSlow += alphaRiseSlow * (ledTarget - vSlow);
+            vSlow += rates.riseSlow * (ledTarget - vSlow);
         else
             vSlow += alphaFallSlow * (ledTarget - vSlow);
 
@@ -107,23 +123,47 @@ struct VactrolLpg {
         return conductance;
     }
 
-    // Core 2-pole ZDF TPT resonant low-pass + VCA at arbitrary conductance (used live AND in TruthTests).
-    double processAudio(double in, LpgMode mode, double baseCutoffHz, double lpgRes, double gCds, double fs,
-                        bool nonlinear = true) noexcept HBA_NONBLOCKING {
-        const double vca = law::vactrolVcaGain(mode, baseCutoffHz, gCds);
-        if (mode == LpgMode::vca) {
-            ic1 = 0.0;
-            ic2 = 0.0;
-            return in * vca;
-        }
+    // How open the gate stands at one conductance: its level and its filter's coefficients, the same for both sides
+    // and for every oversampled sample the cell holds still for.
+    struct Opening {
+        double vca = 1.0, a1 = 0.0, a2 = 0.0, a3 = 0.0, rail = 1.0;
+        bool filters = true;
+    };
+    static Opening opening(LpgMode mode, double baseCutoffHz, double lpgRes, double gCds,
+                           double fs) noexcept HBA_NONBLOCKING {
+        Opening o;
+        o.vca = law::vactrolVcaGain(mode, baseCutoffHz, gCds);
+        o.filters = mode != LpgMode::vca;
+        if (!o.filters)
+            return o;
         const double safeFs = std::max(fs, 8000.0);
         const double fc = std::clamp(law::vactrolCutoffHz(baseCutoffHz, gCds), 25.0, safeFs * 0.45);
         const double g = std::tan(law::kPi * fc / safeFs);
         const double R = law::lpgDampingR(lpgRes);
         const double k = 2.0 * R;
-        const double a1 = 1.0 / (1.0 + g * (g + k));
-        const double a2 = g * a1;
-        const double a3 = g * a2;
+        o.a1 = 1.0 / (1.0 + g * (g + k));
+        o.a2 = g * o.a1;
+        o.a3 = g * o.a2;
+        o.rail = law::stateRail(4.0, safeFs);
+        return o;
+    }
+
+    // Core 2-pole ZDF TPT resonant low-pass + VCA at arbitrary conductance (used live AND in TruthTests).
+    double processAudio(double in, LpgMode mode, double baseCutoffHz, double lpgRes, double gCds, double fs,
+                        bool nonlinear = true) noexcept HBA_NONBLOCKING {
+        return play(in, opening(mode, baseCutoffHz, lpgRes, gCds, fs), nonlinear);
+    }
+
+    double play(double in, const Opening& o, bool nonlinear = true) noexcept HBA_NONBLOCKING {
+        const double vca = o.vca;
+        if (!o.filters) {
+            ic1 = 0.0;
+            ic2 = 0.0;
+            return in * vca;
+        }
+        const double a1 = o.a1;
+        const double a2 = o.a2;
+        const double a3 = o.a3;
 
         const double v3 = in - ic2;
         const double v1 = a1 * ic1 + a2 * v3;
@@ -134,7 +174,7 @@ struct VactrolLpg {
         const double next1 = 2.0 * v1 - ic1;
         const double next2 = 2.0 * v2 - ic2;
         if (nonlinear) {
-            const double rail = law::stateRail(4.0, safeFs);
+            const double rail = o.rail;
             ic1 = rail * std::tanh(next1 / rail);
             ic2 = rail * std::tanh(next2 / rail);
         } else {

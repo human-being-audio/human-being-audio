@@ -7,6 +7,7 @@
 #include "vt/resonator_law.h"
 
 #include <hba/core/test/click.h>
+#include <hba/core/test/held_laws.h>
 #include <hba/dsp/probe.h>
 
 #include <catch2/catch_approx.hpp>
@@ -1164,4 +1165,9 @@ TEST_CASE("A synced lane runs on while the song is stopped, at any block size", 
         REQUIRE(loudest > 0.05);
         CHECK(apart < 1.0e-4);
     }
+}
+
+TEST_CASE("Holding a law's last answer changes no bit of the sound", "[engine][held-laws]") {
+    hba::core::test::checkHoldingChangesNothing(
+        vt::kParams, vt::fromNormalized, 8, {{"filtEnvAmt", 0.0f}, {"glideMs", 0.0f}}, {45, 52, 52, 48, 57, 40, 40});
 }

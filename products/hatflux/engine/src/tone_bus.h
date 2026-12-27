@@ -5,6 +5,7 @@
 
 #include "ss/dsp_law.h"
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/random.h>
 
@@ -19,6 +20,7 @@ namespace ss::dsp {
 struct TptHighpass {
     double ic1eq = 0.0;
     double ic2eq = 0.0;
+    hba::dsp::LastTan warp{};
 
     void reset() noexcept HBA_NONBLOCKING {
         ic1eq = 0.0;
@@ -29,7 +31,7 @@ struct TptHighpass {
         const double fc = std::clamp(cutoffHz, 20.0, fs * 0.44);
         const double r = std::clamp(res01, 0.0, 0.92);
         const double q = 0.70710678 / std::max(0.12, 1.0 - 0.86 * r);
-        const double g = std::tan(law::kPi * fc / fs);
+        const double g = warp(law::kPi * fc / fs);
         const double k = 1.0 / q;
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
@@ -47,6 +49,7 @@ struct TptHighpass {
 struct TptLowpass {
     double ic1eq = 0.0;
     double ic2eq = 0.0;
+    hba::dsp::LastTan warp{};
 
     void reset() noexcept HBA_NONBLOCKING {
         ic1eq = 0.0;
@@ -56,7 +59,7 @@ struct TptLowpass {
     double tick(double x, double cutoffHz, double q, double fs) noexcept HBA_NONBLOCKING {
         const double fc = std::clamp(cutoffHz, 800.0, fs * 0.44);
         const double qSafe = std::clamp(q, 0.5, 2.5);
-        const double g = std::tan(law::kPi * fc / fs);
+        const double g = warp(law::kPi * fc / fs);
         const double k = 1.0 / qSafe;
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
@@ -73,13 +76,15 @@ struct TptLowpass {
 // Exact 1-Pole Bilinear Shelving Tilt EQ pivoted at 2.2 kHz (matches ss::law::tiltResponse to <= 0.01 dB!).
 struct ShelvingTilt {
     double s = 0.0;
+    hba::dsp::LastTan warp{};
+    hba::dsp::LastValue<> highGain{};
 
     void reset() noexcept HBA_NONBLOCKING { s = 0.0; }
 
     double tick(double x, double tilt, double fs) noexcept HBA_NONBLOCKING {
         const double t = std::clamp(tilt, -1.0, 1.0);
         constexpr double kPivotHz = 2200.0;
-        const double g = std::tan(law::kPi * std::min(kPivotHz, fs * 0.40) / fs);
+        const double g = warp(law::kPi * std::min(kPivotHz, fs * 0.40) / fs);
         const double a = g / (1.0 + g);
         const double v = (x - s) * a;
         const double lp = v + s;
@@ -87,7 +92,8 @@ struct ShelvingTilt {
         if (std::abs(t) < 1.0e-6)
             return x;
         const double hp = x - lp;
-        const double hiGain = std::pow(10.0, (t * 7.5) / 20.0);
+        const double hiGain =
+            highGain([](double at) noexcept HBA_NONBLOCKING { return std::pow(10.0, (at * 7.5) / 20.0); }, t);
         const double loGain = 1.0 / hiGain;
         return loGain * lp + hiGain * hp;
     }
@@ -169,6 +175,12 @@ struct StickExciter {
         brushEnv = (type == StickType::brushWire) ? v : (v * 0.12 * hardness);
     }
 
+    struct Turn {
+        double c = 1.0, s = 0.0;
+    };
+    hba::dsp::LastExp brushDecay{}, noisePole{};
+    hba::dsp::LastValue<2, Turn> ring{};
+
     double tick(double fs, StickType type, double hardness) noexcept HBA_NONBLOCKING {
         if (contactPhase >= 1.0 && brushEnv < 1.0e-5 && (ringRe * ringRe + ringIm * ringIm) < 1.0e-10)
             return 0.0;
@@ -216,19 +228,24 @@ struct StickExciter {
             hertzEnv = contactAmp * s * std::sqrt(std::max(0.0, s)); // Physical Hertzian sin^(3/2) contact law!
         }
         const double brushTau = (type == StickType::brushWire) ? 0.072 : 0.020;
-        brushEnv *= std::exp(-invFs / brushTau);
+        brushEnv *= brushDecay(-invFs / brushTau);
 
         const double w = law::kTwoPi * std::min(clickHz, safeFs * 0.42) * invFs;
-        const double r = std::exp(-invFs / std::max(0.0006, ringMs * 0.001));
-        const double c = std::cos(w) * r;
-        const double s = std::sin(w) * r;
+        const auto& turn = ring(
+            [](double at, double decay) noexcept HBA_NONBLOCKING {
+                const double r = std::exp(decay);
+                return Turn{std::cos(at) * r, std::sin(at) * r};
+            },
+            w, -invFs / std::max(0.0006, ringMs * 0.001));
+        const double c = turn.c;
+        const double s = turn.s;
         const double nRe = c * ringRe - s * ringIm;
         const double nIm = s * ringRe + c * ringIm;
         ringRe = nRe;
         ringIm = nIm;
 
         const double white = nextWhite() * hba::dsp::noiseRateScale(safeFs);
-        const double lpG = 1.0 - std::exp(-law::kTwoPi * (2600.0 + 10500.0 * h) * invFs);
+        const double lpG = 1.0 - noisePole(-law::kTwoPi * (2600.0 + 10500.0 * h) * invFs);
         lp += lpG * (white - lp);
         const double noiseSnap =
             (type == StickType::brushWire) ? (white - lp * 0.72) * brushEnv * 0.48 : lp * hertzEnv * 0.72;
@@ -247,6 +264,11 @@ struct OverheadRoom {
     std::array<std::array<double, kMaxAp>, 2> apL{};
     std::array<std::array<double, kMaxAp>, 2> apR{};
     std::array<int, 2> apIdxL{};
+    struct Blend {
+        double dry = 1.0, wet = 0.0;
+    };
+    hba::dsp::LastExp dampPole{}, highpassPole{};
+    hba::dsp::LastValue<1, Blend> balance{};
     std::array<int, 2> apIdxR{};
 
     std::array<std::array<double, kMaxDelay>, 4> fdn{};
@@ -340,7 +362,7 @@ struct OverheadRoom {
         constexpr std::array<double, 4> kBaseMs{6.7, 10.9, 15.7, 22.3};
         const double sizeMult = 0.55 + 1.45 * sz;
         const double fb = 0.24 + 0.54 * sz;
-        const double dampG = 1.0 - std::exp(-law::kTwoPi * (3800.0 + 6200.0 * (1.0 - sz * 0.5)) / safeFs);
+        const double dampG = 1.0 - dampPole(-law::kTwoPi * (3800.0 + 6200.0 * (1.0 - sz * 0.5)) / safeFs);
 
         std::array<double, 4> r{};
         for (int k = 0; k < 4; ++k) {
@@ -371,15 +393,20 @@ struct OverheadRoom {
         // 180 Hz room wet HPF keeps studio drum overheads crisp and mud-free!
         const double wetRawL = 0.58 * (r[0] + r[2]) + 0.24 * (r[1] - r[3]);
         const double wetRawR = 0.58 * (r[1] + r[3]) + 0.24 * (r[2] - r[0]);
-        const double hpG = 1.0 - std::exp(-law::kTwoPi * 180.0 / safeFs);
+        const double hpG = 1.0 - highpassPole(-law::kTwoPi * 180.0 / safeFs);
         hpL += hpG * (wetRawL - hpL);
         hpR += hpG * (wetRawR - hpR);
         const double wetL = wetRawL - hpL;
         const double wetR = wetRawR - hpR;
 
         const double m = std::clamp(mix, 0.0, 1.0);
-        const double dry = std::cos(m * 0.5 * law::kPi * 0.72);
-        const double wet = std::sin(m * 0.5 * law::kPi);
+        const auto& blend = balance(
+            [](double at) noexcept HBA_NONBLOCKING {
+                return Blend{std::cos(at * 0.5 * law::kPi * 0.72), std::sin(at * 0.5 * law::kPi)};
+            },
+            m);
+        const double dry = blend.dry;
+        const double wet = blend.wet;
         ioL = ioL * dry + wetL * wet * 0.78;
         ioR = ioR * dry + wetR * wet * 0.78;
     }
@@ -393,6 +420,8 @@ struct VintageClockCrunch {
     double holdL = 0.0;
     double holdR = 0.0;
     double phase = 0.0;
+    hba::dsp::LastValue<> clockHz{};
+    hba::dsp::LastExp prePole{};
     TptLowpass reconL{};
     TptLowpass reconR{};
     std::uint32_t rng = 0x91e10da5u;
@@ -423,9 +452,10 @@ struct VintageClockCrunch {
         const double safeFs = std::max(fs, 8000.0);
         // Classic vintage sampler clock 44.1 kHz -> 12.0 kHz with gentle analog input anti-alias LPF
         // (eliminates harsh 8-bit foldback aliasing on airy shakers & cymbals while keeping warm 12-bit punch!)
-        const double targetClock = 44100.0 * std::pow(12000.0 / 44100.0, c);
+        const double targetClock =
+            clockHz([](double at) noexcept HBA_NONBLOCKING { return 44100.0 * std::pow(12000.0 / 44100.0, at); }, c);
         const double preHz = std::clamp(targetClock * 0.80, 5200.0, safeFs * 0.44);
-        const double preA = 1.0 - std::exp(-law::kTwoPi * preHz / safeFs);
+        const double preA = 1.0 - prePole(-law::kTwoPi * preHz / safeFs);
         preLpL += preA * (ioL - preLpL);
         preLpR += preA * (ioR - preLpR);
 

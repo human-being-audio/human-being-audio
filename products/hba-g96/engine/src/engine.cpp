@@ -747,6 +747,9 @@ struct Engine::BuiltInBank {
 std::shared_ptr<const Engine::BuiltInBank> Engine::acquireBuiltInBank(double sampleRate) {
     static std::mutex cacheMutex;
     static std::unordered_map<std::int64_t, std::weak_ptr<const Engine::BuiltInBank>> cache;
+    // Kept for the next engine at its rate: the library measures each preset with an engine of its own, one after
+    // another, and a plug-in can be closed and opened again.
+    static std::shared_ptr<const Engine::BuiltInBank> newest;
 
     const std::int64_t key = static_cast<std::int64_t>(std::llround(sampleRate * 1000.0));
     {
@@ -789,6 +792,7 @@ std::shared_ptr<const Engine::BuiltInBank> Engine::acquireBuiltInBank(double sam
             return existing;
     }
     cache[key] = built;
+    newest = built;
     return built;
 }
 

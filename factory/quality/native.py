@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import functools
+import itertools
 import json
 import os
 import posixpath
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NamedTuple, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import catalog
@@ -43,6 +48,17 @@ class Plan(PlanBase):
     windows_batches: list[str]
     macos_batches: list[str]
     lint_shared: str
+
+
+class JobResult(NamedTuple):
+    name: str
+    conclusion: str | None
+    passed_steps: frozenset[str]
+
+
+class PassedRun(NamedTuple):
+    url: str
+    jobs: list[JobResult]
 
 
 class AllowanceRow(TypedDict):
@@ -436,7 +452,7 @@ WEBSITE_INPUTS = re.compile(
     r"\.claude/skills/hba-product-media/scripts/profiles\.json$|"
     r"products/[^/]+/core/.*params\.(?:h|cpp)$|"
     r"modules/dsp/include/hba/dsp/adaa\.h$|modules/core/include/hba/core/mutate\.h$|"
-    r"modules/core/include/hba/core/history\.h$|cmake/Product\.h\.in$|"
+    r"modules/core/include/hba/core/history\.h$|cmake/Product\.cpp\.in$|"
     r"modules/plugin-host/include/hba/host/studio_preset_bank\.h$|"
     r"factory/catalog\.py$|factory/release/(?:release\.py|store\.py|linux\.sh|linux-bundle\.sh|pluginval\.sh|"
     r"clap-validator\.sh|former-names\.json|installer-history\.json|fixtures/store/)"
@@ -542,12 +558,26 @@ def builds_plugin_modules(product: str, root: Path = ROOT) -> bool:
     return path.is_file() and re.search(r"\bhba_(?:product_plugin|add_plugin_modules)\(", cmake_text(path)) is not None
 
 
+def builds_recall_tests(product: str, root: Path = ROOT) -> bool:
+    """Whether `product` has a saved session, without which its build leaves RECALL_TESTS out (hba_add_recall_tests)."""
+    return (root / "factory/release/fixtures" / f"{product}.vststate").is_file()
+
+
+def shared_lint_units(product: str, root: Path = ROOT) -> frozenset[str]:
+    """The SHARED_LINT_UNITS `product` compiles as every other does. A product without the plug-in modules may compile
+    some of them in its own tests, against JUCE settings of its own."""
+    if not builds_plugin_modules(product, root):
+        return frozenset()
+    return SHARED_LINT_UNITS if builds_recall_tests(product, root) else SHARED_LINT_UNITS - {RECALL_TESTS}
+
+
 def shared_lint_product(ubuntu_batches: Sequence[str], root: Path = ROOT) -> str:
     """The Ubuntu product whose clang-tidy check reads the shared modules' units for the whole run (lint): the last
-    product of the last batch, which has the fewest products, that builds the plug-in modules. Empty when none does:
-    then every product checks every unit it compiles."""
+    product of the last batch, which has the fewest products, that builds the plug-in modules and, if any does, the
+    recall tests. Empty when none builds them: then every product checks every unit it compiles."""
     dealt = [product for batch in reversed(ubuntu_batches) for product in reversed(batch.split())]
-    return next((product for product in dealt if builds_plugin_modules(product, root)), "")
+    builders = [product for product in dealt if builds_plugin_modules(product, root)]
+    return next((product for product in builders if builds_recall_tests(product, root)), next(iter(builders), ""))
 
 
 def places(lane: Lane, batch: str) -> list[str]:
@@ -1073,8 +1103,9 @@ def plan_checks(
     base: str | None = None,
     queue_passed: bool = False,
 ) -> Plan:
-    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing, so main's own
-    build repeats none of it when the queue passed every commit in its range (passed_by_queue)."""
+    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing, here or in the
+    pull request's own run of the same tree (without_passed_lanes), so main's own build repeats none of it when the
+    queue passed every commit in its range (passed_by_queue)."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     if event == "pull_request":
@@ -1420,14 +1451,133 @@ def queue_heads() -> set[str]:
 
 
 def passed_by_queue(base: str | None, green: Collection[str], cwd: Path = ROOT) -> bool:
-    """Whether the merge queue passed every commit since `base`. The queue plans a candidate as main_checks does and
-    main then moves to that very commit, so the head of a green queue run (`green`) is a tree main need not test
-    again. No base, no commits or one commit without a green run answers no."""
+    """Whether the merge queue passed every commit since `base`. The queue plans a candidate as main_checks does, leaves
+    out only what a pull request's run passed on that very tree (without_passed_lanes), and main then moves to that
+    very commit, so the head of a green queue run (`green`) is a tree main need not test again. No base, no commits or
+    one commit without a green run answers no."""
     if not base:
         return False
     found = subprocess.run(["git", "rev-list", f"{base}..HEAD"], cwd=cwd, check=False, capture_output=True, text=True)
     commits = found.stdout.split()
     return found.returncode == 0 and bool(commits) and set(commits) <= set(green)
+
+
+GATE = "Studio PR checks"
+# The lanes a queue run may leave to the pull request's own run, and what each calls its jobs: these run the same steps,
+# at the same depth, for both. Windows, macOS and Livecut sample or skip their tests for a pull request, and the factory
+# job compiles the gain study for one only when the change reaches it.
+REUSABLE_LANES = {
+    "ubuntu": "Ubuntu x64",
+    "format": "format",
+    "python": "Python checks",
+    "realtime": "RealtimeSanitizer",
+    "modules": "Shared C++ modules",
+    "stage-app": "stage-app",
+    "website": "website",
+}
+# The runner image, Ubuntu's packages and the releases that the Python and website tests read all move on, so an older
+# pass says less about now.
+REUSE_WITHIN = datetime.timedelta(hours=3)
+# The most of a pull request's events that GitHub gives at once.
+EVENTS_READ = 100
+
+
+def record_name(base: str | None, cwd: Path = ROOT) -> str:
+    """What a pull request's run calls the artifact that says which tree it tests, and against which commit: GitHub's
+    API gives such a run the pull request's head, never the merge it checked out. The same tree on the same base is the
+    same change, so both runs select, lint and format-check the same lines."""
+    tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=cwd, text=True).strip()
+    return f"studio-tree-{tree}-{base}"
+
+
+def passed_by_pull_request(record: str) -> PassedRun | None:
+    """The green run that left `record`, the queue candidate's tree and base, for the queued pull request.
+    None, which tests everything, when GitHub does not answer or the newest such run leaves any doubt. An earlier
+    commit's run is in doubt: it followed that commit's own workflow, which could name any tree. So is one against
+    another base, which followed that branch's workflow, and one that could read a cache only an earlier commit's
+    workflow can have saved. So is a run that someone re-ran: a check may have failed on this tree before it passed."""
+    try:
+        repo = os.environ["GITHUB_REPOSITORY"]
+        queued = re.fullmatch(r"refs/heads/gh-readonly-queue/main/pr-(\d+)-\w+", os.environ["GITHUB_REF"])
+        if not queued:
+            raise ValueError(f"{os.environ['GITHUB_REF']} is not a pull request's place in main's queue")
+        number = int(queued[1])
+
+        def read(path: str, *options: str) -> dict:
+            command = ["gh", "api", f"repos/{repo}/{path}", *options]
+            answer = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=60)
+            return json.loads(answer.stdout)
+
+        records = read(f"actions/artifacts?name={record}")["artifacts"]
+        if not records:
+            raise ValueError("no pull request's run tested this tree on this base")
+        run = read(f"actions/runs/{max(records, key=lambda found: found['id'])['workflow_run']['id']}")
+        listed = read(f"actions/runs/{run['id']}/jobs?per_page=100")
+        jobs = [
+            JobResult(
+                job["name"],
+                job["conclusion"],
+                frozenset(step["name"] for step in job["steps"] if step["conclusion"] == "success"),
+            )
+            for job in listed["jobs"]
+        ]
+        history = read(f"issues/{number}/events?per_page={EVENTS_READ}", "--jq", "{events: [.[].event]}")["events"]
+        caches = read(f"actions/caches?ref=refs/pull/{number}/merge")["total_count"]
+        # Every one the run's branch ever had, closed ones too: the run says only which are open now.
+        branch = urllib.parse.quote(f"{repo.split('/')[0]}:{run['head_branch']}", safe="")
+        ever = read(f"pulls?state=all&head={branch}", "--jq", "{pulls: [.[] | [.number, .base.ref]]}")["pulls"]
+        # GitHub lists each open pull request with the head it has now, not the one the run tested.
+        heads = {(pr["number"], pr["head"]["sha"]) for pr in run["pull_requests"]}
+        created = datetime.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        age = datetime.datetime.now(datetime.timezone.utc) - created
+        for trusted, doubt in (
+            (run["event"] == "pull_request", "is not a pull request's"),
+            (run["path"] == ".github/workflows/native.yml", "is another workflow's"),
+            (run["head_repository"]["full_name"] == repo, "comes from a fork"),
+            ((number, run["head_sha"]) in heads, "did not test the queued pull request's last commit"),
+            (ever == [[number, "main"]], "may have tested another pull request of its branch"),
+            (
+                len(history) < EVENTS_READ and not any("base" in event for event in history),
+                "may be from before the pull request's base changed",
+            ),
+            (caches == 0, "could read a cache its own pull request saved"),
+            (run["run_attempt"] == 1, "was run again"),
+            (age < REUSE_WITHIN, f"is over {REUSE_WITHIN} old"),
+            (listed["total_count"] == len(jobs), "has more jobs than were read"),
+            ((GATE, "success") in [(job.name, job.conclusion) for job in jobs], f"has not passed {GATE}"),
+        ):
+            if not trusted:
+                raise ValueError(f"{run['html_url']} {doubt}")
+        return PassedRun(run["html_url"], jobs)
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError, AttributeError) as error:
+        print(f"Testing everything because no earlier run can stand in: {error!r}", file=sys.stderr)
+        return None
+
+
+def passed_lanes(plan: Plan, jobs: Sequence[JobResult]) -> list[str]:
+    """The lanes of `plan` that `jobs`, an earlier run's of the same tree, passed whole: every job of the lane
+    succeeded and, in a lane of products, so did the step of each product the plan asks for."""
+
+    def passed(lane: str, name: str) -> bool:
+        ran = [job for job in jobs if job.name == name or job.name.startswith((f"{name} (", f"{name} / "))]
+        steps = {step for job in ran for step in job.passed_steps}
+        products = {"ubuntu": plan["products"], "realtime": plan["realtime"]}.get(lane, [])
+        return {job.conclusion for job in ran} == {"success"} and all(f"{p} · {name}" in steps for p in products)
+
+    return [lane for lane in plan["jobs"] if lane in REUSABLE_LANES and passed(lane, REUSABLE_LANES[lane])]
+
+
+def without_passed_lanes(plan: Plan, record: str) -> Plan:
+    """The queue's `plan` less the lanes that the pull request's own run passed on the candidate's very tree."""
+    run = passed_by_pull_request(record)
+    lanes = passed_lanes(plan, run.jobs) if run else []
+    if not run or not lanes:
+        return plan
+    note = f"Not run again, because {run.url} passed them on this tree: {', '.join(lanes)}."
+    print(note, file=sys.stderr)
+    with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8") as summary:
+        summary.write(note + "\n")
+    return {**plan, "jobs": [job for job in plan["jobs"] if job not in lanes]}
 
 
 def main_checks(
@@ -1657,6 +1807,34 @@ def editor_commands(
 
 
 SHARED_LINT_TARGETS = frozenset({"hba_studio_kit", "hba_visage_ui", "hba_clap_probe"})
+# The plug-in host's units that every product building the plug-in modules compiles in its own targets, from the same
+# text (same_text), so one product's check reads them for all. A file only some products compile is never listed: the
+# shared product may not be one of them, and nobody would check it.
+RECALL_TESTS = "modules/plugin-host/tests/RecallTests.cpp"
+SHARED_LINT_UNITS = frozenset(
+    {
+        "modules/plugin-host/src/midi_expression.cpp",
+        "modules/plugin-host/src/system_trash.cpp",
+        "modules/plugin-host/testing/src/x11_errors.cpp",
+        "modules/plugin-host/testing/vst3_probe.cpp",
+        "modules/plugin-host/tests/AboutTests.cpp",
+        "modules/plugin-host/tests/EditorDialogTests.cpp",
+        "modules/plugin-host/tests/EditorMenuTests.cpp",
+        "modules/plugin-host/tests/HostFormatTests.cpp",
+        "modules/plugin-host/tests/MidiLearnTests.cpp",
+        "modules/plugin-host/tests/ModelEditTests.cpp",
+        "modules/plugin-host/tests/ProgramListTests.cpp",
+        RECALL_TESTS,
+        "modules/plugin-host/tests/RenderTests.cpp",
+        "modules/plugin-host/tests/StereoAnalysisTests.cpp",
+        "modules/plugin-host/tests/UndoTests.cpp",
+    }
+)
+# What a product's build folder holds that is the same in every product's: the dependencies' and shared modules' own
+# generated headers, and the studio mark.
+NEUTRAL_OUTPUT = re.compile(
+    r"^products/[^/]+/build/(?:[^/]+/)+?(?:_deps|studio-[\w-]+|juce_binarydata_hba_studio_art)/"
+)
 
 
 def compiling_targets(objects: Iterable[str]) -> set[str | None]:
@@ -1674,29 +1852,80 @@ def checked_elsewhere(
     shared: str | None,
     outputs: Mapping[str, Iterable[str]] | None = None,
     depends: Mapping[str, Iterable[str]] | None = None,
+    changes: Sequence[str] | None = None,
+    root: Path = ROOT,
 ) -> set[str]:
     """The units of `units` that the run's shared lint product checks instead of `product`: those every object file of
-    which a SHARED_LINT_TARGETS target compiles, and whose last compilation (`depends`, build_depends) read no identity
-    `product`'s build generates. A unit with no recorded outputs or dependencies stays `product`'s."""
+    which a SHARED_LINT_TARGETS target compiles, and the SHARED_LINT_UNITS that `shared` compiles too, when their last
+    compilation (`depends`, build_depends) read no file of `product`'s own. A unit with no recorded outputs or
+    dependencies stays `product`'s, and so do the SHARED_LINT_UNITS when `changes` holds its own compile settings, whose
+    definitions reach them there and which `shared`'s check does not read."""
     if not shared or shared == product:
         return set()
     empty: dict[str, Iterable[str]] = {}
     output_map = outputs if outputs is not None else empty
     depend_map = depends if depends is not None else empty
+    alike = shared_lint_units(product, root) & shared_lint_units(shared, root)
+    if any(path.startswith(f"products/{product}/") and COMPILE_SETTINGS.search(path) for path in changes or ()):
+        alike = frozenset()
 
     def shared_compile(unit: str) -> bool:
         targets = compiling_targets(output_map.get(unit, ()))
         return (
             bool(targets)
-            and targets <= SHARED_LINT_TARGETS
+            and (targets <= SHARED_LINT_TARGETS or unit in alike)
             and unit in depend_map
             and not any(
-                path.startswith(f"products/{product}/") and path.endswith("/studio/Product.h")
-                for path in depend_map[unit]
+                path.startswith(f"products/{product}/") and not NEUTRAL_OUTPUT.match(path) for path in depend_map[unit]
             )
         )
 
     return {unit for unit in units if shared_compile(unit)}
+
+
+def preprocessed(command: Mapping[str, object]) -> str:
+    """What the compiler reads for one compile_commands.json entry once every include and macro is expanded."""
+    arguments = shlex.split(str(command["command"]))
+    if Path(arguments[0]).name == "ccache":
+        del arguments[0]
+    output = arguments.index("-o")
+    del arguments[output : output + 2]
+    arguments.remove("-c")
+    return subprocess.run(
+        [*arguments, "-E", "-P", "-w"], cwd=str(command["directory"]), check=True, capture_output=True, text=True
+    ).stdout
+
+
+def same_text(product: str, commands: Mapping[str, Sequence[Mapping[str, object]]], folder: Path) -> None:
+    """Hold every product this runner builds to one text for each of `commands`' units: the first product writes it to
+    `folder` and each after it must preprocess the same. It is what lets one product's check stand for the others', and
+    ccache hand one object to them all."""
+    folder.mkdir(parents=True, exist_ok=True)
+
+    def check(unit: str) -> str | None:
+        kept = folder / f"{unit.replace('/', '-')}.txt"
+        for text in sorted({preprocessed(command) for command in commands[unit]}):
+            if not kept.is_file():
+                kept.write_text(f"{product}\n{text}", encoding="utf-8")
+                continue
+            first, _, expected = kept.read_text(encoding="utf-8").partition("\n")
+            if text != expected:
+                here, there = next(
+                    pair
+                    for pair in itertools.zip_longest(text.splitlines(), expected.splitlines())
+                    if pair[0] != pair[1]
+                )
+                return f"{unit}\n  {product}: {(here or '').strip()[:200]}\n  {first}: {(there or '').strip()[:200]}"
+        return None
+
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as pool:
+        apart = [difference for difference in pool.map(check, sorted(commands)) if difference]
+    if apart:
+        raise SystemExit(
+            "These shared units compile differently in two products, so each product compiles its own and one's "
+            "clang-tidy check no longer stands for the other's. Declare the value and define it in one product-owned "
+            "file, as studio/Product.h does, or take the unit out of native.SHARED_LINT_UNITS:\n" + "\n".join(apart)
+        )
 
 
 def lint(
@@ -1706,11 +1935,16 @@ def lint(
     runner: str,
     tidy: str,
     shared: str | None = None,
+    text_folder: Path | None = None,
 ) -> None:
     paths: dict[str, set[str]] = {}
     outputs: dict[str, set[str]] = {}
+    alike: dict[str, list[Mapping[str, object]]] = {}
+    shared_units = shared_lint_units(product)
     for path, absolute, command in studio_commands(ROOT, product, build):
         paths.setdefault(path, set()).add(absolute)
+        if path in shared_units:
+            alike.setdefault(path, []).append(command)
         output_name = command.get("output")
         directory_name = command.get("directory")
         if isinstance(output_name, str) and isinstance(directory_name, str):
@@ -1719,7 +1953,10 @@ def lint(
     if not paths:
         raise SystemExit(f"No studio translation units in {build} for {product}")
     depends = build_depends(build, outputs)
-    elsewhere = checked_elsewhere(product, set(paths), shared, outputs, depends)
+    elsewhere = checked_elsewhere(product, set(paths), shared, outputs, depends, changes)
+    if text_folder:
+        due = lint_inputs(product, set(alike), changes, depends)
+        same_text(product, {unit: alike[unit] for unit in due}, text_folder)
     selected = sorted(lint_inputs(product, set(paths) - elsewhere, changes, depends))
     print(
         f"{product}: checking {len(selected)} of {len(paths)} studio translation units"
@@ -1751,6 +1988,11 @@ def main() -> None:
         action="store_true",
         help="with --event main: only refresh main's caches when the merge queue passed every commit since --base",
     )
+    plan.add_argument(
+        "--trust-pull-request",
+        action="store_true",
+        help="with --event merge_group: leave out the Linux lanes the pull request's own run passed on this very tree",
+    )
     number = actions.add_parser("places", help="number a batch's products as step outputs for its lane's steps")
     number.add_argument("lane", choices=tuple(BATCH))
     number.add_argument("products", nargs="*")
@@ -1762,6 +2004,12 @@ def main() -> None:
         "--shared",
         default=os.environ.get("HBA_LINT_SHARED"),
         help="the run's product that checks the shared modules' units; unset, every product does",
+    )
+    check.add_argument(
+        "--same-text",
+        type=Path,
+        default=os.environ.get("HBA_SAME_TEXT") or None,
+        help="a folder the products of one runner share, to hold their shared units to one preprocessed text",
     )
     check.add_argument("--runner", required=True)
     check.add_argument("--tidy", required=True)
@@ -1787,6 +2035,10 @@ def main() -> None:
             keys_changed=lambda path: cache_keys_changed(args.base, path),
             queue_passed=args.trust_queue and passed_by_queue(args.base, queue_heads()),
         )
+        if args.trust_pull_request:
+            result = without_passed_lanes(result, record_name(args.base))
+        if args.event == "pull_request":
+            print(f"record={record_name(args.base)}")
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
     elif args.action == "places":
@@ -1796,7 +2048,8 @@ def main() -> None:
             print(f"::error title={args.lane} batch::{error}")
             sys.exit(1)
     elif args.action == "lint":
-        lint(args.product, args.build, changed_files(args.base), args.runner, args.tidy, args.shared)
+        changes = changed_files(args.base)
+        lint(args.product, args.build, changes, args.runner, args.tidy, args.shared, args.same_text)
     else:
         selected = args.products or products
         if set(selected) - set(products):

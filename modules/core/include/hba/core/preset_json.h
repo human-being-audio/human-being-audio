@@ -2,6 +2,7 @@
 // Shared JSON codec helpers for HBA studio presets and modulation curves.
 #pragma once
 
+#include <hba/core/renamed_name.h>
 #include <hba/dsp/curve.h>
 
 #include <nlohmann/json.hpp>
@@ -17,28 +18,6 @@
 namespace hba::core {
 
 using Json = nlohmann::ordered_json;
-
-// A name a release changed (a choice's label, a factory preset's name, a favourite's key): what a preset,
-// session or library saved as `was` loads as `is`. Each product lists its own; one that renamed nothing has none.
-struct Renamed {
-    std::string_view was;
-    std::string_view is;
-};
-
-// `name` as it reads now.
-constexpr std::string_view renamedTo(std::string_view name, std::span<const Renamed> renamed) noexcept {
-    for (const Renamed& r : renamed)
-        if (r.was == name)
-            return r.is;
-    return name;
-}
-
-// `name` as it reads now, unless `owned(name)`: a release renames its own presets, never one of the player's that
-// has the old name.
-template <typename Owned>
-constexpr std::string_view renamedUnlessOwned(std::string_view name, std::span<const Renamed> renamed, Owned&& owned) {
-    return owned(name) ? name : renamedTo(name, renamed);
-}
 
 inline constexpr std::array<std::string_view, 3> kSegmentNames{"line", "smooth", "hold"};
 

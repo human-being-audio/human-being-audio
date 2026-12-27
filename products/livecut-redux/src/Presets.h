@@ -67,6 +67,7 @@ class Presets {
     static std::optional<lc::PresetData> parseUser(std::string_view json);
 
   private:
+    static const std::vector<lc::PresetData>& factoryPresets();
     void applyValues(const lc::PresetData& data);
     void selectPreset(const std::string& name, int index);
     void syncIndexFromName();

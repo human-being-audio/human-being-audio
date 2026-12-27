@@ -16,6 +16,7 @@
 #include "ss/preset.h"
 
 #include <hba/core/test/sweep.h>
+#include <hba/core/test/held_laws.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/svf.h>
 
@@ -1334,4 +1335,9 @@ TEST_CASE("Every way of letting a key go sends an Envelope Motion lane past its 
     }
     // With nothing played there is nothing to release.
     CHECK(phases(0, allNotesOff) == phases(0, [](ss::Engine&) {}));
+}
+
+TEST_CASE("Holding a law's last answer changes no bit of the sound", "[engine][held-laws]") {
+    hba::core::test::checkHoldingChangesNothing(ss::kParams, ss::fromNormalized, 6, {{"grooveMode", 0.0f}},
+                                                {42, 46, 54, 54, 49, 44, 51, 61, 66, 66});
 }
