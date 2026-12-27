@@ -1343,6 +1343,7 @@ CACHE_INPUTS = {
     "cmake/StudioHelpers.cmake": EVERY_NATIVE_CACHE,
     "cmake/StudioProject.cmake": EVERY_NATIVE_CACHE,
     "cmake/native-presets.json": EVERY_NATIVE_CACHE,
+    "cmake/realtime/library_inline.h": ("realtime",),
     "cmake/ubuntu-26.04-packages.txt": ("ubuntu",),
     # The Ubuntu packages' cache key hashes the script, and the action spells the key.
     "cmake/apt-install.sh": ("ubuntu", "realtime", "modules"),

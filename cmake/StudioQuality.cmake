@@ -8,6 +8,15 @@ add_custom_target(studio-lint
         "-DSCRIPT=${hba_quality_script}" -P "${CMAKE_CURRENT_LIST_DIR}/RunTidy.cmake"
     USES_TERMINAL VERBATIM)
 
+if(HBA_RTSAN)
+    # Catch2 has nothing to watch, and the header would cost its hundred sources a third more to compile. The library's
+    # own unrolling pragmas can't hold where its loops are inlined first.
+    set(watched "$<AND:$<COMPILE_LANGUAGE:CXX>,$<NOT:$<STREQUAL:$<TARGET_PROPERTY:NAME>,Catch2>>>")
+    add_compile_options("$<${watched}:SHELL:-include \"${CMAKE_CURRENT_LIST_DIR}/realtime/library_inline.h\">"
+        "$<${watched}:-Wno-pass-failed>")
+    unset(watched)
+endif()
+
 function(hba_realtime_suite target)
     set(spec)
     if(ARGC GREATER 1)
@@ -23,6 +32,10 @@ function(hba_realtime_suite target)
         set(spec TEST_SPEC "${ARGV1}")
     endif()
     target_compile_definitions(${target} PRIVATE HBA_RTSAN)
+    set(realtime "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/realtime")
+    target_sources(${target} PRIVATE "${realtime}/nested_watch.cpp" "${realtime}/WatchTests.cpp")
+    target_link_options(${target} PRIVATE
+        "LINKER:--wrap=__rtsan_realtime_enter,--wrap=__rtsan_realtime_exit")
     catch_discover_tests(${target} ${spec} DISCOVERY_MODE PRE_TEST PROPERTIES LABELS realtime)
     add_custom_target(realtime-engine DEPENDS ${target})
 endfunction()

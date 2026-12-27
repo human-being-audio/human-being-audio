@@ -1821,6 +1821,12 @@ def product_warning_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return gaps
 
 
+# How a plug-in's audio thread enters its engine, declared (a type before the name), not called.
+_ENTRY_POINT = re.compile(
+    r"\b(?!(?:return|else|new)\b)\w[\w:<>&*]*\s+(process|reset|clearAudio|noteOn|noteOff|allNotesOff)\s*\("
+)
+
+
 def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:
     gaps: list[str] = []
     for slug in slugs:
@@ -1849,9 +1855,16 @@ def nonblocking_gaps(slugs: Iterable[str], files: Collection[str], root: Path = 
         has_process = False
         for path in headers:
             code = strip_c(read(root / path, errors="replace"))
-            if re.search(r"\bvoid\s+process\s*\([^)]*\)[^{;]*\b[A-Z]+_NONBLOCKING\b", code, re.S):
-                has_process = True
-                break
+            for entry in _ENTRY_POINT.finditer(code):
+                depth, end = 1, entry.end()
+                while depth and end < len(code):
+                    depth += {"(": 1, ")": -1}.get(code[end], 0)
+                    end += 1
+                if re.match(r"[^;{=]*\b[A-Z]+_NONBLOCKING\b", code[end:]):
+                    has_process |= entry.group(1) == "process"
+                else:
+                    line = code.count("\n", 0, entry.start(1)) + 1
+                    gaps.append(f"{path}:{line}: {entry.group(1)}(...) is not marked HBA_NONBLOCKING")
         if not has_process:
             gaps.append(f"{slug}: no engine header declares process(...) with HBA_NONBLOCKING or <NS>_NONBLOCKING")
     return gaps
@@ -1864,16 +1877,33 @@ SWEEP_HEADER = "modules/core/testing/include/hba/core/test/sweep.h"
 _REALTIME_SUITE = re.compile(r"\bhba_realtime_suite\s*\(\s*([^\s)]+)([^)]*)\)")
 
 
+NONBLOCKING_HEADER = "modules/dsp/include/hba/dsp/nonblocking.h"
+# What stops RealtimeSanitizer watching a function that is marked: a mark that expands to something else in its build,
+# and the compiler's and the runtime's own ways to leave code out.
+_UNWATCHED = re.compile(
+    r"\brealtime_sanitizer\b|\bno_sanitize\w*|\b__rtsan_\w+|\b__rtsan::\w+"
+    r"|^[ \t]*#[ \t]*(?:define|undef)[ \t]+HBA_NONBLOCKING\b"
+    r"|^[ \t]*#[ \t]*define[ \t]+[A-Z]+_NONBLOCKING\b(?![ \t]+HBA_NONBLOCKING\b)",
+    re.M,
+)
+
+
 def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     """Where a product keeps a test or its code from RealtimeSanitizer: a suite that runs only the tests it names (a
     tag a test must have, a name, or Catch's "*", which runs the hidden ones too), a tag without a matching
-    clock discovery or Livecut core exception, and a source other than SWEEP_HEADER that reads HBA_RTSAN."""
+    clock discovery or Livecut core exception, a source other than SWEEP_HEADER that reads HBA_RTSAN, and one that
+    stops the sanitizer watching what is marked (_UNWATCHED)."""
     gaps: list[str] = []
     for path in sorted(files):
         if not path.startswith(("products/", "modules/")) or not (root / path).is_file():
             continue
         if Path(path).name == "CMakeLists.txt":
             text = _strip_cmake_comments(read(root / path, errors="replace"))
+            gaps += [
+                f"{path}:{number}: `-fno-sanitize` stops RealtimeSanitizer watching"
+                for number, line in enumerate(text.splitlines(), 1)
+                if "-fno-sanitize" in line
+            ]
             for suite in _REALTIME_SUITE.finditer(text):
                 target = suite.group(1)
                 serial = {
@@ -1900,6 +1930,14 @@ def realtime_suite_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
                     f"{path}:{number}: reads HBA_RTSAN"
                     for number, line in enumerate(strip_c(text).splitlines(), 1)
                     if re.search(r"\bHBA_RTSAN\b", line)
+                ]
+            if any(word in text for word in ("sanitize", "__rtsan", "_NONBLOCKING")) and _UNWATCHED.search(text):
+                code = strip_c(text)
+                gaps += [
+                    f"{path}:{code.count(chr(10), 0, hit.start()) + 1}: `{hit.group().strip()}` stops "
+                    "RealtimeSanitizer watching"
+                    for hit in _UNWATCHED.finditer(code)
+                    if path != NONBLOCKING_HEADER or "#" not in hit.group()
                 ]
     return gaps
 

@@ -1477,8 +1477,10 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         gaps = repo_rules.nonblocking_gaps(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if gaps:
             self.fail(
-                "Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark "
-                "`process(...)` with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`:\n" + "\n".join(gaps)
+                "Every product engine must call `hba_require_nonblocking(<engine-target>)` in CMake and mark what "
+                "the audio thread enters it by, `process(...)` and every `reset`, `clearAudio`, `noteOn`, `noteOff` "
+                "and `allNotesOff` in its headers, with `HBA_NONBLOCKING` or `<NS>_NONBLOCKING`. Clang's "
+                "function-effect checks and RealtimeSanitizer read only what is marked:\n" + "\n".join(gaps)
             )
 
     def test_the_nonblocking_rule_finds_an_engine_that_requires_or_marks_nothing(self):
@@ -1497,14 +1499,27 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                     + "void process(float* out, int n);\n",
                     "products/elsewhere/engine/CMakeLists.txt": required,
                     "products/elsewhere/ui/view.h": marked,
+                    "products/entries/engine/CMakeLists.txt": required,
+                    "products/entries/engine/include/e/engine.h": (
+                        "class Engine {\n"
+                        "    void process(const Params& p, Slice slice = {0, 0}) noexcept;\n"
+                        "    bool reset() noexcept { return other_.reset(); }\n"
+                        "    void noteOn(int note, float velocity = curve(1)) noexcept HBA_NONBLOCKING;\n"
+                        "    void noteOff(int note) noexcept HBA_NONBLOCKING { return process(note); }\n"
+                        "};\n"
+                    ),
+                    "products/entries/engine/src/space.h": marked,
                 },
             )
             self.assertEqual(
-                repo_rules.nonblocking_gaps(("good", "comments", "elsewhere"), files, root),
+                repo_rules.nonblocking_gaps(("good", "comments", "elsewhere", "entries"), files, root),
                 [
                     "comments: no CMakeLists.txt calls hba_require_nonblocking(<engine-target>)",
+                    "products/comments/engine/include/c/engine.h:2: process(...) is not marked HBA_NONBLOCKING",
                     "comments: no engine header declares process(...) with HBA_NONBLOCKING or <NS>_NONBLOCKING",
                     "elsewhere: no engine header declares process(...) with HBA_NONBLOCKING or <NS>_NONBLOCKING",
+                    "products/entries/engine/include/e/engine.h:2: process(...) is not marked HBA_NONBLOCKING",
+                    "products/entries/engine/include/e/engine.h:3: reset(...) is not marked HBA_NONBLOCKING",
                 ],
             )
 
@@ -1520,7 +1535,9 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "`hba/core/test/sweep.h`: the test and its path stay instrumented, and a build at the full depth "
                 "still plays the whole sweep. Don't leave its tag out of `hba_realtime_suite` (only a clock "
                 "tag discovered RUN_SERIAL on this same target, and Livecut Redux's `[core]` and `[presets]`, which run no "
-                "engine, are left out), and don't compile code out under `HBA_RTSAN`:\n" + "\n".join(gaps)
+                "engine, are left out), and don't compile code out under `HBA_RTSAN`. Leave every marked function "
+                "watched too: tests call hundreds of them directly, with nothing marked above to watch for them. "
+                "What watching costs is cut in cmake/realtime, for all of them at once:\n" + "\n".join(gaps)
             )
 
     def test_no_wrapping_millisecond_counter(self):
@@ -3206,6 +3223,49 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
                     "products/d/tests/CMakeLists.txt: the RealtimeSanitizer suite runs only `*`",
                     "products/e/tests/engine/CMakeLists.txt: the RealtimeSanitizer suite runs only `Every tempo`",
                     "products/e/tests/engine/CMakeLists.txt: e_engine_tests cannot exclude [timing] from RealtimeSanitizer",
+                ],
+            )
+
+    def test_realtime_suite_gaps_catch_what_stops_the_sanitizer_watching(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    repo_rules.NONBLOCKING_HEADER: (
+                        "#if __has_cpp_attribute(clang::nonblocking)\n"
+                        "#define HBA_NONBLOCKING [[clang::nonblocking]]\n"
+                        "#endif\n"
+                        "#if __has_feature(realtime_sanitizer)\n"
+                        "#undef HBA_NONBLOCKING\n"
+                        "#endif\n"
+                    ),
+                    "products/a/CMakeLists.txt": (
+                        "# -fno-sanitize=realtime\ntarget_compile_options(a_engine PRIVATE -fno-sanitize=realtime)\n"
+                    ),
+                    "products/a/engine/src/a.h": (
+                        "#define AB_NONBLOCKING HBA_NONBLOCKING\n"
+                        "#define AC_NONBLOCKING\n"
+                        "# undef HBA_NONBLOCKING\n"
+                        "// __rtsan_disable()\n"
+                        '__attribute__((no_sanitize("realtime"))) void quick();\n'
+                        "void slow() { __rtsan::ScopedDisabler off; __rtsan_disable(); }\n"
+                    ),
+                },
+            )
+            self.assertEqual(
+                repo_rules.realtime_suite_gaps(files, root),
+                [
+                    f"{path}: `{what}` stops RealtimeSanitizer watching"
+                    for path, what in (
+                        (f"{repo_rules.NONBLOCKING_HEADER}:4", "realtime_sanitizer"),
+                        ("products/a/CMakeLists.txt:2", "-fno-sanitize"),
+                        ("products/a/engine/src/a.h:2", "#define AC_NONBLOCKING"),
+                        ("products/a/engine/src/a.h:3", "# undef HBA_NONBLOCKING"),
+                        ("products/a/engine/src/a.h:5", "no_sanitize"),
+                        ("products/a/engine/src/a.h:6", "__rtsan::ScopedDisabler"),
+                        ("products/a/engine/src/a.h:6", "__rtsan_disable"),
+                    )
                 ],
             )
 
