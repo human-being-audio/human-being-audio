@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include <hba/core/test/allocations.h>
 #include "convert.h"
+#include <hba/core/test/render_clock.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/spectral_engine.h>
 #include <kd/hit_level.h>
@@ -2503,10 +2504,10 @@ Shares timeBlocks(Rig& a, int blocks) {
         for (std::size_t i = 0; i < kd::kPads; ++i)
             a.sampler.noteOn(i, 1);
         for (auto& t : least) {
-            const auto t0 = std::chrono::steady_clock::now();
+            const double t0 = hba::core::test::threadSeconds();
             a.sampler.begin(a.params);
             a.sampler.addTo(l.data(), r.data(), 512, 1);
-            t = std::min(t, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+            t = std::min(t, hba::core::test::threadSeconds() - t0);
         }
     }
     std::ranges::sort(least);

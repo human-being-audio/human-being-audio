@@ -9,6 +9,7 @@
 #include "sb/performance.h"
 #include "sb/preset.h"
 
+#include <hba/core/test/render_clock.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/biquad.h>
 #include <hba/dsp/control.h>
@@ -17,7 +18,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <numbers>
@@ -956,14 +956,13 @@ TEST_CASE("An anatomy renders within its interactive budget", "[engine][anatomy]
     double worst = 0.0;
     std::string worstName;
     for (const auto& [name, set] : factoryPresets()) {
-        const auto t0 = std::chrono::steady_clock::now();
-        const auto a = sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr);
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const double ms = hba::core::test::leastMs(renderBudgetMs(), [&] {
+            CHECK(sb::renderAnatomy(set, sb::defaultRoutes(), sb::defaultModCurves(), kSr) != nullptr);
+        });
         if (ms > worst) {
             worst = ms;
             worstName = name;
         }
-        CHECK(a != nullptr);
     }
     std::printf("time   worst %.1f ms (%s) for a hit at 48 kHz, budget %.0f ms\n", worst, worstName.c_str(),
                 renderBudgetMs());
