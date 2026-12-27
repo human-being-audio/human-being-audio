@@ -111,3 +111,24 @@ function(hba_build_for_host_only target)
         endif()
     endif()
 endfunction()
+
+# hba/core/test/held_laws.h needs a product's engine twice in one program: as it ships, and working every held law
+# (hba/dsp/last_value.h) out afresh, with the studio's namespace and the product's renamed so that both can be linked.
+# `player` plays either, and is built with each.
+function(hba_held_laws_tests tests namespace player)
+    set(afresh ${namespace}_engine_afresh)
+    add_library(${afresh} STATIC
+        "${player}"
+        "${PROJECT_SOURCE_DIR}/core/src/params.cpp"
+        "${PROJECT_SOURCE_DIR}/engine/src/engine.cpp")
+    hba_build_for_host_only(${afresh})
+    target_compile_features(${afresh} PRIVATE cxx_std_20)
+    target_include_directories(${afresh} PRIVATE
+        "${PROJECT_SOURCE_DIR}/core/include" "${PROJECT_SOURCE_DIR}/engine/include")
+    target_compile_definitions(${afresh} PRIVATE
+        HBA_HELD_LAWS_AFRESH hba=hba_afresh ${namespace}=${namespace}_afresh)
+    target_link_libraries(${afresh} PRIVATE hba_dsp hba_core_testing ${namespace}_warnings)
+    hba_require_nonblocking(${afresh})
+    target_sources(${tests} PRIVATE "${player}")
+    target_link_libraries(${tests} PRIVATE ${afresh})
+endfunction()

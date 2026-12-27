@@ -19,6 +19,7 @@
 #include <hba/core/test/click.h>
 #include <hba/core/test/render_clock.h>
 #include <hba/core/test/sweep.h>
+#include <hba/core/test/held_laws.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
@@ -2159,4 +2160,10 @@ TEST_CASE("The Fold curve is the level the folder stage plays, its bias offset t
                             CHECK(vr::law::foldStageTransfer(model, level, amount, sym, mix, overdrive) ==
                                   Catch::Approx(played).margin(1.0e-3));
                         }
+}
+
+TEST_CASE("Holding a law's last answer changes no bit of the sound", "[engine][held-laws]") {
+    hba::core::test::checkHoldingChangesNothing(vr::kParams, vr::fromNormalized, 6,
+                                                {{"acidEnvAmt", 0.0f}, {"glideMs", 0.0f}, {"foldSym", 0.3f}},
+                                                {45, 52, 52, 48, 57, 40, 40});
 }

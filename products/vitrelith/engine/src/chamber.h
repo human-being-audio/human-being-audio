@@ -3,6 +3,7 @@
 // Sample-rate-sized prepare() buffers, O(1) mute scrub so re-enabling never bursts stale tails, strictly passive.
 #pragma once
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include "vt/resonator_law.h"
 
@@ -98,8 +99,14 @@ class AcousticChamber {
         if (roomSize_ <= 0 || tankSize_ <= 0)
             return;
 
-        const double alphaMix = 1.0 - std::exp(-1.0 / (0.008 * sr_));
-        const double alphaSize = 1.0 - std::exp(-1.0 / (0.025 * sr_));
+        const auto& pace = pace_(
+            [](double sr) noexcept HBA_NONBLOCKING {
+                return Pace{1.0 - std::exp(-1.0 / (0.008 * sr)), 1.0 - std::exp(-1.0 / (0.025 * sr)),
+                            std::clamp(std::exp(-kTwoPi * 12.0 / sr), 0.99, 0.9999)};
+            },
+            sr_);
+        const double alphaMix = pace.mix;
+        const double alphaSize = pace.size;
         const double clampedSize = std::clamp(size01, 0.0, 1.0);
         if (!smoothInit_) {
             smoothRoomMix_ = roomMix;
@@ -119,7 +126,11 @@ class AcousticChamber {
         double roomOutL = 0.0;
         double roomOutR = 0.0;
         if (smoothRoomMix_ > 1.0e-5 || roomMix > 1.0e-5) {
-            const double dampA = std::exp(-kTwoPi * (2200.0 + 9800.0 * (1.0 - damp01)) / sr_);
+            const double dampA = roomDamp_(
+                [](double damp, double sr) noexcept HBA_NONBLOCKING {
+                    return std::exp(-kTwoPi * (2200.0 + 9800.0 * (1.0 - damp)) / sr);
+                },
+                damp01, sr_);
             roomLpL_ = (1.0 - dampA) * dryL + dampA * roomLpL_;
             roomLpR_ = (1.0 - dampA) * dryR + dampA * roomLpR_;
 
@@ -174,9 +185,13 @@ class AcousticChamber {
         if (smoothTankMix_ > 1.0e-5 || tankMix > 1.0e-5) {
             const double size = smoothSize_;
             const double fb = feedback(decay01);
-            const double dampHz = 18000.0 * std::pow(900.0 / 18000.0, std::clamp(damp01, 0.0, 1.0));
-            const double dampPole = std::clamp(std::exp(-kTwoPi * std::min(dampHz, 0.44 * sr_) / sr_), 0.0, 0.999);
-            const double dcPole = std::clamp(std::exp(-kTwoPi * 12.0 / sr_), 0.99, 0.9999);
+            const double dampPole = tankDamp_(
+                [](double damp, double sr) noexcept HBA_NONBLOCKING {
+                    const double dampHz = 18000.0 * std::pow(900.0 / 18000.0, std::clamp(damp, 0.0, 1.0));
+                    return std::clamp(std::exp(-kTwoPi * std::min(dampHz, 0.44 * sr) / sr), 0.0, 0.999);
+                },
+                damp01, sr_);
+            const double dcPole = pace.dc;
 
             const double spinHz = 0.12 + 2.4 * std::clamp(spin01, 0.0, 1.0);
             spinPhase_ += spinHz / sr_;
@@ -230,7 +245,7 @@ class AcousticChamber {
             double fb3 = h3;
             const double absGlide = std::abs(glideSt);
             if (absGlide >= 0.05) {
-                const double ratio = std::exp2(std::clamp(glideSt, -12.0, 12.0) / 12.0);
+                const double ratio = glideRatio_(std::clamp(glideSt, -12.0, 12.0) / 12.0);
                 const double winSamples = std::clamp(0.042 * sr_, 64.0, static_cast<double>(shiftMask_ - 8));
                 shiftPhase_ += (1.0 - ratio) / winSamples;
                 shiftPhase_ -= std::floor(shiftPhase_);
@@ -325,6 +340,13 @@ class AcousticChamber {
     }
 
   private:
+    struct Pace {
+        double mix = 0.0, size = 0.0, dc = 0.0;
+    };
+    hba::dsp::LastValue<1, Pace> pace_{};
+    hba::dsp::LastValue<2> roomDamp_{}, tankDamp_{};
+    hba::dsp::LastExp2 glideRatio_{};
+
     // Mutually prime line times and the allpass diffuser in each line.
     static constexpr std::array<double, 4> kTankMs{29.3, 37.9, 49.1, 61.7};
     static constexpr std::array<double, 4> kDiffMs{5.3, 8.9, 13.1, 17.7};

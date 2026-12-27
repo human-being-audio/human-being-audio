@@ -7,6 +7,7 @@
 // stay deterministic and independent of any host or IPC library.
 #pragma once
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/pitch.h>
 
@@ -90,10 +91,16 @@ struct TuningTable {
     // pitch bend, LFO/envelope modulation, oscillator detune). Zero log2/exp2 round-trip error
     // when offsetSemi == 0.
     [[nodiscard]] double noteToHz(int midiNote, double offsetSemi = 0.0) const noexcept HBA_NONBLOCKING {
+        LastExp2 fresh;
+        return noteToHz(midiNote, offsetSemi, fresh);
+    }
+
+    // The same, for an engine that asks every sample: `ratio` keeps the offset's ratio while the offset stands.
+    [[nodiscard]] double noteToHz(int midiNote, double offsetSemi, LastExp2& ratio) const noexcept HBA_NONBLOCKING {
         const int clamped = std::clamp(midiNote, 0, kNotes - 1);
         const double semi = offsetSemi + static_cast<double>(midiNote - clamped);
         const double base = keyHz[static_cast<std::size_t>(clamped)] * refScale();
-        return semi == 0.0 ? base : base * std::exp2(semi / 12.0);
+        return semi == 0.0 ? base : base * ratio(semi / 12.0);
     }
 
     // Frequency in Hz from a continuous 12-TET pitch coordinate (relative to A4 = 440 Hz), scaled

@@ -12,6 +12,7 @@
 #include <hba/dsp/adaa.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/spice_drive.h>
 
@@ -67,7 +68,8 @@ class ChannelSaturator {
             return x;
 
         const double d = std::clamp(drive01, 0.0, 1.0);
-        const auto dm = hba::dsp::reciprocalDriveMakeup(d, 2.25, 0.52);
+        const auto dm = driveMakeup_(
+            [](double at) noexcept HBA_NONBLOCKING { return hba::dsp::reciprocalDriveMakeup(at, 2.25, 0.52); }, d);
 
         double y = x;
         switch (type) {
@@ -195,6 +197,7 @@ class ChannelSaturator {
     hba::dsp::Adaa2<hba::dsp::SoftBounceShaper> bounce_{};
     hba::dsp::KeyTrackRateReducer rateFollow_{};
     hba::dsp::SpiceOverdrive spice_{};
+    hba::dsp::LastValue<1, hba::dsp::DriveMakeup> driveMakeup_{};
 
     double sr_ = 48000.0;
     double holdScale_ = 0.5;

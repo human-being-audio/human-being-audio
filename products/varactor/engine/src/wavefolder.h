@@ -4,6 +4,7 @@
 
 #include "vr/dsp_law.h"
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -35,6 +36,12 @@ struct Adaa2Wavefolder {
     double dcX = 0.0;
     double dcY = 0.0;
     FoldModel lastModel = FoldModel::buchla5;
+
+    struct Poles {
+        double tilt = 0.0, dc = 0.0;
+    };
+    hba::dsp::LastValue<1, Poles> poles{};
+    hba::dsp::LastValue<2> restingFold{};
 
     void reset() noexcept HBA_NONBLOCKING {
         x1 = 0.0;
@@ -96,15 +103,17 @@ struct Adaa2Wavefolder {
             lastModel = model;
             x1 = x0;
             x2 = x0;
-            f1_1 = law::foldAntiderivative1(model, x0);
-            f2_1 = law::foldAntiderivative2(model, x0);
+            const auto at = law::foldAntiderivatives(model, x0);
+            f1_1 = at.f1;
+            f2_1 = at.f2;
             d1Prev = f1_1;
             primed = true;
             return law::foldTransfer(model, x0);
         }
 
-        const double f1_0 = law::foldAntiderivative1(model, x0);
-        const double f2_0 = law::foldAntiderivative2(model, x0);
+        const auto at = law::foldAntiderivatives(model, x0);
+        const double f1_0 = at.f1;
+        const double f2_0 = at.f2;
         const double dx1 = x0 - x1;
         const double d1Curr =
             (std::abs(dx1) < kEps1) ? law::foldAntiderivative1(model, 0.5 * (x0 + x1)) : (f2_0 - f2_1) / dx1;
@@ -117,10 +126,9 @@ struct Adaa2Wavefolder {
             if (std::abs(dBar) < kEps2) {
                 y = law::foldTransfer(model, (x0 + x1 + x2) / 3.0);
             } else {
-                const double f1Bar = law::foldAntiderivative1(model, xBar);
-                const double f2Bar = law::foldAntiderivative2(model, xBar);
-                const double d1Bar = (f2Bar - f2_1) / dBar;
-                y = (2.0 / dBar) * (f1Bar - d1Bar);
+                const auto bar = law::foldAntiderivatives(model, xBar);
+                const double d1Bar = (bar.f2 - f2_1) / dBar;
+                y = (2.0 / dBar) * (bar.f1 - d1Bar);
             }
         } else {
             y = 2.0 * (d1Curr - d1Prev) / dx2;
@@ -140,7 +148,12 @@ struct Adaa2Wavefolder {
                    double overdrive, double crossBias, double fs) noexcept HBA_NONBLOCKING {
         const double in = std::isfinite(inRaw) ? inRaw : 0.0;
         const double safeFs = std::max(fs, 8000.0);
-        const double tiltG = 1.0 - std::exp(-2.0 * law::kPi * 700.0 / safeFs);
+        const auto& pole = poles(
+            [](double rate) noexcept HBA_NONBLOCKING {
+                return Poles{1.0 - std::exp(-2.0 * law::kPi * 700.0 / rate), std::exp(-2.0 * law::kPi * 15.0 / rate)};
+            },
+            safeFs);
+        const double tiltG = pole.tilt;
         tiltLp += tiltG * (in - tiltLp);
         const double hp = in - tiltLp;
         const double tone = std::clamp(foldTone, -1.0, 1.0);
@@ -150,7 +163,9 @@ struct Adaa2Wavefolder {
         const double bias = law::foldBiasOffset(foldSym) + crossBias;
         const double foldedRaw = processCore(model, tilted * drive + bias);
         // Cancel static bias offset immediately so note-on with nonzero foldSym never thumps.
-        const double biasDc = law::foldTransfer(model, std::clamp(bias, -12.0, 12.0));
+        const double biasDc =
+            restingFold([](FoldModel fold, double at) noexcept HBA_NONBLOCKING { return law::foldTransfer(fold, at); },
+                        model, std::clamp(bias, -12.0, 12.0));
         const double foldedCentred = foldedRaw - biasDc;
 
         // Mix against 1-sample delayed dry input matching ADAA2's exact 1-sample group delay.
@@ -161,7 +176,7 @@ struct Adaa2Wavefolder {
         const double driven = processOverdriveAdaa1(blended, overdrive);
 
         // Final 15 Hz DC blocker after both wavefolder and overdrive.
-        const double dcR = std::exp(-2.0 * law::kPi * 15.0 / safeFs);
+        const double dcR = pole.dc;
         const double out = driven - dcX + dcR * dcY;
         dcX = driven;
         dcY = out;

@@ -9,6 +9,7 @@
 
 #include <hba/core/motion.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
@@ -119,6 +120,8 @@ struct Voice {
     double attackRamp = 0.0;
     double chokeGain = 1.0;
     double chickEnv = 0.0;
+    hba::dsp::LastValue<> openness{};
+    hba::dsp::LastExp bodyDecay{};
     double mutedSec = 0.0;
     double airLp = 0.0;
     double airPrev = 0.0;
@@ -921,6 +924,9 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
     const double follow = 1.0 - std::exp(-invSr / 0.003);
     const double colourPole = 1.0 - std::exp(-law::kTwoPi * 3600.0 * invSr);
+    const double chickDecay = std::exp(-invSr / 0.011);
+    const double airCut = std::clamp(4500.0 * std::exp2(airColor * 1.7), 900.0, sr * 0.42);
+    const double airG = 1.0 - std::exp(-law::kTwoPi * airCut * invSr);
     const double attackStep = invSr / std::max(0.00015, attackMs * 0.001);
     const double chokeDecayCoeff = std::exp(-invSr / std::max(0.002, chokeMs * 0.001));
     const double transFastA = 1.0 - std::exp(-invSr / 0.0018);
@@ -976,7 +982,10 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
             const double velBright = 1.0 + velToBright * (static_cast<double>(v.velocity) - 0.5) * 0.65;
 
             // Role-dependent decay time & clean acoustic lane separation!
-            double decayMs = closedDecayMs + (openDecayMs - closedDecayMs) * std::pow(effClutch, 1.35);
+            double decayMs =
+                closedDecayMs +
+                (openDecayMs - closedDecayMs) *
+                    v.openness([](double at) noexcept HBA_NONBLOCKING { return std::pow(at, 1.35); }, effClutch);
             double wMetal = metalLevel;
             double wPlate = plateLevel;
             double wShaker = v.fromGroove ? 0.0 : shakerLevel;
@@ -1018,11 +1027,11 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
             // Advance smooth onset ramp, amplitude decay & physical hi-hat choke!
             v.attackRamp = std::min(1.0, v.attackRamp + attackStep);
-            const double envDecay = std::exp(-invSr / std::max(0.005, decayMs * 0.00042));
+            const double envDecay = v.bodyDecay(-invSr / std::max(0.005, decayMs * 0.00042));
             v.env *= envDecay;
             if (v.choking)
                 v.chokeGain *= chokeDecayCoeff;
-            v.chickEnv *= std::exp(-invSr / 0.011);
+            v.chickEnv *= chickDecay;
 
             const double amp = v.attackRamp * v.env * v.chokeGain * static_cast<double>(v.velocity);
             bool ended = hand.damping < 1.e-6;
@@ -1045,8 +1054,6 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
 
             // 2. Sculpted high-frequency Air / Sizzle + Pedal Chick air-cushion puff
             const double white = v.nextWhite() * noiseScale;
-            const double airCut = std::clamp(4500.0 * std::exp2(airColor * 1.7), 900.0, sr * 0.42);
-            const double airG = 1.0 - std::exp(-law::kTwoPi * airCut * invSr);
             v.airLp += airG * (white - v.airLp);
             const double airShaped =
                 (airColor >= 0.0) ? (white - v.airLp * (0.82 - 0.35 * airColor)) : (v.airLp * 1.35);

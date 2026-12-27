@@ -4,6 +4,7 @@
 #pragma once
 
 #include "vt/formant_law.h"
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include "vt/resonator_law.h"
 #include "vt/telemetry.h"
@@ -79,6 +80,7 @@ struct DispersiveWaveguide {
     double bellLp = 0.0;
     double lastOut = 0.0;
     double energyEnv = 0.0;
+    hba::dsp::LastValue<> lipPole{}, bellPole{};
     WaveguideModel lastModel = WaveguideModel::pluckString;
 
     void attachPool(float* mainBuf, int mainSizePow2, float* combBuf, int combSizePow2) noexcept HBA_NONBLOCKING {
@@ -254,14 +256,22 @@ struct DispersiveWaveguide {
             const double pGate = std::min(1.0, std::abs(continuousDrive) * 2.5);
             const double deltaP = pressure - refl;
             const double fsSafe = std::max(8000.0, sampleRate);
-            const double lipAlpha = std::clamp(1.0 - std::exp(-kTwoPi * 1200.0 / fsSafe), 1.0e-4, 0.92);
+            const double lipAlpha = lipPole(
+                [](double fs) noexcept HBA_NONBLOCKING {
+                    return std::clamp(1.0 - std::exp(-kTwoPi * 1200.0 / fs), 1.0e-4, 0.92);
+                },
+                fsSafe);
             lipZ1 += lipAlpha * (deltaP - lipZ1);
             lipZ2 += lipAlpha * (lipZ1 - lipZ2);
             const double lipValve = std::tanh((1.4 + 3.2 * nl) * (lipZ1 - 0.35 * lipZ2)) * (0.34 + 0.26 * nl) * pGate;
             const double loopSig = loopClip.process(refl, 0.20 + 0.65 * nl);
             writeVal = shapedExc * 0.78 + loopSig + lipValve * 0.45 + bodyScatter;
             // Open brass bell radiates bright upper harmonics (post-loop radiation, zero loop phase shift!).
-            const double bellAlpha = std::clamp(1.0 - std::exp(-kTwoPi * 900.0 / fsSafe), 1.0e-4, 0.90);
+            const double bellAlpha = bellPole(
+                [](double fs) noexcept HBA_NONBLOCKING {
+                    return std::clamp(1.0 - std::exp(-kTwoPi * 900.0 / fs), 1.0e-4, 0.90);
+                },
+                fsSafe);
             bellLp += bellAlpha * (writeVal - bellLp);
             outVal = writeVal * 0.72 + (writeVal - bellLp) * (0.45 + 0.35 * nl);
             break;

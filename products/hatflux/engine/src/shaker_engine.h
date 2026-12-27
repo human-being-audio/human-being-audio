@@ -10,6 +10,7 @@
 #include "ss/dsp_law.h"
 #include "ss/telemetry.h"
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/random.h>
 
@@ -53,6 +54,7 @@ inline constexpr std::array<ShakerBodySpec, static_cast<std::size_t>(ShakerModel
 struct ShakerSvf {
     double s1 = 0.0;
     double s2 = 0.0;
+    hba::dsp::LastTan warp{};
 
     void reset() noexcept HBA_NONBLOCKING {
         s1 = 0.0;
@@ -62,7 +64,7 @@ struct ShakerSvf {
     double tickBp(double x, double fcHz, double q, double fs) noexcept HBA_NONBLOCKING {
         const double fc = std::clamp(fcHz, 120.0, fs * 0.44);
         const double qSafe = std::clamp(q, 0.6, 8.0);
-        const double g = std::tan(law::kPi * fc / fs);
+        const double g = warp(law::kPi * fc / fs);
         const double k = 1.0 / qSafe;
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
@@ -77,7 +79,7 @@ struct ShakerSvf {
 
     double tickHp(double x, double fcHz, double fs) noexcept HBA_NONBLOCKING {
         const double fc = std::clamp(fcHz, 120.0, fs * 0.42);
-        const double g = std::tan(law::kPi * fc / fs);
+        const double g = warp(law::kPi * fc / fs);
         constexpr double k = 1.41421356237; // Butterworth Q = 0.7071
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
@@ -267,6 +269,18 @@ struct ShakerEngine {
         double activity = 0.0;
     };
 
+    // What the shaker plays at one setting, kept until it moves: poles, decays and each ringing mode's turn a sample.
+    struct Turn {
+        double c = 1.0, s = 0.0;
+    };
+    static Turn turning(double w, double decay) noexcept HBA_NONBLOCKING {
+        const double r = std::exp(decay);
+        return {std::cos(w) * r, std::sin(w) * r};
+    }
+    hba::dsp::LastExp modPole{}, sparkDecay{}, activityPole{};
+    hba::dsp::LastValue<2, Turn> hoopTurn{};
+    std::array<hba::dsp::LastValue<2, Turn>, kJingleModes> jingleTurn{};
+
     Out tick(double fs, ShakerModel model, double density01, double toneHz, double res01, double decayMs,
              double panSpread) noexcept HBA_NONBLOCKING {
         const double safeFs = std::max(fs, 8000.0);
@@ -323,7 +337,7 @@ struct ShakerEngine {
 
         // 2. Smooth 2-pole LP-filtered stochastic bead-cluster modulation (100..420 Hz, ZERO audio-rate bitcrush!)
         const double modCut = sp.beadModHz * (0.65 + 0.85 * dens);
-        const double modA = 1.0 - std::exp(-law::kTwoPi * modCut * invFs);
+        const double modA = 1.0 - modPole(-law::kTwoPi * modCut * invFs);
         modLp1L += modA * (nextGaussian() - modLp1L);
         modLp2L += modA * (modLp1L - modLp2L);
         modLp1R += modA * (nextGaussian() - modLp1R);
@@ -334,7 +348,7 @@ struct ShakerEngine {
         const double texR = std::max(0.35, 1.0 + rippleDepth * std::clamp(modLp2R * modNorm, -1.8, 1.8));
 
         // 3. Delicate high-band micro-bead sparkle droplets (1.4 ms soft envelope, never flat-clamped!)
-        const double spkDamp = std::exp(-invFs / 0.0014);
+        const double spkDamp = sparkDecay(-invFs / 0.0014);
         spkEnvL *= spkDamp;
         spkEnvR *= spkDamp;
         const double spkRate = (380.0 + 2200.0 * dens) * invFs * std::min(1.0, totalEnv * 1.45);
@@ -392,9 +406,9 @@ struct ShakerEngine {
         // 5. Dual-Physics Tambourine: subtle warm wooden hoop thump + 6 short stereo brass jingle pairs!
         if (isTamb) {
             const double hw = law::kTwoPi * 330.0 * invFs;
-            const double hr = std::exp(-invFs / 0.011);
-            const double hc = std::cos(hw) * hr;
-            const double hs = std::sin(hw) * hr;
+            const auto& hoop = hoopTurn(turning, hw, -invFs / 0.011);
+            const double hc = hoop.c;
+            const double hs = hoop.s;
             const double nhRe = hc * hoopRe - hs * hoopIm;
             const double nhIm = hs * hoopRe + hc * hoopIm;
             hoopRe = nhRe;
@@ -411,9 +425,10 @@ struct ShakerEngine {
                 const auto um = static_cast<std::size_t>(m);
                 const double fJ = std::min(kJingleHz[um] * jScale, safeFs * 0.43);
                 const double wJ = law::kTwoPi * fJ * invFs;
-                const double rJ = std::exp(-invFs / (jTau / (1.0 + 0.16 * static_cast<double>(m))));
-                const double cJ = std::cos(wJ) * rJ;
-                const double sJ = std::sin(wJ) * rJ;
+                const auto& jingle =
+                    jingleTurn[um](turning, wJ, -invFs / (jTau / (1.0 + 0.16 * static_cast<double>(m))));
+                const double cJ = jingle.c;
+                const double sJ = jingle.s;
                 const double ex = (jingleSpark * 0.018 + ((m & 1) ? driveR : driveL) * jDrive);
                 const double nr = cJ * jRe[um] - sJ * jIm[um] + ex;
                 const double ni = sJ * jRe[um] + cJ * jIm[um];
@@ -433,7 +448,7 @@ struct ShakerEngine {
         coolLpL += coolA * (outL - coolLpL);
         coolLpR += coolA * (outR - coolLpR);
 
-        const double smoothA = 1.0 - std::exp(-invFs / 0.018);
+        const double smoothA = 1.0 - activityPole(-invFs / 0.018);
         activitySmooth += smoothA * (std::clamp(totalEnv, 0.0, 1.0) - activitySmooth);
         return {coolLpL * 0.78, coolLpR * 0.78, activitySmooth};
     }

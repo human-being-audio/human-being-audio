@@ -4,6 +4,7 @@
 
 #include "ss/dsp_law.h"
 
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -17,6 +18,7 @@ namespace ss::dsp {
 struct TptBandpass {
     double ic1eq = 0.0;
     double ic2eq = 0.0;
+    hba::dsp::LastTan warp{};
 
     void reset() noexcept HBA_NONBLOCKING {
         ic1eq = 0.0;
@@ -26,7 +28,7 @@ struct TptBandpass {
     double tick(double x, double cutoffHz, double q, double fs) noexcept HBA_NONBLOCKING {
         const double fc = std::clamp(cutoffHz, 40.0, fs * 0.44);
         const double qSafe = std::clamp(q, 0.35, 12.0);
-        const double g = std::tan(law::kPi * fc / fs);
+        const double g = warp(law::kPi * fc / fs);
         const double k = 1.0 / qSafe;
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
@@ -44,6 +46,7 @@ struct TptBandpass {
 struct MetalPreHpf {
     double ic1eq = 0.0;
     double ic2eq = 0.0;
+    hba::dsp::LastTan warp{};
 
     void reset() noexcept HBA_NONBLOCKING {
         ic1eq = 0.0;
@@ -52,7 +55,7 @@ struct MetalPreHpf {
 
     double tick(double x, double cutoffHz, double fs) noexcept HBA_NONBLOCKING {
         const double fc = std::clamp(cutoffHz, 120.0, fs * 0.42);
-        const double g = std::tan(law::kPi * fc / fs);
+        const double g = warp(law::kPi * fc / fs);
         constexpr double k = 1.41421356237; // Butterworth Q = 0.7071
         const double a1 = 1.0 / (1.0 + g * (g + k));
         const double a2 = g * a1;
@@ -70,6 +73,7 @@ struct MetallicMatrix {
     std::array<double, law::kMetalOscCount> phase{};
     std::array<double, law::kMetalOscCount> lastOut{};
     std::array<double, law::kMetalOscCount> driftPhase{};
+    std::array<hba::dsp::LastValue<5>, law::kMetalOscCount> oscHz{};
     MetalPreHpf hpL{};
     MetalPreHpf hpR{};
     TptBandpass bpL{};
@@ -126,7 +130,7 @@ struct MetallicMatrix {
             if (driftPhase[ui] >= 1.0)
                 driftPhase[ui] -= 1.0;
             const double drift = 1.0 + std::sin(law::kTwoPi * driftPhase[ui]) * 0.0075 * detune;
-            double hz = law::metalOscFreqHz(bank, i, baseHz, spread, detune) * drift;
+            double hz = oscHz[ui](law::metalOscFreqHz, bank, i, baseHz, spread, detune) * drift;
             if (logic == MetalLogic::crossFm && i > 0) {
                 hz *= (1.0 + 0.30 * lastOut[ui - 1u]);
             }
