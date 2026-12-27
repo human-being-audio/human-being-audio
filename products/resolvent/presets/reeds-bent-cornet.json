@@ -24,7 +24,7 @@
         "notes": "Major",
         "octave": "2",
         "odd": 0.7,
-        "follow": true,
+        "follow": false,
         "hold": false,
         "texture": 0.25,
         "stack": 0.46,

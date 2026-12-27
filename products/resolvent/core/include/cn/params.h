@@ -417,7 +417,7 @@ inline constexpr ParamSpec kFixedRows[]{
     makeChoice(ParamId::notes, "notes", "Notes", Section::target, choices::notes, 2),
     makeChoice(ParamId::octave, "octave", "Octave", Section::target, choices::octave, 1),
     mutates(0.35f, makeCont(ParamId::odd, "odd", "Odd", Section::target, 0.0f, 1.0f, 0.0f, Unit::percent)),
-    makeToggle(ParamId::follow, "follow", "MIDI Notes", Section::target, true),
+    makeToggle(ParamId::follow, "follow", "MIDI Notes", Section::target, false),
     makeToggle(ParamId::hold, "hold", "Hold", Section::target, false),
     mutates(0.32f, makeCont(ParamId::texture, "texture", "Texture", Section::target, 0.0f, 1.0f, 1.0f, Unit::percent)),
 

@@ -123,6 +123,7 @@ std::unique_ptr<Page> phrasePage(Context& ctx) {
         "A phrase is a few bars cut in blocks. It reseeds from the seed and its bar: a loop cuts alike each pass.");
     p.tokens(ParamId::grid, "UNITS A BAR", 11.0f, 10.0f);
     p.tokens(ParamId::play, "PLAY", 11.0f, 12.0f);
+    p.toggle(ParamId::midiNotes, "MIDI notes");
     auto& seed = p.own<hba::kit::TextButton>(ctx, "New seed", [&ctx] { ctx.model.reseed(); });
     seed.setJustification(visage::Font::kLeft);
     p.leftFrame(seed, 22.0f, nullptr, 120.0f);
@@ -346,6 +347,7 @@ std::unique_ptr<Page> padPage(Context& ctx) {
     p.chooser(ParamId::padLength, "Steps");
     p.chooser(ParamId::padProtect, "Keep");
     p.chooser(ParamId::padDefault, "Auto pad");
+    p.toggle(ParamId::midiNotes, "MIDI notes");
     for (int i = 0; i < 8; ++i) {
         auto& action =
             p.own<hba::kit::Chooser>(ctx, padMove(i), std::to_string(i + 1) + "   /   " + std::to_string(i + 36));

@@ -1328,3 +1328,22 @@ TEST_CASE("Mid-stream Formant, Texture and Echo transitions stay finite and matc
     CHECK(rms(out.l, frames(0.9), frames(0.3)) > 0.05);
     CHECK(rms(out.r, frames(0.9), frames(0.3)) > 0.03);
 }
+
+TEST_CASE("Default MIDI Notes off keeps the preset target when MIDI notes pass through", "[engine][midi]") {
+    Params p = Params::defaults();
+    REQUIRE_FALSE(p.flag(ParamId::follow));
+    p[ParamId::target] = 0.0f;
+    p[ParamId::root] = 0.0f;
+    p[ParamId::notes] = static_cast<float>(kMajor);
+
+    Engine e;
+    e.prepare(kSr, 256);
+    e.noteOn(61);
+    Stereo buf = silence(2048);
+    addSine(buf, 440.0, 0.25);
+    Transport tr{kBpm, 0.0, true};
+    for (int at = 0; at < 2048; at += 256)
+        e.process(p, tr, buf.l.data() + at, buf.r.data() + at, 256);
+    CHECK(e.telemetry().heldClasses == 0u);
+    CHECK((e.telemetry().classes & (1u << 1)) == 0u);
+}

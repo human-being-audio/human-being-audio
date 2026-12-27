@@ -106,6 +106,7 @@ TEST_CASE("Every engine plays finite, bounded audio in both latency modes, with 
             Params p = Params::defaults();
             p.set(ParamId::engine, static_cast<float>(mode));
             p.set(ParamId::latencyMode, static_cast<float>(latency));
+            p.set(ParamId::chordSource, static_cast<float>(ChordSource::midiElseProgression));
             p.set(ParamId::progression, static_cast<float>(Progression::halfBar));
             p.set(ParamId::spin, 0.8f);
             p.set(ParamId::talk, 0.6f);
@@ -804,6 +805,7 @@ TEST_CASE("The engine's CPU at the worst case (twelve voices, sixteen partials)"
     for (int mode = 0; mode < kEngineCount; ++mode) {
         Params p = Params::defaults();
         p.set(ParamId::engine, static_cast<float>(mode));
+        p.set(ParamId::chordSource, static_cast<float>(ChordSource::midiElseProgression));
         p.set(ParamId::partials, 16.0f);
         p.set(ParamId::spin, 1.0f);
         p.set(ParamId::talk, 1.0f);
@@ -1121,4 +1123,16 @@ TEST_CASE("A ringing MPE string keeps the same gain whichever finger lifts first
         CHECK(end[i] == Approx(alternate[i]));
         CHECK(end[i] > 1.2 * start[i]);
     }
+}
+
+TEST_CASE("Default Progression mode keeps the preset chord when MIDI notes pass through", "[engine][midi]") {
+    Params p = Params::defaults();
+    REQUIRE(p.choice(ParamId::chordSource) == static_cast<int>(ChordSource::progression));
+    auto e = makeEngine(p);
+    TestSignal sig;
+    e->noteOn(61, 0.9f);
+    (void)render(*e, 0.1, 256, sig);
+    const auto& t = e->telemetry();
+    CHECK_FALSE(t.midiChord);
+    CHECK(t.chord == defaultChords()[0]);
 }

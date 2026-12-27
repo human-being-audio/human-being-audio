@@ -688,6 +688,7 @@ TEST_CASE("A MIDI press just after a bar cannot launch on the previous sixteenth
     auto proc = std::make_unique<LivecutAudioProcessor>();
     useClassicSurface(*proc);
     setParam(*proc, P::play, 1);
+    setParam(*proc, P::midiNotes, 1.0f);
     setParam(*proc, P::mode, studio ? 1.0f : 0.0f);
     proc->setPlayHead(&head);
     proc->setPlayConfigDetails(2, 2, 48000, block);
@@ -718,6 +719,7 @@ TEST_CASE("Locked pad audio and the recorded take agree on every attack", "[live
     Head head;
     auto proc = std::make_unique<LivecutAudioProcessor>();
     setParam(*proc, P::mode, studio ? 1.f : 0.f);
+    setParam(*proc, P::midiNotes, 1.f);
     setParam(*proc, P::syncSamples, static_cast<float>(offset));
     setParam(*proc, P::swing, .65f);
     setParam(*proc, P::padScatter, 1.f);
@@ -784,6 +786,7 @@ TEST_CASE("Snare roll plays the break's snares and Kick roll its kicks, over a b
     Head head;
     auto proc = std::make_unique<LivecutAudioProcessor>();
     setParam(*proc, P::mode, 0);
+    setParam(*proc, P::midiNotes, 1.f);
     setParam(*proc, P::padMove1, kicks ? 12.f : 11.f);
     proc->setPlayHead(&head);
     proc->setPlayConfigDetails(2, 2, LabelledBreak::rate, step);
@@ -833,6 +836,7 @@ TEST_CASE("Pad splices, gates, releases and changes of surface obey Slice fades"
     const int curve = GENERATE(0, 1, 2);
     const auto render = [&](float deClick, float attack, float release) {
         auto p = std::make_unique<LivecutAudioProcessor>();
+        setParam(*p, P::midiNotes, 1.f);
         setParam(*p, P::declick, deClick);
         setParam(*p, P::sliceAttack, attack);
         setParam(*p, P::sliceRelease, release);

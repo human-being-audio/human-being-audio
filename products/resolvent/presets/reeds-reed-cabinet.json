@@ -24,7 +24,7 @@
         "notes": "Minor",
         "octave": "2",
         "odd": 0.94,
-        "follow": true,
+        "follow": false,
         "hold": false,
         "texture": 0.25,
         "stack": 0.7,

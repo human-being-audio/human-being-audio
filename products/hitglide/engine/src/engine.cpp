@@ -207,6 +207,7 @@ struct Engine::Impl {
     bool noteHeld = false;
     int activeMidiNote = 41;
     bool midiTriggerPending = false;
+    bool midiFirstNoteSnap = false;
     bool useMidiTarget = false;
     double midiTargetNote = 41.0;
     double smoothTargetNote = 41.0;
@@ -429,6 +430,7 @@ struct Engine::Impl {
         noteStack.clear();
         noteHeld = false;
         midiTriggerPending = false;
+        midiFirstNoteSnap = false;
         useMidiTarget = false;
         startOnTargetNote = true;
         tickClock = {};
@@ -811,37 +813,46 @@ struct Engine::Impl {
             const bool audioOnset = capture.push(static_cast<float>(inL), static_cast<float>(inR), audioThreshLin,
                                                  played.flag(ParamId::freeze), capBand);
 
-            // Smooth target MIDI pitch glide (if Target Pitch parameter moves, release any latched MIDI note target).
+            // Trigger & phrase scheduling.
+            const auto trigMode = static_cast<TriggerMode>(played.choice(ParamId::trigger));
+            const bool midiTrig = trigMode == TriggerMode::midi;
+            const auto shape = static_cast<Shape>(played.choice(ParamId::shape));
+            const auto relMode = static_cast<ReleaseMode>(played.choice(ParamId::releaseMode));
+            const double spanBeats = resolvedSpanBeats(played.choice(ParamId::span));
+            const double cycleBeats = std::max(spanBeats, resolvedCycleBeats(played.choice(ParamId::cycle)));
+
+            // Smooth target MIDI pitch glide (only in MIDI trigger mode; moving Target Pitch releases latched target).
             const float paramNoteNow = baseParams[ParamId::targetNote];
             if (std::abs(paramNoteNow - lastParamTargetNote) > 0.01f) {
                 lastParamTargetNote = paramNoteNow;
-                if (!noteHeld)
+                if (!(midiTrig && noteHeld))
                     useMidiTarget = false;
+            }
+            if (!midiTrig) {
+                useMidiTarget = false;
+                midiFirstNoteSnap = false;
+            } else if (midiFirstNoteSnap) {
+                smoothTargetNote = midiTargetNote;
+                midiFirstNoteSnap = false;
             }
             const double targetNoteMod =
                 static_cast<double>(played[ParamId::targetNote] - baseParams[ParamId::targetNote]);
-            const double wantNote = useMidiTarget ? std::clamp(midiTargetNote + targetNoteMod, 24.0, 84.0)
-                                                  : static_cast<double>(played[ParamId::targetNote]);
+            const double wantNote = (midiTrig && useMidiTarget) ? std::clamp(midiTargetNote + targetNoteMod, 24.0, 84.0)
+                                                                : static_cast<double>(played[ParamId::targetNote]);
             if (startOnTargetNote || cachedGlideMs <= 0.1)
                 smoothTargetNote = wantNote;
             else
                 smoothTargetNote += cachedGlideAlpha * (wantNote - smoothTargetNote);
             startOnTargetNote = false;
 
-            // Trigger & phrase scheduling.
-            const auto trigMode = static_cast<TriggerMode>(played.choice(ParamId::trigger));
-            const auto shape = static_cast<Shape>(played.choice(ParamId::shape));
-            const auto relMode = static_cast<ReleaseMode>(played.choice(ParamId::releaseMode));
-            const double spanBeats = resolvedSpanBeats(played.choice(ParamId::span));
-            const double cycleBeats = std::max(spanBeats, resolvedCycleBeats(played.choice(ParamId::cycle)));
-
             const bool fireNow = played.flag(ParamId::fire);
             const bool latchNow = played.flag(ParamId::latch);
-            const bool fireEdge = (fireNow && !prevFireParam) || (latchNow && !prevLatchParam) || midiTriggerPending;
+            const bool fireEdge =
+                (fireNow && !prevFireParam) || (latchNow && !prevLatchParam) || (midiTrig && midiTriggerPending);
             prevFireParam = fireNow;
             prevLatchParam = latchNow;
             midiTriggerPending = false;
-            const bool heldNow = fireNow || latchNow || noteHeld;
+            const bool heldNow = fireNow || latchNow || (midiTrig && noteHeld);
 
             // Auto Bar window detection: final spanBeats of each cycleBeats. A new cycle or the host's loop can start
             // the window again without leaving it, which shows as the position falling back.
@@ -1350,7 +1361,7 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->activeMidiNote = clamped;
     impl_->midiTargetNote = std::clamp(static_cast<double>(clamped), 24.0, 84.0);
     if (wasEmpty)
-        impl_->smoothTargetNote = impl_->midiTargetNote;
+        impl_->midiFirstNoteSnap = true;
     impl_->useMidiTarget = true;
     impl_->midiTriggerPending = true;
 }

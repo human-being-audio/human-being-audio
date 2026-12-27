@@ -552,12 +552,36 @@ TEST_CASE("A new engine and a reset one start on the target note, and glide to t
     CHECK(note(rig) == Catch::Approx(48.0).margin(0.01));
 
     // A played key's note is let go with the reset, so nothing glides from it.
+    rig.params[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::midi);
     rig.engine.noteOn(72);
     rig.play(2.0);
     REQUIRE(note(rig) == Catch::Approx(72.0).margin(0.01));
     rig.engine.reset();
     rig.play(Rig::kBlock / kSr);
     CHECK(note(rig) == Catch::Approx(48.0).margin(1e-3));
+}
+
+TEST_CASE("MIDI notes do not trigger phrases or hijack Target Pitch outside MIDI trigger mode", "[engine][midi]") {
+    using P = rc::ParamId;
+    for (const auto mode : {rc::TriggerMode::perform, rc::TriggerMode::autoBar, rc::TriggerMode::audio}) {
+        CAPTURE(static_cast<int>(mode));
+        Rig rig;
+        rig.params[P::trigger] = static_cast<float>(mode);
+        rig.params[P::source] = static_cast<float>(rc::SourceMode::internal);
+        rig.params[P::targetNote] = 48.0f;
+        rig.params[P::glideMs] = 0.0f;
+        rig.params[P::fire] = 0.0f;
+        rig.params[P::latch] = 0.0f;
+        rig.transport.playing = false;
+        rig.play(0.05);
+
+        rig.engine.noteOn(72);
+        const float peak = rig.play(0.25);
+        CHECK(peak < 1.0e-5f);
+        CHECK_FALSE(rig.engine.telemetry().phraseActive);
+        const double playedNote = 69.0 + 12.0 * std::log2(rig.engine.telemetry().targetHz / 440.0);
+        CHECK(playedNote == Catch::Approx(48.0).margin(0.01));
+    }
 }
 
 TEST_CASE("The engine reports each hit of a phrase where the solver places it", "[engine][telemetry]") {
