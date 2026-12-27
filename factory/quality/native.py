@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import functools
 import json
 import os
@@ -13,7 +14,6 @@ import sys
 import tempfile
 import urllib.parse
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal, NamedTuple, TypedDict
 
@@ -1460,7 +1460,7 @@ REUSABLE_LANES = {
 }
 # The runner image, Ubuntu's packages and the releases that the Python and website tests read all move on, so an older
 # pass says less about now.
-REUSE_WITHIN = timedelta(hours=3)
+REUSE_WITHIN = datetime.timedelta(hours=3)
 # The most of a pull request's events that GitHub gives at once.
 EVENTS_READ = 100
 
@@ -1511,7 +1511,8 @@ def passed_by_pull_request(record: str) -> PassedRun | None:
         ever = read(f"pulls?state=all&head={branch}", "--jq", "{pulls: [.[] | [.number, .base.ref]]}")["pulls"]
         # GitHub lists each open pull request with the head it has now, not the one the run tested.
         heads = {(pr["number"], pr["head"]["sha"]) for pr in run["pull_requests"]}
-        age = datetime.now(timezone.utc) - datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        created = datetime.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        age = datetime.datetime.now(datetime.timezone.utc) - created
         for trusted, doubt in (
             (run["event"] == "pull_request", "is not a pull request's"),
             (run["path"] == ".github/workflows/native.yml", "is another workflow's"),
