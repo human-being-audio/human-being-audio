@@ -124,7 +124,10 @@ falls (`Places::row` in `products/diptych/ui/src/stage.cpp`), and the kit keeps 
 
 An app that puts a playing surface under the editor hides the deck to make room (`EditorBase::showDeck(false)`,
 `heightWithoutDeck()`). The script language can't hide the deck, so test that in C++ as
-`modules/visage-ui/tests/DeckAwayTests.cpp` does.
+`modules/visage-ui/tests/DeckAwayTests.cpp` does. HBA-3X12's `PluginTests.cpp` measures its stage that way at every
+iPad's width. Under 1000 points the studio's top bar and macro bar give a finger only 38 to 42 points. A row of tabs that
+would have less than a finger each can go: the pages they open are out of sight with the deck, and the narrow layout that
+brings them back has tabs of its own.
 
 ## Narrow
 
