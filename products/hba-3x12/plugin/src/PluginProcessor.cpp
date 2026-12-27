@@ -216,6 +216,10 @@ void PluginProcessor::renderBlock(juce::AudioBuffer<float>& buffer, juce::MidiBu
         engine_.allNotesOff();
         engine_.clearMemberExpression();
     }
+    if (!played.drain([this](std::uint8_t status, std::uint8_t data1, std::uint8_t data2) {
+            handleMidi(juce::MidiMessage(status, data1, data2));
+        }))
+        engine_.allNotesOff();
 
     const Transport transportStart = readTransport(numSamples);
     engine_.prepareInput(params, transportStart);
