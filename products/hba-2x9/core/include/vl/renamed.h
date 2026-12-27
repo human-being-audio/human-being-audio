@@ -2,7 +2,7 @@
 // What HBA-2X9 renamed, by what its presets, sessions and favourites saved before.
 #pragma once
 
-#include <hba/core/preset_json.h>
+#include <hba/core/renamed_name.h>
 
 #include <array>
 

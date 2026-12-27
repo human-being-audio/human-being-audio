@@ -1175,6 +1175,29 @@ def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[s
     return gaps
 
 
+# What every editor source reads: the kit's model, and a product's list of the names it changed.
+LIGHT_HEADERS = re.compile(r"modules/visage-ui/include/hba/kit/model\.h|products/[^/]+/core/include/[^/]+/renamed\.h")
+
+
+def json_in_light_headers(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """The LIGHT_HEADERS that reach the JSON library, each with the header that includes it."""
+    headers = {p.split("/include/", 1)[1]: p for p in files if "/include/" in p and Path(p).suffix == ".h"}
+    hits: list[str] = []
+    for light in sorted(p for p in headers.values() if LIGHT_HEADERS.fullmatch(p)):
+        seen, pending = {light}, [light]
+        while pending:
+            header = pending.pop()
+            includes = re.findall(
+                r'^\s*#\s*include\s*[<"]([^">]+)[">]', (root / header).read_text(encoding="utf-8"), re.M
+            )
+            if any(include.startswith("nlohmann/") for include in includes):
+                hits.append(f"{light}: through {header}")
+            reached = {headers[include] for include in includes if include in headers} - seen
+            seen |= reached
+            pending += sorted(reached)
+    return hits
+
+
 def shipped_probe_hits(files: Iterable[str]) -> list[str]:
     """Test probes on a module's shipped include path, where a plug-in's own code could include them."""
     return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/(?:core/)?include/.*_probe\.h", p))

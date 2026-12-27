@@ -2538,6 +2538,34 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             gaps = repo_rules.unlisted_module_headers(set(files), root)
         self.assertEqual(gaps, ["modules/a/include/hba/a/two.h: not in modules/a/CMakeLists.txt"])
 
+    def test_the_headers_every_editor_source_reads_leave_out_the_json_library(self):
+        hits = repo_rules.json_in_light_headers(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Every editor source reads these headers, and the JSON library adds about a second to compiling each. "
+                "Include hba/core/user_library_types.h or renamed_name.h, and the codecs only where they are used:\n"
+                + "\n".join(hits)
+            )
+
+    def test_json_in_light_headers_follows_includes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "modules/visage-ui/include/hba/kit/model.h": "#include <hba/core/library.h>\n",
+                    "modules/core/include/hba/core/library.h": "#include <hba/core/codec.h>\n#include <string>\n",
+                    "modules/core/include/hba/core/codec.h": "#include <nlohmann/json.hpp>\n",
+                    "products/p/core/include/p/renamed.h": '#include "p/names.h"\n',
+                    "products/p/core/include/p/names.h": "",
+                    "products/p/core/include/p/preset.h": "#include <hba/core/codec.h>\n",
+                },
+            )
+            hits = repo_rules.json_in_light_headers(files, root)
+        self.assertEqual(
+            hits, ["modules/visage-ui/include/hba/kit/model.h: through modules/core/include/hba/core/codec.h"]
+        )
+
     def test_test_probes_stay_off_the_shipped_include_path(self):
         hits = repo_rules.shipped_probe_hits(repo_rules.tracked_files())
         if hits:

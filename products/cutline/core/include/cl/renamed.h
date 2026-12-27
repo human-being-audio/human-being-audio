@@ -3,7 +3,7 @@
 // pattern's hits, not its name, so a renamed pattern needs no entry.
 #pragma once
 
-#include <hba/core/preset_json.h>
+#include <hba/core/renamed_name.h>
 
 #include <array>
 

@@ -126,7 +126,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - All audio-path functions are zero-allocation and `[[clang::nonblocking]]` compatible.
   - `modules/core` (`hba_core`):
     - shared serialization, binary export & math primitives:
-      - `preset_json.h`
+      - `preset_json.h`, and `renamed_name.h` (the names a release changed, without the JSON library)
       - `preset_codec.h` (`PresetCodec<Traits>`: a product's presets and session state on `preset_json.h`, its studio, schema or flat layout declared in its traits, with `cleanFloat` and fixed-decimal rounding)
       - `preset_order.h` (the order of factory presets in the plug-in and the snapshot editor, with `InitFirst`, `CategoryOrder`, `snapshotBank` and `stepPresetIndex`)
       - `preset_canon.h`
@@ -148,7 +148,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - the rows Granular, Spectral and Additive read, written once for every product's table as `lane_params.h` writes Motion's (`sample_engine_params.h`: `SampleField`, `sampleRows`, `kPartialLimit`; Kindred's pads and Kymogram's voices)
     - how values read and are typed (`value_text.h`: units, formatting, parsing)
     - the Quality step a bounce plays at (`render_quality.h`)
-    - the JSON of the player's favourites and saved shapes (`user_library.h`)
+    - the JSON of the player's favourites and saved shapes (`user_library.h`), and what the kit shows of them (`user_library_types.h`, without the JSON library)
     - Mutate's variation drawn from the shares a product's table marks and pulled back until it plays within the level limit (`mutate.h`: `drawMutation`, `mutateWithinLevel`, `measureLevel`, `kMutateMaxRiseDb`)
     - MIDI learn's table, which controller moves which host parameter, decided on the audio thread through atomics alone (`midi_learn.h`: `MidiLearn`, the controllers and parameters never learned and why)
     - the bass-and-drums material Diptych's and Pole Field's renderers play and their library prints are measured over (`test_signals.h`)
