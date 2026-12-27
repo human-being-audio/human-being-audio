@@ -131,8 +131,8 @@ Each step ends when its condition holds.
   Before pushing module or JUCE-side code, syntax-check with clang 22 a translation unit that includes the changed
   header, in a product you touched and in one you did not: `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only`
   with the flags from the build's `compile_commands.json`.
-- Builds in several worktrees share ccache when every shell exports `CCACHE_BASEDIR` (the main checkout's root)
-  and `CCACHE_NOHASHDIR=1`.
+- Builds in several worktrees share ccache by themselves: configuring writes `ccache.conf` in the build folder. Leave
+  `CCACHE_BASEDIR` unset, because configuring with it set writes no file.
 - A behaviour change in shared code is opt-in per product unless the ticket changes them all. Name the products a
   shared fix touches.
 
