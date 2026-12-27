@@ -1,4 +1,5 @@
 import contextlib
+import gzip
 import hashlib
 import io
 import json
@@ -35,9 +36,9 @@ STAGING = 7
 
 
 def payload(slug, toolchain, content=b"plug-in"):
-    """A payload as bundle.yml's payload job packs it."""
+    """A payload as bundle.yml's payload job packs it, but the same bytes whatever the time."""
     out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode="w:gz") as packed:
+    with gzip.GzipFile(fileobj=out, mode="wb", mtime=0) as zipped, tarfile.open(fileobj=zipped, mode="w") as packed:
         files = {f"{slug}/LICENSE": b"licence", f"{slug}/VST3/x.vst3": content}
         if toolchain is not None:
             files[f"{slug}/toolchain"] = toolchain.encode() + b"\n"
