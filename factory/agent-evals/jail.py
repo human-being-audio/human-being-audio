@@ -3,8 +3,10 @@ whatever its session left there, so everything that runs code from it, or git in
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 from collections.abc import Sequence
@@ -15,6 +17,7 @@ RULES = """(version 1)
 (deny network*)
 (deny appleevent-send)
 (deny lsopen)
+(deny job-creation)
 (deny signal)
 (allow signal (target same-sandbox))
 (deny file-write*)
@@ -38,14 +41,21 @@ def jailed(
     given = [part for n, place in enumerate(places) for part in ("-D", f"PLACE{n}={place}")]
     allowed = " ".join(f'(subpath (param "PLACE{n}"))' for n in range(len(places)))
     try:
-        return subprocess.run(
+        with subprocess.Popen(
             ["/usr/bin/sandbox-exec", *given, "-p", RULES.format(places=allowed), *command],
             cwd=places[0],
             env=environment,
-            check=False,
-            capture_output=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
-        )
+            start_new_session=True,
+        ) as started:
+            try:
+                said, complained = started.communicate(timeout=timeout)
+            finally:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(started.pid, signal.SIGKILL)
+        return subprocess.CompletedProcess(command, started.returncode, said, complained)
     finally:
         shutil.rmtree(temp, ignore_errors=True)

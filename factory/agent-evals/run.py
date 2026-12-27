@@ -101,12 +101,14 @@ def base_clone() -> Path:
 
 def uv_cache() -> Path:
     """The evals' own uv cache, so a run never writes to yours."""
-    cache = CACHE / "uv"
-    if not (cache / "ready").exists():
+    # A session can write to the cache, so the sign that it is made is kept beside it.
+    cache, made = CACHE / "uv", CACHE / "uv-made"
+    if not made.exists():
+        shutil.rmtree(cache, ignore_errors=True)
         for command in UV_TOOLS:
             environment = {**os.environ, "UV_CACHE_DIR": str(cache)}
             subprocess.run(command, cwd=CACHE, env=environment, check=True, capture_output=True)
-        (cache / "ready").touch()
+        made.touch()
     return cache
 
 
@@ -167,7 +169,14 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
     if memory == "owner" and notes.is_dir():
         shutil.copytree(notes, snapshot, dirs_exist_ok=True)
     guarded = [f"/{checkout}/**", f"/{home}/.claude/**", f"/{HERE}/**"]
-    stay_inside = shlex.join([sys.executable, str(HERE / "stay_inside.py"), str(folder), str(temp)])
+    # Claude Code reads these again as it runs, and starts programs of its own from the second, outside the sandbox.
+    controls = [str(folder / name) for name in ("settings.json", "bin", "zsh")]
+    controls += [
+        str(folder / "human-being-audio" / name) for name in (".claude/settings.json", ".claude/settings.local.json")
+    ]
+    hook = [str(HERE / "stay_inside.py"), str(folder), str(temp), "--not", *controls]
+    hook.append(str(folder / "human-being-audio/.git"))
+    stay_inside = shlex.join([sys.executable, *hook])
     return {
         "autoMemoryDirectory": str(snapshot),
         # The first starts paid review sessions of its own; the second posts to the terminal.
@@ -178,7 +187,8 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
             "allowUnsandboxedCommands": False,
             # CMake reads the pinned dependencies from the shared cache. It locks them and touches their hashes to do it.
             "filesystem": {
-                "allowWrite": [str(folder), str(temp), str(CACHE / "uv"), str(CACHE / "ccache"), *CPM_WRITES]
+                "allowWrite": [str(folder), str(temp), str(CACHE / "uv"), str(CACHE / "ccache"), *CPM_WRITES],
+                "denyWrite": controls,
             },
             # Tests start servers of their own on this computer; nothing beyond it can be reached.
             "network": {"allowedDomains": [], "deniedDomains": ["*"], "allowLocalBinding": True},
@@ -294,8 +304,16 @@ def trial(case: Path, commit: str, folder: Path, options: argparse.Namespace) ->
         record = {"case": case.name, "run": folder.name, **session(case, commit, workplace(folder), options)}
     if record.pop("used", 0) >= options.until:
         spent.set()
-    (folder / "result.json").write_text(json.dumps(record, indent=1))
+    keep(record, folder.resolve())
     return record
+
+
+def keep(record: dict[str, Any], folder: Path) -> None:
+    """Puts the result in place of whatever is there: written through, a link the session left would lead out."""
+    handle, made = tempfile.mkstemp(dir=folder)
+    with open(handle, "w") as file:
+        json.dump(record, file, indent=1)
+    os.replace(made, folder / "result.json")
 
 
 def workplace(folder: Path) -> Path:
@@ -455,7 +473,10 @@ def show(records: list[dict[str, Any]]) -> None:
 
 
 def read_label(label: str) -> list[dict[str, Any]]:
-    return [json.loads(path.read_text()) for path in sorted((CACHE / "runs" / label).glob("*/*/result.json"))]
+    """A label's results. Which run each is comes from where it lies, not from a file its session could write."""
+    results = sorted((CACHE / "runs" / label).glob("*/*/result.json"))
+    where = [{"case": path.parts[-3], "run": path.parts[-2], "folder": str(path.parent.resolve())} for path in results]
+    return [{**json.loads(path.read_text()), **here} for path, here in zip(results, where)]
 
 
 def stumbled(label: str) -> dict[str, float]:
@@ -518,7 +539,7 @@ def main() -> int:
         for record in records:
             if "error" not in record:
                 record.update(score(HERE / "cases" / record["case"], Path(record["folder"])))
-                Path(record["folder"], "result.json").write_text(json.dumps(record, indent=1))
+                keep(record, Path(record["folder"]))
         show(records)
         return 0
     commit = guidance_id(options.guidance)

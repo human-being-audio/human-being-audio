@@ -23,6 +23,9 @@ import native
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ".github/workflows/native.yml"
+# The website's tests that compare its guides with the C++ they quote. They need no `npm ci`.
+CPP = re.compile(r"^(?:products|modules)/.*\.(?:h|cpp)$")
+QUOTES = ("web/tests/learn.test.ts", "web/tests/guide-excerpts.test.ts")
 # What factory/release's tests read, beside factory itself.
 RELEASE_INPUTS = re.compile(
     r"^(factory/|\.github/|cmake/|studio\.json$|web/lib/|products/[^/]+/(CMakeLists\.txt$|docs/|presets/|README\.md$))"
@@ -110,6 +113,8 @@ def main() -> int:
         checks["ty"] = ["uvx", tools["ty"], "check"]
     suites = ["factory/quality", *(["factory/release"] if any(map(RELEASE_INPUTS.match, changes)) else [])]
     checks.update({suite: [sys.executable, "factory/quality/run_tests.py", suite] for suite in suites})
+    if any(CPP.match(path) for path in changes) and shutil.which("node"):
+        checks["the website's guides quote the code as it is"] = ["node", "--test", *QUOTES]
 
     def run(command: Sequence[str]) -> tuple[int, str, float]:
         start = time.monotonic()

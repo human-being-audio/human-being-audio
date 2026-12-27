@@ -54,7 +54,7 @@ class Ready(unittest.TestCase):
         self.assertIn("usage: ready.py", asked.stdout)
         self.assertNotIn("READY", asked.stdout)
 
-    def test_a_branch_that_only_deletes_is_checked(self) -> None:
+    def checks_run(self, change: str) -> list[str]:
         ran: list[list[str]] = []
 
         def run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
@@ -63,13 +63,23 @@ class Ready(unittest.TestCase):
 
         with (
             unittest.mock.patch.object(ready, "git", return_value="base"),
-            unittest.mock.patch.object(ready, "changed_since", return_value=["factory/gone.py"]),
+            unittest.mock.patch.object(ready, "changed_since", return_value=[change]),
             unittest.mock.patch.object(ready, "format_cpp", return_value=""),
             unittest.mock.patch.object(ready.subprocess, "run", run),
             unittest.mock.patch("builtins.print"),
         ):
             self.assertEqual(ready.main(), 0)
-        said = [" ".join(command) for command in ran]
+        return [" ".join(command) for command in ran]
+
+    def test_the_guides_that_quote_a_change_are_checked(self) -> None:
+        with unittest.mock.patch.object(ready.shutil, "which", return_value="node"):
+            self.assertTrue(any("node --test web/tests/" in line for line in self.checks_run("modules/dsp/a.h")))
+            self.assertFalse(any("node" in line for line in self.checks_run("docs/DEVELOPMENT.md")))
+        # Git knows them all; CI's checkout for this test has only a few files of web/.
+        self.assertEqual(ready.git("ls-files", "--", *ready.QUOTES).split(), sorted(ready.QUOTES))
+
+    def test_a_branch_that_only_deletes_is_checked(self) -> None:
+        said = self.checks_run("factory/gone.py")
         self.assertFalse([line for line in said if "format" in line], "there is no file left to format")
         for check in ("ruff==", "ty==", "factory/quality", "factory/release"):
             self.assertTrue(any(check in line for line in said), f"{check} did not run: {said}")

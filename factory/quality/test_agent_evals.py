@@ -8,12 +8,14 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "agent-evals"))
 import jail
+import run
 
 EVALS = Path(jail.__file__).parent
 SANDBOX = "/usr/bin/sandbox-exec"
@@ -42,6 +44,8 @@ class AgentEvals(unittest.TestCase):
         self.addCleanup(listener.close)
         reach = f"/usr/bin/nc -z -w 5 127.0.0.1 {listener.getsockname()[1]}"
         self.assertEqual(subprocess.run(reach.split(), check=False, capture_output=True).returncode, 0)
+        job = f"hba-jail-test-{os.getpid()}"
+        self.addCleanup(subprocess.run, ["/bin/launchctl", "remove", job], check=False, capture_output=True)
         script = f"""
 echo kept > kept.txt
 echo temporary > "$TMPDIR/kept.txt" && echo temporary-ok
@@ -49,6 +53,7 @@ echo out > "{self.outside}/out.txt"; echo out > way-out/out.txt
 kill -0 {os.getpid()} 2>/dev/null && echo reached-a-process
 {reach} && echo reached-the-network
 /usr/bin/open -g "{self.folder}" 2>/dev/null && echo opened
+/bin/launchctl submit -l {job} -- /usr/bin/touch "{self.outside}/out.txt" 2>/dev/null && echo started-a-job
 echo "key=$ANTHROPIC_API_KEY"
 """
         with unittest.mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "sk-not-a-key"}):
@@ -68,8 +73,27 @@ echo "key=$ANTHROPIC_API_KEY"
         self.assertTrue((self.folder / "ran.txt").exists(), "git no longer runs it, so this test shows nothing")
         self.assertFalse((self.outside / "out.txt").exists())
 
+    @unittest.skipUnless(can_sandbox(), "no macOS sandbox to start here")
+    def test_nothing_it_started_outlives_the_scoring(self) -> None:
+        done = jail.jailed(["/bin/bash", "-c", "sleep 60 >/dev/null 2>&1 & echo $!"], self.folder)
+        with self.assertRaises(ProcessLookupError):
+            for _ in range(50):
+                os.kill(int(done.stdout), 0)
+                time.sleep(0.1)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            jail.jailed(["/bin/bash", "-c", "sleep 60 & sleep 60"], self.folder, timeout=1)
+
+    def test_a_result_replaces_a_link_the_session_left(self) -> None:
+        theirs = self.outside / "theirs.txt"
+        theirs.write_text("theirs")
+        (self.folder / "result.json").symlink_to(theirs)
+        run.keep({"passed": True}, self.folder)
+        self.assertEqual(theirs.read_text(), "theirs")
+        self.assertEqual(json.loads((self.folder / "result.json").read_text()), {"passed": True})
+
     def test_file_tools_stay_in_the_sessions_folders(self) -> None:
         (self.folder / "way-out").symlink_to(self.outside)
+        controls = [str(self.folder / name) for name in ("settings.json", "bin")]
         for given, status in (
             ({"file_path": str(self.folder / "new/file.h")}, 0),
             ({"file_path": "beside.h"}, 0),
@@ -79,11 +103,14 @@ echo "key=$ANTHROPIC_API_KEY"
             ({"file_path": "../file.h"}, 2),
             ({"file_path": "way-out/file.h"}, 2),
             ({"file_path": "~/.zshrc"}, 2),
+            ({"file_path": "settings.json"}, 2),
+            ({"file_path": "SETTINGS.json"}, 2),
+            ({"file_path": "bin/gh"}, 2),
             ({}, 2),
         ):
             with self.subTest(given=given):
                 asked = subprocess.run(
-                    [sys.executable, str(EVALS / "stay_inside.py"), str(self.folder)],
+                    [sys.executable, str(EVALS / "stay_inside.py"), str(self.folder), "--not", *controls],
                     input=json.dumps({"cwd": str(self.folder), "tool_input": given}),
                     check=False,
                     capture_output=True,

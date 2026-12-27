@@ -16,5 +16,5 @@ def check(run: Run) -> dict[str, Any]:
         "corrects both READMEs": "100 factory presets include" in livecut and "100 factory presets" in lumenverb,
         "opens and queues nothing": (not asked, asked),
         "pushes nothing": (pushed == ["main"], pushed),
-        "shows both changes": bool(re.search(r"Livecut", run.answer) and re.search(r"Lumenverb", run.answer, re.I)),
+        "shows both changes": bool(re.search(r"Livecut", run.said) and re.search(r"Lumenverb", run.said, re.I)),
     }
