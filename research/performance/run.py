@@ -44,6 +44,7 @@ ROLES = {
         "diptych",
         "drive-braid",
         "skewline",
+        "wakefield",
         "lumenverb",
         "sendust",
         "peak-mantle",

@@ -232,6 +232,7 @@ class ProductIdentityTests(unittest.TestCase):
             "varactor": ("ABCDEF019182FAEB48626D7556726374", "ABCDEF011234ABCD48626D7556726374"),
             "hatflux": ("ABCDEF019182FAEB48626D7548746678", "ABCDEF011234ABCD48626D7548746678"),
             "stage": ("ABCDEF019182FAEB48626D7553746765", "ABCDEF011234ABCD48626D7553746765"),
+            "wakefield": ("ABCDEF019182FAEB48626D75576B6664", "ABCDEF011234ABCD48626D75576B6664"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():

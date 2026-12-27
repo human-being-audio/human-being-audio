@@ -1,0 +1,8 @@
+tick 120
+still 30
+focus 2
+tick 40
+still 20
+focus 5 0
+tick 40
+still 15

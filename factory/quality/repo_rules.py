@@ -810,6 +810,7 @@ DESCRIBED_PRODUCTS = (
     "varactor",
     "kymogram",
     "stage",
+    "wakefield",
 )
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
