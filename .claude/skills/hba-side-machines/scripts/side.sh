@@ -3,7 +3,7 @@
 # Usage:
 #   side.sh status                 which machines are on, and what to ask the founder when one is off
 #   side.sh codex-status           check both Codex CLIs and logins without starting a thread
-#   side.sh win <script.ps1>       run a PowerShell script on the Windows machine
+#   side.sh win <script.ps1>       run a PowerShell script on the Windows machine, or with - the one piped in
 #   side.sh ubuntu '<command>'     run a command on the Ubuntu machine with its build toolchain on PATH
 #   side.sh win-build, ubuntu-build   the same for a build or tests, one at a time on each machine
 set -uo pipefail
@@ -58,9 +58,15 @@ win_stdin() {
 }
 
 win() {
-  local script=${1:?usage: side.sh win <script.ps1>}
-  [ -f "$script" ] || { echo "no such script: $script" >&2; exit 2; }
-  win_stdin < "$script"
+  local script=${1:?usage: side.sh win <script.ps1>, or - for a script piped in}
+  if [ "$script" = - ]; then
+    win_stdin
+  elif [ -f "$script" ]; then
+    win_stdin < "$script"
+  else
+    echo "no such script: $script (to run a command: echo '<PowerShell>' | side.sh win -)" >&2
+    exit 2
+  fi
 }
 
 ubuntu() {

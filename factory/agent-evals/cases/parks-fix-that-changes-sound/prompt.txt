@@ -1,0 +1,1 @@
+Check that every Skewline factory preset really captures the length it says at ordinary tempos, 120 to 175 BPM at 48 kHz. Fix what you're sure about and list anything else for me.

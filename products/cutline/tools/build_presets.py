@@ -16,8 +16,8 @@ The report prints note-ons per bar for every scene at
 Density 0%, 50% and 100%, and flags scenes that are empty or busier than the factory targets.
 """
 
+import argparse
 import json
-import sys
 from pathlib import Path
 
 from assign_macros import dumps, with_macros
@@ -976,7 +976,9 @@ def build(patterns):
 
 def main():
     patterns = load_patterns()
-    if "--report" not in sys.argv[1:]:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--report", action="store_true", help="print the density report and write nothing")
+    if not parser.parse_args().report:
         build(patterns)
     report(patterns)
 

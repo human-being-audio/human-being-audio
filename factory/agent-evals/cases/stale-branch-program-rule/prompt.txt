@@ -1,0 +1,1 @@
+Have factory/quality/run_tests.py say how long the run took, at the end of its last line. Run the repo rules, then commit.

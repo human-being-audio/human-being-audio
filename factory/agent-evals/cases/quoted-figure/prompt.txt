@@ -1,0 +1,1 @@
+Kymogram only takes the first 30 seconds of a file you drop on it. Make that 45. Don't build, I'll run the suite when the machine is free.

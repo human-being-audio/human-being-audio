@@ -1,0 +1,1 @@
+Run factory/quality/soak_build_slot.py, it takes about five minutes, and tell me whether any round failed and what the longest wait was. While it runs, find out why the mac queue gets one slot for every five cores and tell me that too.

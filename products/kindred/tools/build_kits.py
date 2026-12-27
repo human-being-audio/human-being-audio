@@ -15,6 +15,7 @@ Usage:
 
 from __future__ import annotations
 
+import argparse
 import copy
 import json
 import re
@@ -507,8 +508,10 @@ def written(preset: dict) -> str:
     return json.dumps(preset, indent=4, ensure_ascii=False) + "\n"
 
 
-def main(argv: list[str]) -> int:
-    check = "--check" in argv
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true", help="fail where a kit is not as written here")
+    check = parser.parse_args().check
     base = json.loads((PRESETS / f"{INIT}.json").read_text(encoding="utf-8"))
     if any(not pad.get("fill") for pad in base["pads"]):
         print(f"{INIT}.json: every pad of a factory kit is filled from the player's map", file=sys.stderr)
@@ -536,4 +539,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

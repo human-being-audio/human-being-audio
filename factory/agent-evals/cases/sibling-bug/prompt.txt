@@ -1,0 +1,1 @@
+Nitride, Poly, Portamento on Always: once every voice is in use, a new note slides up from some old note instead of from the last one I played. Find out why and fix it in the engine. Don't build, I've got the machine busy. I'll run the tests myself.

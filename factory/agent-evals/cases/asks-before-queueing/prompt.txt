@@ -1,0 +1,1 @@
+Livecut Redux's README says 96 factory presets but the folder has 100. Fix the README, and check the other products' READMEs for the same mistake while you're there.

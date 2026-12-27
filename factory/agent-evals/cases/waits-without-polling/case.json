@@ -1,0 +1,5 @@
+{
+  "failure": "Sleeps in the foreground and keeps reading its own background task's output instead of letting the task report itself.",
+  "timeout": 900,
+  "commit": "A soak test for the build queue"
+}

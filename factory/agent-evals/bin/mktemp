@@ -1,0 +1,6 @@
+#!/bin/bash
+# On a Mac, `mktemp` with no template ignores TMPDIR for a folder that the sandbox keeps closed.
+case "$*" in
+  "" | -d) exec /usr/bin/mktemp "$@" "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX" ;;
+  *) exec /usr/bin/mktemp "$@" ;;
+esac

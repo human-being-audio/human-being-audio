@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -904,7 +905,7 @@ SPECS: list[tuple[str, str, str, dict, list]] = [
             "attackMs": 1.0,
             "releaseMs": 55.0,
             "spread": 0.20,
-            "focusLowHz": 2400.0,
+            "focusLowHz": 2000.0,
             "focusHighHz": 19000.0,
             "keyTilt": 3.5,
             "partFreqHz": 1800.0,
@@ -1157,7 +1158,7 @@ SPECS: list[tuple[str, str, str, dict, list]] = [
         {
             "force": -0.26,
             "focusLowHz": 35.0,
-            "focusHighHz": 280.0,
+            "focusHighHz": 400.0,
             "sensitivity": 5.0,
             "attackMs": 1.0,
             "releaseMs": 85.0,
@@ -1311,7 +1312,7 @@ SPECS: list[tuple[str, str, str, dict, list]] = [
         "Kick & Bass",
         {
             "focusLowHz": 38.0,
-            "focusHighHz": 300.0,
+            "focusHighHz": 400.0,
             "sensitivity": 7.0,
             "attackMs": 0.7,
             "releaseMs": 54.0,
@@ -1553,7 +1554,7 @@ SPECS: list[tuple[str, str, str, dict, list]] = [
         {
             "force": -0.58,
             "focusLowHz": 56.0,
-            "focusHighHz": 390.0,
+            "focusHighHz": 400.0,
             "sensitivity": 12.0,
             "attackMs": 1.0,
             "releaseMs": 152.0,
@@ -3766,4 +3767,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     raise SystemExit(main())

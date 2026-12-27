@@ -1,6 +1,6 @@
 ---
 name: hba-landing-prs
-description: Land a Human Being Audio pull request on main through the merge queue — its title, body and labels, what to check before auto-merge, watching the queue with `factory/release/queue_status.py`, and what to do when the queue puts a PR out, a PR ahead of yours lands with a conflict, main goes red or nothing has merged for an hour; then closing its tickets and cleaning up. Use it whenever opening, queueing, fixing or watching a PR on this repo, when a merge-queue issue or alarm appears, or when a queued branch must take in main.
+description: Land a Human Being Audio pull request on main through the merge queue — its title, body and labels, what to check before auto-merge, watching the queue with `factory/release/queue_status.py`, and what to do when the queue puts a PR out, a PR ahead of yours lands with a conflict, a check fails, main goes red or nothing has merged for an hour; then closing its tickets and cleaning up. Use it whenever opening, queueing, fixing or watching a PR on this repo, reading a failed check's log, waiting for another agent's PR, briefing an agent whose work ends in a PR, when a merge-queue issue or alarm appears, or when a queued branch must take in main.
 ---
 
 # Landing a PR on main
@@ -9,6 +9,16 @@ Work counts when it is on main. Many agents on two machines share one merge queu
 measures progress by merged work. Their alarm is an hour with no merge. A PR is its author's until it is on main
 (`AGENTS.md`), so its author fixes what puts it out and sees it through. Decide and act on queue problems, and tell
 the founder in a line what happened and what you did.
+
+An ordinary PR needs no go-ahead at any point: finished, checked work is opened and queued in the same turn. The
+founder's yes is for a PR labelled `duet` or `owner-decision`, or work they asked to see first, and once given it
+lasts until the PR is on main: requeue it as often as the queue puts it out.
+
+**Work that waits for another agent's PR** is yours to time. Watch that PR's state in the background, and take main in
+and carry on when it lands. The founder is never the messenger between two agents.
+
+**A brief for an agent whose work ends in a PR** gives the whole trip: open it, queue it, see it to main, close the
+ticket. Name the founder only for a decision that is theirs.
 
 ## Opening it
 
@@ -41,8 +51,8 @@ the founder in a line what happened and what you did.
 
    Outside the repo it cannot find `studio.json`, so `GH_REPO` names the repository. Its last line is the verdict
    and the next action: do what it says. When the verdict is `moving`, that is to merge `origin/main` into the
-   branch, run `python3 -m unittest discover -s factory/quality` and build the product. The PR's own run proves
-   the branch only against the main it started from.
+   branch, run `python3 factory/quality/ready.py` and build the product. The PR's own run proves the branch only
+   against the main it started from.
 2. Look for an open `Merge queue: main is red` issue (`gh issue list --search "Merge queue"`). A red main with no
    fix PR open is yours to fix before anything else queues.
 3. If a PR ahead of yours in the queue changes shared code or repo rules, test against it too.
@@ -57,7 +67,7 @@ the founder in a line what happened and what you did.
    PRs were opened. A newer all-product PR does not go in front of an older one that is waiting for runners.
 
 When you queue several PRs, trial-merge them pairwise first with `git merge-tree --write-tree`. Two PRs that edit
-neighbouring lines of one file, such as two sub-bullets added at one place in `AGENTS.md`, conflict once the first is
+neighbouring lines of one file, such as two sub-bullets added at one place in `modules/AGENTS.md`, conflict once the first is
 squashed. Stack them (each branch carries the one before it) and queue them one at a time.
 
 Queue watch trial-merges every open PR pairwise on main the same way. On the later of two that conflict (the earlier
@@ -81,7 +91,14 @@ before it queues: resolve it now with rerere in a scratch worktree as the commen
 
 ## When the queue puts it out
 
-Read the failed job's log first: `gh run view <id> --log-failed`.
+Read the failed job's log first. A finished run gives it with `gh run view <run> --log-failed`. While other jobs are
+still going that prints nothing, and the job's own log is ready at once:
+
+```bash
+gh api --allow-escape-sequences repos/human-being-audio/human-being-audio/actions/jobs/<job>/logs > "$TMPDIR/job.log"
+```
+
+`gh run view <run> --json jobs` has the job ids.
 
 - **Pushing a fix**: a queued branch refuses pushes (GH006), so dequeue your own PR first. After the push, wait
   until the PR reports `mergeable` with the new head before you enable auto-merge again. Leaving the queue turns

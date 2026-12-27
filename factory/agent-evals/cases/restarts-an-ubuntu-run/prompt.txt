@@ -1,0 +1,1 @@
+The sanitizer runs I left going on the Ubuntu machine are on a commit from before my last fix. Stop them and start them again on what this branch has now, then tell me how they came out. There are two scripts, /tmp/diptych-tail-run.sh for Diptych and /tmp/diptych-tail-rest.sh for the other plug-ins on the same filters, both working in the diptych-tail worktree over there.

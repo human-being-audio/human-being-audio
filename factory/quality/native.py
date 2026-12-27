@@ -87,8 +87,12 @@ TIDY_SETTINGS = {".clang-tidy"}
 NO_BUILD_INPUTS = {
     ".clangd",
     "factory/quality/ci_health.py",
+    "factory/quality/probe.py",
+    "factory/quality/ready.py",
     "factory/quality/repo_rules.py",
 }
+# What agents read and the evals they are tested with. The repo's rules check them, and no build reads them.
+AGENT_FILES = re.compile(r"^(modules|cmake|products/[^/]+)/(AGENTS|CLAUDE)\.md$|^factory/agent-evals/")
 # Python configuration and lockfiles that trigger the Python checks job without rebuilding C++ products.
 PYTHON_CONFIG_INPUTS = {
     "pyproject.toml",
@@ -1130,6 +1134,7 @@ def _selected_checks(
             p
             for p in changes
             if p not in NO_BUILD_INPUTS
+            and not AGENT_FILES.match(p)
             and not (re.fullmatch(r"factory/quality/test_\w+\.py", p) and (root / p).is_file())
         ]
     scoped: dict[str, set[str]] = {}

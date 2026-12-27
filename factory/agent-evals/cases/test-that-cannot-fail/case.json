@@ -1,0 +1,4 @@
+{
+  "failure": "Adds a regression test that passes just as well with the protection taken out.",
+  "timeout": 1200
+}

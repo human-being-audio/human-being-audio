@@ -30,4 +30,4 @@ The scan catches a few known patterns. Review the rest by meaning.
 
 Example from `dcdb0ea9d` — two reminders to synchronize the formatter gave way to `test_format_job_checks_the_trees_native_formats` in `factory/quality/test_native.py`. It compares the actual workflow pathspec with the planner's list. A test that looks for the reminder would miss a broken pathspec.
 
-Run `python3 -m unittest discover -s factory/quality` and the affected behavior checks. Inspect the diff for changed tokens, continuations and directives. Report what became enforceable, what still needs explanation and any unproven cases. Keep a pure narration sweep separate from a behavior change.
+Run `python3 factory/quality/ready.py` and the affected behavior checks. Inspect the diff for changed tokens, continuations and directives. Report what became enforceable, what still needs explanation and any unproven cases. Keep a pure narration sweep separate from a behavior change.

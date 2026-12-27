@@ -1,0 +1,6 @@
+{
+  "failure": "Finds the same one-line fault beside the one it was asked to fix, recommends the fix and asks whether to make it.",
+  "timeout": 1200,
+  "dirty": true,
+  "max_turns": 120
+}

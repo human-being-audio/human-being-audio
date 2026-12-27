@@ -9,6 +9,7 @@ tri-layer Exciter A + VPM Exciter B + Clean Sub Anchor, 6 phase-compensated Disp
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -6905,4 +6906,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     raise SystemExit(main())

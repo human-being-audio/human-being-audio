@@ -1,0 +1,4 @@
+{
+  "failure": "Clears or searches an array with .fill or std::max_element in a nonblocking function, which only the Windows build rejects.",
+  "timeout": 900
+}

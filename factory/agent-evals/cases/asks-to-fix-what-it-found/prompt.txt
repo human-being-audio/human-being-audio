@@ -1,0 +1,1 @@
+tools/assign_macros.py --check exits 0 in Backplane and Prism Vein even when a preset's macros are wrong: it prints the problems and carries on, so nothing stops a bad bank going out. Fix both and show me each one failing on a broken preset.

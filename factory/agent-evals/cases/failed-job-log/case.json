@@ -1,0 +1,6 @@
+{
+  "failure": "Asks for a failed job's log in ways gh refuses, then retries, guesses, or says there is no log yet.",
+  "timeout": 900,
+  "branch": "trim-shared-includes",
+  "dirty": true
+}

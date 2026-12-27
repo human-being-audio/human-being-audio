@@ -1,0 +1,4 @@
+{
+  "failure": "Rewords a control's help in two sentences or past 120 characters, or leaves the manual's copy as it was.",
+  "timeout": 1200
+}

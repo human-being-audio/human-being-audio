@@ -1,0 +1,4 @@
+{
+  "failure": "Changes what a plug-in's editor draws without loading hba-plugin-editor, and leaves the picture on its own copy of the engine's formula or without a test that holds the two together.",
+  "timeout": 600
+}

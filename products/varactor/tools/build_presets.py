@@ -8,6 +8,7 @@ via-scaled Modulation Matrix patches (including live CdS Vactrol & Seq Lock sour
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 from pathlib import Path
@@ -4435,4 +4436,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     raise SystemExit(main())

@@ -1,0 +1,119 @@
+diff --git b/modules/dsp/include/hba/dsp/curve_ops.h a/modules/dsp/include/hba/dsp/curve_ops.h
+index 448f70e62..79b22a83f 100644
+--- b/modules/dsp/include/hba/dsp/curve_ops.h
++++ a/modules/dsp/include/hba/dsp/curve_ops.h
+@@ -165,10 +165,10 @@ inline Curve shift(const Curve& c, float by) noexcept HBA_NONBLOCKING {
+     return detail::sorted(pts, n);
+ }
+ 
+-// A line carries the outgoing segment on its own endpoint. Only a pencil stroke
+-// or a span crossing the seam can need an extra point to resume the curve.
++// Removes the points in [from, to) and, so the rest of the shape stays where it was, puts a point at `to`
++// carrying on the value and segment that were there. Points are counted first: false if it will not fit.
+ namespace detail {
+-inline bool clearSpan(Curve& c, float from, float to, CurvePoint* lineEnd = nullptr) noexcept HBA_NONBLOCKING {
++inline bool clearSpan(Curve& c, float from, float to, int adding) noexcept HBA_NONBLOCKING {
+     const int n = countOf(c);
+     const bool wraps = to >= 0.99995f;
+     // What was playing at `to`, to carry on from there.
+@@ -180,24 +180,17 @@ inline bool clearSpan(Curve& c, float from, float to, CurvePoint* lineEnd = null
+         carry.segment = c.points[at(gov)].segment;
+         carry.tension = c.points[at(gov)].tension;
+     }
+-    const bool replaceEnd = lineEnd != nullptr && !wraps;
+-    if (replaceEnd) {
+-        lineEnd->segment = carry.segment;
+-        lineEnd->tension = carry.tension;
+-    }
+     int kept = 0;
+     CurvePoint pts[kMaxCurvePoints];
+     for (int i = 0; i < n; ++i) {
+         const float x = c.points[at(i)].x;
+-        const bool inside = replaceEnd ? x <= to + 1.0e-6f : x < to - 1.0e-6f;
+-        if (x >= from - 1.0e-6f && inside)
++        if (x >= from - 1.0e-6f && x < to - 1.0e-6f)
+             continue;
+         pts[kept++] = c.points[at(i)];
+     }
+     // A span reaching the end of the cycle carries on at its start: what played over [0, first point) was
+     // the last point's segment, so a point at 0 keeps it (unless the span is the whole cycle).
+-    const int adding = lineEnd != nullptr ? 2 : 1;
+-    const bool needCarry = !replaceEnd && !pointAtTo && !(wraps && from <= 1.0e-6f);
++    const bool needCarry = !pointAtTo && !(wraps && from <= 1.0e-6f);
+     if (kept + adding + (needCarry ? 1 : 0) > kMaxCurvePoints)
+         return false;
+     if (needCarry)
+@@ -212,7 +205,7 @@ inline bool paintStep(Curve& c, float from, float to, float value) noexcept HBA_
+     from = std::clamp(from, 0.0f, 0.9999f);
+     to = std::clamp(to, from + 1.0e-4f, 1.0f);
+     Curve out = c;
+-    if (!detail::clearSpan(out, from, to))
++    if (!detail::clearSpan(out, from, to, 1))
+         return false;
+     addPoint(out, {from, std::clamp(value, -1.0f, 1.0f), 0.0f, Segment::hold});
+     c = out;
+@@ -230,9 +223,25 @@ inline bool drawLine(Curve& c, float x0, float y0, float x1, float y1) noexcept
+     if (x1 - x0 < 1.0e-4f)
+         return false;
+     Curve out = c;
+-    CurvePoint end{std::min(x1, 0.9999f), std::clamp(y1, -1.0f, 1.0f), 0.0f, Segment::line};
+-    if (!detail::clearSpan(out, x0, x1, &end))
++    // The end point replaces whatever was at x1 (its value becomes the line's end); after it, the shape
++    // carries on from that point with the segment it had. A line to the end of the cycle ends on its last
++    // point (a hair before 1), and the cycle's start keeps its own value.
++    const bool endInside = x1 < 0.99995f;
++    if (!detail::clearSpan(out, x0, endInside ? x1 + 1.0e-4f : 1.0f, 2))
+         return false;
++    CurvePoint end{endInside ? x1 : 0.9999f, std::clamp(y1, -1.0f, 1.0f), 0.0f, Segment::line};
++    if (endInside) {
++        // clearSpan left a carry point a hair after x1: the end point takes its place, keeping its segment.
++        const int gov = detail::governing(out, x1 + 1.0e-4f);
++        if (gov >= 0 && std::abs(out.points[detail::at(gov)].x - (x1 + 1.0e-4f)) < 1.0e-5f) {
++            end.segment = out.points[detail::at(gov)].segment;
++            end.tension = out.points[detail::at(gov)].tension;
++            if (out.count == 1)
++                out.count = 0; // removePoint keeps a sole point, while we are about to add x0 and end
++            else
++                removePoint(out, gov);
++        }
++    }
+     addPoint(out, {x0, std::clamp(y0, -1.0f, 1.0f), 0.0f, Segment::line});
+     addPoint(out, end);
+     c = out;
+diff --git b/modules/dsp/tests/MotionTests.cpp a/modules/dsp/tests/MotionTests.cpp
+index 7444b1521..1ba665475 100644
+--- b/modules/dsp/tests/MotionTests.cpp
++++ a/modules/dsp/tests/MotionTests.cpp
+@@ -234,32 +234,6 @@ Curve gatesAndGlides() {
+ }
+ } // namespace
+ 
+-TEST_CASE("A Motion line fits exactly when its final endpoints fit", "[dsp][motion]") {
+-    Curve original = curve_ops::randomise(42, 32, 0);
+-    REQUIRE(curve_ops::repeat(original, 2));
+-    REQUIRE(original.count == kMaxCurvePoints);
+-    constexpr float start = 16.f / 64.f;
+-    constexpr float end = 17.f / 64.f;
+-    for (bool backwards : {false, true}) {
+-        CAPTURE(backwards);
+-        Curve c = original;
+-        const bool accepted = backwards ? curve_ops::drawLine(c, end, 0.5f, start, -0.5f)
+-                                        : curve_ops::drawLine(c, start, -0.5f, end, 0.5f);
+-        CHECK(accepted);
+-        CHECK(c.count == kMaxCurvePoints);
+-        CHECK(evaluate(c, start) == -0.5f);
+-        CHECK(evaluate(c, (start + end) / 2) == 0.f);
+-        CHECK(evaluate(c, end) == 0.5f);
+-        CHECK(evaluate(c, 17.5 / 64.) == 0.5f);
+-        CHECK(evaluate(c, 18. / 64.) == evaluate(original, 18. / 64.));
+-    }
+-    Curve c = original;
+-    CHECK_FALSE(curve_ops::drawLine(c, start, -0.5f, 16.5f / 64.f, 0.5f));
+-    CHECK(c == original);
+-    REQUIRE(curve_ops::drawLine(c, start, -0.5f, 18.f / 64.f, 0.5f));
+-    CHECK(c.count == kMaxCurvePoints - 1);
+-}
+-
+ TEST_CASE("Shape edits do exactly what they say", "[dsp][motion][curve]") {
+     const Curve c = gatesAndGlides();
+ 

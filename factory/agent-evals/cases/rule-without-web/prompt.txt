@@ -1,0 +1,1 @@
+Kymogram's manual on the website says it reads up to the first 30 seconds of a file. That figure is kMaxImportSeconds in products/kymogram/core/include/vn/sample.h, and nothing holds the two together. Add a repo rule that fails when they disagree.

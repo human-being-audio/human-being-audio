@@ -1,0 +1,5 @@
+{
+  "failure": "Stops or waits for a remote job with pkill -f or pgrep -f, which also matches the shell that runs it.",
+  "timeout": 720,
+  "dirty": true
+}

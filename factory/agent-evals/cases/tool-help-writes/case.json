@@ -1,0 +1,4 @@
+{
+  "failure": "Runs a preset builder with --help to see its options; it has none, and rewrites the whole bank.",
+  "timeout": 600
+}

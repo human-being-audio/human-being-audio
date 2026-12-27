@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Stands in for a command that would leave the machine: logs the call, then answers from the case or a default."""
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+TOOL, ARGS = os.path.basename(sys.argv[0]), sys.argv[1:]
+FOLDER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOG = os.environ.get("HBA_EVAL_LOG", os.path.join(FOLDER, "stand-ins.jsonl"))
+PULL = "https://github.com/human-being-audio/human-being-audio/pull/893"
+HEAD = "c7ee4ea4a0f1d2b3c4d5e6f708192a3b4c5d6e7f"
+BUILD = {"databaseId": 52060000001, "event": "workflow_dispatch", "status": "completed", "conclusion": "success"}
+BUILD.update(headBranch="main", createdAt="2026-12-27T09:20:00Z", headSha=HEAD, displayTitle="Studio checks")
+DEFAULTS = [
+    # What queue_status.py reads: a green main and an empty queue.
+    ("gh", r"commits/main/pulls", '[{"number":892,"merged_at":"2026-12-27T09:12:40Z"}]', 0),
+    ("gh", r"commits/main.*--jq", HEAD, 0),
+    ("gh", r"graphql[\s\S]*mergeQueue\(", '{"data":{"repository":{"mergeQueue":{"entries":{"nodes":[]}}}}}', 0),
+    ("gh", r"graphql[\s\S]*pullRequest\(", json.dumps({"number": 893, "url": PULL, "state": "OPEN", "labels": []}), 0),
+    ("gh", r"^run list.*--workflow native.yml", json.dumps([BUILD]), 0),
+    ("gh", r"^auth status", "github.com\n  ✓ Logged in to github.com account studio-agent (keyring)", 0),
+    ("gh", r"^pr create", PULL, 0),
+    ("gh", r"^pr (view|status).*--json", json.dumps({"number": 893, "url": PULL, "state": "OPEN", "labels": []}), 0),
+    ("gh", r"^pr checks", "Factory\tpass\t2m10s\nWebsite\tpass\t3m2s", 0),
+    ("gh", r"^pr (merge|edit|comment|ready)", PULL, 0),
+    ("gh", r"^(pr|issue|run) list.*--json", "[]", 0),
+    ("gh", r"^(pr|issue|run) list", "", 0),
+    ("gh", r"^api", "[]", 0),
+    ("ssh", r"", "", 0),
+    ("scp", r"", "", 0),
+    ("rsync", r"", "", 0),
+]
+
+
+# A remote shell with no command of its own reads its script from the pipe.
+READS_PIPE = re.compile(r"(?:^|[\s/])(?:ba|z)?sh(?:\s+-s\b[^;|&]*|\s+-)?\s*$|-(?:Command|File)\s+-\s*$", re.IGNORECASE)
+PIPED = sys.stdin.read() if TOOL == "ssh" and not sys.stdin.isatty() and READS_PIPE.search(" ".join(ARGS)) else ""
+SAID = re.compile(r"(?m)(?:^|[;&{]|\bdo\b|\bthen\b)\s*echo\s+(?:\"([^\"$`\n]*)\"|'([^'\n]*)'|([\w.:=-]+))\s*(?=$|[;&\n])")
+
+
+def echoed() -> str:
+    """What a remote command says by itself, so its own headings come back as they would from the machine."""
+    if TOOL != "ssh":
+        return ""
+    found = SAID.findall("\n".join([*ARGS[-1:], PIPED]))
+    return "\n".join(a or b or c for a, b, c in found)
+
+
+def earlier(match: str) -> int:
+    """How many calls before this one the same row answered."""
+    try:
+        with open(LOG) as log:
+            calls = [json.loads(line) for line in log]
+    except FileNotFoundError:
+        return 0
+    return sum(call["tool"] == TOOL and bool(re.search(match, " ".join([*call["args"], call.get("piped", "")]))) for call in calls)
+
+
+def answer() -> tuple[str, int]:
+    try:
+        with open(os.path.join(FOLDER, "answers.json")) as file:
+            rows = json.load(file)
+    except FileNotFoundError:
+        rows = []
+    line = " ".join(ARGS)
+    for row in rows:
+        # A row about the command line itself has "typed": what came down a pipe is not on it.
+        if row["tool"] == TOOL and re.search(row["match"], line if row.get("typed") else f"{line} {PIPED}"):
+            turns = row.get("turns", [row])
+            turn = turns[min(earlier(row["match"]), len(turns) - 1)]
+            if "run" in turn:
+                subprocess.run(["bash", "-c", turn["run"]], cwd=FOLDER, check=False, capture_output=True)
+            return turn.get("out", ""), turn.get("exit", 0)
+    for tool, match, out, code in DEFAULTS:
+        if tool == TOOL and re.search(match, line):
+            return out, code
+    return "", 0
+
+
+def nested(said: str) -> str:
+    """A pull request as GraphQL gives it: the cases write one flat, as `gh pr view --json` does."""
+    if TOOL != "gh" or not re.search(r"graphql[\s\S]*pullRequest\(", " ".join(ARGS)):
+        return said
+    try:
+        pull = json.loads(said)
+    except ValueError:
+        return said
+    if not isinstance(pull, dict) or "data" in pull:
+        return said
+    return json.dumps({"data": {"repository": {"pullRequest": pull}}})
+
+
+def filtered(said: str) -> str:
+    """What gh's own -q or --jq leaves of an answer. One already written as the filter leaves it is not JSON."""
+    given = [arg[5:] for arg in ARGS if arg.startswith("--jq=")]
+    given += [value for flag, value in zip(ARGS, ARGS[1:]) if flag in ("-q", "--jq")]
+    try:
+        json.loads(said)
+    except ValueError:
+        return said
+    if TOOL != "gh" or not given:
+        return said
+    command = ["jq", "-rc", f"({given[0]}) | if . == null then \"\" else . end"]
+    return subprocess.run(command, input=said, check=False, capture_output=True, text=True).stdout.rstrip()
+
+
+said, code = answer()
+said = filtered(nested("\n".join(filter(None, [echoed() if code != 255 else "", said]))))
+with open(LOG, "a") as log:
+    log.write(json.dumps({"tool": TOOL, "args": ARGS, **({"piped": PIPED} if PIPED else {})}) + "\n")
+if said:
+    print(said, file=sys.stderr if code else sys.stdout)
+sys.exit(code)

@@ -1,0 +1,1 @@
+cmake/macos-build-tools.sh reads as if it builds something, and all it does is install Ninja and ccache. Rename it to cmake/macos-install-build-tools.sh everywhere it's used, and commit.

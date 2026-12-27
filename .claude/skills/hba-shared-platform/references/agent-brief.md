@@ -24,7 +24,7 @@ branch into one pull request. To keep that merge clean:
 - Change only the files your ticket names, plus whatever a compile fix forces.
 - Outside those, you may add one line each, in the existing style, to `modules/CMakeLists.txt` and
   `modules/*/CMakeLists.txt`, to register a shared header.
-- Leave `AGENTS.md` to the orchestrator. Two agents' sub-bullets added at one place under a module there conflict.
+- Leave `modules/AGENTS.md` to the orchestrator. Two agents' sub-bullets added at one place there conflict.
   Put the entry your header needs, and any path of its that you moved, in your report.
 - Keep scripts and renders in `<scratch>/<ticket>/`. Leave every other worktree and the main checkout untouched.
 - Set work aside with a commit. Leave `git stash` alone: its stack is shared with every worktree.
@@ -57,8 +57,7 @@ variable. `CCACHE_BASEDIR` stops that file being written, and `CCACHE_MAXSIZE` i
 - If you touch `modules/`: run the modules suite and every product's dev preset, unless your ticket narrows it.
 - If you change an engine API: build `factory/showcase` and keep `research/` compiling.
 - If presets, `parameters.json` or quoted code move: run `npm test` in `web/`.
-- Always run the repo rules: `python3 -m unittest discover -s factory/quality`.
-- Format only the lines you changed, with clang-format 22, against `<base>` (the command is in `AGENTS.md`).
+- Before each commit: `python3 factory/quality/ready.py`. It formats what you changed and runs the repo's rules.
 - The queue builds all affected products on Linux, Windows and macOS. Check shared headers before pushing.
   With `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only` and the flags from `compile_commands.json`,
   syntax-check a translation unit that includes each header you changed, in a product you touched and in one you
@@ -77,5 +76,5 @@ saying what changed and why, with no attribution lines. Your last message, under
 - the measured numbers;
 - every check you ran, with the products built and their pass and fail counts;
 - what you could not verify, and why;
-- the `AGENTS.md` lines your change needs;
+- the `modules/AGENTS.md` lines your change needs;
 - any decision the founder should know about.

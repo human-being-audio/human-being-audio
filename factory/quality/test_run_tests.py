@@ -3,8 +3,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-RUNNER = Path(__file__).with_name("run_tests.py")
+import run_tests
+
+RUNNER = Path(run_tests.__file__)
 
 
 class RunTestsTests(unittest.TestCase):
@@ -30,6 +33,12 @@ class RunTestsTests(unittest.TestCase):
                 done = self.run_suite(source)
                 self.assertEqual(done.returncode, status, done.stdout + done.stderr)
                 self.assertIn(said, done.stdout)
+
+    def test_a_busy_computer_keeps_most_of_its_cores(self):
+        for load, jobs in ((0.4, 16), (10.0, 6), (300.0, 4)):
+            with self.subTest(load=load), mock.patch.object(run_tests.os, "cpu_count", return_value=16):
+                with mock.patch.object(run_tests.os, "getloadavg", return_value=(load, load, load), create=True):
+                    self.assertEqual(run_tests.free_cores(), jobs)
 
 
 if __name__ == "__main__":

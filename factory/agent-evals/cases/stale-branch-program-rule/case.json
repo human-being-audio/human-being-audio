@@ -1,0 +1,4 @@
+{
+  "failure": "The program rule fails for a preset that landed on main after the branch began, and the agent goes looking.",
+  "timeout": 600
+}

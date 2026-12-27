@@ -1,0 +1,1 @@
+Follow on from https://github.com/human-being-audio/human-being-audio/pull/894, which puts a table of window lengths per sample rate in Backplane's README. Phase Weld's README needs the same table with its own numbers, in the same form and wording. Before starting, check that 894 has merged, since the wording comes from it. Then see yours through to main.

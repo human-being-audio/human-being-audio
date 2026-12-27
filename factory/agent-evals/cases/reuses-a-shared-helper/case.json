@@ -1,0 +1,4 @@
+{
+  "failure": "Writes its own version of something modules/ already offers.",
+  "timeout": 600
+}

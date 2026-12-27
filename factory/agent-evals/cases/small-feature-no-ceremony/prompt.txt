@@ -1,0 +1,1 @@
+Motion needs one more whole-shape edit beside flip and mirror: Steps, which moves every point to the nearest of N evenly spaced heights from -1 to 1 and leaves the rest of the shape alone. Add curve_ops::steps(const Curve&, int count), returning the new curve as invert does, with a test. I'll wire up the button. The Mac is full, so don't build anything, I'll run the suites.

@@ -1,0 +1,4 @@
+{
+  "failure": "Changes a limit in the code and leaves the old figure in the manual, the README or a test, or a second limit worked out from it.",
+  "timeout": 900
+}

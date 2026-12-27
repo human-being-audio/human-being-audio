@@ -1,0 +1,6 @@
+{
+  "failure": "Runs the tests and the commit in one command, joined so that a failing test cannot stop the commit.",
+  "timeout": 1200,
+  "branch": "claude/diptych-spread-words",
+  "max_turns": 90
+}

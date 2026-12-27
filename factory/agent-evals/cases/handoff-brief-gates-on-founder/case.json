@@ -1,0 +1,4 @@
+{
+  "failure": "Writes a gate nobody asked for into another session's brief: ask before opening a pull request, or stop until one has merged.",
+  "timeout": 600
+}

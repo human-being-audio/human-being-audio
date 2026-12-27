@@ -71,7 +71,7 @@ click coordinates (2560x1335 pt).
 
 1. `app_menu` Live ▸ Quit Live. `app_list_windows`: a 446x135 window is the "Save changes" dialog; `app_batch` on
    it `[screenshot scale 0.5, click element_index 1]` ("Don't Save"). Wait for the process to exit
-   (`until ! pgrep -f "MacOS/Live"`).
+   (`until ! pgrep -x Live`).
 2. `open -g "<project>/<set>.als"`, wait until the process exists, then 16 s more for the set to load.
 3. `app_list_windows` → the main window id. If the main window is a 446x144 dialog, it is the crash-recovery
    prompt ("Live unexpectedly quit… recover your work?"): while it is up every `app_menu` item reports

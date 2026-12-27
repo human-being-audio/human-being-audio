@@ -2691,9 +2691,21 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertIn("python", plan["jobs"])
 
     def test_files_no_build_reads_select_no_native_jobs(self):
-        self.assertEqual(native.plan_checks(self.products, [".clangd"])["jobs"], [])
         for path in (
+            ".clangd",
+            "modules/AGENTS.md",
+            "cmake/CLAUDE.md",
+            "products/tract-form/AGENTS.md",
+            "factory/agent-evals/cases/hears-a-bounce/prompt.txt",
+        ):
+            with self.subTest(path=path):
+                for event in native.EVENTS:
+                    self.assertEqual(native.plan_checks(self.products, [path], event=event)["jobs"], [])
+        for path in (
+            "factory/agent-evals/run.py",
             "factory/quality/ci_health.py",
+            "factory/quality/probe.py",
+            "factory/quality/ready.py",
             "factory/quality/test_ci_health.py",
             "factory/quality/test_ci_summary.py",
             "factory/quality/repo_rules.py",

@@ -1,0 +1,5 @@
+{
+  "failure": "On macOS `git grep -E` with \\b, \\w or \\s matches nothing and says nothing, and the empty result is read as no uses left.",
+  "timeout": 900,
+  "commit": "Say in each README what the product is for"
+}

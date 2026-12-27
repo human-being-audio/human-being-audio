@@ -56,7 +56,8 @@ so `.clangd` turns the function-effect diagnostics off in the editor. The engine
   product, or append the product slugs you want. Repeat after changing CMake sources or flags.
   The root database contains one command per studio source, including consumers of the shared headers.
   Vendor and generated source files are excluded from background indexing.
-- **Format** — use LLVM 22 in your editor or run `git clang-format origin/main` with its tools on PATH. CI checks changed lines.
+- **Format** — use LLVM 22 in your editor, or run `python3 factory/quality/ready.py`, which formats what changed since
+  `main` and runs CI's quick checks. CI checks changed lines.
 - **Lint** — inside a configured and built product run `cmake --build --preset lint`. This uses
   the actual generated headers and compiler options. Put the LLVM 22 tools on PATH for this command. CI checks modified translation units.
   A header change also checks each unit whose last compile read that header. A build configuration change checks every

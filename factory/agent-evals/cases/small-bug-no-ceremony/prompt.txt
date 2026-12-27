@@ -1,0 +1,1 @@
+In the Motion editor the line tool does nothing once a curve is full. Drag a line over two neighbouring points of a 64-point curve and it should take their place, but the curve stays as it was. Fix it and add a test. The Mac is full, so don't build anything, I'll run the suites.

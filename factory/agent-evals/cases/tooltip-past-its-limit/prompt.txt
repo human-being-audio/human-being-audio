@@ -1,0 +1,1 @@
+People think Link in Diptych only follows Filter 1's knob. Its tooltip should make plain that macros and the modulators move both cutoffs too.

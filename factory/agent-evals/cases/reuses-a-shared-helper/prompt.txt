@@ -1,0 +1,1 @@
+Skewline has no test that its bass split can be moved while it plays without a click. Add one to its engine tests: a low sine through the effect, the split moved in the middle of the take, and nothing audible far above the sine. Don't build, the machine is taken, I'll run it.
