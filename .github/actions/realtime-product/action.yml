@@ -5,6 +5,11 @@ inputs:
   product:
     description: The product's slug in studio.json.
     required: true
+  cache-only:
+    description: "'true' on main's build of commits the merge queue passed: builds for the ccache only main saves,
+      without running a test."
+    required: false
+    default: 'false'
 
 # native.yml's realtime job runs this once for each product of its batch, after setting up the runner. A status check
 # here reads this product's steps alone, so a failure stops this product and not the batch.
@@ -33,8 +38,14 @@ runs:
         restore-keys: |
           ccache-rtsan-${{ inputs.product }}-
           ccache-rtsan-
+    - name: Build under RealtimeSanitizer
+      if: inputs.cache-only == 'true'
+      shell: bash
+      working-directory: products/${{ inputs.product }}
+      run: cmake --preset rtsan && cmake --build --preset rtsan
     - id: tests
       name: Build and test under RealtimeSanitizer
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: cmake --workflow --preset rtsan

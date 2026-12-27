@@ -96,12 +96,15 @@ also exercise relevant platform jobs. They leave macOS runners to the queue and 
 builds the changed products, a sample of other consumers and Torus Glide's shared editor tests. A Windows
 toolchain change builds every product there.
 
-The merge queue and main use the same plan for the same changes. Both run the full selected product suites
-on Windows, macOS and Linux, including Livecut Redux, full clang-tidy and the Linux RealtimeSanitizer suite.
+The merge queue and main use the same plan for the same changes. The queue runs the full selected product suites
+on Windows, macOS and Linux, including Livecut Redux, clang-tidy and the Linux RealtimeSanitizer suite.
 A shared header can select every product. Each platform builds products in batches, one step per product on
-the same runner. The queue checks each candidate against its merge group base. Main independently checks
-everything since its last green build and saves the caches that pull requests and merge groups restore.
-Queue watch starts main's build when due. A red range stays in scope until it passes.
+the same runner. The queue checks each candidate against its merge group base, then moves main to that commit.
+Main's build covers everything since its last green build and saves the caches that pull requests and merge groups
+restore. Where the queue passed every commit in that range, main's build compiles for those caches and leaves out the
+product tests, clang-tidy and the validators. It runs them all when any commit has no green queue run, when main's last
+build was red, or when started by hand with `gh workflow run native.yml -f full=true`. Queue watch starts main's build
+when due. A red range stays in scope until it passes.
 See the [measured PR timings](native-pr-timing.md).
 
 ## Website development

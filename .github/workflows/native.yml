@@ -9,6 +9,11 @@ on:
   # waited with 4. Only Queue watch starts it (queue_status.py --build-main), and only once the queue is empty or six
   # hours have passed: a build GitHub's timer started took the account's macOS runners from the queue.
   workflow_dispatch:
+    inputs:
+      full:
+        description: Test, lint and validate everything in the range again, even what the merge queue passed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +39,7 @@ jobs:
       macos_batches: ${{ steps.plan.outputs.macos_batches }}
       windows_editor_only: ${{ steps.plan.outputs.windows_editor_only }}
       windows_skip_tests: ${{ steps.plan.outputs.windows_skip_tests }}
+      cache_only: ${{ steps.plan.outputs.cache_only }}
       livecut_windows_only: ${{ steps.plan.outputs.livecut_windows_only }}
       livecut_build_only: ${{ steps.plan.outputs.livecut_build_only }}
       research_gain: ${{ steps.plan.outputs.research_gain }}
@@ -76,10 +82,12 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.green.outputs.sha }}
+          TRUST_QUEUE: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' || '' }}
+          GH_TOKEN: ${{ github.token }}
           EVENT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event_name || 'main' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" >> "$GITHUB_OUTPUT"
+          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" ${TRUST_QUEUE:+"$TRUST_QUEUE"} >> "$GITHUB_OUTPUT"
           # An empty lint base checks every translation unit (main's build). Pull requests and the merge queue use
           # Ninja's deps log to lint every changed unit and every unit that reads a changed header.
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
@@ -441,6 +449,7 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product1 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product2 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
         timeout-minutes: 45
@@ -448,6 +457,7 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product2 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product3 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
         timeout-minutes: 45
@@ -455,6 +465,7 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product3 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product4 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
         timeout-minutes: 45
@@ -462,6 +473,7 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product4 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product5 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
         timeout-minutes: 45
@@ -469,6 +481,7 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product5 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product6 }} · Ubuntu x64
         if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
         timeout-minutes: 45
@@ -476,6 +489,7 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product6 }}
           quality-base: ${{ needs.plan.outputs.lint_base }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.cpm.outputs.cache-hit != 'true'
@@ -554,66 +568,77 @@ jobs:
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product1 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product2 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product2 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product3 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product3 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product4 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product4 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product5 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product5 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product6 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product6 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product7 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product7 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product8 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product8 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product9 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product9 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product10 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product10 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product10 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       - name: ${{ steps.batch.outputs.product11 }} · RealtimeSanitizer
         if: ${{ !cancelled() && steps.batch.outputs.product11 != '' }}
         timeout-minutes: 25
         uses: ./.github/actions/realtime-product
         with:
           product: ${{ steps.batch.outputs.product11 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
       - name: Report the batch's test times
         if: ${{ !cancelled() }}
@@ -829,6 +854,7 @@ jobs:
     uses: ./.github/workflows/macos-product.yml
     with:
       products: ${{ matrix.products }}
+      cache_only: ${{ fromJSON(needs.plan.outputs.cache_only) }}
 
   livecut:
     needs: plan
