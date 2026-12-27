@@ -1,0 +1,71 @@
+# A finger on the title of a page's picture, or on the scale under it, changes nothing: only its plot is played. At an
+# 11-inch iPad's size, design pixels.
+touch on
+size 93.3
+tick 10
+param shear 0.3
+param split 0.4
+param oscAShape 0.2
+param oscBShape 0.7
+param driveAmt 0.3
+param filt1Cutoff 900
+param filt2Cutoff 1200
+param filt2Model 2
+param echoSync 0
+param echoTime 300
+param echoFeedback 0.3
+param arpGate 0.5
+param vowelMix 0.3
+param vowelPosition 0.4
+param vowelFocus 0.5
+focus 0
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+finger 1 down 700 722
+finger 1 up 700 722
+focus 1
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+focus 2
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+focus 3
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+focus 4
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+focus 6
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+focus 7
+tick 16
+finger 1 down 460 378
+finger 1 up 460 378
+focus 8
+tick 16
+finger 1 down 500 378
+finger 1 up 500 378
+finger 1 down 1040 378
+finger 1 up 1040 378
+tick 3
+expect shear 0.3 0.001
+expect split 0.4 0.001
+expect oscAShape 0.2 0.001
+expect oscBShape 0.7 0.001
+expect driveAmt 0.3 0.001
+expect filt1Cutoff 900 0.5
+expect filt2Cutoff 1200 0.5
+expect echoTime 300 0.5
+expect echoFeedback 0.3 0.001
+expect arpGate 0.5 0.001
+expect vowelMix 0.3 0.001
+expect vowelPosition 0.4 0.001
+expect vowelFocus 0.5 0.001
+expect gestures 0

@@ -381,6 +381,83 @@ TEST_CASE("MIDI release during bypass leaves no hanging notes", "[plugin]") {
     CHECK(s.proc->engine().telemetry().activeVoices == 0);
 }
 
+TEST_CASE("HBA-3X12 plays what its editor plays, a finger a member channel, and hears it unheard through a bypass",
+          "[plugin][mpe][bypass]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    p.mpe.set(true);
+    hba::host::setParameter(p, "echoMix", 0.0f);
+    hba::host::setParameter(p, "ampRelease", 10.0f);
+    const auto energy = [&p](int blocks) {
+        double sum = 0.0;
+        for (int block = 0; block < blocks; ++block) {
+            juce::AudioBuffer<float> buffer(2, 256);
+            buffer.clear();
+            juce::MidiBuffer midi;
+            p.processBlock(buffer, midi);
+            for (int i = 0; i < 256; ++i)
+                sum += static_cast<double>(buffer.getSample(0, i)) * buffer.getSample(0, i);
+        }
+        return sum;
+    };
+    REQUIRE(energy(8) < 1.0e-9);
+
+    // The surface's order for a finger on member channel 2: bend, slide, note.
+    REQUIRE(p.played.push(0xe1, 0x00, 0x40));
+    REQUIRE(p.played.push(0xb1, 74, 64));
+    REQUIRE(p.played.push(0x91, 60, 100));
+    CHECK(energy(16) > 0.05);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    (void)energy(60);
+    CHECK(energy(8) < 1.0e-9);
+
+    // A finger that came down and lifted while the host bypassed the plug-in is never heard.
+    juce::AudioBuffer<float> bypassed(2, 256);
+    juce::MidiBuffer none;
+    double heard = 0.0;
+    const auto bypass = [&](int blocks) {
+        for (int block = 0; block < blocks; ++block) {
+            p.processBlockBypassed(bypassed, none);
+            heard += static_cast<double>(bypassed.getMagnitude(0, 256));
+        }
+    };
+    REQUIRE(p.played.push(0x91, 60, 100));
+    bypass(4);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    bypass(60);
+    CHECK(energy(8) < 1.0e-9);
+
+    // One still down when the bypass ends is heard from there, as a host's key is.
+    REQUIRE(p.played.push(0x91, 60, 100));
+    bypass(4);
+    CHECK(energy(8) > 0.01);
+
+    // It lifts in a block with no samples: the note ends all the same.
+    REQUIRE(p.played.push(0x81, 60, 0));
+    juce::AudioBuffer<float> empty(2, 0);
+    p.processBlock(empty, none);
+    (void)energy(60);
+    CHECK(energy(8) < 1.0e-9);
+    CHECK(heard == 0.0);
+}
+
+TEST_CASE("A note whose release the editor's queue lost does not hang", "[plugin][mpe]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    hba::host::setParameter(p, "echoMix", 0.0f);
+    hba::host::setParameter(p, "ampRelease", 10.0f);
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    REQUIRE(p.played.push(0x90, 60, 100));
+    p.processBlock(buffer, midi);
+    while (p.played.push(0xe0, 0x00, 0x40)) // the host has stopped the audio: nothing drains
+        ;
+    REQUIRE_FALSE(p.played.push(0x80, 60, 0));
+    for (int block = 0; block < 60; ++block)
+        p.processBlock(buffer, midi);
+    CHECK(buffer.getMagnitude(0, 256) < 1.0e-5f);
+}
+
 TEST_CASE("MPE pressure, reset and all-notes-off belong to the sending member", "[plugin][mpe]") {
     GuiSession s;
     auto& p = *s.proc;

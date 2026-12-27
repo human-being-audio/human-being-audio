@@ -1,0 +1,100 @@
+# A phone's window under fingers: the stations' tabs, the filters' shared one, the leaves of a page, the ribbons, the
+# steps and the sources. 402 by 482 points.
+touch on
+window 402 482
+tick 10
+focus 0
+tick 16
+# The ribbons, with their chips in a row of their own above them.
+pull 60 0 Audition root
+expect lowRate 2
+finger 1 down 250 260
+finger 2 down 250 435
+finger 1 drag 280 260
+finger 2 drag 250 425
+finger 1 drag 340 260
+finger 2 drag 250 415
+finger 1 up 340 260
+finger 2 up 250 415
+expect lowRate 5
+expect highGain 4
+expect midRate 5
+expect gestures 0
+tick 30
+tap Touch Play
+expect touchPlay 1
+tick 30
+finger 1 down 250 350
+tick 40
+expect sounding 1
+finger 1 up 250 350
+tap Touch Play
+tick 300
+expect sounding 0
+leaf Rates
+tick 5
+pull 100 0 Mid Rate
+expect gestures 0
+# The filters and the Shaper between them share a tab, which goes back to the page it was left on.
+tap Filters deck
+tick 16
+tap Filters deck, open
+tap Filter 1 Cutoff
+tick 30
+focus 3
+tick 16
+tap Filters deck, open
+tap Space deck
+tick 16
+tap Space deck, open
+tap Filters deck
+tick 16
+tap Filters deck, open
+leaf Curve
+tap Drive curve
+focus 4
+tick 16
+tap Filters deck, open
+expect gestures 0
+# A source opens the leaf its own values are on.
+focus 0
+tick 16
+leaf Sources
+tick 4
+tap Flt Env
+tick 40
+pull 20 0 Filter Sustain
+expect gestures 0
+focus 0
+tick 16
+leaf Sources
+tick 4
+tap Mod Env
+tick 40
+pull 20 0 Mod Sustain
+expect gestures 0
+# The arp's steps, and the buttons that rewrite them.
+tap Arpeggiator deck
+tick 16
+param arpMode 1
+leaf Steps
+tick 5
+expect arpStep10 4
+tap Step 10 velocity
+expect arpStep10 2 1
+tap Reset
+expect arpStep10 4
+tap Skip
+expect arpStep1 5
+expect arpStep2 0
+expect gestures 0
+# Motion's own tabs, over its curve: M3, from under its word.
+focus 9 0
+tick 16
+finger 1 down 124 150
+finger 1 up 124 150
+tick 16
+leaf Time
+tick 5
+pull -40 0 Mod 3 Depth
+expect gestures 0
