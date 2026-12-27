@@ -866,7 +866,7 @@ These were tried, and held.
 
 ## What was not checked
 
-- Nothing here was run in a DAW or on an iPad. The hosts were test programs: every product on macOS and Ubuntu, with every engine under RealtimeSanitizer on Ubuntu and `processBlock` too (Afterbar's apart), and sixteen on Windows.
+- Nothing here was run in a DAW or on an iPad. The hosts were test programs: every product on macOS, Windows and Ubuntu, with every engine under RealtimeSanitizer on Ubuntu and `processBlock` too (Afterbar's apart).
 - Nobody has listened to the changes.
 - GitHub, Polar and Resend were fakes.
 - Afterbar's `Compose.cpp`, `BarPicker.h` and `SoundMap.h` were read in part.
