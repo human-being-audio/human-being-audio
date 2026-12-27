@@ -6,6 +6,7 @@
 #include "vr/params.h"
 
 #include <hba/dsp/control.h>
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/nonblocking.h>
 
 #include <algorithm>
@@ -95,6 +96,8 @@ struct FeedbackOscLine {
     double dampState = 0.0;
     double dcX = 0.0;
     double dcY = 0.0;
+    hba::dsp::LastValue<2> dampRate{};
+    hba::dsp::LastValue<> dcRate{};
 
     void reset() noexcept HBA_NONBLOCKING {
         for (int i = 0; i < kFeedbackBufSize; ++i)
@@ -130,7 +133,11 @@ struct FeedbackOscLine {
         const double delayed = readCubic(period * tapScale);
         // Sample-rate & oversampling invariant 1-pole HF damping inside the feedback loop.
         const double dampHz = 1200.0 + 11500.0 * (1.0 - std::clamp(sym, 0.0, 1.0));
-        const double dampCoef = 1.0 - std::exp(-kTwoPi * std::min(dampHz, safeFs * 0.42) / safeFs);
+        const double dampCoef = dampRate(
+            [](double hz, double rate) noexcept HBA_NONBLOCKING {
+                return 1.0 - std::exp(-kTwoPi * std::min(hz, rate * 0.42) / rate);
+            },
+            dampHz, safeFs);
         dampState += dampCoef * (delayed - dampState);
         // Passive tanh saturation keeps loop strictly bounded even at 100% feedback.
         const double g = std::clamp(0.32 + 0.62 * fbAmt, 0.10, 0.94);
@@ -139,7 +146,8 @@ struct FeedbackOscLine {
         buf[static_cast<std::size_t>(writePos)] = static_cast<float>(loopIn);
         writePos = (writePos + 1) & kFeedbackBufMask;
         // Sample-rate invariant 18 Hz DC blocker.
-        const double dcR = std::exp(-kTwoPi * 18.0 / safeFs);
+        const double dcR =
+            dcRate([](double rate) noexcept HBA_NONBLOCKING { return std::exp(-kTwoPi * 18.0 / rate); }, safeFs);
         const double y = loopIn - dcX + dcR * dcY;
         dcX = loopIn;
         dcY = y;
@@ -158,6 +166,8 @@ struct ComplexOscLayer {
     bool syncDelayPrimed = false;
     double ringModLp = 0.0;
     FeedbackOscLine fbLine{};
+    hba::dsp::LastExp2 syncRatio{};
+    hba::dsp::LastValue<> ringRate{};
 
     void reset(double initialPhase = 0.0) noexcept HBA_NONBLOCKING {
         carrierPhase = initialPhase - std::floor(initialPhase);
@@ -215,7 +225,7 @@ struct ComplexOscLayer {
             fbDepth = 0.28 * fbAmount;
         } else if (xmod == XModMode::sync) {
             // Hard Sync: carrier frequency swept up to +3 octaves and reset on modulator wrap.
-            dtCEff = std::clamp(dtC * std::exp2(fmIndex * 3.0), 1.0e-6, 0.44);
+            dtCEff = std::clamp(dtC * syncRatio(fmIndex * 3.0), 1.0e-6, 0.44);
             syncReset = modWrapped && fmIndex > 0.005;
             fbDepth = 0.22 * fbAmount;
         } else if (xmod == XModMode::feedback) {
@@ -314,7 +324,11 @@ struct ComplexOscLayer {
         double mainSig = carrierSig;
         if (xmod == XModMode::ring) {
             // Smooth balanced analog diode ring modulator with gentle 7 kHz modulator anti-alias warmth.
-            const double ringLpG = 1.0 - std::exp(-kTwoPi * std::min(7200.0, safeFs * 0.35) / safeFs);
+            const double ringLpG = ringRate(
+                [](double rate) noexcept HBA_NONBLOCKING {
+                    return 1.0 - std::exp(-kTwoPi * std::min(7200.0, rate * 0.35) / rate);
+                },
+                safeFs);
             ringModLp += ringLpG * (modSig - ringModLp);
             const double diodeMod = ringModLp / (1.0 + 0.14 * std::abs(ringModLp));
             const double ringWet = carrierSig * diodeMod * 1.12;

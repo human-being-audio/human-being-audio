@@ -1,0 +1,21 @@
+#include <studio/Product.h>
+
+#include <array>
+
+// constinit: another file's globals may read these while they are being built.
+namespace hba::product {
+
+constinit const char* const publisher = "@HBA_publisher@";
+constinit const char* const name = "@HBA_name@";
+constinit const char* const version = "@PROJECT_VERSION@";
+constinit const char* const slug = "@slug@";
+constinit const char* const source = "@HBA_repository@/tree/main/products/@slug@";
+constinit const char* const manual = "@HBA_website@/plugins/@slug@/manual";
+constinit const char* const changelog = "@HBA_website@/plugins/@slug@/changelog#@PROJECT_VERSION@";
+constinit const char* const license = "@HBA_license@";
+static constexpr std::array<std::string_view, @HBA_program_count@> kPrograms{
+@HBA_programs@};
+constinit const std::span<const std::string_view> programs{kPrograms};
+constinit const int presetVersion = @HBA_preset_version@;
+
+} // namespace hba::product

@@ -6,10 +6,11 @@
 #include "dt/kick.h"
 #include "dt/preset.h"
 
+#include <hba/core/test/render_clock.h>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <cmath>
@@ -466,14 +467,12 @@ TEST_CASE("A hit picture renders within its interactive budget", "[engine][hit][
     for (const auto& preset : factoryPresets()) {
         const Patch patch = preset.patch();
         const auto key = hitKey(preset.params, patch, kSr, 0);
-        const auto t0 = std::chrono::steady_clock::now();
-        const auto picture = renderHit(preset.params, patch, nullptr, kSr, key);
-        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        const double ms = hba::core::test::leastMs(
+            renderBudgetMs(), [&] { CHECK(renderHit(preset.params, patch, nullptr, kSr, key) != nullptr); });
         if (ms > worst) {
             worst = ms;
             worstName = preset.name;
         }
-        CHECK(picture != nullptr);
     }
     std::printf("time   worst %.1f ms (%s) for a hit at 48 kHz, budget %.0f ms\n", worst, worstName.c_str(),
                 renderBudgetMs());

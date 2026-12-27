@@ -11,7 +11,7 @@ add_executable(dt_engine_tests engine/EngineTests.cpp engine/HitTests.cpp engine
     engine/helpers.h)
 target_compile_definitions(dt_engine_tests PRIVATE DT_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 hba_build_for_host_only(dt_engine_tests)
-target_link_libraries(dt_engine_tests PRIVATE dt_engine_internal dt_engine dt_core Catch2::Catch2WithMain dt_warnings)
+target_link_libraries(dt_engine_tests PRIVATE dt_engine_internal dt_engine dt_core hba_core_testing Catch2::Catch2WithMain dt_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(dt_engine_tests "~[timing]") # a clock means nothing under its instrumentation
 else()

@@ -1175,6 +1175,29 @@ def unlisted_module_headers(files: Collection[str], root: Path = ROOT) -> list[s
     return gaps
 
 
+# What every editor source reads: the kit's model, and a product's list of the names it changed.
+LIGHT_HEADERS = re.compile(r"modules/visage-ui/include/hba/kit/model\.h|products/[^/]+/core/include/[^/]+/renamed\.h")
+
+
+def json_in_light_headers(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """The LIGHT_HEADERS that reach the JSON library, each with the header that includes it."""
+    headers = {p.split("/include/", 1)[1]: p for p in files if "/include/" in p and Path(p).suffix == ".h"}
+    hits: list[str] = []
+    for light in sorted(p for p in headers.values() if LIGHT_HEADERS.fullmatch(p)):
+        seen, pending = {light}, [light]
+        while pending:
+            header = pending.pop()
+            includes = re.findall(
+                r'^\s*#\s*include\s*[<"]([^">]+)[">]', (root / header).read_text(encoding="utf-8"), re.M
+            )
+            if any(include.startswith("nlohmann/") for include in includes):
+                hits.append(f"{light}: through {header}")
+            reached = {headers[include] for include in includes if include in headers} - seen
+            seen |= reached
+            pending += sorted(reached)
+    return hits
+
+
 def shipped_probe_hits(files: Iterable[str]) -> list[str]:
     """Test probes on a module's shipped include path, where a plug-in's own code could include them."""
     return sorted(p for p in files if re.fullmatch(r"modules/[^/]+/(?:core/)?include/.*_probe\.h", p))
@@ -1772,17 +1795,23 @@ def _c_files(files: Iterable[str], prefixes: tuple[str, ...]) -> list[str]:
     return [path for path in files if path.startswith(prefixes) and Path(path).suffix in _C_SUFFIXES]
 
 
+# Afterbar's JUCE editor does not build under the studio's conversion warnings.
+UNWARNED_PLUGINS = frozenset({"Afterbar"})
+
+
 def product_warning_gaps(files: Iterable[str], root: Path = ROOT) -> list[str]:
     gaps: list[str] = []
     for path in sorted(files):
         if not (path.startswith("products/") and Path(path).name == "CMakeLists.txt") or not (root / path).is_file():
             continue
         text = _strip_cmake_comments(read(root / path, errors="replace"))
-        for match in re.finditer(r"\badd_(?:library|executable)\s*\(([^)]+)\)", text, re.S):
-            tokens = match.group(1).split()
+        for match in re.finditer(r"\b(add_library|add_executable|juce_add_plugin)\s*\(([^)]+)\)", text, re.S):
+            tokens = match.group(2).split()
             if not tokens or any(kind in tokens[1:] for kind in ("ALIAS", "INTERFACE", "IMPORTED")):
                 continue
             target = tokens[0]
+            if match.group(1) == "juce_add_plugin" and target in UNWARNED_PLUGINS:
+                continue
             linked = any(
                 re.search(r"\w+_warnings\b", link.group(1))
                 for link in re.finditer(rf"\btarget_link_libraries\s*\(\s*{re.escape(target)}\b([^)]*)\)", text, re.S)
@@ -3129,7 +3158,7 @@ _SHIPPED_TEXT = {
 
 def _shown_text(path: str, text: str) -> list[tuple[int, str]]:
     """What a file shows: a C++ file's string literals, a CMake file without its comments, any other file whole."""
-    if Path(path).suffix in _C_SUFFIXES or path.endswith(".h.in"):
+    if Path(path).suffix in _C_SUFFIXES or path.endswith((".h.in", ".cpp.in")):
         return [
             (text.count("\n", 0, m.start()) + 1, m.group())
             for m in _C_TOKENS.finditer(text)

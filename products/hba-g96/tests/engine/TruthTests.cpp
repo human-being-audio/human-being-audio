@@ -16,6 +16,7 @@
 
 #include <hba/core/mutate.h>
 #include <hba/core/preset_canon.h>
+#include <hba/core/test/allocations.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/crossover.h>
 #include <hba/dsp/extrema_ola.h>
@@ -664,6 +665,21 @@ TEST_CASE("Built-in terrain banks are shared across activations and instances at
     REQUIRE(&a.builtInTerrain(ts::SourceKind::glassChoir) == ptrA);
 }
 
+TEST_CASE("An engine opened after the last one closed finds the built-in terrains made", "[engine]") {
+    const auto bytesToPrepare = [] {
+        ts::Engine engine;
+        const hba::core::test::Allocations heap;
+        engine.prepare(24000.0, 256);
+        return heap.bytes();
+    };
+    const auto besideAnother = [&] {
+        ts::Engine open;
+        open.prepare(24000.0, 256);
+        return bytesToPrepare();
+    }();
+    CHECK(bytesToPrepare() == besideAnother);
+}
+
 TEST_CASE("Shade and Filter darken a held note across both halves of their travel", "[engine][preset][macro]") {
     for (const char* file : {"11-jungle-glass-stabs.json", "20-ukg-velvet-chords.json"}) {
         CAPTURE(file);
@@ -727,7 +743,7 @@ TEST_CASE("Factory presets play one chord within 6 dB of each other at their lou
     std::sort(files.begin(), files.end());
     REQUIRE(files.size() > 1);
 
-    // Engines share the built-in terrains only while one holds them, so this one spares each preset a rebuild.
+    // Makes the built-in terrains before the four jobs start, which would each make them at once.
     ts::Engine terrains;
     terrains.prepare(sr, 64);
     const auto render = [&](const ts::Preset& preset) {

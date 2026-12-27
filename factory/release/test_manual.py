@@ -84,10 +84,19 @@ def members(archive):
 
 
 def read_member(archive, name):
+    return read_members(archive, {name})[name]
+
+
+def read_members(archive, names):
+    """The text of these files in the archive, read in one pass."""
+    found = {}
     with tarfile.open(archive) as tar:
-        member = tar.extractfile(name)
-        assert member is not None
-        return member.read().decode()
+        for member in tar:
+            if member.name in names:
+                file = tar.extractfile(member)
+                assert file is not None
+                found[member.name] = file.read().decode()
+    return found
 
 
 def installed_from(archive, folder, work):
@@ -280,10 +289,15 @@ class LinuxArchiveTests(test_bundle.Planned):
         )
         archive = work / "dist" / self.manifest["files"]["linux"]
         found = members(archive)
+
+        def manual(item):
+            return f"{self.manifest['folder']}/{item['name']}/{release.manual_name(item['name'])}"
+
+        manuals = read_members(archive, {manual(item) for item in self.manifest["products"]})
         for item in self.manifest["products"]:
             with self.subTest(product=item["slug"]):
                 folder = f"{self.manifest['folder']}/{item['name']}"
-                packed = read_member(archive, f"{folder}/{release.manual_name(item['name'])}")
+                packed = manuals[manual(item)]
                 expected = staged.get(item["slug"], f"manual of {item['slug']} {item['version']} newest\n")
                 self.assertEqual(
                     packed,

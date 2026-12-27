@@ -1,3 +1,4 @@
+import functools
 import os
 import stat
 import subprocess
@@ -65,6 +66,15 @@ with lock_path.open("a+") as lock_file:
 """
 
 
+@functools.cache
+def distros():
+    """The distributions linux-distros.sh loads the plug-ins in, as it reads them: (expected, image, name)."""
+    listed = subprocess.run(
+        [sys.executable, str(HERE / "linux_runtime.py"), "distros"], capture_output=True, text=True, check=True
+    ).stdout
+    return [tuple(line.split("\t")) for line in listed.splitlines()]
+
+
 class LinuxDistrosTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -81,10 +91,7 @@ class LinuxDistrosTests(unittest.TestCase):
             "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
             "FAKE_DOCKER_STATE": str(self.state),
         }
-        listed = subprocess.run(
-            [sys.executable, str(HERE / "linux_runtime.py"), "distros"], capture_output=True, text=True, check=True
-        ).stdout
-        self.distros = [tuple(line.split("\t")) for line in listed.splitlines()]
+        self.distros = distros()
 
     def run_script(self, **failing):
         log = self.state / "log"

@@ -8,7 +8,7 @@ const PAGES = ["", "/manual", "/changelog"];
 
 // Where the product pages of a slug the site doesn't list lead. A retired product's never come
 // back, so browsers may remember where they went. An experiment's plug-in links its manual and
-// changelog at these addresses too (cmake/Product.h.in), and gets the pages themselves once it
+// changelog at these addresses too (cmake/Product.cpp.in), and gets the pages themselves once it
 // is released, so its redirects are temporary.
 export const unlistedRedirects = (
   products: Readonly<Record<string, object>>,

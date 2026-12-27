@@ -37,6 +37,7 @@ add_executable(hba_modules_tests
     dsp/tests/FilterTests.cpp
     dsp/tests/GainTests.cpp
     dsp/tests/GrainEngineTests.cpp
+    dsp/tests/LastValueTests.cpp
     dsp/tests/LoopMathTests.cpp
     dsp/tests/MotionTests.cpp
     dsp/tests/NonlinearModTests.cpp
@@ -62,6 +63,7 @@ add_executable(hba_modules_tests
     core/tests/PresetCodecTests.cpp
     core/tests/PresetJsonTests.cpp
     core/tests/PresetOrderTests.cpp
+    core/tests/RenderClockTests.cpp
     core/tests/RenderQualityTests.cpp
     core/tests/SampleEngineParamsTests.cpp
     core/tests/ScalaTests.cpp

@@ -52,6 +52,22 @@ struct YinEstimate {
     double confidence = 0.0;    // 0 (aperiodic/noise) .. 1 (pure periodic tone)
 };
 
+// The squared difference between `window` samples and those `lag`, `lag` + 1, ... later, `kLags` of them. Each keeps
+// its own sum in its own order, so lags added side by side vectorise and come out as each would alone.
+template <std::size_t kLags>
+inline void lagDifferences(const float* mono, std::size_t window, std::size_t lag,
+                           double* out) noexcept HBA_NONBLOCKING {
+    std::array<double, kLags> sum{};
+    for (std::size_t j = 0u; j < window; ++j) {
+        const double here = static_cast<double>(mono[j]);
+        for (std::size_t k = 0u; k < kLags; ++k) {
+            const double d = here - static_cast<double>(mono[j + lag + k]);
+            sum[k] += d * d;
+        }
+    }
+    std::copy(sum.begin(), sum.end(), out);
+}
+
 // Stack-only YIN pitch estimator. In a long enough buffer it reaches down to 25 Hz at 48 kHz; kMaxLag stops it at
 // 47 Hz at 96 kHz and 94 Hz at 192 kHz.
 inline YinEstimate estimateYinPitch(const float* mono, std::size_t count, double sampleRate, double minHz = 45.0,
@@ -86,14 +102,16 @@ inline YinEstimate estimateYinPitch(const float* mono, std::size_t count, double
 
     std::array<double, kMaxLag> cmndf{};
     cmndf[0] = 1.0;
-    double runningSum = 0.0;
 
+    std::size_t lag = 1u;
+    for (; lag + 8u <= maxLag + 1u; lag += 8u)
+        lagDifferences<8>(mono, window, lag, &cmndf[lag]);
+    for (; lag <= maxLag; ++lag)
+        lagDifferences<1>(mono, window, lag, &cmndf[lag]);
+
+    double runningSum = 0.0;
     for (std::size_t tau = 1u; tau <= maxLag; ++tau) {
-        double diff = 0.0;
-        for (std::size_t j = 0u; j < window; ++j) {
-            const double d = static_cast<double>(mono[j]) - static_cast<double>(mono[j + tau]);
-            diff += d * d;
-        }
+        const double diff = cmndf[tau];
         runningSum += diff;
         cmndf[tau] = (runningSum > 1.0e-18) ? (diff * static_cast<double>(tau) / runningSum) : 1.0;
     }

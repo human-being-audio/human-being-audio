@@ -3,7 +3,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <hba/dsp/extrema_ola.h>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 using Catch::Approx;
@@ -45,6 +47,22 @@ TEST_CASE("YIN CMNDF estimates fundamental pitch within 1.5 cents across 4 octav
     std::vector<float> dummy(128u, 0.0f);
     const double nanPos = std::numeric_limits<double>::quiet_NaN();
     CHECK(hba::dsp::bestWsolaAlignedStart(dummy.data(), dummy.size(), 0.0, 1.0, nanPos, 1.0, 16.0) == 0.0);
+}
+
+TEST_CASE("YIN's lags come out the same added eight at a time or one by one", "[dsp][extrema_ola]") {
+    constexpr std::size_t window = 511u;
+    std::array<float, window + 9u> samples{};
+    std::uint32_t seed = 1u;
+    for (std::size_t i = 0u; i < samples.size(); ++i) {
+        seed = seed * 1664525u + 1013904223u;
+        samples[i] =
+            static_cast<float>(std::sin(0.07 * static_cast<double>(i))) + static_cast<float>(seed >> 8) * 1e-8f;
+    }
+    std::array<double, 8> together{}, alone{};
+    hba::dsp::lagDifferences<8>(samples.data(), window, 2u, together.data());
+    for (std::size_t k = 0u; k < alone.size(); ++k)
+        hba::dsp::lagDifferences<1>(samples.data(), window, 2u + k, &alone[k]);
+    CHECK(together == alone);
 }
 
 TEST_CASE("Rate-aware WSOLA aligns phase across differing native fundamentals with zero comb cancellation",

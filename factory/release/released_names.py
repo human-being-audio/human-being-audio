@@ -38,6 +38,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 FIXTURES = Path(__file__).with_name("fixtures") / "released-names"
 _TAG = re.compile(r"([a-z0-9-]+)/v(\d+)\.(\d+)\.(\d+)")
+_PARAMETERS = "docs/parameters.json"
+_EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
 def _git(root: Path, *args: str, stdin: bytes | None = None, check: bool = True) -> bytes:
@@ -73,11 +75,39 @@ def _promisor_remotes(root: Path) -> tuple[str, ...]:
     return tuple(remotes)
 
 
+def _files(root: Path, tags: list[str], *places: str) -> dict[str, dict[str, str]]:
+    """The files each release's product folder held at these places ({path in the folder: object id}); none for a
+    release without the folder."""
+    if not tags:
+        return {}
+    names = [name for tag in tags for name in (f"{tag}^{{tree}}", f"{tag}:products/{tag.split('/', 1)[0]}")]
+    answers = _git(root, "cat-file", "--batch-check", stdin="".join(f"{name}\n" for name in names).encode())
+    trees = [None if line.endswith(" missing") else line.split()[0] for line in answers.decode().splitlines()]
+    unread = [tag for tag, tree in zip(tags, trees[::2]) if tree is None]
+    if unread:
+        raise LookupError(f"git cannot read {', '.join(unread)} here")
+    folders = dict(zip(tags, trees[1::2]))
+    held: dict[str, dict[str, str]] = {folder: {} for folder in folders.values() if folder}
+    # git ls-tree lists one tree a process. git diff-tree lists every one it is given, as what each adds to nothing.
+    pairs = "".join(f"{_EMPTY_TREE} {folder}\n" for folder in held).encode()
+    listed = iter(_git(root, "diff-tree", "--stdin", "-r", "-z", "--", *places, stdin=pairs).decode().split("\0"))
+    folder = ""
+    for field in listed:
+        # Even with -z, the line naming a pair ends in a newline, so it comes joined to the pair's first entry.
+        *named, entry = field.split("\n")
+        if named:
+            folder = named[-1].split()[1]
+        if entry:
+            held[folder][next(listed)] = entry.split()[3]
+    return {tag: held[folder] if folder else {} for tag, folder in folders.items()}
+
+
 def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
-    """Each path's blob ({path: object id}), in one git process. A blob-less clone (as a sparse checkout is) would
-    fetch the blobs it lacks one by one as they are read, so they are fetched first, at once."""
+    """The text of each blob ({object id: what an error calls it}), in one git process. A blob-less clone (as a sparse
+    checkout is) would fetch the blobs it lacks one by one as they are read, so they are fetched first, at once."""
     if not blobs:
         return {}
+    wanted = "".join(f"{oid}\n" for oid in blobs).encode()
     for remote in _promisor_remotes(root.resolve()):
         _git(
             root,
@@ -86,40 +116,51 @@ def _read(root: Path, blobs: dict[str, str]) -> dict[str, str]:
             "--no-tags",
             "--no-write-fetch-head",
             "--filter=blob:none",
+            "--stdin",
             remote,
-            *blobs.values(),
+            stdin=wanted,
         )
-    out = _git(root, "cat-file", "--batch", stdin="".join(f"{oid}\n" for oid in blobs.values()).encode())
-    files: dict[str, str] = {}
+    out = _git(root, "cat-file", "--batch", stdin=wanted)
+    texts: dict[str, str] = {}
     at = 0
-    for path in blobs:
+    for oid, name in blobs.items():
         end = out.index(b"\n", at)
         if out[at:end].endswith(b" missing"):
-            raise LookupError(f"git has no {path} ({blobs[path]}) here")
+            raise LookupError(f"git has no {name} ({oid}) here")
         size = int(out[at:end].split()[-1])
-        files[path] = out[end + 1 : end + 1 + size].decode("utf-8")
+        texts[oid] = out[end + 1 : end + 1 + size].decode("utf-8")
         at = end + 1 + size + 1
-    return files
+    return texts
 
 
-def shipped(tag: str, root: Path = ROOT) -> dict:
-    """The names a release shipped, read from its tag in two git processes (four in a blob-less clone)."""
-    slug = tag.split("/", 1)[0]
-    parameters_path = f"products/{slug}/docs/parameters.json"
-    listed = _git(root, "ls-tree", "-r", "-z", tag, "--", parameters_path, f"products/{slug}/presets/")
-    blobs = {
-        path: entry.split()[2] for entry, path in (item.split("\t", 1) for item in listed.decode().split("\0") if item)
+def shipped(tags: list[str], root: Path = ROOT) -> dict[str, dict]:
+    """The names each release shipped, read from its tag. Any number of releases takes the same few git processes, and a
+    file several of them hold is read once."""
+    files = {
+        tag: {path: oid for path, oid in found.items() if path.endswith(".json")}
+        for tag, found in _files(root, tags, _PARAMETERS, "presets/").items()
     }
-    files = _read(root, {path: oid for path, oid in blobs.items() if path.endswith(".json")})
-    parameters = json.loads(files.pop(parameters_path))["parameters"] if parameters_path in files else []
-    presets = [
-        {"name": preset["name"], "category": preset.get("category", "")}
-        for preset in (json.loads(text) for text in files.values())
-    ]
+    texts = _read(root, {oid: f"{tag}:{path}" for tag, found in files.items() for path, oid in found.items()})
+
+    @functools.cache
+    def choices(oid: str) -> dict[str, list[str]]:
+        return {p["id"]: p["choices"] for p in json.loads(texts[oid])["parameters"] if p.get("choices")}
+
+    @functools.cache
+    def preset(oid: str) -> dict[str, str]:
+        saved = json.loads(texts[oid])
+        return {"name": saved["name"], "category": saved.get("category", "")}
+
     return {
-        "tag": tag,
-        "choices": {p["id"]: p["choices"] for p in parameters if p.get("choices")},
-        "presets": sorted(presets, key=lambda p: (p["category"], p["name"])),
+        tag: {
+            "tag": tag,
+            "choices": choices(found[_PARAMETERS]) if _PARAMETERS in found else {},
+            "presets": sorted(
+                (preset(oid) for path, oid in found.items() if path != _PARAMETERS),
+                key=lambda p: (p["category"], p["name"]),
+            ),
+        }
+        for tag, found in files.items()
     }
 
 
@@ -128,11 +169,11 @@ def version_hints(text: str) -> dict[str, int]:
     return {p["id"]: p.get("versionHint", 1) for p in json.loads(text)["parameters"]}
 
 
-def shipped_version_hints(tag: str, root: Path = ROOT) -> dict[str, int]:
-    """Each parameter a release shipped and its version hint; empty for a release from before the reference."""
-    path = f"products/{tag.split('/', 1)[0]}/docs/parameters.json"
-    listed = _git(root, "ls-tree", "-z", tag, "--", path).decode().strip("\0")
-    return version_hints(_read(root, {path: listed.split()[2]})[path]) if listed else {}
+def shipped_version_hints(tags: list[str], root: Path = ROOT) -> dict[str, dict[str, int]]:
+    """Each parameter each release shipped and its version hint; none for a release from before the reference."""
+    references = {tag: found.get(_PARAMETERS) for tag, found in _files(root, tags, _PARAMETERS).items()}
+    texts = _read(root, {oid: f"{tag}:{_PARAMETERS}" for tag, oid in references.items() if oid})
+    return {tag: version_hints(texts[oid]) if oid else {} for tag, oid in references.items()}
 
 
 def fold(pinned: dict | None, release: dict) -> dict:
@@ -165,8 +206,8 @@ def refresh(slug: str, root: Path = ROOT, fixtures: Path = FIXTURES) -> list[str
     """Folds into the product's fixture each release newer than it; the tags folded in."""
     pinned = load(slug, fixtures)
     tags = unpinned(pinned, release_tags(root).get(slug, []))
-    for tag in tags:
-        pinned = fold(pinned, shipped(tag, root))
+    for release in shipped(tags, root).values():
+        pinned = fold(pinned, release)
     if tags:
         fixtures.mkdir(parents=True, exist_ok=True)
         (fixtures / f"{slug}.json").write_text(

@@ -6,6 +6,7 @@ catch_discover_tests(ss_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(ss_engine_tests engine/TruthTests.cpp)
 hba_build_for_host_only(ss_engine_tests)
+hba_held_laws_tests(ss_engine_tests ss engine/HeldLawsPlayer.cpp)
 target_include_directories(ss_engine_tests PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
 target_link_libraries(ss_engine_tests PRIVATE ss_engine hba_core_testing Catch2::Catch2WithMain ss_warnings)
 target_compile_definitions(ss_engine_tests PRIVATE SS_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")

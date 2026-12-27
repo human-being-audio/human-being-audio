@@ -15,6 +15,7 @@
 #include <hba/dsp/adsr.h>
 #include <hba/dsp/control.h>
 #include <hba/dsp/denormals.h>
+#include <hba/dsp/last_value.h>
 #include <hba/dsp/log_spectrum.h>
 #include <hba/dsp/member_notes.h>
 #include <hba/dsp/oversampling.h>
@@ -168,6 +169,8 @@ struct Voice {
     dsp::VactrolLpg lpgR{};
     dsp::AcidFilter acidL{};
     dsp::AcidFilter acidR{};
+    // What the pitch and cutoff laws gave last, kept while nothing moves them.
+    hba::dsp::LastExp2 noteRatio{}, acidRatio{};
 
     double lastFoldSample = 0.0;
     double releaseFloorCap = 0.0;
@@ -1140,6 +1143,22 @@ struct Engine::Impl {
                     v.folderR.reset();
                 v.lastUniCount = uniCount;
 
+                // Each unison layer's detune, against the note, and its place between the sides.
+                struct Layer {
+                    double ratio = 1.0, gL = 0.0, gR = 0.0;
+                };
+                std::array<Layer, kMaxUnison> layers{};
+                for (int u = 0; u < uniCount; ++u) {
+                    const double detCents =
+                        kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] * detuneAmt *
+                        38.0;
+                    const double pan = kUnisonPanTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
+                                       (0.35 + 0.65 * detuneAmt);
+                    layers[static_cast<std::size_t>(u)] = {std::exp2(detCents / 1200.0),
+                                                           std::sqrt(0.5 * (1.0 - pan)) * uniGain,
+                                                           std::sqrt(0.5 * (1.0 + pan)) * uniGain};
+                }
+
                 for (int n = 0; n < chunk; ++n) {
                     v.currentNotePitch += glideAlpha * (v.targetNotePitch - v.currentNotePitch);
                     v.playedVelocity += velocityCoef * (v.velocity - v.playedVelocity);
@@ -1154,7 +1173,7 @@ struct Engine::Impl {
                     const double punchCurved = v.pitchPunchEnv * v.pitchPunchEnv;
                     const double notePitch = v.currentNotePitch + octaveSt + masterBendSt + mBendSt +
                                              pitchPunchSt * punchCurved + analogDriftSt;
-                    const double baseHz = std::clamp(hba::dsp::midiToHz(notePitch), 16.0, 14000.0);
+                    const double baseHz = std::clamp(440.0 * v.noteRatio((notePitch - 69.0) / 12.0), 16.0, 14000.0);
 
                     if (isPara) {
                         const auto ni = static_cast<std::size_t>(n);
@@ -1175,8 +1194,8 @@ struct Engine::Impl {
                     const double lockOct = v.stepCutLock * 3.6;
                     const double maxAcidHz = std::min(18000.0, sampleRate * 0.42);
                     const double effAcidHz =
-                        std::clamp(acidBaseHz * analogFilterSpread * std::exp2(ktOct + envOct + accOct + lockOct), 20.0,
-                                   maxAcidHz);
+                        std::clamp(acidBaseHz * analogFilterSpread * v.acidRatio(ktOct + envOct + accOct + lockOct),
+                                   20.0, maxAcidHz);
                     const double effAcidRes = std::clamp(acidResBase + acidAccentAmt * 0.22 * v.accentCap, 0.0, 1.0);
                     const double effAcidDrive = std::clamp(acidDrive + acidAccentAmt * 0.25 * v.accentCap, 0.0, 1.0);
 
@@ -1227,26 +1246,25 @@ struct Engine::Impl {
                     // Oversampled synthesis inner loop (1x / 2x / 4x)
                     const int baseOsIdx = n * activeOs;
                     const double dtSub = std::clamp((baseHz * subDiv) / osFs, 1.0e-6, 0.42);
+                    dsp::VactrolLpg::Opening gate;
+                    dsp::AcidFilter::Tuning acid;
+                    if (!isPara) {
+                        gate = dsp::VactrolLpg::opening(lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
+                        acid = dsp::AcidFilter::tuning(acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                    }
                     for (int os = 0; os < activeOs; ++os) {
                         double oscL = 0.0;
                         double oscR = 0.0;
                         double crossBiasSum = 0.0;
 
                         for (int u = 0; u < uniCount; ++u) {
-                            const double detCents =
-                                kUnisonDetuneTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
-                                detuneAmt * 38.0;
-                            const double layerHz = baseHz * std::exp2(detCents / 1200.0);
+                            const auto& layer = layers[static_cast<std::size_t>(u)];
+                            const double layerHz = baseHz * layer.ratio;
                             const double layerModHz = std::clamp(layerHz * modMult, 4.0, osFs * 0.43);
                             const auto res = v.osc[static_cast<std::size_t>(u)].tick(
                                 layerHz, layerModHz, osFs, oscShape, xmodMode, oscSym, fmIndex, fbAmount, modLevel);
-                            const double pan =
-                                kUnisonPanTable[static_cast<std::size_t>(uniIdx)][static_cast<std::size_t>(u)] *
-                                (0.35 + 0.65 * detuneAmt);
-                            const double gL = std::sqrt(0.5 * (1.0 - pan)) * uniGain;
-                            const double gR = std::sqrt(0.5 * (1.0 + pan)) * uniGain;
-                            oscL += res.mainSig * gL;
-                            oscR += res.mainSig * gR;
+                            oscL += res.mainSig * layer.gL;
+                            oscR += res.mainSig * layer.gR;
                             crossBiasSum += res.crossFoldBias * uniGain;
                         }
 
@@ -1305,46 +1323,38 @@ struct Engine::Impl {
                             double outVoiceR = 0.0;
                             switch (circuitRoute) {
                             case CircuitRoute::lpgToAcid: {
-                                const double l1 = v.lpgL.processAudio(sigL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double r1 = v.lpgR.processAudio(sigR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double aL =
-                                    v.acidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR =
-                                    v.acidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double l1 = v.lpgL.play(sigL, gate);
+                                const double r1 = v.lpgR.play(sigR, gate);
+                                const double aL = v.acidL.play(l1, acid);
+                                const double aR = v.acidR.play(r1, acid);
                                 outVoiceL = l1 * (1.0 - acidMix) + aL * acidMix;
                                 outVoiceR = r1 * (1.0 - acidMix) + aR * acidMix;
                                 break;
                             }
                             case CircuitRoute::acidToLpg: {
-                                const double aL =
-                                    v.acidL.process(sigL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR =
-                                    v.acidR.process(sigR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double aL = v.acidL.play(sigL, acid);
+                                const double aR = v.acidR.play(sigR, acid);
                                 const double mL = sigL * (1.0 - acidMix) + aL * acidMix;
                                 const double mR = sigR * (1.0 - acidMix) + aR * acidMix;
-                                outVoiceL = v.lpgL.processAudio(mL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                outVoiceR = v.lpgR.processAudio(mR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
+                                outVoiceL = v.lpgL.play(mL, gate);
+                                outVoiceR = v.lpgR.play(mR, gate);
                                 break;
                             }
                             case CircuitRoute::parallel: {
-                                const double l1 = v.lpgL.processAudio(sigL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double r1 = v.lpgR.processAudio(sigR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double aL =
-                                    v.acidL.process(sigL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR =
-                                    v.acidR.process(sigR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                                const double l1 = v.lpgL.play(sigL, gate);
+                                const double r1 = v.lpgR.play(sigR, gate);
+                                const double aL = v.acidL.play(sigL, acid);
+                                const double aR = v.acidR.play(sigR, acid);
                                 outVoiceL = 0.5 * l1 + 0.5 * (sigL * (1.0 - acidMix) + aL * acidMix);
                                 outVoiceR = 0.5 * r1 + 0.5 * (sigR * (1.0 - acidMix) + aR * acidMix);
                                 break;
                             }
                             case CircuitRoute::splitSub: {
-                                const double l1 = v.lpgL.processAudio(sigL, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double r1 = v.lpgR.processAudio(sigR, lpgMode, lpgBaseHz, lpgRes, vactrolG, osFs);
-                                const double aL =
-                                    v.acidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double aR =
-                                    v.acidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                                const double subVca = law::vactrolVcaGain(lpgMode, lpgBaseHz, vactrolG);
+                                const double l1 = v.lpgL.play(sigL, gate);
+                                const double r1 = v.lpgR.play(sigR, gate);
+                                const double aL = v.acidL.play(l1, acid);
+                                const double aR = v.acidR.play(r1, acid);
+                                const double subVca = gate.vca;
                                 outVoiceL = l1 * (1.0 - acidMix) + aL * acidMix + subAudio * subVca;
                                 outVoiceR = r1 * (1.0 - acidMix) + aR * acidMix + subAudio * subVca;
                                 break;
@@ -1447,7 +1457,9 @@ struct Engine::Impl {
                         leadAcidRes = effAcidRes;
                     }
 
-                    const double sharedVca = law::vactrolVcaGain(lpgMode, paraBaseHz, gCds);
+                    const auto gate = dsp::VactrolLpg::opening(lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                    const auto acid = dsp::AcidFilter::tuning(acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                    const double sharedVca = gate.vca;
                     const double undoShared = 1.0 / std::max(sharedVca, 1.0e-3);
                     const int baseOsIdx = n * activeOs;
                     for (int os = 0; os < activeOs; ++os) {
@@ -1460,47 +1472,39 @@ struct Engine::Impl {
                         double outBusR = 0.0;
                         switch (circuitRoute) {
                         case CircuitRoute::lpgToAcid: {
-                            const double l1 = paraLpgL.processAudio(sL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
-                            const double r1 = paraLpgR.processAudio(sR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
-                            const double aL =
-                                paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR =
-                                paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double l1 = paraLpgL.play(sL, gate);
+                            const double r1 = paraLpgR.play(sR, gate);
+                            const double aL = paraAcidL.play(l1, acid);
+                            const double aR = paraAcidR.play(r1, acid);
                             outBusL = l1 * (1.0 - acidMix) + aL * acidMix;
                             outBusR = r1 * (1.0 - acidMix) + aR * acidMix;
                             break;
                         }
                         case CircuitRoute::acidToLpg: {
-                            const double aL =
-                                paraAcidL.process(sL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR =
-                                paraAcidR.process(sR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aL = paraAcidL.play(sL, acid);
+                            const double aR = paraAcidR.play(sR, acid);
                             const double mL = sL * (1.0 - acidMix) + aL * acidMix;
                             const double mR = sR * (1.0 - acidMix) + aR * acidMix;
-                            outBusL = paraLpgL.processAudio(mL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
-                            outBusR = paraLpgR.processAudio(mR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            outBusL = paraLpgL.play(mL, gate);
+                            outBusR = paraLpgR.play(mR, gate);
                             break;
                         }
                         case CircuitRoute::parallel: {
-                            const double l1 = paraLpgL.processAudio(sL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
-                            const double r1 = paraLpgR.processAudio(sR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
+                            const double l1 = paraLpgL.play(sL, gate);
+                            const double r1 = paraLpgR.play(sR, gate);
                             const double dL = osDryL[osSlot];
                             const double dR = osDryR[osSlot];
-                            const double aL =
-                                paraAcidL.process(dL, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR =
-                                paraAcidR.process(dR, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double aL = paraAcidL.play(dL, acid);
+                            const double aR = paraAcidR.play(dR, acid);
                             outBusL = 0.5 * l1 + 0.5 * (dL * (1.0 - acidMix) + aL * acidMix);
                             outBusR = 0.5 * r1 + 0.5 * (dR * (1.0 - acidMix) + aR * acidMix);
                             break;
                         }
                         case CircuitRoute::splitSub: {
-                            const double l1 = paraLpgL.processAudio(sL, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
-                            const double r1 = paraLpgR.processAudio(sR, lpgMode, paraBaseHz, lpgRes, gCds, osFs);
-                            const double aL =
-                                paraAcidL.process(l1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
-                            const double aR =
-                                paraAcidR.process(r1, acidModel, effAcidHz, effAcidRes, effAcidDrive, osFs);
+                            const double l1 = paraLpgL.play(sL, gate);
+                            const double r1 = paraLpgR.play(sR, gate);
+                            const double aL = paraAcidL.play(l1, acid);
+                            const double aR = paraAcidR.play(r1, acid);
                             outBusL = l1 * (1.0 - acidMix) + aL * acidMix + subS * sharedVca;
                             outBusR = r1 * (1.0 - acidMix) + aR * acidMix + subS * sharedVca;
                             break;

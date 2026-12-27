@@ -17,7 +17,9 @@
 #include "wavefolder.h"
 
 #include <hba/core/test/click.h>
+#include <hba/core/test/render_clock.h>
 #include <hba/core/test/sweep.h>
+#include <hba/core/test/held_laws.h>
 #include <hba/dsp/probe.h>
 #include <hba/dsp/random.h>
 #include <hba/dsp/stft.h>
@@ -29,12 +31,13 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <complex>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -316,11 +319,10 @@ TEST_CASE("Varactor 6-voice chord 2x oversampling renders well inside real-time 
     std::array<float, 256> l{}, r{};
 
     constexpr int kBlocks = 188; // ~1.0 second of audio at 48 kHz
-    const auto t0 = std::chrono::steady_clock::now();
+    const double t0 = hba::core::test::threadSeconds();
     for (int b = 0; b < kBlocks; ++b)
         eng.process(p, tr, expr, l.data(), r.data(), 256);
-    const auto t1 = std::chrono::steady_clock::now();
-    const double elapsed = std::chrono::duration<double>(t1 - t0).count();
+    const double elapsed = hba::core::test::threadSeconds() - t0;
     const double audioSec = static_cast<double>(kBlocks * 256) / 48000.0;
     const double xRealtime = audioSec / std::max(1.0e-6, elapsed);
     INFO("6-voice 2x OS chord: " << xRealtime << "x real time (" << (elapsed * 1000.0) << " ms for " << audioSec
@@ -1477,15 +1479,20 @@ TEST_CASE("A released Para note fades as it does alone, whatever is struck or he
     CAPTURE(static_cast<int>(gate), static_cast<int>(route));
     const auto params = plainPara(gate, route);
     constexpr int kA3 = 57, kFs4 = 66;
-    const auto alone = playKeys(params, {{0.0, on, kA3}, {0.5, off, kA3}}, 1.6);
+    constexpr double kHeard = 1.5; // the last level read is the 100 ms from 1.4 s
+    // Catch2 runs this case once a section, each time against the same take.
+    static std::map<std::pair<int, int>, std::vector<float>> takes;
+    auto& alone = takes[{static_cast<int>(gate), static_cast<int>(route)}];
+    if (alone.empty())
+        alone = playKeys(params, {{0.0, on, kA3}, {0.5, off, kA3}}, kHeard);
     const double held = keyLevel(alone, kA3, 0.35);
     REQUIRE(held > 0.01);
 
     const auto fadesAsAlone = [&](std::vector<KeyMove> moves, double polyFrom = 1.0e9) {
-        const auto heard = playKeys(params, moves, 1.6, polyFrom);
+        const auto heard = playKeys(params, moves, kHeard, polyFrom);
         // What the other keys' own attacks put at A3.
         std::erase_if(moves, [](const KeyMove& m) { return m.note == kA3; });
-        const auto others = playKeys(params, moves, 1.6, polyFrom);
+        const auto others = playKeys(params, moves, kHeard, polyFrom);
         for (double from : {0.55, 0.7, 0.8, 0.9, 1.1, 1.4}) {
             CAPTURE(from, decibels(keyLevel(heard, kA3, from) / held), decibels(keyLevel(alone, kA3, from) / held),
                     decibels(keyLevel(others, kA3, from) / held));
@@ -2153,4 +2160,10 @@ TEST_CASE("The Fold curve is the level the folder stage plays, its bias offset t
                             CHECK(vr::law::foldStageTransfer(model, level, amount, sym, mix, overdrive) ==
                                   Catch::Approx(played).margin(1.0e-3));
                         }
+}
+
+TEST_CASE("Holding a law's last answer changes no bit of the sound", "[engine][held-laws]") {
+    hba::core::test::checkHoldingChangesNothing(vr::kParams, vr::fromNormalized, 6,
+                                                {{"acidEnvAmt", 0.0f}, {"glideMs", 0.0f}, {"foldSym", 0.3f}},
+                                                {45, 52, 52, 48, 57, 40, 40});
 }

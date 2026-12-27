@@ -4,9 +4,9 @@
 #pragma once
 
 #include <hba/core/preset_json.h>
+#include <hba/core/user_library_types.h>
 
 #include <cmath>
-#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -14,34 +14,6 @@
 #include <vector>
 
 namespace hba::core {
-
-// A fingerprint key belongs to a row only until the next scan. Saving over a preset can change
-// the sound without changing its name, position or category.
-struct PresetScan {
-    std::uint64_t revision = 0;
-    std::vector<std::optional<std::uint64_t>> printKeys;
-
-    void changed() {
-        ++revision;
-        printKeys.clear();
-    }
-};
-
-// A drawn shape the player saved, by name. `quarters` is the cycle length it was made for, in quarter notes
-// (16: four bars); 0 when it fits any length.
-struct NamedCurve {
-    std::string name;
-    hba::dsp::Curve curve;
-    double quarters = 0.0;
-    bool operator==(const NamedCurve&) const = default;
-};
-
-// The player's shapes and their favourite shapes, factory ones included ("Gates/Trance", "Yours/Mine").
-struct ShapeLibrary {
-    std::vector<NamedCurve> shapes;
-    std::vector<std::string> favourites;
-    bool operator==(const ShapeLibrary&) const = default;
-};
 
 // The strings of a JSON array. Anything that is not a string is skipped; anything that is not an array has none.
 inline std::vector<std::string> readNameList(const Json& list) {
