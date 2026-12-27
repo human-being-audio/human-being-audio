@@ -10,9 +10,11 @@
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/wheel_export_probe.h>
+#include <hba/kit/shell.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cmath>
@@ -176,6 +178,32 @@ TEST_CASE("HBA-3X12 PluginEditor constructs and destroys cleanly", "[plugin]") {
     REQUIRE(ed != nullptr);
     REQUIRE(ed->getWidth() > 400);
     REQUIRE(ed->getHeight() > 300);
+}
+
+TEST_CASE("With its deck put away, the editor's stage gives every control a finger's room at every iPad's width",
+          "[plugin][touch]") {
+    // What an iPad shows above a playing surface. Upright, then on its side: the mini, the 11-inch, the 13-inch.
+    const int width = GENERATE(744, 820, 834, 1024, 1032, 1133, 1180, 1210, 1376);
+    CAPTURE(width);
+    GuiSession s;
+    hx::PluginModel model(*s.proc);
+    hx::ui::Editor editor(model);
+    hba::kit::Shell& shell = editor.shell();
+    shell.setTouch(true);
+    editor.showDeck(false);
+    const float scale = static_cast<float>(width) / static_cast<float>(hx::ui::kDefaultWidth);
+    shell.openOffscreen(width, editor.heightWithoutDeck() * width / hx::ui::kDefaultWidth);
+    shell.advance(20);
+    // Under 1000 points across, the studio's top bar and macro bar are themselves lower than a finger.
+    const float bars = width < 1000 ? 38.0f : 44.0f;
+    const float stageTop = 56.0f * scale, stageFoot = (56.0f + 411.0f) * scale;
+    std::string small;
+    for (const auto& target : shell.host().touch().smallTargets(44.0f)) {
+        const float middle = target.control->positionInWindow().y + 0.5f * target.control->height();
+        if (target.largest < (middle > stageTop && middle < stageFoot ? 44.0f : bars))
+            small += target.control->name() + " (" + std::to_string(static_cast<int>(target.largest)) + ")  ";
+    }
+    CHECK(small == "");
 }
 
 TEST_CASE("HBA-3X12 handles prime/odd block sizes, mono bus downmix, bypass, and off-thread state load", "[plugin]") {

@@ -152,7 +152,14 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
         return (height() - ribbonsTop() - px(legend() ? 30.f : 6.f)) / 3;
     }
     float laneTop(std::size_t band) const { return ribbonsTop() + static_cast<float>(band) * laneHeight(); }
-    float partialsW() const { return ctx_.touch ? 400.f : 310.f; }
+    // With fingers, wide enough for the names of the four tapes under them at any scale.
+    float partialsW() const { return ctx_.touch ? std::max(400.f, 272.f / ctx_.scale) : 310.f; }
+    // The partials start under the chips, which have a finger's height however small the design is drawn.
+    float chipsMiddle() const { return ctx_.touch ? std::max(px(19.f), .5f * TouchRouter::kSquare) : px(17.f); }
+    float partialsTop() const {
+        return ctx_.touch ? std::max(px(38.f), chipsMiddle() + .5f * TouchRouter::kSquare) : px(38.f);
+    }
+    bool chipsLow() const { return !ctx_.narrow && partialsTop() > px(39.f); }
     float fieldEnd() const {
         if (ctx_.narrow)
             return chipsBeside() ? chipsLeft() - px(4) : width();
@@ -165,7 +172,7 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
         if (y < ribbonsTop() || y >= ribbonsTop() + 3.0f * laneHeight())
             return -1;
         if (x >= fieldEnd())
-            return y < partialsEnd() ? kPartials : -1;
+            return y >= partialsTop() && y < partialsEnd() ? kPartials : -1;
         return std::clamp(static_cast<int>((y - ribbonsTop()) / laneHeight()), 0, 2);
     }
     static Id horizontal(int part) { return part == kPartials ? Id::shear : kRateIds[static_cast<std::size_t>(part)]; }
@@ -289,11 +296,13 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
         const auto& t = ctx_.theme;
         const float left = partialX(0), span = partialX(kHarmonics) - left;
         const float end = partialsEnd();
-        const float top = px(ctx_.touch ? 63.f : 69.f), base = ctx_.touch ? end - px(42) : px(176), h = base - top;
-        vline(c, fieldEnd(), px(46), height() - px(62), px(1), t.inkA(.12f));
+        const float titles = partialsTop() + px(5);
+        const float top = ctx_.touch ? partialsTop() + px(25) : px(69), base = ctx_.touch ? end - px(42) : px(176),
+                    h = base - top;
+        vline(c, fieldEnd(), chipsLow() ? 0.f : px(46), height() - px(chipsLow() ? 0.f : 62.f), px(1), t.inkA(.12f));
         const bool voice = snap.activeVoices > 0;
         const auto peaks = voice ? snap.harmonics : previewHarmonics(p, 0.);
-        caps(c, ctx_, "PARTIALS", left, px(43), px(16), .9f, 10);
+        caps(c, ctx_, "PARTIALS", left, titles, px(16), .9f, 10);
         if (probe_ >= 0) {
             const float value = peaks[static_cast<std::size_t>(probe_)];
             char readout[40];
@@ -301,10 +310,10 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
                 std::snprintf(readout, sizeof(readout), "#%d    %+.1f dB", probe_ + 1, 20. * std::log10(double(value)));
             else
                 std::snprintf(readout, sizeof(readout), "#%d    Silent", probe_ + 1);
-            tabular(c, ctx_, readout, left, px(43), px(16), 12, 1, Weight::medium, visage::Font::kRight, span);
+            tabular(c, ctx_, readout, left, titles, px(16), 12, 1, Weight::medium, visage::Font::kRight, span);
             vline(c, (partialX(probe_) + partialX(probe_ + 1)) * .5f, top, h, px(1), t.inkA(.55f));
         } else {
-            caps(c, ctx_, voice ? "VOICE  /  A + B" : "PREVIEW  /  A + B", left, px(43), px(16), .62f, 9,
+            caps(c, ctx_, voice ? "VOICE  /  A + B" : "PREVIEW  /  A + B", left, titles, px(16), .62f, 9,
                  visage::Font::kRight, span);
         }
         for (int i = 0; i <= 4; ++i)
@@ -369,7 +378,7 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
         if (chipsBeside())
             vline(canvas, fieldEnd(), px(8), h - px(16), px(1), t.inkA(.10f));
         else
-            hline(canvas, 0, ctx_.narrow ? kChipsRow : px(34), w, px(1), t.inkA(.10f));
+            hline(canvas, 0, ctx_.narrow ? kChipsRow : px(34), chipsLow() ? fieldEnd() : w, px(1), t.inkA(.10f));
         for (std::size_t b = 0; b < 3; ++b)
             drawBand(canvas, b, p, snap);
         if (!ctx_.narrow)
@@ -454,7 +463,8 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
                         c.w - px(13));
                 continue;
             }
-            caps(canvas, ctx_, label, c.x, c.y + (ctx_.narrow ? .5f * c.h - px(5.f) : px(5.f)), px(10.f),
+            // With fingers the type stops shrinking before the chip does, so its box is the whole chip.
+            caps(canvas, ctx_, label, c.x, c.y + (ctx_.touch ? 0.f : px(5.f)), ctx_.touch ? c.h : px(10.f),
                  active ? 0.98f : (hov ? 0.88f : 0.62f), 8.0f, visage::Font::kCenter, c.w, active ? activeCol : t.ink);
         }
     }
@@ -747,7 +757,7 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
                                             {barsChip, 57.f, ""},
                                             {chordChip, 62.f, ""},
                                             {pitchChip, 47.f, ""}}};
-        const float ch = px(ctx_.narrow ? 26.f : 20.f), gap = px(5.f);
+        const float ch = ctx_.narrow ? px(26.f) : std::max(px(20.f), ctx_.touch ? 16.f : 0.f), gap = px(5.f);
         if (chipsBeside()) {
             constexpr std::array<Size, 4> kBlock{
                 {{pitchChip, 0.f, ""}, {chordChip, 0.f, ""}, {playChip, 0.f, "PLAY"}, {holdChip, 0.f, "HOLD"}}};
@@ -761,7 +771,7 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
             return;
         }
         // With fingers a little lower, for their squares to clear the top bar's.
-        const float cy = ctx_.narrow ? .5f * (kChipsRow - ch) : px(ctx_.touch ? 9.f : 7.f);
+        const float cy = ctx_.narrow ? .5f * (kChipsRow - ch) : (ctx_.touch ? chipsMiddle() - .5f * ch : px(7.f));
         const float edge = px(ctx_.narrow ? 6.f : 10.f);
         float grow = 1.f;
         if (ctx_.narrow) { // across the whole row
@@ -775,7 +785,8 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
                 c = {};
                 continue;
             }
-            const float w = ctx_.touch ? std::max(px(wide * grow), TouchRouter::kSquare) : px(wide);
+            const float words = chip == playChip ? 66.f : TouchRouter::kSquare; // "TOUCH OFF" in the least type
+            const float w = ctx_.touch ? std::max(px(wide * grow), words) : px(wide);
             right -= std::exchange(between, gap) + w;
             c = {right, cy, w, ch, label};
         }
@@ -888,7 +899,7 @@ class StationStrip final : public visage::Frame, public Live {
         static constexpr const char* kNames[kStationCount] = {
             "Clocks", "Oscillators", "Filter 1", "Shaper", "Filter 2", "Envelopes", "Space", "Arpeggiator", "Vowel"};
         for (int i = 0; i < kStationCount; ++i) {
-            auto spot = std::make_unique<hba::kit::Hotspot>(
+            auto spot = std::make_unique<hba::kit::RowHotspot>(
                 ctx_,
                 [this, i]() -> std::string {
                     const char* name = ctx_.narrow && i == kFilters ? "Filters" : kNames[i];
@@ -907,6 +918,10 @@ class StationStrip final : public visage::Frame, public Live {
     }
 
     float narrowHeight() const { return narrowTabs_.height(); }
+    // Whether each tab of the design has a finger's width in this much.
+    static bool fits(const Context& ctx, float width) {
+        return width + ctx.px(kGap) >= static_cast<float>(kStationCount) * TouchRouter::kTarget;
+    }
 
     void resized() override {
         std::vector<hba::kit::Hotspot*> shown;
@@ -1023,6 +1038,7 @@ class StationStrip final : public visage::Frame, public Live {
     }
 
   private:
+    static constexpr float kGap = 5.0f;
     struct Tab {
         float x = 0.0f, w = 0.0f;
         const char* title = "";
@@ -1030,7 +1046,7 @@ class StationStrip final : public visage::Frame, public Live {
 
     void layoutTabs() {
         const float w = width();
-        const float gap = ctx_.px(5.0f);
+        const float gap = ctx_.px(kGap);
         const float tabW = (w - static_cast<float>(kStationCount - 1) * gap) / static_cast<float>(kStationCount);
         static constexpr const char* kTitles[kStationCount] = {"CLOCKS", "OSC A + B", "FILTER 1", "SHAPER", "FILTER 2",
                                                                "ENV",    "SPACE",     "ARP",      "VOWEL"};
@@ -1163,29 +1179,31 @@ class StagePanel final : public Panel, public hba::kit::NarrowStage {
     void resized() override {
         if (context_.narrow)
             return; // placeNarrow
+        const Places at = places();
+        // With fingers each source is a finger's square across, and the stations' tabs share what that leaves.
+        const float sw = context_.touch ? sources_.touchWidth() : std::min(px(590.0f), sources_.contentWidth());
+        const float trail = context_.touch ? px(10.0f) : 0.0f;
+        const float tabs = std::min(px(707.f), px(1218.f) - sw);
+        // Upright, the tabs would have less than a finger each. Their pages are out of sight with the deck away, and
+        // the narrow layout that brings them back has tabs of its own, so the sources have the row.
+        const bool tabbed = !at.deckAway || StationStrip::fits(context_, tabs);
         for (visage::Frame* frame : frames())
-            show(*frame, true);
-        const float cut = std::max(0.0f, 411.0f - height() / context_.scale);
-        // The deck under it has rows of its own: at a small scale all of the stage moves up for them to part by a
-        // finger.
-        const float up = context_.touch ? std::max(0.0f, 0.5f * TouchRouter::kSquare + 1.0f - px(25.0f)) : 0.0f;
-        field_.setBounds(px(24), px(12) - up, px(1232), px(346 - cut));
+            show(*frame, frame != &strip_ || tabbed);
+        field_.setBounds(px(24), at.field, px(1232), at.fieldH);
         if (context_.touch) { // in one row, the partials over them
-            const auto at = field_.tapes();
-            const float gap = px(8), wide = (at.width() - 3.0f * gap) / 4.0f;
+            const auto row = field_.tapes();
+            const float gap = px(8), wide = (row.width() - 3.0f * gap) / 4.0f;
             for (std::size_t i = 0; i < tone_.size(); ++i)
-                tone_[i]->setBounds(field_.x() + at.x() + static_cast<float>(i) * (wide + gap), field_.y() + at.y(),
-                                    wide, at.height());
+                tone_[i]->setBounds(field_.x() + row.x() + static_cast<float>(i) * (wide + gap), field_.y() + row.y(),
+                                    wide, row.height());
         } else {
             for (std::size_t i = 0; i < tone_.size(); ++i)
                 tone_[i]->setBounds(px(i % 2 == 0 ? 928 : 1096), px(i < 2 ? 242 : 297), px(142), px(46));
         }
-        // With fingers each source is a finger's square across, and the stations' tabs share what that leaves.
-        const float sw = context_.touch ? sources_.touchWidth() : std::min(px(590.0f), sources_.contentWidth());
-        const float trail = context_.touch ? px(10.0f) : 0.0f;
-        strip_.setBounds(px(24.0f), px(366.0f - cut) - up, std::min(px(707.f), px(1218.f) - sw), px(38.0f));
+        strip_.setBounds(px(24.0f), at.row - px(20.0f), tabs, px(38.0f));
         sources_.setTrail(trail);
-        sources_.setBounds(px(1256.0f) - sw, px(373.0f - cut) - up, sw + trail, px(26.0f));
+        const float left = tabbed ? px(1256.0f) - sw : 0.5f * (width() - sw);
+        sources_.setBounds(left, at.row - px(13.0f), sw + trail, px(26.0f));
     }
 
     // In a narrow window: the stations' tabs, the ribbons as the Clocks page's picture, and the sources.
@@ -1217,6 +1235,35 @@ class StagePanel final : public Panel, public hba::kit::NarrowStage {
     }
 
   private:
+    // Down the stage: the field, and the middle of the row the tabs and the sources share.
+    struct Places {
+        float field, fieldH, row;
+        bool deckAway = false;
+    };
+    Places places() const {
+        const float cut = std::max(0.0f, 411.0f - height() / context_.scale);
+        Places at{px(12), px(346 - cut), px(386.0f - cut)};
+        if (!context_.touch)
+            return at;
+        constexpr float kFinger = TouchRouter::kSquare;
+        at.deckAway = cut < 1.0f; // a deck shown to fingers has grown into the stage
+        if (!at.deckAway) {
+            // The deck under it has rows of its own: at a small scale all of the stage moves up for them to part by a
+            // finger.
+            const float up = std::max(0.0f, 0.5f * kFinger + 1.0f - px(25.0f));
+            at.field -= up;
+            at.row -= up;
+            return at;
+        }
+        // Over the macros. Drawn small (an iPad upright), the top bar and the macro bar are lower than a finger, and
+        // the stage leaves them what they lack.
+        const float foot = at.field + at.fieldH;
+        at.field = std::max(at.field, kFinger - px(56.0f));
+        at.row = std::min(at.row, height() + px(52.0f) - 1.5f * kFinger);
+        at.fieldH = std::min(foot, at.row - 0.5f * kFinger) - at.field;
+        return at;
+    }
+
     std::array<visage::Frame*, 7> frames() {
         return {&field_, &strip_, &sources_, tone_[0], tone_[1], tone_[2], tone_[3]};
     }
