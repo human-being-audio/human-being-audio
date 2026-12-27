@@ -120,3 +120,17 @@ test("notes played while stopped replay from a take as they were seen, late line
   const clear = moments.filter((at) => [1.1, 1.3, 2.4, 2.5, 2.7].every((edge) => Math.abs(at - edge) > 0.03));
   assert.deepEqual(states(clear, 4000), states(clear, 0));
 });
+for (const [transport, stopped] of [["plays", []], ["is stopped", [[0, 9]]]]) test(`a note whose end was lost on the way ends at the next line, while the DAW ${transport}`, () => {
+  const { lines, states } = played([[0.1, 1, 60], [0.5, 0, 60], [1.1, 1, 62]], stopped, 3);
+  lines.splice(lines.findIndex(({ notes }) => notes.some(([on]) => !on)), 1);
+  assert.deepEqual(states([0.4, 0.8, 1.15]), [[null, 60, 1], null, [null, 62, 1]]);
+});
+test("a note played twice and let go once is over", () => {
+  const { states } = played([[0.1, 1, 60], [0.3, 1, 60], [0.5, 0, 60]], [], 2);
+  assert.deepEqual(states([1.4]), [null]);   // the cut to the second strike has run its two beats
+});
+test("a line that does not say what is held ends nothing", () => {
+  const { lines, states } = played([[0.1, 1, 60]], [], 2);
+  for (const one of lines) delete one.held;
+  assert.deepEqual(states([0.4, 1.8]), [[null, 60, 1], [null, 60, 1]]);
+});

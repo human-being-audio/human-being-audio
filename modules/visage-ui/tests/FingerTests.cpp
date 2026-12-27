@@ -12,6 +12,7 @@
 #include <hba/kit/motion.h>
 #include <hba/kit/pads.h>
 #include <hba/kit/page.h>
+#include <hba/kit/play.h>
 #include <hba/kit/shell.h>
 #include <hba/kit/touch.h>
 #include <hba/kit/voicing.h>
@@ -647,6 +648,27 @@ TEST_CASE("A finger holds a Touch Play note for as long as it rests, and the sta
     CHECK(shell.offers("Reset to default").has_value());
     CHECK(stage.heard == std::vector{true, false});
     shell.finger(1, Pointer::up, 50.0f, 50.0f);
+    shell.release();
+}
+
+TEST_CASE("A finger resting on an audition pad keeps it sounding until it lifts", "[kit][touch]") {
+    PairModel model;
+    Context context(model);
+    hba::kit::Shell shell(context, 800.0f, 200.0f);
+    std::vector<std::string> heard;
+    hba::kit::AuditionPads pads(
+        context, {{"Main", "C2"}, {"Rim", "D2"}}, [&](int pad, float) { heard.push_back("on " + std::to_string(pad)); },
+        [&](int pad) { heard.push_back("off " + std::to_string(pad)); });
+    shell.place(&pads, {0.0f, 0.0f, 800.0f, 200.0f});
+    shell.finish();
+    shell.openOffscreen(800, 200);
+    shell.setTouch(true);
+
+    shell.finger(1, Pointer::down, 50.0f, 50.0f);
+    shell.advance(frames(hba::ui::TouchRouter::kHoldSeconds * 4.0));
+    CHECK(heard == std::vector<std::string>{"on 0"});
+    shell.finger(1, Pointer::up, 50.0f, 50.0f);
+    CHECK(heard == std::vector<std::string>{"on 0", "off 0"});
     shell.release();
 }
 

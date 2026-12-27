@@ -22,6 +22,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hba::kit {
@@ -166,6 +167,7 @@ class CurveEditor final : public Panel {
         const auto inner = innerArea(plot);
         gesture_.setSnapDivisions(divisions());
         editCurve_ = baseCurve();
+        written_ = played();
         const bool free = e.isShiftDown();
         if (e.shouldTriggerPopup()) {
             const int point =
@@ -190,8 +192,7 @@ class CurveEditor final : public Panel {
         }
         const edit::Reach reach{px(9.0f), px(6.0f), px(3.0f)};
         if (gesture_.press(editCurve_, inner, {mx, my}, e.repeat_click_count, free, reach)) {
-            begin();
-            context_.model.setCurve(lane_, editCurve_);
+            write();
             if (!gesture_.active())
                 finish();
         }
@@ -200,6 +201,8 @@ class CurveEditor final : public Panel {
 
     void mouseDrag(const visage::MouseEvent& e) override {
         finger_.drag(e);
+        if (replaced())
+            return;
         const auto inner = innerArea(plotArea());
         const bool free = e.isShiftDown();
         if (painting_) {
@@ -215,8 +218,7 @@ class CurveEditor final : public Panel {
         if (!gesture_.active())
             return;
         if (gesture_.drag(editCurve_, inner, {e.position.x, e.position.y}, free)) {
-            begin();
-            context_.model.setCurve(lane_, editCurve_);
+            write();
             redraw();
         }
     }
@@ -230,15 +232,11 @@ class CurveEditor final : public Panel {
         if (e.button_id != pressButton_ && !e.isCancelled())
             return;            // only the button that started it ends it
         if (e.isCancelled()) { // the window lost the pointer: keep what was drawn, add nothing more
-            painting_ = lining_ = false;
-            if (gesture_.active()) {
-                Curve scratch = editCurve_; // ends the gesture; a point a click would add is dropped
-                gesture_.release(scratch, innerArea(plotArea()), true);
-            }
-            finish();
-            redraw();
+            letGo();
             return;
         }
+        if (replaced())
+            return;
         if (painting_) {
             painting_ = false;
             finish();
@@ -258,8 +256,7 @@ class CurveEditor final : public Panel {
         if (!gesture_.active())
             return;
         if (gesture_.release(editCurve_, innerArea(plotArea()), e.isShiftDown())) {
-            begin();
-            context_.model.setCurve(lane_, editCurve_);
+            write();
         }
         finish();
         redraw();
@@ -267,6 +264,8 @@ class CurveEditor final : public Panel {
 
   private:
     bool custom() const { return context_.model.curvePlayed(lane_); }
+    // What the modulator plays: its curve, and whether that is what it is set to.
+    std::pair<Curve, bool> played() const { return {context_.model.curve(lane_), custom()}; }
     // The curve being drawn: the gesture's while it runs, else the modulator's.
     Curve activeCurve() const {
         if (gesture_.active() || painting_)
@@ -298,6 +297,29 @@ class CurveEditor final : public Panel {
             return;
         editing_ = false;
         context_.model.endCurveEdit();
+    }
+    void write() {
+        begin();
+        context_.model.setCurve(lane_, editCurve_);
+        written_ = played();
+    }
+    // Ends a drag with the curve as it is: a point a click would add is dropped.
+    void letGo() {
+        painting_ = lining_ = false;
+        if (gesture_.active()) {
+            Curve scratch = editCurve_;
+            gesture_.release(scratch, innerArea(plotArea()), true);
+        }
+        finish();
+        redraw();
+    }
+    // Lets go of a curve that is no longer the one this drag wrote: a preset, an undo or the host's program change has
+    // replaced it, and the rest of the drag would write the old one over it.
+    bool replaced() {
+        if ((!painting_ && !gesture_.active()) || played() == written_)
+            return false;
+        letGo();
+        return true;
     }
     void commit(const Curve& c) {
         if (custom() && c == context_.model.curve(lane_))
@@ -636,8 +658,7 @@ class CurveEditor final : public Panel {
         lastCell_ = cell;
         lastValue_ = value;
         if (changed) {
-            begin();
-            context_.model.setCurve(lane_, editCurve_);
+            write();
             redraw();
         }
     }
@@ -974,6 +995,7 @@ class CurveEditor final : public Panel {
     int kValueSteps;
     edit::Gesture gesture_{};
     Curve editCurve_{};
+    std::pair<Curve, bool> written_{}; // played() as this drag last left it
     Tool tool_ = Tool::point;
     int grid_ = kDefaultGrid;
     int hover_ = -1;

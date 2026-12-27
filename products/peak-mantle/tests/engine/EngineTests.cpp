@@ -1086,8 +1086,8 @@ TEST_CASE("Key is the last note still held, and the envelopes hold until every n
         CHECK(none.envelope == Catch::Approx(0.0).margin(1.0e-3));
     }
     SECTION("one pitch held on two channels") {
-        eng.noteOn(60);
-        eng.noteOff(60);
+        eng.noteOn(60, 2);
+        eng.noteOff(60, 2);
         CHECK(play().envelope == Catch::Approx(sustain).margin(1.0e-4));
         eng.noteOff(60);
         CHECK(play().envelope == Catch::Approx(0.0).margin(1.0e-3));

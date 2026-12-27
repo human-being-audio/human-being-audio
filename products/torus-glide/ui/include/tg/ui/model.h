@@ -72,6 +72,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     // The loop as a file (rendered off the audio thread, dragged into the host) and as MPE MIDI.
     virtual ResampleState resampleState() const { return ResampleState::idle; }
+    virtual int resampleNote() const { return 41; } // the MIDI note the file plays
     virtual void startResample() {}
     virtual void dragResampledWav() {}
     virtual void dragExportedMidi() {}

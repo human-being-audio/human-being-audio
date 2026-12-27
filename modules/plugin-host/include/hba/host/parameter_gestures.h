@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace hba::host {
 
@@ -16,7 +17,11 @@ namespace hba::host {
 // parameter, JUCE asserts on a second begin, and an end while the other still moves it closes the host's gesture
 // early. A whole edit (a drag, two axes moved together, a burst of nudges, a matrix edit and the depths dragged inside
 // it) is one undo step: its outermost part records the sound from before it, and a step that ends where it began
-// goes. Undo, Redo and A/B move only the parameters the history records, and tell the host only of those that move.
+// goes. A control the history leaves out (a pad held to play) opens no edit, so another moved meanwhile keeps its step.
+// One that moves on after the hand has let go of it (glide()) keeps its gesture only until the next edit begins.
+// Undo, Redo and A/B move only the parameters the history records, and tell the host only of those that move. Pressed
+// while an edit is open (keys during a drag, a second finger), they take the step it recorded, and what the hand moves
+// from there is a step of its own.
 //
 // The product's namespace names spec(id) and clampValue(spec, real), as its parameter table does; set() finds them by
 // argument-dependent lookup.
@@ -30,19 +35,22 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
     }
 
     void begin(Id id) override {
+        endGlides(id);
         if (opens(id))
             history_.push(captureSnapshot());
         beginJoined(id);
     }
 
     void beginNudge(Id id) override {
+        endGlides(id);
         if (opens(id))
             history_.pushCoalesced(captureSnapshot(), core::parameterTag(id), juce::Time::currentTimeMillis());
         beginJoined(id);
     }
 
     void beginJoined(Id id) override {
-        ++depth_;
+        if (inHistory_(id))
+            ++depth_;
         if (auto* p = hostParameter(id); p != nullptr && movesHost(id) && held_[static_cast<std::size_t>(id)]++ == 0)
             p->beginChangeGesture();
     }
@@ -54,10 +62,15 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
 
     void end(Id id) override {
         auto& held = held_[static_cast<std::size_t>(id)];
+        gliding_[static_cast<std::size_t>(id)] = false;
         if (auto* p = hostParameter(id); p != nullptr && held > 0 && --held == 0)
             p->endChangeGesture();
-        close();
+        if (inHistory_(id))
+            close();
     }
+
+    void glide(int id) override { gliding_[static_cast<std::size_t>(id)] = true; }
+    bool gliding(int id) const override { return gliding_[static_cast<std::size_t>(id)]; }
 
   protected:
     ParameterGestureModel(core::History<Snapshot>& history, bool (*inHistory)(Id))
@@ -67,18 +80,45 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
     // Subprint), its edits are undo steps that no host hears, and the model keeps their values.
     virtual bool movesHost(Id /*id*/) const { return true; }
 
-    // An edit that is no parameter's (the matrix, a curve) opens and closes its step as a gesture does, so a parameter
-    // moved inside it joins its step.
-    void beginEdit() {
-        if (depth_++ == 0 && !applyingSnapshot_) {
+    virtual void recordUndoBoundary() {
+        if (!applyingSnapshot_)
             history_.push(captureSnapshot());
+    }
+
+    // An edit that is no parameter's (the matrix, a curve, a pattern) opens and closes its step as a gesture does, so a
+    // parameter moved inside it joins its step.
+    void beginEdit() {
+        endGlides();
+        if (depth_++ == 0 && !applyingSnapshot_) {
+            recordUndoBoundary();
             pushed_ = true;
         }
     }
 
     void endEdit() { close(); }
 
+    // The one edit of a kind (the matrix's, a curve's) is open or it is not, however many presses ask: a press whose
+    // release was lost ends with the next, and a release too many closes no other control's step.
+    void openEdit(bool& open) {
+        if (!std::exchange(open, true))
+            beginEdit();
+    }
+    void closeEdit(bool& open) {
+        if (std::exchange(open, false))
+            endEdit();
+    }
+
+    // Whether an edit the history records is open.
     bool editing() const noexcept { return depth_ > 0; }
+
+    // Undo, Redo and A/B: `move` takes the history to another sound and restores it.
+    template <class Move> void moveThroughHistory(Move move) {
+        endGlides();
+        closeStep(); // a press that has moved nothing yet is no step for Undo to take
+        move();
+        if (editing())
+            history_.resume(captureSnapshot());
+    }
 
     // The real values of the parameters the history records; the rest of `values` stays as it is.
     void captureParams(std::array<float, Count>& values) const {
@@ -98,9 +138,12 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
             const float next = p->convertTo0to1(values[i]);
             if (std::abs(p->getValue() - next) <= 1.0e-6f)
                 continue;
-            p->beginChangeGesture();
+            const bool held = held_[i] > 0; // its own control has the host's gesture open
+            if (!held)
+                p->beginChangeGesture();
             p->setValueNotifyingHost(next);
-            p->endChangeGesture();
+            if (!held)
+                p->endChangeGesture();
         }
     }
 
@@ -123,13 +166,29 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
         return true;
     }
 
+    // A control the hand has let go of (Model::glide) gives way to the next edit the history records.
+    void endGlides() {
+        for (std::size_t i = 0; i < Count; ++i)
+            if (gliding_[i])
+                end(static_cast<Id>(i));
+    }
+    void endGlides(Id next) {
+        if (inHistory_(next))
+            endGlides();
+    }
+
     void close() {
         if (depth_ > 0)
             --depth_;
-        if (depth_ == 0 && pushed_) {
-            pushed_ = false;
+        if (depth_ == 0)
+            closeStep();
+    }
+
+    void closeStep() {
+        if (history_.resumed())
+            history_.closeResumed(captureSnapshot());
+        if (std::exchange(pushed_, false))
             dropIfUnchanged();
-        }
     }
 
     juce::RangedAudioParameter* hostParameter(Id id) const { return params_[static_cast<std::size_t>(id)]; }
@@ -137,7 +196,8 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
     core::History<Snapshot>& history_;
     bool (*inHistory_)(Id);
     std::array<int, Count> held_{};
-    int depth_ = 0;
+    std::array<bool, Count> gliding_{};
+    int depth_ = 0; // open edits the history records
     bool pushed_ = false;
 };
 

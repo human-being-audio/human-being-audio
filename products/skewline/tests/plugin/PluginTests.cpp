@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
@@ -167,4 +168,15 @@ TEST_CASE("Worker and offline playback agree across a complete frozen wet window
         CHECK((take(Playback::accelerated, size) == reference));
     }
     CHECK((take(Playback::device, block) == reference));
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<sk::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              sk::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

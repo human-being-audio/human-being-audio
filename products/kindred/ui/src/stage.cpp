@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kd::ui {
@@ -342,6 +343,8 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
     }
     void focusChanged(bool focused, bool clicked) override {
         focusCue_.changed(focused, clicked);
+        if (!focused && std::exchange(keyHeld_, false)) // no release will come here
+            ctx_.model.release(pad_);
         redraw();
     }
     void activate() override {

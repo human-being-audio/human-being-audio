@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
 
 namespace cl {
 
@@ -41,24 +42,10 @@ void PluginModel::setModRoute(int slot, const ModRoute& route) {
     if (routes[static_cast<std::size_t>(slot)] == route)
         return;
     // Outside a matrix edit a route change is its own undo step.
-    if (matrixEditDepth_ == 0)
+    if (!editing())
         recordUndoBoundary();
     routes[static_cast<std::size_t>(slot)] = route;
     processor_.matrix.setRoutes(routes);
-}
-
-void PluginModel::beginMatrixEdit() {
-    if (matrixEditDepth_++ == 0)
-        recordUndoBoundary();
-}
-
-void PluginModel::endMatrixEdit() {
-    if (matrixEditDepth_ == 1)
-        depthControls()->finish();
-    if (matrixEditDepth_ == 0)
-        return;
-    if (--matrixEditDepth_ == 0 && !applyingSnapshot_)
-        dropIfUnchanged();
 }
 
 ModRoutes PluginModel::routes() const { return processor_.playedRoutes(); }
@@ -135,36 +122,31 @@ const GrooveState& PluginModel::groove() const {
     return groove_;
 }
 
-// One grid gesture is one undo step: its first edit takes the snapshot, every edit is heard at once, and the plugin
-// state is written once when the gesture ends. An edit outside a gesture is its own undo step.
+// One grid gesture is one undo step: every edit is heard at once, and the plugin state is written once when the gesture
+// ends. An edit outside a gesture is its own undo step.
 void PluginModel::setGrooveBank(const GrooveBank& bank) {
-    if (!applyingSnapshot_ && !(inGrooveEdit_ && grooveEditSnapshot_))
-        processor_.history.push(captureSnapshot());
-    if (!inGrooveEdit_) {
-        processor_.patterns.set(bank);
+    if (inGrooveEdit_) {
+        grooveEditDirty_ = true;
+        processor_.patterns.setLive(bank);
         return;
     }
-    grooveEditSnapshot_ = true;
-    grooveEditDirty_ = true;
-    processor_.patterns.setLive(bank);
+    beginEdit();
+    processor_.patterns.set(bank);
+    endEdit();
 }
 
 void PluginModel::beginGrooveEdit() {
-    if (inGrooveEdit_)
-        endGrooveEdit(); // a press whose release never arrived
+    endGrooveEdit(); // a press whose release never arrived
+    beginEdit();
     inGrooveEdit_ = true;
-    grooveEditSnapshot_ = false;
-    grooveEditDirty_ = false;
 }
 
 void PluginModel::endGrooveEdit() {
-    if (inGrooveEdit_ && grooveEditDirty_)
+    if (!std::exchange(inGrooveEdit_, false))
+        return;
+    if (std::exchange(grooveEditDirty_, false))
         processor_.patterns.writeState();
-    if (inGrooveEdit_ && grooveEditSnapshot_ && !applyingSnapshot_)
-        dropIfUnchanged(); // dragged away and back: no step
-    inGrooveEdit_ = false;
-    grooveEditSnapshot_ = false;
-    grooveEditDirty_ = false;
+    endEdit();
 }
 
 const std::vector<ui::LibraryPattern>& PluginModel::patternLibrary() const { return factoryLibrary().patterns; }
@@ -312,16 +294,6 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
     StudioPluginModel::applySnapshot(snapshot);
     if (!(processor_.patterns.bank() == snapshot.bank))
         processor_.patterns.set(snapshot.bank);
-}
-
-void PluginModel::undo() {
-    endGrooveEdit();
-    StudioPluginModel::undo();
-}
-
-void PluginModel::redo() {
-    endGrooveEdit();
-    StudioPluginModel::redo();
 }
 
 } // namespace cl

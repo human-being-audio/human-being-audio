@@ -44,6 +44,7 @@ struct RollingBarCapture::Storage {
     int currentSlot = 0;
     std::uint64_t barStartFrame = 0;
     std::uint32_t barWritten = 0;
+    bool barCut = false; // longer than one bar may be: what is kept lacks its end
     std::int64_t barHostIndex = 0;
     double barBpm = 120.0;
     double barBeatsPerBar = 4.0;
@@ -228,7 +229,7 @@ void RollingBarCapture::commitCurrentBar(bool completeBar) noexcept HBA_NONBLOCK
         slot.beatsPerBar = static_cast<float>(s.barBeatsPerBar);
         slot.procedure = s.barProcedure;
         slot.seed = s.barSeed;
-        slot.complete = completeBar && s.startedOnBarLine;
+        slot.complete = completeBar && s.startedOnBarLine && !s.barCut;
         slot.recording = false;
         slot.spectralWarmup = s.currentWarmup;
         slot.peaks = s.currentPeaks;
@@ -250,6 +251,7 @@ void RollingBarCapture::commitCurrentBar(bool completeBar) noexcept HBA_NONBLOCK
     s.barPublished = false;
     s.duration = s.lastStep = 0;
     s.barWritten = 0;
+    s.barCut = false;
     revisionCounter.fetch_add(1, std::memory_order_release);
 }
 
@@ -269,6 +271,7 @@ void RollingBarCapture::beginBar(std::int64_t hostBar, double bpm, double beatsP
     s.barStartFrame = s.writePos.load(std::memory_order_relaxed);
     s.duration = s.lastStep = 0;
     s.barWritten = 0;
+    s.barCut = false;
     s.barHostIndex = hostBar;
     s.barBpm = safeBpm;
     s.barBeatsPerBar = safeBeats;
@@ -320,6 +323,7 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup, doubl
         s.barStartFrame = s.writePos.load(std::memory_order_relaxed);
         s.duration = s.lastStep = 0;
         s.barWritten = 0;
+        s.barCut = false;
         s.barHostIndex = s.fallbackHostBar;
         s.barBpm = s.fallbackBpm;
         s.barBeatsPerBar = s.fallbackBeatsPerBar;
@@ -332,8 +336,10 @@ void RollingBarCapture::push(float left, float right, bool spectralWarmup, doubl
     }
     // Cap any single bar to half the ring capacity so one stuck transport never overwrites its own start.
     const std::uint32_t maxSingleBar = static_cast<std::uint32_t>(std::max<std::size_t>(1u, s.capacity / 2u));
-    if (s.barWritten >= maxSingleBar)
+    if (s.barWritten >= maxSingleBar) {
+        s.barCut = true;
         return;
+    }
     const std::uint64_t pos = s.writePos.load(std::memory_order_relaxed);
     const std::size_t idx = static_cast<std::size_t>(pos % s.capacity);
     s.audio[0][idx] = left;

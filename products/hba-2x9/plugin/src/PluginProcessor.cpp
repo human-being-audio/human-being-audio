@@ -89,12 +89,12 @@ PluginProcessor::~PluginProcessor() {
 }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
-    learn_.resetWheel();
     sampleRate_ = sampleRate > 8000.0 ? sampleRate : 48000.0;
     blockSize_ = std::max(1, samplesPerBlock);
     clock_.reset();
     cpuLoad.prepare(sampleRate_);
     prepareEngine();
+    reset();
 }
 
 void PluginProcessor::prepareEngine() {
@@ -442,7 +442,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     curves.reloadFromState();
     reloadMatrixFromState();
     reloadUserWavFromState();
-    history = {};
     return true;
 }
 

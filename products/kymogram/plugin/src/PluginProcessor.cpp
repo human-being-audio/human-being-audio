@@ -66,6 +66,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     renderQuality.prepare(isNonRealtime());
     learn_.resetWheel();
     sampleRate_ = (sampleRate >= 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
+    expression_ = {};
     blockSize_ = std::max(1, samplesPerBlock);
     clock_.reset();
     cpuLoad.prepare(sampleRate_);
@@ -261,14 +262,12 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     learn_.restore(state.state);
     curves.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
         mm != nullptr && mm->isThisTheMessageThread())
         syncQualityLatency();
     else
         triggerAsyncUpdate();
     bouncer.invalidate();
-    history = {};
     return true;
 }
 

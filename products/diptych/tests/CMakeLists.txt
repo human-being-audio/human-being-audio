@@ -56,6 +56,7 @@ if(TARGET dp_ui)
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MatrixTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/MenuTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/NarrowTests.cpp"
+        "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/OpenGestureTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TipTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/TopBarTests.cpp"
         "${PROJECT_SOURCE_DIR}/../../modules/visage-ui/tests/WheelControlTests.cpp")

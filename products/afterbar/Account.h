@@ -221,10 +221,17 @@ class Account {
                         why = value.empty() ? e.what()
                                             : "The key in " + std::string(vaultName) + " is not an OpenAI API key.";
                     }
+                    // Another plug-in format may have removed it since this account last looked.
+                    if (saved && value.empty()) {
+                        try {
+                            saved = !store(Credential::exists, {}).empty();
+                        } catch (const std::exception&) {
+                        }
+                    }
                     std::lock_guard again(lock);
                     ++changes;
                     if (!saved) {
-                        if (current.state == State::unknown)
+                        if (current.state != State::ready)
                             current = Status::of(State::none);
                         throw std::runtime_error("No key saved. Connect to OpenAI.");
                     }

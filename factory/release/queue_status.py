@@ -822,10 +822,13 @@ def read(repo: str, now: datetime.datetime, run: GhRunner = gh) -> Snapshot:
         return jobs
 
     # A failed build of main is read before it is believed: one whose jobs found no runner gives no answer, and
-    # the build before it then speaks for main.
+    # the build before it then speaks for main. One whose jobs can't be read says nothing about main either way.
     for _ in snapshot["main_runs"] or []:
         broken = red_run(snapshot["main_runs"], snapshot["jobs"])
-        if not broken or broken["id"] in snapshot["jobs"] or read_jobs(broken["id"]) is None:
+        if not broken or broken["id"] in snapshot["jobs"]:
+            break
+        if read_jobs(broken["id"]) is None:
+            snapshot["main_runs"] = None
             break
 
     wanted = {item["id"]: item for item in snapshot["active_runs"] or []}
@@ -917,9 +920,10 @@ def issue_commands(verdict: Verdict, open_issues: Sequence[IssueInfo], run_url: 
         return [("issue", "create", "--title", title, "--body", body)]
     if issue["title"] == title and issue["body"].strip() == body.strip():
         return []
+    # The comment notifies and the body records what was notified, so a comment that fails is sent by the next run.
     return [
-        ("issue", "edit", str(issue["number"]), "--title", title, "--body", body),
         ("issue", "comment", str(issue["number"]), "--body", f"{verdict_line(verdict)}\n\n{run_url}"),
+        ("issue", "edit", str(issue["number"]), "--title", title, "--body", body),
     ]
 
 

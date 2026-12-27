@@ -40,7 +40,9 @@ PluginProcessor::HistorySnapshot PluginModel::captureSnapshot() const {
 }
 
 void PluginModel::applySnapshot(const PluginProcessor::HistorySnapshot& s) {
-    processor_.images.set(s.image);
+    // Setting an image, the same one too, cancels the import under way (refreshVisuals).
+    if (processor_.images.get() != s.image)
+        processor_.images.set(s.image);
     StudioPluginModel::applySnapshot(s);
 }
 

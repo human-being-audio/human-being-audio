@@ -1,0 +1,15 @@
+# The start handle taken while the rate is free, and the rate automated to a division before the drag ends: the drag
+# moves and ends the parameter it began.
+param touchPlay 0
+param startRate 6
+param startHz 8
+tick 12
+down 112 285
+tick 5
+expect gestures 1
+param startRate 2
+drag 112 270
+expect startRate 2
+up 112 270
+tick 5
+expect gestures 0

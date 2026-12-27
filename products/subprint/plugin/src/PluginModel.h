@@ -58,6 +58,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void resample() override;
     int resampleNote() const override { return processor_.resampler.note(); }
     void dragResampledFile() override;
+    // A sound that differs from the resample's makes the file stale only once it has held for this long: automation
+    // moves it every frame, faster than a bounce renders.
+    static constexpr double kExportSettleMs = 150.0;
     void setAudition(bool down) override { processor_.setAudition(down); }
 
     // A variation is measured as a held note plays.
@@ -78,6 +81,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     };
     const Shown& shown() const;
     PrintKind openKind() const;
+    // The bounce as it would be made now.
+    ExportRequest exportRequest() const;
+    // Invalidates the resample once what is set has moved away from what it rendered and held still (above).
     void keepResampleCurrent();
     void edit(const PrintRecipe& recipe);
     // An open print plays its recipe's own depths: the host's Route Depths hold the live sound's.
@@ -95,6 +101,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     ui::Visuals visuals_{};
     mutable Shown shown_;
     juce::int64 lastUpdateTicks_ = 0;
+    ExportRequest resampleSeen_;
+    double resampleSeenAt_ = 0.0;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 };
 

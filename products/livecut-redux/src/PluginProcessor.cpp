@@ -534,6 +534,7 @@ void LivecutAudioProcessor::processBlockBypassed(juce::AudioBuffer<float>& buffe
         if (getTotalNumInputChannels() == 1 && buffer.getNumChannels() >= 2)
             buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
         observeTransport();
+        audition.render(nullptr, nullptr, buffer.getNumSamples(), true);
         clearSliceDisplay();
         publishBypassedMeters(buffer);
     }
@@ -583,7 +584,7 @@ void LivecutAudioProcessor::beginRenderBlock(const livecut::RenderContext& conte
     auto& cutter = resources.cutter;
     const auto& in = context.inputs;
     if (newEpoch || !context.running)
-        resources.pads.reset(renderFrame);
+        resources.pads.resync(renderFrame);
     resources.pads.moveBy(context.step);
     const auto play = in.params.flag(P::padMode) ? lc::Play::always : static_cast<lc::Play>(in.params.choice(P::play));
     if (play == lc::Play::held) {
@@ -804,12 +805,17 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             beginRenderBlock(context, *rendered, newEpoch);
             if (!resources.spectral)
                 processingRunning = context.running;
-            if (context.running)
+            if (context.running) {
+                if (newEpoch && context.looped)
+                    loopShift = context.step;
                 resources.cutter.beginRenderContext(context.timing, context.position, *rendered, i, this,
                                                     std::optional<double>{context.beatsToLoopEnd}, context.step);
-            else if (newEpoch)
+                loopShift.reset();
+            } else if (newEpoch)
                 discontinuity(i);
         }
+        if (key.panic)
+            resources.pads.letGo(); // stopped or playing
         const auto raw = resources.cutter.rawInputFrame(*rendered);
         if (!raw) {
             failStream();
@@ -938,7 +944,9 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             break;
         }
     }
-    if (!resources.fault && !bypass) {
+    if (bypass)
+        audition.render(nullptr, nullptr, frames, true);
+    else if (!resources.fault) {
         const bool auditionBlocked = input.running && wrapperType != wrapperType_Standalone;
         audition.render(ch0, ch1, frames, auditionBlocked);
     }
@@ -1039,6 +1047,11 @@ void LivecutAudioProcessor::dispatchEvent(const livecut::spectral::Event& event)
         capture.bars().discontinuity();
         wetHold.interrupt();
         break;
+    case Event::loopedBack:
+        capture.rolling().interrupt();
+        capture.bars().discontinuity();
+        wetHold.loopedBack(event.shiftBeats);
+        break;
     case Event::barStarted:
         capture.bars().beginBar(event.bar, event.bpm, event.beatsPerBar, event.procedure, event.seed);
         wetHold.barStarted(event.beatsPerBar);
@@ -1065,7 +1078,12 @@ void LivecutAudioProcessor::collectOrDispatch(livecut::spectral::Event event) {
         collectingPacket->before.append(event);
 }
 void LivecutAudioProcessor::discontinuity(int) noexcept HBA_NONBLOCKING {
-    collectOrDispatch({livecut::spectral::EventKind::discontinuity});
+    livecut::spectral::Event event{livecut::spectral::EventKind::discontinuity};
+    if (loopShift) {
+        event.kind = livecut::spectral::EventKind::loopedBack;
+        event.shiftBeats = *loopShift;
+    }
+    collectOrDispatch(event);
 }
 void LivecutAudioProcessor::barStarted(int, std::int64_t bar) noexcept HBA_NONBLOCKING {
     const auto mode = stream->pads.enabled() ? lc::choices::padCapture : renderSettings.captureMode();
@@ -1147,7 +1165,7 @@ void LivecutAudioProcessor::renderSpectralOutput(const livecut::spectral::Result
     right = wet.right;
     if (context.running) {
         if (!result.holdEligible())
-            wetHold.startPhrase(false, 0.0); // candidate only, retain held/latest
+            wetHold.dropRecording(); // retain held/latest
         wetHold.process(left, right, context.quarterNotesPerSample);
     }
     mixer.process(packet.raw.left, packet.raw.right, left, right);
@@ -1380,8 +1398,6 @@ bool LivecutAudioProcessor::restoreSession(const void* data, int sizeInBytes) {
     }
     curves.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
-    history = {}; // undo and A/B belong to the session that was replaced
     resetHoldRequested.store(true, std::memory_order_release);
     applyPending.store(true, std::memory_order_release);
     return true;

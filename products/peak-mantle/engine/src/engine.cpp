@@ -34,8 +34,7 @@ struct Engine::Impl {
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
     ModSourceValues heldMidi{};
-    std::array<int, 128> presses{}; // how many times each key is down: a pitch can be held on two channels
-    hba::dsp::NoteStack keys;       // those down, in the order they were struck
+    hba::dsp::HeldKeys keys;
     bool noteHeld = false;
     double freePpq = 0.0;
     double freeSeconds = 0.0;
@@ -210,7 +209,6 @@ struct Engine::Impl {
         envSensLin = 1.0;
         envSensPrimed = false;
         controlCountdown = 0;
-        presses = {};
         keys.clear();
         freePpq = 0.0;
         freeSeconds = 0.0;
@@ -588,10 +586,9 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING {
     const int note = std::clamp(midiNote, 0, 127);
-    ++impl_->presses[static_cast<std::size_t>(note)];
-    impl_->keys.push(note);
+    impl_->keys.press(note, channel);
     impl_->noteHeld = true;
     impl_->noteAgeSeconds = 0.0;
     impl_->noteAgeQuarters = 0.0;
@@ -604,14 +601,9 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     }
     impl_->heldMidi[static_cast<std::size_t>(ModSource::key)] = impl_->keyGlideValue;
 }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    const int note = std::clamp(midiNote, 0, 127);
-    int& presses = impl_->presses[static_cast<std::size_t>(note)];
-    if (presses > 0 && --presses == 0) {
-        impl_->keys.remove(note);
-        if (!impl_->keys.empty())
-            impl_->keyGlideTarget = keySourceValue(static_cast<double>(impl_->keys.top()));
-    }
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    if (impl_->keys.release(std::clamp(midiNote, 0, 127), channel) && !impl_->keys.empty())
+        impl_->keyGlideTarget = keySourceValue(static_cast<double>(impl_->keys.top()));
     if (impl_->keys.empty() && impl_->noteHeld) {
         impl_->noteHeld = false;
         impl_->releaseNotePpq = impl_->noteAgeQuarters;
@@ -634,7 +626,6 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
     if (impl_->noteHeld)
         impl_->releaseNotePpq = impl_->noteAgeQuarters;
     impl_->noteHeld = false;
-    impl_->presses = {};
     impl_->keys.clear();
 }
 

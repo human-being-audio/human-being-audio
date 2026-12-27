@@ -151,7 +151,7 @@ struct Engine::Impl {
     ModSourceValues sources{};
     std::array<float, kModSlotCount> routeSend{};
 
-    hba::dsp::NoteStack notes;
+    hba::dsp::HeldKeys notes;
     int activeNote = -1;
     double glideSt = 0.0;
     float pitchBendSt = 0.0f;
@@ -780,16 +780,17 @@ void Engine::triggerRecapture() noexcept HBA_NONBLOCKING { impl_->recapture.stor
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
-    impl_->notes.push(midiNote);
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    impl_->notes.press(midiNote, channel);
     impl_->activeNote = midiNote;
     impl_->noteSamples = 0;
     impl_->notePpq = 0.;
     impl_->releaseNotePpq = -1.0;
 }
 
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    impl_->notes.remove(midiNote);
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    if (!impl_->notes.release(midiNote, channel))
+        return;
     if (impl_->notes.empty()) {
         impl_->activeNote = -1;
         impl_->releaseNotePpq = impl_->notePpq;
@@ -805,9 +806,10 @@ void Engine::setTimbre(float norm01) noexcept HBA_NONBLOCKING {
 }
 void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING { impl_->pressure = std::clamp(norm01, 0.0f, 1.0f); }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
+    if (!impl_->notes.empty())
+        impl_->releaseNotePpq = impl_->notePpq;
     impl_->notes.clear();
     impl_->activeNote = -1;
-    impl_->releaseNotePpq = impl_->notePpq;
 }
 
 void Engine::process(const Params& params, const Transport& transport, float* left, float* right, int numSamples,

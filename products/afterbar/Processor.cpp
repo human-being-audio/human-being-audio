@@ -74,7 +74,7 @@ void Processor::handleAsyncUpdate() {
             auto& result = work->result;
             if (book.get() != work->submitted) {
                 result.send = Send::off;
-                recovered = std::move(result);
+                recovered.push_back(std::move(result));
                 work->error = "The project changed meanwhile. Recover take opens the paid result.";
             } else {
                 preview.stop();
@@ -137,6 +137,7 @@ void Processor::addSent(juce::MidiBuffer& midi, int count) {
 
 void Processor::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
     monitorInput(audio, midi);
+    preview.rest(sampleRate.load(), auditionLevel->get());
     // A stopped clock releases every note and wheel still sounding. The releases go before the incoming MIDI, which
     // may play the same keys. A block without room for both passes as it came, since growing it would allocate here, on
     // the audio thread, and the releases wait for the next.

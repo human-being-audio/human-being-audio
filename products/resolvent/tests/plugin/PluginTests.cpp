@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/recall_fixture.h>
@@ -505,4 +506,15 @@ TEST_CASE("Resolvent's MPE switch recalls a lower zone with independent finger a
     CHECK(weight(other, 293.66f) > 0);
     proc->mpe.set(false);
     CHECK_FALSE(play().expressive);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cn::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              cn::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

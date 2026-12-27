@@ -8,7 +8,10 @@
 //   MIDI and sends none: a product that sends MIDI answers producesMidi() itself.
 // - The host's program list is the factory presets (hba/host/host_programs.h), which a host cannot rename.
 // - The session is the state tree with the MIDI learn table, as XML: writeSession() stores one; readSession() reads
-//   back one this product wrote, as a tree, and an invalid tree for anything else.
+//   back one this product wrote, as a tree, and an invalid tree for anything else. A restored session starts with no
+//   Undo, Redo or A/B and no preset picked in the bank: the editor reads both on the message thread, so they are reset
+//   there, at once when the host restores on it. restoreSession() leaves them alone and restores everything else
+//   before it returns, as the host may save the session straight away.
 // - Bypassed, an instrument plays on unheard: a key, pedal, wheel or controller moved meanwhile has moved when the
 //   bypass ends, and a sequencer is still in time with the host. An effect answers processBlockBypassed() itself, with
 //   the audio it passes through.
@@ -58,6 +61,16 @@ template <typename Product> class StudioProcessor : public SessionProcessor, pub
   protected:
     using SessionProcessor::SessionProcessor;
 
+    void sessionRestored() final {
+        if (const auto* messages = juce::MessageManager::getInstanceWithoutCreating();
+            messages != nullptr && !messages->isThisTheMessageThread()) {
+            newSession_.triggerAsyncUpdate();
+            return;
+        }
+        newSession_.cancelPendingUpdate();
+        startSession();
+    }
+
     // Whether the block being played goes unheard, so what the editor is told of it is the plug-in at rest.
     bool bypassed() const noexcept { return bypassed_; }
 
@@ -83,8 +96,22 @@ template <typename Product> class StudioProcessor : public SessionProcessor, pub
     }
 
   private:
+    struct NewSession final : juce::AsyncUpdater {
+        explicit NewSession(StudioProcessor& p) : processor(p) {}
+        ~NewSession() override { cancelPendingUpdate(); }
+        void handleAsyncUpdate() override { processor.startSession(); }
+        StudioProcessor& processor;
+    };
+
     Product& product() noexcept { return static_cast<Product&>(*this); }
 
+    void startSession() {
+        product().history = {};
+        if constexpr (requires { product().presets.reloadFromState(); })
+            product().presets.reloadFromState();
+    }
+
+    NewSession newSession_{*this};
     bool bypassed_ = false;
 };
 

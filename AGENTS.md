@@ -88,7 +88,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
     - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, `ExpressiveChord` for per-finger resonance and spectral targets, and `KeyPressures` for unison notes)
     - `modal.h` (the eigenfrequency ratios, weights and nodal orders of six struck bodies, 24 modes each: Strike Body's shell and Cutline's Resonator)
-    - `note_stack.h`
+    - `note_stack.h` (`NoteStack`, the notes held in order, and `HeldKeys`, which every effect with a key plays: each key and the set of channels holding it, up once the last lets go)
     - `oscillator.h`
     - `oversampling.h`
     - `picture_grid.h` (how many points an editor draws a filter response with, and where each reads a comb, the response's `pictureRead`, so its teeth stand at their height)
@@ -229,6 +229,8 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
     - shared timing, cancellation, stereo output, notes that outlast their keys, release tails and fades for offline WAV exports (`stereo_bounce.h`, in `hba_host_core`)
     - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
       - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
+      - one key held on two channels, let go of in either order, and a release of a key nobody holds (`held_keys_probe.h`: `heldKeyFaults`, which every effect with a key runs)
+      - a chord held on an instrument's stage through a host's reset and a new prepare (`held_touch_probe.h`: `heldTouchFaults`, which every instrument whose Touch Play plays notes runs)
       - the message thread run until what a test waits for holds (`message_thread.h`)
       - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
       - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
@@ -337,6 +339,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
 - `film/`: the studio's videos in Remotion, and the takes, footage, narration and mixes they are made from (`film/README.md`).
 - `design/`: the studio mark and installer artwork (`design/studio/render-installers.sh`).
 - `docs/`: CI timing and audit trackers (`ci-audit-2026-11-30.md`, `native-pr-timing.md`), and `docs/architecture.html`, the measured map of the modules, what each product shares and what it still writes for itself (open it in a browser; its numbers live in one `ARCHITECTURE` object). It was measured on 2026-12-12 over 26 products: Afterbar, Varactor, Hatflux and Kindred came later, and its counts are of that day.
+  - `docs/state-machines.md`: what in the plug-ins, the shared modules, Stage, the website and the release tooling moves between states, what must always hold, the bad states the code could reach and the tests that hold each fix. A change to a machine in it changes its table in the same pull request.
   - `docs/DEVELOPMENT.md`: machine setup, builds, checks, the website and what a pull request goes through. `README.md` is the front page for musicians, so build and test notes go here.
   - [Studio principles](#which-principles-to-read) and the [listening test](docs/PRODUCT.md#hear-the-difference-at-the-source) with its settings and comparison passages.
 - `.claude/skills/`: the studio's agent skills (`hba-plugin-editor`, `hba-preset-macros`, `hba-product-media`, `hba-shared-platform` for building on or consolidating into `modules/`, `hba-landing-prs` for taking a PR through the merge queue, `hba-side-machines` for building and testing on the founder's Windows and Ubuntu machines before CI, `hba-touch-editor` for how an editor answers fingers on an iPad).
@@ -359,7 +362,7 @@ Until 2027 `web/lib/listing.ts`'s `PAID_PRODUCTS_LISTED` is `false`: the website
 - RealtimeSanitizer runs every engine test. A slow one samples its sweeps there with `hba/core/test/sweep.h`; none is compiled out under `HBA_RTSAN`, and `hba_realtime_suite` leaves out only the tests that read a clock (`"~[timing]"`) and Livecut Redux's two tags that play no engine. It watches every marked function, not only an engine's entry points: tests call hundreds of them directly. To make it cheaper, change `cmake/realtime`, never what is marked.
 - Every product's `hba_program_tests` (`modules/plugin-host/tests/RenderTests.cpp`):
   - plays every program at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples, through its bypass too, with a rolling transport and a SysEx longer than a plug-in reserves. On Linux each block plays from a nonblocking function under RealtimeSanitizer (`hba_realtime_probe`, `cmake/StudioHelpers.cmake`), so `processBlock`, `processBlockBypassed` and every shared piece under them are checked as the plug-in ships.
-  - holds a key and the pedal through a bypass and through a host's reset: neither may leave a note sounding, a pedal down or a wheel moved, and an instrument is silent while bypassed, its sidechain fed.
+  - holds a key and the pedal through a bypass, through a host's reset and through a new prepare: none may leave a note sounding, a pedal down or a wheel moved, and an instrument is silent while bypassed, its sidechain fed.
 - Only pull requests can request `HBA_TEST_DEPTH=quick`. The queue runs at full depth, with the same RealtimeSanitizer sampling described above, and so does main's build when it tests (it only refreshes its caches once the queue has passed its range). `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
 - Processor owns Undo/Redo & A/B `hba::core::History` so history persists across closing/reopening the editor.
 

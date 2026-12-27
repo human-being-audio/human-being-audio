@@ -702,10 +702,12 @@ std::string Tape::tickLabel(float tape) const {
 void Tape::endGesture() {
     if (!dragging_ && !coasting_)
         return;
+    const bool ours = dragging_ || context_.model.gliding(id());
     dragging_ = false;
     coasting_ = false;
     velocity_ = 0.0f;
-    context_.model.end(id());
+    if (ours)
+        context_.model.end(id());
 }
 
 bool Tape::mouseWheel(const visage::MouseEvent& e) {
@@ -938,8 +940,9 @@ void Tape::mouseUp(const visage::MouseEvent& e) {
     const float limit = context_.px(2600.0f) / pxPerUnit();
     velocity_ = std::clamp(velocity_, -limit, limit);
     if (!onRail && !compact_ && std::abs(velocity_) * pxPerUnit() > context_.px(340.0f)) {
-        coasting_ = true; // the gesture stays open until the tape comes to rest
+        coasting_ = true; // the gesture stays open until the tape comes to rest or the next edit begins
         coastValue_ = value();
+        context_.model.glide(id());
         return;
     }
     velocity_ = 0.0f;
@@ -961,8 +964,8 @@ void Tape::tick() {
         velocity_ = lerp(velocity_, pulled_ / std::max(context_.dt, 1.0f / 240.0f), 0.6f);
         pulled_ = 0.0f;
     }
-    if (coasting_ && value() != coastValue_) {
-        // Something else moved the parameter (a preset, undo, automation, another control): let go.
+    if (coasting_ && (value() != coastValue_ || !context_.model.gliding(id()))) {
+        // Something else moved the parameter (a preset, undo, automation, another control) or began an edit: let go.
         endGesture();
     }
     if (coasting_) {

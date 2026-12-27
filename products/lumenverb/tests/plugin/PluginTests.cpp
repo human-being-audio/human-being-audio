@@ -2,6 +2,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "ap/renamed.h"
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 
@@ -597,4 +598,15 @@ TEST_CASE("A session or a favourite naming a factory preset by its old name find
         const std::string is = preset.category + "/" + std::string(renamed.is);
         CHECK(std::ranges::any_of(ap::kRenamedFavourites, [&](const auto& r) { return r.was == was && r.is == is; }));
     }
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<ap::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              ap::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

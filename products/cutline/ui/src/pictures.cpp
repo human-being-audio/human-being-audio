@@ -394,7 +394,7 @@ class LaneTimeline final : public Picture {
             ctx_.model.setGrooveBank(bank);
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (dragging_ == Drag::none || (e.button_id != button_ && button_ != visage::kMouseButtonNone))
+        if (dragging_ == Drag::none || (e.button_id != button_ && !e.isCancelled()))
             return;
         dragging_ = Drag::none;
         ctx_.model.endGrooveEdit();
@@ -567,7 +567,7 @@ class PlayPad final : public Picture {
             moveTo(e.position.x, e.position.y);
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!pressing_ || (e.button_id != button_ && button_ != visage::kMouseButtonNone))
+        if (!pressing_ || (e.button_id != button_ && !e.isCancelled()))
             return;
         if (!e.isCancelled())
             moveTo(e.position.x, e.position.y);
@@ -959,7 +959,7 @@ class KitKeys final : public Picture {
         }
     }
     void mouseUp(const visage::MouseEvent& e) override {
-        if (dragLane_ < 0 || (e.button_id != button_ && button_ != visage::kMouseButtonNone))
+        if (dragLane_ < 0 || (e.button_id != button_ && !e.isCancelled()))
             return;
         dragLane_ = -1;
         ctx_.model.endGrooveEdit();

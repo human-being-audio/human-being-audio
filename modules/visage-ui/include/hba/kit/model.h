@@ -130,6 +130,11 @@ class Model {
         end(a);
         end(b);
     }
+    // The hand has let go of a parameter whose control moves on (a flicked tape). Its gesture stays open until the
+    // control ends it or another edit begins, which ends it first, so each stays an undo step of its own.
+    virtual void glide(int /*id*/) {}
+    // Whether that gesture is still its control's to end.
+    virtual bool gliding(int /*id*/) const { return true; }
     // "2.40 kHz", and back again: the same text a host shows, and what typing accepts.
     virtual std::string format(int id, float real) const = 0;
     virtual std::optional<float> parse(int id, std::string_view text) const = 0;

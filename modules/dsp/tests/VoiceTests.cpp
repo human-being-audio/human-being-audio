@@ -134,6 +134,40 @@ TEST_CASE("NoteStack holds every MIDI note at once and ignores notes outside the
     CHECK(s.empty());
 }
 
+TEST_CASE("HeldKeys holds a key until every channel holding it lets go, however often one pressed it", "[dsp][voice]") {
+    hba::dsp::HeldKeys keys;
+    keys.press(60, 1);
+    keys.press(72, 1);
+    keys.press(60, 2);
+    CHECK(keys.top() == 60);
+    CHECK(keys.size() == 2);
+    CHECK_FALSE(keys.release(60, 1));
+    CHECK(keys.holds(60));
+    CHECK(keys.top() == 60);
+    CHECK(keys.release(60, 2));
+    CHECK_FALSE(keys.holds(60));
+    CHECK(keys.top() == 72);
+    CHECK_FALSE(keys.release(60, 2));
+
+    keys.press(72, 1);
+    CHECK(keys.size() == 1);
+    CHECK(keys.release(72, 1));
+    CHECK(keys.empty());
+
+    keys.press(60, 16);
+    CHECK_FALSE(keys.release(60, 1));
+    keys.press(-1, 1);
+    keys.press(128, 1);
+    keys.press(61, 0);
+    keys.press(61, 17);
+    CHECK_FALSE(keys.release(-1, 1));
+    CHECK_FALSE(keys.release(128, 1));
+    CHECK(keys.size() == 1);
+    keys.clear();
+    CHECK(keys.empty());
+    CHECK_FALSE(keys.holds(60));
+}
+
 namespace {
 
 using hba::dsp::Adsr;

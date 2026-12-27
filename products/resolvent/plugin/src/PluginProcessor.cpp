@@ -74,18 +74,19 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         Engine& engine;
         hba::dsp::ExpressiveChord& chord;
+        int channel;
         int ch; // zero for ordinary MIDI
         void onNoteOn(int note, float velocity) noexcept {
             if (ch > 1)
                 chord.noteOn(ch, note, velocity);
             else
-                engine.noteOn(note);
+                engine.noteOn(note, channel);
         }
         void onNoteOff(int note, float lift) noexcept {
             if (ch > 1)
                 chord.noteOff(ch, note, lift);
             else
-                engine.noteOff(note);
+                engine.noteOff(note, channel);
         }
         void onPitchBend(float semitones) noexcept {
             if (ch > 1)
@@ -126,9 +127,9 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
                 engine.allNotesOff();
         }
     };
-    const int channel = midiParser_.mpe() ? message.getChannel() : 0;
-    midiParser_.process(message, Sink{engine_, fingers_, channel});
-    if (channel > 0)
+    const int member = midiParser_.mpe() ? message.getChannel() : 0;
+    midiParser_.process(message, Sink{engine_, fingers_, message.getChannel(), member});
+    if (member > 0)
         engine_.setFingers(fingers_);
 }
 
@@ -262,7 +263,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     // Save only the routes that survived when discarding retired parameters.
     if (discarded)
         modulation.setRoutes(modulation.routes());
-    history = {};
     return true;
 }
 

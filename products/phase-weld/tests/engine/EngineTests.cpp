@@ -755,6 +755,39 @@ TEST_CASE("A reader that has just started leaves a sender its bus until it has b
     CHECK(wroteOnto(other));
 }
 
+TEST_CASE("A bounce rendered between two blocks of a track leaves the track its Peer Bus", "[engine][peer]") {
+    constexpr int kFrames = 512;
+    const std::vector<float> in(kFrames, 0.25f);
+    std::vector<float> left(kFrames), right(kFrames);
+    PeerPair pair;
+    const auto& bus = cd::FieldBusRegistry::instance().bus(0);
+    const auto wroteOnto = [&](cd::Engine& sender) {
+        const auto before = bus.written();
+        sender.process(in.data(), in.data(), left.data(), right.data(), kFrames, {}, {});
+        return bus.written() > before;
+    };
+    auto sends = unityParams();
+    sends[cd::ParamId::peerSendBus] = static_cast<float>(cd::PeerSendBus::peer1);
+    cd::Engine other;
+    other.setParams(sends);
+    other.prepare(48000.0, kFrames);
+    REQUIRE(wroteOnto(pair.sender));
+
+    const auto written = bus.written();
+    const auto bounce = cd::renderAudition(sends, cd::defaultRoutes(), cd::defaultModCurves(),
+                                           cd::AuditionScene::kickSub, 48000.0, 172.0, 1);
+    REQUIRE_FALSE(bounce.left.empty());
+    cd::Engine offline(cd::EngineUse::offline);
+    offline.setParams(sends);
+    offline.prepare(48000.0, kFrames);
+    for (int b = 0; b < 100; ++b)
+        offline.process(in.data(), in.data(), left.data(), right.data(), kFrames, {}, {});
+    CHECK_FALSE(offline.telemetry().peerActive[0]);
+    CHECK(bus.written() == written);
+    CHECK_FALSE(wroteOnto(other));
+    CHECK(wroteOnto(pair.sender));
+}
+
 TEST_CASE("A Peer Key loses nothing of a sender that plays ahead in bursts or takes turns with its reader",
           "[engine][peer]") {
     constexpr int kFrames = 256;

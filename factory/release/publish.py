@@ -28,30 +28,42 @@ class _PaidContext:
     private: archive.GitHub | None
 
 
-def draft(github: archive.GitHub, tag: str) -> tuple[object, str]:
+@dataclass(frozen=True)
+class _Candidate:
+    id: object
+    source: str
+    public: bool
+
+
+def candidate(github: archive.GitHub, tag: str) -> _Candidate:
+    """The tag's one release: a private draft, or already public because the answer to the request that published it
+    was lost. A public one is only ever checked, never written."""
     matches = [entry for entry in github.releases() if entry.get("tag_name") == tag]
-    if len(matches) != 1 or matches[0].get("draft") is not True:
-        raise ValueError(f"Expected exactly one private draft for {tag}")
+    if len(matches) != 1 or not isinstance(matches[0].get("draft"), bool):
+        raise ValueError(f"Expected exactly one release for {tag}, its private draft")
     entry = matches[0]
+    public = entry["draft"] is False
+    if public and entry.get("prerelease") is not False:
+        raise ValueError(f"{tag} is public as a pre-release, which publish.yml never makes")
     source = entry.get("target_commitish")
     if (
         not isinstance(source, str)
         or not re.fullmatch("[0-9a-f]{40}", source)
-        or github.commit(tag) not in (None, source)
+        or github.commit(tag) not in ((source,) if public else (None, source))
     ):
         raise ValueError(f"Check {tag} and the draft's target commit before publishing")
-    return entry["id"], source
+    return _Candidate(id=entry["id"], source=source, public=public)
 
 
 def check_assets(
     github: archive.GitHub,
     tag: str,
-    identity: tuple[object, str],
+    identity: _Candidate,
     digests: Mapping[Path, bytes],
 ) -> dict[str, dict[str, object]]:
-    if draft(github, tag) != identity:
+    if candidate(github, tag) != identity:
         raise ValueError(f"{tag} changed during verification")
-    assets = github.assets(identity[0])
+    assets = github.assets(identity.id)
     if set(assets) != {path.name for path in digests}:
         raise ValueError(f"Unexpected assets on {tag}. Check the draft before publishing")
     for path, digest in digests.items():
@@ -227,17 +239,23 @@ def run(env: Mapping[str, str]) -> bool:
         raise ValueError("Only free products may publish without the store. Only paid products can rehearse")
 
     github = archive.GitHub(env.get("GH_TOKEN"), archive.PUBLIC, variable="GH_TOKEN")
-    identity = draft(github, tag)
-    assets = github.assets(identity[0])
+    identity = candidate(github, tag)
+    assets = github.assets(identity.id)
+    if identity.public and action == "rehearse":
+        raise ValueError(f"{tag} is public. Only a private draft can be rehearsed")
+    if identity.public and paid_ctx is not None and set(assets) != set(RECORDS):
+        raise ValueError(f"{tag} is public with files other than its records. Its installers belong in the store")
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        downloads, digests = verify(item, identity[1], root, github, assets, paid_ctx.private if paid_ctx else None)
+        downloads, digests = verify(item, identity.source, root, github, assets, paid_ctx.private if paid_ctx else None)
         if paid_ctx is not None:
             # Once removal has started both copies must already exist. Never recreate a missing proof on retry.
             if set(packages.values()) <= assets.keys():
                 verify_delivery(paid_ctx.polar, paid_ctx.targets, downloads, partial=True)
                 if paid_ctx.private is not None:
-                    archive.keep(digests, paid_ctx.private, f"{tag} installers and record verified at {identity[1]}")
+                    archive.keep(
+                        digests, paid_ctx.private, f"{tag} installers and record verified at {identity.source}"
+                    )
                 store.deliver(slug, [root / name for name in packages.values()], paid_ctx.polar, paid_ctx.mapping)
             verify_delivery(paid_ctx.polar, paid_ctx.targets, downloads)
             if action == "rehearse":
@@ -255,10 +273,13 @@ def run(env: Mapping[str, str]) -> bool:
             digests = {path: digest for path, digest in digests.items() if path.name in RECORDS}
 
         check_assets(github, tag, identity, digests)
+        if identity.public:
+            print(f"{tag} was published by an earlier run")
+            return release.catalog.is_listed(item)
         result = archive._as_dict(
             github.call(
                 "PATCH",
-                f"/repos/{github.repository}/releases/{identity[0]}",
+                f"/repos/{github.repository}/releases/{identity.id}",
                 {"draft": False, "prerelease": False, "make_latest": "false"},
             ),
             f"GitHub publish {tag}",

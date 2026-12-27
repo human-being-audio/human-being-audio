@@ -51,6 +51,28 @@ void PhrasePads::reset(std::int64_t frame) noexcept HBA_NONBLOCKING {
     feel.reset();
     played = {};
 }
+
+void PhrasePads::resync(std::int64_t frame) noexcept HBA_NONBLOCKING {
+    if (settings.choice(P::padTrigger) != 1) {
+        reset(frame);
+        return;
+    }
+    if (active >= 0 && active == manual)
+        latchedFrom = lastIndex + 1 - phase;
+    const int latched = release ? -1 : manual, waiting = queued, key = lastKey;
+    const unsigned strike = lastStrike;
+    reset(frame);
+    manual = latched;
+    queued = waiting;
+    lastKey = key;
+    lastStrike = strike;
+}
+
+void PhrasePads::letGo() noexcept HBA_NONBLOCKING {
+    queued = manual = active = lastKey = -1;
+    editing = release = false;
+}
+
 void PhrasePads::finishBar() noexcept HBA_NONBLOCKING {
     bool useful = false;
     for (int i : played)
@@ -157,6 +179,9 @@ void PhrasePads::clock(int index, std::int64_t frame, bool bar, const PadInput& 
         manual = -1;
         release = false;
         launch(autoPad, 1, index, frame);
+    } else if (manual >= 0 && active < 0) {
+        launch(manual, strength, index, frame);
+        phase = (index - latchedFrom) & (length - 1);
     } else if (manual < 0 && (active != autoPad || bar)) {
         launch(autoPad, 1, index, frame);
         phase = index % length;
@@ -373,10 +398,6 @@ void PhrasePads::render(const Cutter& source, StereoFrame dry, std::int64_t fram
         return;
     }
     analyse(dry, frame, beat, step);
-    if (key.panic) {
-        queued = manual = active = lastKey = -1;
-        editing = release = false;
-    }
     if (key.pad >= 0 && (lastKey != key.pad || lastStrike != key.strike)) {
         if (settings.choice(P::padTrigger) == 1 && (queued == key.pad || (queued < 0 && manual == key.pad))) {
             queued = -1;

@@ -180,6 +180,11 @@ def site_problems(
             "The site's Polar token can't read products (403), so the watch can't check what the site "
             "sells. " + SITE_TOKEN
         )
+    elif answer == 429:
+        problems.append(
+            "Polar was turning the site's requests away (429, too many of them), so the watch couldn't check "
+            "what the site sells. That is not a fault in the store."
+        )
     elif answer == 0:
         problems.append("Polar didn't answer the site's product read in time.")
     elif answer not in (None, 200):
@@ -357,8 +362,9 @@ class OutOfTime(TimeoutError):
 
 class Patience:
     """Sends a request (as store.Polar's `send`) and tries it again after a pause when the network
-    fails or the server errs, so a passing blip doesn't open an issue. Every request and pause fits in
-    one budget, so an outage that hangs each request still leaves the job time to file the issue."""
+    fails, the server errs or it asks for fewer requests (429), so a passing blip doesn't open an
+    issue. Every request and pause fits in one budget, so an outage that hangs each request still
+    leaves the job time to file the issue."""
 
     def __init__(
         self,
@@ -417,12 +423,15 @@ class Patience:
         headers: dict[str, str],
         body: bytes | BinaryIO | None,
     ) -> tuple[int, Mapping[str, str], bytes]:
-        return self.again(lambda: self.once(method, url, headers, body), lambda answer: answer[0] >= 500)
+        return self.again(
+            lambda: self.once(method, url, headers, body), lambda answer: answer[0] == 429 or answer[0] >= 500
+        )
 
 
 def polar_blip(site: Mapping[str, object]) -> bool:
     """Whether the site's answer says Polar failed in a way that may pass: no answer, or a server error.
-    A refused token is not retried: it won't pass."""
+    A refused token is not retried: it won't pass. Nor is a 429: the site keeps that answer for a minute,
+    longer than the watch waits, so it would only be read again."""
     answer = site.get("polar")
     return answer == 0 or (isinstance(answer, int) and answer >= 500)
 
@@ -478,8 +487,9 @@ def file_issue(body: str | None, run_url: str, run: GhRunner = gh) -> None:
     if issue is None:
         run("issue", "create", "--title", ISSUE_TITLE, "--body", body)
     elif issue["body"].strip() != body.strip():
-        run("issue", "edit", str(issue["number"]), "--body", body)
+        # The comment notifies and the body records what was notified, so a comment that fails is sent by the next run.
         run("issue", "comment", str(issue["number"]), "--body", f"What needs attention changed: {run_url}")
+        run("issue", "edit", str(issue["number"]), "--body", body)
 
 
 def watch(env: Mapping[str, str], patience: Patience, today: datetime.date) -> tuple[list[str], list[str]]:

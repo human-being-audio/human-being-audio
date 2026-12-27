@@ -624,6 +624,86 @@ TEST_CASE("Chord Touch audition voices 1, 2, and 4 simultaneous voices and relea
     REQUIRE(snap.activeVoices == 0);
 }
 
+TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[engine][touch]") {
+    using Notes = std::vector<int>;
+    constexpr std::array kModes{ts::VoiceMode::poly, ts::VoiceMode::mono, ts::VoiceMode::legato};
+    for (const auto mode : kModes) {
+        CAPTURE(static_cast<int>(mode));
+        ts::Engine engine;
+        engine.prepare(48000.0, 256);
+        engine.setMpeEnabled(true);
+        ts::Params p;
+        p[ts::ParamId::voiceMode] = static_cast<float>(mode);
+        p[ts::ParamId::ampRelease] = 20.0f;
+        ts::Expression expr{};
+        const auto sounding = [&] {
+            std::array<float, 256> l{}, r{};
+            ts::TelemetrySnapshot shown{};
+            for (int b = 0; b < 60; ++b)
+                engine.process(p, {120.0, 0.0, false}, expr, l.data(), r.data(), 256, &shown);
+            Notes notes;
+            for (const auto& v : shown.voices)
+                if (v.active)
+                    notes.push_back(v.midiNote);
+            std::sort(notes.begin(), notes.end());
+            return notes;
+        };
+        const auto touch = [&](bool on, int chord = 0) { engine.setTouchPlayState(on, 0.5f, 0.5f, 60, chord); };
+
+        // The keyboard plays and lets go of the chord's own note.
+        touch(true);
+        REQUIRE(sounding() == Notes{60});
+        engine.noteOn(60, 0.85f, 1);
+        CHECK(sounding() == Notes{60, 60});
+        engine.noteOff(60, 1);
+        CHECK(sounding() == Notes{60});
+        touch(false);
+        CHECK(sounding() == Notes{});
+
+        // The chord starts, and ends, over a key held at its note.
+        engine.noteOn(60, 0.85f, 1);
+        sounding();
+        touch(true);
+        CHECK(sounding() == Notes{60, 60});
+        touch(false);
+        CHECK(sounding() == Notes{60});
+        engine.noteOff(60, 1);
+        CHECK(sounding() == Notes{});
+
+        // All Notes Off, from one member's channel and from the master's, lets go of the keyboard's notes alone.
+        touch(true);
+        sounding();
+        engine.noteOn(64, 0.85f, 1);
+        sounding();
+        engine.noteOn(67, 0.85f, 3);
+        sounding();
+        engine.allNotesOff(3);
+        CHECK(sounding() == Notes{60, 64});
+        engine.allNotesOff(1);
+        CHECK(sounding() == Notes{60});
+        engine.noteOn(64, 0.85f, 1);
+        sounding();
+        engine.allNotesOff();
+        CHECK(sounding() == Notes{60});
+
+        // The pedal is the keyboard's too.
+        expr.sustain = true;
+        touch(false);
+        CHECK(sounding() == Notes{});
+        expr.sustain = false;
+
+        // A held chord plays on, whole, in whichever mode is chosen next.
+        touch(true, 2);
+        for (const auto next : kModes) {
+            CAPTURE(static_cast<int>(next));
+            p[ts::ParamId::voiceMode] = static_cast<float>(mode);
+            sounding();
+            p[ts::ParamId::voiceMode] = static_cast<float>(next);
+            CHECK(sounding() == Notes{60, 63, 67, 74});
+        }
+    }
+}
+
 TEST_CASE("Changing sample rate prepares every factory terrain before playback", "[engine][truth]") {
     ts::Engine engine;
     for (const double rate : {8000.0, 12000.0}) {

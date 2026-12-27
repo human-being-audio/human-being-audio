@@ -4,6 +4,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/standalone_probe.h>
 #include <hba/host/wheel_export_probe.h>
@@ -539,4 +540,12 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
                                     {static_cast<int>(ss::ParamId::hpCutoff), static_cast<int>(ss::ParamId::clutchOpen),
                                      static_cast<int>(ss::ParamId::stickHardness)});
     CHECK(faults == std::vector<std::string>{});
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<ss::PluginProcessor>();
+    ss::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on); }) == "");
 }

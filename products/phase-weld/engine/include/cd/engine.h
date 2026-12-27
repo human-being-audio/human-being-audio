@@ -75,9 +75,13 @@ struct EngineTelemetry {
     std::array<float, kModDestCount> playedDests{};
 };
 
+// An offline engine renders beside the session's tracks, at no track's pace: it neither sends on nor hears a Peer Bus,
+// and counts none quiet, which would free a bus its track still plays on.
+enum class EngineUse : std::uint8_t { track, offline };
+
 class Engine {
   public:
-    Engine();
+    explicit Engine(EngineUse use = EngineUse::track);
     ~Engine();
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;

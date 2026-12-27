@@ -655,6 +655,8 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
     {
         beats -= timing.beatsPerBar;
         ++bar;
+        // The line's own frame was left to the host's loop end, on the line too, and the host plays on.
+        barLinePassed |= beats > halfSampleBeats;
     }
 
     if (idle != pendingIdle)
@@ -739,7 +741,7 @@ void Cutter::renderOne(std::int64_t frame, float& left, float& right, int sample
 
     breakFeel.process({dryLeft, dryRight}, frame, beats, FeelGrid::stepsIn(timing.beatsPerBar));
 
-    // The host's place can move over the line itself, between two contexts.
+    // The place can move over the line itself, between two contexts or at the loop's end.
     const auto atBarLine = unitsIntoBar < halfSample || barLinePassed;
     barLinePassed = false;
     const auto newBar = atBarLine && (!emittedBar || lastEmittedBar != bar);

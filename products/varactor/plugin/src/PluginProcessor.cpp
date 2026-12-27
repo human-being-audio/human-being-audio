@@ -58,14 +58,7 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
         triggerAsyncUpdate();
 }
 
-void PluginProcessor::handleAsyncUpdate() {
-    if (pendingStateReload_.exchange(false, std::memory_order_acq_rel)) {
-        learn_.restore(state.state);
-        presets.reloadFromState();
-        history = {};
-    }
-    syncQualityLatency();
-}
+void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     renderQuality.prepare(isNonRealtime());
@@ -76,7 +69,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     clock_.reset();
     expression_ = {};
     pendingPing_.store(0.0f, std::memory_order_relaxed);
-    touchCmd_.store(kNoTouchCmd, std::memory_order_relaxed);
+    touchPlayed_ = kNoTouchCmd;
     const Params snap = values_.snapshot();
     lastBendChoice_ = std::clamp(snap.choice(ParamId::bendRange), 0, static_cast<int>(kBendSemitones.size()) - 1);
     lastMpe_ = mpe.on();
@@ -101,7 +94,7 @@ void PluginProcessor::reset() {
     clock_.reset();
     expression_ = {};
     pendingPing_.store(0.0f, std::memory_order_relaxed);
-    touchCmd_.store(kNoTouchCmd, std::memory_order_relaxed);
+    touchPlayed_ = kNoTouchCmd;
     midiParser_.reset(static_cast<float>(kBendSemitones[static_cast<std::size_t>(lastBendChoice_)]));
     midiParser_.setMpe(lastMpe_);
     engine_.setMemberBendRange(midiParser_.memberBendRangeSt());
@@ -244,7 +237,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (const float ping = pendingPing_.exchange(0.0f, std::memory_order_acq_rel); ping > 0.001f)
         engine_.triggerPing(ping);
-    if (const std::uint32_t cmd = touchCmd_.exchange(kNoTouchCmd, std::memory_order_acq_rel); cmd != kNoTouchCmd) {
+    if (const std::uint32_t cmd = touchCmd_.load(std::memory_order_acquire); cmd != touchPlayed_) {
+        touchPlayed_ = cmd;
         engine_.setTouchPlayState((cmd & 0x10000u) != 0u, static_cast<int>(cmd & 0xffu),
                                   static_cast<int>((cmd >> 8) & 0xffu));
     }
@@ -283,20 +277,16 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     if (!tree.isValid())
         return false;
     state.replaceState(tree);
+    learn_.restore(tree);
     curves.reloadFromState();
     sequence.reloadFromState();
     modulation.reloadFromState();
     bouncer.invalidate();
-    const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-    if (mm == nullptr || mm->isThisTheMessageThread()) {
-        learn_.restore(state.state);
-        presets.reloadFromState();
-        history = {};
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        mm == nullptr || mm->isThisTheMessageThread())
         syncQualityLatency();
-    } else {
-        pendingStateReload_.store(true, std::memory_order_release);
+    else
         triggerAsyncUpdate();
-    }
     return true;
 }
 

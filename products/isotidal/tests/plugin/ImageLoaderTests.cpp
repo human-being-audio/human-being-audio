@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 
 #include <hba/core/wav.h>
+#include <hba/host/message_thread.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_graphics/juce_graphics.h>
 
@@ -140,6 +141,56 @@ TEST_CASE("Only the newest import can replace an image, and a preset change canc
     model.refreshVisuals();
     CHECK(model.importStatus().empty());
     CHECK_FALSE(model.image());
+}
+
+TEST_CASE("An import lands through an Undo, Redo or A/B that leaves the image alone", "[plugin][image]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<so::PluginProcessor>();
+    so::PluginModel model(*proc);
+    const auto before = so::analysePixels("Before", std::array{1.f, .7f, .2f, .1f}, 2, 2).image;
+    REQUIRE(before);
+    model.setImage(before);
+    const auto turn = [&model](float width) {
+        model.begin(so::ParamId::width);
+        model.set(so::ParamId::width, width);
+        model.end(so::ParamId::width);
+    };
+    juce::TemporaryFile wav(".wav");
+    std::vector<float> samples(48000);
+    for (std::size_t i = 0; i < samples.size(); ++i)
+        samples[i] = static_cast<float>(.5 * std::sin(2 * std::numbers::pi * 123.45 * static_cast<double>(i) / 48000));
+    REQUIRE(hba::core::writeWavFloat(wav.getFile().getFullPathName().toStdString(), samples, 1, 48000));
+    const auto imported = [&] {
+        return hba::host::runMessageThreadUntil(
+            [&] {
+                model.refreshVisuals();
+                return model.importStatus().empty();
+            },
+            20.0);
+    };
+
+    SECTION("Undo and Redo of a knob") {
+        turn(.3f);
+        model.importFile(wav.getFile());
+        model.undo();
+        model.redo();
+        REQUIRE(imported());
+        CHECK(model.image() != before);
+    }
+    SECTION("A/B with one image on both sides") {
+        model.toggleAB();
+        model.toggleAB();
+        model.importFile(wav.getFile());
+        model.toggleAB();
+        REQUIRE(imported());
+        CHECK(model.image() != before);
+    }
+    SECTION("Undo of the image itself drops the import") {
+        model.importFile(wav.getFile());
+        model.undo();
+        REQUIRE(imported());
+        CHECK_FALSE(model.image());
+    }
 }
 
 TEST_CASE("Undoing an image replacement ramps into the recalled spectrum on a held note", "[plugin][image]") {

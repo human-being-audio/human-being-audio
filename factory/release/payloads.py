@@ -147,7 +147,8 @@ def _fetch(github: archive.GitHub, asset: Mapping[str, object] | None, sha256: s
 
 
 def read_index(github: archive.GitHub, held: Mapping[str, Mapping[str, object]]) -> list[Entry]:
-    if INDEX not in held:
+    # GitHub leaves a "starter" asset with no bytes behind when an upload is cut off.
+    if INDEX not in held or held[INDEX].get("state") != "uploaded":
         return []
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder, INDEX)

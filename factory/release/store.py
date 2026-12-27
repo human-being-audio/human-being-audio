@@ -387,8 +387,9 @@ def arranged(
     versions stay active and older ones are archived; a file in new_ids never is, and a file
     archived already stays so. The active files come first: All Plugins bundles, then the paid
     products' installers, a release's files together in platform order, the newest release first
-    (just delivered, then by Polar's upload time); then any other file, such as a read-me note, as
-    it was listed; then the archived files, as they were listed."""
+    (just delivered, then by Polar's upload time), but never above a newer version of its own
+    series, whichever was delivered last; then any other file, such as a read-me note, as it was
+    listed; then the archived files, as they were listed."""
     kinds: dict[str, InstallerInfo | None] = {
         file_id: installer(_opt_str(records.get(file_id) or {}, "name") or "") for file_id in files
     }
@@ -410,6 +411,11 @@ def arranged(
             stamp = (file_id in new_ids, _opt_str(records.get(file_id) or {}, "created_at") or "", kind[1])
             key = (kind[0], kind[1])
             recency[key] = max(recency.get(key, stamp), stamp)
+    ceiling: dict[str, tuple[bool, str]] = {}
+    for series, version in sorted(recency, reverse=True):
+        delivered = min(recency[(series, version)][:2], ceiling.get(series, (True, "~")))
+        ceiling[series] = delivered
+        recency[(series, version)] = (*delivered, version)
     rank = {key: index for index, key in enumerate(sorted(recency, key=recency.__getitem__, reverse=True))}
     platforms = list(release.assets(""))
 

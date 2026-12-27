@@ -66,8 +66,8 @@ class Engine {
     void setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING;
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
-    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOn(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;

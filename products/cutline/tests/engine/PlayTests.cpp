@@ -165,14 +165,13 @@ struct KeyNote {
 };
 
 std::vector<float> keysRender(KeysMode mode, int lane, const std::vector<KeyNote>& notes, int blocks,
-                              bool playing = false, bool padMidi = false) {
+                              bool playing = false, bool padMidi = false, int padMidiFrom = 0) {
     Engine eng;
     eng.prepare(kSr, kBlock);
     Params p;
     p[ParamId::audition] = 1.0f;
     p[ParamId::keysMode] = static_cast<float>(mode);
     p[ParamId::keysLane] = static_cast<float>(lane);
-    p[ParamId::padMidi] = padMidi ? 1.0f : 0.0f;
     GrooveBank silent;
     silent.scenes[0] = Pattern{};
     eng.setGroove(GrooveState(silent));
@@ -181,6 +180,7 @@ std::vector<float> keysRender(KeysMode mode, int lane, const std::vector<KeyNote
     const double bps = kBpm / 60.0 / kSr;
     double ppq = 0.0;
     for (int b = 0; b < blocks; ++b) {
+        p[ParamId::padMidi] = padMidi && b >= padMidiFrom ? 1.0f : 0.0f;
         for (const auto& n : notes)
             if (n.block == b) {
                 if (n.velocity > 0)
@@ -314,6 +314,20 @@ TEST_CASE("Roll rolls the Keys lane at the key's rate while held, and stops on i
     CHECK(stopped.back() < 100 * kBlock);
     CHECK(keys::rollBeats(60) == Catch::Approx(1.0));
     CHECK(keys::rollBeats(64) == Catch::Approx(0.25));
+}
+
+TEST_CASE("Pad MIDI turned on under a held Roll key makes it a pad, and its roll ends", "[engine][keys]") {
+    const auto rolled = onsets(keysRender(KeysMode::roll, 4, {{0, 0, 64, 100}}, 400));
+    REQUIRE(rolled.back() > 300 * kBlock);
+    const auto turned =
+        onsets(keysRender(KeysMode::roll, 4, {{0, 0, 64, 100}, {200, 0, 64, 0}}, 400, false, true, 100));
+    REQUIRE(!turned.empty());
+    CHECK(turned.back() < 100 * kBlock);
+    // Every other key still rolls, and still ends with its note-off.
+    const auto other = onsets(keysRender(KeysMode::roll, 4, {{0, 0, 72, 100}, {200, 0, 72, 0}}, 400, false, true, 100));
+    REQUIRE(!other.empty());
+    CHECK(other.back() > 110 * kBlock);
+    CHECK(other.back() < 200 * kBlock);
 }
 
 TEST_CASE("A Roll key's note-off ends its roll even when the block's notes overflow", "[engine][keys]") {

@@ -50,7 +50,7 @@ class Engine {
     // Lock-free user sample & capture history bridge (message thread -> audio thread / snapshot read).
     void setUserSample(const UserSample& sample);
     void clearUserSample();
-    void restoreFrozenLiveSample(const UserSample& sample);
+    void restoreFrozenLiveSample(const UserSample& sample); // an empty one lets go of the hit held
     bool copyActiveLiveSample(UserSample& out) const;
     // Changes whenever copyActiveLiveSample's hit does.
     std::uint32_t liveHitVersion() const noexcept;

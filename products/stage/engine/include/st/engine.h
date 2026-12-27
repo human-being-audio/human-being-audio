@@ -40,8 +40,8 @@ class Engine {
     void setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING;
 
     // MIDI (audio thread). The last note held is the Key source (glided by Glide) and its velocity the Velocity source.
-    void noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOn(int midiNote, float velocity, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
     void pitchBend(float bipolar) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;

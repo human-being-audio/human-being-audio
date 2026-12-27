@@ -469,6 +469,42 @@ test.describe("when the email list is configured", () => {
     expect(cspViolations).toEqual([]);
   });
 
+  test("an address that failed while the next was being typed is named, and one press brings it back", async ({
+    page,
+  }) => {
+    await page.goto(`${configuredUrl}/email`);
+    await hydrated(page);
+    const input = page.locator("#signup-email");
+    const submit = page.locator("button.signup__submit");
+    const status = page.locator("#signup-status");
+    const gate = Promise.withResolvers<undefined>();
+    await page.route("**/api/email/subscribe", async (route) => {
+      await gate.promise;
+      await route.fulfill({
+        json: {
+          message: "Couldn’t send right now. Try again.",
+          status: "failed",
+        },
+        status: 502,
+      });
+    });
+
+    await input.fill("first@example.test");
+    await submit.click();
+    await expect(status).toContainText("Check your inbox to confirm.");
+    await input.pressSequentially("sec");
+    gate.resolve(undefined);
+
+    await expect(status).toContainText("Couldn’t send to first@example.test.");
+    await input.pressSequentially("ond@example.test");
+    await expect(input).toHaveValue("second@example.test");
+    await expect(status).toContainText("Couldn’t send to first@example.test.");
+    await status.getByRole("button", { name: "Put it back" }).click();
+    await expect(input).toHaveValue("first@example.test");
+    await expect(input).toBeFocused();
+    await expect(status).not.toContainText("Couldn’t send");
+  });
+
   test("belt and suspenders: without JavaScript, the plain form POSTs to /api/email/subscribe and redirects", async ({
     browser,
   }) => {

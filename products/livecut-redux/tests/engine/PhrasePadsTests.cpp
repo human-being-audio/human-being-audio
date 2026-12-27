@@ -117,3 +117,73 @@ TEST_CASE("Pads turned on after the place moved back start on the next step", "[
     pads->render(*cutter, {}, 1, .25, 1.0 / beatFrames, 4, {});
     CHECK(pads->cursor == 1);
 }
+
+TEST_CASE("A moved transport keeps the pad a player latched, and no other", "[pads]") {
+    const int trigger = GENERATE(0, 1, 2); // Hold, Latch, Once
+    const bool keyDown = GENERATE(false, true);
+    CAPTURE(trigger, keyDown);
+    auto cutter = std::make_unique<Cutter>();
+    cutter->prepare(48000);
+    auto pads = std::make_unique<PhrasePads>();
+    pads->prepare(48000);
+    auto p = lc::Params::defaults();
+    p.set(P::padMode, 1);
+    p.set(P::padTrigger, static_cast<float>(trigger));
+    p.set(P::play, static_cast<float>(lc::Play::held)); // no Auto pad
+    pads->configure(p);
+    constexpr double step = 1.0 / beatFrames;
+    int frame = 0;
+    const auto play = [&](double from, double beats, const PadInput& key) {
+        for (int i = 0; i < static_cast<int>(beats * beatFrames); ++i, ++frame)
+            pads->render(*cutter, {}, frame, from + i * step, step, 4, key);
+    };
+    const PadInput down{.pad = 3, .strike = 1, .held = true}, up{};
+    const auto& after = keyDown ? down : up;
+    play(0.5, 0.5, down);
+    REQUIRE(pads->active == 3);
+    play(1.0, 0.25, after);
+
+    pads->resync(frame);
+    CHECK(pads->active == -1); // nothing sounds from before the move
+    play(1.25, 0.5, after);
+    // Latched, it plays on; a held key plays again; one let go of has nothing to play.
+    CHECK(pads->active == (trigger == 1 || keyDown ? 3 : -1));
+    // The latched pattern began on the bar's third step, and goes on from there as if the place had not moved.
+    CHECK(pads->cursor == (trigger == 1 ? 4 : keyDown ? 1 : -1));
+
+    pads->reset(frame); // a fresh start holds nothing
+    play(0.0, 0.5, up);
+    CHECK(pads->active == -1);
+}
+
+TEST_CASE("A latched pad being let go of, or not yet started, stays so when the transport moves", "[pads]") {
+    auto cutter = std::make_unique<Cutter>();
+    cutter->prepare(48000);
+    auto pads = std::make_unique<PhrasePads>();
+    pads->prepare(48000);
+    auto p = lc::Params::defaults();
+    p.set(P::padMode, 1);
+    p.set(P::padTrigger, 1);
+    p.set(P::padLaunch, 3);  // on the bar
+    p.set(P::padRelease, 3); // on the bar
+    p.set(P::play, static_cast<float>(lc::Play::held));
+    pads->configure(p);
+    constexpr double step = 1.0 / beatFrames;
+    int frame = 0;
+    const auto play = [&](double from, double beats, const PadInput& key) {
+        for (int i = 0; i < static_cast<int>(beats * beatFrames); ++i, ++frame)
+            pads->render(*cutter, {}, frame, from + i * step, step, 4, key);
+    };
+    play(1.0, 0.5, {.pad = 3, .strike = 1, .held = true});
+    REQUIRE(pads->active == -1);
+    pads->resync(frame);
+    play(3.5, 0.25, {});
+    CHECK(pads->active == -1);
+    play(0.0, 0.5, {});
+    CHECK(pads->active == 3); // the press before the move starts on the bar line after it
+
+    play(0.5, 0.5, {.pad = 3, .strike = 2, .held = true}); // turned off, from the next bar
+    pads->resync(frame);
+    play(2.0, 0.5, {});
+    CHECK(pads->active == -1);
+}

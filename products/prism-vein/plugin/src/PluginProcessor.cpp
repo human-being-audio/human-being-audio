@@ -430,8 +430,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
         if (version1->routes)
             modulation.setRoutes(*version1->routes);
     }
-    presets.reloadFromState();
-    history = {}; // undo and A/B belong to the session that was replaced
     schedulePrepare();
     return true;
 }

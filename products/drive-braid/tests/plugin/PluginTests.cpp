@@ -10,6 +10,7 @@
 #include <hba/dsp/control.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
@@ -463,6 +464,7 @@ TEST_CASE("Gestures balance: every begin a host sees is closed by one end", "[pl
         model.endMatrixEdit();
         model.beginCurveEdit();
         model.setModCurve(2, hba::dsp::curves::triangle());
+        model.endCurveEdit();
         model.stepPreset(1);
         model.loadPreset(0);
         CHECK(counter.stillOpen() == 0);
@@ -665,6 +667,7 @@ TEST_CASE("Nudges coalesce into one undo step, a curve edit is one, and loading 
     model.beginCurveEdit();
     model.setModCurve(1, hba::dsp::curves::square());
     model.setModCurve(1, hba::dsp::curves::triangle());
+    model.endCurveEdit();
     model.undo();
     CHECK(model.modCurve(1) == xd::defaultModCurves()[1]);
 
@@ -1194,4 +1197,15 @@ TEST_CASE("Trace and a fast Drive Braid stroke each take one Undo and the points
     model.redo();
     model.redo();
     CHECK(proc->currentParams() == drawn);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<xd::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              xd::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

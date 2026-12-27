@@ -3,6 +3,7 @@
 // keeps its normal frame rate. A scene is stepped through three bars of a drum pattern it has
 // never seen, and the pictures are compared.
 import { BrowserWindow } from "electron";
+import { orStopped } from "./job.mjs";
 import { lintScene } from "./lint.mjs";
 
 const STEPS = 8;                                           // frames per beat
@@ -27,7 +28,7 @@ const same = (a, b) => a.length === b.length && (a.equals(b) || a.every((value, 
 const LIMIT_MS = 45000;
 
 // A scene that loops forever, or a window that stops drawing, must not hang the agent: a check that
-// runs past the limit is abandoned, its window thrown away, and the agent told the scene froze.
+// runs past the limit is abandoned, its window thrown away, and the agent told the scene froze. `signal` ends one at once.
 export const createChecker = (origin) => limited(() => openChecker(origin));
 // The same for a Cut, played between the two scenes of `setUrl` (a set whose clip overlaps them).
 export const createCutChecker = (origin, setUrl) => limited(() => openCutChecker(origin, setUrl));
@@ -38,12 +39,11 @@ function limited(open) {
   let checking = null;
   check.dispose = () => { checking?.window.destroy(); checking = null; };
   return check;
-  async function check(url, source) {
+  async function check(url, source, signal) {
     checking ??= await open();
     let timer;
     const frozen = new Promise((resolve) => { timer = setTimeout(() => resolve(null), LIMIT_MS); });
-    const result = await Promise.race([checking.check(url, source), frozen]);
-    clearTimeout(timer);
+    const result = await orStopped(signal, () => Promise.race([checking.check(url, source), frozen])).finally(() => clearTimeout(timer));
     if (result) return result;
     checking.window.destroy();
     checking = null;

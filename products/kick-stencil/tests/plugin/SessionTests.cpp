@@ -106,6 +106,7 @@ TEST_CASE("A Kick Stencil session keeps its routes with their maps, macro names,
     auto curve = hba::dsp::curves::make({{0.0f, 0.2f}, {0.5f, 0.9f, -0.4f}, {0.9f, 0.0f}});
     model.beginCurveEdit();
     model.setModCurve(1, curve);
+    model.endCurveEdit();
     model.begin(dt::ParamId::macro3);
     model.set(dt::ParamId::macro3, 0.45f);
     model.end(dt::ParamId::macro3);

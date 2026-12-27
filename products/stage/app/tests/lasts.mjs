@@ -1,5 +1,6 @@
 // What a long night does to the real app: the graphics process dies, the computer sleeps, a scene never finishes
-// loading, and a take is longer than a string or a buffer can hold.
+// loading or drawing, the page is loaded again part way through a take or an export, and a take is longer than a string
+// or a buffer can hold.
 import { _electron as electron } from "playwright";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -16,6 +17,7 @@ const SCENES = "/home/library/scenes";
 for (const folder of ["sets", "takes", "library/scenes", "library/cuts"]) await fs.mkdir(path.join(home, folder), { recursive: true });
 const scene = (name, body) => fs.writeFile(path.join(home, `library/scenes/${name}.html`), `<!doctype html><script type="application/json" id="scene">{"name":"${name}"}</script><body style="background:#46c">${body}`);
 await scene("plain", "");
+await scene("endless", '<script>addEventListener("frame", ({ detail }) => { while (detail.beat > 0.5); });</script>');
 await scene("stuck", "<script>window.ready = new Promise(() => {});</script>");
 const layers = (back, front) => [{ name: "Back", cutBeats: 2, scenes: { 60: `${SCENES}/${back}.html` } }, { name: "Front", cutBeats: 2, scenes: front ? { 60: `${SCENES}/${front}.html` } : {} }];
 const setOf = (name, ...scenes) => ({ name, cut: null, look: null, layers: layers(...scenes) });
@@ -61,6 +63,16 @@ try {
     await app.evaluate(({ powerMonitor }) => { powerMonitor.emit("resume"); });
     await until("a new picture", 20, async () => (await replaced()) && playing());
   });
+  await check("of two sets opened quickly, the last asked for is the one open", async () => {
+    await fs.writeFile(path.join(home, "sets/c-slow.json"), JSON.stringify({ ...setOf("Slow", "plain"), padding: "x".repeat(2 ** 26) }));
+    const answers = await page.evaluate(async () => {
+      const order = [], open = (file) => window.stage.call("set:open", { file }).then((set) => order.push(set.file));
+      await Promise.all([open("c-slow.json"), open("a-plain.json")]);
+      return [...order, (await window.stage.call("set:get")).file];
+    });
+    await fs.rm(path.join(home, "sets/c-slow.json"));
+    assert.deepEqual(answers, ["c-slow.json", "a-plain.json", "a-plain.json"]);
+  });
   await check("a scene that never finishes loading plays empty, by name, and the rest of the set plays", async () => {
     await page.evaluate(() => window.stage.call("set:open", { file: "b-stuck.json" }));
     await page.reload();
@@ -94,6 +106,48 @@ try {
     assert.equal((await picture.computePacketStats()).packetCount, 90);
     assert.ok(Math.abs((await heard.computeDuration()) - 3) < 0.1, `${await heard.computeDuration()} seconds of sound`);
     assert.deepEqual(await fs.readdir(path.join(home, "exports")), ["long 360p30.mp4"]);
+  });
+  // A second and a half of note 60 on the first layer.
+  const takeOf = (name) => fs.writeFile(path.join(home, `takes/${name}.take`), [
+    { take: 1, set: { file: "a-plain.json", ...setOf("Plain", name) }, sound: null },
+    ...Array.from({ length: 31 }, (_, n) => ({ id: "one", role: 1, us: 1e15 + n * 5e4, ppq: n * 0.1, bpm: 120, playing: true, sig: [4, 4], level: 0.1, knobs: Array(8).fill(0.5), notes: n ? [] : [[1, 60, 1, 1, 0, 1e15]], held: [[60, 1, 0]] })),
+  ].map((line) => `${JSON.stringify(line)}\n`).join(""));
+  await Promise.all([takeOf("plain"), takeOf("endless")]);
+  const sheet = page.locator(".sheet");
+  const shows = (what, seconds) => until(what, seconds, async () => (await sheet.locator(".row code").textContent()).includes(what));
+  const exportIt = async (take) => {
+    if (!(await sheet.isVisible())) await page.locator("nav button", { hasText: "Export" }).click();
+    await sheet.locator(".choice", { hasText: take }).click();
+    await sheet.getByRole("button", { name: "Export" }).click();
+  };
+  await check("an export that never ends can be stopped, and the sheet goes on to the next", async () => {
+    await exportIt("endless");
+    await shows("Exporting", 5);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await sheet.getByRole("button", { name: "Stop" }).click({ timeout: 3000 });
+    await shows("Stopped.", 5);
+    await exportIt("plain");
+    await shows(" MB", 30);
+    assert.ok((await fs.readdir(path.join(home, "exports"))).includes("plain 1080p60.mp4"));
+    assert.deepEqual((await fs.readdir(path.join(home, ".drafts"))).filter((name) => name.endsWith(".mp4")), []);
+  });
+  await check("an export its page forgot does not keep the next one out", async () => {
+    await page.reload();
+    await exportIt("endless");
+    await shows("Exporting", 5);
+    await page.reload();
+    await exportIt("plain");
+    await shows(" MB", 30);
+  });
+  await check("a page loaded again still shows the take being recorded, and can finish it", async () => {
+    const { name } = await page.evaluate(() => window.stage.call("take:record", { soundId: null }));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    await page.reload();
+    const button = page.locator("nav button").first();
+    await until("the running clock", 5, async () => (await button.getAttribute("aria-pressed")) === "true" && /^0:0[1-9]$/.test(await button.textContent()));
+    await button.click({ timeout: 3000 });
+    await until("Record", 5, async () => (await button.textContent()) === "Record");
+    assert.equal((await page.evaluate(() => window.stage.call("take:list"))).find((take) => take.name === name).recording, false);
   });
 } finally {
   await app.close();

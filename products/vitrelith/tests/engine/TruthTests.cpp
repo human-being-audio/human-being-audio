@@ -530,6 +530,82 @@ TEST_CASE("Every way of letting a note go sends an Envelope Motion lane past its
     CHECK(phases(0, modeChange(vt::VoiceMode::mono)) == unplayed);
 }
 
+TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[engine][touch]") {
+    using Notes = std::vector<int>;
+    constexpr std::array kModes{vt::VoiceMode::poly, vt::VoiceMode::mono, vt::VoiceMode::legato};
+    for (const auto mode : kModes) {
+        const bool poly = mode == vt::VoiceMode::poly;
+        CAPTURE(static_cast<int>(mode));
+        vt::Engine eng;
+        eng.prepare(48000.0, 256);
+        eng.setOversamplingOverride(1);
+        vt::Params p;
+        p[vt::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vt::ParamId::ampRelease] = 20.0f;
+        p[vt::ParamId::tankMix] = 0.0f;
+        p[vt::ParamId::roomMix] = 0.0f;
+        vt::Expression expr{};
+        const auto sounding = [&] {
+            std::array<float, 256> l{}, r{};
+            for (int b = 0; b < 60; ++b)
+                eng.process(p, {120.0, 0.0, true}, expr, l.data(), r.data(), 256);
+            Notes notes;
+            for (const auto& v : eng.telemetry().voices)
+                if (v.active)
+                    notes.push_back(v.midiNote);
+            std::sort(notes.begin(), notes.end());
+            return notes;
+        };
+
+        // The keyboard plays and lets go of the chord's own note.
+        eng.setTouchPlayState(true, 60);
+        REQUIRE(sounding() == Notes{60});
+        eng.noteOn(60, 0.85f, 1);
+        CHECK(sounding() == (poly ? Notes{60, 60} : Notes{60}));
+        eng.noteOff(60, 1);
+        CHECK(sounding() == Notes{60});
+
+        // The chord ends over a key held at its note.
+        eng.noteOn(60, 0.85f, 1);
+        sounding();
+        eng.setTouchPlayState(false, 60);
+        CHECK(sounding() == Notes{60});
+        eng.noteOff(60, 1);
+        CHECK(sounding() == Notes{});
+
+        // All Notes Off, from one member's channel and from the master's, lets go of the keyboard's notes alone.
+        eng.setTouchPlayState(true, 60);
+        sounding();
+        eng.noteOn(64, 0.85f, 1);
+        eng.noteOn(67, 0.85f, 3);
+        sounding();
+        eng.allNotesOff(3);
+        CHECK(sounding() == (poly ? Notes{60, 64} : Notes{64}));
+        eng.allNotesOff(1);
+        CHECK(sounding() == Notes{60});
+        eng.noteOn(64, 0.85f, 1);
+        sounding();
+        eng.allNotesOff();
+        CHECK(sounding() == Notes{60});
+
+        // The pedal is the keyboard's too.
+        expr.sustain = true;
+        eng.setTouchPlayState(false, 60);
+        CHECK(sounding() == Notes{});
+        expr.sustain = false;
+
+        // A held chord plays on in whichever mode is chosen next, whole in Poly and its root alone otherwise.
+        eng.setTouchPlayState(true, 60, 1);
+        for (const auto next : kModes) {
+            CAPTURE(static_cast<int>(next));
+            p[vt::ParamId::voiceMode] = static_cast<float>(mode);
+            sounding();
+            p[vt::ParamId::voiceMode] = static_cast<float>(next);
+            CHECK(sounding() == (next == vt::VoiceMode::poly ? Notes{60, 63, 67, 70} : Notes{60}));
+        }
+    }
+}
+
 TEST_CASE("Adversarial deterministic DSP fuzz across all models, routings, sample rates, prime blocks, and stealing",
           "[engine]") {
     std::uint32_t rng = 0xCA7E9A12u;

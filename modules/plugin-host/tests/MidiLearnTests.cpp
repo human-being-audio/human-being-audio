@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -374,6 +375,38 @@ TEST_CASE("The session keeps what was learned; presets leave it, and an older se
     restored->setStateInformation(older.getData(), static_cast<int>(older.getSize()));
     CHECK(restoredTable.save().empty());
     CHECK(restoredTable.paramOf(cc) == MidiLearn::kNone);
+}
+
+TEST_CASE("A session loaded on a host's own thread is saved back as it was before the message thread runs",
+          "[midi-learn][session]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto source = plugin();
+    auto& learned = learnOf(*source);
+    const int cc = freeController(learned.table());
+    const int param = movable(*source, learned.table(), 0);
+    REQUIRE(param != MidiLearn::kNone);
+    learn(*source, learned.table(), param, cc);
+    learned.table().setWheelMode(MidiLearn::WheelMode::off);
+    learned.depths.assign(0, 7, "Wheel to pitch", 0.25f);
+    juce::MemoryBlock session;
+    source->getStateInformation(session);
+
+    // Over an instance with assignments of its own, which must not be saved into the session it was given.
+    const auto processor = plugin();
+    auto& own = learnOf(*processor);
+    learn(*processor, own.table(), param, freeController(own.table(), cc));
+    juce::MemoryBlock saved;
+    std::thread([&] {
+        processor->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+        processor->getStateInformation(saved);
+    }).join();
+
+    const auto reopened = plugin();
+    reopened->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto& kept = learnOf(*reopened);
+    CHECK(kept.table().save() == learned.table().save());
+    CHECK(kept.table().wheelMode() == MidiLearn::WheelMode::off);
+    CHECK(kept.depths.target(0) == 7);
 }
 
 TEST_CASE("A session saved or loaded before the host hears of a move keeps the value that plays, or its own",

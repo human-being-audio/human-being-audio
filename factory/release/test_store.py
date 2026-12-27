@@ -691,8 +691,18 @@ class ArrangeTests(unittest.TestCase):
         fake = FakePolar(benefit_files={"benefit-product": [*previous, *newest]}, files=self.records)
         polar = store.Polar("t", "sandbox", send=fake)
         old = store.deliver(PAID, self.built(self.names(PAID, "1.0.0")), polar, self.mapping)
-        self.assertEqual(fake.benefit_files["benefit-product"], [*old, *newest, *previous])
+        self.assertEqual(fake.benefit_files["benefit-product"], [*newest, *previous, *old])
         self.assertEqual(fake.archived["benefit-product"], {})
+
+    def test_an_older_bundle_delivered_late_goes_below_the_newer_one(self):
+        # An older run's delivery failed at the store, a newer bundle went out, and the older run was run again.
+        fake = FakePolar()
+        polar = store.Polar("t", "sandbox", send=fake)
+        delivered = [
+            store.deliver_bundle(self.built(release.assets(bundle.stem(version, YEAR)).values()), polar, self.mapping)
+            for version in ("2026.12.24", "2026.12.21")
+        ]
+        self.assertEqual(fake.benefit_files["benefit-edition"], [*delivered[0], *delivered[1]])
 
     def test_a_bundle_delivery_archives_the_bundle_before_the_previous_one(self):
         bundles = [

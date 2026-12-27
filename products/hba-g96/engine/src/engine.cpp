@@ -416,7 +416,8 @@ struct Engine::Impl {
         return static_cast<int>(hba::dsp::chooseVoice(
             voices,
             [&](const Voice& v) {
-                return v.active && !v.isTouch && v.note == midiNote && (!mpeEnabled || v.channel == channel);
+                return !isTouch && v.active && !v.isTouch && v.note == midiNote &&
+                       (!mpeEnabled || v.channel == channel);
             },
             [](const Voice& v) { return !v.active; },
             // Released voices before held ones, the quietest first, then the oldest; a touch voice is never taken.
@@ -925,12 +926,9 @@ void Engine::noteOff(int midiNote, int channel, float releaseVelocity) noexcept 
 }
 
 void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
-    if (member)
-        impl_->monoStack.clearMidi(member);
-    else
-        impl_->monoStack.clear();
+    impl_->monoStack.clearMidi(member);
     for (auto& v : impl_->voices) {
-        if (member && (v.isTouch || v.channel != member || (v.held && impl_->returnToHeld(v))))
+        if (v.isTouch || (member && (v.channel != member || (v.held && impl_->returnToHeld(v)))))
             continue;
         if (v.active) {
             v.held = false;

@@ -376,7 +376,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         juce::PopupMenu menu;
         const auto presets = model_.presets();
         const int count = static_cast<int>(presets.size());
-        const int loaded = model_.selectedPresetIndex();
+        const int loaded = hba::ui::shownPreset(presets, model_.presetName(), model_.selectedPresetIndex());
         hba::ui::forEachPresetGroup(presets, [&](const auto& category, const auto& indices) {
             juce::PopupMenu group;
             bool holdsLoaded = false;
@@ -397,7 +397,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         menu.addSeparator(); // JUCE drops it when no action went in
         menu.addItem(count + 1, hba::ui::kSaveUserPresetLabel);
         menu.addItem(count + 2, hba::ui::copyABMenuLabel(model_.isSlotB()));
-        const auto choose = [editor = juce::Component::SafePointer<StudioPluginEditor>(this), count, mutateId,
+        const auto choose = [editor = juce::Component::SafePointer<StudioPluginEditor>(this), presets, count, mutateId,
                              actionsAt](int selection) {
             if (!editor || selection == 0)
                 return;
@@ -410,8 +410,8 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
                     editor->model_.mutate();
             } else if (selection >= actionsAt)
                 editor->presetAction(selection - actionsAt);
-            else
-                editor->model_.loadPreset(selection - 1);
+            else if (const int now = hba::ui::presetStill(presets, editor->model_.presets(), selection - 1); now >= 0)
+                editor->model_.loadPreset(now);
         };
 #if JUCE_IOS
         auto shown = kitMenu(menu);

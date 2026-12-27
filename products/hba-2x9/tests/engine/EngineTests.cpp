@@ -2757,6 +2757,73 @@ TEST_CASE("Touch Play auditions a chord in poly, its root in mono, and releases 
     CHECK(play.engine.telemetry().activeVoices == 0);
 }
 
+TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[engine][touch]") {
+    using vl::PlayMode;
+    constexpr std::array kModes{PlayMode::poly16, PlayMode::mono, PlayMode::legato, PlayMode::monoPunch};
+    for (const auto mode : kModes) {
+        CAPTURE(static_cast<int>(mode));
+        Played play(vl::ModMatrix{});
+        play.params[vl::ParamId::ampAttack] = 0.002f;
+        play.params[vl::ParamId::ampRelease] = 0.02f;
+        play.params[vl::ParamId::playMode] = static_cast<float>(mode);
+        // How many voices play once the last change has settled, and the loudest one's note.
+        const auto settled = [&] {
+            play.run(12000);
+            const auto out = play.run(8192);
+            const int voices = play.engine.telemetry().activeVoices;
+            const double hz = measurePeakHz(out, 0u, out.size(), kTestRate, 100.0, 400.0);
+            const int note = static_cast<int>(std::lround(69.0 + 12.0 * std::log2(hz / 440.0)));
+            return std::array{voices, voices > 0 ? note : -1};
+        };
+        constexpr std::array kChord{1, 48}, kSilence{0, -1};
+
+        // The keyboard plays and lets go of the chord's own note.
+        play.engine.setTouchPlayState(true, 48);
+        REQUIRE(settled() == kChord);
+        play.engine.noteOn(48, 0.9f);
+        CHECK(settled()[0] == (mode == PlayMode::poly16 ? 2 : 1));
+        play.engine.noteOff(48);
+        CHECK(settled() == kChord);
+
+        // The chord ends over a key held at its note.
+        play.engine.noteOn(48, 0.9f);
+        settled();
+        play.engine.setTouchPlayState(false, 48);
+        CHECK(settled() == kChord);
+        play.engine.noteOff(48);
+        CHECK(settled() == kSilence);
+
+        // All Notes Off, from one member's channel and from the master's, lets go of the keyboard's notes alone.
+        play.engine.setTouchPlayState(true, 48);
+        settled();
+        play.engine.noteOn(60, 0.9f, 3);
+        settled();
+        play.engine.releaseChannel(3);
+        CHECK(settled() == kChord);
+        play.engine.noteOn(60, 0.9f);
+        play.engine.noteOn(64, 0.9f, 3);
+        settled();
+        play.engine.allNotesOff();
+        CHECK(settled() == kChord);
+
+        // The pedal is the keyboard's too.
+        play.engine.sustain(true);
+        play.engine.setTouchPlayState(false, 48);
+        CHECK(settled() == kSilence);
+        play.engine.sustain(false);
+
+        // A held chord plays on in whichever mode is chosen next, whole in Poly and its root alone otherwise.
+        play.engine.setTouchPlayState(true, 48, 1);
+        for (const auto next : kModes) {
+            CAPTURE(static_cast<int>(next));
+            play.params[vl::ParamId::playMode] = static_cast<float>(mode);
+            settled();
+            play.params[vl::ParamId::playMode] = static_cast<float>(next);
+            CHECK(settled()[0] == (next == PlayMode::poly16 ? 4 : 1));
+        }
+    }
+}
+
 TEST_CASE("Changing between Mono and Poly with keys held leaves no note sounding once they are let go", "[engine]") {
     const auto silentAfterRelease = [](Played& play) {
         play.run(48000);
@@ -2815,6 +2882,29 @@ TEST_CASE("Changing between Mono and Poly with keys held leaves no note sounding
     CHECK(play.engine.telemetry().activeVoices == 1);
     play.engine.sustain(false);
     silentAfterRelease(play);
+}
+
+TEST_CASE("A key or a pedal held as the engine is prepared again is not one it goes back to", "[engine]") {
+    for (const bool pedal : {false, true}) {
+        for (const auto mode : {vl::PlayMode::mono, vl::PlayMode::legato, vl::PlayMode::poly16}) {
+            CAPTURE(pedal, static_cast<int>(mode));
+            Played play(vl::ModMatrix{});
+            play.params[vl::ParamId::ampRelease] = 0.05f;
+            play.params[vl::ParamId::playMode] = static_cast<float>(mode);
+            play.engine.setPlayMode(mode);
+            play.engine.sustain(pedal);
+            play.engine.noteOn(48, 0.9f);
+            play.run(4096);
+            play.engine.prepare(48000.0, 512, 2);
+            play.run(2048);
+            CHECK(play.engine.telemetry().activeVoices == 0);
+            play.engine.noteOn(60, 0.9f);
+            play.run(4096);
+            play.engine.noteOff(60);
+            play.run(48000);
+            CHECK(play.engine.telemetry().activeVoices == 0);
+        }
+    }
 }
 
 TEST_CASE("A route to the phaser's sweep moves it as far for a chord as for one note", "[engine][matrix]") {

@@ -39,21 +39,37 @@ public:
         barRecording = barOverflow = false;
         written = length = barWritten = 0;
         barCandidateBeats = 0.0;
+        seamless = false;
         amount = 0.0f;
         phase = 0.0;
         currentState = requested ? State::waiting : State::live;
+    }
+    // The host went back round its loop, its place in the bar moved by `shiftBeats`. What is held plays on, in time
+    // with it, and a bar that kept its place is whole at its end: in a loop of one bar no other ever is.
+    void loopedBack(double shiftBeats) noexcept HBA_NONBLOCKING {
+        recording = false;
+        seamless = std::abs(shiftBeats) < 1.0e-3;
+        if (!seamless)
+            dropBar();
+        if (frozen()) {
+            phase = std::fmod(phase + shiftBeats, durationBeats);
+            if (phase < 0.0)
+                phase += durationBeats;
+        }
+        updateState();
     }
     void startPhrase(bool fullStart, double quarterNotes) noexcept HBA_NONBLOCKING {
         recording = fullStart && ! frozen();
         written = 0;
         candidateBeats = quarterNotes;
         overflow = false;
-        if (!fullStart) {
-            barRecording = false;
-            barOverflow = false;
-            barWritten = 0;
-            barCandidateBeats = 0.0;
-        }
+        if (!fullStart && !seamless)
+            dropBar();
+    }
+    // Nothing recorded since the bar began may be held.
+    void dropRecording() noexcept HBA_NONBLOCKING {
+        recording = false;
+        dropBar();
     }
     void completePhrase() noexcept HBA_NONBLOCKING {
         if (! recording)
@@ -78,6 +94,7 @@ public:
             durationBeats = barCandidateBeats;
             ready = true;
         }
+        seamless = false;
         barWritten = 0;
         barOverflow = false;
         barCandidateBeats = barBeats > 0.0 ? barBeats : 0.0;
@@ -157,6 +174,11 @@ public:
 
   private:
     bool frozen() const noexcept HBA_NONBLOCKING { return held || amount > 0.0f; }
+    void dropBar() noexcept HBA_NONBLOCKING {
+        barRecording = barOverflow = false;
+        barWritten = 0;
+        barCandidateBeats = 0.0;
+    }
     void updateState() noexcept HBA_NONBLOCKING {
         if (held)
             currentState = requested ? State::held : State::pendingRelease;
@@ -172,7 +194,7 @@ public:
            phase = 0.0;
     float amount = 0.0f;
     bool requested = false, recording = false, ready = false, held = false, overflow = false;
-    bool barRecording = false, barOverflow = false;
+    bool barRecording = false, barOverflow = false, seamless = false;
     State currentState = State::live;
 };
 } // namespace livecut::engine

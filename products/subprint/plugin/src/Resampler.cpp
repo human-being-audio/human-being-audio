@@ -17,7 +17,22 @@ double fileRate(double sampleRate) noexcept {
     return std::isfinite(sampleRate) ? std::clamp(sampleRate, 22050.0, 384000.0) : 48000.0;
 }
 double fileTempo(double bpm) noexcept { return std::isfinite(bpm) ? std::clamp(bpm, kMinBpm, kMaxBpm) : 172.0; }
+
+ExportRequest fileRequest(ExportRequest request) noexcept {
+    request.sampleRate = fileRate(request.sampleRate);
+    request.bpm = fileTempo(request.bpm);
+    return request;
+}
 } // namespace
+
+bool sameSound(const ExportRequest& a, const ExportRequest& b) noexcept {
+    // How the sound is played live, which a bounce does not read.
+    auto params = b.params;
+    for (const auto id : {ParamId::quality, ParamId::padTouch, ParamId::padHold, ParamId::touchPlay})
+        params[id] = a.params[id];
+    return a.params == params && a.routes == b.routes && a.curves == b.curves && a.printBuf == b.printBuf &&
+           a.sampleRate == b.sampleRate && a.bpm == b.bpm && a.bars == b.bars && a.wheel == b.wheel;
+}
 
 juce::File Resampler::directory() { return hba::host::studioUserDirectory("Subprint", "Resamples"); }
 
@@ -42,9 +57,7 @@ Resampler::Resampler()
       }) {}
 
 void Resampler::start(const ExportRequest& request, const juce::String& presetName) {
-    ExportRequest safeReq = request;
-    safeReq.sampleRate = fileRate(safeReq.sampleRate);
-    safeReq.bpm = fileTempo(safeReq.bpm);
+    const auto safeReq = fileRequest(request);
 
     auto safe = juce::File::createLegalFileName(presetName.trim()).trim();
     if (safe.isEmpty())
@@ -55,18 +68,10 @@ void Resampler::start(const ExportRequest& request, const juce::String& presetNa
                       juce::Time::getCurrentTime().formatted("%Y%m%d-%H%M%S") + ".wav";
     if (!worker_.start(safeReq, directory().getChildFile(name), juce::roundToInt(safeReq.sampleRate)))
         return;
+    made_ = safeReq;
     note_ = soundingNote;
-    macro1_ = safeReq.params[ParamId::macro1];
-    wheel_ = safeReq.wheel;
-    routes_ = safeReq.routes;
-    sampleRate_ = safeReq.sampleRate;
-    bpm_ = safeReq.bpm;
 }
 
-bool Resampler::playsAt(float macro1, float wheel, const ModRoutes& routes, double sampleRate,
-                        double bpm) const noexcept {
-    return macro1 == macro1_ && wheel == wheel_ && routes == routes_ && fileRate(sampleRate) == sampleRate_ &&
-           fileTempo(bpm) == bpm_;
-}
+bool Resampler::plays(const ExportRequest& request) const noexcept { return sameSound(fileRequest(request), made_); }
 
 } // namespace ln

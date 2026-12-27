@@ -43,7 +43,7 @@ class Browser final : private juce::Timer {
     void assignPin(Id pad);
     bool canAssignPin(Id pad) const;
     Id pinPad() const;
-    // Each an edit of the kit's document: one undo step, unless it falls inside beginKitEdit and endKitEdit.
+    // Each an edit of the kit's document: one undo step, unless it joins an edit already open.
     void lockPad(Id pad, bool locked);
     void clearPad(Id pad);
     // The two pads trade sounds, their own settings and their rows of the pattern.
@@ -52,9 +52,8 @@ class Browser final : private juce::Timer {
     bool canPaste() const;
     void pastePad(Id pad);
     void setBeat(const Beat& beat);
-    // Edits between these are one undo step, dropped if nothing changed.
-    void beginKitEdit();
-    void endKitEdit();
+    // While on, edits of the kit's document belong to the edit the caller opened, which is their undo step.
+    void joinKitEdits(bool on) { editing = on; }
     bool hasKit() const;
     bool kitBusy() const;
     PadAudio renderedPad(Id index) const;
@@ -117,7 +116,8 @@ class Browser final : private juce::Timer {
     };
     // A new folder in `parent`, named for the kit: "NN Role - Sound.wav" for every pad with a sound and the beat's
     // chain as "<kit>.mid", as the kit plays now, and the kit file, as it is set. Never writes over a file.
-    void exportKit(const juce::File& parent);
+    // False, with a notice, while there is no prepared kit or no audio device is running.
+    bool exportKit(const juce::File& parent);
     ExportState exportState() const;
     // The prints a drag hands a host, each pad's sound and one pass of the beat's chain as the kit plays it (without
     // the Output level), rendered on a worker from the kit as it is when one is asked for: the pointer over its pad

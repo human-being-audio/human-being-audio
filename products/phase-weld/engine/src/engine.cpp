@@ -1361,6 +1361,9 @@ struct ControlTick {
 };
 
 struct Engine::Impl {
+    explicit Impl(EngineUse use) : onPeerBus(use == EngineUse::track) {}
+
+    const bool onPeerBus;
     ControlTick tick{};
     int controlCountdown = 0;
 
@@ -1825,7 +1828,7 @@ struct Engine::Impl {
     }
 };
 
-Engine::Engine() : impl_(std::make_unique<Impl>()) {}
+Engine::Engine(EngineUse use) : impl_(std::make_unique<Impl>(use)) {}
 Engine::~Engine() = default;
 Engine::Engine(Engine&&) noexcept = default;
 Engine& Engine::operator=(Engine&&) noexcept = default;
@@ -1983,8 +1986,8 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
 
         // Read per-bus Field Bus peer audio if TriggerSource == Peer 1..4 and Audition is Off.
         bool peerHasAudio = false;
-        const int busIdx =
-            scene == AuditionScene::off ? static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1) : -1;
+        const bool onPeerBus = impl_->onPeerBus && scene == AuditionScene::off;
+        const int busIdx = onPeerBus ? static_cast<int>(trigSrc) - static_cast<int>(TriggerSource::peer1) : -1;
         // A bus taken up again after a gap is read from what it holds now, not from where it was left, and only while
         // its sender plays, which is watched on every bus.
         if (busIdx >= 0 && busIdx != impl_->readingPeer) {
@@ -2005,8 +2008,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
         }
 
         // Publish raw Main audio to Field Bus if peerSendBus != Off.
-        const int wantSendBus =
-            (sendBusChoice > 0 && scene == AuditionScene::off && inL != nullptr) ? (sendBusChoice - 1) : -1;
+        const int wantSendBus = (sendBusChoice > 0 && onPeerBus && inL != nullptr) ? (sendBusChoice - 1) : -1;
         if (impl_->activeSendBus >= 0 && impl_->activeSendBus != wantSendBus)
             impl_->releaseSendBus();
         if (wantSendBus >= 0) {
@@ -2459,7 +2461,7 @@ void Engine::process(const float* inL, const float* inR, float* outL, float* out
     tel.collisionPeak = impl_->stft.collisionPeak();
 
     // Sample-based live multi-track Peer Field Bus badges (immune to large host buffer flicker).
-    for (int p = 0; p < kPeerBusCount; ++p) {
+    for (int p = 0; impl_->onPeerBus && p < kPeerBusCount; ++p) {
         const auto pu = static_cast<std::size_t>(p);
         const auto snap = FieldBusRegistry::instance().bus(p).snapshot(
             impl_->peerSeenHb[pu], impl_->peerIdleSamples[pu], numSamples, maxPeerStale);
@@ -2483,7 +2485,7 @@ RenderResult renderAudition(const Params& params, const ModRoutes& routes, const
     if (qualityOverride >= 0 && qualityOverride <= 2)
         p[ParamId::quality] = static_cast<float>(qualityOverride);
 
-    Engine engine;
+    Engine engine(EngineUse::offline);
     engine.setParams(p);
     engine.setRoutes(routes);
     engine.setModCurves(curves);

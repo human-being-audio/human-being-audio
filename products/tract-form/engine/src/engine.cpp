@@ -290,7 +290,7 @@ struct Engine::Impl {
         noteCounter = 0;
         hasLastNote = false;
         clearMemberControllers();
-        touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
+        // What the editor holds is its own to let go of, so touchPacked stays and the chord starts again.
         touchWasActive = false;
         lastTouchChordMode = -1;
         touchNoteCount = 0;

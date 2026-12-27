@@ -674,8 +674,8 @@ TEST_CASE("Key is the last note still held, whichever key or finger lets go, and
     SECTION("one pitch held on two channels") {
         e.noteOn(72);
         e.noteOn(60);
-        e.noteOn(72);
-        e.noteOff(72);
+        e.noteOn(72, 2);
+        e.noteOff(72, 2);
         CHECK(key() == Approx(12.0));
         e.noteOff(72);
         CHECK(key() == Approx(0.0).margin(1e-4));

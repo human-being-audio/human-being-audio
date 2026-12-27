@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
@@ -17,6 +18,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <initializer_list>
 #include <memory>
 #include <set>
 #include <string>
@@ -432,6 +434,26 @@ TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]")
     hba::host::test::probeMemberIsolation<vt::PluginProcessor>();
 }
 
+TEST_CASE("A sustain pedal held into a re-prepare is up after it", "[plugin][pedal]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    const auto play = [&proc](std::initializer_list<juce::MidiMessage> messages) {
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        for (const auto& message : messages)
+            midi.addEvent(message, 0);
+        proc.processBlock(audio, midi);
+        return proc.telemetry.read().activeVoices;
+    };
+    play({juce::MidiMessage::controllerEvent(1, 64, 127)});
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(play({juce::MidiMessage::noteOn(1, 60, 0.9f)}) > 0);
+    int voices = play({juce::MidiMessage::noteOff(1, 60)});
+    for (int block = 0; block < 4000 && voices > 0; ++block)
+        voices = play({});
+    CHECK(voices == 0);
+}
+
 TEST_CASE("A dragged-out WAV plays the sound's own tail and ends at zero", "[plugin][bounce]") {
     const auto frames = [](const std::vector<float>& audio) { return static_cast<int>(audio.size() / 2u); };
     const auto peakOver = [](const std::vector<float>& audio, int firstFrame, int lastFrame) {
@@ -690,4 +712,12 @@ TEST_CASE("Vitrelith's meters rest while the host bypasses it, and its voices pl
     CHECK(passed.peakR == 0.0f);
     CHECK(passed.limiterGrDb == 0.0f);
     CHECK(passed.activeVoices == 3);
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<vt::PluginProcessor>();
+    vt::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

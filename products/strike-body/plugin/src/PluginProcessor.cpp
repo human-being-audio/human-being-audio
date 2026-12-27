@@ -225,7 +225,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     curves.reloadFromState();
     matrix.reloadFromState();
     bouncer.invalidate();
-    history = {};
     return true;
 }
 

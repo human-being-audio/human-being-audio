@@ -65,6 +65,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     renderQuality.prepare(isNonRealtime());
     learn_.resetWheel();
     sampleRate_ = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
+    expression_ = {};
     clock_.reset();
     cpuLoad.prepare(sampleRate_);
     engine_.prepare(sampleRate_, std::max(1, samplesPerBlock));
@@ -264,7 +265,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     else
         triggerAsyncUpdate();
     bouncer.invalidate();
-    history = {};
     return true;
 }
 
