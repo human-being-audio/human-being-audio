@@ -132,8 +132,8 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     auto mainBus = getBusBuffer(audio, false, 0);
     std::array<float*, kPads> auxL{};
     std::array<float*, kPads> auxR{};
-    for (int pad = 0; pad < kPads; ++pad) {
-        const int busIdx = pad + 1;
+    for (std::size_t pad = 0; pad < kPads; ++pad) {
+        const int busIdx = static_cast<int>(pad) + 1;
         const auto* bus = getBus(false, busIdx);
         if (bus == nullptr || !bus->isEnabled())
             continue;
@@ -145,8 +145,8 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
             audio.clear(chOffset, 0, frames);
             audio.clear(chOffset + 1, 0, frames);
         }
-        auxL[static_cast<std::size_t>(pad)] = audio.getWritePointer(chOffset);
-        auxR[static_cast<std::size_t>(pad)] = audio.getWritePointer(chOffset + 1);
+        auxL[pad] = audio.getWritePointer(chOffset);
+        auxR[pad] = audio.getWritePointer(chOffset + 1);
     }
     Params params = values_.snapshot();
     if (curves.pull(audioCurves_))
@@ -175,11 +175,9 @@ void Processor::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& 
     auto play = [&](int to) {
         if (to > offset) {
             AuxOutputs aux{};
-            for (int pad = 0; pad < kPads; ++pad) {
-                const auto idx = static_cast<std::size_t>(pad);
-                if (auxL[idx] != nullptr && auxR[idx] != nullptr)
-                    aux[idx] = {auxL[idx] + offset, auxR[idx] + offset};
-            }
+            for (std::size_t pad = 0; pad < kPads; ++pad)
+                if (auxL[pad] != nullptr && auxR[pad] != nullptr)
+                    aux[pad] = {auxL[pad] + offset, auxR[pad] + offset};
             engine.process(mainBus.getWritePointer(0, offset), mainBus.getWritePointer(1, offset), to - offset, gain);
             sampler.addTo(mainBus.getWritePointer(0, offset), mainBus.getWritePointer(1, offset), to - offset, 1, aux);
             offset = to;
