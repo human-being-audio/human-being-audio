@@ -197,13 +197,13 @@ TEST_CASE("With its deck put away, the editor's stage gives every control a fing
     // Under 1000 points across, the studio's top bar and macro bar are themselves lower than a finger.
     const float bars = width < 1000 ? 38.0f : 44.0f;
     const float stageTop = 56.0f * scale, stageFoot = (56.0f + 411.0f) * scale;
-    std::string small;
+    std::string tooSmall;
     for (const auto& target : shell.host().touch().smallTargets(44.0f)) {
         const float middle = target.control->positionInWindow().y + 0.5f * target.control->height();
         if (target.largest < (middle > stageTop && middle < stageFoot ? 44.0f : bars))
-            small += target.control->name() + " (" + std::to_string(static_cast<int>(target.largest)) + ")  ";
+            tooSmall += target.control->name() + " (" + std::to_string(static_cast<int>(target.largest)) + ")  ";
     }
-    CHECK(small == "");
+    CHECK(tooSmall == "");
 }
 
 TEST_CASE("HBA-3X12 handles prime/odd block sizes, mono bus downmix, bypass, and off-thread state load", "[plugin]") {
