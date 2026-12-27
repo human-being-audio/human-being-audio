@@ -93,8 +93,7 @@ public:
     }
 
     // Epoch exhaustion explicitly disables processing rather than reusing IDs.
-    bool reset() noexcept
-    {
+    bool reset() noexcept HBA_NONBLOCKING {
         written = 0;
         count = writeSlot = 0;
         overwritten = 0;
