@@ -35,7 +35,7 @@ class Probe(unittest.TestCase):
     @unittest.skipUnless(shutil.which("clang++"), "no clang++ here")
     def test_a_check_is_as_strict_as_ci(self) -> None:
         cmake = (probe.ROOT / "cmake/StudioProject.cmake").read_text(encoding="utf-8")
-        flags = re.search(r"_warnings INTERFACE ((?:-W[\w-]+ ?)+)\)", cmake)
+        flags = re.search(r"_warnings INTERFACE (-W[^)]+)\)", cmake)
         assert flags
         self.assertLessEqual(set(flags[1].split()), set(probe.WARNINGS))
         with tempfile.TemporaryDirectory() as folder:
