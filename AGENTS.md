@@ -411,7 +411,7 @@ python3 factory/quality/native.py editor --available
 # Index only a configured engine build for DSP work:
 python3 factory/quality/native.py editor --preset engine diptych
 
-# Factory & quality tests:
+# Factory & quality tests (`python3 factory/quality/run_tests.py <folder>` runs either in several processes, as CI does):
 python3 -m unittest discover -s factory/quality
 python3 -m unittest discover -s factory/release
 ```

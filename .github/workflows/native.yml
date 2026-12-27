@@ -63,7 +63,7 @@ jobs:
             /web/lib/listing.ts
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/queue-guard
-      - run: python3 -m unittest discover -s factory/quality
+      - run: python3 factory/quality/run_tests.py factory/quality
       - id: green
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -159,8 +159,8 @@ jobs:
           uv run --project film --locked --with ty==1.4.0 ty check --project film
       - name: Test factory Python 3.9 stdlib contract
         run: |
-          uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/quality
-          uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/release
+          uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/quality
+          uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/release
       - name: Test deterministic film unit tests
         run: uv run --project film --locked python film/tests/run_ci.py
 
