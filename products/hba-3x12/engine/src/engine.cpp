@@ -259,7 +259,7 @@ struct Engine::Impl {
         noteCounter = 0;
         hasLastNote = false;
         clearMemberControllers();
-        touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
+        // What the editor holds is its own to let go of, so touchPacked stays and the chord starts again.
         touchWasActive = false;
         lastTouchChordMode = -1;
         touchNoteCount = 0;
@@ -564,12 +564,13 @@ struct Engine::Impl {
         if ((mode == VoiceMode::poly) != (lastVoiceMode == VoiceMode::poly)) {
             // Old notes can no longer be matched by the other allocator's release path.
             allNotesOff(false);
-            if (arp.enabled())
-                arp.restart();
-            else
+            if (arp.enabled()) {
+                arp.restart(); // it keeps the touch chord's keys, so what lets go of them is kept too
+            } else {
                 arp.reset();
-            touchWasActive = false;
-            touchNoteCount = 0;
+                touchWasActive = false;
+                touchNoteCount = 0;
+            }
         }
         lastVoiceMode = mode;
         lastGlideMode = glide;

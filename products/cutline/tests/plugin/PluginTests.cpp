@@ -554,6 +554,34 @@ TEST_CASE("One grid gesture is one undo step and one state write", "[plugin]") {
     CHECK_FALSE(model.canUndo());
 }
 
+TEST_CASE("Undo or A/B pressed while the grid is painted leaves the rest of the stroke one undo step", "[plugin]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    PluginProcessor proc;
+    PluginModel model(proc);
+    const GrooveBank original = model.groove().bank;
+    model.beginGrooveEdit();
+    model.setGrooveBank(withHat(original, 1));
+    GrooveBank from = original;
+    SECTION("Undo") { model.undo(); }
+    SECTION("A/B") {
+        model.toggleAB(); // B starts as A
+        from = GrooveState(withHat(original, 1)).bank;
+    }
+    CHECK(model.groove().bank == from);
+    GrooveBank bank = from;
+    for (int step = 3; step < 11; step += 2) {
+        bank = withHat(bank, step);
+        model.setGrooveBank(bank);
+    }
+    model.endGrooveEdit();
+    CHECK(proc.state.state.getProperty(kGrooveBankProp).toString() ==
+          toJuce(serialiseGrooveBank(GrooveState(bank).bank)));
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.groove().bank == from);
+    CHECK_FALSE(model.canUndo());
+}
+
 TEST_CASE("Edits outside a gesture are each their own undo step, written at once", "[plugin]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     PluginProcessor proc;
@@ -984,6 +1012,7 @@ TEST_CASE("A matrix edit, a rename and a curve stroke are each one undo step", "
     model.playCurve(0);
     model.setCurve(0, curves::sine());
     model.setCurve(0, curves::triangle());
+    model.endCurveEdit();
     CHECK(model.curvePlayed(0));
     model.undo(); // the stroke, and the switch to the drawn curve with it
     CHECK_FALSE(model.curvePlayed(0));

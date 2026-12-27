@@ -241,6 +241,35 @@ TEST_CASE("A loop of a sixteenth restarts the arp when the tempo falls with it",
     CHECK(p.play(8276) == 64);
 }
 
+TEST_CASE("A held touch chord ends with HOLD whatever a preset, Undo or A/B does to the arp and Voice in one block",
+          "[engine][arpeggiator]") {
+    for (const float arpAfter : {0.f, 1.f})
+        for (const float voiceBefore : {0.f, 1.f, 2.f})
+            for (const float voiceAfter : {0.f, 1.f, 2.f})
+                for (const bool endsWithIt : {false, true}) {
+                    INFO("arp on to " << arpAfter << ", Voice " << voiceBefore << " to " << voiceAfter
+                                      << (endsWithIt ? ", HOLD off in the same block" : ""));
+                    Player p;
+                    const auto voicing = [&](float voice) { // the processor sets it before each block plays
+                        p.params[ParamId::voiceMode] = voice;
+                        p.synth.setVoicing(static_cast<hx::VoiceMode>(p.params.choice(ParamId::voiceMode)),
+                                           static_cast<hx::GlideMode>(p.params.choice(ParamId::glideMode)));
+                    };
+                    voicing(voiceBefore);
+                    p.synth.setTouchPlayState(true, 48, 1);
+                    p.play(24000);
+                    p.params[ParamId::arpMode] = arpAfter;
+                    voicing(voiceAfter);
+                    if (!endsWithIt) {
+                        p.play(24000);
+                        CHECK(p.synth.telemetry().activeVoices > 0);
+                    }
+                    p.synth.setTouchPlayState(false, 48, 1);
+                    p.play(10 * 48000);
+                    CHECK(p.synth.telemetry().activeVoices == 0);
+                }
+}
+
 TEST_CASE("Arp off restores the player's held keys and cancels latch", "[engine][arpeggiator]") {
     Player p;
     p.params[ParamId::arpLatch] = 1.f;

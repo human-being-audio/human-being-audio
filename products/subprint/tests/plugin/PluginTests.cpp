@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/core/note_name.h>
 #include <hba/core/wav.h>
@@ -50,6 +51,29 @@ float peakAndFinite(const juce::AudioBuffer<float>& buf, bool& allFinite) {
 void printNow(ln::PluginProcessor& proc, bool stack) {
     proc.triggerPrint(stack);
     REQUIRE(proc.printStore.waitForIdle(10000));
+}
+
+// Whether the bounce is dropped once what is set now has held still.
+bool goesStale(ln::PluginModel& model) {
+    return hba::host::runMessageThreadUntil(
+        [&] {
+            model.refreshVisuals();
+            return model.resampleState() == ln::ui::ResampleState::idle;
+        },
+        20.0);
+}
+
+// Whether the bounce is still on offer after longer than a change needs to make it stale.
+bool staysOffered(ln::PluginModel& model) {
+    const double until = juce::Time::getMillisecondCounterHiRes() + 1.5 * ln::PluginModel::kExportSettleMs;
+    hba::host::runMessageThreadUntil(
+        [&] {
+            model.refreshVisuals();
+            return juce::Time::getMillisecondCounterHiRes() >= until;
+        },
+        20.0);
+    model.refreshVisuals();
+    return model.resampleState() == ln::ui::ResampleState::ready;
 }
 } // namespace
 
@@ -519,6 +543,7 @@ TEST_CASE("Subprint drawing a mod curve sets Custom shape in one undo step", "[p
     model.beginJoined(shapeId);
     model.set(shapeId, static_cast<float>(ln::ModShape::custom));
     model.end(shapeId);
+    model.endCurveEdit();
     CHECK(static_cast<ln::ModShape>(static_cast<int>(model.get(shapeId) + 0.5f)) == ln::ModShape::custom);
     CHECK(model.modCurve(1) == curve);
 
@@ -734,8 +759,7 @@ TEST_CASE("A resampled file of an earlier Route Depth is not dragged out", "[plu
     model.refreshVisuals();
     CHECK(model.resampleState() == ln::ui::ResampleState::ready);
     hba::host::setParameter(proc, hba::host::depthId(0), -0.5f);
-    model.refreshVisuals();
-    CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+    CHECK(goesStale(model));
     file.deleteFile();
 }
 
@@ -765,7 +789,7 @@ TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged ou
     };
     // The file made now, one bar long at the host's tempo and rate.
     const auto offered = [&] {
-        CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+        CHECK(goesStale(model));
         model.resample();
         REQUIRE(hba::host::runMessageThreadUntil([&] { return model.resampleState() == ln::ui::ResampleState::ready; },
                                                  20.0));
@@ -779,7 +803,7 @@ TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged ou
         play();
         proc.prepareToPlay(rate, 512);
         play();
-        CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+        CHECK(staysOffered(model));
     };
     play();
     offered();
@@ -796,7 +820,62 @@ TEST_CASE("A resampled file of an earlier tempo or sample rate is not dragged ou
     offered();
     host.bpm = 600.0;
     play();
-    CHECK(model.resampleState() == ln::ui::ResampleState::ready);
+    CHECK(staysOffered(model));
+}
+
+TEST_CASE("Automation never cancels a bounce; a change that holds makes it stale", "[plugin][export]") {
+    using ln::ui::ResampleState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    ln::PluginModel model(proc);
+    model.set(ln::ParamId::printBars, 0.0f);
+    const ln::ModRoute route{ln::ModSource::macro1, *ln::modDestFor(ln::ParamId::filt1Hz), 0.25f, {}};
+    model.setModRoute(0, route);
+    proc.midiLearn().depths.assign(0, hba::core::depthTarget(0, route), "Macro 1 to Cutoff", 0.25f);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    // One of the sound's own parameters and a Route Depth, each automated every frame while the file renders.
+    for (const auto& lane : {juce::String("macro8"), hba::host::depthId(0)}) {
+        CAPTURE(lane.toStdString());
+        float moving = 0.3f;
+        const auto frame = [&] {
+            moving = moving < 0.6f ? moving + 0.002f : 0.3f;
+            hba::host::setParameter(proc, lane, moving);
+            model.refreshVisuals();
+        };
+        model.resample();
+        REQUIRE(hba::host::runMessageThreadUntil(
+            [&] {
+                frame();
+                return model.resampleState() != ResampleState::rendering;
+            },
+            20.0));
+        CHECK(model.resampleState() == ResampleState::ready);
+        const auto file = proc.resampler.file();
+        // Once it holds still, what was rendered is not what is set.
+        CHECK(goesStale(model));
+        file.deleteFile();
+    }
+}
+
+TEST_CASE("Dragging a resampled file that is gone bounces it again", "[plugin][export]") {
+    using ln::ui::ResampleState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    ln::PluginProcessor proc;
+    proc.prepareToPlay(48000.0, 512);
+    ln::PluginModel model(proc);
+    model.set(ln::ParamId::printBars, 0.0f);
+    REQUIRE(proc.printStore.waitForIdle(20000));
+    const auto rendered = [&] {
+        return hba::host::runMessageThreadUntil([&] { return model.resampleState() == ResampleState::ready; }, 20.0);
+    };
+    model.resample();
+    REQUIRE(rendered());
+    REQUIRE(proc.resampler.file().deleteFile());
+    model.dragResampledFile();
+    CHECK(model.resampleState() == ResampleState::rendering);
+    REQUIRE(rendered());
+    CHECK(proc.resampler.file().deleteFile());
 }
 
 TEST_CASE("A bounce keeps the note it was made from while others play, and the next one is of the note played last",
@@ -885,7 +964,7 @@ TEST_CASE("A resampled file plays the mod wheel where the player has it", "[plug
     model.refreshVisuals();
     REQUIRE(model.resampleState() == ln::ui::ResampleState::ready);
     wheel(127);
-    CHECK(model.resampleState() == ln::ui::ResampleState::idle);
+    CHECK(goesStale(model));
     const auto routed = resample();
     CHECK(bool(routed != atRest));
     {
@@ -1369,4 +1448,12 @@ TEST_CASE("Subprint comes back from a bypass where its notes have got to, with n
         CHECK(apart < 1.0e-5f);
         CHECK((key == Key::held ? after > 0.05f : after < 1.0e-3f * before));
     }
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<ln::PluginProcessor>();
+    ln::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setAudition(on); }) == "");
 }

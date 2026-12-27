@@ -4,6 +4,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
@@ -862,4 +863,12 @@ TEST_CASE("A sequence is written for its drag off the message thread, as it was 
     int asked = 0;
     CHECK(vr::sequenceMidi(req, [&asked] { return ++asked == 3; }).empty());
     CHECK(asked == 3);
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<vr::PluginProcessor>();
+    vr::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

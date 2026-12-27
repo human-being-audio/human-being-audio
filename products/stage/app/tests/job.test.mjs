@@ -1,7 +1,7 @@
 // The agent's jobs, one at a time, and what a stop reaches.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openJobs } from "../main/job.mjs";
+import { openJobs, orStopped, takeTurns } from "../main/job.mjs";
 
 // Work that ends only when it is let go, as a check does, and answers whether it had been stopped.
 function work() {
@@ -44,4 +44,31 @@ test("the job after a stopped one waits for it to end, whatever its end, and can
   assert.equal(await next, "stopped");
   third.end();
   assert.equal(await jobs.start(third.run), "made");
+});
+test("work that takes turns runs in the order asked, past one that fails", async () => {
+  const inTurn = takeTurns(), first = work(), order = [];
+  const failed = inTurn(async () => { await first.run(new AbortController().signal); order.push("first"); throw new Error("no disk"); });
+  const second = inTurn(async () => { order.push("second"); return "made"; });
+  await turn();
+  assert.deepEqual(order, []);
+  first.end();
+  await assert.rejects(failed, /no disk/);
+  assert.equal(await second, "made");
+  assert.deepEqual(order, ["first", "second"]);
+});
+test("a stop ends work that will never answer, with its reason, and work never begins once stopped", async () => {
+  const stop = new AbortController(), stuck = work();
+  const running = orStopped(stop.signal, stuck.run.bind(null, stop.signal));
+  await turn();
+  stop.abort(new Error("Stopped."));
+  await assert.rejects(running, /Stopped\./);
+  const late = work();
+  await assert.rejects(orStopped(stop.signal, late.run), /Stopped\./);
+  assert.deepEqual([stuck.began, late.began], [true, false]);
+});
+test("work that is not stopped gives its own answer or its own error", async () => {
+  const { signal } = new AbortController();
+  assert.equal(await orStopped(signal, async () => "made"), "made");
+  await assert.rejects(orStopped(signal, async () => { throw new Error("no disk"); }), /no disk/);
+  assert.equal(await orStopped(undefined, async () => "made"), "made");
 });

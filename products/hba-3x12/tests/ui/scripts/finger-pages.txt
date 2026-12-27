@@ -1,0 +1,57 @@
+# The stations' tabs and the sources stay in reach under the pictures where the deck has grown for fingers, and each
+# answers above and below its words. At an 11-inch iPad's size, design pixels.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+finger 1 down 128 312
+finger 1 up 128 312
+tick 16
+tap Oscillators deck, open
+finger 1 down 200 350
+finger 1 up 200 350
+tick 16
+tap Filter 1 deck, open
+finger 1 down 268 330
+finger 1 up 268 330
+tick 16
+tap Shaper deck, open
+finger 1 down 338 312
+finger 1 up 338 312
+tick 16
+tap Filter 2 deck, open
+finger 1 down 406 350
+finger 1 up 406 350
+tick 16
+tap Envelopes deck, open
+finger 1 down 478 330
+finger 1 up 478 330
+tick 16
+tap Space deck, open
+finger 1 down 548 312
+finger 1 up 548 312
+tick 16
+tap Arpeggiator deck, open
+finger 1 down 618 350
+finger 1 up 618 350
+tick 16
+tap Vowel deck, open
+finger 1 down 60 330
+finger 1 up 60 330
+tick 16
+tap Clocks deck, open
+finger 1 down 738 312
+finger 1 up 738 312
+tick 16
+tap Mod 2, open
+finger 1 down 886 345
+finger 1 up 886 345
+tick 16
+tap Flt Env, open
+tap Envelopes deck, open
+finger 1 down 1236 330
+finger 1 up 1236 330
+tick 16
+tap Modulation matrix, open
+expect gestures 0

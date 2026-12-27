@@ -32,8 +32,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     MapCurve lutCurve() const override { return processor_.matrix.lutCurve(); }
     void setLutCurve(const MapCurve& curve) override;
-    void beginLutEdit() override { recordUndoBoundary(); }
-    void endLutEdit() override { dropIfUnchanged(); }
+    void beginLutEdit() override { beginEdit(); }
+    void endLutEdit() override { endEdit(); }
     std::uint64_t lutRevision() const override { return processor_.matrix.lutRevision(); }
 
     bool presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const override;

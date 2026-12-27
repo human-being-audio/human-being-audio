@@ -1006,15 +1006,10 @@ struct Engine::Impl {
         chorus.prepare(sampleRate);
         delay.prepare(sampleRate);
         reverb.prepare(sampleRate);
-        monoSplitL.reset();
-        monoSplitR.reset();
         limiter.prepare(sampleRate, 0.08);
 
         lfo1.reset();
         lfo2.reset();
-        lfoNote = -1;
-        lfoChannel = 0;
-        lfoReleaseOnPedal = false;
 
         const Params def{};
         smCutoff1.prepare(sampleRate, 0.012, def[ParamId::cutoff1]);
@@ -1047,7 +1042,7 @@ struct Engine::Impl {
         velocityCoef = hba::dsp::onePoleCoef(0.003, 1.0 / osRate);
         sharedBendCoef = hba::dsp::onePoleCoef(0.008, 1.0 / sampleRate);
         sharedPressureCoef = hba::dsp::onePoleCoef(0.015, 1.0 / sampleRate);
-        firstBlock = true;
+        reset();
     }
 
     void reset() noexcept HBA_NONBLOCKING {
@@ -1075,7 +1070,7 @@ struct Engine::Impl {
         sharedEasing = false;
         sustainDown = false;
         channelSustain = {};
-        touchPacked.store(packTouch(false, 48, 0), std::memory_order_release);
+        // What the editor holds is its own to let go of, so touchPacked stays and the chord starts again.
         touchWasActive = false;
         lastTouchMono = false;
         lastTouchChordMode = -1;
@@ -1415,48 +1410,56 @@ struct Engine::Impl {
         return false;
     }
 
-    // A member channel's All Notes Off: its keys let go at once, whatever the pedals say, as every key does at
-    // the instrument's.
-    void releaseChannel(int channel, PlayMode playMode) noexcept HBA_NONBLOCKING {
-        const int ch = memberChannel(channel);
-        if (ch == 0)
-            return;
-        channelSustain[static_cast<std::size_t>(ch)] = false;
+    // Lets go at once, whatever the pedals say, of every key on a channel `letGo` names. Mono and Legato go back to
+    // the newest key left.
+    template <class LetGo> void releaseKeys(PlayMode playMode, const LetGo& letGo) noexcept HBA_NONBLOCKING {
+        const auto release = [](Voice& v) noexcept HBA_NONBLOCKING {
+            v.gate = false;
+            v.sustained = false;
+            v.ampEnv.release();
+            v.filtEnv.release();
+        };
         if (isMonoPlayMode(playMode)) {
             int kept = 0;
             for (int i = 0; i < monoHeldCount; ++i) {
                 const auto from = static_cast<std::size_t>(i);
-                if (monoChannel[from] == ch)
+                if (letGo(monoChannel[from]))
                     continue;
                 monoStack[static_cast<std::size_t>(kept)] = monoStack[from];
                 monoChannel[static_cast<std::size_t>(kept++)] = monoChannel[from];
             }
             monoHeldCount = kept;
             Voice& v = voices[0];
-            if (!v.active || v.channel != ch)
-                return;
-            if (v.gate && monoHeldCount > 0) {
-                returnToHeld(playMode);
-                return;
+            if (v.active && letGo(v.channel)) {
+                if (v.gate && monoHeldCount > 0) {
+                    returnToHeld(playMode);
+                    return;
+                }
+                release(v);
             }
-            v.gate = false;
-            v.sustained = false;
-            v.ampEnv.release();
-            v.filtEnv.release();
-            if (lfoChannel == ch)
-                lfoRelease();
-            return;
+        } else {
+            for (auto& v : voices)
+                if (v.active && letGo(v.channel))
+                    release(v);
         }
-        for (auto& v : voices) {
-            if (v.active && v.channel == ch) {
-                v.gate = false;
-                v.sustained = false;
-                v.ampEnv.release();
-                v.filtEnv.release();
-            }
-        }
-        if (lfoNote >= 0 && lfoChannel == ch && !lfoCarriesOn(lfoNote, ch))
+        if (letGo(lfoChannel) && !lfoCarriesOn(lfoNote, lfoChannel))
             lfoRelease();
+    }
+
+    // A member channel's All Notes Off.
+    void releaseChannel(int channel, PlayMode playMode) noexcept HBA_NONBLOCKING {
+        const int ch = memberChannel(channel);
+        if (ch == 0)
+            return;
+        channelSustain[static_cast<std::size_t>(ch)] = false;
+        releaseKeys(playMode, [ch](int held) noexcept HBA_NONBLOCKING { return held == ch; });
+    }
+
+    // The instrument's All Notes Off. The Touch Play chord is the editor's, and plays on.
+    void releaseMidi(PlayMode playMode) noexcept HBA_NONBLOCKING {
+        sustainDown = false;
+        channelSustain = {};
+        releaseKeys(playMode, [](int held) noexcept HBA_NONBLOCKING { return held != kTouchChannel; });
     }
 
     void releaseAll() noexcept HBA_NONBLOCKING {
@@ -1802,11 +1805,7 @@ void Engine::sustain(bool down) noexcept HBA_NONBLOCKING {
         impl_->pedalUp();
 }
 
-void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->sustainDown = false;
-    impl_->channelSustain = {};
-    impl_->releaseAll();
-}
+void Engine::allNotesOff() noexcept HBA_NONBLOCKING { impl_->releaseMidi(impl_->cachedPlayMode); }
 
 void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcept HBA_NONBLOCKING {
     impl_->touchPacked.store(Impl::packTouch(active, midiNote, chordMode), std::memory_order_release);

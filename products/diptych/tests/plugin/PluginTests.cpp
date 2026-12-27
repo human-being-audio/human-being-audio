@@ -5,6 +5,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/preset_library.h>
@@ -427,6 +428,7 @@ TEST_CASE("Gestures balance: every begin a host sees is closed by one end", "[pl
         model.endMatrixEdit();
         model.beginCurveEdit();
         model.setModCurve(2, hba::dsp::curves::triangle());
+        model.endCurveEdit();
         model.stepPreset(1);
         model.loadPreset(0);
         CHECK(counter.stillOpen() == 0);
@@ -679,6 +681,7 @@ TEST_CASE("Nudges coalesce into one undo step, a curve edit is one, and loading 
     model.beginCurveEdit();
     model.setModCurve(1, hba::dsp::curves::square());
     model.setModCurve(1, hba::dsp::curves::triangle());
+    model.endCurveEdit();
     model.undo();
     CHECK(model.modCurve(1) == dp::defaultModCurves()[1]);
 
@@ -1347,4 +1350,15 @@ TEST_CASE("Reopening the library reuses one list and the outstanding fingerprint
     CHECK(model.presetName() != previous);
     panel.reset();
     CHECK(hba::kit::unshownPrints() == 0);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<dp::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              dp::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

@@ -3,15 +3,18 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
 #include <hba/host/wheel_export_probe.h>
+#include <hba/kit/shell.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <array>
 #include <cmath>
@@ -175,6 +178,32 @@ TEST_CASE("HBA-3X12 PluginEditor constructs and destroys cleanly", "[plugin]") {
     REQUIRE(ed != nullptr);
     REQUIRE(ed->getWidth() > 400);
     REQUIRE(ed->getHeight() > 300);
+}
+
+TEST_CASE("With its deck put away, the editor's stage gives every control a finger's room at every iPad's width",
+          "[plugin][touch]") {
+    // What an iPad shows above a playing surface. Upright, then on its side: the mini, the 11-inch, the 13-inch.
+    const int width = GENERATE(744, 820, 834, 1024, 1032, 1133, 1180, 1210, 1376);
+    CAPTURE(width);
+    GuiSession s;
+    hx::PluginModel model(*s.proc);
+    hx::ui::Editor editor(model);
+    hba::kit::Shell& shell = editor.shell();
+    shell.setTouch(true);
+    editor.showDeck(false);
+    const float scale = static_cast<float>(width) / static_cast<float>(hx::ui::kDefaultWidth);
+    shell.openOffscreen(width, editor.heightWithoutDeck() * width / hx::ui::kDefaultWidth);
+    shell.advance(20);
+    // Under 1000 points across, the studio's top bar and macro bar are themselves lower than a finger.
+    const float bars = width < 1000 ? 38.0f : 44.0f;
+    const float stageTop = 56.0f * scale, stageFoot = (56.0f + 411.0f) * scale;
+    std::string tooSmall;
+    for (const auto& target : shell.host().touch().smallTargets(44.0f)) {
+        const float middle = target.control->positionInWindow().y + 0.5f * target.control->height();
+        if (target.largest < (middle > stageTop && middle < stageFoot ? 44.0f : bars))
+            tooSmall += target.control->name() + " (" + std::to_string(static_cast<int>(target.largest)) + ")  ";
+    }
+    CHECK(tooSmall == "");
 }
 
 TEST_CASE("HBA-3X12 handles prime/odd block sizes, mono bus downmix, bypass, and off-thread state load", "[plugin]") {
@@ -378,6 +407,83 @@ TEST_CASE("MIDI release during bypass leaves no hanging notes", "[plugin]") {
     for (int i = 0; i < 500; ++i)
         s.proc->processBlock(buf, midi);
     CHECK(s.proc->engine().telemetry().activeVoices == 0);
+}
+
+TEST_CASE("HBA-3X12 plays what its editor plays, a finger a member channel, and hears it unheard through a bypass",
+          "[plugin][mpe][bypass]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    p.mpe.set(true);
+    hba::host::setParameter(p, "echoMix", 0.0f);
+    hba::host::setParameter(p, "ampRelease", 10.0f);
+    const auto energy = [&p](int blocks) {
+        double sum = 0.0;
+        for (int block = 0; block < blocks; ++block) {
+            juce::AudioBuffer<float> buffer(2, 256);
+            buffer.clear();
+            juce::MidiBuffer midi;
+            p.processBlock(buffer, midi);
+            for (int i = 0; i < 256; ++i)
+                sum += static_cast<double>(buffer.getSample(0, i)) * buffer.getSample(0, i);
+        }
+        return sum;
+    };
+    REQUIRE(energy(8) < 1.0e-9);
+
+    // The surface's order for a finger on member channel 2: bend, slide, note.
+    REQUIRE(p.played.push(0xe1, 0x00, 0x40));
+    REQUIRE(p.played.push(0xb1, 74, 64));
+    REQUIRE(p.played.push(0x91, 60, 100));
+    CHECK(energy(16) > 0.05);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    (void)energy(60);
+    CHECK(energy(8) < 1.0e-9);
+
+    // A finger that came down and lifted while the host bypassed the plug-in is never heard.
+    juce::AudioBuffer<float> bypassed(2, 256);
+    juce::MidiBuffer none;
+    double heard = 0.0;
+    const auto bypass = [&](int blocks) {
+        for (int block = 0; block < blocks; ++block) {
+            p.processBlockBypassed(bypassed, none);
+            heard += static_cast<double>(bypassed.getMagnitude(0, 256));
+        }
+    };
+    REQUIRE(p.played.push(0x91, 60, 100));
+    bypass(4);
+    REQUIRE(p.played.push(0x81, 60, 0));
+    bypass(60);
+    CHECK(energy(8) < 1.0e-9);
+
+    // One still down when the bypass ends is heard from there, as a host's key is.
+    REQUIRE(p.played.push(0x91, 60, 100));
+    bypass(4);
+    CHECK(energy(8) > 0.01);
+
+    // It lifts in a block with no samples: the note ends all the same.
+    REQUIRE(p.played.push(0x81, 60, 0));
+    juce::AudioBuffer<float> empty(2, 0);
+    p.processBlock(empty, none);
+    (void)energy(60);
+    CHECK(energy(8) < 1.0e-9);
+    CHECK(heard == 0.0);
+}
+
+TEST_CASE("A note whose release the editor's queue lost does not hang", "[plugin][mpe]") {
+    GuiSession s;
+    auto& p = *s.proc;
+    hba::host::setParameter(p, "echoMix", 0.0f);
+    hba::host::setParameter(p, "ampRelease", 10.0f);
+    juce::AudioBuffer<float> buffer(2, 256);
+    juce::MidiBuffer midi;
+    REQUIRE(p.played.push(0x90, 60, 100));
+    p.processBlock(buffer, midi);
+    while (p.played.push(0xe0, 0x00, 0x40)) // the host has stopped the audio: nothing drains
+        ;
+    REQUIRE_FALSE(p.played.push(0x80, 60, 0));
+    for (int block = 0; block < 60; ++block)
+        p.processBlock(buffer, midi);
+    CHECK(buffer.getMagnitude(0, 256) < 1.0e-5f);
 }
 
 TEST_CASE("MPE pressure, reset and all-notes-off belong to the sending member", "[plugin][mpe]") {
@@ -618,6 +724,22 @@ TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]")
     hba::host::test::probeMemberIsolation<hx::PluginProcessor>();
 }
 
+TEST_CASE("Dragging a bounce whose file is gone renders it again", "[plugin][bounce]") {
+    using hx::ui::BounceState;
+    GuiSession s;
+    hx::PluginModel model(*s.proc);
+    const auto ready = [&] {
+        return hba::host::runMessageThreadUntil([&] { return model.bounceState() == BounceState::ready; });
+    };
+    model.prepareWavBounce(true);
+    REQUIRE(ready());
+    REQUIRE(s.proc->bouncer.file().deleteFile());
+    model.startWavDrag();
+    CHECK(model.bounceState() == BounceState::rendering);
+    REQUIRE(ready());
+    CHECK(s.proc->bouncer.file().deleteFile());
+}
+
 TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
     GuiSession s;
     hx::PluginModel model(*s.proc);
@@ -625,4 +747,12 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         *s.proc, model, static_cast<int>(hx::ModSource::wheel),
         {static_cast<int>(hx::ParamId::filt1Cutoff), static_cast<int>(hx::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<hx::PluginProcessor>();
+    hx::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

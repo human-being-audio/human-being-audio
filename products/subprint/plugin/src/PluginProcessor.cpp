@@ -15,9 +15,6 @@ namespace ln {
 namespace {
 const juce::String kQualityId{"quality"};
 const juce::String kDroneNoteId{"droneNote"};
-const juce::String kPadTouchId{"padTouch"};
-const juce::String kPadHoldId{"padHold"};
-const juce::String kTouchPlayId{"touchPlay"};
 
 // What Subprint 1's lane Targets moved at full depth (its kLaneSpans): the filters three octaves, Sub Phase 180°,
 // Tone, Drive and Disperse 0.55 of their travel, the rest half.
@@ -131,8 +128,6 @@ void PluginProcessor::schedulePrepare() {
 }
 
 void PluginProcessor::parameterChanged(const juce::String& id, float value) {
-    if (id != kQualityId && id != kPadTouchId && id != kPadHoldId && id != kTouchPlayId)
-        resampler.invalidate();
     if (id == kDroneNoteId) {
         const int note = 24 + std::clamp(static_cast<int>(std::lround(value)), 0, 11);
         lastNote_.store(note, std::memory_order_relaxed);
@@ -155,6 +150,7 @@ void PluginProcessor::handleAsyncUpdate() {
 void PluginProcessor::reset() {
     learn_.resetWheel();
     engine_.reset();
+    auditionPlaying_ = false; // one still wanted starts again
     resetMidiParser_.store(true, std::memory_order_release);
 }
 
@@ -378,7 +374,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     printStore.waitForIdle(30000); // a host may bounce as soon as the session is open
     resampler.invalidate();
     resetMidiParser_.store(true, std::memory_order_release);
-    history = {};
     restoringState_.store(false, std::memory_order_release);
     if (pendingPrepare_.load(std::memory_order_acquire))
         schedulePrepare();

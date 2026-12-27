@@ -272,10 +272,13 @@ void PluginModel::startBounce() {
 }
 
 void PluginModel::dragBouncedWav() {
-    const auto file = processor_.bouncer.file();
-    if (dragSource_ == nullptr || !file.existsAsFile())
+    if (bounceState() != ui::BounceState::ready)
         return;
-    hba::host::dragExternalFile(file, dragSource_);
+    const auto file = processor_.bouncer.file();
+    if (!file.existsAsFile())
+        startBounce();
+    else if (dragSource_ != nullptr)
+        hba::host::dragExternalFile(file, dragSource_);
 }
 
 // A library fingerprint: the preset's hit rendered offline from its onset and measured from its start (a

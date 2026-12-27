@@ -64,6 +64,23 @@ bool SampleStore::importFile(const juce::File& file, std::string* error) {
 
 bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vector<float>& left,
                              const std::vector<float>& right, bool switchSource, bool writeState) {
+    {
+        const std::lock_guard<std::mutex> lock(loadMutex_);
+        if (!load(std::move(name), sampleRate, left, right, writeState))
+            return false;
+    }
+    if (switchSource) {
+        if (auto* p = state_.getParameter(std::string(spec(ParamId::source).key))) {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(SourceKind::userSample)));
+            p->endChangeGesture();
+        }
+    }
+    return true;
+}
+
+bool SampleStore::load(std::string name, double sampleRate, const std::vector<float>& left,
+                       const std::vector<float>& right, bool writeState) {
     const std::size_t n = std::min({left.size(), right.size(), kMaxStoredFrames});
     if (n < kMinImportFrames || !std::isfinite(sampleRate) || sampleRate < kMinSourceRate)
         return false;
@@ -95,21 +112,18 @@ bool SampleStore::loadRawPcm(std::string name, double sampleRate, const std::vec
     if (writeState)
         writeToState(analyzed);
     publishTerrain(std::move(analyzed));
-
-    if (switchSource) {
-        if (auto* p = state_.getParameter(std::string(spec(ParamId::source).key))) {
-            p->beginChangeGesture();
-            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(SourceKind::userSample)));
-            p->endChangeGesture();
-        }
-    }
     return true;
 }
 
-void SampleStore::clear() {
+void SampleStore::unload() {
     Terrain empty{};
     empty.generation = generation_.load(std::memory_order_relaxed) + 1u;
     publishTerrain(std::move(empty));
+}
+
+void SampleStore::clear() {
+    const std::lock_guard<std::mutex> lock(loadMutex_);
+    unload();
     state_.state.removeProperty(kSamplePcmProp, nullptr);
     state_.state.removeProperty(kSampleNameProp, nullptr);
     state_.state.removeProperty(kSampleRateProp, nullptr);
@@ -161,23 +175,19 @@ void SampleStore::writeToState(const Terrain& terrain) {
 }
 
 void SampleStore::reloadFromState() {
-    auto clearLoaded = [this] {
-        Terrain empty{};
-        empty.generation = generation_.load(std::memory_order_relaxed) + 1u;
-        publishTerrain(std::move(empty));
-    };
+    const std::lock_guard<std::mutex> lock(loadMutex_);
     if (!state_.state.hasProperty(kSamplePcmProp)) {
-        clearLoaded();
+        unload();
         return;
     }
     juce::MemoryBlock decoded;
     if (!decodeSafeBase64(state_.state.getProperty(kSamplePcmProp).toString(), decoded)) {
-        clearLoaded();
+        unload();
         return;
     }
     const std::size_t n = decoded.getSize() / (2u * sizeof(std::int16_t));
     if (n < kMinImportFrames || n > kMaxStoredFrames) {
-        clearLoaded();
+        unload();
         return;
     }
     const auto* src = static_cast<const std::int16_t*>(decoded.getData());
@@ -190,8 +200,8 @@ void SampleStore::reloadFromState() {
     const double sr = std::clamp(static_cast<double>(state_.state.getProperty(kSampleRateProp, 48000.0)),
                                  kMinSourceRate, kMaxSourceRate);
     const std::string sampleName = state_.state.getProperty(kSampleNameProp, "User Sample").toString().toStdString();
-    if (!loadRawPcm(sampleName, sr, left, right, false, false))
-        clearLoaded();
+    if (!load(sampleName, sr, left, right, false))
+        unload();
 }
 
 } // namespace ts

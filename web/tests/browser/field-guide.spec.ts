@@ -183,6 +183,64 @@ test("all five Pole Field experiments work without choosing a reader role", asyn
   expect(errors).toEqual([]);
 });
 
+test("a tone started again before the last stop has landed is heard", async ({
+  page,
+}) => {
+  // WebKit reports "running" until a suspend lands, a few milliseconds after it was asked for.
+  await page.addInitScript(() => {
+    globalThis.AudioContext = class extends AudioContext {
+      private landed: Promise<void> = Promise.resolve();
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        Reflect.set(globalThis, "__context", this);
+      }
+      override async suspend(): Promise<void> {
+        const earlier = this.landed;
+        const late = Promise.withResolvers<undefined>();
+        const land = async (): Promise<void> => {
+          await earlier;
+          setTimeout(late.resolve, 100);
+          await late.promise;
+          await super.suspend();
+        };
+        this.landed = land();
+        await this.landed;
+      }
+      override async resume(): Promise<void> {
+        const earlier = this.landed;
+        const land = async (): Promise<void> => {
+          await earlier;
+          await super.resume();
+        };
+        this.landed = land();
+        await this.landed;
+      }
+    };
+  });
+  await page.goto("/learn/pole-field");
+  await page.getByText("Clean up distortion", { exact: true }).first().click();
+  await page.getByRole("button", { name: "Play tone" }).click();
+  const stop = page.getByRole("button", { name: "Stop tone" });
+  await expect(stop).toBeVisible();
+  await stop.evaluate(async (button: HTMLButtonElement) => {
+    button.click();
+    const rendered = Promise.withResolvers<undefined>();
+    setTimeout(rendered.resolve, 0);
+    await rendered.promise;
+    button.click();
+  });
+  await expect(stop).toBeVisible();
+  const state = await page.evaluate(async (): Promise<string> => {
+    const context: unknown = Reflect.get(globalThis, "__context");
+    if (!(context instanceof AudioContext)) {
+      return "none";
+    }
+    await Reflect.get(context, "landed");
+    return context.state;
+  });
+  expect(state).toBe("running");
+});
+
 test("a device unable to open audio gives a clear error and lets the reader try again", async ({
   page,
 }) => {

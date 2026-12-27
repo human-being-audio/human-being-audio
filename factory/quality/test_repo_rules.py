@@ -1846,6 +1846,72 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "triggerAsyncUpdate posts to the system queue, which may block there:\n" + "\n".join(hits)
             )
 
+    def test_no_processor_resets_its_history_or_picked_preset(self):
+        hits = repo_rules.processor_session_reset_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Leave `history` and `presets.reloadFromState()` to `hba::host::StudioProcessor`, which resets both "
+                "on the message thread once restoreSession() returns true: a host may load a session on another "
+                "thread while the open editor reads them:\n" + "\n".join(hits)
+            )
+
+    def test_the_session_reset_rule_finds_each_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/plugin/src/PluginProcessor.cpp": "bool P::restoreSession() {\n    history = {};\n}\n",
+                    "products/b/src/PluginProcessor.cpp": "void f() { history.clearHistory(); }\n",
+                    "products/c/plugin/src/Processor.cpp": "void f() { presets.reloadFromState(); }\n",
+                    "products/d/plugin/src/PluginProcessor.cpp": "// history = {};\nbool f() { return history == g; }\n",
+                    "products/e/plugin/src/PluginProcessor.h": "hba::core::History<HistorySnapshot> history;\n",
+                    "products/f/plugin/src/PluginModel.cpp": "void f() { history = {}; }\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.processor_session_reset_hits(files, root),
+                [
+                    "products/a/plugin/src/PluginProcessor.cpp:2",
+                    "products/b/src/PluginProcessor.cpp:1",
+                    "products/c/plugin/src/Processor.cpp:1",
+                ],
+            )
+
+    def test_a_release_guard_lets_a_cancelled_press_through(self):
+        hits = repo_rules.cancelled_release_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "Let a cancelled release through before you compare its button "
+                "(`if (e.button_id != button_ && !e.isCancelled()) return;`). When the window loses a press, Visage "
+                "cancels it with no button named, so this control would keep its drag and its host gestures open:\n"
+                + "\n".join(hits)
+            )
+
+    def test_the_release_guard_rule_finds_each_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/ui/src/a.cpp": "void Grid::mouseUp(const E& e) {\n"
+                    "    if (e.button_id != button_ && button_ != kNone)\n        return;\n"
+                    "    if (click && !e.isCancelled())\n        toggle();\n}\n",
+                    "products/b/ui/src/b.cpp": "void mouseUp(const E& e) override {\n"
+                    "    if (!e.isLeftButton())\n        return;\n    end();\n}\n",
+                    "products/c/ui/src/c.cpp": "void mouseUp(const E& e) override {\n"
+                    "    if (e.button_id != button_ && !e.isCancelled())\n        return;\n    end();\n}\n",
+                    "products/d/ui/src/d.cpp": "void T::mouseUp(const E& e) {\n    if (e.isCancelled()) {\n"
+                    "        drop();\n        return;\n    }\n    if (e.button_id != button_)\n        return;\n}\n",
+                    "products/e/ui/src/e.cpp": "void mouseDown(const E& e) override {\n"
+                    "    if (!e.isLeftButton())\n        return;\n}\nvoid mouseUp(const E&) override { end(); }\n",
+                },
+            )
+            self.assertEqual(
+                repo_rules.cancelled_release_hits(files, root),
+                ["products/a/ui/src/a.cpp:2", "products/b/ui/src/b.cpp:2"],
+            )
+
     def test_engine_compare_exchange_names_one_memory_order(self):
         hits = repo_rules.two_order_compare_exchange_hits(repo_rules.tracked_files())
         if hits:

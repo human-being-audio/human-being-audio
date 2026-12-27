@@ -345,6 +345,88 @@ TEST_CASE("Comparing takes does not displace a musical edit or spend redo", "[br
     CHECK(s.p.book.get().lane().selected()->notes.front().pitch == 47);
 }
 
+TEST_CASE("MIDI out that stops at a clip it cannot send leaves every undo and redo step", "[browse]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.lane().add({song.grid, 1, {{0, 44, 200, 96}}}, "A");
+    Session s(song);
+    auto& ed = *s.window;
+    auto& roll = control<Roll>(ed, "Piano roll");
+    const auto pitch = [&] { return s.p.book.get().lanes[1].takes.front().clip->notes.front().pitch; };
+    for (const int wanted : {45, 46}) {
+        roll.selected = 0;
+        REQUIRE(roll.keyPressed(juce::KeyPress(juce::KeyPress::upKey)));
+        REQUIRE(pitch() == wanted);
+    }
+    control<juce::ComboBox>(ed, "MIDI out").setSelectedId(2, juce::sendNotificationSync);
+    REQUIRE(s.p.book.get().send != Send::off);
+    control(ed, "1 B").onClick(); // the empty B
+    CHECK(ed.getDescription().contains("MIDI out stopped."));
+    CHECK(s.p.book.get().send == Send::off);
+    CHECK(s.p.book.get().lane().pick == 1);
+
+    int steps = 0;
+    while (s.p.book.canUndo() && steps < 10) {
+        control(ed, "Undo").onClick();
+        ++steps;
+    }
+    CHECK(steps == 3); // MIDI out, and the two notes
+    CHECK(pitch() == 44);
+    CHECK(s.p.book.get().send == Send::off);
+    while (s.p.book.canRedo() && steps < 20) {
+        control(ed, "Redo").onClick();
+        ++steps;
+    }
+    CHECK(steps == 6);
+    CHECK(pitch() == 46);
+}
+
+TEST_CASE("A preview stops and starts on screen while the host bypasses the plug-in", "[scope]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 2, {{0, 41, 1920, 98}}});
+    Session s(song);
+    auto& ed = *s.window;
+    auto& play = control(ed, "Play");
+    juce::MidiBuffer midi;
+    float loudest = 0;
+    const auto blocks = [&](bool bypassed) {
+        loudest = 0;
+        for (int i = 0; i < 20; ++i) {
+            s.buffer.clear();
+            if (bypassed)
+                s.p.processBlockBypassed(s.buffer, midi);
+            else
+                s.p.processBlock(s.buffer, midi);
+            loudest = std::max(loudest, s.buffer.getMagnitude(0, s.buffer.getNumSamples()));
+        }
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+    };
+    play.onClick();
+    blocks(false);
+    REQUIRE(loudest > 0.f);
+    REQUIRE(play.getButtonText() == "Stop");
+    const int reached = s.p.preview.position;
+
+    blocks(true); // the preview waits where it is
+    CHECK(loudest == 0.f);
+    CHECK(s.p.preview.position == reached);
+    CHECK(play.getButtonText() == "Stop");
+    play.onClick();
+    blocks(true);
+    CHECK(ed.getDescription() == "Preview stopped.");
+    CHECK(play.getButtonText() == "Play");
+    blocks(false);
+    CHECK(loudest == 0.f); // nothing comes back with the sound
+
+    blocks(true);
+    play.onClick();
+    blocks(true);
+    CHECK(play.getButtonText() == "Stop");
+    blocks(false);
+    CHECK(loudest > 0.f);
+}
+
 namespace {
 // The example with the bass on its second take, which follows A and lands on B, and a keys print on the chords.
 Song bassChain() {

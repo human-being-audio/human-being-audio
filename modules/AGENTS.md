@@ -35,7 +35,7 @@ What `modules/` holds, for finding a class, helper or test probe before writing 
   - `nonlinear_mod.h` (asymmetric ESP bus saturator, 12-stage ZDF phaser, 3-band tunable cavity, bounded Van der Pol relaxation oscillator-filter, 3D binaural Doppler orbit, and cubic Hermite delay)
   - `member_notes.h` (MPE member and last-note priority, overlapping zone and member sustain with `MemberPedals`, `ExpressiveChord` for per-finger resonance and spectral targets, and `KeyPressures` for unison notes)
   - `modal.h` (the eigenfrequency ratios, weights and nodal orders of six struck bodies, 24 modes each: Strike Body's shell and Cutline's Resonator)
-  - `note_stack.h`
+  - `note_stack.h` (`NoteStack`, the notes held in order, and `HeldKeys`, which every effect with a key plays: each key and the set of channels holding it, up once the last lets go)
   - `oscillator.h`
   - `oversampling.h`
   - `picture_grid.h` (how many points an editor draws a filter response with, and where each reads a comb, the response's `pictureRead`, so its teeth stand at their height)
@@ -165,9 +165,9 @@ What `modules/` holds, for finding a class, helper or test probe before writing 
       - under `EditorBase`, which every product's `Editor` derives from for what a host drives (attach, size, Linux events, a PNG; `editor.h`)
         - `setCornerInset`, how far an iPad window's own controls reach in from its top-left corner, which the top bar leaves clear
   - a product's deck is its context, the stations, Motion, library and where a modulation source opens (`studio_context.h`: `StudioContext<Model, Focus>`, `DeckPlan`, `choiceOf`, `flagOf`, `Key`, the top bar's and the library's shared wiring)
-  - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`, whose `narrow` opts a product into the narrow layout; Nitride, Diptych and Pole Field), whose deck `EditorBase::showDeck` puts away for an area too short for the whole design, the macro bar closing up (`heightWithoutDeck`; its tests are `modules/visage-ui/tests/DeckAwayTests.cpp`, which Diptych's UI tests build)
+  - its editor the top bar, stage, deck and macro bar placed in the shell (`deck_editor.h`: `DeckEditor`, `DeckLayout`, whose `narrow` opts a product into the narrow layout; Nitride, Diptych, Pole Field and HBA-3X12), whose deck `EditorBase::showDeck` puts away for an area too short for the whole design, the macro bar closing up (`heightWithoutDeck`; its tests are `modules/visage-ui/tests/DeckAwayTests.cpp`, which Diptych's UI tests build)
     - the narrow layout (`narrow.h`: `NarrowLayout`), in which nothing slides under a finger: the top bar, the stations' tabs and the page's picture stay, and the page is turned in leaves by its tabs, its groups first, then the macros and the sources. A page says what goes where (`page.h`: `group`, `picture`, `wideOnly`, `narrowOnly`, `drawn`, `setNarrowTabs`, `cover`) and the product's stage places its own parts (`NarrowStage`). Lists of names alone scroll. Its tests are `modules/visage-ui/tests/NarrowTests.cpp`, which Diptych's UI tests build
-    - what a stage and a deck in that layout share: the stations' tabs, placed and drawn where their `Hotspot`s stand (`station_tabs.h`: `StationTabs`; Diptych and Pole Field), the height of the row of sources (`SourceStrip::narrowHeight`) and Motion's tabs for a product whose design has none (`motion_pages.h`: `addMotionTabs`)
+    - what a stage and a deck in that layout share: the stations' tabs, placed and drawn where their `Hotspot`s stand (`station_tabs.h`: `StationTabs`; Diptych, Pole Field and HBA-3X12), the height of the row of sources (`SourceStrip::narrowHeight`) and Motion's tabs for a product whose design has none (`motion_pages.h`: `addMotionTabs`)
     - how a page's groups are shared out among its leaves (`leaves.h`: `planLeaves`, `shareHeight`, heights alone; its tests are `modules/visage-ui/tests/LeavesTests.cpp`)
   - Colours come from `kit::Theme` (ink, near-black, the product's own accent: `oklchArgb(hue)`); text from the kit's type voices, drawn and measured at the display's scale (`text.h`; its tests are `DisplayScaleTests.cpp` and `FallbackGlyphTests.cpp` in `modules/visage-ui/tests`, which Diptych's UI tests build); motion from frame-rate-independent easing (`anim.h`).
   - Every product but Afterbar, whose editor is JUCE components, is built on it; their scripted sessions run as tests (`products/<product>/tests/ui/scripts`).
@@ -176,6 +176,8 @@ What `modules/` holds, for finding a class, helper or test probe before writing 
   - shared timing, cancellation, stereo output, notes that outlast their keys, release tails and fades for offline WAV exports (`stereo_bounce.h`, in `hba_host_core`)
   - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
     - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
+    - one key held on two channels, let go of in either order, and a release of a key nobody holds (`held_keys_probe.h`: `heldKeyFaults`, which every effect with a key runs)
+    - a chord held on an instrument's stage through a host's reset and a new prepare (`held_touch_probe.h`: `heldTouchFaults`, which every instrument whose Touch Play plays notes runs)
     - the message thread run until what a test waits for holds (`message_thread.h`)
     - JUCE started for a test that opens its windows on a desktop, which on X11 outlives another test's window closing (`desktop_test.h`: `DesktopTest`)
     - a picture of a component searched for a colour, and kept to look at (`component_shot.h`)
@@ -207,7 +209,7 @@ What `modules/` holds, for finding a class, helper or test probe before writing 
     - `LatestRender` (a thread that renders only the newest request, `latest_render.h`)
     - the on-render Quality kept in the session (`render_quality.h`: `RenderQuality` holds the prepared step where latency depends on it; `render_quality_probe.h` checks stereo bounces and mode switches with and without another prepare)
     - the top bar's CPU figure (`cpu_load.h`: `CpuLoad`)
-    - MIDI an instrument's own editor plays, handed to the audio thread without a lock (`played_midi.h`: `PlayedMidi`, in `hba_host_core`; the processor drains it at the start of its block into its MIDI handler and silences its notes when a message was lost; Nitride)
+    - MIDI an instrument's own editor plays, handed to the audio thread without a lock (`played_midi.h`: `PlayedMidi`, in `hba_host_core`; the processor drains it at the start of its block into its MIDI handler and silences its notes when a message was lost; Nitride and HBA-3X12)
     - what an iOS app docks under a product's editor, its playing surface (`editor_dock.h`: `EditorDock`, and `makeEditorDock`, which an app that defines `HBA_EDITOR_DOCK` supplies; the dock's `shareOf` gives itself and the editor each a part of the area the system leaves clear, under or beside each other, and says whether the editor's deck is put away, and `StudioPluginEditor` shows the design whole or the narrow layout in its part)
     - a folder made even while another thread or process makes it (`directory.h`: `ensureDirectory`, in place of JUCE's `createDirectory`)
     - `preset_bank.h` (`studioUserDirectory`: ~/Music/Human Being Audio/<Product>/<Leaf>)

@@ -34,9 +34,10 @@ struct CallbackTransport {
     double ppq = 0.0;
     double beatsToLoopEnd =
         std::numeric_limits<double>::infinity(); // HostSync's; infinite while the host isn't looping
-    // How far the place lies, in beats, from where the last callback's tempo led, though the host plays on.
+    // How far the place lies, in beats, from where the last callback's tempo led, though the host plays on. Where it
+    // went back round its loop (`looped`), its place in the bar: that moves only if the loop isn't whole bars long.
     float step = 0.0f;
-    bool running = false, bypass = false, resetHold = false;
+    bool running = false, bypass = false, resetHold = false, looped = false;
 };
 
 // The modulation matrix and the drawn curves a callback plays with: carried through Studio's delay with the
@@ -100,13 +101,23 @@ struct StreamResources : private engine::Cutter::SourceContext
             // Judged where the host is: the offset is a time, worth more or fewer beats at every tempo.
             const auto beatsPerFrame = context.timing.bpm / 60.0 / sampleRate;
             const auto offset = context.inputs.params.whole(lc::ParamId::syncSamples);
+            const bool goesOn = !discontinuous;
             discontinuous |= run.moved(context.ppq - expectedPpq, context.timing.bpm, frames / sampleRate);
+            const auto beatsPerBar = context.timing.beatsPerBar, beats = context.position.beatsIntoBar;
+            context.looped = goesOn && discontinuous && context.ppq < expectedPpq &&
+                             expectedPpq >= loopEnd - kLoopEndSlack && beatsPerBar == lastBeatsPerBar;
+            const auto shift = std::remainder(beats - expectedBeats, beatsPerBar);
+            loopEnd = context.ppq + context.beatsToLoopEnd;
+            expectedBeats = beats + frames * beatsPerFrame;
+            lastBeatsPerBar = beatsPerBar;
             discontinuous |= std::abs(offset - lastOffset) * beatsPerFrame > .001;
             expectedPpq = context.ppq + frames * beatsPerFrame;
             lastOffset = offset;
             if (offset != 0)
                 applyInputOffset(context, offset * context.timing.bpm / (60.0 * sampleRate));
-            context.step = discontinuous ? 0.0f : static_cast<float>(context.ppq - expectedPlace);
+            context.step = static_cast<float>(context.looped  ? shift
+                                              : discontinuous ? 0.0
+                                                              : context.ppq - expectedPlace);
             expectedPlace = context.ppq + frames * beatsPerFrame;
         }
         if (discontinuous)
@@ -185,6 +196,10 @@ struct StreamResources : private engine::Cutter::SourceContext
     hba::dsp::TransportRun run;
     double expectedPpq = 0.0, expectedPlace = 0.0; // where the last callback's tempo leads the host, and the rendering
     int lastOffset = 0;                            // Input Offset, in samples
+    // The last callback's: where the host's loop ends, and its place in the bar and meter as it ended.
+    double loopEnd = std::numeric_limits<double>::infinity(), expectedBeats = 0.0, lastBeatsPerBar = 0.0;
+    // A tempo that moves inside a callback turns the host a little before or after where it was led to.
+    static constexpr double kLoopEndSlack = 0.125;
     std::uint64_t inputEpoch = 0, renderEpoch = 0;
     bool haveInput = false, lastRunning = false, fault = false;
     std::int64_t silentBefore = 0; // what came in before this frame is not heard

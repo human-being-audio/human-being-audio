@@ -24,19 +24,14 @@ enum class Availability
     ready
 };
 enum class Fault { none, packetContract, staleResult, kernelFailure, callbackContract, stopped };
-enum class EventKind
-{
-    discontinuity,
-    phraseCompleted,
-    barStarted,
-    phraseStarted
-};
+enum class EventKind { discontinuity, loopedBack, phraseCompleted, barStarted, phraseStarted };
 struct Event
 {
     EventKind kind = EventKind::discontinuity;
     bool fullStart = false;
     std::int64_t bar = 0;
     double phraseQuarterNotes = 0;
+    double shiftBeats = 0; // loopedBack
     double bpm = 120.0;
     double beatsPerBar = 4.0;
     std::uint8_t procedure = 0;

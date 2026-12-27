@@ -9,6 +9,7 @@ import path from "node:path";
 import readline from "node:readline";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
+import { takeTurns } from "./job.mjs";
 
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 const opened = async (file) => { const stream = fs.createWriteStream(file); await once(stream, "open"); return stream; };
@@ -32,6 +33,8 @@ export async function startHub(file, deliver, ended = () => {}) {
   const sockets = new Set();
   const sources = new Map();   // plugin id -> its sound: { rate, channels, bytes } with bytes the stream position so far
   let take = null, closing = null;   // the take being recorded, and how the last one closed
+  // Starting a take waits for its files, so what begins or ends one waits its turn: none is open that nobody will finish.
+  const inTurn = takeTurns();
   const accept = (socket) => {
     sockets.add(socket);
     socket.setNoDelay(true);
@@ -67,10 +70,12 @@ export async function startHub(file, deliver, ended = () => {}) {
         chunk = head.subarray(end + 1);
       }
       // A take keeps this plugin's sound from the stream position it started on. Its file has one rate, so it ends
-      // where the rate changes.
+      // where the rate changes. Sound lost with a broken connection is silence there: the picture finds its place by
+      // counting samples.
       if (take?.sound?.id === source.id && source.rate !== take.sound.rate) take.sound.ended = true;
       if (take?.sound?.id === source.id && !take.sound.ended) {
-        const kept = chunk.subarray(Math.min(chunk.length, Math.max(0, take.sound.from - source.bytes)));
+        const ahead = source.bytes - take.sound.from - take.sound.bytes;
+        const kept = ahead > 0 ? Buffer.concat([Buffer.alloc(ahead), chunk]) : chunk.subarray(Math.min(chunk.length, -ahead));
         take.wav.write(kept);
         take.sound.bytes += kept.length;
       }
@@ -97,6 +102,14 @@ export async function startHub(file, deliver, ended = () => {}) {
     return { lines: done.lines, seconds: bytes / done.sound.frameBytes / done.sound.rate };
   }
 
+  // How the take closed, or the last one if none is being recorded.
+  function end() {
+    const done = take;
+    take = null;
+    if (done) closing = close(done);
+    return closing;
+  }
+
   // A disk that fills, or is taken away, ends the take with what was written by then.
   function lost(done, error) {
     if (take !== done) return;
@@ -110,8 +123,10 @@ export async function startHub(file, deliver, ended = () => {}) {
   return {
     // Start a take: <name>.take holds a header and then every line, <name>.wav the sound of the
     // plugin the app names (it knows which tracks are playing; the hub never parses lines).
-    // `about` goes into the header, so a take says which set it was played on.
-    async record(folder, name, soundId, about = {}) {
+    // `about` goes into the header, so a take says which set it was played on. One is recorded at a time: a take
+    // still open is finished first, as when the page was reloaded and forgot it.
+    record: (folder, name, soundId, about = {}) => inTurn(async () => {
+      await end()?.catch(() => {});   // what became of that one must not stop this one
       await fs.promises.mkdir(folder, { recursive: true });
       const files = { take: path.join(folder, `${name}.take`), wav: path.join(folder, `${name}.wav`) };
       const drop = async (stream, made) => { stream.destroy(); await fs.promises.rm(made, { force: true }); };
@@ -123,21 +138,19 @@ export async function startHub(file, deliver, ended = () => {}) {
       const from = source ? Math.ceil(source.bytes / frameBytes) * frameBytes : 0;
       const header = { take: 1, ...about, sound: source && { id: source.id, file: `${name}.wav`, rate: source.rate, channels: source.channels, frame: from / frameBytes } };
       events.write(`${JSON.stringify(header)}\n`);
-      if (source) wav.write(wavHeader(source.rate, source.channels, 0));
-      const mine = take = { name, folder, events, wav: source ? wav : null, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
+      if (source) wav.write(wavHeader(source.rate, source.channels, Infinity));   // until `close`, so a crash leaves a file that plays
+      const mine = take = { name, began: Date.now(), folder, events, wav: source ? wav : null, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
       for (const stream of [events, wav]) stream?.on("error", (error) => lost(mine, error));
       if (wav && !source) await drop(wav, files.wav);   // its plug-in left as the file opened
-    },
-    // How the take closed, or the last one if none is being recorded.
-    async finish() {
-      const done = take;
-      take = null;
-      if (done) closing = close(done);
-      return closing;
-    },
+    }),
+    finish: () => inTurn(end),
     // The name of the take being recorded, or null.
     get recording() {
       return take?.name ?? null;
+    },
+    // When it began, in milliseconds since 1970, or null.
+    get began() {
+      return take?.began ?? null;
     },
     // Stopping: hang up on every plugin, or the process cannot exit while they are connected, and finish the take.
     async stop() {

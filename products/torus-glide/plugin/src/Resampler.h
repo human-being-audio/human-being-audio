@@ -23,12 +23,14 @@ class Resampler {
     // compares it with what is set now).
     bool start(const RenderRequest& request, const juce::String& presetName, std::uint64_t key = 0);
     std::uint64_t key() const noexcept { return key_; }
+    int note() const noexcept { return note_; } // the MIDI note the last render plays
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
 
   private:
     hba::host::OfflineWavWorker<RenderRequest, ui::ResampleState> worker_;
     std::uint64_t key_ = 0;
+    int note_ = -1;
     juce::File directory_ = directory();
 };
 

@@ -413,6 +413,7 @@ TEST_CASE("A matrix edit, a rename, a chord and a curve stroke are each one undo
     kit.playCurve(1);
     kit.setCurve(1, hba::dsp::curves::square());
     kit.setCurve(1, hba::dsp::curves::triangle());
+    kit.endCurveEdit();
     CHECK(kit.curvePlayed(1));
 
     model.undo(); // the stroke, and the switch to the drawn curve with it

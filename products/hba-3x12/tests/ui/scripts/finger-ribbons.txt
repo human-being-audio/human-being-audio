@@ -1,0 +1,68 @@
+# The harmonic field under several fingers, at an 11-inch iPad's size: each ribbon and the partials keep the finger that
+# pressed them, a second finger on one does nothing, and the first to lift leaves the others holding theirs.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 16
+finger 1 down 500 133
+finger 2 down 500 244
+finger 1 drag 530 133
+finger 2 drag 500 234
+finger 3 down 1029 161
+finger 3 drag 1093 161
+finger 1 drag 590 133
+finger 2 drag 500 224
+expect lowRate 5
+expect lowGain 0
+expect highRate 8
+expect highGain 4
+expect midRate 5
+expect shear 0.5 0.01
+expect split 1
+# A fourth finger on a ribbon already held.
+finger 4 down 400 133
+finger 4 drag 460 133
+expect lowRate 5
+finger 4 up 460 133
+finger 1 up 590 133
+finger 2 drag 500 214
+finger 2 up 500 214
+expect highGain 6
+finger 3 drag 1029 161
+finger 3 up 1029 161
+expect shear 0 0.01
+expect gestures 0
+param lowRate 2
+param highGain 0
+tick 30
+# Tapped twice, a ribbon goes back to its defaults and holds nothing.
+param midRate 9
+param midGain -6
+finger 1 down 500 189
+finger 1 up 500 189
+tick 4
+finger 1 down 500 189
+finger 1 drag 590 189
+finger 1 up 590 189
+expect midRate 5
+expect midGain 0
+expect gestures 0
+tick 30
+# Held still, it opens the menu of both and moves neither.
+finger 1 hold 500 133
+offers Reset to default
+dismiss
+expect lowRate 2
+expect gestures 0
+tick 30
+# The field's header, its legend and the words between the partials and the tapes are not the ribbons'.
+finger 1 down 300 86
+finger 1 drag 400 60
+finger 1 up 400 60
+finger 1 down 500 290
+finger 1 drag 600 290
+finger 1 up 600 290
+expect lowRate 2
+expect highRate 8
+expect gestures 0

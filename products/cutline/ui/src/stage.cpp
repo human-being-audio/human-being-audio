@@ -1016,7 +1016,7 @@ void Grid::mouseDrag(const visage::MouseEvent& e) {
 }
 
 void Grid::mouseUp(const visage::MouseEvent& e) {
-    if (e.button_id != button_ && button_ != visage::kMouseButtonNone)
+    if (e.button_id != button_ && !e.isCancelled())
         return; // the release of a second button: the drag goes on
     // A press released in place: on a lit step it switches the step off; with Option it toggles the flam. A drag never
     // does either, even one that returns to where it started. A cancelled release (the window lost focus) changes

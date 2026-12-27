@@ -2271,6 +2271,47 @@ def processor_async_updater_hits(files: Iterable[str], root: Path = ROOT) -> lis
     return hits
 
 
+_SESSION_RESET = re.compile(r"\bhistory\s*(?:=(?!=)|\.\s*clearHistory\s*\()|\bpresets\s*\.\s*reloadFromState\s*\(")
+
+
+def processor_session_reset_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A plug-in processor that clears its undo history or its bank's picked preset itself. A host may load a session
+    on any thread, and the open editor reads both on the message thread."""
+    hits: list[str] = []
+    for path in sorted(files):
+        if not _PROCESSOR.match(path) or not (root / path).is_file():
+            continue
+        code = strip_c(read(root / path, errors="replace"))
+        hits.extend(f"{path}:{code.count(chr(10), 0, match.start()) + 1}" for match in _SESSION_RESET.finditer(code))
+    return hits
+
+
+_MOUSE_UP = re.compile(r"\bvoid\s+(?:\w+::)*mouseUp\s*\([^)]*\)[^{};]*\{")
+_RELEASE_GUARD = re.compile(r"\bbutton_id\s*!=|!\s*\w+\s*\.\s*isLeftButton\s*\(")
+
+
+def cancelled_release_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A mouseUp that turns away a release by its button before asking whether the press was cancelled. When a window
+    loses a press, Visage cancels it and names no button, so the control keeps its drag and its gestures open."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/", "modules/visage-ui/")):
+        if not (root / path).is_file():
+            continue
+        code = strip_c(read(root / path, errors="replace"))
+        for start in _MOUSE_UP.finditer(code):
+            depth, end = 1, start.end()
+            while depth and end < len(code):
+                depth += {"{": 1, "}": -1}.get(code[end], 0)
+                end += 1
+            guard = _RELEASE_GUARD.search(code, start.end(), end)
+            if guard is None:
+                continue
+            asked = min(at for at in (code.find(";", guard.end()), code.find("{", guard.end())) if at >= 0)
+            if "isCancelled" not in code[start.end() : asked]:
+                hits.append(f"{path}:{code.count(chr(10), 0, guard.start()) + 1}")
+    return hits
+
+
 def wrapping_millisecond_counter_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     hits: list[str] = []
     for path in _c_files(sorted(files), ("products/", "modules/")):

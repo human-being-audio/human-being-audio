@@ -687,3 +687,24 @@ TEST_CASE("A single hit leaves the bar from its attack to the next onset, even w
         CHECK(audio.getSample(0, 23999) == 0);
     }
 }
+
+TEST_CASE("A bar longer than the capture can keep is never marked whole", "[capture][bars]") {
+    livecut::RollingBarCapture bars;
+    bars.prepare(100.0, 800); // half of it, 400 frames, is the most one bar may take
+    const auto wholeAfter = [&](int frames, int host) {
+        bars.beginBar(host, 60.0, 4.0, 0, 1);
+        for (int i = 0; i < frames; ++i)
+            bars.push(0.5f, 0.5f);
+        bars.beginBar(host + 1, 60.0, 4.0, 0, 1);
+        const auto kept = bars.snapshotBars();
+        for (const auto& bar : kept)
+            if (bar.hostBar == host && !bar.recording)
+                return std::pair{bar.complete, bar.frameCount};
+        FAIL("the bar was not kept");
+        return std::pair{false, 0u};
+    };
+    CHECK(wholeAfter(400, 0).first);
+    const auto [whole, frames] = wholeAfter(500, 10);
+    CHECK(frames == 400);
+    CHECK_FALSE(whole);
+}

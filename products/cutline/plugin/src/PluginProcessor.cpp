@@ -293,7 +293,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     if (!session.isValid())
         return false;
     if (!session.hasProperty(kFormatProp) && session.hasProperty("patternBank")) {
-        history = {};
         learn_.restore(juce::ValueTree{});
         loadDefaultState();
         return true;
@@ -304,7 +303,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     if (!bank)
         return false;
 
-    history = {};
     learn_.restore(session);
     // Before 4.0 notes played in never sounded the kit: a session saved then keeps Keys off. A later session
     // that leaves Keys out opens it at its default, as it does every parameter.
@@ -316,7 +314,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
         session.appendChild(param, nullptr);
     }
     state.replaceState(session);
-    presets.reloadFromState();
     curves.reloadFromState();
     matrix.reloadFromState();
     patterns.setLive(*bank);

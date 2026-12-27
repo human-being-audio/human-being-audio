@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
@@ -626,4 +627,11 @@ TEST_CASE("A second press while a WAV renders does not pass that WAV off as the 
     model.bounceExport();
     REQUIRE(hba::host::runMessageThreadUntil([&] { return model.exportState() == cd::ui::ExportState::ready; }));
     proc.exporter.readyFile().deleteFile();
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cd::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] { return proc->readTelemetry().modPhases[0]; }) == "");
 }

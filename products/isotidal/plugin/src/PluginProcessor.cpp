@@ -280,7 +280,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     else
         triggerAsyncUpdate();
     bouncer.invalidate();
-    history = {};
     return true;
 }
 

@@ -114,8 +114,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
 
     hba::host::MidiExpressionParser midiParser_{2.0f};
     MidiState midiState_{};
-    std::array<int, 128> presses_{}; // of each note, on any channel
-    hba::dsp::NoteStack notes_{};
+    hba::dsp::HeldKeys notes_{};
     int blockSize_ = 512;
     hba::host::StandaloneClock standaloneClock_{128.0};
     ModCurves audioCurves_ = defaultModCurves();

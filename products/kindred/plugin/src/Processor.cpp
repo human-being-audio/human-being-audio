@@ -334,9 +334,7 @@ bool Processor::restoreSession(const void* data, int bytes) {
     learn_.restore(session);
     curves.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
     kit.reloadFromState();
-    history = {}; // undo and A/B belong to the session that was replaced
     failure.clear();
     engine.clear();
     sampler.clear();

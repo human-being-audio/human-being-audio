@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "rm/preset.h"
 
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/editor_scale.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
@@ -342,4 +343,15 @@ TEST_CASE("Sendust updates Quality and reported latency without a MessageManager
     const int lat4x = proc->getLatencySamples();
     CHECK(lat1x < lat2x);
     CHECK(lat2x < lat4x);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<rm::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              rm::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

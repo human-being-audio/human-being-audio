@@ -21,6 +21,8 @@ class BuildSlotTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
+        # A shell's background job ignores SIGQUIT, and what it starts would too.
+        self.addCleanup(signal.signal, signal.SIGQUIT, signal.signal(signal.SIGQUIT, signal.SIG_DFL))
         self.running = Path(folder.name) / "running"
         self.running.mkdir()
         self.environment = {
@@ -72,24 +74,54 @@ class BuildSlotTests(unittest.TestCase):
         deaf = "import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
         report = "import os; print(os.getpid(), flush=True); "
         listens, ignores = report + HOLD, deaf + report + HOLD
-        for name, command in (
-            ("a shell's child", ["sh", "-c", f'"{sys.executable}" -c "{listens}"; exit 3']),
-            ("a shell's child that ignores it", ["sh", "-c", f'"{sys.executable}" -c "{ignores}"; exit 3']),
-            ("a command that ignores it", [sys.executable, "-c", ignores]),
+        for name, number, command in (
+            ("a shell's child", signal.SIGTERM, ["sh", "-c", f'"{sys.executable}" -c "{listens}"; exit 3']),
+            ("one that ignores it", signal.SIGTERM, ["sh", "-c", f'"{sys.executable}" -c "{ignores}"; exit 3']),
+            ("a command that ignores it", signal.SIGTERM, [sys.executable, "-c", ignores]),
+            ("Control-backslash", signal.SIGQUIT, [sys.executable, "-c", listens]),
         ):
             with self.subTest(name):
                 holder = self.start(*command)
                 assert holder.stdout is not None
                 build = int(holder.stdout.readline())
                 self.assertEqual(holder.stdout.readline(), "in\n")
-                holder.send_signal(signal.SIGTERM)
-                self.assertEqual(holder.wait(timeout=20), 143)
+                holder.send_signal(number)
+                self.assertEqual(holder.wait(timeout=20), 128 + number)
                 with self.assertRaises(ProcessLookupError, msg="the build outlived its slot"):
                     os.kill(build, 0)
                 holder.communicate(timeout=20)
                 after = self.start(sys.executable, "-c", "pass")
                 after.communicate(timeout=20)
                 self.assertEqual(after.returncode, 0)
+
+    def test_a_holder_that_is_killed_keeps_its_slot_until_what_it_started_has_ended(self):
+        holder = self.start(sys.executable, "-c", "import os; print(os.getpid(), flush=True); " + HOLD)
+        assert holder.stdout is not None
+        build = int(holder.stdout.readline())
+        self.assertEqual(holder.stdout.readline(), "in\n")
+        holder.kill()
+        holder.wait(timeout=20)
+        after = self.start(sys.executable, "-c", "pass")
+        try:
+            with self.assertRaises(subprocess.TimeoutExpired, msg="two builds in one slot"):
+                after.wait(timeout=2)
+        finally:
+            os.kill(build, signal.SIGKILL)
+        self.assertEqual(after.wait(timeout=20), 0)
+        for process in (holder, after):
+            process.communicate(timeout=20)
+
+    def test_a_process_left_running_by_a_finished_command_does_not_keep_the_slot(self):
+        started = self.start(
+            "sh", "-c", f'"{sys.executable}" -c "import time; time.sleep(20)" >/dev/null 2>&1 & echo $!'
+        )
+        out, _ = started.communicate(timeout=20)
+        after = self.start(sys.executable, "-c", "pass")
+        try:
+            self.assertEqual(after.wait(timeout=10), 0)
+        finally:
+            os.kill(int(out), signal.SIGKILL)
+        after.communicate(timeout=20)
 
     def test_a_stop_that_comes_while_the_command_starts_still_stops_it(self):
         script = textwrap.dedent("""

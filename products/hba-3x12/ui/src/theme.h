@@ -40,6 +40,10 @@ static_assert(static_cast<int>(Focus::motion) == kStationCount, "stations preced
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
+// The groups the envelope page keeps the filter's and the Mod envelope in, where the source strip opens them.
+inline constexpr const char* kFilterEnvelope = "Filter";
+inline constexpr const char* kModEnvelope = "Mod";
+
 struct Context : hba::kit::StudioContext<Model, Focus> {
     explicit Context(Model& m)
         : StudioContext(m, kHue, {.home = Focus::clocks, .matrixTab = kMatrixTab, .voicing = Focus::envelopes}) {
@@ -48,6 +52,7 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;
+    std::string sourceGroup(int source) const override;
 };
 
 } // namespace hx::ui

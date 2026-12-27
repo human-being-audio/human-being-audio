@@ -77,7 +77,7 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
 
     // Monophonic note stack: the last note held is the Key source.
-    hba::dsp::NoteStack notes;
+    hba::dsp::HeldKeys notes;
     int activeNote = -1;
     double glideSt = 0.0; // the played note, glided, in semitones from middle C (0 before any note)
     float pitchBendSt = 0.0f;
@@ -161,10 +161,10 @@ struct Engine::Impl {
         sends = {};
     }
 
-    void noteOn(int note) noexcept HBA_NONBLOCKING {
+    void noteOn(int note, int channel) noexcept HBA_NONBLOCKING {
         if (note < 0 || note > 127)
             return;
-        notes.push(note);
+        notes.press(note, channel);
         activeNote = note;
         noteSamples = 0;
         notePpq = 0.0;
@@ -172,8 +172,8 @@ struct Engine::Impl {
         ++noteSeed;
     }
 
-    void noteOff(int note, double notePpqNow) noexcept HBA_NONBLOCKING {
-        if (!notes.remove(note))
+    void noteOff(int note, int channel, double notePpqNow) noexcept HBA_NONBLOCKING {
+        if (!notes.release(note, channel))
             return;
         if (!notes.empty())
             activeNote = notes.top();
@@ -470,8 +470,10 @@ void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, impl_->notePpq); }
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote, channel); }
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    impl_->noteOff(midiNote, channel, impl_->notePpq);
+}
 void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING { impl_->pitchBendSt = semitones; }
 void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);

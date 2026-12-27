@@ -50,7 +50,7 @@ struct Engine::Impl {
     hba::core::ModPlayback<Motion> modPlayback{};
 
     // MIDI expression & playable MIDI Door
-    hba::dsp::NoteStack notes{};
+    hba::dsp::HeldKeys notes{};
     int lastNote = 60;
     bool noteGate = false;
     double targetNote = 60.0;
@@ -516,9 +516,9 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING {
     const int n = std::clamp(midiNote, 0, 127);
-    impl_->notes.push(n);
+    impl_->notes.press(n, channel);
     impl_->lastNote = n;
     impl_->targetNote = static_cast<double>(n);
     if (!impl_->noteGate)
@@ -530,8 +530,9 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     ++impl_->noteSeed;
 }
 
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    impl_->notes.remove(std::clamp(midiNote, 0, 127));
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    if (!impl_->notes.release(std::clamp(midiNote, 0, 127), channel))
+        return;
     if (!impl_->notes.empty()) {
         impl_->lastNote = impl_->notes.top();
         impl_->targetNote = static_cast<double>(impl_->lastNote);

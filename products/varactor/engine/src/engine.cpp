@@ -299,6 +299,7 @@ struct Engine::Impl {
     hba::dsp::MemberPedals pedals{};
 
     // Touch Play audition state
+    static constexpr float kTouchVelocity = 0.85f;
     bool touchActive = false;
     std::array<int, 4> touchNotes{};
     int touchNoteCount = 0;
@@ -520,6 +521,16 @@ struct Engine::Impl {
         glideMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
         lastParams = params;
         hasLastParams = true;
+
+        // Those changes let go of a held Touch Play chord, or play one note of it: it starts again in the new mode.
+        const auto oneVoice = [](VoiceMode mode) noexcept HBA_NONBLOCKING {
+            return mode == VoiceMode::mono || mode == VoiceMode::legato;
+        };
+        if (curSeqMode == SeqMode::off &&
+            (prevSeqMode != SeqMode::off || oneVoice(prevVoiceMode) != oneVoice(curVoiceMode)))
+            for (int i = 0; i < touchNoteCount; ++i)
+                handleNoteOn(touchNotes[static_cast<std::size_t>(i)], kTouchVelocity, hba::dsp::MemberNotes::kAudition,
+                             &lastParams);
     }
 
     // Trigger a synth voice directly (bypassing sequencer routing). Returns chosen voice index.
@@ -1680,13 +1691,21 @@ void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
         }
         return;
     }
-    dsp::SeqEventQueue q{};
-    impl_->seq.clearAll(q);
-    impl_->memberNotes.clear();
-    impl_->touchActive = false;
-    impl_->touchNoteCount = 0;
+    // A Touch Play chord is the editor's, and plays on.
+    const bool touch = impl_->touchActive;
+    if (touch) {
+        impl_->seq.clearMidi();
+    } else {
+        dsp::SeqEventQueue q{};
+        impl_->seq.clearAll(q);
+    }
+    impl_->memberNotes.clearMidi();
     for (auto& v : impl_->voices) {
-        if (v.active)
+        if (!v.active || (touch && v.memberChannel == hba::dsp::MemberNotes::kAudition))
+            continue;
+        if (v.gate)
+            impl_->voiceNoteOff(v.midiNote, v.memberChannel, false);
+        else
             impl_->releaseVoice(v);
     }
 }
@@ -1765,7 +1784,7 @@ void Engine::setTouchPlayState(bool active, int midiNote, int chordMode) noexcep
             }
         }
         if (!already) {
-            impl_->handleNoteOn(newN, 0.85f, hba::dsp::MemberNotes::kAudition,
+            impl_->handleNoteOn(newN, Impl::kTouchVelocity, hba::dsp::MemberNotes::kAudition,
                                 impl_->hasLastParams ? &impl_->lastParams : nullptr);
         }
     }

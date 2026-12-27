@@ -373,7 +373,7 @@ export const digestDraft = Effect.fn("digestDraft")(function* (
       mail === null
         ? Effect.succeed(Response.json({ draft: null, month }))
         : resend
-            .createDraft(mail)
+            .createDraft(mail, `What’s new, ${month}`)
             .pipe(Effect.map((draft) => Response.json({ draft, month })))
     ),
     Effect.catch(noDraft)

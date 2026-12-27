@@ -39,6 +39,10 @@ bool validPacket (const Packet &p) noexcept
         case EventKind::phraseCompleted:
         case EventKind::barStarted:
             break;
+        case EventKind::loopedBack:
+            if (!std::isfinite(e.shiftBeats))
+                return false;
+            break;
         case EventKind::phraseStarted:
             if (!std::isfinite (e.phraseQuarterNotes) || e.phraseQuarterNotes <= 0)
                 return false;

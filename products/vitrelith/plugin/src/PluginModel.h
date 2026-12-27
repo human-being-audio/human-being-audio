@@ -24,8 +24,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void setModCurve(int mod, const hba::dsp::Curve& curve) override;
 
     hba::dsp::Curve freeCurve(int lane) const override { return processor_.freeCurves.get(lane); }
-    void beginFreeEdit() override { recordUndoBoundary(); }
-    void endFreeEdit() override { dropIfUnchanged(); }
+    void beginFreeEdit() override { beginEdit(); }
+    void endFreeEdit() override { endEdit(); }
     void setFreeCurve(int lane, const hba::dsp::Curve& curve) override;
 
     void refreshVisuals() override;

@@ -33,6 +33,7 @@ export function App() {
 
   const refresh = (next: StageSet) => { setSet(next); setVersion((n) => n + 1); window.stage.call("library:list").then(setLibrary); };
   useEffect(() => { window.stage.call("set:get").then(refresh); window.stage.call("claude:get").then(setClaude); }, []);
+  useEffect(() => { window.stage.call("take:recording").then(setRecording); }, []);   // begun before the page was loaded again
   useEffect(() => window.stage.onTakeEnded((why) => { setRecording(null); setNotRecorded(`The take ended early: ${why}`); }), []);
   // A set opens on its first scene, so there is a picture before there is a DAW.
   useEffect(() => {

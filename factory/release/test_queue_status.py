@@ -518,14 +518,16 @@ class IssueTests(unittest.TestCase):
             "body": queue_status.issue_body(self.STALLED),
         }
         failing = queue_status.Verdict("failing", "#270 in the queue: its merge-group run failed at plan", "fix")
-        commands = queue_status.issue_commands(failing, [issue], self.URL)
+        # The comment is what notifies, and a run that finds the issue up to date sends none: were the edit first, a
+        # comment that failed after it would never be sent.
+        comment, edit = queue_status.issue_commands(failing, [issue], self.URL)
         self.assertEqual(
-            commands[0],
+            edit,
             ("issue", "edit", "7", "--title", "Merge queue: failing", "--body", queue_status.issue_body(failing)),
         )
-        self.assertEqual(commands[1][:3], ("issue", "comment", "7"))
-        self.assertIn("failed at plan", commands[1][4])
-        self.assertIn(self.URL, commands[1][4])
+        self.assertEqual(comment[:3], ("issue", "comment", "7"))
+        self.assertIn("failed at plan", comment[4])
+        self.assertIn(self.URL, comment[4])
 
     def test_a_red_main_opens_the_same_single_issue(self):
         red = queue_status.Verdict("main is red", "main's build of c30858c9 (x) failed at plan", "revert")
@@ -540,7 +542,7 @@ class IssueTests(unittest.TestCase):
         }
         self.assertEqual(
             [command[:3] for command in queue_status.issue_commands(red, [issue], self.URL)],
-            [("issue", "edit", "7"), ("issue", "comment", "7")],
+            [("issue", "comment", "7"), ("issue", "edit", "7")],
         )
 
     def test_moving_again_closes_the_issue_and_waiting_on_runners_does_too(self):
@@ -805,6 +807,29 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(data["last_merge"], NOW - datetime.timedelta(minutes=2))
         unmerged = queue_status.read("o/r", NOW, self.answers(merged=[None]))
         self.assertEqual(unmerged["last_merge"], NOW - datetime.timedelta(minutes=15))
+
+    def test_a_failed_build_of_main_whose_jobs_could_not_be_read_is_not_believed(self):
+        broken = {
+            "databaseId": 12,
+            "event": "schedule",
+            "status": "completed",
+            "conclusion": "failure",
+            "headBranch": "main",
+            "createdAt": at(40),
+            "headSha": "c" * 40,
+            "displayTitle": "A merge",
+        }
+        answers = self.answers(main_runs=[broken])
+
+        def gh(*args):
+            if "actions/runs/12/jobs" in " ".join(args):
+                raise queue_status.GhError("gh api: HTTP 502")
+            return answers(*args)
+
+        verdict = queue_status.assess(queue_status.read("o/r", NOW, gh))
+        self.assertEqual(verdict.kind, "unreadable")
+        self.assertIn("the jobs of run 12", verdict.reason)
+        self.assertEqual(queue_status.issue_commands(verdict, [], "u"), [])
 
     def test_a_failed_build_of_main_is_read_until_one_gives_an_answer(self):
         def row(run_id, conclusion, created, sha, event="schedule"):

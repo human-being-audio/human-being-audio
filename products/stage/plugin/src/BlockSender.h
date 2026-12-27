@@ -8,8 +8,10 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include <bitset>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 
 namespace st {
@@ -72,14 +74,14 @@ class BlockSender {
         const double seconds = static_cast<double>(offset) / sampleRate_;
         event.ppq += block_.playing ? seconds * block_.bpm / 60.0 : 0.0;
         event.micros += static_cast<std::int64_t>(seconds * 1.0e6);
-        wire_.events.push(event);
+        post(event);
     }
 
     // While no block plays: a host's reset or a new start lets go of every note, at the Screen as in the engine.
     void allNotesOff() noexcept {
         Event event = block_;
         event.type = Event::Type::allNotesOff;
-        wire_.events.push(event);
+        post(event);
     }
 
     // The block itself, with the controls as played and any new frame of what was heard.
@@ -87,7 +89,7 @@ class BlockSender {
         for (int k = 0; k < kKnobCount; ++k)
             block_.knobs[static_cast<std::size_t>(k)] = played.played[static_cast<std::size_t>(knobParam(k))];
         block_.type = Event::Type::block;
-        wire_.events.push(block_);
+        post(block_);
         if (played.heard.frame != heardFrame_) {
             heardFrame_ = played.heard.frame;
             wire_.heard.push(played.heard);
@@ -95,7 +97,41 @@ class BlockSender {
     }
 
   private:
+    // The Screen holds a note until it hears the note's end, so an end that a full ring had no room for is owed: it
+    // goes out before anything else does, or a note played again since would be the one to end.
+    void post(const Event& event) noexcept {
+        if (settle() && wire_.events.push(event))
+            return;
+        if (event.type == Event::Type::noteOff)
+            owed_[event.channel * kNotes + event.note] = true;
+        else if (event.type == Event::Type::allNotesOff)
+            owesAll_ = true;
+    }
+    bool settle() noexcept {
+        Event end = block_;
+        end.type = Event::Type::allNotesOff;
+        if (owesAll_ && !wire_.events.push(end))
+            return false;
+        owesAll_ = false;
+        if (owed_.none())
+            return true;
+        end.type = Event::Type::noteOff;
+        for (std::size_t i = 0; i < owed_.size(); ++i) {
+            end.note = static_cast<std::uint8_t>(i % kNotes);
+            end.channel = static_cast<std::uint8_t>(i / kNotes);
+            if (owed_[i] && !wire_.events.push(end))
+                return false;
+            owed_[i] = false;
+        }
+        return true;
+    }
+
+    static constexpr std::size_t kNotes = 128;
+    static constexpr std::size_t kChannels = 17; // MIDI's 1 to 16
+
     Wire& wire_;
+    std::bitset<kChannels * kNotes> owed_;
+    bool owesAll_ = false;
     Event block_{};
     double sampleRate_ = 48000.0;
     std::uint64_t framesSent_ = 0;

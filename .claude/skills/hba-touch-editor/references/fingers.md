@@ -37,10 +37,13 @@ background.
 - **Something drawn on a surface** (a tab, a chip, a handle's button) needs a `hba::kit::Hotspot` over it. That gives
   it a finger's square, a place in the Tab order and a name for a screen reader, all at once.
 - **A picture that is one control** receives every press inside its frame, its title row included. Tapping "F1 SINE LP
-  24" once moved Filter 2 to 20 Hz. Have its `mouseDown` ignore a press outside the plot itself, and script a tap on the
-  title that must change nothing (`titles.txt` in Nitride's scripts).
+  24" once moved Filter 2 to 20 Hz. Have its `mouseDown` ignore a press outside the plot itself (a `Graph` does with
+  `plotOnly`), and script a tap on the title that must change nothing (`titles.txt` in Nitride's scripts,
+  `finger-titles.txt` in HBA-3X12's).
 - **A picture with several handles** takes a finger for each only if it is a `TakesFingers`. The kit's `Graph` is one.
-  Your own canvas must derive from it, or the second finger does nothing.
+  Your own canvas must derive from it, or the second finger does nothing. Keep what each finger holds by part, so two
+  parts of the canvas move at once (`finger-ribbons.txt` in HBA-3X12's scripts), and check the parts' heights in a
+  picture: `touchTargets` measures the canvas, not what is drawn in it.
 - **A handle is not measured by `touchTargets`**, which sees the picture as one control. A finger takes hold of a
   `Graph`'s handle from half a 44-point square away, past the plot's edge too. That matters for one only a press on it
   moves (`grabOnly`): script a press 20 points off its ring (`finger-handles.txt` in Pole Field's scripts).

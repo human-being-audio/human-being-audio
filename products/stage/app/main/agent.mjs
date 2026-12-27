@@ -134,7 +134,7 @@ export async function writeFile({ client, model, instructions, field, request, f
     if (last && saved !== played?.text) {
       await fs.writeFile(file, saved);
       say("Saved, checking it");
-      const result = await orCutShort(check(`${url}?v=${attempts.length}`, saved));
+      const result = await orCutShort(check(`${url}?v=${attempts.length}`, saved, signal));
       if (!result) break;
       signal?.throwIfAborted();
       played = { ...result, text: saved };

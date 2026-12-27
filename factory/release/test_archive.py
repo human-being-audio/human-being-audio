@@ -128,6 +128,8 @@ class FakeGitHub:
             record["draft"] = record["published"]["draft"]
             if not record["draft"]:
                 record["immutable"] = True
+                record["prerelease"] = record["published"].get("prerelease", False)
+                self.commits.setdefault(tag, record.get("target"))
             return 200, {}, json.dumps(self.shown(tag)).encode()
         if method == "GET" and path.endswith("/assets"):
             assets = list(self.by_id(int(path.split("/")[2]))["assets"].values())
@@ -146,6 +148,7 @@ class FakeGitHub:
             "id": record["id"],
             "tag_name": tag,
             "draft": record.get("draft", False),
+            "prerelease": record.get("prerelease", False),
             "immutable": record.get("immutable", False),
             "target_commitish": record.get("target", "main"),
         }

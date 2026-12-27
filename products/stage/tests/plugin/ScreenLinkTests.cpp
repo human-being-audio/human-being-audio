@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // The link to the Stage Screen, against a Screen that is only a listening socket on this computer: what arrives, and
 // what happens when it is not there, closes, or comes back.
+#include "BlockSender.h"
 #include "PluginProcessor.h"
 #include "ScreenLink.h"
 #include "fake_screen.h"
@@ -187,6 +188,42 @@ TEST_CASE("All notes off lets go of every held note", "[link]") {
     REQUIRE(line["notes"].size() == 4);
     CHECK(line["notes"][2] == Json::array({0, 60, 1, 0.5, 3.0, 1000}));
     CHECK(line["notes"][3] == Json::array({0, 64, 1, 0.5, 3.0, 1000}));
+}
+
+TEST_CASE("A note let go while the ring is full is let go once there is room", "[link]") {
+    const auto wire = std::make_unique<st::Wire>();
+    st::BlockSender sender(*wire);
+    const auto play = [&](const std::vector<juce::MidiMessage>& messages) {
+        sender.begin(nullptr, 48000.0, nullptr, nullptr, 64);
+        for (const auto& message : messages)
+            sender.note(message, 0);
+        sender.send({});
+    };
+    using Midi = juce::MidiMessage;
+    play({Midi::noteOn(1, 60, 0.5f), Midi::noteOn(2, 60, 0.5f), Midi::noteOn(1, 64, 0.5f)});
+    while (wire->events.push(blockAt(0.0))) {
+    }
+    Json held;
+    SECTION("each on its own channel") {
+        play({Midi::noteOff(1, 60), Midi::noteOff(1, 64)});
+        held = Json::array({60});
+    }
+    SECTION("all at once") {
+        play({Midi::allNotesOff(1)});
+        held = Json::array();
+    }
+    const Screen screen;
+    screen.announce();
+    const st::ScreenLink link(*wire, screen.file.getFile()); // only now does anything empty the ring
+    REQUIRE(waitFor([&] { return !screen.lines->lines().empty(); }));
+    play({Midi::noteOn(1, 64, 0.5f)}); // played again: the end it is owed must not end this one
+    held.push_back(64);
+    REQUIRE(waitFor([&] { return screen.lines->lines().size() >= 2; }));
+    const auto line = screen.lines->lines().back();
+    Json notes = Json::array();
+    for (const auto& note : line["held"])
+        notes.push_back(note[0]);
+    CHECK(notes == held);
 }
 
 TEST_CASE("The sound arrives whole behind one header", "[link][sound]") {

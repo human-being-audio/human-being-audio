@@ -46,14 +46,14 @@ class PluginModel final
     // step) and the drawn curves (begin a curve edit, then set as the hand moves).
     lc::ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const lc::ModRoute& route) override;
-    void beginMatrixEdit() override;
+    void beginMatrixEdit() override { openEdit(matrixEdit_); }
     void endMatrixEdit() override;
     std::string macroName(int k) const override;
     void setMacroName(int k, const std::string& name) override;
     hba::dsp::Curve modCurve(int mod) const override;
     void setModCurve(int mod, const hba::dsp::Curve& curve) override;
-    void beginCurveEdit() override { recordUndoBoundary(); }
-    void endCurveEdit() override { dropIfUnchanged(); }
+    void beginCurveEdit() override { openEdit(curveEdit_); }
+    void endCurveEdit() override { closeEdit(curveEdit_); }
 
     const lc::Telemetry& visuals() const override { return *visuals_; }
     void refreshVisuals() override;
@@ -129,7 +129,7 @@ class PluginModel final
     using Snapshot = HistorySnapshot;
     Snapshot captureSnapshot() const override;
     void applySnapshot(const Snapshot& snapshot);
-    void recordUndoBoundary();
+    void recordUndoBoundary() override;
     void readMatrix();
     void setInGesture(lc::ParamId id, float real);
     void exportAndDrag(const juce::Result& result, const juce::File& file);
@@ -142,10 +142,10 @@ class PluginModel final
     lc::ModRoutes routes_ = lc::defaultRoutes();
     lc::MacroNames names_ = lc::defaultMacroNames();
     std::uint64_t routesRevision_ = 0;
+    bool matrixEdit_ = false, curveEdit_ = false; // open, from a press to its release
     hba::host::UserLibrary library_{"Livecut Redux"};
     hba::host::PresetSaveDialog saveDialog_;
     hba::host::StudioDialogs dialogs_;
-    int matrixEditDepth_ = 0;
     std::uint32_t reseedCount_ = 0;
     std::vector<int> seedHistory_;
     int seedHistoryIndex_ = -1;

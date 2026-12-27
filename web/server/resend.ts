@@ -76,6 +76,11 @@ const Segments = Schema.Struct({
   data: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String }))),
 });
 const Created = Schema.Struct({ id: Schema.optional(Schema.String) });
+const Broadcasts = Schema.Struct({
+  data: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.NullishOr(Schema.String) })
+  ),
+});
 
 export class Resend extends Context.Service<
   Resend,
@@ -96,8 +101,12 @@ export class Resend extends Context.Service<
       options: { readonly resubscribe: boolean }
     ) => Effect.Effect<boolean, ResendError>;
     // A broadcast to the list, left a draft for the owner to read and send in Resend's
-    // dashboard: its id.
-    readonly createDraft: (mail: Mail) => Effect.Effect<string, ResendError>;
+    // dashboard: its id. Given a name, it is the only broadcast of that name: one made already, by
+    // an earlier run or a try whose answer was lost, is the answer.
+    readonly createDraft: (
+      mail: Mail,
+      name?: string
+    ) => Effect.Effect<string, ResendError>;
   }
 >()("web/server/Resend") {}
 
@@ -230,20 +239,43 @@ export const ResendLive = Layer.effect(
       );
 
     return Resend.of({
-      createDraft: Effect.fn("Resend.createDraft")(function* (mail: Mail) {
+      createDraft: Effect.fn("Resend.createDraft")(function* (
+        mail: Mail,
+        name?: string
+      ) {
         // No `send`: Resend keeps the broadcast a draft.
-        const { id = "" } = yield* read(
+        const create = read(
           "broadcast create",
           json("POST", "/broadcasts", {
             from,
             html: mail.html,
+            ...(name === undefined ? {} : { name }),
             segment_id: segmentId,
             subject: mail.subject,
             text: mail.text,
           }),
           Created
+        ).pipe(Effect.map(({ id = "" }) => id));
+        if (name === undefined) {
+          return yield* create;
+        }
+        // Resend takes no idempotency key for a broadcast, so its name tells whether it is there.
+        const createOnce = read(
+          "broadcast list",
+          HttpClientRequest.get("/broadcasts?limit=100"),
+          Broadcasts
+        ).pipe(
+          Effect.map(({ data }) => data.find((made) => made.name === name)),
+          Effect.flatMap((made) =>
+            made === undefined ? create : Effect.succeed(made.id)
+          )
         );
-        return id;
+        return yield* createOnce.pipe(
+          Effect.catchIf(
+            (error) => error._tag !== "ResendRefused" || error.status >= 500,
+            () => createOnce
+          )
+        );
       }),
       sendEmail: Effect.fn("Resend.sendEmail")(function* (
         to: string,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/held_keys_probe.h>
 #include "fake_screen.h"
 
 #include <catch2/catch_approx.hpp>
@@ -184,4 +185,11 @@ TEST_CASE("A preset's fingerprint is its own", "[plugin][model]") {
     REQUIRE(model.presetPrint(1, second, other));
     CHECK(first != second);
     CHECK(job() != other());
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<st::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] { return proc->telemetry.read().modPhase[0]; }) == "");
 }

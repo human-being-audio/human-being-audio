@@ -1,0 +1,15 @@
+# Return held on a looping pad while the keyboard goes elsewhere: no release will reach the pad, so it lets go.
+param pad1Mode 2
+down 540 80
+up 540 80
+key Tab
+key Tab
+key Tab
+focused 1 Kick pad
+key Return
+tick 5
+expect pad.0.level 0.5 0.5
+key Tab
+focused 2 Snare pad
+tick 300
+expect pad.0.level 0 0.01

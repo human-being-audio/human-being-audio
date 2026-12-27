@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/host_transport.h>
@@ -639,6 +640,22 @@ TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]")
     hba::host::test::probeMemberIsolation<tf::PluginProcessor>();
 }
 
+TEST_CASE("Dragging a bounce whose file is gone renders it again", "[plugin][bounce]") {
+    using tf::ui::BounceState;
+    GuiSession s;
+    tf::PluginModel model(*s.proc);
+    const auto ready = [&] {
+        return hba::host::runMessageThreadUntil([&] { return model.bounceState() == BounceState::ready; });
+    };
+    model.prepareWavBounce(true);
+    REQUIRE(ready());
+    REQUIRE(s.proc->bouncer.file().deleteFile());
+    model.startWavDrag();
+    CHECK(model.bounceState() == BounceState::rendering);
+    REQUIRE(ready());
+    CHECK(s.proc->bouncer.file().deleteFile());
+}
+
 TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[plugin][bounce]") {
     GuiSession s;
     tf::PluginModel model(*s.proc);
@@ -646,4 +663,12 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         *s.proc, model, static_cast<int>(tf::ModSource::wheel),
         {static_cast<int>(tf::ParamId::filt1Cutoff), static_cast<int>(tf::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<tf::PluginProcessor>();
+    tf::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

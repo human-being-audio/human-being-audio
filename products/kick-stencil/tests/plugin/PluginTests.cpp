@@ -8,6 +8,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <hba/core/wav.h>
 
@@ -431,6 +432,63 @@ TEST_CASE("Automation never cancels the WAV export; a change that holds, a new c
         CHECK(model.exportState(ExportKind::hit) == ExportState::idle);
 
         processor.setPlayHead(nullptr);
+    }
+    folder.deleteRecursively();
+}
+
+TEST_CASE("An export asked for while the other one renders is made", "[plugin][export]") {
+    using dt::ui::ExportKind;
+    using dt::ui::ExportState;
+    const auto [first, second] =
+        GENERATE(std::pair{ExportKind::hit, ExportKind::loop}, std::pair{ExportKind::loop, ExportKind::hit});
+    CAPTURE(first == ExportKind::hit);
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("dt-bounces-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        dt::PluginProcessor processor;
+        processor.prepareToPlay(48000.0, 512);
+        processor.resampler.setDirectory(folder);
+        dt::PluginModel model(processor);
+
+        model.startExport(first);
+        REQUIRE(model.exportState(first) == ExportState::rendering);
+        model.startExport(second);
+        CHECK(model.exportState(first) == ExportState::idle);
+        CHECK(model.exportState(second) == ExportState::rendering);
+        CHECK(exportReaches(model, second, ExportState::ready));
+        CHECK(processor.resampler.file().getFileName().contains("bpm_loop") == (second == ExportKind::loop));
+
+        // The last of several is the one made.
+        model.startExport(first);
+        model.startExport(second);
+        model.startExport(first);
+        CHECK(exportReaches(model, first, ExportState::ready));
+        CHECK(processor.resampler.file().getFileName().contains("bpm_loop") == (first == ExportKind::loop));
+    }
+    folder.deleteRecursively();
+}
+
+TEST_CASE("Dragging an export whose file is gone makes it again", "[plugin][export]") {
+    using dt::ui::ExportKind;
+    using dt::ui::ExportState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("dt-bounces-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        dt::PluginProcessor processor;
+        processor.prepareToPlay(48000.0, 512);
+        processor.resampler.setDirectory(folder);
+        dt::PluginModel model(processor);
+        model.startExport(ExportKind::loop);
+        REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
+        REQUIRE(processor.resampler.file().deleteFile());
+        model.dragExport(ExportKind::loop);
+        CHECK(model.exportState(ExportKind::loop) == ExportState::rendering);
+        REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
+        CHECK(processor.resampler.file().existsAsFile());
     }
     folder.deleteRecursively();
 }

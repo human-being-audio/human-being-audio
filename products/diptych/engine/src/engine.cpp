@@ -7,6 +7,7 @@
 #include <hba/dsp/filter.h>
 #include <hba/dsp/gain.h>
 #include <hba/dsp/limiter.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
 
 #include <algorithm>
@@ -25,7 +26,6 @@ constexpr double kFilterSmoothSec = 0.002; // a cutoff (in octaves), a resonance
 constexpr double kOnFadeSec = 0.004;       // a filter coming into the circuit or going out of it
 constexpr double kSwitchSec = 0.010;       // a new model or routing fades in over the old one
 constexpr double kAsleep = 1.0e-5;         // -100 dB: a filter that is off and has faded this far stops running
-constexpr int kMaxHeldNotes = 16;
 constexpr double kActiveFloor = 1.0e-4; // -80 dBFS: below it the input is silence
 constexpr double kActiveHoldSec = 0.3;
 
@@ -199,8 +199,7 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
 
     // Monophonic note stack: the last note held is the Key source.
-    std::array<int, kMaxHeldNotes> noteStack{};
-    int noteCount = 0;
+    hba::dsp::HeldKeys notes;
     int activeNote = -1;
     double glideSt = 0.0; // the played note, glided, in semitones from middle C (0 before any note)
     float pitchBendSt = 0.0f;
@@ -277,7 +276,7 @@ struct Engine::Impl {
             s.reset();
         for (auto* s : {&leanFirst, &leanSecond, &mix, &inputGain, &outputGain, &limitAmt, &ceiling, &envSensGain})
             s->reset();
-        noteCount = 0;
+        notes.clear();
         activeNote = -1;
         glideSt = 0.0;
         pitchBendSt = 0.0f;
@@ -296,28 +295,13 @@ struct Engine::Impl {
         telemetry = {};
     }
 
-    void noteOn(int note) noexcept HBA_NONBLOCKING {
-        removeNote(note);
-        if (noteCount < kMaxHeldNotes)
-            noteStack[static_cast<std::size_t>(noteCount++)] = note;
-        else
-            noteStack[kMaxHeldNotes - 1] = note;
+    void noteOn(int note, int channel) noexcept HBA_NONBLOCKING {
+        notes.press(note, channel);
         activeNote = note;
         noteSamples = tempoNoteSamples = 0;
         tempoNotePpq = 0.0;
         releaseNotePpq = -1.0;
         ++noteSeed;
-    }
-
-    void removeNote(int note) noexcept HBA_NONBLOCKING {
-        for (int i = 0; i < noteCount; ++i) {
-            if (noteStack[static_cast<std::size_t>(i)] == note) {
-                for (int j = i; j < noteCount - 1; ++j)
-                    noteStack[static_cast<std::size_t>(j)] = noteStack[static_cast<std::size_t>(j + 1)];
-                --noteCount;
-                break;
-            }
-        }
     }
 
     // How old the note is in quarters, each counted at the tempo it was played at.
@@ -333,12 +317,12 @@ struct Engine::Impl {
         quartersPerSample = nextQuartersPerSample;
     }
 
-    void noteOff(int note) noexcept HBA_NONBLOCKING {
-        const int before = noteCount;
-        removeNote(note);
-        if (noteCount > 0)
-            activeNote = noteStack[static_cast<std::size_t>(noteCount - 1)];
-        else if (before > 0)
+    void noteOff(int note, int channel) noexcept HBA_NONBLOCKING {
+        if (!notes.release(note, channel))
+            return;
+        if (!notes.empty())
+            activeNote = notes.top();
+        else
             releaseNotePpq = noteQuarters(); // the last key let go: an Envelope modulator releases from here
     }
 
@@ -555,9 +539,9 @@ struct Engine::Impl {
         auto& t = telemetry;
         t.sampleRate = static_cast<float>(sampleRate);
         t.oversampling = osFactor;
-        t.active = activeHold > 0 || noteCount > 0;
+        t.active = activeHold > 0 || !notes.empty();
         t.note = activeNote;
-        t.noteHeld = noteCount > 0;
+        t.noteHeld = !notes.empty();
         t.envLevel = static_cast<float>(envState);
         for (std::size_t i = 0; i < t.played.size(); ++i) {
             const auto id = static_cast<ParamId>(i);
@@ -604,8 +588,8 @@ void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote); }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote); }
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote, channel); }
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, channel); }
 void Engine::pitchBend(float semitones) noexcept HBA_NONBLOCKING { impl_->pitchBendSt = semitones; }
 void Engine::setModWheel(float norm01) noexcept HBA_NONBLOCKING {
     impl_->modWheel = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
@@ -617,9 +601,9 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
     impl_->pressure = std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    if (impl_->noteCount > 0)
+    if (!impl_->notes.empty())
         impl_->releaseNotePpq = impl_->noteQuarters();
-    impl_->noteCount = 0;
+    impl_->notes.clear();
     // As when the last key is let go: Key stays on the last note (a host's all-notes-off at stop must not drop a
     // tracking preset's cutoff back to middle C).
 }

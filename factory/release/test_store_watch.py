@@ -454,6 +454,11 @@ class PatienceTests(unittest.TestCase):
         self.assertEqual(attempt("GET", "u", {}, None), (200, {}, b"ok"))
         self.assertEqual((sent, clock.slept), ([30, 30, 30], [20, 20]))
 
+    def test_polar_asking_for_fewer_requests_is_tried_again(self):
+        attempt, sent, clock = self.patience((429, {}, b"slow down"), (200, {}, b"ok"))
+        self.assertEqual(attempt("GET", "u", {}, None), (200, {}, b"ok"))
+        self.assertEqual((sent, clock.slept), ([30, 30], [20]))
+
     def test_patience_rejects_non_positive_tries(self):
         with self.assertRaisesRegex(ValueError, "tries must be at least 1"):
             store_watch.Patience(tries=0)
@@ -561,11 +566,12 @@ class IssueTests(unittest.TestCase):
     def test_changed_problems_update_the_issue_and_say_so(self):
         issue = {"number": 7, "title": store_watch.ISSUE_TITLE, "body": store_watch.report(["Cutline: broken."])}
         body = store_watch.report(["Cutline: broken.", "Lineage: broken."])
+        # The comment first: it notifies, and once the body is up to date no later run would send it.
         self.assertEqual(
             self.run_issue(body, [issue]),
             [
-                ("issue", "edit", "7", "--body", body),
                 ("issue", "comment", "7", "--body", "What needs attention changed: https://github.test/runs/1"),
+                ("issue", "edit", "7", "--body", body),
             ],
         )
 
@@ -627,6 +633,15 @@ class WatchTests(unittest.TestCase):
         problems, _ = store_watch.watch(self.env, patient(fake), TODAY)
         self.assertIn("Polar refused the site's token (401)", problems[0])
         self.assertEqual(sum(url == SITE_URL for _, url, _ in fake.requests), 1)
+
+    def test_a_site_polar_turns_away_is_unread_not_at_fault_and_is_asked_once(self):
+        # web/server/store-status.ts and polar.ts keep the site's 429 for a minute: asked again sooner, it says the same.
+        fake = FakeStore(dict(self.site, polar=429), benefits={BENEFIT["id"]: BENEFIT})
+        clock = Clock()
+        (problem,) = store_watch.watch(self.env, patient(fake, clock), TODAY)[0]
+        self.assertIn("the watch couldn't check what the site sells", problem)
+        self.assertIn("not a fault in the store", problem)
+        self.assertEqual((sum(url == SITE_URL for _, url, _ in fake.requests), clock.slept), (1, []))
 
     def test_polar_going_quiet_on_one_benefit_is_a_problem_not_a_crash(self):
         def silent(method, url, headers, body, timeout=None):

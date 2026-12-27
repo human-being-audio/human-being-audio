@@ -1,0 +1,47 @@
+# The arp's steps under fingers, at an 11-inch iPad's size: two rows of eight, each step a finger's square, and a stroke
+# keeps to the row it began in.
+touch on
+size 93.3
+tick 10
+focus 7
+tick 16
+param arpMode 1
+tick 5
+# Across the first four of the lower row, from its foot to half way up.
+finger 1 down 422 680
+finger 1 drag 500 660
+finger 1 drag 590 655
+finger 1 up 590 655
+expect arpStep9 0
+expect arpStep12 3
+expect arpStep1 4
+expect arpStep4 4
+expect gestures 0
+tick 30
+# Dragged up out of its row, it is the loudest there and leaves the row above alone.
+finger 1 down 700 680
+finger 1 drag 700 600
+finger 1 drag 700 560
+finger 1 up 700 560
+expect arpStep14 5
+expect arpStep6 4
+expect gestures 0
+tick 30
+# The words over the steps are not a step.
+finger 1 down 422 546
+finger 1 drag 700 546
+finger 1 up 700 546
+expect arpStep1 4
+expect arpStep5 4
+# The buttons, above and below their words.
+finger 1 down 800 727
+finger 1 up 800 727
+expect arpStep9 4
+expect arpStep14 4
+tick 30
+finger 1 down 438 697
+finger 1 up 438 697
+expect arpStep1 5
+expect arpStep2 0
+expect arpStep4 4
+expect gestures 0

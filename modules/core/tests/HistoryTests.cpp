@@ -186,6 +186,29 @@ TEST_CASE("Each A/B slot keeps its own undo history", "[history]") {
     CHECK_FALSE(h.canUndo());
 }
 
+TEST_CASE("An edit resumed after Undo is a step only if it moves on, and keeps the redo until then", "[history]") {
+    IntHistory h;
+    h.push(1);
+    REQUIRE(h.undo(2) == 1);
+    h.resume(1);
+    SECTION("nothing moved") {
+        h.closeResumed(1);
+        CHECK_FALSE(h.canUndo());
+        CHECK(h.redo(1) == 2);
+    }
+    SECTION("moved on") {
+        h.closeResumed(5);
+        CHECK_FALSE(h.canRedo());
+        CHECK(h.undo(5) == 1);
+    }
+    SECTION("another session began meanwhile") {
+        h = {};
+        h.closeResumed(5);
+        CHECK_FALSE(h.canUndo());
+    }
+    CHECK_FALSE(h.resumed());
+}
+
 TEST_CASE("Toggling A/B breaks a coalescing run", "[history]") {
     IntHistory h;
     h.pushCoalesced(0, 9u, 1000);

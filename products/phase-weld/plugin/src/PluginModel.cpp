@@ -148,11 +148,10 @@ hba::core::Level PluginModel::signalLevel(const Params& params) const {
     p[ParamId::auditionScene] = 0.0f;
     p[ParamId::monitorTrigger] = 0.0f;
     p[ParamId::deltaListen] = 0.0f;
-    // Never publish offline probes into the live FieldBusRegistry, and feed Peer-triggered patches through Sidechain.
-    p[ParamId::peerSendBus] = 0.0f;
+    // A Peer-triggered patch is keyed by the drums through the sidechain.
     if (p.choice(ParamId::triggerSource) >= static_cast<int>(TriggerSource::peer1))
         p[ParamId::triggerSource] = static_cast<float>(TriggerSource::sidechain);
-    auto engine = std::make_unique<Engine>();
+    auto engine = std::make_unique<Engine>(EngineUse::offline);
     engine->setParams(p);
     engine->prepare(kRate, kBlock);
     engine->setRoutes(processor_.playedRoutes());

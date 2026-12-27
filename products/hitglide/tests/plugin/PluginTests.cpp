@@ -570,6 +570,36 @@ TEST_CASE("A session's frozen hit plays even where the player had locked an earl
     CHECK(error < 1.0e-4f);
 }
 
+TEST_CASE("A session saved with Freeze on and nothing caught leaves no hit of the one before it", "[plugin][sample]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto empty = makeProcessor();
+    rc::PluginModel(*empty).set(rc::ParamId::freeze, 1.0f);
+    juce::MemoryBlock session;
+    empty->getStateInformation(session);
+
+    auto proc = makeProcessor();
+    rc::PluginModel model(*proc);
+    play(*proc, 0.5, 3000.0);
+    model.set(rc::ParamId::freeze, 1.0f);
+    play(*proc, 0.1);
+    rc::UserSample hit;
+    REQUIRE(proc->copyActiveLiveSample(hit));
+
+    proc->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    CHECK_FALSE(proc->copyActiveLiveSample(hit));
+    juce::MemoryBlock saved;
+    proc->getStateInformation(saved);
+    CHECK(saved.getSize() < session.getSize() + 1000); // the other session's audio is not in it
+    play(*proc, 0.1, 3000.0);
+    CHECK_FALSE(proc->copyActiveLiveSample(hit));
+    model.refreshVisuals();
+    CHECK_FALSE(model.visuals().engine.capturedLive);
+
+    model.set(rc::ParamId::freeze, 0.0f); // and it catches again
+    play(*proc, 0.5, 3000.0);
+    CHECK(proc->copyActiveLiveSample(hit));
+}
+
 TEST_CASE("A captured hit above full scale is saved whole", "[plugin][sample]") {
     rc::UserSample hot;
     hot.sampleRate = 48000.0;

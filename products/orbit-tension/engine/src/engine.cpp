@@ -1181,7 +1181,7 @@ struct Engine::Impl {
     ModCurves curves = defaultModCurves();
     ModSourceValues heldSources{};
     std::array<double, kModCount> prevModOut{};
-    hba::dsp::NoteStack noteStack;
+    hba::dsp::HeldKeys notes;
     int activeNote = -1;
     bool noteHeld = false;
     double targetKeyValue = 0.0;
@@ -1339,7 +1339,7 @@ struct Engine::Impl {
     void reset() noexcept HBA_NONBLOCKING {
         clearAudio();
         keySmooth.reset();
-        noteStack.clear();
+        notes.clear();
         for (auto& x : heldSources)
             x = 0.0;
         activeNote = -1;
@@ -1370,9 +1370,9 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING { impl_->clearAudio(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
 
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING {
     const int clamped = std::clamp(midiNote, 0, 127);
-    impl_->noteStack.push(clamped);
+    impl_->notes.press(clamped, channel);
     impl_->activeNote = clamped;
     impl_->noteHeld = true;
     impl_->targetKeyValue = keySourceValue(static_cast<double>(clamped));
@@ -1381,11 +1381,11 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->releasePpq = -1.0;
     ++impl_->noteSeed;
 }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    if (!impl_->noteStack.remove(midiNote))
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    if (!impl_->notes.release(midiNote, channel))
         return;
-    if (!impl_->noteStack.empty()) {
-        impl_->activeNote = impl_->noteStack.top();
+    if (!impl_->notes.empty()) {
+        impl_->activeNote = impl_->notes.top();
         impl_->targetKeyValue = keySourceValue(static_cast<double>(impl_->activeNote));
         return;
     }
@@ -1410,7 +1410,7 @@ void Engine::setAftertouch(float norm01) noexcept HBA_NONBLOCKING {
         std::clamp(static_cast<double>(norm01), 0.0, 1.0);
 }
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    impl_->noteStack.clear();
+    impl_->notes.clear();
     if (impl_->noteHeld && impl_->releasePpq < 0.0)
         impl_->releasePpq = impl_->notePpq;
     impl_->noteHeld = false;

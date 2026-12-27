@@ -272,7 +272,9 @@ class Side final : public Panel {
                   s.ready = state == ResampleState::ready;
                   s.working = state == ResampleState::rendering;
                   s.failed = state == ResampleState::failed;
-                  s.detail = s.ready ? choiceText(ctx, ParamId::loopBars) : std::string("Bounce");
+                  s.detail = s.ready ? hba::core::midiNoteName(ctx.model.resampleNote()) + " " +
+                                           choiceText(ctx, ParamId::loopBars)
+                                     : std::string("Bounce");
                   return s;
               },
               [&ctx] { ctx.model.startResample(); }, [&ctx] { ctx.model.dragResampledWav(); })),
@@ -291,9 +293,10 @@ class Side final : public Panel {
             ctx,
             [&ctx] {
                 const auto state = ctx.model.resampleState();
-                return std::string(state == ResampleState::ready       ? "Loop bounced to WAV, ready to drag"
-                                   : state == ResampleState::rendering ? "Bouncing the loop to WAV"
-                                                                       : "Bounce the loop to WAV");
+                return state == ResampleState::ready
+                           ? hba::core::midiNoteName(ctx.model.resampleNote()) + " loop bounced to WAV, ready to drag"
+                       : state == ResampleState::rendering ? std::string("Bouncing the loop to WAV")
+                                                           : std::string("Bounce the loop to WAV");
             },
             [&ctx] {
                 if (ctx.model.resampleState() != ResampleState::rendering)

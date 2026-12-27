@@ -12,6 +12,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace dt {
 
@@ -99,12 +100,16 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     TelemetrySnapshot visuals_{};
     int editing_ = 0;              // pattern or curve edits open
+    bool joined_ = false;          // the edit open joins the step of the press before it
     Snapshot editStart_{};         // the state a pattern or curve edit began on
     bool lastEditChanged_ = false; // the last pattern or curve edit changed something (a double-click joins it)
 
     // What the export would render now, and since when (message thread only).
     std::uint64_t exportSeenKey_ = 0;
     double exportSeenAt_ = 0.0;
+    // Asked for while the other kind rendered: one file is on offer at a time, so that render is dropped and this one
+    // starts once its thread has ended.
+    std::optional<ui::ExportKind> exportWaiting_;
     // Lets an asynchronous file chooser's answer reach this model only while it exists.
     std::shared_ptr<PluginModel*> self_ = std::make_shared<PluginModel*>(this);
 

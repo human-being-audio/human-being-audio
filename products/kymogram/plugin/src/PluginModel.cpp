@@ -12,7 +12,6 @@ namespace vn {
 
 PluginModel::PluginModel(PluginProcessor& processor) : StudioPluginModel(processor, presetCarries) {
     sample_ = processor_.samples.current();
-    seenLoads_ = processor_.samples.loads();
 }
 
 bool PluginModel::loadSampleFile(const std::string& path) {
@@ -48,13 +47,10 @@ void PluginModel::refreshVisuals() {
         processor_.bouncer.invalidate();
     }
     // A file the player just loaded is what they want to hear: the source moves to it, as one undo step.
-    if (const auto loads = processor_.samples.loads(); loads != seenLoads_) {
-        seenLoads_ = loads;
-        if (static_cast<int>(std::lround(get(ParamId::source))) != kUserSource) {
-            begin(ParamId::source);
-            set(ParamId::source, static_cast<float>(kUserSource));
-            end(ParamId::source);
-        }
+    if (processor_.samples.takeLoad() && static_cast<int>(std::lround(get(ParamId::source))) != kUserSource) {
+        begin(ParamId::source);
+        set(ParamId::source, static_cast<float>(kUserSource));
+        end(ParamId::source);
     }
     invalidateRest();
 }

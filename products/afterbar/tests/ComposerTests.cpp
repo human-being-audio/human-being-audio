@@ -703,6 +703,42 @@ TEST_CASE("A paid request survives editor closure and a reopened window sees it 
     CHECK(s.p.book.get().lane().takes.empty());
 }
 
+TEST_CASE("Every paid take a recall overtakes can be recovered, the first one first", "[durable]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Song song;
+    song.bars = 1;
+    song.lane().a = std::make_shared<Clip>(Clip{song.grid, 1, {{0, 41, 60, 98}}});
+    std::atomic<int> calls = 0, answered = 0;
+    Session s(song);
+    s.p.account->connect("offline", false).get();
+    s.p.services.request = [&](auto&, auto&, std::stop_token stop) -> std::string {
+        const int call = ++calls;
+        while (answered < call && !stop.stop_requested())
+            juce::Thread::sleep(1);
+        return R"({"status":"completed","usage":{"input_tokens":20,"output_tokens":44},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[{\"track\":2,\"title\":\"Paid )" +
+               std::to_string(call) + R"(\",\"idea\":\"Carry\",\"bars\":[[4,40,480,96]]}]}"}]}]})";
+    };
+    for (int take = 1; take <= 2; ++take) {
+        control(*s.window, "Generate").onClick();
+        untilUI([&] { return calls == take; });
+        auto recalled = song;
+        recalled.brief = "Recall " + std::to_string(take);
+        const auto bytes = saveSong(recalled);
+        s.p.setStateInformation(bytes.data(), int(bytes.size()));
+        answered = take;
+        untilUI([&] { return !s.p.running && !s.p.completed; });
+    }
+    for (const char* name : {"Paid 1", "Paid 2"}) {
+        INFO(name);
+        untilUI([&] { return control(*s.window, "Regenerate").getButtonText() == "Recover take"; });
+        control(*s.window, "Regenerate").onClick();
+        REQUIRE(s.p.book.get().lane().takes.size() == 1);
+        CHECK(s.p.book.get().lane().takes.front().name == name);
+    }
+    CHECK(control(*s.window, "Regenerate").getButtonText() != "Recover take");
+    CHECK(calls == 2);
+}
+
 namespace {
 const auto dot = juce::String::fromUTF8(" \xc2\xb7 ");
 // One bar of a recording on Bass's A and nothing else.
@@ -959,6 +995,41 @@ TEST_CASE("Split mix's parts word runs Identify parts", "[compose-sentence]") {
     CHECK(control(sheet, "Apply").getButtonText() == "Analyse audio");
     control(sheet, "Cancel").onClick();
     REQUIRE_FALSE(sheet.isVisible());
+}
+
+TEST_CASE("A paid analysis waits for the next window until its review is answered", "[durable]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    std::atomic<int> calls = 0;
+    Session s(audioOnly());
+    s.p.account->connect("offline", false).get();
+    s.p.services.request = [&](auto&, auto&, std::stop_token) -> std::string {
+        ++calls;
+        return R"({"status":"completed","usage":{"input_tokens":10,"output_tokens":15},"output":[{"type":"message","content":[{"type":"output_text","text":"{\"parts\":[{\"name\":\"Bass\",\"voice\":\"mono\",\"character\":\"Plucked.\"}]}"}]}]})";
+    };
+    mode(*s.window, Mode::extract).onClick();
+    control(*s.window, "Split into").onClick();
+    const auto dialog = [&]() -> juce::Component& { return *test::byId(*s.window, "Panel"); };
+    control(dialog(), "Apply").onClick(); // Analyse audio
+    untilUI([&] { return calls == 1 && !s.p.running && !s.p.completed && dialog().isVisible(); });
+    const auto before = s.p.book.get();
+    const auto asked = control(dialog(), "Apply").getButtonText();
+    for (int window = 0; window < 2; ++window) {
+        s.open();
+        untilUI([&] { return dialog().isVisible(); });
+        CHECK(control(dialog(), "Apply").getButtonText() == asked);
+    }
+    SECTION("Used, it is spent") {
+        control(dialog(), "Apply").onClick();
+        CHECK_FALSE(s.p.book.get() == before);
+    }
+    SECTION("Dismissed, it is gone") {
+        control(dialog(), "Cancel").onClick();
+        CHECK(s.p.book.get() == before);
+    }
+    s.open();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
+    CHECK_FALSE(dialog().isVisible());
+    CHECK(calls == 1);
 }
 
 TEST_CASE("Screenshots: the request in every mode, at both sizes", "[.shots]") {

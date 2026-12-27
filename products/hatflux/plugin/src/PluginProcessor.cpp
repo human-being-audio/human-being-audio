@@ -58,16 +58,7 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
         triggerAsyncUpdate();
 }
 
-void PluginProcessor::handleAsyncUpdate() {
-    if (pendingStateReload_.exchange(false, std::memory_order_acq_rel)) {
-        learn_.restore(state.state);
-        grooveLocked_.store(static_cast<bool>(state.state.getProperty(kGrooveLockProp, false)),
-                            std::memory_order_release);
-        presets.reloadFromState();
-        history = {};
-    }
-    syncQualityLatency();
-}
+void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     renderQuality.prepare(isNonRealtime());
@@ -79,7 +70,7 @@ void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     expression_ = {};
     hitCmd_.store(kNoCmd, std::memory_order_relaxed);
     chickVel_.store(0.0f, std::memory_order_relaxed);
-    touchCmd_.store(kNoCmd, std::memory_order_relaxed);
+    touchPlayed_ = kNoCmd;
 
     const Params snap = values_.snapshot();
     lastBendSt_ = kBendSemitones[static_cast<std::size_t>(snap.choice(ParamId::bendRange))];
@@ -106,7 +97,7 @@ void PluginProcessor::reset() {
     expression_ = {};
     hitCmd_.store(kNoCmd, std::memory_order_relaxed);
     chickVel_.store(0.0f, std::memory_order_relaxed);
-    touchCmd_.store(kNoCmd, std::memory_order_relaxed);
+    touchPlayed_ = kNoCmd;
     lastMpe_ = mpe.on();
     midiParser_.reset(lastBendSt_);
     midiParser_.setMpe(lastMpe_);
@@ -252,7 +243,8 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     }
     if (const float cv = chickVel_.exchange(0.0f, std::memory_order_acq_rel); cv > 0.01f)
         engine_.triggerPedalChick(cv);
-    if (const std::uint32_t tCmd = touchCmd_.exchange(kNoCmd, std::memory_order_acq_rel); tCmd != kNoCmd) {
+    if (const std::uint32_t tCmd = touchCmd_.load(std::memory_order_acquire); tCmd != touchPlayed_) {
+        touchPlayed_ = tCmd;
         const bool active = (tCmd & 0x10000u) != 0u;
         const float strike = static_cast<float>(tCmd & 0xffu) / 200.0f;
         const float clutch = static_cast<float>((tCmd >> 8) & 0xffu) / 200.0f;
@@ -293,22 +285,17 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     if (!tree.isValid())
         return false;
     state.replaceState(tree);
+    learn_.restore(tree);
+    grooveLocked_.store(static_cast<bool>(tree.getProperty(kGrooveLockProp, false)), std::memory_order_release);
     curves.reloadFromState();
     groove.reloadFromState();
     modulation.reloadFromState();
     bouncer.invalidate();
-    const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-    if (mm == nullptr || mm->isThisTheMessageThread()) {
-        learn_.restore(state.state);
-        grooveLocked_.store(static_cast<bool>(state.state.getProperty(kGrooveLockProp, false)),
-                            std::memory_order_release);
-        presets.reloadFromState();
-        history = {};
+    if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        mm == nullptr || mm->isThisTheMessageThread())
         syncQualityLatency();
-    } else {
-        pendingStateReload_.store(true, std::memory_order_release);
+    else
         triggerAsyncUpdate();
-    }
     return true;
 }
 

@@ -151,9 +151,9 @@ void SampleStore::publish(std::shared_ptr<const SampleData> sample, const juce::
         packed_ = packed;
         note_ = std::move(note);
         engine_.setUserSample(current_, generation_);
+        if (loaded)
+            loads_.fetch_add(1, std::memory_order_acq_rel);
     }
-    if (loaded)
-        loads_.fetch_add(1, std::memory_order_acq_rel);
 }
 
 void SampleStore::appendState(juce::ValueTree& session) const {
@@ -243,6 +243,10 @@ bool SampleStore::unpack(const juce::ValueTree& child, Source& source) {
 
 void SampleStore::restoreState(juce::ValueTree& session) {
     request_.fetch_add(1, std::memory_order_acq_rel); // a load still reading loses to the session
+    {
+        const std::lock_guard<std::mutex> guard(lock_);
+        takeLoad();
+    }
     auto child = session.getChildWithName(kChildName);
     if (child.isValid())
         session.removeChild(child, nullptr);

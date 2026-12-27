@@ -179,25 +179,36 @@ struct SequencerRuntime {
         releaseUnheld(pedals, latch);
     }
 
-    void clearMember(int member) noexcept HBA_NONBLOCKING {
-        const auto removeMember = [member](Keys& keys, int& count) noexcept HBA_NONBLOCKING {
+    // Forgets the keys of every member `letGo` names, held, latched or playing.
+    template <class LetGo> void removeKeys(const LetGo& letGo) noexcept HBA_NONBLOCKING {
+        const auto removeFrom = [&letGo](Keys& keys, int& count) noexcept HBA_NONBLOCKING {
             int keep = 0;
             for (int i = 0; i < count; ++i) {
                 const auto key = keys[static_cast<std::size_t>(i)];
-                if (key.member != member)
+                if (!letGo(key.member))
                     keys[static_cast<std::size_t>(keep++)] = key;
             }
             count = keep;
         };
-        removeMember(held, heldCount);
-        removeMember(pool, poolCount);
+        removeFrom(held, heldCount);
+        removeFrom(pool, poolCount);
         int keep = 0;
         for (int i = 0; i < activeNoteCount; ++i) {
             const auto voice = activeNotes[static_cast<std::size_t>(i)];
-            if (voice.key.member != member)
+            if (!letGo(voice.key.member))
                 activeNotes[static_cast<std::size_t>(keep++)] = voice;
         }
         activeNoteCount = keep;
+    }
+
+    void clearMember(int member) noexcept HBA_NONBLOCKING {
+        removeKeys([member](int of) noexcept HBA_NONBLOCKING { return of == member; });
+    }
+
+    // Leaves only the keys Touch Play holds now, and what they play.
+    void clearMidi() noexcept HBA_NONBLOCKING {
+        removeKeys([](int of) noexcept HBA_NONBLOCKING { return of != hba::dsp::MemberNotes::kAudition; });
+        syncPoolFromHeld();
     }
 
     void clearAll(SeqEventQueue& out) noexcept HBA_NONBLOCKING {

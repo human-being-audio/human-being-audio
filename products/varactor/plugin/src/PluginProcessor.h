@@ -113,9 +113,11 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     int blockSize_ = 512;
     hba::host::StandaloneClock clock_{132.0};
     std::atomic<double> lastBpm_{132.0};
-    std::atomic<bool> pendingStateReload_{false};
     std::atomic<float> pendingPing_{0.0f};
+    // What the editor holds, and what of it the engine was last told: forgotten with the engine's notes, so that a
+    // chord still held starts again.
     std::atomic<std::uint32_t> touchCmd_{kNoTouchCmd};
+    std::uint32_t touchPlayed_ = kNoTouchCmd;
     std::array<float, 2048> monoScratchR_{};
 
     hba::host::MidiExpressionParser midiParser_{2.0f};

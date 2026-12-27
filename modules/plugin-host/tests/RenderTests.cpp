@@ -5,9 +5,9 @@
 // (hba_realtime_probe, cmake/StudioHelpers.cmake), each block plays from a nonblocking function, so anything under
 // processBlock or processBlockBypassed that allocates, locks or calls the system ends the test with its stack.
 //
-// Then what a player lets go of while the plug-in is bypassed, and what a host's reset leaves: neither may leave a note
-// sounding, a pedal down or a wheel moved. Last, notes and controllers a host sends in a block of no samples, as some
-// do to pass changes on while nothing plays.
+// Then what a player lets go of while the plug-in is bypassed, and what a host's reset or a new prepare leaves: none
+// may leave a note sounding, a pedal down or a wheel moved. Last, notes and controllers a host sends in a block of no
+// samples, as some do to pass changes on while nothing plays.
 #include <hba/dsp/nonblocking.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -177,6 +177,9 @@ constexpr double kLongestTail = 10.0;
 // has none. A host built on JUCE's graph calls that one whichever the plug-in has.
 enum class Bypass { parameter, block };
 
+// How a host starts a plug-in afresh: its reset, or a new prepare, as when its sample rate or its buffer changes.
+enum class Afresh { reset, prepare };
+
 // One instance as it opens, its transport stopped and every bus on, a sidechain included. One that opens on a program
 // that rings for longer than a test can wait, or for ever, plays its first that does not. An effect may have none: one
 // that feeds itself back in every program never has to fall silent.
@@ -190,7 +193,7 @@ class Take {
         REQUIRE((fallsSilent() || !instrument_));
         transport_.start(kRate);
         processor_->setPlayHead(&transport_);
-        processor_->prepareToPlay(kRate, kMaxBlock);
+        startAfresh(Afresh::prepare);
         midi_.ensureSize(static_cast<std::size_t>(kMidiReserve));
         audio_.setSize(std::max(processor_->getTotalNumInputChannels(), processor_->getTotalNumOutputChannels()),
                        kMaxBlock);
@@ -199,6 +202,12 @@ class Take {
 
     juce::AudioProcessor& plugin() { return *processor_; }
     bool instrument() const { return instrument_; }
+    void startAfresh(Afresh how) {
+        if (how == Afresh::reset)
+            processor_->reset();
+        else
+            processor_->prepareToPlay(kRate, kMaxBlock);
+    }
 
     void press() {
         midi_.addEvent(juce::MidiMessage::noteOn(1, kNote, static_cast<std::uint8_t>(100)), 0);
@@ -320,7 +329,7 @@ std::vector<Fault> whatHangs(Bypass way) {
     std::vector<Fault> faults;
     // What it plays with nothing asked of it: a tape hisses.
     const float alone = Take(way).play(kListenSeconds);
-    const auto silent = [&faults, alone](const char* when, float peak) {
+    const auto silent = [&faults, alone](const std::string& when, float peak) {
         if (!(peak < kSilence + alone))
             faults.push_back({when, peak});
     };
@@ -343,14 +352,15 @@ std::vector<Fault> whatHangs(Bypass way) {
         take.strike();
         silent("a tail after a key struck and let go since the bypass", take.afterTail());
     }
-    {
+    for (const auto how : {Afresh::reset, Afresh::prepare}) {
+        const std::string started = how == Afresh::reset ? "a reset" : "a new prepare";
         Take take(way);
         take.press();
         take.play(kHeldSeconds, true);
-        take.plugin().reset();
-        silent("after a reset with the key and the pedal down", take.play(kListenSeconds));
+        take.startAfresh(how);
+        silent("after " + started + " with the key and the pedal down", take.play(kListenSeconds));
         take.strike();
-        silent("a tail after a key struck and let go since the reset", take.afterTail());
+        silent("a tail after a key struck and let go since " + started, take.afterTail());
     }
     {
         // Told twice to let go, wheels that heard it the first time change nothing.
@@ -369,18 +379,19 @@ std::vector<Fault> whatHangs(Bypass way) {
         silent("what the wheels, let go in a bypass, change when let go again after it",
                once.playBeside(twice, kListenSeconds));
     }
-    {
+    for (const auto how : {Afresh::reset, Afresh::prepare}) {
         Take once(way), twice(way);
         for (auto* take : {&once, &twice}) {
             take->moveWheels(true);
             take->play(kHeldSeconds);
-            take->plugin().reset();
+            take->startAfresh(how);
         }
         twice.moveWheels(false);
         twice.resetControllers();
         once.press();
         twice.press();
-        silent("what the wheels, moved before a reset, change when let go after it",
+        silent(std::string("what the wheels, moved before ") + (how == Afresh::reset ? "a reset" : "a new prepare") +
+                   ", change when let go after it",
                once.playBeside(twice, kListenSeconds));
     }
     return faults;
@@ -415,7 +426,7 @@ TEST_CASE("An effect plays a mono input onto its stereo output in blocks of ever
     CHECK_FALSE(fault.has_value());
 }
 
-TEST_CASE("Nothing let go in a bypass, or held at a reset, sounds on", "[render][bypass][reset]") {
+TEST_CASE("Nothing let go in a bypass, or held at a reset or a new prepare, sounds on", "[render][bypass][reset]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
     REQUIRE(plugin != nullptr);

@@ -13,6 +13,7 @@ import tempfile
 import textwrap
 import unittest
 import urllib.error
+from email.message import Message
 from pathlib import Path
 from unittest import mock
 
@@ -486,6 +487,25 @@ class StoreTests(Kept):
         self.assertEqual(self.packed().keys(), packed.keys())
         self.keep()
         self.assertEqual(len(self.shelved()), 7)
+
+    def test_an_index_half_uploaded_is_replaced_by_the_next_bundle(self):
+        # GitHub lists an upload that was cut off as a "starter" asset, and has no bytes to give for it.
+        def refuse(request):
+            if request.full_url.endswith(f"/assets/{index}"):
+                raise urllib.error.HTTPError(request.full_url, 404, "Not Found", Message(), io.BytesIO(b"{}"))
+            return self.open_url(request)
+
+        self.filled()
+        self.shelved()[payloads.INDEX]["state"] = "starter"
+        index = self.shelved()[payloads.INDEX]["id"]
+        with mock.patch.object(archive, "open_url", refuse):
+            printed, said = self.main("restore", str(self.manifest_file()), "--draft", str(STAGING))
+            self.assertEqual(printed, "{}\n", said)
+            self.build(b"next")
+            self.keep()
+        self.assertEqual(self.shelved()[payloads.INDEX]["state"], "uploaded")
+        self.new_run()
+        self.assertEqual(self.built(self.restore()[1]), [])
 
     def test_another_editions_products_stay_until_the_catalogue_lets_them_go(self):
         self.filled()

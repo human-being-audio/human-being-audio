@@ -109,14 +109,14 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
             controls->finish();
     }
 
-    void beginMatrixEdit() override { recordUndoBoundary(); }
+    void beginMatrixEdit() override { this->openEdit(matrixEdit_); }
     void endMatrixEdit() override {
         if (auto* controls = depthControls())
             controls->finish();
-        this->dropIfUnchanged();
+        this->closeEdit(matrixEdit_);
     }
-    void beginCurveEdit() override { recordUndoBoundary(); }
-    void endCurveEdit() override { this->dropIfUnchanged(); }
+    void beginCurveEdit() override { this->openEdit(curveEdit_); }
+    void endCurveEdit() override { this->closeEdit(curveEdit_); }
 
     hba::core::MidiLearn* midiLearn() const override {
         if constexpr (requires { processor_.midiLearn().table(); })
@@ -141,7 +141,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     void loadPreset(int index) override {
         if (index < 0 || index >= std::ssize(processor_.presets.all()))
             return;
-        recordUndoBoundary();
+        this->recordUndoBoundary();
         processor_.presets.load(index);
         restored();
         this->dropIfUnchanged();
@@ -150,7 +150,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     void stepPreset(int delta) override {
         if (delta == 0 || processor_.presets.all().empty())
             return;
-        recordUndoBoundary();
+        this->recordUndoBoundary();
         processor_.presets.step(delta);
         restored();
         this->dropIfUnchanged();
@@ -176,15 +176,21 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     bool canUndo() const override { return processor_.history.canUndo(); }
     bool canRedo() const override { return processor_.history.canRedo(); }
     void undo() override {
-        if (const auto target = processor_.history.undo(captureSnapshot()))
-            restore(*target);
+        this->moveThroughHistory([this] {
+            if (const auto target = processor_.history.undo(captureSnapshot()))
+                restore(*target);
+        });
     }
     void redo() override {
-        if (const auto target = processor_.history.redo(captureSnapshot()))
-            restore(*target);
+        this->moveThroughHistory([this] {
+            if (const auto target = processor_.history.redo(captureSnapshot()))
+                restore(*target);
+        });
     }
     bool isSlotB() const override { return processor_.history.isSlotB(); }
-    void toggleAB() override { restore(processor_.history.toggleAB(captureSnapshot())); }
+    void toggleAB() override {
+        this->moveThroughHistory([this] { restore(processor_.history.toggleAB(captureSnapshot())); });
+    }
     void copyAB() override { processor_.history.copyActiveToOther(captureSnapshot()); }
 
     float mutateAmount() const override { return sessionMutateAmount(processor_.state.state); }
@@ -238,11 +244,6 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     // (a finished render) is let go.
     virtual void restored() {}
 
-    virtual void recordUndoBoundary() {
-        if (!this->applyingSnapshot_)
-            processor_.history.push(captureSnapshot());
-    }
-
     // Asks for a name, starting from the preset the session shows, or `untitled` while it shows none.
     void savePresetAs(const std::string& untitled) {
         const auto current = processor_.presets.currentName();
@@ -265,6 +266,7 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
         restored();
     }
 
+    bool matrixEdit_ = false, curveEdit_ = false; // open, from a press to its release
     std::span<const hba::core::Renamed> renamedFavourites_;
     UserLibrary library_{hba::product::name};
     PresetSaveDialog saveDialog_;

@@ -624,7 +624,6 @@ struct Browser::Files : juce::Timer {
     DragJob asked;
     std::uint64_t askedAt{};
     Generation exportAsked{};
-    bool exportCancelled{};
     // The job the prints would read now and whether each newest print was made from it, worked out again only when
     // the kit's print revision or the newest prints change: a still editor asks nothing of them.
     std::optional<DragJob> current;
@@ -1443,17 +1442,6 @@ void Browser::change(const Kit& next, bool rebuild) {
         loadKit();
     update();
 }
-void Browser::beginKitEdit() {
-    if (std::exchange(editing, true))
-        return;
-    host.rememberKit();
-}
-void Browser::endKitEdit() {
-    if (!std::exchange(editing, false))
-        return;
-    if (host.history.dropIfUnchanged(host.snapshot()))
-        ++changed;
-}
 void Browser::lockPad(Id i, bool on) {
     if (i >= kPads)
         return;
@@ -1924,9 +1912,11 @@ Path Browser::patternFile() const {
     return files->midi;
 }
 
-void Browser::exportKit(const Path& parent) {
-    if (!hasKit() || work->building || !host.prepared())
-        return warn("Export the kit once its sounds are prepared and the audio device is running.");
+bool Browser::exportKit(const Path& parent) {
+    if (!hasKit() || work->building || !host.prepared()) {
+        warn("Export the kit once its sounds are prepared and the audio device is running.");
+        return false;
+    }
     std::array<Text, kPads> names;
     SoundKeys keys{};
     for (Id i = 0; i < kPads; ++i)
@@ -1942,7 +1932,6 @@ void Browser::exportKit(const Path& parent) {
     auto params = preset.params;
     const float wheel = host.midiLearn().exportWheel(params[macroParam(0)]);
     files->exportAsked = ++files->exportId;
-    files->exportCancelled = false;
     files->exportDone = 0;
     files->exportCount = 0;
     files->exporter.request({files->exportAsked,
@@ -1954,12 +1943,13 @@ void Browser::exportKit(const Path& parent) {
                              {host.playedRoutes(), preset.curves, wheel},
                              names,
                              beatTempo(params, host.sampler)});
+    return true;
 }
 Browser::ExportState Browser::exportState() const {
     ExportState out;
     const auto done = files->exporter.latest();
     const bool finished = done && done->ticket == files->exportAsked;
-    out.running = files->exportAsked && !files->exportCancelled && !finished;
+    out.running = files->exportAsked && !finished;
     out.done = files->exportDone.load();
     out.count = files->exportCount.load();
     if (finished) {

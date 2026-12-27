@@ -11,6 +11,7 @@
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/last_value.h>
 #include <hba/dsp/member_notes.h>
+#include <hba/dsp/note_stack.h>
 #include <hba/dsp/oversampling.h>
 #include <hba/dsp/random.h>
 
@@ -23,6 +24,8 @@
 namespace ss {
 
 namespace {
+
+inline constexpr int kAudition = hba::dsp::MemberNotes::kAudition;
 
 enum class VoiceRole : std::uint8_t {
     closedHat = 0,
@@ -287,7 +290,7 @@ struct Engine::Impl {
     std::array<Finger, 17> fingers{};
     hba::dsp::MemberPedals pedals{};
     hba::dsp::MemberNotes members{};
-    int heldKeys = 0;
+    hba::dsp::HeldKeys heldKeys{}; // every key but a member's, all on channel 1
     bool lanesHeld = false; // a key started the lanes and has not let them go
 
     // Touch Play surface state
@@ -316,7 +319,7 @@ struct Engine::Impl {
 
     // Sends the Envelope lanes past their sustain point once the last key played is let go.
     void releaseLanesIfIdle() noexcept HBA_NONBLOCKING {
-        if (lanesHeld && heldKeys == 0 && !touchActive && members.top().note < 0) {
+        if (lanesHeld && heldKeys.empty() && !touchActive && members.top().note < 0) {
             modClock.releasePpq = modClock.notePpq;
             lanesHeld = false;
         }
@@ -325,7 +328,7 @@ struct Engine::Impl {
     void reset() noexcept HBA_NONBLOCKING {
         nextAge = 1;
         lanesHeld = false;
-        heldKeys = 0;
+        heldKeys.clear();
         touchActive = false;
         touchRetrigTimer = 0.0;
         chokeFlash = 0.0f;
@@ -378,7 +381,7 @@ struct Engine::Impl {
         return bestIdx;
     }
 
-    // The fingers of an MPE controller, a channel each, play one kit. Channel 1's loop and auditions stay out of it.
+    // The fingers of an MPE controller, a channel each, play one kit. The loop and auditions stay out of it.
     static bool sameHands(int a, int b) noexcept HBA_NONBLOCKING { return (a > 1) == (b > 1); }
 
     void chokeOpenHats(int channel) noexcept HBA_NONBLOCKING {
@@ -422,7 +425,7 @@ struct Engine::Impl {
         v.fromGroove = fromGroove;
         v.role = role;
         v.midiNote = midiNote;
-        v.channel = std::clamp(channel, 1, 16);
+        v.channel = std::clamp(channel, kAudition, 16);
         v.contact = {};
         if (v.channel > 1) {
             v.contact.felt = fingers[static_cast<std::size_t>(v.channel)];
@@ -621,7 +624,7 @@ void Engine::setGroove(const GroovePattern& groove) noexcept HBA_NONBLOCKING { i
 void Engine::setOversamplingOverride(int factor) noexcept HBA_NONBLOCKING { impl_->osOverride = factor; }
 
 void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING {
-    if (impl_->heldKeys == 0 && impl_->members.top().note < 0) {
+    if (impl_->heldKeys.empty() && impl_->members.top().note < 0) {
         impl_->modClock.notePpq = 0.0;
         impl_->modClock.noteSec = 0.0;
         impl_->modClock.releasePpq = -1.0;
@@ -632,7 +635,7 @@ void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONB
         impl_->members.push(midiNote, channel, velocity);
         impl_->dispatchMidiNote(midiNote, velocity, channel);
     } else {
-        impl_->heldKeys = std::min(16, impl_->heldKeys + 1);
+        impl_->heldKeys.press(midiNote, 1);
         if (impl_->cachedParams.choice(ParamId::grooveMode) == static_cast<int>(GrooveMode::off))
             impl_->dispatchMidiNote(midiNote, velocity, 1);
     }
@@ -650,20 +653,22 @@ void Engine::noteOff(int midiNote, int channel, float lift) noexcept HBA_NONBLOC
             v.contact.lift = std::clamp(static_cast<double>(lift), 0.0, 1.0);
         }
     } else {
-        impl_->heldKeys = std::max(0, impl_->heldKeys - 1);
+        impl_->heldKeys.release(midiNote, 1);
     }
     impl_->releaseLanesIfIdle();
 }
 
 void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING {
     if (!member) {
-        impl_->heldKeys = 0;
-        impl_->touchActive = false;
-        impl_->grooveSeq.reset();
+        impl_->heldKeys.clear();
+        if (!impl_->touchActive)
+            impl_->grooveSeq.reset();
     }
     impl_->members.clearMidi(member);
     for (auto& v : impl_->voices) {
-        if (!member || v.channel == member) {
+        // Touch Play's own hits, and the loop while it holds it, are the editor's.
+        const bool audition = v.channel == kAudition || (v.fromGroove && impl_->touchActive);
+        if (member ? v.channel == member : !audition) {
             v.choking = true;
             v.contact.down = false;
             if (v.channel > 1) {
@@ -748,8 +753,8 @@ void Engine::setTouchPlayState(bool active, float strikePos, float clutchOpen) n
     impl_->touchClutch = std::clamp(clutchOpen, 0.0f, 1.0f);
     if (active && !wasActive) {
         const VoiceRole role = (impl_->touchClutch >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
-        impl_->fireVoice(role, role == VoiceRole::openHat ? 46 : 42, 0.88f, 1, impl_->touchClutch, impl_->touchStrike,
-                         role == VoiceRole::closedHat, 1.0f);
+        impl_->fireVoice(role, role == VoiceRole::openHat ? 46 : 42, 0.88f, kAudition, impl_->touchClutch,
+                         impl_->touchStrike, role == VoiceRole::closedHat, 1.0f);
         impl_->touchRetrigTimer = 0.14;
     }
     impl_->releaseLanesIfIdle();
@@ -784,7 +789,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
         d.touchRetrigTimer -= static_cast<double>(numSamples) * invSr;
         if (d.touchRetrigTimer <= 0.0) {
             const VoiceRole role = (d.touchClutch >= 0.42f) ? VoiceRole::openHat : VoiceRole::closedHat;
-            d.fireVoice(role, role == VoiceRole::openHat ? 46 : 42, 0.78f, 1, d.touchClutch, d.touchStrike,
+            d.fireVoice(role, role == VoiceRole::openHat ? 46 : 42, 0.78f, kAudition, d.touchClutch, d.touchStrike,
                         role == VoiceRole::closedHat, 1.0f);
             d.touchRetrigTimer = 0.16 + 0.22 * static_cast<double>(d.touchClutch);
         }
@@ -920,7 +925,7 @@ void Engine::process(const Params& params, const Transport& transport, const Exp
     const bool gChoke = params.on(ParamId::grooveChoke);
     const bool shouldRunGroove =
         (gMode == GrooveMode::latchLoop) ||
-        (gMode == GrooveMode::topLoop && (d.heldKeys > 0 || d.touchActive || transport.playing));
+        (gMode == GrooveMode::topLoop && (!d.heldKeys.empty() || d.touchActive || transport.playing));
 
     const double follow = 1.0 - std::exp(-invSr / 0.003);
     const double colourPole = 1.0 - std::exp(-law::kTwoPi * 3600.0 * invSr);
