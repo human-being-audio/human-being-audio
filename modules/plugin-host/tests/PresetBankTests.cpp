@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <barrier>
 #include <memory>
 #include <optional>
@@ -119,6 +120,14 @@ struct DefaultsOpen : ByFile {
     static constexpr bool loadsOpening = false;
 };
 
+struct Counted : DefaultsOpen {
+    static inline std::atomic<int> parsed{0};
+    static std::optional<Patch> parse(std::string_view json, std::string* error) {
+        ++parsed;
+        return parsePatch(json, error);
+    }
+};
+
 struct Processor final : juce::AudioProcessor {
     Processor() : juce::AudioProcessor(BusesProperties()) {}
     const juce::String getName() const override { return "Bank"; }
@@ -196,6 +205,35 @@ TEST_CASE("A bank lists its opening preset first, then by category and name, the
     hba::host::StudioPresetBank<ByFile> byFile(session.processor.state);
     CHECK(names(byFile) == std::vector<std::string>{"Bass/Beta", "Init/Init", "Leads/Zeta", "Leads/New Name",
                                                     "Bass/Alpha", "User/Zed", "User/Abe", "User/Mine"});
+}
+
+TEST_CASE("Instances opened at once read the factory's presets once between them, each into a bank of its own",
+          "[preset-bank]") {
+    using Bank = hba::host::StudioPresetBank<Counted>;
+    constexpr std::size_t kInstances = 8;
+    Session session;
+    std::array<Processor, kInstances> processors;
+    std::array<std::unique_ptr<Bank>, kInstances> banks;
+    std::barrier start(static_cast<std::ptrdiff_t>(kInstances));
+    std::vector<std::thread> threads;
+    for (std::size_t i = 0; i < kInstances; ++i)
+        threads.emplace_back([&, i] {
+            start.arrive_and_wait();
+            banks[i] = std::make_unique<Bank>(processors[i].state);
+        });
+    for (auto& thread : threads)
+        thread.join();
+
+    CHECK(Counted::parsed == static_cast<int>(kResources.size()));
+    const std::vector<std::string> factory{"Init/Init", "Leads/Zeta", "Bass/Beta", "Leads/New Name", "Bass/Alpha"};
+    for (const auto& bank : banks)
+        CHECK(names(*bank) == factory);
+
+    const_cast<std::vector<Patch>&>(banks[0]->all())[0].name = "Changed"; // the bank's own, not const
+    CHECK(names(*banks[1]) == factory);
+    CHECK(names(Bank(session.processor.state)) == factory);
+    banks[0]->scan();
+    CHECK(names(*banks[0]) == factory);
 }
 
 TEST_CASE("A bank with no opening preset opens on its first, and an unnamed session shows no name", "[preset-bank]") {

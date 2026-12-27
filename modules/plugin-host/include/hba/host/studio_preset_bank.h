@@ -82,8 +82,8 @@ template <class Traits> class StudioPresetBank {
     StudioPresetBank(const StudioPresetBank&) = delete;
     StudioPresetBank& operator=(const StudioPresetBank&) = delete;
 
-    // Reads the factory bank and the player's folder again. The preset a new instance opens on leads the list (and its
-    // category, the first), so the arrows beside its name walk on from it and come back to it.
+    // Reads the player's folder again, after the factory bank. The preset a new instance opens on leads the list (and
+    // its category, the first), so the arrows beside its name walk on from it and come back to it.
     void scan() {
         std::optional<std::pair<std::string, std::string>> selected;
         if (selected_ >= 0 && selected_ < std::ssize(presets_)) {
@@ -91,10 +91,7 @@ template <class Traits> class StudioPresetBank {
             selected.emplace(preset.name, preset.category);
         }
         const bool wasUser = selected_ >= factoryCount_;
-        const auto factory = Traits::factory();
-        presets_ = scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
-                                              parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile,
-                                              hba::core::firstPreset<Traits>());
+        presets_ = factoryPresets();
         factoryCount_ = static_cast<int>(presets_.size());
         appendUserPresets(presets_, userDirectory(), parseUser, kUserPresetCategory.data(),
                           userOrder() == PresetOrder::byName);
@@ -224,6 +221,17 @@ template <class Traits> class StudioPresetBank {
             return Traits::userOrder;
         else
             return Traits::order;
+    }
+
+    // The factory's presets never change, so a process reads them once, for its first instance.
+    static const std::vector<Preset>& factoryPresets() {
+        static const auto presets = [] {
+            const auto factory = Traits::factory();
+            return scanFactoryPresets<Preset>(factory.names, factory.originalFilenames, factory.count, factory.resource,
+                                              parseFactory, Traits::categoryRank, Traits::order == PresetOrder::byFile,
+                                              hba::core::firstPreset<Traits>());
+        }();
+        return presets;
     }
 
     static std::optional<Preset> parseFactory(std::string_view json) { return Traits::parse(json, nullptr); }
