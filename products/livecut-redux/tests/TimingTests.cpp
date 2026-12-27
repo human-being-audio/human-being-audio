@@ -345,8 +345,7 @@ std::int64_t firstMismatch(const Bench& bench) {
 }
 
 // Every cut of a 174.5 bpm run (a tempo whose grid falls between frames) in `block`-frame blocks (0: scattered sizes).
-void checkSteadyGrid(double rate, int block) {
-    const auto studio = GENERATE(false, true);
+void checkSteadyGrid(double rate, int block, bool studio) {
     const auto spectral = GENERATE(false, true);
     const auto procedure = GENERATE(0, 1, 2, 3, 4, 5);
     Setup setup{studio, spectral, procedure};
@@ -375,13 +374,24 @@ void checkTransport(const Timeline& timeline, double secs) {
 }
 } // namespace
 
-TEST_CASE("Every cut is heard on the host's grid, the reported latency later, in every mode, rate and block size",
+// Each test case has a time limit of its own, so these four share the sweep out evenly: 96 kHz is about as many samples
+// as 44.1 and 48 kHz together. A block of 0 is scattered sizes, odd and tiny.
+TEST_CASE("Every cut is heard on the host's grid, the reported latency later, in every mode at 44.1 and 48 kHz",
           "[timing][grid]") {
-    checkSteadyGrid(GENERATE(44100.0, 48000.0, 96000.0), GENERATE(4096, 0)); // 0: scattered sizes, odd and tiny
+    checkSteadyGrid(GENERATE(44100.0, 48000.0), GENERATE(4096, 0), GENERATE(false, true));
 }
 
-TEST_CASE("Every cut is heard on the host's grid in one-sample blocks too", "[timing][grid]") {
-    checkSteadyGrid(44100.0, 1);
+TEST_CASE("Every cut is heard on the host's grid, the reported latency later, in every mode at 96 kHz",
+          "[timing][grid]") {
+    checkSteadyGrid(96000.0, GENERATE(4096, 0), GENERATE(false, true));
+}
+
+TEST_CASE("Every cut is heard on the host's grid in one-sample blocks too, in Live", "[timing][grid]") {
+    checkSteadyGrid(44100.0, 1, false);
+}
+
+TEST_CASE("Every cut is heard on the host's grid in one-sample blocks too, in Studio", "[timing][grid]") {
+    checkSteadyGrid(44100.0, 1, true);
 }
 
 TEST_CASE("Cuts stay on the grid when the transport starts mid-bar", "[timing][transport]") {
