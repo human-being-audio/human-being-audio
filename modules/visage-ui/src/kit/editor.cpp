@@ -4,6 +4,7 @@
 #include "hba/kit/shell.h"
 
 #include <cmath>
+#include <utility>
 
 namespace hba::kit {
 
@@ -23,6 +24,7 @@ void EditorBase::renderToPng(const std::string& path, int width, int height) {
 }
 
 void EditorBase::showDeck(bool shown) { shell_->showDeck(shown); }
+void EditorBase::onDeckWanted(std::function<void()> wanted) { shell_->onDeckWanted = std::move(wanted); }
 bool EditorBase::hasColumn() const { return shell_->host().hasNarrow() && shell_->context().touch; }
 void EditorBase::setCornerInset(float logicalPixels) { shell_->setCornerInset(logicalPixels); }
 int EditorBase::heightWithoutDeck() const { return static_cast<int>(std::lround(shell_->heightWithoutDeck())); }

@@ -5,6 +5,7 @@
 // it offers stay its own. Light on purpose: a plug-in includes it without Visage's headers.
 #pragma once
 
+#include <functional>
 #include <string>
 
 namespace visage {
@@ -44,6 +45,8 @@ class EditorBase {
     // close up, and the design is heightWithoutDeck() tall. What an iPad app shows above its playing surface
     // (hba/host/editor_dock.h). An editor without a deck stays whole.
     void showDeck(bool shown);
+    // Called when the player opens a page while the deck is away, for whoever put it away to show it.
+    void onDeckWanted(std::function<void()> wanted);
     int heightWithoutDeck() const;
     // Whether the product has a narrow layout and fingers to play it: what an area too small for the design shows
     // (hba::ui::partShown).

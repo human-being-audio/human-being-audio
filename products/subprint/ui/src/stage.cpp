@@ -472,7 +472,7 @@ class Stage final : public Panel {
             return;
         }
         if (const int st = stationAt(x, y); st >= 0) {
-            context_.setFocus(kStations[static_cast<std::size_t>(st)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(st)].focus);
         }
     }
 

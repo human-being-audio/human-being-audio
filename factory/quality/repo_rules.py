@@ -2096,6 +2096,28 @@ def wheel_sign_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+_PAGE_FOLLOWS = re.compile(r"\bset(Focus|Motion)\s*\(([^;]*)")
+# A press that sets a sound and brings the page along, by a page its control is given.
+PAGES_THAT_FOLLOW = (("products/sendust/ui/src/stage.cpp", "openFocus_"),)
+
+
+def quiet_tab_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """A stage's tab that shows its page as a stage press does: no deck put away comes back for it. A tab is told from
+    a press by its page, which it takes from its station, not from the code."""
+    hits: list[str] = []
+    for path in _c_files(sorted(files), ("products/",)):
+        if not path.endswith("/ui/src/stage.cpp") or not (root / path).is_file():
+            continue
+        code = strip_c(read(root / path, errors="replace"))
+        for match in _PAGE_FOLLOWS.finditer(code):
+            page = match.group(2).strip()
+            named = page.startswith("Focus::") or "? Focus::" in page
+            follows = any(path == stage and page.startswith(given) for stage, given in PAGES_THAT_FOLLOW)
+            if match.group(1) == "Motion" or not (named or follows):
+                hits.append(f"{path}:{code.count(chr(10), 0, match.start()) + 1}")
+    return hits
+
+
 _STOCK_DIALOG = re.compile(r"\b(?:AlertWindow|NativeMessageBox)\b")
 
 

@@ -66,6 +66,7 @@ class StudioPluginEditor : public juce::AudioProcessorEditor, public KitModelHos
         dock_ = makeEditorDock(owner);
         if (dock_ != nullptr) {
             dock_->onShareChanged = [this] { resized(); };
+            view_.onDeckWanted([this] { dock_->showDeck(); });
             addAndMakeVisible(*dock_);
         }
 #endif

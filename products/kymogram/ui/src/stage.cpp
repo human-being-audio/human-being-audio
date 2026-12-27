@@ -1213,7 +1213,7 @@ class StationStrip final : public visage::Frame, public Live {
                            (static_cast<int>(ctx_.focus) == i ? ", open" : "");
                 },
                 [this, i] {
-                    ctx_.setFocus(static_cast<Focus>(i));
+                    ctx_.openStation(static_cast<Focus>(i));
                     redraw();
                 });
             spot->setRow(&row_);
@@ -1288,7 +1288,7 @@ class StationStrip final : public visage::Frame, public Live {
         ctx_.hideTip();
         const int i = tabAt(e.position.x);
         if (i >= 0) {
-            ctx_.setFocus(static_cast<Focus>(i));
+            ctx_.openStation(static_cast<Focus>(i));
             redraw();
         }
     }

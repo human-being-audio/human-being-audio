@@ -1502,8 +1502,8 @@ class Stage final : public Panel {
             const auto& st = kStations[static_cast<std::size_t>(i)];
             const Focus f = st.focus;
             const char* label = st.name;
-            auto spot =
-                std::make_unique<Hotspot>(ctx, [label] { return std::string(label); }, [&ctx, f] { ctx.setFocus(f); });
+            auto spot = std::make_unique<Hotspot>(
+                ctx, [label] { return std::string(label); }, [&ctx, f] { ctx.openStation(f); });
             spot->setRow(&spotRow_);
             addChild(spot.get());
             spotRow_.push_back(spot.get());
@@ -1608,7 +1608,7 @@ class Stage final : public Panel {
             return;
         const int s = stationAt(e.position);
         if (s >= 0 && s < kStationCount) {
-            context_.setFocus(kStations[static_cast<std::size_t>(s)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(s)].focus);
             redraw();
         }
     }

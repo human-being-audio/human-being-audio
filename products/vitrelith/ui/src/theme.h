@@ -67,7 +67,7 @@ struct Context final : hba::kit::StudioContext<Model, Focus> {
         openSource = [this, baseOpen = std::move(baseOpen)](int source) {
             if (source >= static_cast<int>(ModSource::free1) && source <= static_cast<int>(ModSource::free4)) {
                 freeLane = source - static_cast<int>(ModSource::free1);
-                setFocus(Focus::gestures);
+                openStation(Focus::gestures);
                 return;
             }
             baseOpen(source);

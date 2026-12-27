@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 #include <typeinfo>
+#include <utility>
 
 namespace hba::kit {
 
@@ -27,6 +28,8 @@ Shell::Shell(Context& context, float designWidth, float designHeight)
         primed_ = true;
         context_.dt = std::clamp(dt, 1.0f / 480.0f, 0.1f);
         context_.now += static_cast<double>(context_.dt);
+        if (std::exchange(context_.deckAsked, false) && context_.deckHidden() && onDeckWanted)
+            onDeckWanted();
     };
     context_.editText = [this](visage::Frame& anchor, float x, float y, float w, float h, const std::string& text,
                                float size, std::function<void(const std::string&)> commit, bool commitUnchanged) {
@@ -74,8 +77,10 @@ void Shell::finish() {
 }
 
 void Shell::showDeck(bool shown) {
-    if (deck_ != nullptr)
-        host_.putAway(deck_, !shown);
+    if (deck_ == nullptr)
+        return;
+    context_.deckAway = !shown;
+    host_.putAway(deck_, !shown);
 }
 
 float Shell::heightWithoutDeck() const {

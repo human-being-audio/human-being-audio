@@ -10,6 +10,7 @@
 #include <hba/ui/editor_window.h>
 
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -36,6 +37,8 @@ class Shell {
         host_.setDeck(deck);
     }
     void showDeck(bool shown);
+    // The player opened a page while the deck is away: whoever put it away gives it room again (showDeck).
+    std::function<void()> onDeckWanted;
     // The design's height with the deck away.
     float heightWithoutDeck() const;
 

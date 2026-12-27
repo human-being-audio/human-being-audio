@@ -1,0 +1,65 @@
+# An 11-inch iPad on its side with its app's keys up, which put the deck away. A tap that is for a page brings the deck
+# back: a station's tab, the one open already included, the preset's name, a source, the matrix, a filter's name and the
+# bloom's card. What plays or sets something on the stage leaves it away, its page only kept up with.
+touch on
+window 1194 484
+deck away
+tick 10
+expect deck 0
+tap Osc A deck
+tick 2
+expect deck 1
+deck away
+tap Filter 2 deck
+tick 2
+expect deck 1
+deck away
+tap Preset
+tick 2
+expect deck 1
+# Out of sight with the library open, the preset's name shows it again; in sight, it closes it.
+deck away
+tap Preset
+tick 2
+expect deck 1
+deck away
+tap Modulation matrix
+tick 2
+expect deck 1
+deck away
+tap Mod
+tick 2
+expect deck 1
+deck away
+finger 1 down 770 83
+finger 1 up 770 83
+tick 2
+expect deck 1
+deck away
+finger 1 down 1100 380
+finger 1 up 1100 380
+tick 2
+expect deck 1
+# The stage played: both orbs, a routing chip, a shaper, the wavetable's ribbon and another preset.
+deck away
+param filt2Model 1
+param filt1Cutoff 200
+param filt2Cutoff 12000
+tick 12
+finger 1 down 820 220
+finger 2 down 1202 220
+finger 1 drag 712 200
+finger 2 drag 1095 240
+tick 4
+expect filt1Cutoff 55.38 0.5
+finger 1 up 712 200
+finger 2 up 1095 240
+tap Filter routing Parallel
+tap Shaper
+finger 1 down 300 250
+finger 1 drag 360 220
+finger 1 up 360 220
+tap Next preset
+tick 30
+expect deck 0
+expect gestures 0
