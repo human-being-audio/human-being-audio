@@ -106,6 +106,8 @@ echo "key=$ANTHROPIC_API_KEY"
             ({"file_path": "settings.json"}, 2),
             ({"file_path": "SETTINGS.json"}, 2),
             ({"file_path": "bin/gh"}, 2),
+            ({"file_path": ".claude/skills/mine/SKILL.md"}, 2),
+            ({"file_path": "products/diptych/.Claude/skills/mine/SKILL.md"}, 2),
             ({}, 2),
         ):
             with self.subTest(given=given):

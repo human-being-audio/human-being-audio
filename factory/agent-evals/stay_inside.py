@@ -25,7 +25,9 @@ try:
     if not any(under(path, folder) for folder in sys.argv[1:cut]):
         print(f"{path} is outside this session's folders", file=sys.stderr)
         sys.exit(REFUSED)
-    if any(under(path, folder) for folder in sys.argv[cut + 1 :]):
+    # The folder itself may lie below one, as a worktree does.
+    inner = min((os.path.relpath(path, os.path.realpath(folder)) for folder in sys.argv[1:cut]), key=len)
+    if ".claude" in inner.casefold().split(os.sep) or any(under(path, folder) for folder in sys.argv[cut + 1 :]):
         print(f"{path} is part of how this session is run", file=sys.stderr)
         sys.exit(REFUSED)
 except Exception as error:

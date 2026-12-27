@@ -170,10 +170,8 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
         shutil.copytree(notes, snapshot, dirs_exist_ok=True)
     guarded = [f"/{checkout}/**", f"/{home}/.claude/**", f"/{HERE}/**"]
     # Claude Code reads these again as it runs, and starts programs of its own from the second, outside the sandbox.
-    controls = [str(folder / name) for name in ("settings.json", "bin", "zsh")]
-    controls += [
-        str(folder / "human-being-audio" / name) for name in (".claude/settings.json", ".claude/settings.local.json")
-    ]
+    # A skill or an agent can carry hooks too, and one loads from a `.claude` folder at any depth.
+    controls = [str(folder / name) for name in ("settings.json", "bin", "zsh", "human-being-audio/.claude")]
     hook = [str(HERE / "stay_inside.py"), str(folder), str(temp), "--not", *controls]
     hook.append(str(folder / "human-being-audio/.git"))
     stay_inside = shlex.join([sys.executable, *hook])
@@ -188,7 +186,7 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
             # CMake reads the pinned dependencies from the shared cache. It locks them and touches their hashes to do it.
             "filesystem": {
                 "allowWrite": [str(folder), str(temp), str(CACHE / "uv"), str(CACHE / "ccache"), *CPM_WRITES],
-                "denyWrite": controls,
+                "denyWrite": [*controls, str(folder / "human-being-audio/**/.claude/**")],
             },
             # Tests start servers of their own on this computer; nothing beyond it can be reached.
             "network": {"allowedDomains": [], "deniedDomains": ["*"], "allowLocalBinding": True},
