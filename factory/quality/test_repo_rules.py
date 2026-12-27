@@ -1559,6 +1559,42 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "pump: a fixed pump returns before a timer's tick, and each copy drifts on its own:\n" + "\n".join(hits)
             )
 
+    def test_a_stages_tabs_bring_back_a_deck_put_away(self):
+        hits = repo_rules.quiet_tab_hits(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "A station's tab opens its page with `openStation(focus)`, and Motion's with `openMotion(tab)`: an iPad "
+                "app that has put the deck away for its keys brings it back for them. `setFocus` and `setMotion` only "
+                "keep the page up with what is played on the stage (hba/kit/studio_context.h):\n" + "\n".join(hits)
+            )
+
+    def test_quiet_tab_hits_finds_tabs_and_not_presses_that_play(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sources = {
+                "products/a/ui/src/stage.cpp": (
+                    "ctx.setFocus(st.focus);\n"
+                    "ctx_.setFocus(static_cast<Focus>(i));\n"
+                    "context_.setFocus(kStations[static_cast<std::size_t>(at)].focus);\n"
+                    "context_.setMotion(context_.motionTab);\n"
+                    "ctx_.setFocus(Focus::filter1);\n"
+                    "ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);\n"
+                    "ctx_.openStation(st.focus);\n"
+                    "// ctx.setFocus(st.focus);\n"
+                ),
+                "products/a/ui/src/deck.cpp": "ctx.setMotion(tab);\n",
+                "products/a/ui/src/editor.cpp": "c.setFocus(f);\n",
+                "products/sendust/ui/src/stage.cpp": "context_.setFocus(openFocus_);\nctx.setFocus(st.focus);\n",
+            }
+            for name, text in sources.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            self.assertEqual(
+                repo_rules.quiet_tab_hits(sources, root),
+                [f"products/a/ui/src/stage.cpp:{line}" for line in (1, 2, 3, 4)]
+                + ["products/sendust/ui/src/stage.cpp:2"],
+            )
+
     def test_every_menu_opens_where_a_finger_can_play_it(self):
         hits = repo_rules.own_menu_hits(repo_rules.tracked_files())
         if hits:

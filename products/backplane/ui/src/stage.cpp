@@ -284,7 +284,7 @@ class LaneBusRow final : public Panel {
     }
 
     void open() {
-        context_.setFocus(laneFocus(lane_));
+        context_.openStation(laneFocus(lane_));
         redraw();
     }
 
@@ -559,9 +559,9 @@ class StationPlate final : public Panel {
   private:
     void open() {
         if (target_ == Focus::motion)
-            context_.setMotion(context_.motionTab);
+            context_.openMotion(context_.motionTab);
         else
-            context_.setFocus(target_);
+            context_.openStation(target_);
         redraw();
     }
 

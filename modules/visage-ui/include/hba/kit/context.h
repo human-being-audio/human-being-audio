@@ -72,6 +72,13 @@ struct Context {
 #endif
     // In the narrow layout (narrow.h): the window sets it before it lays its frames out.
     bool narrow = false;
+    // Whether the deck is put away for want of room (Shell::showDeck). Its pages are then out of sight, but for the
+    // narrow layout, which places them itself.
+    bool deckAway = false;
+    bool deckHidden() const { return deckAway && !narrow; }
+    // The player opened a page. The shell asks for its deck at the next tick, not in the press: showing it moves the
+    // window's frames, and the finger is still on one.
+    bool deckAsked = false;
     // How far an iPad window's own controls reach in from the editor's top-left corner, in logical pixels: what the
     // narrow layout's first row leaves clear (EditorBase::setCornerInset).
     float cornerInset = 0.0f;

@@ -355,7 +355,7 @@ class Stage final : public Panel {
     void mouseDown(const visage::MouseEvent& e) override {
         const int at = stationAt(e.position.x, e.position.y);
         if (at >= 0)
-            context_.setFocus(kStations[static_cast<std::size_t>(at)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(at)].focus);
     }
 
   private:

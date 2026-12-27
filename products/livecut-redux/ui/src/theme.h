@@ -53,7 +53,7 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
         // The voicing sits on the Cut station's Phrase tab.
         openVoicing = [this] {
             cutTab = 1;
-            setFocus(Focus::cut);
+            openStation(Focus::cut);
         };
     }
 

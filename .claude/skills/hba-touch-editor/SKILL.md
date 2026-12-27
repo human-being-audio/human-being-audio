@@ -34,6 +34,7 @@ follows.
 | Holding a button or switch does its action and opens the menu | It acts on press | `references/fingers.md`, "Holding" |
 | A feature can't be reached at all | It needs Alt, Shift, a wheel, a hover or a right-click | `references/fingers.md`, "What a finger hasn't got" |
 | Controls overlap when upright or in Split View | Rows placed at fixed design positions | `references/layout.md`, "Upright" and "Narrow" |
+| A tab, a source or the preset's name lights up and shows no page | The deck is away, and the press used `setFocus` | `references/layout.md`, "Upright" |
 | It works in every Mac test and fails on the iPad | Code that only an iPad build compiles | `references/ios.md` |
 
 ## Getting a product ready for an iPad

@@ -42,23 +42,23 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     StudioContext(ModelT& m, float hue, const DeckPlan<F>& plan)
         : Context(m), model(m), focus(plan.home), beforeLibrary(plan.home), matrixTab(plan.matrixTab) {
         theme.accent = oklchArgb(hue);
-        showMatrix = [this] { setMotion(matrixTab); };
+        showMatrix = [this] { openMotion(matrixTab); };
         openMapping = [this](int source, int slot) {
             mapSource = source;
             mapSlot = slot;
-            setMotion(matrixTab + 1);
+            openMotion(matrixTab + 1);
         };
         if (plan.voicing)
             openVoicing = [this, station = *plan.voicing] {
                 turnTo = kVoiceGroup;
-                setFocus(station);
+                openStation(station);
             };
         openSource = [this](int source) {
             if (const auto station = sourceStation(source)) {
                 turnTo = sourceGroup(source);
-                setFocus(*station);
+                openStation(*station);
             } else
-                setMotion(sourcePage(source));
+                openMotion(sourcePage(source));
         };
         isSourceOpen = [this](int source) {
             if (const auto station = sourceStation(source))
@@ -87,6 +87,8 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
     // The group of that station's controls that holds it (Page::group), which a narrow window turns to.
     virtual std::string sourceGroup(int /*source*/) const { return {}; }
 
+    // Keeps the page up with something else: a press on the stage that plays or sets what the page shows, a host, a
+    // script. A page the player opens for its own sake is openStation's or openMotion's.
     void setFocus(F f) {
         if (f == focus)
             return;
@@ -100,13 +102,24 @@ template <class ModelT, DeckFocus F> struct StudioContext : Context {
         focus = F::motion;
         focusChanged();
     }
+    // Opens a page the player asked to see, and has a deck put away brought back for it (Context::deckAsked), even
+    // when the page is the one open already: its tab is lit while nothing of it shows.
+    void openStation(F f) {
+        setFocus(f);
+        deckAsked = true;
+    }
+    void openMotion(int tab) {
+        setMotion(tab);
+        deckAsked = true;
+    }
     void toggleLibrary() {
-        if (focus == F::library) {
+        if (focus == F::library && !deckHidden()) {
             setFocus(beforeLibrary);
-        } else {
-            beforeLibrary = focus;
-            setFocus(F::library);
+            return;
         }
+        if (focus != F::library)
+            beforeLibrary = focus;
+        openStation(F::library);
     }
     // The top bar's wordmark, About and library button; the meter and the mark are the product's own.
     TopBarConfig topBar(std::string wordmark, std::function<void()> showAbout) {

@@ -1070,7 +1070,7 @@ class StationStrip final : public visage::Frame, public Live {
     }
     // The filters' shared tab goes back to the page it was left on.
     void open(int i) {
-        ctx_.setFocus(ctx_.narrow && i == kFilters ? lastFilter_ : static_cast<Focus>(i));
+        ctx_.openStation(ctx_.narrow && i == kFilters ? lastFilter_ : static_cast<Focus>(i));
         redraw();
     }
     int stationOf(std::size_t slot) const {

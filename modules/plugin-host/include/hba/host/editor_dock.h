@@ -43,6 +43,11 @@ class EditorDock : public juce::Component {
     };
     virtual Share shareOf(const Area& area) const = 0;
 
+    // The player opened a page of the editor while its share puts the deck away: it makes room for the deck, as its
+    // own control for that does, with whatever notes it holds sounding on, and says so (onShareChanged). Not called of
+    // a dock that never puts the deck away.
+    virtual void showDeck() {}
+
     // The editor's: the dock calls it when its share changes with the area unchanged (its keys folded away).
     std::function<void()> onShareChanged;
 };

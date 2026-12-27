@@ -7,7 +7,7 @@
 //   param KEY VALUE | print KEY | expect KEY VALUE [TOLERANCE] | note on|off | shot FILE
 //   choose OPTION | offers OPTION | greyed OPTION | lacks OPTION | marked OPTION | dismiss | cc CC VALUE
 //   focused NAME | named
-//   touch on|off | touchTargets SIDE | window W H | leaf NAME
+//   touch on|off | touchTargets SIDE | window W H | leaf NAME | deck away|shown
 // where KEY is gestures (the current gesture fault and open count), or a parameter's key or a matrix route's field:
 // route.SLOT.amount|source|dest|points, or route.SLOT.at.X (its response at X across the source's travel; SLOT counts
 // from 1); or the preset list: presets.count, presets.in.CATEGORY, presets.named.NAME ('_' for a space); or the hover
@@ -41,6 +41,9 @@
 // with `touch on`, a product with a narrow layout (hba/kit/narrow.h) shows it, coordinates then in that window's design
 // pixels. There `leaf` turns the page to the leaf whose tab starts NAME, and `touchTargets` goes through every leaf of
 // the page, and fails too for a control not wholly inside the window or one the page puts on no leaf.
+// `deck away` puts the deck away, as an iPad app does to make room for its playing surface, and a page the player opens
+// brings it back, as that surface then folds; what only plays or sets something on the stage leaves it away. The key
+// deck reads 1 while the deck is in sight.
 // `still` first lets the library draw every fingerprint it is measuring, then counts its N frames.
 // It prints "gestures open at end: N". A gesture left open, an `expect` that does not hold, a `still` during which
 // anything redraws (an idle editor must not), a `type` with no text field showing or a `key` nothing took fails the

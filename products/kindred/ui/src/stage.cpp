@@ -765,7 +765,7 @@ class Transport final : public visage::Frame, public Live, public hba::ui::Actio
         if (e.position.x < height())
             togglePlay();
         else
-            ctx_.setFocus(Focus::pattern);
+            ctx_.openStation(Focus::pattern);
     }
     bool keyPress(const visage::KeyEvent& key) override {
         if (key.keyCode() != visage::KeyCode::Return || key.isMainModifier() || focusCue_.byClick)
@@ -779,7 +779,7 @@ class Transport final : public visage::Frame, public Live, public hba::ui::Actio
         focusCue_.changed(focused, clicked);
         redraw();
     }
-    void activate() override { ctx_.setFocus(Focus::pattern); }
+    void activate() override { ctx_.openStation(Focus::pattern); }
 
   private:
     void togglePlay() { ctx_.model.setPlaying(!ctx_.model.visuals().armed); }
@@ -870,7 +870,7 @@ class Stage final : public Panel {
         }
         browse_ = &add<Hotspot>(
             ctx, [&ctx] { return std::string("Browse page") + (ctx.focus == Focus::browse ? ", open" : ""); },
-            [&ctx] { ctx.setFocus(Focus::browse); });
+            [&ctx] { ctx.openStation(Focus::browse); });
         // The maps over the map, opened from the header; what the model has to say over both.
         mapsButton_ = &add<hba::kit::TextButton>(ctx, "Maps", [this] { showMaps(!sheet_->isVisible()); }, 11.0f);
         mapsButton_->setLook(hba::kit::TextButton::Look::framed);
