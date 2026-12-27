@@ -57,6 +57,10 @@ function(hba_visage_host_shader_compiler visage_source)
 endfunction()
 
 function(hba_add_visage)
+    # Visage defines this for all its sources, so each product's own name would compile the ones that read it again. It
+    # titles the child window an editor draws in, inside the host's or JUCE's own titled one, and starts that window's
+    # Win32 class name, whose end is the window's address.
+    set(VISAGE_APPLICATION_NAME "Human Being Audio" CACHE STRING "Visage's default window title" FORCE)
     # Override Visage's Git clone with the identical FreeType 2.14.1 commit from its upstream mirror.
     # CPM only downloads it, into the shared source cache, so a fresh build tree (every CI job) reuses it
     # instead of fetching it again. The first declaration wins, so Visage's own FetchContent_Declare is

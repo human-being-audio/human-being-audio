@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import functools
 import io
 import json
 import re
@@ -324,7 +325,7 @@ class NativeQualityTests(unittest.TestCase):
         for path in (
             "products/p/CMakeLists.txt",
             "cmake/StudioProject.cmake",
-            "cmake/Product.h.in",
+            "cmake/Product.cpp.in",
             "cmake/native-presets.json",
             "modules/dsp/CMakeLists.txt",
             ".clang-tidy",
@@ -392,6 +393,12 @@ class NativeQualityTests(unittest.TestCase):
             self.assertEqual(native.shared_lint_product(["filter", "editor tool"], root), "editor")
             self.assertEqual(native.shared_lint_product(["tool"], root), "")
             self.assertEqual(native.shared_lint_product([], root), "")
+            # A product with a saved session comes first: only its build compiles the recall tests.
+            fixtures = root / "factory/release/fixtures"
+            fixtures.mkdir(parents=True)
+            (fixtures / "filter.vststate").touch()
+            self.assertEqual(native.shared_lint_product(["filter", "editor tool"], root), "filter")
+            self.assertEqual(native.shared_lint_product(["editor"], root), "editor")
         build = "/work/products/filter/build/ci"
         kit = f"{build}/studio-visage-ui/CMakeFiles/hba_studio_kit.dir"
         ui = f"{build}/studio-visage-ui/CMakeFiles/hba_visage_ui.dir"
@@ -400,10 +407,15 @@ class NativeQualityTests(unittest.TestCase):
             "modules/visage-ui/src/kit/tip.cpp": {f"{kit}/src/kit/tip.cpp.o"},
             "modules/visage-ui/src/movement_edit.cpp": {f"{ui}/src/movement_edit.cpp.o"},
             "modules/plugin-host/testing/clap_probe.cpp": {f"{build}/CMakeFiles/hba_clap_probe.dir/clap_probe.cpp.o"},
-            # The plug-in's own target compiles the host's sources with the product's JucePlugin_ definitions.
+            # The product's own targets compile the host's sources and tests, from the same text in every product.
             "modules/plugin-host/src/system_trash.cpp": {f"{build}/plugin/CMakeFiles/Filter.dir/system_trash.cpp.o"},
             "modules/plugin-host/tests/UndoTests.cpp": {
                 f"{build}/tests/CMakeFiles/hba_program_tests.dir/UndoTests.cpp.o"
+            },
+            native.RECALL_TESTS: {f"{build}/tests/CMakeFiles/hba_program_tests.dir/RecallTests.cpp.o"},
+            # One product's tests alone compile this one, so no other product's check reads it.
+            "modules/plugin-host/tests/JuceMenuTests.cpp": {
+                f"{build}/tests/CMakeFiles/filter-tests.dir/JuceMenuTests.cpp.o"
             },
             "modules/dsp/tests/FilterTests.cpp": {f"{build}/tests/CMakeFiles/filter-tests.dir/FilterTests.cpp.o"},
             # One file in two compile contexts: the shared one and the product's.
@@ -420,17 +432,56 @@ class NativeQualityTests(unittest.TestCase):
             for unit in units
             if unit != "modules/visage-ui/src/kit/tip.cpp"
         }
-        depends["modules/visage-ui/src/kit/hit.cpp"].add("products/filter/build/ci/plugin/studio/Product.h")
+        depends["modules/visage-ui/src/kit/hit.cpp"].add("products/filter/build/ci/plugin/FilterPresets.h")
         depends["modules/visage-ui/src/kit/tip.cpp"] = {"modules/visage-ui/src/kit/tip.cpp"}
-        # The shared product checks only what a studio-wide target compiles the same way in every product. A unit the
-        # product's own targets compile, one read its generated identity, and one with no recorded object or
-        # dependencies stay the product's.
-        shared = {
+        depends["modules/plugin-host/tests/UndoTests.cpp"] |= {
+            "cmake/include/studio/Product.h",
+            "products/filter/build/ci/plugin/juce_binarydata_hba_studio_art/JuceLibraryCode/HbaStudioArt.h",
+            "products/filter/build/ci/studio-visage-ui/hba_inter_fonts_generated/embedded/hba_fonts.h",
+        }
+        # The shared product checks only what every product compiles from the same text. A unit some products alone
+        # compile, one that read a file of the product's own, and one with no recorded object or dependencies stay the
+        # product's.
+        kit_units = {
             "modules/visage-ui/src/kit/tip.cpp",
             "modules/visage-ui/src/movement_edit.cpp",
             "modules/plugin-host/testing/clap_probe.cpp",
         }
-        self.assertEqual(native.checked_elsewhere("filter", units, "editor", outputs, depends), shared)
+        host_units = {"modules/plugin-host/src/system_trash.cpp", "modules/plugin-host/tests/UndoTests.cpp"}
+        shared = kit_units | host_units
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for slug, text in (("editor", "hba_product_plugin(ED)\n"), ("filter", "add_executable(filter-tests)\n")):
+                (root / "products" / slug).mkdir(parents=True)
+                (root / "products" / slug / "CMakeLists.txt").write_text(text)
+            (root / "factory/release/fixtures").mkdir(parents=True)
+            (root / "factory/release/fixtures/filter.vststate").touch()
+            elsewhere = functools.partial(native.checked_elsewhere, "filter", units, "editor", outputs, root=root)
+            # A product without the plug-in modules compiles the host's units against JUCE settings of its own.
+            self.assertEqual(elsewhere(depends), kit_units)
+            (root / "products/filter/CMakeLists.txt").write_text("hba_product_plugin(FL)\n")
+            native.cmake_text.cache_clear()
+            # The shared product has no saved session, so its build compiles no recall tests and nobody else would
+            # check them.
+            self.assertEqual(elsewhere(depends), shared)
+            (root / "factory/release/fixtures/editor.vststate").touch()
+            self.assertEqual(elsewhere(depends), shared | {native.RECALL_TESTS})
+            # A header of the product's own keeps the unit with the one product that reads it.
+            for own in ("products/filter/ui/src/theme.h", "products/filter/build/ci/plugin/studio/Product.h"):
+                read = {**depends, "modules/plugin-host/tests/UndoTests.cpp": {own}}
+                self.assertNotIn("modules/plugin-host/tests/UndoTests.cpp", elsewhere(read), own)
+            # So does a change to its own compile settings, whose definitions the shared product's check never sees.
+            for changed, expected in (
+                (["products/filter/tests/CMakeLists.txt"], kit_units),
+                (["products/editor/tests/CMakeLists.txt"], shared | {native.RECALL_TESTS}),
+                (["products/filter/src/a.cpp"], shared | {native.RECALL_TESTS}),
+                (["cmake/StudioProject.cmake"], shared | {native.RECALL_TESTS}),
+            ):
+                self.assertEqual(elsewhere(depends, changed), expected, changed)
+        # A plan of one product names that product, which then checks every unit itself.
+        alone = native.plan_checks(CATALOGUE, ["products/diptych/ui/src/deck.cpp"], event="merge_group")
+        self.assertEqual((alone["products"], alone["lint_shared"]), (["diptych"], "diptych"))
+        self.assertEqual(native.checked_elsewhere("diptych", units, alone["lint_shared"], outputs, depends), set())
         self.assertEqual(native.checked_elsewhere("filter", units, "editor", outputs, {}), set())
         self.assertEqual(native.checked_elsewhere("filter", units, "editor", {}, depends), set())
         self.assertEqual(native.checked_elsewhere("editor", units, "editor", outputs, depends), set())
@@ -499,9 +550,54 @@ class NativeQualityTests(unittest.TestCase):
                 links = re.findall(rf"target_link_libraries\(\s*{target}\b([^)]*)\)", studio)
                 self.assertFalse(
                     [line for line in links if "hba_studio_ui" in line],
-                    f"{target} links hba_studio_ui, whose studio/Product.h is each product's own: take it "
+                    f"{target} links hba_studio_ui, whose compiled identity is each product's own: take it "
                     "out of native.SHARED_LINT_TARGETS",
                 )
+
+    def test_every_plug_in_product_compiles_each_shared_lint_unit(self):
+        # One product's clang-tidy check reads these for all, so they are what the studio's own CMake gives every product
+        # that builds the plug-in modules, and nothing a single product adds.
+        given = set()
+        for path in ("cmake/StudioProject.cmake", "modules/plugin-host/CMakeLists.txt"):
+            text = (native.ROOT / path).read_text().replace("${HBA_STUDIO_ROOT}/", "")
+            text = text.replace("${CMAKE_CURRENT_SOURCE_DIR}/", "modules/plugin-host/")
+            given |= set(re.findall(r'"(modules/plugin-host/[^"$]+\.cpp)"', text))
+        given.discard("modules/plugin-host/testing/clap_probe.cpp")  # hba_clap_probe, in SHARED_LINT_TARGETS
+        self.assertEqual(
+            given,
+            native.SHARED_LINT_UNITS,
+            "List in native.SHARED_LINT_UNITS exactly the plug-in host units the studio's CMake adds to every product",
+        )
+
+    def test_products_on_one_runner_hold_their_shared_units_to_the_same_text(self):
+        unit = "modules/plugin-host/tests/UndoTests.cpp"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "unit.cpp").write_text(
+                "extern const char* const name;\n#ifdef PRODUCT_NAME\nconst char* shown = PRODUCT_NAME;\n"
+                "#else\nconst char* shown = name;\n#endif\n"
+            )
+
+            def hold(product, *definitions):
+                command = f"c++ {' '.join(definitions)} -I products/{product} -o {product}.o -c unit.cpp"
+                native.same_text(product, {unit: [{"command": command, "directory": tmp}]}, root / "text")
+
+            # A definition the unit never reads, such as JUCE's JucePlugin_ ones, does not change its text.
+            hold("filter", "-DJucePlugin_Name=Filter")
+            hold("editor", "-DJucePlugin_Name=Editor")
+            with self.assertRaises(SystemExit) as refused:
+                hold("editor", "-DPRODUCT_NAME='\"Editor\"'")
+            self.assertIn(unit, str(refused.exception))
+            self.assertIn('editor: const char* shown = "Editor";', str(refused.exception))
+            self.assertIn("filter: const char* shown = name;", str(refused.exception))
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        ubuntu = workflow[workflow.index("\n  ubuntu:\n") : workflow.index("\n  realtime:\n")]
+        self.assertIn(
+            'echo "HBA_SAME_TEXT=$RUNNER_TEMP/same-text" >> "$GITHUB_ENV"\n',
+            ubuntu,
+            "Give the Ubuntu job's products one HBA_SAME_TEXT folder, or a per-product value can reach a unit that "
+            "only one product's clang-tidy check reads",
+        )
 
     def test_only_main_runs_full_clang_tidy(self):
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
@@ -533,7 +629,7 @@ class NativeQualityTests(unittest.TestCase):
             "factory/release/linux-bundle.sh",
             "factory/release/fixtures/store/answer.json",
             "modules/core/include/hba/core/history.h",
-            "cmake/Product.h.in",
+            "cmake/Product.cpp.in",
             "factory/catalog.py",
             "modules/core/include/hba/core/mutate.h",
             "products/kick-stencil/plugin/src/PluginProcessor.h",

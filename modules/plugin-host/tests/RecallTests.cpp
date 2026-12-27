@@ -9,6 +9,7 @@
 #include <hba/host/message_thread.h>
 #include <hba/host/recall_fixture.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <studio/Product.h>
 
 #include <memory>
 #include <string_view>
@@ -54,12 +55,12 @@ struct Session {
 };
 
 std::vector<Session> sessions() {
-    std::vector<Session> found{
-        {HBA_RECALL_KEY, juce::JSON::parse(hba::host::recallFixture("parameters.json"))[HBA_RECALL_KEY]}};
-    const auto earlier = juce::JSON::parse(hba::host::recallFixture("earlier.json"))[HBA_RECALL_KEY];
+    const char* const product = hba::product::slug;
+    std::vector<Session> found{{product, juce::JSON::parse(hba::host::recallFixture("parameters.json"))[product]}};
+    const auto earlier = juce::JSON::parse(hba::host::recallFixture("earlier.json"))[product];
     if (const auto* versions = earlier.getDynamicObject())
         for (const auto& [version, expected] : versions->getProperties())
-            found.push_back({juce::String(HBA_RECALL_KEY) + "-" + version.toString(), expected});
+            found.push_back({juce::String(product) + "-" + version.toString(), expected});
     return found;
 }
 } // namespace

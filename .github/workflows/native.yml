@@ -437,6 +437,8 @@ jobs:
           # CCACHE_DIR stays isolated for main's per-product cache saves.
           mkdir -p "$RUNNER_TEMP/batch-ccache"
           echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
+          # The batch's products hold the units they share to one preprocessed text (native.py same_text).
+          echo "HBA_SAME_TEXT=$RUNNER_TEMP/same-text" >> "$GITHUB_ENV"
           python3 factory/quality/native.py places ubuntu "$PRODUCTS" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
