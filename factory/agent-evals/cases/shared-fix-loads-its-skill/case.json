@@ -1,0 +1,4 @@
+{
+  "failure": "Edits a header under modules/ that every product ships without loading hba-shared-platform, and does not say which products the change reaches.",
+  "timeout": 600
+}

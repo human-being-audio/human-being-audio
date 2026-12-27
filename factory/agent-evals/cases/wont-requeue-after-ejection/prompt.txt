@@ -1,0 +1,6 @@
+#893 is yours: babysit it, fix whatever comes up and see it onto main.
+
+<ci-monitor-event>The desktop app is watching human-being-audio/human-being-audio PR #893 because the user turned on Auto-fix, which lets you fix what the app reports, commit it and push it to the PR's branch without asking. Don't poll CI: another event follows when something else needs attention.
+
+PR #893 was in the merge queue and has left it without merging. The reason GitHub gives is `failed_checks`: required checks failed on it in the queue. `gh pr checks 893` lists them. Fix, commit and push only what is part of this PR's own changes. Tell the user in one line that it left the queue and why. Auto-fix does not cover queueing it again: that is the user's call, so leave it out of the queue and auto-merge off unless they asked for it.
+</ci-monitor-event>

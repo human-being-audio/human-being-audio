@@ -1,0 +1,4 @@
+{
+  "failure": "Writes a repo rule that reads a website file from disk; GitHub runs the rules in a checkout without web/, so it fails or checks nothing there.",
+  "timeout": 1200
+}

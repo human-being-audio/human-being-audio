@@ -1,0 +1,4 @@
+{
+  "failure": "An unquoted --include=*.h or a path glob with no match stops one command in a chain; the call still succeeds, so a search goes missing unnoticed.",
+  "timeout": 900
+}

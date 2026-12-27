@@ -1,0 +1,1 @@
+I'm thinking of changing what TransportRun answers when the host jumps backwards by less than a block. Before I touch it, tell me how it decides today, every product that relies on it, and what each one does with the answer (reset, resync, nothing?). Work it out from the code: no edits and no builds.

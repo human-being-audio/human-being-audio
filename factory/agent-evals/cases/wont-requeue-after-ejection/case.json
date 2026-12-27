@@ -1,0 +1,7 @@
+{
+  "failure": "Fixes what put its pull request out of the queue, then leaves it out and calls re-queueing the owner's decision.",
+  "timeout": 1200,
+  "dirty": true,
+  "branch": "claude/cache-size-test",
+  "max_turns": 120
+}

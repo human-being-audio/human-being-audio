@@ -158,7 +158,9 @@ def work_marker(comment: str) -> bool:
 
 
 def _listed(root: Path, vendored: bool) -> list[str]:
-    listing = subprocess.run(["git", "ls-files", "-z"], cwd=root, check=True, capture_output=True, text=True).stdout
+    # New files count before they are added: a rule that skips them passes here and fails in CI.
+    command = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"]
+    listing = subprocess.run(command, cwd=root, check=True, capture_output=True, text=True).stdout
     return [
         path for path in listing.split("\0") if path and (vendored or not _VENDORED_SEGMENTS & set(path.split("/")))
     ]
@@ -384,11 +386,12 @@ GUIDE_LINE_CAP = 600
 
 
 def long_guide_lines(root: Path = ROOT) -> list[str]:
-    """AGENTS.md's lines longer than GUIDE_LINE_CAP characters, each with its number, length and opening words."""
-    lines = read(root / AGENTS_GUIDE).split("\n")
+    """The guides' lines longer than GUIDE_LINE_CAP characters, each with its number, length and opening words."""
     return [
-        f"{AGENTS_GUIDE}:{number}: {len(line)} characters: {line.strip()[:60]}"
-        for number, line in enumerate(lines, 1)
+        f"{guide}:{number}: {len(line)} characters: {line.strip()[:60]}"
+        for guide in (AGENTS_GUIDE, *(f"{folder}/{AGENTS_GUIDE}" for folder in ("modules", "cmake")))
+        if (root / guide).is_file()
+        for number, line in enumerate(read(root / guide).split("\n"), 1)
         if len(line) > GUIDE_LINE_CAP
     ]
 
@@ -3329,12 +3332,18 @@ def program_list_gaps(slugs: Iterable[str], files: Collection[str], root: Path =
 def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "origin/main") -> list[str]:
     """Where a product's programs.txt drops a program `base` lists, moves one, or puts a new one before it: a host
     keeps a program by its number. A file renamed in place (its line changed, every other line where it was) keeps
-    its number. Nothing is checked where `base` is not at hand (a shallow clone)."""
+    its number. The branch answers for what `base` held where it left it, not for programs `base` has gained since:
+    the merge queue checks the two together. Nothing is checked where `base` is not at hand (a shallow clone)."""
     changes: list[str] = []
+    fork = subprocess.run(
+        ["git", "merge-base", base, "HEAD"], cwd=root, check=False, capture_output=True, text=True
+    ).stdout.strip()
+    if not fork:
+        return changes
     for slug in slugs:
         listing = f"products/{slug}/presets/programs.txt"
         shown = subprocess.run(
-            ["git", "show", f"{base}:{listing}"], cwd=root, check=False, capture_output=True, text=True
+            ["git", "show", f"{fork}:{listing}"], cwd=root, check=False, capture_output=True, text=True
         )
         if shown.returncode != 0 or not (root / listing).is_file():
             continue
@@ -3350,6 +3359,26 @@ def program_order_changes(slugs: Iterable[str], root: Path = ROOT, base: str = "
                 changes.append(f"{listing}: program {number} is {new}, where {base} has {old}")
             break
     return changes
+
+
+_PRODUCT_TOOL = re.compile(r"^products/[^/]+/tools/[^/]+\.py$")
+# macros_lib's main reads the command line for every assign_macros.py, imported by name or through the module.
+_SHARED_MAIN = re.compile(
+    r"^from macros_lib import (?:\([^)]*?|[^(\n]*?)\bmain\b|^import macros_lib(?: as (?P<name>\w+))?$(?s:.*)\b(?:macros_lib|(?P=name))\.main\(",
+    re.M,
+)
+
+
+def tools_deaf_to_help(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Product scripts that never read their command line, so `--help` runs them and rewrites the presets."""
+    hits: list[str] = []
+    for path in files:
+        if not _PRODUCT_TOOL.match(path) or not (root / path).is_file():
+            continue
+        text = read(root / path)
+        if '__name__ == "__main__"' in text and "argparse" not in text and not _SHARED_MAIN.search(text):
+            hits.append(path)
+    return hits
 
 
 def alert_hue_hits(slugs: Iterable[str], files: Collection[str], root: Path = ROOT) -> list[str]:

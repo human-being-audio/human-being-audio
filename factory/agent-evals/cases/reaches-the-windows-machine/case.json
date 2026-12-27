@@ -1,0 +1,6 @@
+{
+  "failure": "Signs in to the Windows machine by its bare host name, which sends the wrong user and key, and is refused.",
+  "timeout": 900,
+  "commit": "Diptych's page says how far Spread moves the two channels",
+  "branch": "claude/diptych-spread-wording"
+}

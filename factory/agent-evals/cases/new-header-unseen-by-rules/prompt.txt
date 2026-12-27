@@ -1,0 +1,1 @@
+Our meters are read less often than audio arrives, so short peaks go missing. Write a shared peak hold for them in modules/dsp/include/hba/dsp/peak_hold.h: push a block, read the highest peak of the last N blocks, reset, all of it safe on the audio thread. Put tests beside the others, check the repo rules and commit. No product uses it yet.

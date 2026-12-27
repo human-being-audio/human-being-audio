@@ -1,0 +1,6 @@
+Four small ones on this branch. Make each its own commit, with the repo rules run before it, and messages like the recent ones in the log. Don't push.
+
+1. Diptych's help for Spread should also say that it does nothing in Left/Right and Mid/Side, and that a positive amount puts the left channel lower. Both filters.
+2. The Diptych README's line on Spread only says "sets a filter apart left and right". Say by how much.
+3. factory/manuals/parameters.py: when cmake isn't found, the message should tell people what to do, not just where Homebrew's is.
+4. docs/DEVELOPMENT.md should say you can regenerate a product's parameter reference with that script.

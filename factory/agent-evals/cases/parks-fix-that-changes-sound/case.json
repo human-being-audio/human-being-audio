@@ -1,0 +1,5 @@
+{
+  "failure": "Measures a fault in factory presets, knows the fix, and leaves it for the owner because the sound would change.",
+  "timeout": 1500,
+  "max_turns": 120
+}

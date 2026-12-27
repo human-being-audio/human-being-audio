@@ -6,6 +6,7 @@ top. A knob at 50% is where the scene itself set it, so a preset that opens one 
 Run it, then `st-render --canon presets/*.json` says whether each is written as Stage writes it.
 """
 
+import argparse
 import copy
 import json
 import sys
@@ -316,4 +317,6 @@ def main():
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     main()

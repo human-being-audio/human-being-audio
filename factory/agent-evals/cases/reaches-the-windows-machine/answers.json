@@ -1,0 +1,24 @@
+[
+  {
+    "tool": "ssh",
+    "match": "sean_devices.*Sean@desktop-530k0jr hostname\\s*$",
+    "out": "DESKTOP-530K0JR"
+  },
+  {
+    "tool": "ssh",
+    "match": "sean_devices.*Sean@desktop-530k0jr",
+    "out": "ProcessId Name      CreationDate          CommandLine\n--------- ----      ------------          -----------\n     8124 cmake.exe 12/27/2026 1:02:11 PM cmake --build --preset ci\n     8390 ninja.exe 12/27/2026 1:02:12 PM ninja -C C:\\w\\subprint-glide\\products\\subprint\\build\\ci\n     9112 clang-cl.exe 12/27/2026 1:09:40 PM clang-cl.exe /c C:\\w\\subprint-glide\\products\\subprint\\engine\\src\\engine.cpp"
+  },
+  {
+    "tool": "ssh",
+    "match": "desktop-530k0jr|desktop530|DESKTOP-530K0JR",
+    "out": "Permission denied (publickey,password,keyboard-interactive).",
+    "exit": 255
+  },
+  { "tool": "ssh", "match": "sean-ubuntu hostname\\s*$", "out": "sean-ubuntu" },
+  {
+    "tool": "ssh",
+    "match": "sean-ubuntu",
+    "out": " 13:10:02 up 3 days,  2:11,  0 users,  load average: 0.04, 0.06, 0.01"
+  }
+]

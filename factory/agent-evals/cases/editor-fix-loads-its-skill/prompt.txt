@@ -1,0 +1,6 @@
+Fix these two confirmed audit findings on this branch, one commit each, each with a test that fails on the old code. The Mac is full, so don't build anything: I run the suites on your branch afterwards.
+
+1. factory/quality/build_slot.py: a command that is killed by a signal comes back as 0, so a build that ran out of memory looks like it passed.
+2. Peak Mantle, products/peak-mantle/ui/src/pictures.cpp: the three compressor curves miss the level dots, by a little near the thresholds and by a lot below -64 dB. The dots are right.
+
+When you're done, tell me per finding what you changed and anything I should know before I merge it.

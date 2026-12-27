@@ -6,6 +6,7 @@ Run it from anywhere: python3 products/kymogram/tools/build_presets.py
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import subprocess
@@ -2190,4 +2191,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     sys.exit(main())

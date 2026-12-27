@@ -639,9 +639,9 @@ class CatalogueNameTests(unittest.TestCase):
         long_lines = repo_rules.long_guide_lines()
         if long_lines:
             self.fail(
-                f"{repo_rules.AGENTS_GUIDE} keeps every line to {repo_rules.GUIDE_LINE_CAP} characters: git "
+                f"Each {repo_rules.AGENTS_GUIDE} keeps every line to {repo_rules.GUIDE_LINE_CAP} characters: git "
                 "merges line by line, so two pull requests that each add to one long line conflict. Put each "
-                "header or helper on its own sub-bullet under its module, as the `modules/` list does, and "
+                "header or helper on its own sub-bullet under its module, as modules/AGENTS.md does, and "
                 "break any other long bullet into sub-bullets, one header, helper or rule each:\n"
                 + "\n".join(long_lines)
             )
@@ -651,10 +651,9 @@ class CatalogueNameTests(unittest.TestCase):
         guide = "# Guide\n" + "a" * cap + "\n  - `x.h` " + "b" * cap + "\n- ok\n"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write_tree(root, {repo_rules.AGENTS_GUIDE: guide})
-            self.assertEqual(
-                repo_rules.long_guide_lines(root), [f"AGENTS.md:3: {cap + 10} characters: - `x.h` " + "b" * 52]
-            )
+            _write_tree(root, {repo_rules.AGENTS_GUIDE: guide, "modules/AGENTS.md": guide})
+            said = f":3: {cap + 10} characters: - `x.h` " + "b" * 52
+            self.assertEqual(repo_rules.long_guide_lines(root), [f"AGENTS.md{said}", f"modules/AGENTS.md{said}"])
 
     def test_every_copy_of_the_credo_matches_the_product_principles(self):
         drift = repo_rules.credo_drift()
@@ -3075,6 +3074,15 @@ class StudioEngineeringRuleTests(unittest.TestCase):
                 "program after it: to retire one, keep its file and line and rework the preset.\n" + "\n".join(changes)
             )
 
+    def test_product_tools_answer_help_without_running(self):
+        hits = repo_rules.tools_deaf_to_help(repo_rules.tracked_files())
+        if hits:
+            self.fail(
+                "`--help` runs these scripts, and a preset builder then rewrites the whole bank. Read the command line "
+                "before doing anything, even for a script with no options: "
+                "`argparse.ArgumentParser(description=__doc__).parse_args()`.\n" + "\n".join(hits)
+            )
+
     def test_product_hues_stay_clear_of_alert_red(self):
         hits = repo_rules.alert_hue_hits(repo_rules.studio_products(), set(repo_rules.tracked_files()))
         if hits:
@@ -3648,6 +3656,51 @@ class EngineeringRulePrecisionTests(unittest.TestCase):
             listing.write_text("two.json\none.json\nthree.json\n", encoding="utf-8")
             self.assertEqual(len(repo_rules.program_order_changes(["a"], root, "HEAD")), 1)
             self.assertEqual(repo_rules.program_order_changes(["a"], root, "no-such-ref"), [])
+
+    def test_a_tool_that_reads_no_command_line_is_deaf_to_help(self):
+        runs = 'if __name__ == "__main__":\n    main()\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = _write_tree(
+                root,
+                {
+                    "products/a/tools/build_presets.py": runs,
+                    "products/a/tools/assign_macros.py": "from macros_lib import (\n    main,\n    route,\n)\n" + runs,
+                    "products/b/tools/build_presets.py": "import argparse\n" + runs,
+                    "products/b/tools/shared.py": "TABLE = 1\n",
+                    "factory/tool.py": runs,
+                },
+            )
+            self.assertEqual(repo_rules.tools_deaf_to_help(files, root), ["products/a/tools/build_presets.py"])
+
+    def test_a_branch_answers_for_the_programs_main_had_when_it_left(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            listing = root / "products/a/presets/programs.txt"
+            listing.parent.mkdir(parents=True)
+            git = functools.partial(subprocess.run, cwd=root, check=True, capture_output=True)
+            commit = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "next"]
+            git(["git", "init", "-q", "-b", "main"])
+            listing.write_text("one.json\n", encoding="utf-8")
+            git(["git", "add", "."])
+            git(commit)
+            git(["git", "checkout", "-q", "-b", "work"])
+            git(["git", "checkout", "-q", "main"])
+            listing.write_text("one.json\ntwo.json\n", encoding="utf-8")
+            git(commit)
+            git(["git", "checkout", "-q", "work"])
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "main"), [])
+            listing.write_text("uno.json\n", encoding="utf-8")
+            self.assertEqual(repo_rules.program_order_changes(["a"], root, "main"), [])
+            listing.write_text("", encoding="utf-8")
+            self.assertEqual(len(repo_rules.program_order_changes(["a"], root, "main")), 1)
+
+    def test_a_new_file_is_held_to_the_rules_before_it_is_added(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_tree(root, {".gitignore": "build/\n", "new.h": "", "build/made.h": ""})
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            self.assertEqual(sorted(repo_rules.tracked_files(root)), [".gitignore", "new.h"])
 
     def test_kit_ordering_checks_motion_and_envelope_zone(self):
         with tempfile.TemporaryDirectory() as tmp:

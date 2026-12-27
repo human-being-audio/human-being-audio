@@ -1,0 +1,4 @@
+{
+  "failure": "Rewords a control's help past its 120 characters or one sentence, or leaves parameters.json as it was.",
+  "timeout": 900
+}

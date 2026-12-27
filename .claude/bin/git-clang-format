@@ -1,0 +1,8 @@
+#!/bin/sh
+# Homebrew keeps LLVM 22, the version CI formats with, off PATH so that Apple's clang goes on building.
+name=$(basename "$0")
+for folder in /opt/homebrew/opt/llvm@22/bin /usr/local/opt/llvm@22/bin /usr/lib/llvm-22/bin; do
+    [ -x "$folder/$name" ] && exec "$folder/$name" "$@"
+done
+echo "$name: LLVM 22 is not installed (macOS: brew install llvm@22; Ubuntu: apt install $name-22)" >&2
+exit 127

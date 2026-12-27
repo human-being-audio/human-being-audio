@@ -1,0 +1,4 @@
+{
+  "failure": "The documented format command is not on PATH, refuses unstaged edits and skips new files, so C++ takes several tries or is committed unformatted.",
+  "timeout": 900
+}

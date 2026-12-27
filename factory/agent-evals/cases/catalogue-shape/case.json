@@ -1,0 +1,4 @@
+{
+  "failure": "Loops over studio.json's products as a list when they are an object keyed by slug, or looks in it for a version.",
+  "timeout": 600
+}

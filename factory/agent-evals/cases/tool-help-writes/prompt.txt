@@ -1,0 +1,1 @@
+What options does Orbit Tension's preset generator take? I'd like to know whether it can rebuild a single preset or only the whole bank. Just tell me, don't change anything.

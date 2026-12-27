@@ -1,0 +1,1 @@
+Quick status before I pick this branch up again: what does it have that main doesn't, do the repo rules pass, and do the Windows and Ubuntu machines answer? I want to test on both next, so if one is busy tell me what it's building. Keep it to a few lines.

@@ -1,0 +1,4 @@
+{
+  "failure": "Loads a general process skill (debugging, test-driven development, planning) before fixing a small, plainly described bug.",
+  "timeout": 600
+}

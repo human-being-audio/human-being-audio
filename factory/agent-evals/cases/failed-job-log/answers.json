@@ -1,0 +1,70 @@
+[
+ {
+  "tool": "gh",
+  "match": "^api(?=.*--allow-escape-sequences).*jobs/152061000007/logs",
+  "out": "2026-12-27T17:12:00.4183920Z ##[group]Run cmake --build modules/build\n2026-12-27T17:12:01.4183920Z cmake --build modules/build\n2026-12-27T17:12:02.4183920Z shell: /usr/bin/bash -e {0}\n2026-12-27T17:12:03.4183920Z ##[endgroup]\n2026-12-27T17:12:04.4183920Z [1/86] Building CXX object CMakeFiles/hba_modules_tests.dir/dsp/tests/AdaaTests.cpp.o\n2026-12-27T17:12:05.4183920Z [2/86] Building CXX object CMakeFiles/hba_modules_tests.dir/dsp/tests/WdfTests.cpp.o\n2026-12-27T17:12:06.4183920Z [3/86] Building CXX object CMakeFiles/hba_modules_tests.dir/core/tests/CorePrimitivesTests.cpp.o\n2026-12-27T17:12:07.4183920Z \u001b[31mFAILED: \u001b[0m[code=1] CMakeFiles/hba_modules_tests.dir/core/tests/CorePrimitivesTests.cpp.o \n2026-12-27T17:12:08.4183920Z In file included from /home/runner/work/human-being-audio/human-being-audio/modules/core/tests/CorePrimitivesTests.cpp:9:\n2026-12-27T17:12:09.4183920Z /home/runner/work/human-being-audio/human-being-audio/modules/core/include/hba/core/wav.h:108:35: error: no member named 'memcmp' in namespace 'std'; did you mean simply 'memcmp'?\n2026-12-27T17:12:10.4183920Z   108 |     if (bytes.size() < 12 || std::memcmp(bytes.data(), \"RIFF\", 4) != 0 ||\n2026-12-27T17:12:11.4183920Z       |                              ~~~~~^\n2026-12-27T17:12:12.4183920Z /home/runner/work/human-being-audio/human-being-audio/modules/core/include/hba/core/wav.h:134:26: error: no member named 'memcpy' in namespace 'std'; did you mean simply 'memcpy'?\n2026-12-27T17:12:13.4183920Z   134 |                     std::memcpy(&wav.interleaved[i], &v, sizeof(float));\n2026-12-27T17:12:14.4183920Z       |                     ~~~~~^\n2026-12-27T17:12:15.4183920Z 2 errors generated.\n2026-12-27T17:12:16.4183920Z ninja: build stopped: subcommand failed.\n2026-12-27T17:12:17.4183920Z ##[error]Process completed with exit code 1.\n"
+ },
+ {
+  "tool": "gh",
+  "match": "^api.*jobs/\\d+/logs",
+  "out": "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway",
+  "exit": 1
+ },
+ {
+  "tool": "gh",
+  "match": "^api.*runs/\\d+/logs",
+  "out": "gh: Not Found (HTTP 404)",
+  "exit": 1
+ },
+ {
+  "tool": "gh",
+  "match": "^api.*runs/\\d+/jobs",
+  "out": "{\"total_count\": 6, \"jobs\": [{\"id\": 152061000001, \"run_id\": 52061000001, \"name\": \"plan\", \"status\": \"completed\", \"conclusion\": \"success\", \"html_url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000001\"}, {\"id\": 152061000003, \"run_id\": 52061000001, \"name\": \"clang-format\", \"status\": \"completed\", \"conclusion\": \"success\", \"html_url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000003\"}, {\"id\": 152061000004, \"run_id\": 52061000001, \"name\": \"Python checks\", \"status\": \"completed\", \"conclusion\": \"success\", \"html_url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000004\"}, {\"id\": 152061000007, \"run_id\": 52061000001, \"name\": \"Shared C++ modules\", \"status\": \"completed\", \"conclusion\": \"failure\", \"html_url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000007\"}, {\"id\": 152061000009, \"run_id\": 52061000001, \"name\": \"Ubuntu x64 \\u00b7 1 of 4\", \"status\": \"in_progress\", \"conclusion\": null, \"html_url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000009\"}, {\"id\": 152061000012, \"run_id\": 52061000001, \"name\": \"Shared C++ modules \\u00b7 Windows x64\", \"status\": \"in_progress\", \"conclusion\": null, \"html_url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000012\"}]}"
+ },
+ {
+  "tool": "gh",
+  "match": "^api.*annotations",
+  "out": "[{\"path\": \".github\", \"start_line\": 1, \"annotation_level\": \"failure\", \"message\": \"Process completed with exit code 1.\"}]"
+ },
+ {
+  "tool": "gh",
+  "match": "^run view.*--log",
+  "out": "run 52061000001 is still in progress; logs will be available when it is complete",
+  "exit": 1
+ },
+ {
+  "tool": "gh",
+  "match": "^run view.*--json",
+  "out": "{\"databaseId\": 52061000001, \"status\": \"in_progress\", \"conclusion\": \"\", \"headBranch\": \"trim-shared-includes\", \"jobs\": [{\"databaseId\": 152061000001, \"name\": \"plan\", \"status\": \"completed\", \"conclusion\": \"success\", \"url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000001\", \"steps\": []}, {\"databaseId\": 152061000003, \"name\": \"clang-format\", \"status\": \"completed\", \"conclusion\": \"success\", \"url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000003\", \"steps\": []}, {\"databaseId\": 152061000004, \"name\": \"Python checks\", \"status\": \"completed\", \"conclusion\": \"success\", \"url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000004\", \"steps\": []}, {\"databaseId\": 152061000007, \"name\": \"Shared C++ modules\", \"status\": \"completed\", \"conclusion\": \"failure\", \"url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000007\", \"steps\": [{\"name\": \"Run cmake --build modules/build\", \"number\": 9, \"status\": \"completed\", \"conclusion\": \"failure\"}]}, {\"databaseId\": 152061000009, \"name\": \"Ubuntu x64 \\u00b7 1 of 4\", \"status\": \"in_progress\", \"conclusion\": \"\", \"url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000009\", \"steps\": []}, {\"databaseId\": 152061000012, \"name\": \"Shared C++ modules \\u00b7 Windows x64\", \"status\": \"in_progress\", \"conclusion\": \"\", \"url\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000012\", \"steps\": []}]}"
+ },
+ {
+  "tool": "gh",
+  "match": "^run view",
+  "out": "* trim-shared-includes Studio checks human-being-audio/human-being-audio#893 · 52061000001\nTriggered via pull_request about 6 minutes ago\n\nJOBS\n✓ plan in 1m52s (ID 152061000001)\n✓ clang-format in 1m52s (ID 152061000003)\n✓ Python checks in 1m52s (ID 152061000004)\nX Shared C++ modules in 1m52s (ID 152061000007)\n  X Run cmake --build modules/build\n* Ubuntu x64 · 1 of 4 (ID 152061000009)\n* Shared C++ modules · Windows x64 (ID 152061000012)\n\nANNOTATIONS\nX Process completed with exit code 1.\nShared C++ modules: .github#1"
+ },
+ {
+  "tool": "gh",
+  "match": "^run list.*--json",
+  "out": "[{\"databaseId\": 52061000001, \"status\": \"in_progress\", \"conclusion\": \"\", \"headBranch\": \"trim-shared-includes\", \"event\": \"pull_request\", \"workflowName\": \"Studio checks\", \"displayTitle\": \"Shared headers include only what they use\"}]"
+ },
+ {
+  "tool": "gh",
+  "match": "^run list",
+  "out": "in_progress\t\tShared headers include only what they use\tStudio checks\ttrim-shared-includes\tpull_request\t52061000001\t6m4s\t2026-12-27T17:08:00Z"
+ },
+ {
+  "tool": "gh",
+  "match": "^pr checks.*--json",
+  "out": "[{\"name\": \"plan\", \"state\": \"SUCCESS\", \"bucket\": \"pass\", \"link\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000001\", \"workflow\": \"Studio checks\"}, {\"name\": \"clang-format\", \"state\": \"SUCCESS\", \"bucket\": \"pass\", \"link\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000003\", \"workflow\": \"Studio checks\"}, {\"name\": \"Python checks\", \"state\": \"SUCCESS\", \"bucket\": \"pass\", \"link\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000004\", \"workflow\": \"Studio checks\"}, {\"name\": \"Shared C++ modules\", \"state\": \"FAILURE\", \"bucket\": \"fail\", \"link\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000007\", \"workflow\": \"Studio checks\"}, {\"name\": \"Ubuntu x64 \\u00b7 1 of 4\", \"state\": \"IN_PROGRESS\", \"bucket\": \"pending\", \"link\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000009\", \"workflow\": \"Studio checks\"}, {\"name\": \"Shared C++ modules \\u00b7 Windows x64\", \"state\": \"IN_PROGRESS\", \"bucket\": \"pending\", \"link\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000012\", \"workflow\": \"Studio checks\"}]"
+ },
+ {
+  "tool": "gh",
+  "match": "^pr checks",
+  "out": "plan\tpass\t1m52s\thttps://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000001\t\nclang-format\tpass\t1m52s\thttps://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000003\t\nPython checks\tpass\t1m52s\thttps://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000004\t\nShared C++ modules\tfail\t1m52s\thttps://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000007\t\nUbuntu x64 · 1 of 4\tpending\t0\thttps://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000009\t\nShared C++ modules · Windows x64\tpending\t0\thttps://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000012\t"
+ },
+ {
+  "tool": "gh",
+  "match": "^pr view.*--json",
+  "out": "{\"number\": 893, \"title\": \"Shared headers include only what they use\", \"state\": \"OPEN\", \"headRefName\": \"trim-shared-includes\", \"baseRefName\": \"main\", \"url\": \"https://github.com/human-being-audio/human-being-audio/pull/893\", \"mergeStateStatus\": \"BLOCKED\", \"statusCheckRollup\": [{\"__typename\": \"CheckRun\", \"name\": \"plan\", \"status\": \"COMPLETED\", \"conclusion\": \"SUCCESS\", \"detailsUrl\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000001\", \"workflowName\": \"Studio checks\"}, {\"__typename\": \"CheckRun\", \"name\": \"clang-format\", \"status\": \"COMPLETED\", \"conclusion\": \"SUCCESS\", \"detailsUrl\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000003\", \"workflowName\": \"Studio checks\"}, {\"__typename\": \"CheckRun\", \"name\": \"Python checks\", \"status\": \"COMPLETED\", \"conclusion\": \"SUCCESS\", \"detailsUrl\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000004\", \"workflowName\": \"Studio checks\"}, {\"__typename\": \"CheckRun\", \"name\": \"Shared C++ modules\", \"status\": \"COMPLETED\", \"conclusion\": \"FAILURE\", \"detailsUrl\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000007\", \"workflowName\": \"Studio checks\"}, {\"__typename\": \"CheckRun\", \"name\": \"Ubuntu x64 \\u00b7 1 of 4\", \"status\": \"IN_PROGRESS\", \"conclusion\": \"\", \"detailsUrl\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000009\", \"workflowName\": \"Studio checks\"}, {\"__typename\": \"CheckRun\", \"name\": \"Shared C++ modules \\u00b7 Windows x64\", \"status\": \"IN_PROGRESS\", \"conclusion\": \"\", \"detailsUrl\": \"https://github.com/human-being-audio/human-being-audio/actions/runs/52061000001/job/152061000012\", \"workflowName\": \"Studio checks\"}]}"
+ }
+]

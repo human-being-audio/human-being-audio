@@ -13,7 +13,7 @@ This skill is how to stay clear of both.
 
 ## Where things live
 
-- **The catalogue** is `AGENTS.md`'s `modules/` section: every shared header and what it does.
+- **The catalogue** is `modules/AGENTS.md`: every shared header and what it does.
 - **The measured map** is `docs/architecture.html`: per layer, what is shared, what each product still writes for
   itself, the roadmap, and in its header the method that measured it. It dates from 2026-12-12 and 26 products:
   Afterbar, Varactor, Hatflux and Kindred came later, so count again (`git grep`, `git ls-files`) before you rely on
@@ -105,7 +105,7 @@ Each step ends when its condition holds.
    Done when every product touched has a proof, or a stated reason why none applies. A difference you cannot
    explain is a behaviour change. Either keep that product's copy, or list it in the PR as a visible change and
    say so first.
-6. **Register it.** Name the header on its own sub-bullet under its module in `AGENTS.md`, in the same style, list it
+6. **Register it.** Name the header on its own sub-bullet under its module in `modules/AGENTS.md`, in the same style, list it
    in its module's `CMakeLists.txt` where that file names its headers (a repo rule checks that list), and start the
    file with the SPDX line. Put its tests in the modules suite (`modules/CMakeLists.txt`), or in a product's plug-in
    tests when they need JUCE (Hitglide builds `modules/plugin-host/tests/AudioFileLoaderTests.cpp`). Test-only helpers
@@ -118,6 +118,8 @@ Each step ends when its condition holds.
 
 ## What a shared change owes
 
+- **Report who it reaches**, built or not: end with the products that use what you changed and what a player notices
+  in each. `git grep -l 'curve_ops.h' -- products modules` finds them; follow a shared header that includes it.
 - Every product builds against `modules/`. Build and test every product's dev preset, one product at a time: a
   dev build takes about 1.5 GB, so delete each build folder once it passes. Also run:
   - each product's engine preset, for an engine change;
@@ -128,13 +130,12 @@ Each step ends when its condition holds.
 - Ordinary pull requests run Linux checks, and for C++ build the changed products, a sample of the rest, Livecut Redux
   and the modules on Windows without running their tests. The merge queue and main build and test every affected
   product on Linux, Windows and macOS. A shared header can select every product on all three platforms.
-  Before pushing module or JUCE-side code, syntax-check with clang 22 a translation unit that includes the changed
-  header, in a product you touched and in one you did not: `$(brew --prefix llvm@22)/bin/clang++ -fsyntax-only`
-  with the flags from the build's `compile_commands.json`.
+  Before pushing module code, `python3 factory/quality/probe.py <file.cpp> --check` compiles a file that includes the
+  changed header with CI's clang 22. Give it `--product` and an engine's source for a product you touched and one you
+  did not. For JUCE-side code use clang 22's `-fsyntax-only` with the flags from the build's `compile_commands.json`.
 - Builds in several worktrees share ccache by themselves: configuring writes `ccache.conf` in the build folder. Leave
   `CCACHE_BASEDIR` unset, because configuring with it set writes no file.
-- A behaviour change in shared code is opt-in per product unless the ticket changes them all. Name the products a
-  shared fix touches.
+- A behaviour change in shared code is opt-in per product unless the ticket changes them all.
 
 ## A multi-product change across agents
 

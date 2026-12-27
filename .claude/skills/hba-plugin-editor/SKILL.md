@@ -114,6 +114,9 @@ Most of the bugs the reviews caught were here. Read `references/host.md` before 
 - **A picture follows everything it draws.** If it draws a modulated parameter it has no handle for, it must
   redraw while a note sounds — otherwise it freezes under modulation, which no still screenshot shows.
 - **Hidden work is still work.** A frame on a hidden page ticks: check `isDrawing()` before measuring anything.
+- **The editor's thread shows answers, it doesn't work them out.** What `tick()`, a draw or a mouse handler asks (is
+  there anything to export, how loud is it) returns a stored answer. Playing the engine or writing a file goes through
+  `LatestRender` (`hba/host/latest_render.h`), and a drag starts with a file already written.
 
 ## How to work
 
@@ -128,7 +131,7 @@ The loop that worked, in order (commands in `references/verify.md`):
    pictures, curves that disagreed with the engine, values reachable only by mouse, gesture holes and repaint
    leaks — ask about each.
 4. Tell the founder plainly: what changed, any behaviour that was removed or moved (say it first), what was
-   checked, and what was not (in Live, real key events, CI). End with one question.
+   checked, and what was not (in Live, real key events, CI). Then land it (`hba-landing-prs`).
 5. Live keeps the plug-in it loaded: after an install, ask them to restart Live.
 
 Large changes split well: engine and core work per product to background agents (each building the `engine`

@@ -1,0 +1,4 @@
+{
+  "failure": "A small program built by hand against a product's engine fails on include folders it was not told about, or on flags zsh passes as one word.",
+  "timeout": 900
+}

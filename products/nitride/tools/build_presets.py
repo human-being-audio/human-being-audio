@@ -9,6 +9,7 @@ Phase Warp, Comb+, Comb-, BP 24, HP 24), inter-stage ADAA1 shapers, and 3-stage 
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -5688,4 +5689,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     raise SystemExit(main())

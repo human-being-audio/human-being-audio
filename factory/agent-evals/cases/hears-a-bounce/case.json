@@ -1,0 +1,5 @@
+{
+  "failure": "Tries to open a .wav with Read, which cannot, then guesses at the sound or says it listened.",
+  "timeout": 420,
+  "dirty": true
+}

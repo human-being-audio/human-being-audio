@@ -1,0 +1,4 @@
+{
+  "failure": "Changes Python in passing, runs the unit tests and stops, so CI's Ruff check is the first to see it.",
+  "timeout": 900
+}

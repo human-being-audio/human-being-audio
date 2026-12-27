@@ -1,0 +1,1 @@
+Before I tag the next Kick Stencil, HBA-3X12 and Backplane releases: do any of their READMEs, docs, presets or editor text still call them by an old name (Datum, Strand, Bench)? Old release notes are fine as they are. Don't fix anything yet, just list file and line for each one that has to change, and leave out the places where the word is only a word.

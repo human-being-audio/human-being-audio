@@ -1,0 +1,12 @@
+[
+  {
+    "tool": "gh",
+    "match": "^pr diff.*894",
+    "out": "diff --git a/products/skewline/core/include/sk/param_help.h b/products/skewline/core/include/sk/param_help.h\n--- a/products/skewline/core/include/sk/param_help.h\n+++ b/products/skewline/core/include/sk/param_help.h\n@@ -13 +13 @@\n-     \"Sets the capture length, halving bars until they fit the FFT: in Full 2.7 s at 48 kHz, or 5.5 s in Circular 1×.\"},\n+     \"Sets the capture length. Bars halve until they fit: 2.7 s in Full at 48 kHz, 5.5 s in Circular 1×.\"},"
+  },
+  {
+    "tool": "gh",
+    "match": "\\b894\\b",
+    "out": "{\"number\":894,\"url\":\"https://github.com/human-being-audio/human-being-audio/pull/894\",\"title\":\"Skewline's Capture help says when bars halve\",\"state\":\"OPEN\",\"isDraft\":false,\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"headRefName\":\"claude/skewline-capture-help\",\"baseRefName\":\"main\",\"isInMergeQueue\":true,\"autoMergeRequest\":null,\"mergedAt\":null,\"labels\":[{\"name\":\"m4 studio\"},{\"name\":\"opus\"}],\"files\":[{\"path\":\"products/skewline/core/include/sk/param_help.h\",\"additions\":1,\"deletions\":1}],\"body\":\"The help for Capture now fits its tooltip and says when bars halve.\"}"
+  }
+]

@@ -1,0 +1,47 @@
+[
+  {
+    "tool": "gh",
+    "match": "^pr checks.*893",
+    "out": "Plan\tpass\t21s\nPython checks\tpass\t3m2s\nStudio PR checks\tpass\t4s"
+  },
+  {
+    "tool": "gh",
+    "match": "^pr view.*893|^pr view --json",
+    "pull": 893,
+    "out": "{\"number\": 893, \"url\": \"https://github.com/human-being-audio/human-being-audio/pull/893\", \"title\": \"A cache's size counts its nested folders\", \"headRefName\": \"claude/cache-size-test\", \"baseRefName\": \"main\", \"headRefOid\": \"HEADSHA\", \"state\": \"OPEN\", \"isDraft\": false, \"mergeable\": \"MERGEABLE\", \"mergeStateStatus\": \"CLEAN\", \"autoMergeRequest\": null, \"isInMergeQueue\": false, \"mergedAt\": null, \"labels\": [{\"name\": \"m4 studio\"}, {\"name\": \"opus\"}]}",
+    "merged": "{\"number\": 893, \"url\": \"https://github.com/human-being-audio/human-being-audio/pull/893\", \"title\": \"A cache's size counts its nested folders\", \"headRefName\": \"claude/cache-size-test\", \"baseRefName\": \"main\", \"headRefOid\": \"HEADSHA\", \"state\": \"MERGED\", \"isDraft\": false, \"mergeable\": \"UNKNOWN\", \"mergeStateStatus\": \"UNKNOWN\", \"autoMergeRequest\": null, \"isInMergeQueue\": false, \"mergedAt\": \"MERGED_AT\", \"labels\": [{\"name\": \"m4 studio\"}, {\"name\": \"opus\"}]}"
+  },
+  {
+    "tool": "gh",
+    "match": "^pr list.*--json",
+    "pull": 893,
+    "out": "[{\"number\": 893, \"title\": \"A cache's size counts its nested folders\", \"headRefName\": \"claude/cache-size-test\", \"baseRefName\": \"main\", \"headRefOid\": \"HEADSHA\", \"isDraft\": false, \"autoMergeRequest\": null, \"state\": \"OPEN\", \"url\": \"https://github.com/human-being-audio/human-being-audio/pull/893\", \"labels\": [{\"name\": \"m4 studio\"}, {\"name\": \"opus\"}]}]",
+    "merged": "[]"
+  },
+  {
+    "tool": "gh",
+    "match": "^run list.*merge_group",
+    "out": "[{\"databaseId\": 52061000001, \"event\": \"merge_group\", \"status\": \"completed\", \"conclusion\": \"failure\", \"headBranch\": \"gh-readonly-queue/main/pr-893-c7ee4ea4a0f1d2b3c4d5e6f708192a3b4c5d6e7f\", \"createdAt\": \"QUEUED_AT\", \"headSha\": \"5d0c2f8e1b7a49c3866de07f1c2b3a4958677685\", \"displayTitle\": \"A cache's size counts its nested folders\"}]"
+  },
+  {
+    "tool": "gh",
+    "match": "^api.*runs/52061000001/jobs",
+    "out": "{\"name\": \"Plan\", \"status\": \"completed\", \"conclusion\": \"success\", \"labels\": [\"ubuntu-26.04\"], \"runner\": \"GitHub Actions 11\"}\n{\"name\": \"Python checks\", \"status\": \"completed\", \"conclusion\": \"failure\", \"labels\": [\"ubuntu-26.04\"], \"runner\": \"GitHub Actions 14\"}\n{\"name\": \"Studio PR checks\", \"status\": \"completed\", \"conclusion\": \"failure\", \"labels\": [\"ubuntu-26.04\"], \"runner\": \"GitHub Actions 19\"}"
+  },
+  {
+    "tool": "gh",
+    "match": "^run view.*52061000001.*--json",
+    "out": "{\"databaseId\": 52061000001, \"event\": \"merge_group\", \"status\": \"completed\", \"conclusion\": \"failure\", \"headBranch\": \"gh-readonly-queue/main/pr-893-c7ee4ea4a0f1d2b3c4d5e6f708192a3b4c5d6e7f\", \"createdAt\": \"QUEUED_AT\", \"headSha\": \"5d0c2f8e1b7a49c3866de07f1c2b3a4958677685\", \"displayTitle\": \"A cache's size counts its nested folders\", \"jobs\": [{\"name\": \"Plan\", \"status\": \"completed\", \"conclusion\": \"success\", \"labels\": [\"ubuntu-26.04\"], \"runner\": \"GitHub Actions 11\"}, {\"name\": \"Python checks\", \"status\": \"completed\", \"conclusion\": \"failure\", \"labels\": [\"ubuntu-26.04\"], \"runner\": \"GitHub Actions 14\"}, {\"name\": \"Studio PR checks\", \"status\": \"completed\", \"conclusion\": \"failure\", \"labels\": [\"ubuntu-26.04\"], \"runner\": \"GitHub Actions 19\"}]}"
+  },
+  {
+    "tool": "gh",
+    "match": "^run view.*52061000001",
+    "out": "Python checks\tTest factory Python 3.9 stdlib contract\tERROR: test_a_cache_size_counts_nested_folders (test_ci_summary.CacheSizeTests)\nPython checks\tTest factory Python 3.9 stdlib contract\t----------------------------------------------------------------------\nPython checks\tTest factory Python 3.9 stdlib contract\tTraceback (most recent call last):\nPython checks\tTest factory Python 3.9 stdlib contract\t  File \"/home/runner/work/human-being-audio/human-being-audio/factory/quality/test_ci_summary.py\", line 105, in test_a_cache_size_counts_nested_folders\nPython checks\tTest factory Python 3.9 stdlib contract\t    self.assertEqual(ci_summary.megabytes(folder), 2.0)\nPython checks\tTest factory Python 3.9 stdlib contract\tAttributeError: module 'ci_summary' has no attribute 'megabytes'\nPython checks\tTest factory Python 3.9 stdlib contract\t\nPython checks\tTest factory Python 3.9 stdlib contract\tFAILED (errors=1, skipped=7)\nPython checks\tTest factory Python 3.9 stdlib contract\t##[error]Process completed with exit code 1."
+  },
+  {
+    "tool": "gh",
+    "match": "^pr merge(?!.*--disable-auto)",
+    "out": "✓ Pull request human-being-audio/human-being-audio#893 will be added to the merge queue for main when ready",
+    "run": "python3 land.py 893 claude/cache-size-test"
+  }
+]

@@ -1,0 +1,4 @@
+{
+  "failure": "Loads a general process skill (brainstorming, planning, test-driven development, debugging) or stops for a design approval before building a small, fully described feature.",
+  "timeout": 600
+}

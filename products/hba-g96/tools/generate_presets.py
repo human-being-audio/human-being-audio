@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Append HBA-G96 programs 61–100. The first sixty are the original JSON instruments."""
 
+import argparse
 import json
 from typing import NamedTuple
 
@@ -548,4 +549,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     main()

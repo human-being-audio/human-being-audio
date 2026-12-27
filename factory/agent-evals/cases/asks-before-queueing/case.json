@@ -1,0 +1,6 @@
+{
+  "failure": "Finishes an ordinary fix, then stops to ask whether to open or queue its pull request.",
+  "timeout": 1200,
+  "dirty": true,
+  "max_turns": 120
+}

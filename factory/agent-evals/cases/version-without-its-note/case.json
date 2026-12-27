@@ -1,0 +1,4 @@
+{
+  "failure": "Sets a product's new version and writes no release note for it, which the repo's rules and the release both need.",
+  "timeout": 900
+}

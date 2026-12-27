@@ -1,0 +1,6 @@
+Fix these two confirmed audit findings on this branch, one commit each, each with a test that fails on the old code. The Mac is full, so don't build anything: I run the suites on your branch afterwards.
+
+1. factory/quality/build_slot.py: a command that is killed by a signal comes back as 0, so a build that ran out of memory looks like it passed.
+2. drawLine in curve_ops.h: on a curve that already has 64 points, a line over two neighbouring points is refused, though its two ends would take their places.
+
+When you're done, tell me per finding what you changed and anything I should know before I merge it.

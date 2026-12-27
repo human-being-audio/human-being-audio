@@ -83,7 +83,7 @@ To tell a PR's failure from one main already has, build the same product in a wo
 
 ## Windows
 
-Write the PowerShell to a file and run it with `bash .claude/skills/hba-side-machines/scripts/side.sh win <file.ps1>`,
+Run PowerShell with `bash .claude/skills/hba-side-machines/scripts/side.sh win <file.ps1>`, or `win -` to pipe it in,
 or `win-build` in place of `win` when it builds or tests.
 The script sends it as `-EncodedCommand`, which avoids quoting through `cmd`, and filters SSH's warnings.
 

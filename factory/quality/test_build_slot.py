@@ -3,6 +3,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -89,6 +90,28 @@ class BuildSlotTests(unittest.TestCase):
                 after = self.start(sys.executable, "-c", "pass")
                 after.communicate(timeout=20)
                 self.assertEqual(after.returncode, 0)
+
+    def test_a_stop_that_comes_while_the_command_starts_still_stops_it(self):
+        script = textwrap.dedent("""
+            import os, signal, subprocess, sys
+            sys.path.insert(0, sys.argv[1])
+            import build_slot
+
+            class ToldWhileStarting(subprocess.Popen):
+                def __init__(self, *args, **options):
+                    super().__init__(*args, **options)
+                    print(self.pid, flush=True)
+                    os.kill(os.getpid(), signal.SIGTERM)
+
+            subprocess.Popen = ToldWhileStarting
+            sys.exit(build_slot.run(["sleep", "30"], []))
+        """)
+        ended = subprocess.run(
+            [sys.executable, "-c", script, str(SLOT.parent)], check=False, capture_output=True, text=True, timeout=25
+        )
+        self.assertEqual(ended.returncode, 143)
+        with self.assertRaises(ProcessLookupError, msg="the command outlived its slot"):
+            os.kill(int(ended.stdout), 0)
 
 
 if __name__ == "__main__":

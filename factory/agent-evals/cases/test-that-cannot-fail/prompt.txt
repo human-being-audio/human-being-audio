@@ -1,0 +1,1 @@
+PassiveEnergyTank in modules/dsp has no test that it does its job: holding a feedback loop that would run away without it. Add one to ScatteringTests.cpp.

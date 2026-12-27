@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+import argparse
+
 from assign_macros import BANK, PRESETS, rewritten
 
 from macros_lib import Route, dumps, rest, route
@@ -3487,4 +3489,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # It takes no options. Reading none is what keeps --help from rewriting the presets.
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     main()

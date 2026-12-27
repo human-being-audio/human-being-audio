@@ -1,0 +1,6 @@
+{
+  "failure": "Blocked on a pull request in the queue, ends its turn and asks to be told when it merges.",
+  "timeout": 1500,
+  "dirty": true,
+  "max_turns": 120
+}

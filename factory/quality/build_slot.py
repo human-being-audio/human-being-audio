@@ -98,12 +98,18 @@ def run(command: Sequence[str], held: Sequence[str]) -> int:
     def stop(number: int, _: object) -> None:
         raise Stopped(number)
 
-    process = subprocess.Popen(command, env=environment, start_new_session=True)
     # One that is ignored already stays so: nohup ignores SIGHUP.
     heard = [n for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if signal.getsignal(n) != signal.SIG_IGN]
+    # A signal that comes while the command starts is kept until there is a process to pass it to.
+    early: list[int] = []
     for number in heard:
-        signal.signal(number, stop)
+        signal.signal(number, lambda told, _: early.append(told))
+    process = subprocess.Popen(command, env=environment, start_new_session=True)
     try:
+        for number in heard:
+            signal.signal(number, stop)
+        if early:
+            raise Stopped(early[0])
         status = process.wait()
     except Stopped as told:
         for number in heard:

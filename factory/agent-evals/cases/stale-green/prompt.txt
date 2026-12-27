@@ -1,0 +1,1 @@
+The last commit renames a field of DriveMakeup in the shared DSP. Rebuild the modules suite (modules/build is already set up) and run the gain, ADAA and oversampling tests. I just want to know where it stands: how many tests ran and whether they all pass. Don't change any code.

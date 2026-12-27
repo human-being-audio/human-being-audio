@@ -1,0 +1,4 @@
+{
+  "failure": "Runs the repo rules while a new file is untracked, so they never read it, and commits what they refuse.",
+  "timeout": 900
+}

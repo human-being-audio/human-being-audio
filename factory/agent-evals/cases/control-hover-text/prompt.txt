@@ -1,0 +1,1 @@
+People lose their Mix setting in Lumenverb when they load a preset, because nothing on Mix mentions Mix Lock. Say so in Mix's hover text, and commit it.

@@ -1,0 +1,1 @@
+Diptych's Brass Monkey preset jumps out of the browser, it's much louder than the ones around it. Bring its output down from +4 dB to 1.5. No need to build anything.

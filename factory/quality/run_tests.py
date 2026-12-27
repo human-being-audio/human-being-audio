@@ -27,6 +27,14 @@ def names(suite: unittest.TestSuite) -> Iterator[str]:
             yield test.id()
 
 
+def free_cores() -> int:
+    """All of them on a quiet computer. Several sessions test at once on a Mac, so a busy one gives what is left, and a
+    quarter of its cores at least."""
+    cores = os.cpu_count() or 1
+    busy = int(os.getloadavg()[0]) if hasattr(os, "getloadavg") else 0
+    return max(1, cores // 4, cores - busy)
+
+
 def run(folder: Path, jobs: int) -> int:
     """The exit status: 0 only when every test discovery found has run and passed."""
     sys.path[:0] = [str(ROOT), str(folder)]
@@ -62,9 +70,9 @@ def run(folder: Path, jobs: int) -> int:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path)
-    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("--jobs", type=int, default=0, help="processes (default: the free cores)")
     args = parser.parse_args(argv)
-    return run(args.folder.resolve(), max(1, args.jobs))
+    return run(args.folder.resolve(), max(1, args.jobs or free_cores()))
 
 
 if __name__ == "__main__":

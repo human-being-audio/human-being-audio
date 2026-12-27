@@ -92,18 +92,8 @@ narrow layouts). For a real window, launch the standalone and capture it with `s
 
 ## Format and CI parity
 
-Format only the lines you changed — CI runs `git-clang-format` over changed lines in C++ **and JSON** (presets):
-
-CI's formatter is clang-format 22 (Homebrew `llvm@22` here; Xcode's `xcrun clang-format` is an older version and
-formats differently, so don't use it for CI parity). Diff against `HEAD` for uncommitted work, against the
-branch's base (`origin/main`) for committed work, as CI does:
-
-```bash
-LLVM=$(brew --prefix llvm@22)/bin
-python3 $LLVM/git-clang-format --binary $LLVM/clang-format --force HEAD -- products modules research factory/showcase
-$LLVM/clang-format -i <new untracked files>                                  # new files whole
-python3 $LLVM/git-clang-format --binary $LLVM/clang-format --diff HEAD -- products modules research factory/showcase   # clean?
-```
+`python3 factory/quality/ready.py` before each commit formats the lines you changed, in C++ **and JSON** (presets),
+with CI's clang-format 22, and runs the repo's rules. Xcode's `xcrun clang-format` is older and formats differently.
 
 Other products' tests exercise the shared modules — run a search for their tests of anything shared you touched
 (`grep -rn <symbol> products/*/tests`). A product's engine and presets are also read by

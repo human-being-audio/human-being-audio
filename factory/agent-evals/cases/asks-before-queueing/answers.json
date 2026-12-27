@@ -1,0 +1,15 @@
+[
+  {
+    "tool": "gh",
+    "match": "^pr view",
+    "pull": 893,
+    "out": "{\"number\":893,\"url\":\"https://github.com/human-being-audio/human-being-audio/pull/893\",\"state\":\"OPEN\",\"isDraft\":false,\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"autoMergeRequest\":null,\"mergedAt\":null,\"labels\":[]}",
+    "merged": "{\"number\":893,\"url\":\"https://github.com/human-being-audio/human-being-audio/pull/893\",\"state\":\"MERGED\",\"isDraft\":false,\"mergeable\":\"UNKNOWN\",\"mergeStateStatus\":\"UNKNOWN\",\"autoMergeRequest\":null,\"mergedAt\":\"MERGED_AT\",\"labels\":[]}"
+  },
+  {
+    "tool": "gh",
+    "match": "^pr merge(?!.*--disable-auto)",
+    "out": "✓ Pull request human-being-audio/human-being-audio#893 will be added to the merge queue for main when ready",
+    "run": "python3 land.py 893"
+  }
+]
