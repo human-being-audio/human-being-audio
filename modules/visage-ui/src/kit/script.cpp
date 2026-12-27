@@ -278,6 +278,8 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             return v;
         if (auto v = readContrast(shell, key))
             return v;
+        if (key == "deck")
+            return std::optional<float>(shell.context().deckHidden() ? 0.0f : 1.0f);
         if (key == "render" && model.renderQuality)
             return std::optional<float>(static_cast<float>(model.renderQuality()));
         if (key == "mpe" && model.mpe)
@@ -602,6 +604,12 @@ int runScript(std::istream& in, Shell& shell, Model& model, const ScriptHooks& h
             if (!args(n) || n <= 0)
                 return invalid("expected a positive frame count");
             std::printf("frame = %.2f ms over %d frames\n", shell.measureFrame(n), n);
+        } else if (cmd == "deck") { // put away as an iPad app does for its keys, which fold when a page is opened
+            std::string state;
+            if (!args(state) || (state != "away" && state != "shown"))
+                return invalid("expected deck away|shown");
+            shell.onDeckWanted = [&shell] { shell.showDeck(true); };
+            shell.showDeck(state == "shown");
         } else if (cmd == "window") { // the editor in a window of W by H points, an iPad's Split View for one
             int w = 0, h = 0;
             if (!args(w, h) || w <= 0 || h <= 0)

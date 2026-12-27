@@ -549,7 +549,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
                     return std::string(st.name) + " page" + (ctx.focus == st.focus ? ", open" : "") + ", " +
                            stationValue(ctx, st.focus);
                 },
-                [&ctx, st] { ctx.setFocus(st.focus); }));
+                [&ctx, st] { ctx.openStation(st.focus); }));
             stations_.back()->setRow(&stations_);
         }
     }
@@ -648,7 +648,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             return;
         const int st = stationAt(e.position.x, e.position.y);
         if (st >= 0)
-            context_.setFocus(kStations[static_cast<std::size_t>(st)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(st)].focus);
     }
 
   private:

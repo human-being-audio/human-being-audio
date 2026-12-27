@@ -160,7 +160,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                     return std::string(kNames[static_cast<std::size_t>(n)]) + ": " +
                            choiceText(ctx_, nodeParam(n, NodeField::engine)) + ", open editor";
                 },
-                [this, n] { ctx_.setFocus(static_cast<Focus>(n)); });
+                [this, n] { ctx_.openStation(static_cast<Focus>(n)); });
             addChild(nodeSpots_[un].get());
         }
         orbSpot_ = std::make_unique<Hotspot>(
@@ -548,7 +548,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
             if (e.isShiftDown()) {
                 toggleNodeMute(hitNode);
             } else {
-                ctx_.setFocus(static_cast<Focus>(hitNode));
+                ctx_.openStation(static_cast<Focus>(hitNode));
             }
             redraw();
             return;
@@ -647,7 +647,7 @@ class OrbitalArena final : public visage::Frame, public Live, public Context::Se
                 toggleNodeMute(node);
                 redraw();
             } else if (opt == 201) {
-                ctx_.setFocus(static_cast<Focus>(node));
+                ctx_.openStation(static_cast<Focus>(node));
                 redraw();
             }
         };
@@ -801,7 +801,7 @@ class StationTab final : public visage::Frame, public Live {
         ctx_.live.push_back(this);
         spot_ = std::make_unique<Hotspot>(
             ctx_, [this] { return std::string(station_.name) + " " + stationValue(ctx_, station_.focus); },
-            [this] { ctx_.setFocus(station_.focus); });
+            [this] { ctx_.openStation(station_.focus); });
         addChild(spot_.get());
     }
     ~StationTab() override { std::erase(ctx_.live, static_cast<Live*>(this)); }
@@ -851,7 +851,7 @@ class StationTab final : public visage::Frame, public Live {
     }
     void mouseDown(const visage::MouseEvent& e) override {
         if (e.isLeftButton())
-            ctx_.setFocus(station_.focus);
+            ctx_.openStation(station_.focus);
     }
 
   private:

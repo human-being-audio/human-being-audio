@@ -600,7 +600,7 @@ class StationStrip final : public visage::Frame, public Live {
                     return std::string(kNames[i]) + " deck" + (active ? ", open" : "");
                 },
                 [this, i]() {
-                    ctx_.setFocus(static_cast<Focus>(i));
+                    ctx_.openStation(static_cast<Focus>(i));
                     redraw();
                 });
             spot->setRow(&tabRow_);
@@ -680,7 +680,7 @@ class StationStrip final : public visage::Frame, public Live {
         ctx_.hideTip();
         const int idx = tabAt(e.position.x);
         if (e.isLeftButton() && idx >= 0 && idx < kStationCount) {
-            ctx_.setFocus(static_cast<Focus>(idx));
+            ctx_.openStation(static_cast<Focus>(idx));
             redraw();
         }
     }

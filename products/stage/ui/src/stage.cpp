@@ -80,7 +80,7 @@ class Stage final : public Panel {
                     return std::string(st.name) + " page" + (ctx.focus == st.focus ? ", open" : "") + ", " +
                            stationValue(ctx, st.focus);
                 },
-                [&ctx, st] { ctx.setFocus(st.focus); }));
+                [&ctx, st] { ctx.openStation(st.focus); }));
             stations_.back()->setRow(&stations_);
         }
     }
@@ -145,7 +145,7 @@ class Stage final : public Panel {
     void mouseDown(const visage::MouseEvent& e) override {
         const int station = stationAt(e.position.x, e.position.y);
         if (e.isLeftButton() && station >= 0)
-            context_.setFocus(kStations[static_cast<std::size_t>(station)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(station)].focus);
     }
 
   private:

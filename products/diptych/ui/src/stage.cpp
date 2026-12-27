@@ -252,7 +252,7 @@ class CircuitPicture final : public visage::Frame, public Live {
                     return "Filter " + std::to_string(f + 1) + " page, " + filterValue(ctx_, f) +
                            (ctx_.focus == (f == 0 ? Focus::filter1 : Focus::filter2) ? ", open" : "");
                 },
-                [this, f] { ctx_.setFocus(f == 0 ? Focus::filter1 : Focus::filter2); }));
+                [this, f] { ctx_.openStation(f == 0 ? Focus::filter1 : Focus::filter2); }));
             addChild(owned_.back().get());
             spots_.push_back(owned_.back().get());
         }
@@ -390,7 +390,7 @@ class CircuitPicture final : public visage::Frame, public Live {
             return;
         const int f = plateAt(e.position.x, e.position.y);
         if (f >= 0)
-            ctx_.setFocus(f == 0 ? Focus::filter1 : Focus::filter2);
+            ctx_.openStation(f == 0 ? Focus::filter1 : Focus::filter2);
     }
 
   private:
@@ -480,7 +480,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
                     return std::string(st.name) + " page" + (ctx.focus == st.focus ? ", open" : "") + ", " +
                            stationValue(ctx, st.focus);
                 },
-                [&ctx, st] { ctx.setFocus(st.focus); }));
+                [&ctx, st] { ctx.openStation(st.focus); }));
             stations_.back()->setRow(&stations_);
         }
     }
@@ -596,7 +596,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             return;
         const int st = stationAt(e.position.x, e.position.y);
         if (st >= 0)
-            context_.setFocus(kStations[static_cast<std::size_t>(st)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(st)].focus);
     }
 
   private:

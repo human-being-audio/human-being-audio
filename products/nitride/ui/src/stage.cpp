@@ -1084,9 +1084,11 @@ class DualFilterRefractionCanvas final : public visage::Frame, public Live, publ
         if (!e.isLeftButton())
             return false;
 
-        ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
-        if (named)
+        if (named) {
+            ctx_.openStation(orb == 1 ? Focus::filter2 : Focus::filter1);
             return true; // so that a finger kept there opens the menu
+        }
+        ctx_.setFocus(orb == 1 ? Focus::filter2 : Focus::filter1);
         if (e.repeat_click_count >= 2) {
             ctx_.model.beginPair(cutId, resId);
             ctx_.model.set(cutId, spec(cutId).def);
@@ -1591,7 +1593,7 @@ class StereoBloomCard final : public visage::Frame, public Live {
     void mouseExit(const visage::MouseEvent&) override { ctx_.leaveTip(*this); }
     void mouseDown(const visage::MouseEvent&) override {
         ctx_.hideTip();
-        ctx_.setFocus(Focus::space);
+        ctx_.openStation(Focus::space);
     }
 
     // How wide a card its head needs, with every voice sounding in the voice mode of the longest name.
@@ -1635,7 +1637,7 @@ class StationStrip final : public visage::Frame, public Live {
                     return std::string(kNames[i]) + " deck" + (active ? ", open" : "");
                 },
                 [this, i]() {
-                    ctx_.setFocus(static_cast<Focus>(i));
+                    ctx_.openStation(static_cast<Focus>(i));
                     redraw();
                 });
             spot->setRow(&tabRow_);
@@ -1723,7 +1725,7 @@ class StationStrip final : public visage::Frame, public Live {
         ctx_.hideTip();
         const int idx = tabAt(e.position.x);
         if (idx >= 0 && idx < kStationCount) {
-            ctx_.setFocus(static_cast<Focus>(idx));
+            ctx_.openStation(static_cast<Focus>(idx));
             redraw();
         }
     }

@@ -123,8 +123,17 @@ falls (`Places::row` in `products/diptych/ui/src/stage.cpp`), and the kit keeps 
 (`Context::footPx`).
 
 An app that puts a playing surface under the editor hides the deck to make room (`EditorBase::showDeck(false)`,
-`heightWithoutDeck()`). The script language can't hide the deck, so test that in C++ as
-`modules/visage-ui/tests/DeckAwayTests.cpp` does.
+`heightWithoutDeck()`). A page is then out of sight, so opening one brings the deck back: the app's surface folds, as
+with its own control, and held notes sound on (`EditorDock::showDeck`). That is asked for by which call opens the page:
+
+- **`openStation` or `openMotion` for a press that is only for the page**: a station's tab, a name, a card that opens
+  its page.
+- **`setFocus` for a press that plays or sets something and brings the page along**: a filter's handle, a routing chip,
+  a pad. With `openStation` there, the keys would fold under a player's hand each time they moved the filter.
+
+A repo rule holds every stage's tabs to the first. The rest of a stage is yours to go through when its product gets an
+app: `git grep -n "setFocus(" -- products/<product>/ui/src/stage.cpp`. In a script, `deck away` hides the deck and
+`expect deck 1` says it came back (`finger-deck-away.txt` in Nitride's).
 
 ## Narrow
 

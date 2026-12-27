@@ -145,14 +145,14 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
 
         for (std::size_t i = 0; i < kStations.size(); ++i) {
             const auto st = kStations[i];
-            touchTabs_[i] = &add<TextButton>(ctx, st.name, [&ctx, st] { ctx.setFocus(st.focus); }, 10.0f);
+            touchTabs_[i] = &add<TextButton>(ctx, st.name, [&ctx, st] { ctx.openStation(st.focus); }, 10.0f);
             stations_.push_back(&add<Hotspot>(
                 ctx,
                 [&ctx, st] {
                     return std::string(st.name) + " page" + (ctx.focus == st.focus ? ", open" : "") + ", " +
                            stationValue(ctx, st.focus);
                 },
-                [&ctx, st] { ctx.setFocus(st.focus); }));
+                [&ctx, st] { ctx.openStation(st.focus); }));
             stations_.back()->setRow(&stations_);
         }
     }
@@ -289,7 +289,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             return;
         const int st = stationAt(e.position.x, e.position.y);
         if (st >= 0)
-            context_.setFocus(kStations[static_cast<std::size_t>(st)].focus);
+            context_.openStation(kStations[static_cast<std::size_t>(st)].focus);
     }
 
     void draw(visage::Canvas& canvas) override {
