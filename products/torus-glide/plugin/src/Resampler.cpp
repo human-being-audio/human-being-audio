@@ -23,6 +23,7 @@ bool Resampler::start(const RenderRequest& request, const juce::String& presetNa
     if (!worker_.start(req, directory_.getChildFile(name), juce::roundToInt(req.sampleRate)))
         return false;
     key_ = key;
+    note_ = request.note;
     return true;
 }
 

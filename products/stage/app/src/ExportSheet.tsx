@@ -12,7 +12,10 @@ export function ExportSheet({ onClose }: { onClose(): void }) {
   const [state, setState] = useState<"idle" | "working" | Exported>("idle");
 
   useEffect(() => { window.stage.call("take:list").then((list) => { setTakes(list); setTake(list.find((entry) => !entry.error && !entry.recording)?.name ?? ""); }); }, []);
-  const run = async () => { setState("working"); setState(await window.stage.call("take:export", { take, height, fps })); };
+  const run = async () => {
+    setState("working");
+    setState(await window.stage.call("take:export", { take, height, fps }).catch((error) => ({ error: String(error.message ?? error) })));
+  };
   const done = typeof state === "object" ? state : null;
   const file = done && !("error" in done) ? done : null;
   const failed = done && "error" in done ? done.error : null;
@@ -50,7 +53,9 @@ export function ExportSheet({ onClose }: { onClose(): void }) {
         <div className="row">
           <code>{state === "working" ? "Exporting" : failed ?? (file ? `${file.megabytes} MB · ${file.framesPerSecond} frames a second` : "")}</code>
           <div className="actions">
-            <button type="button" onClick={onClose} disabled={state === "working"}>{file ? "Done" : "Cancel"}</button>
+            {state === "working"
+              ? <button type="button" onClick={() => window.stage.call("take:stop")}>Stop</button>
+              : <button type="button" onClick={onClose}>{file ? "Done" : "Cancel"}</button>}
             {file
               ? <button type="button" className="primary" onClick={() => window.stage.call("reveal", { file: file.file })}>Show in Finder</button>
               : <button type="submit" className="primary" disabled={!take || state === "working"}>Export</button>}

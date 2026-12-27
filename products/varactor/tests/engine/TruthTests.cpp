@@ -433,7 +433,7 @@ TEST_CASE("Pass 1 regressions: Poly/Para/Mono slide, mode switch, sample-0 seq, 
 }
 
 TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, LPG note-off continuity, TouchPlay "
-          "after allNotesOff, swung seek prob",
+          "after a reset, swung seek prob",
           "[engine][regression]") {
     constexpr double kSr = 48000.0;
     std::array<float, 256> l{}, r{};
@@ -539,7 +539,7 @@ TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, L
         REQUIRE(peakAfterOff <= peakBeforeOff * 1.05f + 1.0e-4f);
     }
 
-    // 4. allNotesOff() must clear TouchPlay state so next identical setTouchPlayState plays audio
+    // 4. reset() must clear TouchPlay state so next identical setTouchPlayState plays audio
     {
         vr::Engine eng;
         eng.prepare(kSr, 256);
@@ -548,7 +548,6 @@ TEST_CASE("Pass 2 regressions: Legato retrigger, Saw/Pulse feedback stability, L
         eng.setTouchPlayState(true, 48, 2);
         for (int b = 0; b < 6; ++b)
             eng.process(p, tr, expr, l.data(), r.data(), 256);
-        eng.allNotesOff();
         eng.reset();
         eng.syncParams(p);
         eng.setTouchPlayState(true, 48, 2);
@@ -838,6 +837,96 @@ TEST_CASE("Turning one lane moves what that lane plays and leaves the other", "[
     }
     CHECK(vr::turnedLane(locks, vr::SeqLane::locks, kLockLen, -1) == pattern);
     CHECK(vr::turnedLane(notes, vr::SeqLane::notes, kPitchLen, -1) == pattern);
+}
+
+TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[engine][touch]") {
+    using vr::VoiceMode;
+    constexpr std::array kModes{VoiceMode::poly, VoiceMode::para, VoiceMode::mono, VoiceMode::legato};
+    using Notes = std::vector<int>;
+    struct Rig {
+        vr::Engine engine;
+        vr::Params params;
+        explicit Rig(VoiceMode mode) {
+            engine.prepare(48000.0, 256);
+            engine.setOversamplingOverride(1);
+            params[vr::ParamId::ampRelease] = 20.0f;
+            params[vr::ParamId::lpgDecay] = 25.0f;
+            set(mode);
+        }
+        void set(VoiceMode mode) { params[vr::ParamId::voiceMode] = static_cast<float>(mode); }
+        // The notes still playing once the last change has settled.
+        Notes sounding() {
+            std::array<float, 256> l{}, r{};
+            for (int b = 0; b < 130; ++b)
+                engine.process(params, {}, {}, l.data(), r.data(), 256);
+            Notes notes;
+            for (const auto& voice : engine.telemetry().voices)
+                if (voice.active)
+                    notes.push_back(voice.midiNote);
+            std::ranges::sort(notes);
+            return notes;
+        }
+    };
+    for (const auto mode : kModes) {
+        CAPTURE(static_cast<int>(mode));
+        const auto poly = [](VoiceMode m) { return m == VoiceMode::poly || m == VoiceMode::para; };
+        Rig rig(mode);
+        auto& engine = rig.engine;
+        REQUIRE(rig.sounding().empty());
+
+        // The keyboard plays and lets go of the chord's own note.
+        engine.setTouchPlayState(true, 60);
+        CHECK(rig.sounding() == Notes{60});
+        engine.noteOn(60, 0.9f, 1);
+        CHECK(rig.sounding() == (poly(mode) ? Notes{60, 60} : Notes{60}));
+        engine.noteOff(60, 1);
+        CHECK(rig.sounding() == Notes{60});
+
+        // The chord ends over a key held at its note.
+        engine.noteOn(60, 0.9f, 1);
+        rig.sounding();
+        engine.setTouchPlayState(false, 60);
+        CHECK(rig.sounding() == Notes{60});
+        engine.noteOff(60, 1);
+        CHECK(rig.sounding().empty());
+
+        // All Notes Off, from one member's channel and from the master's, lets go of the keyboard's notes alone.
+        engine.setTouchPlayState(true, 60);
+        engine.noteOn(72, 0.9f, 3);
+        rig.sounding();
+        engine.allNotesOff(3);
+        CHECK(rig.sounding() == Notes{60});
+        engine.noteOn(72, 0.9f, 1);
+        engine.noteOn(60, 0.9f, 3);
+        rig.sounding();
+        engine.allNotesOff();
+        CHECK(rig.sounding() == Notes{60});
+
+        // The pedal is the keyboard's too.
+        engine.setSustain(true);
+        engine.setTouchPlayState(false, 60);
+        CHECK(rig.sounding().empty());
+
+        // A held chord plays on in whichever mode is chosen next, and once the sequencer has played it.
+        const auto chord = [&](VoiceMode m) { return poly(m) ? Notes{60, 63, 67, 70} : Notes{70}; };
+        for (const auto next : kModes) {
+            CAPTURE(static_cast<int>(next));
+            Rig held(mode);
+            held.engine.noteOn(48, 0.9f, 1);
+            held.sounding();
+            held.engine.setTouchPlayState(true, 60, 2);
+            held.engine.noteOff(48, 1);
+            REQUIRE(held.sounding() == chord(mode));
+            held.set(next);
+            CHECK(held.sounding() == chord(next));
+            held.params[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::arp);
+            held.sounding();
+            held.params[vr::ParamId::seqMode] = static_cast<float>(vr::SeqMode::off);
+            CHECK(held.sounding() == chord(next));
+            held.engine.setTouchPlayState(false, 60, 2);
+            CHECK(held.sounding().empty());
+        }
+    }
 }
 
 TEST_CASE("Seq and arp notes follow their source MPE channel through transposition", "[engine][seq][mpe]") {

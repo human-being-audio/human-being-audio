@@ -242,7 +242,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     modulation.reloadFromState();
     kick.reloadFromState();
     resampler.invalidate();
-    history = {};
     return true;
 }
 

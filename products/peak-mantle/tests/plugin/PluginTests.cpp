@@ -8,6 +8,7 @@
 #include <hba/core/mutate.h>
 #include <hba/dsp/bark_masking.h>
 #include <hba/dsp/gain.h>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
@@ -793,4 +794,15 @@ TEST_CASE("Peak Mantle bounces at its on-render Oversample and plays live as bef
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<cr::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              cr::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

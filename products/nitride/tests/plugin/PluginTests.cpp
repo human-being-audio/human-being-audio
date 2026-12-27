@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/model_edits.h>
 #include <hba/host/message_thread.h>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <thread>
 #include <string>
 #include <vector>
@@ -650,6 +652,26 @@ TEST_CASE("MPE sustain and panic belong to the sending member", "[plugin][mpe]")
     hba::host::test::probeMemberIsolation<hl::PluginProcessor>();
 }
 
+TEST_CASE("A sustain pedal held into a re-prepare is up after it", "[plugin][pedal]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    const auto play = [&proc](std::initializer_list<juce::MidiMessage> messages) {
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        for (const auto& message : messages)
+            midi.addEvent(message, 0);
+        proc.processBlock(audio, midi);
+        return proc.telemetry.read().activeVoices;
+    };
+    play({juce::MidiMessage::controllerEvent(1, 64, 127)});
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(play({juce::MidiMessage::noteOn(1, 60, 0.9f)}) > 0);
+    int voices = play({juce::MidiMessage::noteOff(1, 60)});
+    for (int block = 0; block < 4000 && voices > 0; ++block)
+        voices = play({});
+    CHECK(voices == 0);
+}
+
 TEST_CASE("Nitride plays what its editor plays, a finger a member channel, and hears it unheard through a bypass",
           "[plugin][mpe][bypass]") {
     GuiSession s;
@@ -735,4 +757,12 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         *s.proc, model, static_cast<int>(hl::ModSource::wheel),
         {static_cast<int>(hl::ParamId::filt1Cutoff), static_cast<int>(hl::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<hl::PluginProcessor>();
+    hl::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

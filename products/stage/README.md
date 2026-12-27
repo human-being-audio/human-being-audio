@@ -52,10 +52,10 @@ The first port takes one JSON line for each audio block:
 | `frame` | The block's first sample in the sound stream. Only with sound |
 | `knobs` | The eight scene controls as played, 0 to 1. At 0.5 each is where the scene set it |
 | `notes` | Note events since the last line: `[on, note, channel, velocity, ppq, us]` |
-| `held` | Notes held now: `[note, channel, ppq]` |
+| `held` | Every note held now: `[note, channel, ppq]`. A note that is not among them is over, whatever was lost on the way |
 | `hear` | Only on a line with a new analysis frame: `low`, `mid`, `high`, `onset`, `bright`, `noise`, `pitch` (a MIDI note, or null), `bands` (8) and `spectrum` (64, evenly spaced in pitch from 30 Hz to 16 kHz; 0 is -72 dBFS) |
 
-The second port takes the sound of an instance that has any: a header line, `{"token":…,"id":…,"sound":{"channels":2,"frame":0,"rate":48000.0}}`, then raw interleaved 32-bit floats.
+The second port takes the sound of an instance that has any: a header line, `{"token":…,"id":…,"sound":{"channels":2,"frame":0,"rate":48000.0}}`, then raw interleaved 32-bit floats. `frame` counts from the instance's first sample, so a stream that begins past the end of the one before it says how much was lost. A take keeps that much silence.
 
 ## The Stage Screen
 
@@ -63,8 +63,8 @@ The second port takes the sound of an instance that has any: a header line, `{"t
 - **A scene is one HTML file.** `app/skill/SCENE.md` is the contract the model writes to: musical time, drum hits, the song's sound, the layer's own sound, declared controls, and three.js with a helper for 3D.
 - **Every scene is checked before it is kept.** It is played against a drum pattern it has not seen. It must follow the hits, look the same twice and throw no error, and the model sees the frames.
 - **Scenes cannot reach the app or the network.** They run on an origin of their own with no bridge, may import only the modules Stage serves, and every request that is not Stage's own is cancelled. No name is looked up for them, and no permission (a microphone, a camera) is granted.
-- **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate. An export reads and writes in pieces, so a take can be as long as the disk has room for. Closing the Screen while it records finishes the take. If the disk fills, the take ends there, keeps what was written, and the window says so.
-- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. In a set, a scene that does not load, or has not finished after eight seconds, plays as an empty one, a Cut or Look that is missing or does not compile gives way to the built-in one, and the window says which file and why. An export is not made with a stand-in: if the take shows a scene, Cut or Look that did not load, it stops before it starts and names the file. A bad file the take never shows does not stop it. If the set last open cannot be read, the Screen opens another.
+- **A take replays exactly.** It keeps every line the plug-ins sent, the sound and the set as it was, so an export draws the same pictures at any size and frame rate. An export reads and writes in pieces, so a take can be as long as the disk has room for. One take is recorded at a time: recording again finishes the one before it, and so does closing the Screen. If the disk fills, the take ends there, keeps what was written, and the window says so.
+- **One bad file spoils nothing else.** A scene, set or take that cannot be read is listed as that and left as it is. In a set, a scene that does not load, or has not finished after eight seconds, plays as an empty one, a Cut or Look that is missing or does not compile gives way to the built-in one, and the window says which file and why. An export is not made with a stand-in: if the take shows a scene, Cut or Look that did not load, it stops before it starts and names the file. A bad file the take never shows does not stop it. An export can be stopped at any time, even one caught in a scene that never finishes a frame, and leaves the last video of that name as it was. If the set last open cannot be read, the Screen opens another.
 - **The picture comes back.** When the computer wakes, or the graphics processor is reset, the Screen loads the picture again. If that keeps happening it waits longer each time.
 - **One Stage Screen is open at a time.** Opening a second brings the first to the front.
 
@@ -97,8 +97,8 @@ npm test           # unit tests
 npm run scenes     # every starter scene through the app's own checks
 npm run typecheck
 npm run boundary   # a hostile scene tries to reach the main process
-npm run lasts      # the graphics process dies, the computer wakes, a scene never loads, a take is very long
-npm run faults     # files missing or broken: what stops an export and what does not
+npm run lasts      # the graphics process dies, the computer wakes, a scene never ends, the page is reloaded, a take is very long
+npm run faults     # files missing or broken, scenes that never end: what stops an export and what does not
 HOST=../build/dev/tests/stage-host npm run e2e   # the real app, played by the real plug-ins
 ```
 

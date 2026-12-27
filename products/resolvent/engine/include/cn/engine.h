@@ -50,8 +50,8 @@ class Engine {
     // Held notes set the target (with MIDI Notes on) and drive Key. A note let go while others stay down leaves it;
     // a chord let go together stays.
     void setFingers(const hba::dsp::ExpressiveChord& chord) noexcept HBA_NONBLOCKING;
-    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOn(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setAftertouch(float norm01) noexcept HBA_NONBLOCKING;

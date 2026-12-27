@@ -46,3 +46,25 @@ TEST_CASE("The player's presets keep their categories, joining the factory's whe
         {"Factory Reese", "Bass"}, {"Factory Pad", "Pads"}, {"Mine", "User"}, {"My Reese", "Bass"}, {"Take 1", "Live"}};
     CHECK(submenusOf(bank) == Submenus{"Bass: 0 3", "Pads: 1", "User: 2", "Live: 4"});
 }
+
+TEST_CASE("The preset shown is the one picked while the session still names it, else the first of that name",
+          "[preset-menu]") {
+    const std::vector<Preset> bank{{"Growl", "Bass"}, {"Airy", "Pads"}, {"Growl", "User"}};
+    CHECK(hba::ui::shownPreset(bank, "Growl", 2) == 2);
+    CHECK(hba::ui::shownPreset(bank, "Growl", -1) == 0);
+    CHECK(hba::ui::shownPreset(bank, "Airy", 2) == 1);
+    CHECK(hba::ui::shownPreset(bank, "Growl", 9) == 0);
+    CHECK(hba::ui::shownPreset(bank, "Gone", 1) == -1);
+}
+
+TEST_CASE("A preset picked from a menu is the one the menu showed, though the bank was read again since",
+          "[preset-menu]") {
+    const std::vector<Preset> shown{{"Growl", "Bass"}, {"Airy", "Pads"}, {"Growl", "User"}, {"Take", "User"}};
+    const std::vector<Preset> now{{"Growl", "Bass"}, {"Airy", "Pads"}, {"Bite", "User"}, {"Growl", "User"}};
+    CHECK(hba::ui::presetStill(shown, shown, 2) == 2);
+    CHECK(hba::ui::presetStill(shown, now, 0) == 0);
+    CHECK(hba::ui::presetStill(shown, now, 2) == 3);
+    CHECK(hba::ui::presetStill(shown, now, 3) == -1);
+    CHECK(hba::ui::presetStill(shown, now, 4) == -1);
+    CHECK(hba::ui::presetStill(shown, {}, 1) == -1);
+}

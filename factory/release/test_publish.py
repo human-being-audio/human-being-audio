@@ -289,6 +289,42 @@ class PublicationTests(unittest.TestCase):
                         )
                     )
 
+    def test_a_lost_answer_to_the_last_request_is_finished_by_the_next_run(self):
+        for slug, kept in ((PAID, RECORDS), (FREE, None)):
+            with self.subTest(slug=slug):
+                self.stage(slug)
+                self.private, self.polar = FakeGitHub(), FakePolar()
+                send, lost = self.request, []
+
+                def lose(method, url, headers, body, send=send, lost=lost):
+                    answer = send(method, url, headers, body)
+                    if method == "PATCH" and f"/repos/{archive.PUBLIC}/releases/" in url and not lost:
+                        lost.append(url)
+                        raise ConnectionResetError("GitHub applied it, and the connection closed")
+                    return answer
+
+                with mock.patch.object(store.Polar, "_urlopen", staticmethod(lose)):
+                    with self.assertRaises(ConnectionResetError):
+                        self.attempt()
+                    self.assertFalse(self.draft["draft"], "public, though the run failed")
+                    self.writes.clear()
+                    self.assertTrue(self.attempt(), "the next run hands over to the check of the live downloads")
+                self.assertFalse(self.writes)
+                self.assertEqual(set(self.draft["assets"]), kept or set(self.files))
+
+    def test_a_public_release_is_finished_only_as_this_job_leaves_one(self):
+        self.assertTrue(self.attempt())
+        self.writes.clear()
+        with self.assertRaises(ValueError):
+            self.attempt(ACTION="rehearse", POLAR_SERVER="sandbox")
+        for change in ({"target": "b" * 40}, {"prerelease": True}):
+            with self.subTest(change=change), mock.patch.dict(self.draft, change), self.assertRaises(ValueError):
+                self.attempt()
+        self.polar.archived["single"][self.polar.benefit_files["single"][0]] = True
+        with self.assertRaisesRegex(RuntimeError, "single"):
+            self.attempt()
+        self.assertFalse(self.writes)
+
     def test_missing_installer_needs_a_complete_private_copy(self):
         del self.draft["assets"][self.installers[0]]
         with self.assertRaisesRegex(RuntimeError, "archive"):
@@ -388,7 +424,7 @@ class PublicationTests(unittest.TestCase):
     def test_verification_guards_catch_mid_run_tampering_and_incomplete_responses(self):
         gh = archive.GitHub("t", archive.PUBLIC, send=self.public, variable="GH_TOKEN")
         with self.assertRaisesRegex(ValueError, "changed during verification"):
-            publish.check_assets(gh, self.tag, (999999, SOURCE), {})
+            publish.check_assets(gh, self.tag, publish._Candidate(999999, SOURCE, public=False), {})
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -397,8 +433,9 @@ class PublicationTests(unittest.TestCase):
                 p = root / name
                 p.write_bytes(content)
                 digests[p] = b"\x00" * 32
-            with self.assertRaisesRegex(ValueError, "changed during verification"):
-                publish.check_assets(gh, self.tag, (self.draft["id"], SOURCE), digests)
+            unchanged = publish.candidate(gh, self.tag)
+            with self.assertRaisesRegex(ValueError, "changed during verification. Check "):
+                publish.check_assets(gh, self.tag, unchanged, digests)
 
             with (
                 mock.patch.object(archive, "same", return_value=False),

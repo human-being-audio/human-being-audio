@@ -57,6 +57,7 @@ type StatusView =
   | { readonly kind: "empty" }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "sent"; readonly optimistic: boolean }
+  | { readonly kind: "unsent"; readonly email: string }
   | { readonly kind: "suggestion"; readonly suggestion: EmailSuggestion }
   | { readonly kind: "complete"; readonly ghost: EmailGhost };
 
@@ -75,6 +76,7 @@ interface ViewInput {
   readonly localError: string | null;
   readonly overflows: boolean;
   readonly submission: SubmissionOutcome;
+  readonly typedOverAttempt: number;
   readonly value: string;
 }
 
@@ -169,10 +171,23 @@ const deriveButtonMode = (isSent: boolean, isPending: boolean): ButtonMode => {
   return isPending ? "pending" : "idle";
 };
 
+// The field holds the next address by now, so only the status line can say that the last one never went.
+const deriveUnsentEmail = (
+  submission: SubmissionOutcome,
+  typedOverAttempt: number,
+  value: string
+): string | null =>
+  submission.kind === "error" &&
+  submission.attempt === typedOverAttempt &&
+  submission.submittedEmail !== value
+    ? submission.submittedEmail
+    : null;
+
 const deriveStatusView = (
   errorMessage: string | null,
   isSent: boolean,
   isOptimistic: boolean,
+  unsentEmail: string | null,
   suggestion: EmailSuggestion | null,
   ghost: EmailGhost | null
 ): StatusView => {
@@ -181,6 +196,9 @@ const deriveStatusView = (
   }
   if (isSent) {
     return { kind: "sent", optimistic: isOptimistic };
+  }
+  if (unsentEmail !== null) {
+    return { email: unsentEmail, kind: "unsent" };
   }
   if (suggestion !== null) {
     return { kind: "suggestion", suggestion };
@@ -200,6 +218,7 @@ const deriveView = ({
   localError,
   overflows,
   submission,
+  typedOverAttempt,
   value,
 }: ViewInput) => {
   const active =
@@ -232,6 +251,7 @@ const deriveView = ({
       errorMessage,
       isSent,
       isOptimistic,
+      deriveUnsentEmail(submission, typedOverAttempt, value),
       suggestion,
       ghost
     ),
@@ -377,7 +397,8 @@ const SubmitButton = ({
 
 const statusTone = (status: StatusView): string => {
   switch (status.kind) {
-    case "error": {
+    case "error":
+    case "unsent": {
       return "error";
     }
     case "sent": {
@@ -423,6 +444,22 @@ const StatusRail = ({
       <>
         <span aria-hidden="true" className="signup__dot" />
         <span className="signup__status-text">{SENT_MESSAGE}</span>
+      </>
+    )}
+    {status.kind === "unsent" && (
+      <>
+        <span className="signup__status-text">
+          Couldn’t send to {status.email}.
+        </span>
+        <button
+          className="signup__action"
+          onClick={() => {
+            onCommit(status.email);
+          }}
+          type="button"
+        >
+          Put it back
+        </button>
       </>
     )}
     {status.kind === "suggestion" && (
@@ -639,6 +676,7 @@ const EmailSignupForm = ({
     invalid ? SERVER_INVALID_MESSAGE : null
   );
   const [dismissedAttempt, setDismissedAttempt] = useState(0);
+  const [typedOverAttempt, setTypedOverAttempt] = useState(0);
 
   const formRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -703,12 +741,16 @@ const EmailSignupForm = ({
     localError,
     overflows,
     submission,
+    typedOverAttempt,
     value,
   });
 
   const markEdited = (): void => {
     editedSinceSubmitRef.current = true;
     setDismissedAttempt(attemptRef.current);
+    if (isPending) {
+      setTypedOverAttempt(attemptRef.current);
+    }
     setLocalError(null);
   };
 

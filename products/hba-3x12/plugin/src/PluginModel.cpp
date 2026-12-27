@@ -87,6 +87,8 @@ void PluginModel::startWavDrag() {
     const auto wav = processor_.bouncer.file();
     if (wav.existsAsFile())
         hba::host::dragExternalFile(wav, dragSource_);
+    else
+        prepareWavBounce(false);
 }
 
 bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::array<float, 24>()>& job) const {

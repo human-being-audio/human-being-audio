@@ -22,6 +22,10 @@ struct ExportRequest {
     float wheel = 0.0f; // what the patch's Wheel routes read
 };
 
+// Whether two requests render the same sound, whatever their notes: a playing track changes notes faster than a bounce
+// renders, and the button names the note the file holds.
+bool sameSound(const ExportRequest& a, const ExportRequest& b) noexcept;
+
 // The note is let go too near the end to have fallen silent there.
 inline constexpr double kResampleEndFadeSeconds = 0.01;
 
@@ -39,15 +43,13 @@ class Resampler {
     void invalidate() noexcept { worker_.invalidate(); }
     juce::File file() const { return worker_.file(); }
     int note() const noexcept { return note_; } // the MIDI note the last render sounds
-    // Whether the last render's Macro 1, Wheel routes and route amounts stood here, at this sample rate and tempo.
-    bool playsAt(float macro1, float wheel, const ModRoutes& routes, double sampleRate, double bpm) const noexcept;
+    // Whether the last render is of the sound `request` would make.
+    bool plays(const ExportRequest& request) const noexcept;
 
   private:
     hba::host::OfflineWavWorker<ExportRequest, ui::ResampleState> worker_;
+    ExportRequest made_;
     int note_ = -1;
-    float macro1_ = 0.0f, wheel_ = 0.0f;
-    ModRoutes routes_{};
-    double sampleRate_ = 0.0, bpm_ = 0.0;
 };
 
 } // namespace ln

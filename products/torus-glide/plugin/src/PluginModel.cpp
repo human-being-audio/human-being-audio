@@ -33,7 +33,7 @@ bool inHistory(ParamId id) {
 }
 
 // What a sound is made of: the parameters, the routes with their maps, the modulators' curves and the chord scenes.
-// A preset's print and the resample are keyed by it.
+// A preset's print is keyed by it.
 std::uint64_t soundKey(const Params& params, const ModRoutes& routes, const ModCurves& curves,
                        const SceneMatrix& matrix) {
     hba::core::Fnv1a h;
@@ -64,6 +64,13 @@ std::uint64_t soundKey(const Params& params, const ModRoutes& routes, const ModC
     for (const auto& scene : matrix.offsets)
         mix(scene.data(), sizeof(float) * scene.size());
     return h.value();
+}
+
+// The sound, tempo and sample rate a loop is made at. Not its note: a playing track changes notes faster than a loop
+// renders, and the WAV corner names the note the file holds.
+std::uint64_t resampleKey(const RenderRequest& r) {
+    hba::core::Fnv1a key;
+    return key(soundKey(r.params, r.routes, r.curves, r.matrix))(r.bpm)(r.sampleRate).value();
 }
 } // namespace
 
@@ -122,8 +129,7 @@ void PluginModel::keepResampleCurrent() {
     const auto state = resampler.state();
     if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
         return;
-    const std::uint64_t now = soundKey(processor_.currentParams(), processor_.playedRoutes(), processor_.curves.all(),
-                                       processor_.matrix.get());
+    const std::uint64_t now = resampleKey(resampleRequest());
     const double ms = juce::Time::getMillisecondCounterHiRes();
     if (now != resampleSeenKey_) {
         resampleSeenKey_ = now;
@@ -220,7 +226,7 @@ bool PluginModel::presetPrint(int index, std::uint64_t& key, std::function<std::
     return true;
 }
 
-void PluginModel::startResample() {
+RenderRequest PluginModel::resampleRequest() const {
     const auto perf = processor_.lastPerformance();
     RenderRequest req;
     req.params = processor_.currentParams();
@@ -230,16 +236,24 @@ void PluginModel::startResample() {
     req.note = perf.note;
     req.bpm = perf.bpm;
     req.sampleRate = processor_.getSampleRate() > 8000.0 ? processor_.getSampleRate() : 48000.0;
-    const std::uint64_t key = soundKey(req.params, req.routes, req.curves, req.matrix);
+    return req;
+}
+
+void PluginModel::startResample() {
+    const auto req = resampleRequest();
+    const std::uint64_t key = resampleKey(req);
     if (processor_.resampler.start(req, juce::String(processor_.presets.currentName()), key))
         resampleSeenKey_ = key;
 }
 
 void PluginModel::dragResampledWav() {
-    const auto file = processor_.resampler.file();
-    if (dragSource_ == nullptr || !file.existsAsFile())
+    if (resampleState() != ui::ResampleState::ready)
         return;
-    hba::host::dragExternalFile(file, dragSource_);
+    const auto file = processor_.resampler.file();
+    if (!file.existsAsFile())
+        startResample();
+    else if (dragSource_ != nullptr)
+        hba::host::dragExternalFile(file, dragSource_);
 }
 
 void PluginModel::dragExportedMidi() {

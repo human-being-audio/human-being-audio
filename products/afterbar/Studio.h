@@ -237,6 +237,12 @@ class Book {
         song.lanes.at(size_t(lane)).pick = slot;
         song.focus = lane;
     }
+    // A change no hand made (MIDI out that stopped by itself) is no step, and every step stays.
+    void amend(Song value) {
+        std::lock_guard lock(mutex);
+        song = std::move(value);
+    }
+    // Another project: nothing of the last one is left to undo.
     void restore(Song value) {
         std::lock_guard lock(mutex);
         history.clearHistory();

@@ -96,7 +96,6 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     int blockSize_ = 512;
     hba::host::StandaloneClock clock_{128.0};
     std::atomic<double> lastBpm_{128.0};
-    std::atomic<bool> pendingHistoryClear_{false};
     std::array<float, 2048> monoScratchR_{};
 
     hba::host::MidiExpressionParser midiParser_{2.0f};

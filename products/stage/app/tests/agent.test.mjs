@@ -24,7 +24,7 @@ async function run(turns, { check, existing, signal, model = "claude-opus-5-6" }
     const result = await writeFile({
       client: new Anthropic({ apiKey: "sk-ant-test", baseURL: api.url, maxRetries: 0 }), model, instructions: "the contract", field: "html", request: "rings", file, url: "/x.html", existing, signal,
       onEvent: (event) => events.push(event.what),
-      check: async (url, text) => { checked.push(text); return check ? check(text) : { report: { passed: true }, pictures: ["AAAA"] }; },
+      check: async (url, text, stop) => { checked.push(text); return check ? check(text, stop) : { report: { passed: true }, pictures: ["AAAA"] }; },
     });
     return { result, checked, events, requests: api.requests, text: await fs.readFile(file, "utf8").catch(() => null) };
   } finally {
@@ -125,6 +125,11 @@ test("a request that fails before anything was saved is an error", async () => {
 test("a job the person stops ends at once", async () => {
   const stop = new AbortController();
   await assert.rejects(run([calls(use("a", "write", { html: "<p>" })), done()], { signal: stop.signal, check: async () => { stop.abort(); return { report: { passed: true }, pictures: [] }; } }), (error) => explain(error, stop.signal.aborted) === "Stopped.");
+});
+test("a stop reaches a check that would never end", async () => {
+  const stop = new AbortController();
+  const check = (_text, signal) => new Promise((_resolve, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); stop.abort(); });
+  await assert.rejects(run([calls(use("a", "write", { html: "<p>" })), done()], { signal: stop.signal, check }), (error) => explain(error, stop.signal.aborted) === "Stopped." && error === stop.signal.reason);
 });
 test("a bad key is explained without repeating it", async () => {
   const api = await fakeAnthropic();

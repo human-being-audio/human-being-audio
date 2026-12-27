@@ -32,6 +32,7 @@
 #include <complex>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <memory>
 #include <numbers>
@@ -1278,6 +1279,67 @@ TEST_CASE("Hatflux live hands can play across a Top-Loop or Latch without borrow
         const auto caught = render(2);
         CHECK((caught.first != hands.first));
         CHECK((caught.second == loop.second));
+    }
+}
+
+TEST_CASE("The Top-Loop runs while a key is down, however often the key was struck", "[engine][groove]") {
+    // Whether the loop runs after these keys, each let go where it is below 0.
+    const auto runsAfter = [](std::initializer_list<int> keys) {
+        ss::Engine eng;
+        eng.prepare(48000.0, 256);
+        ss::Params p;
+        p[ss::ParamId::grooveMode] = static_cast<float>(ss::GrooveMode::topLoop);
+        for (const int key : keys) {
+            if (key > 0)
+                eng.noteOn(key, 0.9f);
+            else
+                eng.noteOff(-key);
+        }
+        std::array<float, 256> l{}, r{};
+        eng.process(p, ss::Transport{}, {}, l.data(), r.data(), 256);
+        return eng.telemetry().stepPos[0] >= 0;
+    };
+    CHECK(runsAfter({42, 42}));
+    CHECK_FALSE(runsAfter({42, 42, -42})); // a repeated note-on is one key
+    CHECK(runsAfter({42, -46}));           // the note-off of a key that is up lets go of nothing
+    CHECK(runsAfter({42, 46, -42}));
+    CHECK_FALSE(runsAfter({42, 46, -42, -46}));
+}
+
+TEST_CASE("All Notes Off lets go of the keyboard and leaves Touch Play sounding", "[engine][touch]") {
+    for (const auto mode : {ss::GrooveMode::off, ss::GrooveMode::topLoop}) {
+        CAPTURE(static_cast<int>(mode));
+        ss::Params p;
+        p[ss::ParamId::grooveMode] = static_cast<float>(mode);
+        const auto play = [&p](ss::Engine& eng, int blocks) {
+            std::array<float, 256> l{}, r{};
+            std::vector<float> audio;
+            for (int b = 0; b < blocks; ++b) {
+                eng.process(p, ss::Transport{}, {}, l.data(), r.data(), 256);
+                audio.insert(audio.end(), l.begin(), l.end());
+            }
+            return audio;
+        };
+        const auto peak = [](const std::vector<float>& x) {
+            return std::ranges::max(x, {}, [](float v) { return std::abs(v); });
+        };
+        ss::Engine held, stopped;
+        for (auto* eng : {&held, &stopped}) {
+            eng->prepare(48000.0, 256);
+            eng->setTouchPlayState(true, 0.5f, 0.6f);
+            play(*eng, 20);
+        }
+        stopped.allNotesOff();
+        const auto expected = play(held, 200);
+        REQUIRE(std::abs(peak(expected)) > 0.05f);
+        CHECK((play(stopped, 200) == expected));
+
+        // The keys it let go of are up: nothing plays on once the press ends.
+        stopped.noteOn(42, 0.9f);
+        stopped.allNotesOff();
+        stopped.setTouchPlayState(false, 0.5f, 0.6f);
+        play(stopped, 1200);
+        CHECK(std::abs(peak(play(stopped, 200))) < 1.0e-4f);
     }
 }
 

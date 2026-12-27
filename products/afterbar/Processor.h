@@ -8,6 +8,7 @@
 #include "MidiOut.h"
 #include "Kit.h"
 #include <hba/host/session_processor.h>
+#include <deque>
 #include <mutex>
 #include <hba/host/peak_meter.h>
 
@@ -25,7 +26,8 @@ class Processor final : public hba::host::SessionProcessor, private juce::AsyncU
     explicit Processor(juce::File settings = {});
     ~Processor() override;
     std::shared_ptr<Work> running, completed;
-    std::optional<Song> recovered;
+    // Paid takes a host recall overtook, the first one first: each is kept until the player has opened it.
+    std::deque<Song> recovered;
     std::function<void()> notifyEditor;
     void begin(std::shared_ptr<Work>, bool review);
 

@@ -716,6 +716,70 @@ TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again
     }
 }
 
+TEST_CASE("A latched pad survives a loop wrap, a seek and a stop, and its next press turns it off", "[plugin][play]") {
+    Session session(240);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::padMode, 1.0f);
+    setParam(*session.processor, P::padTrigger, 1.0f);
+    const bool always = GENERATE(false, true); // between pads: the Auto pad, or nothing
+    setParam(*session.processor, P::play, static_cast<float>(always ? lc::Play::always : lc::Play::held));
+    session.prepare();
+    auto& processor = *session.processor;
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    const auto pad = [&] { return processor.telemetry.read().activePad; };
+    const auto tap = [&] {
+        session.play(beat / 4, message(juce::MidiMessage::noteOn(1, 38, 1.0f)));
+        session.play(beat / 4, message(juce::MidiMessage::noteOff(1, 38)));
+    };
+    session.head.info.setIsLooping(true);
+    session.head.info.setLoopPoints(juce::AudioPlayHead::LoopPoints{0.0, 8.0});
+    session.play(beat);
+    const int between = always ? 0 : -1;
+    REQUIRE(pad() == between);
+    tap();
+    session.play(beat);
+    REQUIRE(pad() == 2);
+
+    SECTION("The host's loop wraps") {
+        session.play(static_cast<std::int64_t>((8.0 - session.ppq) * session.framesPerBeat()));
+        REQUIRE(session.ppq == Catch::Approx(8.0));
+        session.ppq = 0.0;
+    }
+    SECTION("The host seeks") {
+        session.head.info.setIsLooping(false);
+        session.ppq = 37.25;
+    }
+    SECTION("The host stops and plays again") {
+        session.head.info.setIsLooping(false);
+        session.play(beat, {}, false);
+    }
+    session.play(beat);
+    CHECK(pad() == 2);
+    tap();
+    session.play(beat);
+    CHECK(pad() == between);
+}
+
+TEST_CASE("All Notes Off lets a latched pad go, played or stopped", "[plugin][play]") {
+    Session session(240);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::padMode, 1.0f);
+    setParam(*session.processor, P::padTrigger, 1.0f);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    session.prepare();
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    const auto pad = [&] { return session.processor->telemetry.read().activePad; };
+    session.play(beat / 4, message(juce::MidiMessage::noteOn(1, 38, 1.0f)));
+    session.play(beat, message(juce::MidiMessage::noteOff(1, 38)));
+    REQUIRE(pad() == 2);
+    const bool stopped = GENERATE(false, true);
+    if (stopped)
+        session.play(beat, {}, false);
+    session.play(beat / 4, message(juce::MidiMessage::allNotesOff(1)), !stopped);
+    session.play(beat);
+    CHECK(pad() == -1);
+}
+
 TEST_CASE("Play switched from Always to Held mid-cut lets go like a lifted finger: cuts on to the beat, then a fade",
           "[plugin][play]") {
     Session always(240), switched(240);
@@ -1392,4 +1456,83 @@ TEST_CASE("Legacy v3 session strips reader and fade after migrating so later edi
     reloaded->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
     CHECK(reloaded->currentParams().choice(P::procedure) == static_cast<int>(lc::Procedure::warpCut));
     CHECK(reloaded->currentParams()[P::declick] == Catch::Approx(5.5f));
+}
+
+TEST_CASE("Hold goes round the host's loop, a loop of one bar included, and a seek still lets go", "[plugin][hold]") {
+    using Hold = livecut::engine::WetHold::State;
+    const int bars = GENERATE(1, 2, 4);
+    const int spill = GENERATE(0, 96); // a host that wraps on a block edge, and one whose block runs on past the end
+    INFO(bars << " bars, " << spill << " frames past the end");
+    Session session(240);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::phraseMin, 1.0f);
+    setParam(*session.processor, P::phraseMax, 1.0f);
+    session.prepare();
+    auto& processor = *session.processor;
+    const double end = 4.0 * bars, past = spill / session.framesPerBeat();
+    session.ppq = past;
+    session.head.info.setIsLooping(true);
+    session.head.info.setLoopPoints(juce::AudioPlayHead::LoopPoints{0.0, end});
+    int held = 0, blocks = 0;
+    std::vector<float> heard, last;
+    const auto goRound = [&](int passes) {
+        held = blocks = 0;
+        for (int pass = 0; pass < passes; ++pass) {
+            last = std::exchange(heard, {});
+            do {
+                const auto out = session.play(session.blockSize);
+                heard.insert(heard.end(), out.begin(), out.end());
+                held += processor.getDisplayState().hold.load() == Hold::held;
+                ++blocks;
+            } while (session.ppq < end - 1.0e-9);
+            session.ppq -= end;
+        }
+    };
+    goRound(2);
+    setParam(processor, P::hold, 1.0f);
+    goRound(4 / bars + 1);
+    goRound(8 / bars);
+    CHECK(held == blocks);
+    // A held bar repeats whatever comes in, so each pass is the one before it.
+    std::size_t apart = 0;
+    for (std::size_t i = 0; i < heard.size(); ++i)
+        apart += std::abs(heard[i] - last[i]) > 1.0e-3f;
+    CHECK(apart == 0);
+
+    session.ppq = 37.25;
+    session.play(session.blockSize);
+    CHECK(processor.getDisplayState().hold.load() == Hold::waiting);
+}
+
+TEST_CASE("A bar tile clicked under the host's bypass plays nothing, then or once the bypass ends",
+          "[plugin][capture][audition]") {
+    Session session(240);
+    useDefaults(*session.processor);
+    setParam(*session.processor, P::mode, GENERATE(0.0f, 1.0f));
+    session.prepare();
+    auto& processor = *session.processor;
+    livecut::CapturedPhrase clip;
+    clip.channels = {std::vector<float>(48000, 0.5f), std::vector<float>(48000, 0.5f)};
+    clip.sampleRate = 48000.0;
+    const auto loudest = [&](int blocks, bool bypassed) {
+        float peak = 0.0f;
+        juce::AudioBuffer<float> buffer(2, 240);
+        juce::MidiBuffer midi;
+        for (int block = 0; block < blocks; ++block) {
+            buffer.clear();
+            session.head.at(0.0, 120.0, false);
+            bypassed ? processor.processBlockBypassed(buffer, midi) : processor.processBlock(buffer, midi);
+            peak = std::max(peak, buffer.getMagnitude(0, 240));
+        }
+        return peak;
+    };
+    REQUIRE(processor.getAuditionPlayer().play(clip, 1, false));
+    CHECK(loudest(40, false) > 0.2f); // a tile plays while the host is stopped
+    CHECK(loudest(400, true) < 1.0e-4f);
+    CHECK_FALSE(processor.getAuditionPlayer().isPlaying()); // the one the bypass cut off
+    REQUIRE(processor.getAuditionPlayer().play(clip, 2, false));
+    CHECK(loudest(40, true) < 1.0e-4f);
+    CHECK(loudest(400, false) < 1.0e-4f);
+    REQUIRE(processor.getAuditionPlayer().play(clip, 3, false));
+    CHECK(loudest(40, false) > 0.2f);
 }

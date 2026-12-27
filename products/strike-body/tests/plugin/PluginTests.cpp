@@ -443,6 +443,7 @@ TEST_CASE("Macro names and curves are undo steps; undo and A/B carry them", "[pl
     REQUIRE(original != drawn);
     model.beginCurveEdit();
     model.setModCurve(0, drawn);
+    model.endCurveEdit();
     CHECK(model.modCurve(0) == drawn);
     model.toggleAB();
     CHECK(model.modCurve(0) == drawn); // B starts as a copy of A
@@ -653,6 +654,28 @@ TEST_CASE("Automation never cancels the bounce; a change that holds makes it sta
         CHECK(model.bounceState() == BounceState::ready); // not at once: it may still be moving
         juce::Thread::sleep(static_cast<int>(sb::PluginModel::kExportSettleMs) + 50);
         CHECK(bounceReaches(model, BounceState::idle, [](int) {}));
+    }
+    folder.deleteRecursively();
+}
+
+TEST_CASE("Dragging a bounce whose file is gone renders it again", "[plugin][export]") {
+    using sb::ui::BounceState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder =
+        juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("sb-bounces-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        auto proc = makeProcessor();
+        proc->prepareToPlay(48000.0, 256);
+        proc->bouncer.setDirectory(folder);
+        sb::PluginModel model(*proc);
+        model.startBounce();
+        REQUIRE(bounceReaches(model, BounceState::ready, [](int) {}));
+        REQUIRE(proc->bouncer.file().deleteFile());
+        model.dragBouncedWav();
+        CHECK(model.bounceState() == BounceState::rendering);
+        REQUIRE(bounceReaches(model, BounceState::ready, [](int) {}));
+        CHECK(proc->bouncer.file().existsAsFile());
     }
     folder.deleteRecursively();
 }

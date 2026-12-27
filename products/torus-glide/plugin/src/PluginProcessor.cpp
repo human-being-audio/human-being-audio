@@ -167,6 +167,7 @@ void PluginProcessor::reset() {
     learn_.resetWheel();
     midiParser_.reset();
     engine_.reset();
+    auditionPlaying_ = false; // one still wanted starts again
 }
 
 bool PluginProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const {
@@ -402,7 +403,6 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
         modulation.setMacroNames(legacy->macroNames);
     }
     resampler.invalidate();
-    history = {}; // undo and A/B belong to the session that was replaced
     restoringState_.store(false, std::memory_order_relaxed);
     pendingPrepare_.store(true, std::memory_order_release);
     scheduleAsync();

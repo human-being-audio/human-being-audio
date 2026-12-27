@@ -52,8 +52,8 @@ const STATUS: Record<
   failed: {
     body: (
       <>
-        Something went wrong on our side and nothing was changed. Please try
-        again in a few minutes, or write to {support}.
+        Something went wrong on our side, so this may not have gone through.
+        Please try again in a few minutes, or write to {support}.
       </>
     ),
     form: true,

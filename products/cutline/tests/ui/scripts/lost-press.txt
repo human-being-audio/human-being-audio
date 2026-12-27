@@ -1,0 +1,24 @@
+# The window loses a press (Cmd+Tab, a host's dialog): Visage cancels it and names no button. Each picture lets go.
+# The PLAY pad held:
+focus 4 0
+tick 15
+note on
+tick 30
+down 522 610
+tick 20
+expect padTouch 1
+cancel 522 610
+tick 60
+expect padTouch 0
+expect gestures 0
+# A hat painted on lane 3, then on lane 5: the second stroke paints its own lane.
+down 280 238
+drag 330 238
+cancel 330 238
+expect gestures 0
+down 408 302
+drag 440 302
+drag 500 302
+up 500 302
+expect step.3.8 0
+expect step.5.8 96

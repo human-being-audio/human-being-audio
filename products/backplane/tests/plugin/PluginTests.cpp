@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/message_thread.h>
@@ -791,4 +792,11 @@ TEST_CASE("Backplane's note gate keeps its count of keys across channels, sustai
     // All notes off lets go of every key.
     CHECK(phaseLater({{0, on(60)}, {0, on(64)}}) == held);
     CHECK(phaseLater({{0, juce::MidiMessage::allNotesOff(1)}}) > 0.99f);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<bn::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] { return proc->readTelemetry().modPhases[0]; }) == "");
 }

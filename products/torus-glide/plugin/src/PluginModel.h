@@ -21,9 +21,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void setModCurve(int mod, const hba::dsp::Curve& curve) override;
 
     SceneMatrix sceneMatrix() const override { return processor_.matrix.get(); }
-    void beginSceneEdit() override { recordUndoBoundary(); }
+    void beginSceneEdit() override { beginEdit(); }
     void setSceneMatrix(const SceneMatrix& next) override;
-    void endSceneEdit() override { dropIfUnchanged(); }
+    void endSceneEdit() override { endEdit(); }
     void optimizeVoiceLeading() override;
     void resetSceneMatrix() override;
     bool captureHeldChord(int sceneIndex) override;
@@ -34,6 +34,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     void setAudition(bool active) override { processor_.setAudition(active); }
     ui::ResampleState resampleState() const override { return processor_.resampler.state(); }
+    int resampleNote() const override { return processor_.resampler.note(); }
     void startResample() override;
     void dragResampledWav() override;
     void dragExportedMidi() override;
@@ -57,6 +58,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     static constexpr double kExportSettleMs = 150.0;
 
   private:
+    // The loop as it would be made now.
+    RenderRequest resampleRequest() const;
     // Invalidates the resample once what is set has moved away from what it rendered and held still (above).
     void keepResampleCurrent();
     // The chord scenes are part of the sound Undo and A/B take back.

@@ -242,6 +242,7 @@ struct Engine::Impl {
     std::array<GrainVoice, 16> voices{};
     int nextVoice = 0;
     bool midiSustaining = false;
+    bool gated = false; // a key, Fire or Latch started the phrase that plays
     double sustainPhase = 0.0;
     int sustainLastInt = -1;
     double currentInstHz = 11.6;
@@ -725,8 +726,12 @@ struct Engine::Impl {
         }
         if (frozenRestoreExchange.pull()) {
             const auto& restored = frozenRestoreExchange.current();
-            if (restored.valid())
+            if (restored.valid()) {
                 capture.restoreFrozenSample(restored);
+            } else {
+                capture.forgetHits();
+                liveSnapshotChanged(false);
+            }
         }
 
         // Apply any pending hit history slot selection lock-free.
@@ -861,18 +866,23 @@ struct Engine::Impl {
                         durBeats = rem;
                 }
                 launchPhrase(played, bpm, durBeats);
+                gated = true;
             } else if (enteredAutoWin) {
                 const double rem = std::max(0.125, cycleBeats - cycPos);
                 launchPhrase(played, bpm, rem);
+                gated = false;
             } else if (trigMode == TriggerMode::audio && audioOnset && !solver.active()) {
                 capture.latchLoud();
                 launchPhrase(played, bpm, spanBeats);
+                gated = false;
             } else if (trigMode == TriggerMode::perform && heldNow && !solver.active() && !midiSustaining) {
                 launchPhrase(played, bpm, spanBeats);
+                gated = true;
             }
 
-            // Release stutter or MIDI sustain cleanly when gate lifts.
-            if (shape == Shape::stutter && solver.active() && !heldNow && trigMode != TriggerMode::autoBar)
+            // A Stutter never ends by itself: letting go ends it, or the phrase's length where nothing held it.
+            if (shape == Shape::stutter && solver.active() && !heldNow &&
+                (gated || solver.frame() >= solver.totalFrames()))
                 solver.stop();
             if (midiSustaining && !noteHeld && !latchNow)
                 midiSustaining = false;
@@ -1281,13 +1291,11 @@ void Engine::clearUserSample() {
 }
 
 void Engine::restoreFrozenLiveSample(const UserSample& sample) {
-    if (!sample.valid())
-        return;
     const std::lock_guard<std::mutex> lock(impl_->sampleWriteMutex);
     const double dstSr = std::max(impl_->sampleRate, 8000.0);
     const double srcSr = std::max(sample.sampleRate, 8000.0);
     UserSample resampled = sample;
-    if (std::abs(srcSr - dstSr) > 1.0) {
+    if (sample.valid() && std::abs(srcSr - dstSr) > 1.0) {
         const double ratio = srcSr / dstSr;
         const int maxOut = std::max(64, impl_->capture.hitLength());
         const int outFrames =

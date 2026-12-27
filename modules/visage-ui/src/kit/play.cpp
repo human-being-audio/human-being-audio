@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "hba/kit/play.h"
 
+#include "hba/ui/held_press.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -140,6 +142,7 @@ void AuditionPads::mouseDown(const visage::MouseEvent& e) {
     const int pad = padAt(e.position.x);
     if (pad < 0)
         return;
+    hba::ui::HeldPress::sounds = release_ != nullptr;
     button_ = e.button_id;
     held_ = selected_ = pad;
     flash_[static_cast<std::size_t>(pad)] = 1.0f;

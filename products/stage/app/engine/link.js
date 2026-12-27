@@ -55,10 +55,15 @@ function receive(link, message, now = nowMicros()) {
     if (on) link.arrangement.push({ note, ppq, on: at, off: Infinity });
     else { const held = link.arrangement.findLast((n) => n.note === note && n.off === Infinity); if (held) held.off = at; }
   }
-  // What is held now, for a Stage that connected mid-note or just forgot its notes after a loop.
-  for (const [note, , began] of message.held ?? []) {
-    const ppq = Math.min(began, message.ppq);
-    if (!link.arrangement.some((n) => n.note === note && n.off === Infinity)) link.arrangement.push({ note, ppq, on: ppq + link.still, off: Infinity });
+  // What is held now, for a Stage that connected mid-note or just forgot its notes after a loop. A note that is not
+  // among them is over, even if the message that ended it was lost.
+  if (Array.isArray(message.held)) {
+    const held = new Set(message.held.map(([note]) => note));
+    for (const n of link.arrangement) if (n.off === Infinity && !held.has(n.note)) n.off = message.ppq + link.still;
+    for (const [note, , began] of message.held) {
+      const ppq = Math.min(began, message.ppq);
+      if (!link.arrangement.some((n) => n.note === note && n.off === Infinity)) link.arrangement.push({ note, ppq, on: ppq + link.still, off: Infinity });
+    }
   }
   while (link.hits.length && now - link.hits[0].us > 4e6) link.hits.shift();
   // The arrangement only ever needs the notes still held and the last few that ended.

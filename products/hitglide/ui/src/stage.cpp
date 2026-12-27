@@ -832,11 +832,8 @@ class BallisticHero final : public Panel {
             return;
         if (e.shouldTriggerPopup()) {
             const int hit = hitTestHandle(e.position);
-            if (hit == 1) {
-                const ParamId rate =
-                    choiceOf(context_, ParamId::startRate) == 6 ? ParamId::startHz : ParamId::startRate;
-                return hba::kit::showControlMenu(context_, *this, static_cast<int>(rate), e.position);
-            }
+            if (hit == 1)
+                return hba::kit::showControlMenu(context_, *this, static_cast<int>(startParam()), e.position);
             if (hit == 3)
                 return hba::kit::showControlMenu(context_, *this, static_cast<int>(ParamId::targetNote), e.position);
             return hba::kit::showAxesMenu(context_, *this, static_cast<int>(ParamId::apex),
@@ -851,10 +848,8 @@ class BallisticHero final : public Panel {
         const int hit = hitTestHandle(e.position);
         if (hit == 1) {
             dragMode_ = DragMode::start;
-            if (choiceOf(context_, ParamId::startRate) == 6)
-                context_.model.begin(ParamId::startHz);
-            else
-                context_.model.begin(ParamId::startRate);
+            startParam_ = startParam();
+            context_.model.begin(startParam_);
         } else if (hit == 3) {
             dragMode_ = DragMode::pitch;
             context_.model.begin(ParamId::targetNote);
@@ -937,6 +932,11 @@ class BallisticHero final : public Panel {
         return {pr.l + ax * pr.w, pr.b - uY * pr.h};
     }
 
+    // What the start handle moves: the free rate in Hz, or the division.
+    ParamId startParam() const {
+        return choiceOf(context_, ParamId::startRate) == 6 ? ParamId::startHz : ParamId::startRate;
+    }
+
     static constexpr float kHandleR = 6.5f;
 
     // In the plot, or on the part of a handle drawn past its edge.
@@ -988,7 +988,7 @@ class BallisticHero final : public Panel {
 
         if (dragMode_ == DragMode::start) {
             const double hz = static_cast<double>(kTrajAxis.value(uy));
-            if (choiceOf(context_, ParamId::startRate) == 6) {
+            if (startParam_ == ParamId::startHz) {
                 m.set(ParamId::startHz, m.throughRoutes(ParamId::startHz, std::clamp(hz, 2.0, 28.0)));
             } else {
                 const double bpm = pictured_->rest().bpm;
@@ -1025,10 +1025,7 @@ class BallisticHero final : public Panel {
         if (dragMode_ == DragMode::none)
             return;
         if (dragMode_ == DragMode::start) {
-            if (choiceOf(context_, ParamId::startRate) == 6)
-                m.end(ParamId::startHz);
-            else
-                m.end(ParamId::startRate);
+            m.end(startParam_);
         } else if (dragMode_ == DragMode::pitch) {
             m.end(ParamId::targetNote);
         } else if (dragMode_ == DragMode::apexCurve) {
@@ -1046,6 +1043,7 @@ class BallisticHero final : public Panel {
     ExportPill wavPill_, midiPill_;
 
     DragMode dragMode_ = DragMode::none;
+    ParamId startParam_ = ParamId::startRate; // what a start drag moves, as the rate was set at its press
     int hoverHandle_ = 0;
     int lastHoverHandle_ = 0;
     float lastPicKey_ = -1.0f;

@@ -1089,6 +1089,78 @@ TEST_CASE("Mono: lifting a held key that is not sounding leaves the sounding not
     CHECK(eng.telemetry().voices[0].ampEnv == Catch::Approx(settled).margin(0.02f));
 }
 
+TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[engine][voicing][touch]") {
+    using Notes = std::vector<int>;
+    constexpr std::array kModes{hl::VoiceMode::poly, hl::VoiceMode::mono, hl::VoiceMode::legato};
+    for (const auto mode : kModes) {
+        const bool poly = mode == hl::VoiceMode::poly;
+        CAPTURE(static_cast<int>(mode));
+        hl::Engine eng;
+        eng.prepare(48000.0, 256);
+        eng.setOversamplingOverride(1);
+        auto p = shortNoteParams(mode);
+        hl::Expression expr{};
+        const auto sounding = [&] {
+            std::array<float, 256> l{}, r{};
+            for (int b = 0; b < 60; ++b)
+                eng.process(p, {120.0, 0.0, true}, expr, l.data(), r.data(), 256);
+            Notes notes;
+            for (const auto& v : eng.telemetry().voices)
+                if (v.active)
+                    notes.push_back(v.midiNote);
+            std::sort(notes.begin(), notes.end());
+            return notes;
+        };
+
+        // The keyboard plays and lets go of the chord's own note.
+        eng.setTouchPlayState(true, 60);
+        REQUIRE(sounding() == Notes{60});
+        eng.noteOn(60, 0.85f, 1);
+        CHECK(sounding() == (poly ? Notes{60, 60} : Notes{60}));
+        eng.noteOff(60, 1);
+        CHECK(sounding() == Notes{60});
+
+        // The chord ends over a key held at its note.
+        eng.noteOn(60, 0.85f, 1);
+        sounding();
+        eng.setTouchPlayState(false, 60);
+        CHECK(sounding() == Notes{60});
+        eng.noteOff(60, 1);
+        CHECK(sounding() == Notes{});
+
+        // All Notes Off, from one member's channel and from the master's, lets go of the keyboard's notes alone.
+        eng.setTouchPlayState(true, 60);
+        sounding();
+        eng.noteOn(64, 0.85f, 1);
+        eng.noteOn(67, 0.85f, 3);
+        sounding();
+        eng.allNotesOff(3);
+        CHECK(sounding() == (poly ? Notes{60, 64} : Notes{64}));
+        eng.allNotesOff(1);
+        CHECK(sounding() == Notes{60});
+        eng.noteOn(64, 0.85f, 1);
+        sounding();
+        eng.allNotesOff();
+        CHECK(sounding() == Notes{60});
+
+        // The pedal is the keyboard's too.
+        expr.sustain = true;
+        eng.setTouchPlayState(false, 60);
+        CHECK(sounding() == Notes{});
+        expr.sustain = false;
+
+        // A held chord plays on in whichever mode is chosen next, whole in Poly and its root alone otherwise.
+        eng.setTouchPlayState(true, 60, 1);
+        for (const auto next : kModes) {
+            CAPTURE(static_cast<int>(next));
+            p[hl::ParamId::voiceMode] = static_cast<float>(mode);
+            sounding();
+            p[hl::ParamId::voiceMode] = static_cast<float>(next);
+            CHECK(sounding() == (next == hl::VoiceMode::poly ? Notes{60, 63, 67, 70} : Notes{60}));
+        }
+    }
+}
+
 namespace {
 
 // Strike alone, dry: nothing else sounds, and the filters and the space are out of its way.

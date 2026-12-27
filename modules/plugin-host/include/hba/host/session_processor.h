@@ -9,10 +9,16 @@ class SessionProcessor : public juce::AudioProcessor {
   public:
     virtual bool restoreSession(const void* data, int size) = 0;
 
-    void setStateInformation(const void* data, int size) final { restoreSession(data, size); }
+    void setStateInformation(const void* data, int size) final {
+        if (restoreSession(data, size))
+            sessionRestored();
+    }
 
   protected:
     using juce::AudioProcessor::AudioProcessor;
+
+    // Once a session has loaded, on the thread the host loaded it on.
+    virtual void sessionRestored() {}
 
     static std::unique_ptr<juce::XmlElement> sessionXml(const void* data, int size) {
         if (!data || size <= 8 ||

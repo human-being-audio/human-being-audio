@@ -6,6 +6,8 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/core/preset_json.h>
+#include <hba/core/wav.h>
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/recall_fixture.h>
 #include <hba/host/render_quality_probe.h>
 #include "tg/engine.h"
@@ -783,6 +785,103 @@ TEST_CASE("Automation never cancels the resample; a change that holds makes it s
     folder.deleteRecursively();
 }
 
+TEST_CASE("A loop bounced at another tempo or sample rate is not dragged out, and keeps its note while others play",
+          "[plugin][export]") {
+    using tg::ui::ResampleState;
+    struct Host final : juce::AudioPlayHead {
+        double bpm = 172.0;
+        juce::Optional<PositionInfo> getPosition() const override {
+            PositionInfo info;
+            info.setBpm(bpm);
+            info.setPpqPosition(0.0);
+            return info;
+        }
+    } host;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("tg-resamples-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        auto procOwned = makeProcessor();
+        auto& proc = *procOwned;
+        proc.setPlayHead(&host);
+        double rate = 48000.0;
+        const auto prepare = [&] {
+            proc.setRateAndBufferSizeDetails(rate, 512);
+            proc.prepareToPlay(rate, 512);
+        };
+        prepare();
+        proc.resampler.setDirectory(folder);
+        proc.state.getParameter("loopBars")->setValueNotifyingHost(0.0f); // half a bar
+        tg::PluginModel model(proc);
+        const auto play = [&](int note) {
+            for (const auto& message :
+                 {juce::MidiMessage::noteOn(1, note, 0.95f), juce::MidiMessage::noteOff(1, note)}) {
+                juce::AudioBuffer<float> audio(2, 512);
+                juce::MidiBuffer midi;
+                midi.addEvent(message, 0);
+                proc.processBlock(audio, midi);
+            }
+        };
+        // The loop made now lasts half a bar at the host's tempo and rate.
+        const auto offered = [&](int note) {
+            play(note);
+            model.startResample();
+            REQUIRE(resampleReaches(model, ResampleState::ready, [](int) {}));
+            const auto wav = hba::core::readWav(proc.resampler.file().getFullPathName().toStdString());
+            REQUIRE(wav);
+            CHECK(wav->sampleRate == static_cast<int>(rate));
+            CHECK(std::abs(static_cast<double>(wav->interleaved.size() / 2) - 120.0 / host.bpm * rate) <= 1.0);
+        };
+        // Whether the loop is still on offer once what is set now has held for twice as long as makes one stale.
+        const auto kept = [&](int note) {
+            const double until = juce::Time::getMillisecondCounterHiRes() + 2.0 * tg::PluginModel::kExportSettleMs;
+            while (juce::Time::getMillisecondCounterHiRes() < until) {
+                play(note);
+                model.refreshVisuals();
+                juce::Thread::sleep(5);
+            }
+            return model.resampleState() == ResampleState::ready;
+        };
+        offered(41);
+        CHECK(kept(53));
+        CHECK(model.resampleNote() == 41);
+        host.bpm = 120.0;
+        CHECK_FALSE(kept(53));
+        offered(53);
+        rate = 96000.0;
+        prepare();
+        CHECK_FALSE(kept(53));
+        offered(53);
+        CHECK(kept(41));
+        CHECK(model.resampleNote() == 53);
+    }
+    folder.deleteRecursively();
+}
+
+TEST_CASE("Dragging a loop whose file is gone bounces it again", "[plugin][export]") {
+    using tg::ui::ResampleState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory)
+                            .getChildFile("tg-resamples-" + juce::Uuid().toString());
+    REQUIRE(folder.createDirectory());
+    {
+        auto proc = makeProcessor();
+        proc->prepareToPlay(48000.0, 512);
+        proc->resampler.setDirectory(folder);
+        proc->state.getParameter("loopBars")->setValueNotifyingHost(0.0f); // half a bar
+        tg::PluginModel model(*proc);
+        model.startResample();
+        REQUIRE(resampleReaches(model, ResampleState::ready, [](int) {}));
+        REQUIRE(proc->resampler.file().deleteFile());
+        model.dragResampledWav();
+        CHECK(model.resampleState() == ResampleState::rendering);
+        REQUIRE(resampleReaches(model, ResampleState::ready, [](int) {}));
+        CHECK(proc->resampler.file().existsAsFile());
+    }
+    folder.deleteRecursively();
+}
+
 TEST_CASE("A library print is drawn again when a route's second source changes", "[plugin][presets]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     const auto owner = makeProcessor();
@@ -904,4 +1003,12 @@ TEST_CASE("MPE In recalls the lower zone and sends only the played lanes", "[plu
     CHECK(released);
     proc.setStateInformation(original.getData(), static_cast<int>(original.getSize()));
     CHECK_FALSE(proc.mpe.on());
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<tg::PluginProcessor>();
+    tg::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setAudition(on); }) == "");
 }

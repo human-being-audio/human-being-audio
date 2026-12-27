@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { openLibrary } from "../main/library.mjs";
-import { createCutChecker } from "../main/check.mjs";
+import { createChecker, createCutChecker } from "../main/check.mjs";
 import { exportTake } from "../main/export.mjs";
 import { OUTPUT, registerOrigins, serveOrigins } from "../main/serve.mjs";
 
@@ -36,12 +36,13 @@ app.whenReady().then(async () => {
     const lines = Array.from({ length: 31 }, (_, n) => {
       const us = 1e15 + n * 5e4, ppq = n * 0.1;
       const notes = { 0: [[1, 60, 1, 1, 0, us]], 10: [[1, 62, 1, 1, 1, us]], 20: [[0, 60, 1, 0, 2, us]] }[n] ?? [];
-      return { id: "one", role: 1, us, ppq, bpm: 120, playing: true, sig: [4, 4], level: 0.1, knobs: Array(8).fill(0.5), notes, held: [] };
+      const held = [...(n < 20 ? [[60, 1, 0]] : []), ...(n < 10 ? [] : [[62, 1, 1]])];
+      return { id: "one", role: 1, us, ppq, bpm: 120, playing: true, sig: [4, 4], level: 0.1, knobs: Array(8).fill(0.5), notes, held };
     });
     await fs.writeFile(library.file("takes", "short.take"), [{ take: 1, set: null, sound: null }, ...lines].map((line) => `${JSON.stringify(line)}\n`).join(""));
     const setOf = (scenes, more = {}) => ({ name: "Set", cut: `${CUTS}push.wgsl`, look: null, layers: [{ name: "Back", cutBeats: 0.5, scenes: Object.fromEntries(Object.entries(scenes).map(([note, name]) => [note, `${SCENES}${name}.html`])) }], ...more });
     const save = async (set) => { await fs.writeFile(library.file(".drafts", "faults.json"), JSON.stringify(set)); return library.address(".drafts", "faults.json"); };
-    const run = async (set) => exportTake({ origin: OUTPUT, takeUrl: library.address("takes", "short.take"), setUrl: await save(set), look: Boolean(set.look), width: 320, height: 180, fps: 30, name: "x.mp4" });
+    const run = async (set, signal) => exportTake({ origin: OUTPUT, takeUrl: library.address("takes", "short.take"), setUrl: await save(set), look: Boolean(set.look), width: 320, height: 180, fps: 30, name: "x.mp4", signal });
     const plays = async (set) => assert.equal((await run(set)).frames, 45);
     const refuses = async (set, message) => {
       sent = 0;
@@ -49,6 +50,20 @@ app.whenReady().then(async () => {
       assert.equal(sent, 0, "part of a video was written");
     };
     const good = { 60: "one", 62: "two" };
+    await fs.writeFile(library.file("library/scenes", "endless.html"), `<!doctype html><script type="application/json" id="scene">{"name":"Endless"}</script><body><script>addEventListener("frame", ({ detail }) => { while (detail.beat > 0.5); });</script>`);
+    const later = (seconds, value) => new Promise((resolve) => setTimeout(resolve, seconds * 1000, value));
+    const pages = () => app.getAppMetrics().filter(({ type }) => type === "Tab").length;
+    // Stops work that a scene which never ends its frame has caught: it ends soon, with the reason, and leaves no window.
+    const stops = async (work) => {
+      const stop = new AbortController(), before = BrowserWindow.getAllWindows().length, running = pages();
+      const over = work(stop.signal).then(() => "it finished", (error) => error);
+      assert.equal(await Promise.race([over, later(3, "still going")]), "still going");
+      stop.abort(new Error("Stopped."));
+      assert.match(String(await Promise.race([over, later(5, "still going 5 s after")])), /Error: Stopped\./);
+      assert.equal(BrowserWindow.getAllWindows().length, before, "its window is still open");
+      for (let n = 0; pages() > running && n < 50; n += 1) await later(0.1);
+      assert.ok(pages() <= running, "its scene still runs");
+    };
 
     const checks = {
       "a take whose files are all there is exported": () => plays(setOf(good)),
@@ -64,12 +79,23 @@ app.whenReady().then(async () => {
         await refuses(setOf(good, { cut: `${CUTS}broken.wgsl` }), /broken\.wgsl did not load: line 5: .*nothing_by_this_name/);
         await plays(setOf({ 60: "one" }, { cut: `${CUTS}gone.wgsl` }));
       },
+      "an export stuck in a scene that never ends its frame can be stopped": () => stops((signal) => run(setOf({ 60: "endless", 62: "endless" }), signal)),
+      "a check stuck in such a scene can be stopped, of a scene or of a Cut": async () => {
+        const set = setOf({ 60: "endless", 62: "endless" });
+        Object.assign(set.layers[0], { cutBeats: 2, clip: [[60, 0, 6], [62, 4, 12]] });
+        const url = await save(set);
+        for (const [file, open] of [["library/scenes/endless.html", () => createChecker(OUTPUT)], ["library/cuts/push.wgsl", () => createCutChecker(OUTPUT, url)]]) {
+          const check = open(), source = await fs.readFile(library.file(file), "utf8");
+          await stops((signal) => check(library.address(...file.split("/")), source, signal).finally(check.dispose));
+        }
+      },
       "a take played with the DAW stopped cuts, and is the same picture each time": async () => {
         // The transport stands at beat 8 throughout: 60 from the start, 62 at half a second, 60 let go soon after.
         const still = Array.from({ length: 31 }, (_, n) => {
           const us = 1e15 + n * 5e4;
           const notes = { 0: [[1, 60, 1, 1, 8, us]], 10: [[1, 62, 1, 1, 8, us]], 12: [[0, 60, 1, 0, 8, us]] }[n] ?? [];
-          return { id: "one", role: 1, us, ppq: 8, bpm: 120, playing: false, sig: [4, 4], level: 0.1, knobs: Array(8).fill(0.5), notes, held: [] };
+          const held = [...(n < 12 ? [[60, 1, 8]] : []), ...(n < 10 ? [] : [[62, 1, 8]])];
+          return { id: "one", role: 1, us, ppq: 8, bpm: 120, playing: false, sig: [4, 4], level: 0.1, knobs: Array(8).fill(0.5), notes, held };
         });
         await fs.writeFile(library.file("takes", "still.take"), [{ take: 1, set: null, sound: null }, ...still].map((line) => `${JSON.stringify(line)}\n`).join(""));
         const set = await save(setOf(good));

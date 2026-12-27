@@ -26,8 +26,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     // macros' names (a rename is one step) and the Motion curves (begin a curve edit, then set as the hand moves).
     ModRoute modRoute(int slot) const override;
     void setModRoute(int slot, const ModRoute& route) override;
-    void beginMatrixEdit() override;
-    void endMatrixEdit() override;
     Curve motionCurve(int motion) const override;
     ModRoutes routes() const override;          // one copy of the matrix, not one per slot
     MotionCurves motionCurves() const override; // one copy of the curves
@@ -58,10 +56,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     // Mutate's level: the edited scene as the kit plays it, up to two bars, with the values a variation draws.
     std::optional<hba::core::Level> mutateLevel(std::span<const float> values) const override;
 
-    // A grid gesture still open is finished first, so it is a step of its own.
-    void undo() override;
-    void redo() override;
-
   private:
     // The grid's patterns are part of the sound Undo and A/B take back.
     Snapshot captureSnapshot() const override;
@@ -73,10 +67,8 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     int exportScene() const;
 
     ui::Visuals visuals_{};
-    int matrixEditDepth_ = 0;         // open beginMatrixEdit calls
-    bool inGrooveEdit_ = false;       // between beginGrooveEdit and endGrooveEdit
-    bool grooveEditSnapshot_ = false; // this gesture has taken its undo snapshot
-    bool grooveEditDirty_ = false;    // this gesture changed the bank: its end writes the state
+    bool inGrooveEdit_ = false;    // between beginGrooveEdit and endGrooveEdit
+    bool grooveEditDirty_ = false; // this gesture changed the bank: its end writes the state
     mutable GrooveState groove_{};
     mutable std::uint32_t grooveRevision_ = 0xffffffffu; // never equal to the store's first revision
     SlicerPlan previewPlan_{};                           // the slicer phrase shown while the transport is stopped

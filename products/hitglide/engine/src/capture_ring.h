@@ -116,6 +116,21 @@ class CaptureRing {
         settle();
     }
 
+    // No hit is held any more: a session that has none was loaded over one.
+    void forgetHits() noexcept HBA_NONBLOCKING {
+        for (auto& s : slots_) {
+            for (auto& x : s.wave)
+                x = 0.0f;
+            s.valid = false;
+        }
+        captureActive_ = false;
+        captureWriteIdx_ = 0;
+        newestSlot_ = nextRoundRobin_ = 0;
+        newestSlotStart_ = lockedSlot_ = -1;
+        validSlotCount_ = 0;
+        hasLiveSignal_ = hasLatchedHit_ = snapshotDirty_ = false;
+    }
+
     // Takes the active hit's own level and imprint at once, for a moment when nothing sounds.
     void settle() noexcept HBA_NONBLOCKING {
         const auto& hit = slots_[static_cast<std::size_t>(activeSlot())];

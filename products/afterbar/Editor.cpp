@@ -83,6 +83,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     RoutingSheet routingSheet{sheet};
     IdentifySheet identifySheet{sheet};
     ReviewSheet reviewSheet{sheet};
+    std::shared_ptr<Work> reviewed; // the analysis the review sheet last showed
     Recording recording;
     FirstPhrase start{recording, p.monitor, p.lastKit, p.standaloneApp()};
     PartPanel partPanel;
@@ -309,14 +310,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         if (singleContinuation()) {
             const auto& lane = song.lane();
             const int before = lane.follows(lane.pick);
-            if (before != standalone && !lane.lands(lane.pick) && !p.recovered) {
+            if (before != standalone && !lane.lands(lane.pick) && p.recovered.empty()) {
                 actions.other = actions.main;
                 auto& retry = actions.other->origin.lane();
                 retry.pick = before;
                 if (retry.selected() == extra)
                     actions.other->extra.reset();
             }
-        } else if (!p.recovered && canRepeat())
+        } else if (p.recovered.empty() && canRepeat())
             actions.other = previous->request;
         return actions;
     }
@@ -430,7 +431,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 listening = s.lane().context(slot).size() > 1 ? Listen::context : Listen::clip;
             sent = syncOutput(s);
             if (!sent)
-                p.book.push(std::move(s));
+                p.book.amend(std::move(s));
         }
         if (slot >= 2)
             page = std::clamp(page, slot - 5, slot - 2);
@@ -881,14 +882,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
             });
         };
         again.onClick = [this] {
-            if (!p.recovered) {
+            if (p.recovered.empty()) {
                 run(false, true);
                 return;
             }
             guard([&] {
-                auto saved = *p.recovered;
+                auto saved = p.recovered.front();
                 if (commit(saved, "Take recovered with its project.", false, &view)) {
-                    p.recovered.reset();
+                    p.recovered.pop_front();
                     receipt = saved.receipt;
                 }
             });
@@ -1069,6 +1070,9 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         p.monitor.enabled = false;
         stopTimer();
         p.notifyEditor = {};
+        // Paid for and not yet answered: the next window shows it again.
+        if (sheet.showing(reviewSheet) && !p.completed)
+            p.completed = std::move(reviewed);
         stopPreview();
         popover.close();
         partPanel.setLookAndFeel(nullptr);
@@ -1366,7 +1370,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         receipt = restored.receipt;
         auto sent = syncOutput(restored);
         if (!sent)
-            p.book.restore(restored);
+            p.book.amend(restored);
         page = restoredPage(restored);
         if (restored.mode == Mode::vary)
             listening = Listen::mix;
@@ -1448,18 +1452,19 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         const bool differs = available && prior.text != audio.text;
         if (!single && differs && prior.duration > 0)
             other = "Regen + audio";
-        again.setVisible(!start.isVisible() && (!single || actions.other || p.recovered));
-        again.setEnabled(!busy() && (available || p.recovered.has_value()));
-        again.setTooltip(p.recovered ? "Open the paid result with its own project. Undo returns here. No charge."
+        const bool recoverable = !p.recovered.empty();
+        again.setVisible(!start.isVisible() && (!single || actions.other || recoverable));
+        again.setEnabled(!busy() && (available || recoverable));
+        again.setTooltip(recoverable ? "Open the paid result with its own project. Undo returns here. No charge."
                          : !secondary.issue.empty() ? String(secondary.issue)
                          : single ? "Another paid take of this step, written after " + slotName(before) +
                                         " with the current brief. Compare with [ and ]."
                                   : "Another paid take from the same input and brief. Compare with [ and ].");
         again.setButtonText(available       ? other + price
-                            : p.recovered   ? "Recover take"
+                            : recoverable   ? "Recover take"
                             : actions.other ? other
                                             : "Regenerate");
-        again.setTitle(single && actions.other && !p.recovered ? retry + price : again.getButtonText());
+        again.setTitle(single && actions.other && !recoverable ? retry + price : again.getButtonText());
         again.setColour(TextButton::textColourOffId, hues[view.focus]);
         contents.setVisible(!start.isVisible());
         const String primary = composer.action();
@@ -1522,7 +1527,7 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
         }
         if (start.clip && (view.count() != 1 || view.lane().a != start.clip))
             start.clip.reset();
-        const bool onboarding = !p.recovered && !p.skipWelcome && (start.clip || untouched(view));
+        const bool onboarding = p.recovered.empty() && !p.skipWelcome && (start.clip || untouched(view));
         if (start.isVisible() != onboarding) {
             for (auto* child : controls())
                 if (child != &sheet && child != &start && child != &about)
@@ -2413,13 +2418,14 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
                 if (submitted != p.book.get())
                     throw Error("The project changed during the analysis. Analyse again.");
                 tell("Analysis done, " + price(bill) + ".");
-                reviewSheet.open(std::move(result), price(bill), !start.isVisible());
+                reviewSheet.open(result, price(bill), !start.isVisible());
+                reviewed = work;
                 return;
             }
             if (p.book.get() != result) {
                 // The take landed with no editor open, and the host has since recalled another project over it.
                 result.send = Send::off;
-                p.recovered = std::move(result);
+                p.recovered.push_back(std::move(result));
                 tell("The host recalled another project meanwhile. Recover take opens the paid result.", true);
                 return;
             }

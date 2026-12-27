@@ -129,18 +129,34 @@ std::string PluginModel::printLabel() const {
     return openPrint() == 0 ? processor_.printStore.label() : read != nullptr ? read->label : prints().front().label;
 }
 
-// The mod wheel, a Route Depth the host holds and the host's tempo and sample rate are none of the sound's parameters,
-// so nothing else tells the resample it is out of date. Another note does not make it so: a playing track changes notes
-// faster than a bounce renders, and the button names the note the file holds.
+ExportRequest PluginModel::exportRequest() const {
+    const auto perf = processor_.lastPerformance();
+    ExportRequest req;
+    req.params = processor_.currentParams();
+    req.wheel = processor_.exportWheel(req.params[ParamId::macro1]);
+    req.routes = processor_.playedRoutes();
+    req.curves = processor_.curves.all();
+    req.printBuf = processor_.printStore.playing();
+    req.sampleRate = processor_.currentSampleRate();
+    req.bpm = perf.bpm;
+    req.note = perf.note;
+    const int barIdx = std::clamp(req.params.choice(ParamId::printBars), 0, 2);
+    req.bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
+    return req;
+}
+
 void PluginModel::keepResampleCurrent() {
     auto& resampler = processor_.resampler;
     const auto state = resampler.state();
     if (state != ui::ResampleState::ready && state != ui::ResampleState::rendering)
         return;
-    float macro1 = processor_.currentParams()[ParamId::macro1];
-    const float wheel = processor_.exportWheel(macro1);
-    if (!resampler.playsAt(macro1, wheel, processor_.playedRoutes(), processor_.currentSampleRate(),
-                           processor_.lastPerformance().bpm))
+    const auto now = exportRequest();
+    const double ms = juce::Time::getMillisecondCounterHiRes();
+    if (!sameSound(now, resampleSeen_)) {
+        resampleSeen_ = now;
+        resampleSeenAt_ = ms;
+    }
+    if (ms - resampleSeenAt_ >= kExportSettleMs && !resampler.plays(now))
         resampler.invalidate();
 }
 
@@ -284,31 +300,22 @@ void PluginModel::resample() {
     // What plays until the prints are made is the audio from before the edit.
     if (printState() == ui::PrintState::printing)
         return;
-    keepResampleCurrent();
-    const auto perf = processor_.lastPerformance();
-    ExportRequest req;
-    req.params = processor_.currentParams();
+    const auto req = exportRequest();
     // The file offered is already this note.
     if (resampleState() == ui::ResampleState::ready && processor_.resampler.file().existsAsFile() &&
-        resampleNote() == soundingMidiFor(perf.note, req.params))
+        processor_.resampler.plays(req) && resampleNote() == soundingMidiFor(req.note, req.params))
         return;
-    req.wheel = processor_.exportWheel(req.params[ParamId::macro1]);
-    req.routes = processor_.playedRoutes();
-    req.curves = processor_.curves.all();
-    req.printBuf = processor_.printStore.playing();
-    req.sampleRate = processor_.currentSampleRate();
-    req.bpm = perf.bpm;
-    req.note = perf.note;
-    const int barIdx = std::clamp(req.params.choice(ParamId::printBars), 0, 2);
-    req.bars = kPrintBarCounts[static_cast<std::size_t>(barIdx)];
     processor_.resampler.start(req, juce::String(processor_.presets.currentName()));
 }
 
 void PluginModel::dragResampledFile() {
-    const auto file = processor_.resampler.file();
-    if (dragSource_ == nullptr || !file.existsAsFile())
+    if (resampleState() != ui::ResampleState::ready)
         return;
-    hba::host::dragExternalFile(file, dragSource_);
+    const auto file = processor_.resampler.file();
+    if (!file.existsAsFile())
+        resample();
+    else if (dragSource_ != nullptr)
+        hba::host::dragExternalFile(file, dragSource_);
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {

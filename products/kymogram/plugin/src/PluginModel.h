@@ -58,7 +58,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     TelemetrySnapshot visuals_{};
     // Held between ticks, so the pointer the editor reads stays alive while it draws.
     std::shared_ptr<const SampleData> sample_;
-    std::uint32_t seenLoads_ = 0;
     std::string dropName_;
 };
 

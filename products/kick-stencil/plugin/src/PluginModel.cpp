@@ -12,6 +12,7 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace dt {
 
@@ -82,7 +83,7 @@ void PluginModel::requestHitPicture(const Params& params, const Patch& patch, do
 }
 
 void PluginModel::beginPatternEdit() {
-    recordUndoBoundary();
+    beginEdit();
     editStart_ = captureSnapshot();
     ++editing_;
 }
@@ -91,14 +92,17 @@ void PluginModel::endPatternEdit() {
     editing_ = std::max(0, editing_ - 1);
     const Snapshot now = captureSnapshot();
     lastEditChanged_ = !(now == editStart_);
-    processor_.history.dropIfUnchanged(now);
+    if (std::exchange(joined_, false))
+        dropIfUnchanged();
+    else
+        endEdit();
 }
 
 // The first press's step is the one undo reverts; only when that press changed nothing is there none to join.
 void PluginModel::beginJoinedPatternEdit() {
-    const bool join = lastEditChanged_;
-    if (!join)
-        recordUndoBoundary();
+    joined_ = lastEditChanged_;
+    if (!joined_)
+        beginEdit();
     editStart_ = captureSnapshot();
     ++editing_;
 }
@@ -111,6 +115,8 @@ void PluginModel::refreshVisuals() {
     const std::uint64_t key = hitKey(params, patch, rate, processor_.clickStore.version());
     requestHitPicture(params, patch, rate, key);
     keepExportCurrent(key, patch.pattern);
+    if (exportWaiting_ && processor_.resampler.state() != ui::ExportState::rendering)
+        startExport(*std::exchange(exportWaiting_, std::nullopt));
 }
 
 void PluginModel::keepExportCurrent(std::uint64_t stateKey, const ComposePattern& pattern) {
@@ -331,6 +337,8 @@ void PluginModel::matchSubLinkPhase() {
 }
 
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
+    if (exportWaiting_)
+        return kind == *exportWaiting_ ? ui::ExportState::rendering : ui::ExportState::idle;
     return kind == processor_.resampler.kind() ? processor_.resampler.state() : ui::ExportState::idle;
 }
 
@@ -347,15 +355,23 @@ void PluginModel::startExport(ui::ExportKind kind) {
     const std::uint64_t key = exportKey(hitKey(req.params, req.patch, req.sampleRate, processor_.clickStore.version()),
                                         processor_.midiLearn().table(), req.bpm, kind, req.patch.pattern);
     req.wheel = processor_.midiLearn().exportWheel(req.params[ParamId::macro1]);
+    const bool busy = processor_.resampler.state() == ui::ExportState::rendering;
     if (processor_.resampler.start(req, juce::String(processor_.presets.currentName()), key))
         exportSeenKey_ = key;
+    else if (busy && (exportWaiting_ || kind != processor_.resampler.kind())) {
+        exportWaiting_ = kind;
+        processor_.resampler.invalidate();
+    }
 }
 
 void PluginModel::dragExport(ui::ExportKind kind) {
-    const auto file = processor_.resampler.file();
-    if (dragSource_ == nullptr || kind != processor_.resampler.kind() || !file.existsAsFile())
+    if (exportState(kind) != ui::ExportState::ready)
         return;
-    hba::host::dragExternalFile(file, dragSource_);
+    const auto file = processor_.resampler.file();
+    if (!file.existsAsFile())
+        startExport(kind);
+    else if (dragSource_ != nullptr)
+        hba::host::dragExternalFile(file, dragSource_);
 }
 
 void PluginModel::dragPatternMidi() {

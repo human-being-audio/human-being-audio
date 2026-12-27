@@ -463,6 +463,78 @@ TEST_CASE("A held audition follows a new note", "[engine]") {
     CHECK(found);
 }
 
+TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[engine][touch]") {
+    using Notes = std::vector<int>;
+    constexpr std::array kModes{vn::VoiceMode::poly, vn::VoiceMode::mono, vn::VoiceMode::legato};
+    for (const auto mode : kModes) {
+        const bool poly = mode == vn::VoiceMode::poly;
+        CAPTURE(static_cast<int>(mode));
+        vn::Engine engine;
+        engine.prepare(48000.0, kBlock);
+        auto p = dryParams();
+        p[vn::ParamId::source] = 4.0f;
+        p[vn::ParamId::voiceMode] = static_cast<float>(mode);
+        p[vn::ParamId::ampRelease] = 20.0f;
+        vn::Expression expr{};
+        const auto sounding = [&] {
+            (void)render(engine, p, 60, {120.0, 0.0, false}, expr);
+            Notes notes;
+            for (const auto& v : engine.telemetry().voices)
+                if (v.active)
+                    notes.push_back(v.midiNote);
+            std::sort(notes.begin(), notes.end());
+            return notes;
+        };
+
+        // The keyboard plays and lets go of the chord's own note.
+        engine.setTouchPlayState(true, 60);
+        REQUIRE(sounding() == Notes{60});
+        engine.noteOn(60, 0.85f, 1);
+        CHECK(sounding() == (poly ? Notes{60, 60} : Notes{60}));
+        engine.noteOff(60, 1);
+        CHECK(sounding() == Notes{60});
+
+        // The chord ends over a key held at its note.
+        engine.noteOn(60, 0.85f, 1);
+        sounding();
+        engine.setTouchPlayState(false, 60);
+        CHECK(sounding() == Notes{60});
+        engine.noteOff(60, 1);
+        CHECK(sounding() == Notes{});
+
+        // All Notes Off, from one member's channel and from the master's, lets go of the keyboard's notes alone.
+        engine.setTouchPlayState(true, 60);
+        sounding();
+        engine.noteOn(64, 0.85f, 1);
+        engine.noteOn(67, 0.85f, 3);
+        sounding();
+        engine.allNotesOff(3);
+        CHECK(sounding() == (poly ? Notes{60, 64} : Notes{64}));
+        engine.allNotesOff(1);
+        CHECK(sounding() == Notes{60});
+        engine.noteOn(64, 0.85f, 1);
+        sounding();
+        engine.allNotesOff();
+        CHECK(sounding() == Notes{60});
+
+        // The pedal is the keyboard's too.
+        expr.sustain = true;
+        engine.setTouchPlayState(false, 60);
+        CHECK(sounding() == Notes{});
+        expr.sustain = false;
+
+        // A held chord plays on in whichever mode is chosen next, whole in Poly and its root alone otherwise.
+        engine.setTouchPlayState(true, 60, 1);
+        for (const auto next : kModes) {
+            CAPTURE(static_cast<int>(next));
+            p[vn::ParamId::voiceMode] = static_cast<float>(mode);
+            sounding();
+            p[vn::ParamId::voiceMode] = static_cast<float>(next);
+            CHECK(sounding() == (next == vn::VoiceMode::poly ? Notes{60, 63, 67, 70} : Notes{60}));
+        }
+    }
+}
+
 TEST_CASE("Slice mode gives each key its own slice and a one-shot ends its voice", "[engine]") {
     vn::Engine engine;
     engine.prepare(48000.0, kBlock);

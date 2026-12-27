@@ -200,6 +200,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     std::atomic<bool> resetHoldRequested{false};
     std::atomic<bool> resetRequested{false}; // the host's reset, which the next block takes
     std::uint64_t transportEpochCounter = 1;
+    std::optional<double> loopShift; // while the Cutter takes in a context the host looped back to: its step
     bool processingRunning = false;
     bool barCaptureWasRunning = false;
     livecut::spectral::Packet* collectingPacket = nullptr;

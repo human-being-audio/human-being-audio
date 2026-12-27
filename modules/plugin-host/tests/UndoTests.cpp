@@ -6,6 +6,7 @@
 // nothing leaves Undo and Redo as they were; an edit the history leaves out records no step and removes none. Undo,
 // Redo and A/B tell the host of the parameters they move, each inside its own gesture, and of no others. A route's
 // depth that the host automates (hba/host/depth_automation.h) is one of them.
+#include <hba/host/message_thread.h>
 #include <hba/host/plugin_editor.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -17,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -236,6 +238,258 @@ TEST_CASE("Two controls moving one parameter at once are one host gesture, open 
     REQUIRE(model.canUndo());
     model.undo();
     CHECK(model.get(id) == was);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Undo pressed while a control is held leaves the host one gesture and the drag its undo step", "[history]") {
+    const auto ids = recordedParams(1);
+    if (ids.empty())
+        SKIP("the product records no continuous parameter in its history");
+    const int id = ids.front();
+    Session s;
+    auto& model = *s.model;
+    const auto& info = model.param(id);
+    INFO("parameter " << info.key);
+    const float was = model.get(id);
+    const float away = farEnd(info, was);
+    const auto dragOn = [&] { model.set(id, was + (away - was) * 0.5f); };
+
+    // Cmd+Z with the mouse still down, or a second finger on Undo, Redo or A/B.
+    HostEars ears(*s.processor);
+    model.begin(id);
+    float from = was; // the sound the rest of the drag starts from
+    SECTION("Undo") {
+        model.set(id, away);
+        model.undo();
+        CHECK(model.get(id) == was);
+    }
+    SECTION("Undo before the drag has moved anything") {
+        model.undo();
+        CHECK_FALSE(model.canRedo());
+    }
+    SECTION("Redo") { model.redo(); }
+    SECTION("A/B") {
+        model.set(id, away);
+        model.toggleAB(); // B starts as A
+        from = away;
+    }
+    dragOn();
+    model.end(id);
+    CHECK(ears.begun == 1);
+    CHECK(ears.ended == 1);
+    CHECK(ears.outsideGesture == 0);
+    CHECK(ears.balanced());
+
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(id) == from);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("Undo pressed while a route or a curve is dragged leaves the rest of the drag its undo step", "[history]") {
+    Session s;
+    auto& model = *s.model;
+    if (model.routeSlots() < 1 || model.sourceCount() < 2 || model.destinations().empty())
+        SKIP("the product has no matrix");
+    const int slot = model.routeSlots() - 1;
+    const auto drag = [&](float amount) {
+        hba::kit::Route route;
+        route.source = 1;
+        route.dest = model.destinations().front();
+        route.amount = amount;
+        model.setRoute(slot, route);
+    };
+    model.beginMatrixEdit();
+    drag(0.25f);
+    model.endMatrixEdit();
+    model.beginMatrixEdit();
+    drag(0.5f);
+    model.undo();
+    CHECK(model.route(slot).amount == 0.25f);
+    drag(0.75f);
+    model.endMatrixEdit();
+    model.undo();
+    CHECK(model.route(slot).amount == 0.25f);
+    CHECK(model.canUndo());
+
+    if (model.curveCount() == 0)
+        return;
+    const auto was = model.curve(0);
+    auto once = was, twice = was;
+    once.points[0].y = was.points[0].y < 0.5f ? 0.75f : 0.25f;
+    twice.points[0].y = 0.5f;
+    model.beginCurveEdit();
+    model.setCurve(0, once);
+    model.undo();
+    CHECK(model.curve(0) == was);
+    model.setCurve(0, twice);
+    model.endCurveEdit();
+    REQUIRE(model.curve(0) != was);
+    model.undo();
+    CHECK(model.curve(0) == was);
+}
+
+TEST_CASE("A matrix or curve edit that never closes, or closes twice, leaves every other edit its own undo step",
+          "[history]") {
+    Session s;
+    auto& model = *s.model;
+    const auto ids = recordedParams(1);
+    if (ids.empty() || model.routeSlots() < 1 || model.sourceCount() < 2 || model.destinations().empty())
+        SKIP("the product has no matrix, or records no continuous parameter in its history");
+    const int id = ids.front(), slot = model.routeSlots() - 1;
+    const float was = model.get(id), away = farEnd(model.param(id), was);
+    const auto drag = [&](float amount) {
+        hba::kit::Route route;
+        route.source = 1;
+        route.dest = model.destinations().front();
+        route.amount = amount;
+        model.setRoute(slot, route);
+    };
+    SECTION("the release was lost") {
+        model.beginMatrixEdit();
+        drag(0.25f);
+        model.beginMatrixEdit();
+        drag(0.5f);
+        model.endMatrixEdit();
+        edit(model, id, away);
+        model.undo();
+        CHECK(model.get(id) == was);
+        CHECK(model.route(slot).amount == 0.5f);
+        REQUIRE(model.canUndo());
+        if (model.curveCount() > 0) {
+            const auto shape = model.curve(0);
+            auto moved = shape;
+            moved.points[0].y = shape.points[0].y < 0.5f ? 0.75f : 0.25f;
+            model.beginCurveEdit();
+            model.beginCurveEdit();
+            model.setCurve(0, moved);
+            model.endCurveEdit();
+            edit(model, id, away);
+            model.undo();
+            CHECK(model.get(id) == was);
+            CHECK(model.curve(0) != shape);
+        }
+    }
+    SECTION("the release came twice, the second inside a drag of another control") {
+        model.beginMatrixEdit();
+        drag(0.25f);
+        model.endMatrixEdit();
+        model.begin(id);
+        model.set(id, was + (away - was) * 0.5f);
+        model.endMatrixEdit();
+        model.endCurveEdit();
+        model.set(id, away);
+        model.end(id);
+        model.undo();
+        CHECK(model.get(id) == was); // one drag, one step
+        CHECK(model.route(slot).amount == 0.25f);
+    }
+}
+
+TEST_CASE("An edit begun while a flicked control still glides is a step of its own", "[history]") {
+    const auto ids = recordedParams(2);
+    if (ids.size() < 2)
+        SKIP("the product records fewer than two continuous parameters in its history");
+    Session s;
+    auto& model = *s.model;
+    const int flicked = ids[0], next = ids[1];
+    INFO("flicked " << model.param(flicked).key << ", then edited " << model.param(next).key);
+    const float was = model.get(flicked), nextWas = model.get(next);
+    const float away = farEnd(model.param(flicked), was);
+
+    HostEars ears(*s.processor);
+    model.begin(flicked);
+    model.set(flicked, was + (away - was) * 0.5f);
+    model.glide(flicked); // the hand lets go, and the control moves on
+    CHECK(model.gliding(flicked));
+    model.set(flicked, away);
+    CHECK(ears.ended == 0);
+    SECTION("a drag") { edit(model, next, farEnd(model.param(next), nextWas)); }
+    SECTION("a nudge") {
+        model.beginNudge(next);
+        model.set(next, farEnd(model.param(next), nextWas));
+        model.end(next);
+    }
+    CHECK_FALSE(model.gliding(flicked)); // its control stops there
+    CHECK(ears.begun == 2);
+    CHECK(ears.balanced());
+
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(next) == nextWas);
+    CHECK(model.get(flicked) == away);
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(flicked) == was);
+    CHECK_FALSE(model.canUndo());
+}
+
+TEST_CASE("A control the history leaves out, held meanwhile, leaves another's edit its undo step", "[history]") {
+    const auto left = unrecordedParam();
+    const auto ids = recordedParams(1);
+    if (!left || ids.empty())
+        SKIP("the product's history records every parameter, or none");
+    Session s;
+    auto& model = *s.model;
+    const int id = ids.front();
+    INFO("held " << model.param(*left).key << ", edited " << model.param(id).key);
+    const float was = model.get(id);
+    model.begin(*left); // a finger holds a pad while another turns a knob
+    edit(model, id, farEnd(model.param(id), was));
+    CHECK(model.canUndo());
+    edit(model, id, was + (farEnd(model.param(id), was) - was) * 0.5f);
+    model.end(*left);
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(id) == farEnd(model.param(id), was));
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(model.get(id) == was);
+}
+
+TEST_CASE("A session starts with no undo step and no preset picked, both reset on the message thread", "[history]") {
+    const auto ids = recordedParams(1);
+    if (ids.empty())
+        SKIP("the product records no continuous parameter in its history");
+    Session s;
+    auto& model = *s.model;
+    juce::MemoryBlock session;
+    s.processor->getStateInformation(session);
+    const auto load = [&] { s.processor->setStateInformation(session.getData(), static_cast<int>(session.getSize())); };
+
+    edit(model, ids.front(), farEnd(model.param(ids.front()), model.get(ids.front())));
+    if (!model.presets().empty())
+        model.loadPreset(0);
+    REQUIRE(model.canUndo());
+    SECTION("loaded on the message thread") { load(); }
+    SECTION("loaded on a thread of the host's") {
+        std::thread(load).join();
+        INFO("The open editor reads the history on the message thread, so no other thread may clear it.");
+        CHECK(model.canUndo());
+        CHECK(hba::host::runMessageThreadUntil([&] { return !model.canUndo(); }));
+    }
+    CHECK_FALSE(model.canUndo());
+    CHECK_FALSE(model.canRedo());
+    CHECK_FALSE(model.isSlotB());
+    CHECK(model.selectedPresetIndex() == -1);
+}
+
+TEST_CASE("A session loaded while a control is dragged leaves nothing of the old sound to undo", "[history]") {
+    const auto ids = recordedParams(1);
+    if (ids.empty())
+        SKIP("the product records no continuous parameter in its history");
+    Session s;
+    auto& model = *s.model;
+    const int id = ids.front();
+    juce::MemoryBlock session;
+    s.processor->getStateInformation(session);
+    const float was = model.get(id);
+    model.begin(id);
+    model.set(id, farEnd(model.param(id), was));
+    model.undo();
+    s.processor->setStateInformation(session.getData(), static_cast<int>(session.getSize()));
+    model.set(id, farEnd(model.param(id), was));
+    model.end(id);
     CHECK_FALSE(model.canUndo());
 }
 

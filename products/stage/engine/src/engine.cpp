@@ -24,7 +24,7 @@ struct Engine::Impl {
     ModRoutes routes = defaultRoutes();
     ModCurves curves = defaultModCurves();
 
-    hba::dsp::NoteStack notes; // the last note held is the Key source
+    hba::dsp::HeldKeys notes; // the last note held is the Key source
     int activeNote = -1;
     double keySt = 0.0;   // the played note, glided, in semitones from middle C (0 before any note)
     double pitchSt = 0.0; // the heard pitch, the same way
@@ -70,10 +70,10 @@ struct Engine::Impl {
         telemetry.sampleRate = static_cast<float>(sampleRate);
     }
 
-    void noteOn(int note, float level) noexcept HBA_NONBLOCKING {
+    void noteOn(int note, float level, int channel) noexcept HBA_NONBLOCKING {
         if (note < 0 || note > 127)
             return;
-        notes.push(note);
+        notes.press(note, channel);
         if (activeNote < 0)
             keySt = static_cast<double>(note) - kKeyRootMidi; // the first note has nothing to glide from
         activeNote = note;
@@ -84,8 +84,8 @@ struct Engine::Impl {
         ++noteSeed;
     }
 
-    void noteOff(int note) noexcept HBA_NONBLOCKING {
-        if (!notes.remove(note))
+    void noteOff(int note, int channel) noexcept HBA_NONBLOCKING {
+        if (!notes.release(note, channel))
             return;
         if (!notes.empty())
             activeNote = notes.top();
@@ -227,8 +227,10 @@ void Engine::prepare(double sampleRate) {
 void Engine::reset() noexcept HBA_NONBLOCKING { impl_->reset(); }
 void Engine::setRoutes(const ModRoutes& routes) noexcept HBA_NONBLOCKING { impl_->routes = routes; }
 void Engine::setModCurves(const ModCurves& curves) noexcept HBA_NONBLOCKING { impl_->curves = curves; }
-void Engine::noteOn(int midiNote, float velocity) noexcept HBA_NONBLOCKING { impl_->noteOn(midiNote, velocity); }
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote); }
+void Engine::noteOn(int midiNote, float velocity, int channel) noexcept HBA_NONBLOCKING {
+    impl_->noteOn(midiNote, velocity, channel);
+}
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING { impl_->noteOff(midiNote, channel); }
 void Engine::pitchBend(float bipolar) noexcept HBA_NONBLOCKING {
     impl_->bend = std::clamp(static_cast<double>(bipolar), -1.0, 1.0);
 }

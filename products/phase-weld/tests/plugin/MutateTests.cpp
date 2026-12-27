@@ -108,3 +108,24 @@ TEST_CASE(
     fresh->prepareToPlay(48000.0, 256);
     CHECK(cd::PluginModel(*fresh).mutateAmount() == hba::core::kMutateDefaultAmount);
 }
+
+TEST_CASE("Mutate measures its variations without taking a track's Peer Bus", "[plugin][mutate][peer]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto& bus = cd::FieldBusRegistry::instance().bus(0);
+    cd::FieldBusRegistry::instance().resetAll();
+    const std::vector<float> in(512, 0.25f);
+    const auto wroteOnto = [&](std::uint64_t sender) {
+        const auto before = bus.written();
+        bus.publishAudio(in.data(), in.data(), 512, 0, 0.25f, sender);
+        return bus.written() > before;
+    };
+    REQUIRE(wroteOnto(1001));
+    {
+        cd::PluginProcessor processor;
+        const cd::PluginModel model(processor);
+        model.signalLevel(processor.currentParams());
+        CHECK_FALSE(wroteOnto(1002));
+        CHECK(wroteOnto(1001));
+    }
+    cd::FieldBusRegistry::instance().resetAll();
+}

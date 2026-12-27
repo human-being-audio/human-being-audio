@@ -229,11 +229,10 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     {
         const juce::ScopedLock scoped(frozenLock_);
         pendingFrozenLive_ = (frozenOk && restoredFrozen.valid()) ? std::move(restoredFrozen) : UserSample{};
-        if (pendingFrozenLive_.valid())
+        if (pendingFrozenLive_.valid() || currentParams().flag(ParamId::freeze))
             engine_.restoreFrozenLiveSample(pendingFrozenLive_);
     }
     bouncer.invalidate();
-    history = {};
     return true;
 }
 

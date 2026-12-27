@@ -551,6 +551,7 @@ TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is 
     kd::Processor p(fixture.root.getChildFile("cache"));
     p.prepareToPlay(48000, 128);
     auto& b = p.browser();
+    kd::PluginModel model(p);
     b.open(fixture.dir);
     REQUIRE(untilWorkers([&] { return !b.scanning() && !b.ranking(); }));
     b.assignPin(0);
@@ -569,12 +570,12 @@ TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is 
     CHECK(p.kit.get() == base);
     b.lockPad(0, true);
     auto beat = locked.beat;
-    b.beginKitEdit();
+    model.beginPatternEdit();
     beat.patterns[0].steps[3][1] = 90;
     b.setBeat(beat);
     beat.patterns[0].steps[3][2] = 70;
     b.setBeat(beat);
-    b.endKitEdit();
+    model.endPatternEdit();
     const auto stepped = p.kit.get();
     REQUIRE(undo(p));
     CHECK(p.kit.get() == locked);
@@ -584,12 +585,12 @@ TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is 
     CHECK(p.kit.get() == locked);
     REQUIRE(p.history.canRedo());
     // A held edit that comes back to where it started leaves no step and keeps what Redo would bring back.
-    b.beginKitEdit();
+    model.beginPatternEdit();
     auto moving = locked.beat;
     moving.patterns[1].steps[0][0] = 12;
     b.setBeat(moving);
     b.setBeat(locked.beat);
-    b.endKitEdit();
+    model.endPatternEdit();
     REQUIRE(p.history.canRedo());
     CHECK(p.kit.get() == locked);
     REQUIRE(redo(p));
@@ -605,6 +606,32 @@ TEST_CASE("Each edit of the kit is one undo step of the session, a held edit is 
     REQUIRE(untilWorkers([&] { return !b.scanning(); }));
     REQUIRE(undo(p));
     CHECK(p.kit.get() == locked);
+}
+
+TEST_CASE("Undo pressed while the pattern is painted leaves the rest of the stroke its undo step") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 128);
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    const auto base = p.kit.get();
+    auto beat = base.beat;
+    model.beginPatternEdit();
+    beat.patterns[0].steps[3][1] = 90;
+    b.setBeat(beat);
+    model.undo();
+    CHECK(p.kit.get() == base);
+    beat = base.beat;
+    beat.patterns[0].steps[3][2] = 70;
+    b.setBeat(beat);
+    beat.patterns[0].steps[3][3] = 70;
+    b.setBeat(beat);
+    model.endPatternEdit();
+    REQUIRE(model.canUndo());
+    model.undo();
+    CHECK(p.kit.get() == base);
+    CHECK_FALSE(model.canUndo());
 }
 
 TEST_CASE("Swap, clear, copy and paste are each one undo step, and a locked pad refuses them") {
@@ -1996,6 +2023,50 @@ TEST_CASE("The beat's MIDI and WAV hold what plays: no pad muted, or left out by
     set(kd::PadField::mute, 1, 1);
     CHECK(model.exportState(kd::ui::ExportKind::midi) == kd::ui::ExportState::idle);
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
+}
+
+TEST_CASE("A kit export that is refused offers no folder of an earlier kit", "[export]") {
+    using kd::ui::ExportKind;
+    using kd::ui::ExportState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    // What the corner shows a frame after it is pressed.
+    const auto pressed = [&] {
+        model.refreshVisuals();
+        model.renderExport(ExportKind::kit);
+        model.refreshVisuals();
+        return model.exportState(ExportKind::kit);
+    };
+    CHECK(pressed() == ExportState::working);
+    REQUIRE(untilWorkers([&] { return model.exportState(ExportKind::kit) != ExportState::working; }));
+    REQUIRE(model.exportState(ExportKind::kit) == ExportState::ready);
+    b.assignPin(1);
+
+    SECTION("While the next kit is prepared") {
+        REQUIRE(b.kitBusy());
+        CHECK(pressed() == ExportState::idle);
+    }
+    SECTION("With no sound on any pad") {
+        ready(b);
+        for (kd::Id i = 0; i < kd::kPads; ++i)
+            b.clearPad(i);
+        ready(b);
+        CHECK(pressed() == ExportState::idle);
+    }
+    SECTION("With the audio device stopped") {
+        ready(b);
+        p.releaseResources();
+        CHECK(pressed() == ExportState::idle);
+    }
+    CHECK_FALSE(b.notice().isEmpty());
 }
 
 TEST_CASE("The beat's MIDI swings as a Motion lane or a hit's velocity moves Swing", "[export]") {

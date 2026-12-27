@@ -547,8 +547,7 @@ void PluginModel::setPattern(const ui::Pattern& pattern) {
 }
 
 juce::File PluginModel::kitFolder() const {
-    const auto state = browser_.exportState();
-    return !state.running && state.error.isEmpty() ? state.folder : juce::File();
+    return exportState(ui::ExportKind::kit) == ui::ExportState::ready ? browser_.exportState().folder : juce::File();
 }
 
 ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
@@ -597,10 +596,10 @@ void PluginModel::renderExport(ui::ExportKind kind) {
         if (old != kitExport_ &&
             old.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1))
             old.deleteRecursively();
-    kitExport_ = kits.getChildFile(juce::Uuid().toString());
-    if (hba::host::ensureDirectory(kitExport_).wasOk()) {
+    const auto folder = kits.getChildFile(juce::Uuid().toString());
+    if (hba::host::ensureDirectory(kits).wasOk() && browser_.exportKit(folder)) {
+        kitExport_ = folder;
         exported_ = browser_.printRevision();
-        browser_.exportKit(kitExport_);
     }
 }
 

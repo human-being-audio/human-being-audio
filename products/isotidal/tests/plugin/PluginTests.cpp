@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 #include "so/ui/rays.h"
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/wheel_export_probe.h>
@@ -270,4 +271,12 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         hba::host::probeWheelExport(*proc, model, static_cast<int>(so::ModSource::wheel),
                                     {static_cast<int>(so::ParamId::cutoff), static_cast<int>(so::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<so::PluginProcessor>();
+    so::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

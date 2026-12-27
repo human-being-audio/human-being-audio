@@ -100,18 +100,9 @@ void PluginModel::setModRoute(int slot, const lc::ModRoute& route) {
     routesRevision_ = processor_.modulation.revision();
 }
 
-void PluginModel::beginMatrixEdit() {
-    if (matrixEditDepth_++ == 0)
-        beginEdit();
-}
-
 void PluginModel::endMatrixEdit() {
-    if (matrixEditDepth_ == 1)
-        depthControls()->finish();
-    if (matrixEditDepth_ == 0)
-        return;
-    if (--matrixEditDepth_ == 0)
-        endEdit();
+    depthControls()->finish();
+    closeEdit(matrixEdit_);
 }
 
 std::string PluginModel::macroName(int k) const {
@@ -400,24 +391,28 @@ void PluginModel::applySnapshot(const Snapshot& snapshot) {
 }
 
 void PluginModel::recordUndoBoundary() {
-    if (!applyingSnapshot_) {
-        dropIfUnchanged();
-        processor_.history.push(captureSnapshot());
-    }
+    dropIfUnchanged();
+    ParameterGestureModel::recordUndoBoundary();
 }
 
 void PluginModel::undo() {
-    dropIfUnchanged();
-    if (const auto target = processor_.history.undo(captureSnapshot()))
-        applySnapshot(*target);
+    moveThroughHistory([this] {
+        dropIfUnchanged();
+        if (const auto target = processor_.history.undo(captureSnapshot()))
+            applySnapshot(*target);
+    });
 }
 
 void PluginModel::redo() {
-    if (const auto target = processor_.history.redo(captureSnapshot()))
-        applySnapshot(*target);
+    moveThroughHistory([this] {
+        if (const auto target = processor_.history.redo(captureSnapshot()))
+            applySnapshot(*target);
+    });
 }
 
-void PluginModel::toggleAB() { applySnapshot(processor_.history.toggleAB(captureSnapshot())); }
+void PluginModel::toggleAB() {
+    moveThroughHistory([this] { applySnapshot(processor_.history.toggleAB(captureSnapshot())); });
+}
 
 void PluginModel::copyAB() { processor_.history.copyActiveToOther(captureSnapshot()); }
 

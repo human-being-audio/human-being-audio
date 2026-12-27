@@ -41,6 +41,7 @@ namespace {
 using hba::dsp::kPi;
 using hba::dsp::kTwoPi;
 
+constexpr int kAudition = hba::dsp::MemberNotes::kAudition;
 constexpr int kControlBlock = 32;
 constexpr int kSpecFftSize = 256;
 constexpr int kSincTaps = 8;
@@ -680,7 +681,7 @@ struct Engine::Impl {
             x = 0.0f;
         for (auto& x : chSlide)
             x = 0.0f;
-        touchPacked.store(packTouch(false, 60, 0), std::memory_order_release);
+        // What the editor holds is its own to let go of, so touchPacked stays and the chord starts again.
         touchWasActive = false;
         lastTouchChordMode = -1;
         touchNoteCount = 0;
@@ -834,7 +835,7 @@ struct Engine::Impl {
         v.held = true;
         v.sustained = false;
         v.midiNote = midiNote;
-        v.memberChannel = std::clamp(memberChannel, 1, 16);
+        v.memberChannel = std::clamp(memberChannel, kAudition, 16);
         v.hit = playModeNow == PlayMode::slice && sliceOneShotNow;
         // A legato note continues the one sounding, so its level does too.
         if (!(legatoSlide && wasActive))
@@ -864,7 +865,7 @@ struct Engine::Impl {
         const int note = std::clamp(midiNote, 0, 127);
         if (playModeNow != PlayMode::slice && !tuning.isMapped(note))
             return;
-        const int ch = std::clamp(memberChannel, 1, 16);
+        const int ch = std::clamp(memberChannel, kAudition, 16);
         if (vMode == VoiceMode::poly) {
             const int idx = allocateVoice(note, ch);
             if (chokeNow && playModeNow == PlayMode::slice)
@@ -897,7 +898,7 @@ struct Engine::Impl {
         v.targetPitch = tuning.keyMidi(key.note);
         v.held = true;
         v.sustained = false;
-        if (key.channel > 1 || v.memberChannel > 1)
+        if (key.channel != 1 || v.memberChannel != 1)
             v.velocity = key.velocity;
         v.memberChannel = key.channel;
         v.notePressure = key.channel > 1 ? key.pressure : 0.0f;
@@ -909,7 +910,7 @@ struct Engine::Impl {
 
     void noteOff(int midiNote, int memberChannel, VoiceMode vMode) noexcept HBA_NONBLOCKING {
         const int note = std::clamp(midiNote, 0, 127);
-        const int ch = std::clamp(memberChannel, 1, 16);
+        const int ch = std::clamp(memberChannel, kAudition, 16);
         if (vMode != VoiceMode::poly) {
             monoStack.release(note, ch);
             auto& v0 = voices[0];
@@ -945,30 +946,34 @@ struct Engine::Impl {
             laneClock.releasePpq = laneClock.notePpq;
     }
 
-    void releaseAllNotes(int member = 0) noexcept HBA_NONBLOCKING {
-        if (member)
+    // MIDI lets go of the keyboard's notes, or of one member's. The Touch Play chord is the editor's, so it plays on
+    // unless `keepAudition` is false.
+    void releaseAllNotes(bool keepAudition, int member = 0) noexcept HBA_NONBLOCKING {
+        if (keepAudition)
             monoStack.clearMidi(member);
         else
             monoStack.clear();
+        bool stillHeld = false;
         for (auto& v : voices) {
-            if (member && v.memberChannel != member)
-                continue;
-            if (member && lastVoiceMode != VoiceMode::poly && &v == &voices[0] && returnToHeld(lastVoiceMode))
-                continue;
+            if (keepAudition && v.active) {
+                if (v.memberChannel == kAudition || (member && v.memberChannel != member)) {
+                    stillHeld |= v.held || v.sustained;
+                    continue;
+                }
+                if (lastVoiceMode != VoiceMode::poly && &v == &voices[0] && returnToHeld(lastVoiceMode)) {
+                    stillHeld = true;
+                    continue;
+                }
+            }
             v.held = false;
             v.sustained = false;
             v.restartPending = false;
             releaseVoice(v);
         }
-        if (member)
-            for (const auto& v : voices)
-                if (v.active && (v.held || v.sustained))
-                    return;
-        laneClock.releasePpq = laneClock.notePpq;
+        if (!stillHeld)
+            laneClock.releasePpq = laneClock.notePpq;
     }
 
-    // Poly keeps a voice per key and mono one voice over a stack of keys, so notes held under one cannot be
-    // released by the other: a change of mode lets go of every note.
     void syncNoteParams(const Params& params) noexcept HBA_NONBLOCKING {
         playModeNow = static_cast<PlayMode>(params.choice(ParamId::playMode));
         sliceOneShotNow = params.choice(ParamId::sliceTrigger) == static_cast<int>(SliceTrigger::oneShot);
@@ -977,10 +982,18 @@ struct Engine::Impl {
         lastGlideMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
     }
 
+    // Poly keeps a voice per key and mono one voice over a stack of keys, so notes held under one cannot be
+    // released by the other: a change of mode lets go of every note. A latched Touch Play chord starts again in the
+    // new mode.
     void changeVoiceMode(VoiceMode mode) noexcept HBA_NONBLOCKING {
-        if (mode != lastVoiceMode)
-            releaseAllNotes();
+        if (mode == lastVoiceMode)
+            return;
+        releaseAllNotes(false);
         lastVoiceMode = mode;
+        touchWasActive = false;
+        touchNoteCount = 0;
+        for (auto& note : touchNotes)
+            note = -1;
     }
 
     void applySustain(bool down, int member = 0) noexcept HBA_NONBLOCKING {
@@ -1011,7 +1024,7 @@ struct Engine::Impl {
         const auto releaseTouch = [&]() noexcept HBA_NONBLOCKING {
             for (int i = 0; i < touchNoteCount; ++i)
                 if (touchNotes[static_cast<std::size_t>(i)] >= 0)
-                    noteOff(touchNotes[static_cast<std::size_t>(i)], 1, vMode);
+                    noteOff(touchNotes[static_cast<std::size_t>(i)], kAudition, vMode);
             touchNoteCount = 0;
             for (auto& x : touchNotes)
                 x = -1;
@@ -1033,7 +1046,7 @@ struct Engine::Impl {
                     break;
                 const int n = std::clamp(touchMidiNote + off, 24, 96);
                 touchNotes[static_cast<std::size_t>(touchNoteCount++)] = n;
-                noteOn(n, 0.80f, 1, vMode, gMode);
+                noteOn(n, 0.80f, kAudition, vMode, gMode);
                 if (vMode != VoiceMode::poly)
                     break;
             }
@@ -2323,7 +2336,7 @@ void Engine::setUserSample(std::shared_ptr<const SampleData> data, std::uint32_t
 }
 
 void Engine::noteOn(int midiNote, float velocity, int memberChannel) noexcept HBA_NONBLOCKING {
-    impl_->noteOn(midiNote, velocity, memberChannel, impl_->lastVoiceMode, impl_->lastGlideMode);
+    impl_->noteOn(midiNote, velocity, std::clamp(memberChannel, 1, 16), impl_->lastVoiceMode, impl_->lastGlideMode);
 }
 
 void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noexcept HBA_NONBLOCKING {
@@ -2332,10 +2345,10 @@ void Engine::noteOff(int midiNote, int memberChannel, float releaseVelocity) noe
             if (v.held && v.midiNote == midiNote && v.memberChannel == memberChannel)
                 v.ampEnv.setReleaseVelocity(releaseVelocity);
     }
-    impl_->noteOff(midiNote, memberChannel, impl_->lastVoiceMode);
+    impl_->noteOff(midiNote, std::clamp(memberChannel, 1, 16), impl_->lastVoiceMode);
 }
 
-void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING { impl_->releaseAllNotes(member); }
+void Engine::allNotesOff(int member) noexcept HBA_NONBLOCKING { impl_->releaseAllNotes(true, member); }
 void Engine::setSustain(bool down, int member) noexcept HBA_NONBLOCKING { impl_->applySustain(down, member); }
 
 void Engine::setMemberBendRange(float semitones) noexcept HBA_NONBLOCKING {
@@ -2358,7 +2371,8 @@ void Engine::setNotePressure(int midiNote, float norm01, int member) noexcept HB
     const float pressure = std::clamp(norm01, 0.f, 1.f);
     impl_->monoStack.setPressure(midiNote, pressure, member);
     for (auto& v : impl_->voices)
-        if (v.active && v.midiNote == midiNote && (!member || member == v.memberChannel))
+        if (v.active && v.midiNote == midiNote && v.memberChannel != kAudition &&
+            (!member || member == v.memberChannel))
             v.notePressure = pressure;
 }
 

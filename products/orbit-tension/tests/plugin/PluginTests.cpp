@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "PluginModel.h"
 #include "PluginProcessor.h"
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/mutate_probe.h>
@@ -357,4 +358,15 @@ TEST_CASE("Orbit Tension tells the host the engine's tail at its current setting
     const double unrouted = proc->getTailLengthSeconds();
     proc->setRoutes(routes);
     CHECK(proc->getTailLengthSeconds() > unrouted);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<co::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              co::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

@@ -155,9 +155,8 @@ export const usePoleFieldAudio = (): PoleFieldAudioController => {
         return null;
       }
       if (workletRef.current !== null && audioCtxRef.current !== null) {
-        if (audioCtxRef.current.state === "suspended") {
-          await audioCtxRef.current.resume();
-        }
+        // Whatever `state` says: WebKit still says "running" until the last suspend lands, and iOS has "interrupted".
+        await audioCtxRef.current.resume();
         return workletRef.current;
       }
       if (audioInitPromiseRef.current !== null) {

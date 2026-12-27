@@ -870,7 +870,11 @@ void test("the monthly route turns last month's releases into one unsent draft",
             tag_name: `${slug}/v${latest.version}`,
           },
         ])
-      : Response.json({ id: "draft-9", object: "broadcast" })
+      : Response.json(
+          request.method === "GET"
+            ? { data: [{ id: "launch", name: null }], object: "list" }
+            : { id: "draft-9", object: "broadcast" }
+        )
   );
   const response = await runWith(list.layer, monthly().pipe(at(NOW)));
   assert.equal(response.status, 200);
@@ -879,11 +883,12 @@ void test("the monthly route turns last month's releases into one unsent draft",
     month: "2026-11",
   });
   const resend = toResend(list.calls);
-  assert.deepEqual(asked(resend), ["POST /broadcasts"]);
-  const body = await bodyOf(resend[0]);
+  assert.deepEqual(asked(resend), ["GET /broadcasts", "POST /broadcasts"]);
+  const body = await bodyOf(resend[1]);
   assert.deepEqual(Object.keys(isRecord(body) ? body : {}), [
     "from",
     "html",
+    "name",
     "segment_id",
     "subject",
     "text",
@@ -893,6 +898,88 @@ void test("the monthly route turns last month's releases into one unsent draft",
   assert.ok(text(body, "html").includes(UNSUBSCRIBE));
   assert.ok(text(body, "text").includes(latest.version));
   await sendsNoBroadcast(list.calls);
+});
+
+// Last month's one release, and a Resend that keeps the broadcasts it is asked for. `create` answers the nth POST
+// from the draft it would make: whether Resend keeps that draft, and what it says.
+const draftKeeper = (
+  create: (
+    nth: number,
+    made: Response
+  ) => { readonly keeps: boolean; readonly says: Response }
+) => {
+  const slug = PRODUCT_SLUGS.find(
+    (candidate) => readProductChangelog(candidate).length > 0
+  );
+  assert.ok(slug !== undefined);
+  const [latest] = readProductChangelog(slug);
+  assert.ok(latest !== undefined);
+  const kept: { id: string; name: unknown; status: string }[] = [];
+  let posts = 0;
+  const list = listOn(async (request) => {
+    if (isGithub(request)) {
+      return Response.json([
+        {
+          published_at: "2026-11-15T10:00:00Z",
+          tag_name: `${slug}/v${latest.version}`,
+        },
+      ]);
+    }
+    if (request.method === "GET") {
+      return Response.json({ data: kept, has_more: false, object: "list" });
+    }
+    posts += 1;
+    const id = `draft-${posts}`;
+    const body: unknown = await request.clone().json();
+    const { keeps, says } = create(posts, Response.json({ id }));
+    if (keeps) {
+      kept.push({ id, name: field(body, "name"), status: "draft" });
+    }
+    return says;
+  });
+  const run = async () => {
+    const response = await runWith(list.layer, monthly().pipe(at(NOW)));
+    return [response.status, field(await response.json(), "draft")];
+  };
+  return { calls: list.calls, kept, run };
+};
+
+void test("a second delivery of the monthly run finds the draft the first one made", async () => {
+  const resend = draftKeeper((_, made) => ({ keeps: true, says: made }));
+  assert.deepEqual(await resend.run(), [200, "draft-1"]);
+  assert.deepEqual(await resend.run(), [200, "draft-1"]);
+  assert.equal(resend.kept.length, 1);
+  await sendsNoBroadcast(resend.calls);
+});
+
+void test("a monthly draft whose answer was lost is found, and is made only once", async () => {
+  const resend = draftKeeper(() => ({
+    keeps: true,
+    says: new Response("upstream timed out", { status: 502 }),
+  }));
+  assert.deepEqual(await resend.run(), [200, "draft-1"]);
+  assert.equal(resend.kept.length, 1);
+});
+
+void test("one failure at Resend doesn't cost the month its draft, and a refusal isn't asked again", async () => {
+  const blip = draftKeeper((nth, made) =>
+    nth === 1
+      ? { keeps: false, says: new Response(null, { status: 503 }) }
+      : { keeps: true, says: made }
+  );
+  assert.deepEqual(await blip.run(), [200, "draft-2"]);
+  assert.equal(blip.kept.length, 1);
+
+  const refused = draftKeeper(() => ({
+    keeps: false,
+    says: Response.json({ message: "Invalid from" }, { status: 422 }),
+  }));
+  assert.deepEqual(await refused.run(), [502, undefined]);
+  assert.equal(
+    asked(toResend(refused.calls)).filter((call) => call.startsWith("POST"))
+      .length,
+    1
+  );
 });
 
 void test("the monthly route makes no draft when a release's note can't be read, or GitHub can't be", async () => {

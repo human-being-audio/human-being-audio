@@ -296,6 +296,21 @@ TEST_CASE("Remove key in another plug-in format reaches this one at its next req
     CHECK_FALSE(machine.vault->onMessageThread);
 }
 
+TEST_CASE("A saved key removed elsewhere before the first request reads as no key", "[account]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Machine machine("sk-saved-test-key");
+    Account other;
+    other.setVault(machine.store());
+    Instance a;
+    until([&] { return a.linked() && !machine.account->status().busy; });
+    other.remove().get();
+    a.generate();
+    CHECK(a.requests() == 0);
+    CHECK(machine.account->status().state == Account::State::none);
+    CHECK_FALSE(machine.account->status().canSend());
+    until([&] { return a.topBar() == "Connect"; });
+}
+
 TEST_CASE("A key kept in the vault is still sent when the vault cannot be asked whether it is there", "[account]") {
     juce::ScopedJuceInitialiser_GUI gui;
     Machine machine("sk-saved-test-key");

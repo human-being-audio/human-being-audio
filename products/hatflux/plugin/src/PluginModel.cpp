@@ -22,7 +22,7 @@ PluginModel::~PluginModel() {
             grooveDirty_ = false;
         }
         grooveEditDepth_ = 0;
-        dropIfUnchanged();
+        endEdit();
     }
     processor_.enqueueTouchPlay(false, 0.58f, 0.18f);
 }
@@ -45,9 +45,8 @@ void PluginModel::setModCurve(int mod, const hba::dsp::Curve& curve) {
 }
 
 void PluginModel::beginGrooveEdit() {
-    if (grooveEditDepth_ == 0)
-        recordUndoBoundary();
-    ++grooveEditDepth_;
+    if (grooveEditDepth_++ == 0)
+        beginEdit();
 }
 
 void PluginModel::endGrooveEdit() {
@@ -60,7 +59,7 @@ void PluginModel::endGrooveEdit() {
             processor_.updateHostDisplay(juce::AudioProcessor::ChangeDetails{}.withNonParameterStateChanged(true));
             grooveDirty_ = false;
         }
-        dropIfUnchanged();
+        endEdit();
     }
 }
 

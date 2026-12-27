@@ -133,21 +133,9 @@ class Preview {
 
     bool mix(float* left, float* right, int count, double rate, BeatWindow* beats = nullptr,
              float level = 1.f) noexcept HBA_NONBLOCKING {
-        if (queue.pull()) {
-            const auto& seq = queue.current();
-            gain.snap(level);
-            sample = seq.cursor;
-            next = seq.first;
-            active = 0;
-            for (auto tone : seq.held)
-                voices[active++] = tone;
-        }
-        const auto& seq = queue.current();
-        if (rate != seq.rate || sample >= seq.end) {
-            position.store(-1);
-            rendered.store(seq.revision);
+        if (!take(rate, level))
             return false;
-        }
+        const auto& seq = queue.current();
         if (gain.target != level)
             gain.to(level, int(rate * .005));
         const bool loop = seq.sectionLoop || looping.load(std::memory_order_relaxed);
@@ -202,12 +190,40 @@ class Preview {
                 next = active = 0;
             }
         }
-        position.store(sample >= seq.end ? -1 : static_cast<int>(sample / seq.samplesPerTick));
-        rendered.store(seq.revision);
+        report();
         return seq.print;
+    }
+    // A block none of it is heard in (a host's bypass): it waits where it is, and a start or a stop is still taken.
+    void rest(double rate, float level) noexcept HBA_NONBLOCKING {
+        if (take(rate, level))
+            report();
     }
 
   private:
+    // Takes what the editor last asked for. False with nothing to play.
+    bool take(double rate, float level) noexcept HBA_NONBLOCKING {
+        if (queue.pull()) {
+            const auto& seq = queue.current();
+            gain.snap(level);
+            sample = seq.cursor;
+            next = seq.first;
+            active = 0;
+            for (auto tone : seq.held)
+                voices[active++] = tone;
+        }
+        const auto& seq = queue.current();
+        if (rate == seq.rate && sample < seq.end)
+            return true;
+        position.store(-1);
+        rendered.store(seq.revision);
+        return false;
+    }
+    void report() noexcept HBA_NONBLOCKING {
+        const auto& seq = queue.current();
+        position.store(sample >= seq.end ? -1 : static_cast<int>(sample / seq.samplesPerTick));
+        rendered.store(seq.revision);
+    }
+
     hba::dsp::Ramp gain;
     unsigned revision = 0;
     std::atomic<unsigned> rendered{0};

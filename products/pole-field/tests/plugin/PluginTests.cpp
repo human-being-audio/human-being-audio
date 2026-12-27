@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <hba/host/held_keys_probe.h>
 #include <hba/host/bypass_meter_probe.h>
 #include <hba/host/effect_bus_probe.h>
 #include <hba/host/render_quality_probe.h>
@@ -282,6 +283,7 @@ TEST_CASE("Nudges coalesce into one undo step, a curve edit is one, and loading 
     model.beginCurveEdit();
     model.setModCurve(1, hba::dsp::curves::square());
     model.setModCurve(1, hba::dsp::curves::triangle());
+    model.endCurveEdit();
     model.undo();
     CHECK(model.modCurve(1) == pf::defaultModCurves()[1]);
 
@@ -781,4 +783,15 @@ TEST_CASE("Pole Field bounces at its on-render Quality and plays live as before"
     const auto session = hba::host::checkRenderQualitySession(make, 2);
     CHECK(session.restored == 2);
     CHECK(session.oldSession == hba::core::kRenderAsLive);
+}
+
+TEST_CASE("A key is down until every channel holding it lets go, and a stray release changes nothing",
+          "[plugin][midi]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = std::make_unique<pf::PluginProcessor>();
+    CHECK(hba::host::heldKeyFaults(*proc, [&] {
+              pf::ui::Visuals visuals;
+              proc->analysis.update(visuals, 0.016f);
+              return visuals.engine.modPhase[0];
+          }) == "");
 }

@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include "vl/renamed.h"
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/host/render_quality_probe.h>
 #include <hba/host/test/tuning_probe.h>
@@ -216,6 +217,7 @@ TEST_CASE("HBA-2X9 state round-trip, Undo/Redo, and A/B history persist", "[plug
     const vl::ModSlot testSlot{vl::ModSource::velocity, vl::ModDest::drive, 0.62f};
     model.beginMatrixEdit();
     model.setModSlot(2, testSlot);
+    model.endMatrixEdit();
 
     // State round-trip
     juce::MemoryBlock blob;
@@ -580,6 +582,7 @@ TEST_CASE("HBA-2X9 keeps sixteen matrix slots and loads eight-slot sessions", "[
     model.beginMatrixEdit();
     model.setModSlot(vl::kModSlotCount - 1, last);
     model.set(vl::ParamId::macro2, 0.6f);
+    model.endMatrixEdit();
 
     juce::MemoryBlock blob;
     proc.getStateInformation(blob);
@@ -705,6 +708,7 @@ TEST_CASE("HBA-2X9's control-less destinations keep their own place in the edito
     // An edit through the kit (Invert, from the matrix or a menu) keeps it on Pan.
     kit.beginMatrixEdit();
     kit.setRoute(0, hba::kit::Route{pan.source, pan.dest, -pan.amount});
+    kit.endMatrixEdit();
     CHECK(model.modSlot(0).dest == vl::ModDest::pan);
     CHECK(model.modSlot(0).amount == Catch::Approx(-0.55f));
     // Every destination is listed once.
@@ -1426,4 +1430,12 @@ TEST_CASE("HBA-2X9 comes back from a bypass where its notes have got to, with no
         CHECK(apart < 1.0e-5f);
         CHECK((key == Key::held ? after > 0.05f : after < 1.0e-3f * before));
     }
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<vl::PluginProcessor>();
+    vl::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 60); }) == "");
 }

@@ -992,3 +992,62 @@ TEST_CASE("A new hit, a chosen one and a forgotten one each change the live hit'
     rig.engine.reset();
     CHECK(changed());
 }
+
+TEST_CASE("A hit plays its whole phrase in every shape, and letting go of Fire still stops a Stutter", "[engine]") {
+    for (int shape = 0; shape < static_cast<int>(rc::choices::shape.size()); ++shape) {
+        INFO("Shape " << rc::choices::shape[static_cast<std::size_t>(shape)]);
+        rc::Engine eng;
+        eng.prepare(kSr, 256);
+        rc::Params p = rc::Params::defaults();
+        p[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::audio);
+        p[rc::ParamId::shape] = static_cast<float>(shape);
+        double ppq = 0.0;
+        const auto hits = [&](double seconds, bool struck) { // the phrase's hits heard meanwhile
+            const auto before = eng.telemetry().phraseHit.count;
+            std::vector<float> l(256), r(256);
+            for (int block = 0; block < static_cast<int>(seconds * kSr) / 256; ++block) {
+                for (std::size_t i = 0; i < l.size(); ++i)
+                    l[i] = r[i] = struck && block == 0 ? 0.8f * std::exp(-0.02f * static_cast<float>(i)) *
+                                                             std::sin(0.3f * static_cast<float>(i))
+                                                       : 0.0f;
+                eng.process(p, {120.0, ppq, true}, l.data(), r.data(), 256);
+                ppq += 256.0 * 2.0 / kSr;
+            }
+            return static_cast<int>(eng.telemetry().phraseHit.count - before);
+        };
+        CHECK(hits(0.5, false) == 0);
+        CHECK(hits(4.0, true) > 4);
+        CHECK(hits(1.0, false) == 0); // one phrase a hit
+
+        p[rc::ParamId::fire] = 1.0f;
+        CHECK(hits(0.25, false) > 0);
+        p[rc::ParamId::fire] = 0.0f;
+        hits(0.02, false);
+        if (shape == static_cast<int>(rc::Shape::stutter))
+            CHECK(hits(4.0, false) == 0);
+    }
+}
+
+TEST_CASE("An Auto Bar Stutter rolls in its own part of the cycle and nowhere else", "[engine]") {
+    rc::Engine eng;
+    eng.prepare(kSr, 240);
+    rc::Params p = rc::Params::defaults();
+    p[rc::ParamId::trigger] = static_cast<float>(rc::TriggerMode::autoBar);
+    p[rc::ParamId::shape] = static_cast<float>(rc::Shape::stutter);
+    p[rc::ParamId::cycle] = 0.0f; // 1 bar
+    p[rc::ParamId::span] = 3.0f;  // its last 2 beats
+    std::array<int, 4> hits{};    // of each beat of the bar, over four bars
+    std::vector<float> l(240), r(240);
+    for (int block = 0; block < 4 * 400; ++block) { // 100 blocks a beat at 120 BPM
+        std::fill(l.begin(), l.end(), 0.0f);
+        std::fill(r.begin(), r.end(), 0.0f);
+        const auto before = eng.telemetry().phraseHit.count;
+        eng.process(p, {120.0, block / 100.0, true}, l.data(), r.data(), 240);
+        hits[static_cast<std::size_t>(block / 100 % 4)] += static_cast<int>(eng.telemetry().phraseHit.count - before);
+    }
+    INFO(hits[0] << ", " << hits[1] << ", " << hits[2] << ", " << hits[3]);
+    CHECK(hits[0] == 0);
+    CHECK(hits[1] == 0);
+    CHECK(hits[2] > 8);
+    CHECK(hits[3] > 8);
+}

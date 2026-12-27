@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Drag-and-drop & browser user audio sample importer + compact ValueTree session persistence + wait-free
-// SampleExchange publishing to HBAG96's Engine. Message thread only.
+// SampleExchange publishing to HBAG96's Engine. The player loads and clears on the message thread; a host may
+// restore a session on a thread of its own.
 #pragma once
 
 #include "ts/engine.h"
@@ -37,12 +38,18 @@ class SampleStore {
     std::uint64_t generation() const noexcept { return generation_.load(std::memory_order_acquire); }
 
   private:
+    bool load(std::string name, double sampleRate, const std::vector<float>& left, const std::vector<float>& right,
+              bool writeState);
+    void unload();
     void publishTerrain(Terrain&& analyzed);
     void writeToState(const Terrain& terrain);
 
     juce::AudioProcessorValueTreeState& state_;
     Engine& engine_;
-    mutable std::mutex uiMutex_;
+    // Held from reading the session's sample to publishing it: the engine's slot takes one writer at a time, and the
+    // sample that plays is then the one the session saves. Never held while telling the host of a parameter.
+    std::mutex loadMutex_;
+    mutable std::mutex uiMutex_; // guards uiTerrain_ alone, so drawing never waits for a load
     std::shared_ptr<const Terrain> uiTerrain_ = std::make_shared<Terrain>();
     std::atomic<std::uint64_t> generation_{1u};
 };

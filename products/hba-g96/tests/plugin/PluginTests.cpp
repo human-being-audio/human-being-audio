@@ -3,6 +3,7 @@
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 
+#include <hba/host/held_touch_probe.h>
 #include <hba/host/test/mpe_probe.h>
 #include <hba/core/wav.h>
 #include <hba/host/message_thread.h>
@@ -19,6 +20,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <initializer_list>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -109,6 +112,31 @@ TEST_CASE("HBAG96 state recalls parameters, routes, curves, MPE, renderQuality, 
     const auto snap = p2->samples.uiTerrainSnapshot();
     REQUIRE(snap != nullptr);
     REQUIRE(snap->cellCount >= 16);
+}
+
+TEST_CASE("A sample loaded while the host restores a session on its own thread leaves one whole sample",
+          "[plugin][sample]") {
+    GuiSession s;
+    auto& store = s.proc->samples;
+    std::vector<float> tone(512u);
+    for (std::size_t i = 0u; i < tone.size(); ++i)
+        tone[i] = static_cast<float>(0.5 * std::sin(0.05 * static_cast<double>(i)));
+    constexpr std::uint64_t kLoads = 200;
+    const auto before = store.generation();
+    std::jthread host([&] {
+        for (std::uint64_t i = 0; i < kLoads; ++i)
+            store.reloadFromState();
+    });
+    for (std::uint64_t i = 0; i < kLoads; ++i)
+        REQUIRE(store.loadRawPcm("Loaded", 48000.0, tone, tone, false));
+    host.join();
+    // Two that overlapped would share a number, and the engine's slot with it.
+    CHECK(store.generation() == before + 2u * kLoads);
+    const auto terrain = store.uiTerrainSnapshot();
+    REQUIRE(terrain->valid());
+    CHECK(terrain->generation == store.generation());
+    CHECK(terrain->left.size() == tone.size());
+    CHECK(terrain->right.size() == tone.size());
 }
 
 TEST_CASE("HBAG96 imports a dropped file's first 16 s at its own rate, finite, and refuses rates it cannot play",
@@ -607,6 +635,26 @@ TEST_CASE("MPE aftertouch survives a neighbouring controller reset", "[plugin][m
 
 TEST_CASE("MPE sustain follows the member and master pedals", "[plugin][mpe]") { MemberProbe::pedal(); }
 
+TEST_CASE("A sustain pedal held into a re-prepare is up after it", "[plugin][pedal]") {
+    GuiSession s;
+    auto& proc = *s.proc;
+    const auto play = [&proc](std::initializer_list<juce::MidiMessage> messages) {
+        juce::AudioBuffer<float> audio(2, 256);
+        juce::MidiBuffer midi;
+        for (const auto& message : messages)
+            midi.addEvent(message, 0);
+        proc.processBlock(audio, midi);
+        return proc.telemetry.read().activeVoices;
+    };
+    play({juce::MidiMessage::controllerEvent(1, 64, 127)});
+    proc.prepareToPlay(48000.0, 256);
+    REQUIRE(play({juce::MidiMessage::noteOn(1, 60, 0.9f)}) > 0);
+    int voices = play({juce::MidiMessage::noteOff(1, 60)});
+    for (int block = 0; block < 4000 && voices > 0; ++block)
+        voices = play({});
+    CHECK(voices == 0);
+}
+
 TEST_CASE("HBA-G96 refuses unrelated JSON before import and before replacing a playable preset", "[plugin][preset]") {
     GuiSession session;
     const auto& reads = session.proc->programs.bank().reads;
@@ -789,4 +837,12 @@ TEST_CASE("The dragged-out WAV plays the mod wheel where the player has it", "[p
         *s.proc, model, static_cast<int>(ts::ModSource::wheel),
         {static_cast<int>(ts::ParamId::filterCutoff), static_cast<int>(ts::ParamId::ampAttack)});
     CHECK(faults == std::vector<std::string>{});
+}
+
+TEST_CASE("A held touch chord plays through a host's reset and a new prepare, and ends when it is let go",
+          "[plugin][touch]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto proc = std::make_unique<ts::PluginProcessor>();
+    ts::PluginModel model(*proc);
+    CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setTouchPlay(on, 0.5f, 0.5f, 60); }) == "");
 }

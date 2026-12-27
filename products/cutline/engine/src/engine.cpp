@@ -1473,6 +1473,12 @@ void Engine::Impl::playKeys(const Params& params, const Transport& transport, in
     lastKeysMode = playing;
     const int lane = std::clamp(params.choice(ParamId::keysLane), 0, kit::kVoiceCount - 1);
     const bool padNotes = params.on(ParamId::padMidi);
+    const auto playsPad = [padNotes](int note) noexcept HBA_NONBLOCKING {
+        return padNotes && note >= 60 && note < 60 + kPerfPadCount;
+    };
+    for (auto& r : rollKeys)
+        if (playsPad(r.note)) // Pad MIDI turned on under a held key
+            r.note = -1;
     const double bpm = std::clamp(transport.bpm, 20.0, 400.0);
     const double beatsPerSample = bpm / 60.0 / sampleRate;
     const auto noteMap = static_cast<NoteMap>(std::clamp(params.choice(ParamId::noteMap), 0, kNoteMapCount - 1));
@@ -1514,7 +1520,7 @@ void Engine::Impl::playKeys(const Params& params, const Transport& transport, in
         const KeyEvent& e = keyEvents[static_cast<std::size_t>(i)];
         const int offset = std::clamp(e.offset, 0, std::max(0, numSamples - 1));
         rollUntil(static_cast<double>(offset));
-        if (playing == KeysMode::off || (padNotes && e.note >= 60 && e.note < 60 + kPerfPadCount))
+        if (playing == KeysMode::off || playsPad(e.note))
             continue;
         if (e.velocity <= 0) {
             for (auto& r : rollKeys)

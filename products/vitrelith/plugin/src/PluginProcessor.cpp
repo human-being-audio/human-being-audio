@@ -61,17 +61,14 @@ void PluginProcessor::parameterChanged(const juce::String&, float) {
         triggerAsyncUpdate();
 }
 
-void PluginProcessor::handleAsyncUpdate() {
-    if (pendingHistoryClear_.exchange(false, std::memory_order_acq_rel))
-        history = {};
-    syncQualityLatency();
-}
+void PluginProcessor::handleAsyncUpdate() { syncQualityLatency(); }
 
 void PluginProcessor::prepareToPlay(double sampleRate, int samplesPerBlock) {
     renderQuality.prepare(isNonRealtime());
     learn_.resetWheel();
     const double sr = (sampleRate > 8000.0 && std::isfinite(sampleRate)) ? sampleRate : 48000.0;
     sampleRate_.store(sr, std::memory_order_relaxed);
+    expression_ = {};
     blockSize_ = std::max(1, samplesPerBlock);
     clock_.reset();
     const int qStep = renderQuality.prepared(values_.snapshot().choice(ParamId::quality));
@@ -269,16 +266,12 @@ bool PluginProcessor::restoreSession(const void* data, int size) {
     curves.reloadFromState();
     freeCurves.reloadFromState();
     modulation.reloadFromState();
-    presets.reloadFromState();
     bouncer.invalidate();
     if (const auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-        mm != nullptr && mm->isThisTheMessageThread()) {
-        history = {};
+        mm != nullptr && mm->isThisTheMessageThread())
         syncQualityLatency();
-    } else {
-        pendingHistoryClear_.store(true, std::memory_order_release);
+    else
         triggerAsyncUpdate();
-    }
     return true;
 }
 

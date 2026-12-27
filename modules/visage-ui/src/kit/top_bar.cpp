@@ -4,6 +4,7 @@
 #include <visage/widgets.h>
 
 #include <hba/core/mutate.h>
+#include <hba/ui/preset_menu.h>
 
 #include <algorithm>
 #include <array>
@@ -131,15 +132,10 @@ void TopBar::tick() {
         category_.clear();
         number_.clear();
         const auto list = context_.model.presets();
-        // Two presets can share a name: the selected one is meant, or the first where none is selected.
-        const auto named = [this](const PresetInfo& preset) { return preset.name == shownPreset_; };
-        const auto row = selected >= 0 && selected < std::ssize(list) && named(list[static_cast<std::size_t>(selected)])
-                             ? list.begin() + selected
-                             : std::find_if(list.begin(), list.end(), named);
-        if (row != list.end()) {
-            category_ = row->category;
+        if (const int row = ui::shownPreset(list, shownPreset_, selected); row >= 0) {
+            category_ = list[static_cast<std::size_t>(row)].category;
             char buf[8];
-            std::snprintf(buf, sizeof buf, "%03d", static_cast<int>(row - list.begin()) + 1);
+            std::snprintf(buf, sizeof buf, "%03d", row + 1);
             number_ = buf;
         }
         resized();

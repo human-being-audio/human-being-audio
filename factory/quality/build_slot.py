@@ -42,11 +42,12 @@ def default_slots(queue: str) -> int:
 
 
 @contextlib.contextmanager
-def slot(queue: str, slots: int, folder: Path) -> Generator[None]:
-    """Hold one of the queue's `slots` locks while the block runs. The system frees a lock when its holder ends,
-    however it ends, so none is ever left behind."""
+def slot(queue: str, slots: int, folder: Path) -> Generator[tuple[int, ...]]:
+    """Hold one of the queue's `slots` locks while the block runs, and give the descriptors that hold it. A command
+    given them holds the lock too: were this process killed, the slot would stay taken until all it started had ended.
+    The system frees a lock when its last holder ends, however it ends, so none is ever left behind."""
     if fcntl is None:
-        yield
+        yield ()
         return
     folder.mkdir(parents=True, exist_ok=True)
     waiting_since = None
@@ -60,7 +61,11 @@ def slot(queue: str, slots: int, folder: Path) -> Generator[None]:
                 if waiting_since is not None:
                     waited = time.monotonic() - waiting_since
                     print(f"build_slot: {queue} is free after {waited:.0f} s", file=sys.stderr, flush=True)
-                yield
+                try:
+                    yield (lock.fileno(),)
+                finally:
+                    # Closing would leave it with a process the finished command left running, such as a build server.
+                    fcntl.flock(lock, fcntl.LOCK_UN)
                 return
         if waiting_since is None:
             waiting_since = time.monotonic()
@@ -88,7 +93,7 @@ def stop_group(process: subprocess.Popen[bytes], number: int) -> None:
     process.wait()
 
 
-def run(command: Sequence[str], held: Sequence[str]) -> int:
+def run(command: Sequence[str], held: Sequence[str], locks: Sequence[int] = ()) -> int:
     """The command's exit status as a shell reports it. The command leads a process group of its own, so that stopping
     this process stops a shell and the build it runs, and no build outlives its slot."""
     environment = {**os.environ, HELD: ",".join(held)}
@@ -98,9 +103,10 @@ def run(command: Sequence[str], held: Sequence[str]) -> int:
     def stop(number: int, _: object) -> None:
         raise Stopped(number)
 
-    process = subprocess.Popen(command, env=environment, start_new_session=True)
+    process = subprocess.Popen(command, env=environment, start_new_session=True, pass_fds=locks)
     # One that is ignored already stays so: nohup ignores SIGHUP.
-    heard = [n for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP) if signal.getsignal(n) != signal.SIG_IGN]
+    stops = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
+    heard = [n for n in stops if signal.getsignal(n) != signal.SIG_IGN]
     for number in heard:
         signal.signal(number, stop)
     try:
@@ -126,8 +132,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     held = [queue for queue in os.environ.get(HELD, "").split(",") if queue]
     if args.queue in held:
         return run(command, held)
-    with slot(args.queue, slots, slot_folder()):
-        return run(command, [*held, args.queue])
+    with slot(args.queue, slots, slot_folder()) as locks:
+        return run(command, [*held, args.queue], locks)
 
 
 if __name__ == "__main__":

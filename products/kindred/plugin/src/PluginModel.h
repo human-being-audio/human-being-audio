@@ -93,8 +93,14 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     // The pattern and the transport.
     const ui::Pattern& pattern() const override { return pattern_; }
     void setPattern(const ui::Pattern& pattern) override;
-    void beginPatternEdit() override { browser_.beginKitEdit(); }
-    void endPatternEdit() override { browser_.endKitEdit(); }
+    void beginPatternEdit() override {
+        openEdit(patternEdit_);
+        browser_.joinKitEdits(true);
+    }
+    void endPatternEdit() override {
+        browser_.joinKitEdits(false);
+        closeEdit(patternEdit_);
+    }
     const std::vector<ui::Groove>& grooves() const override { return grooves_; }
     void setPlaying(bool playing) override {
         processor_.sampler.beat(playing);
@@ -132,6 +138,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     std::uint64_t browserRevision_ = ~0ull;
     mutable std::vector<std::uint8_t> allShown_;
     ui::Pattern pattern_;
+    bool patternEdit_ = false; // open, from a press to its release
     std::vector<ui::Groove> grooves_;
     struct PadPicture {
         const void* source = nullptr;

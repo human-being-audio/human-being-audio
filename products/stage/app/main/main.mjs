@@ -19,7 +19,7 @@ import { openLibrary } from "./library.mjs";
 import { createChecker, createCutChecker } from "./check.mjs";
 import { openClaude } from "./claude.mjs";
 import { explain, writeFile, SCENE_JOB, CUT_JOB } from "./agent.mjs";
-import { openJobs } from "./job.mjs";
+import { openJobs, takeTurns } from "./job.mjs";
 import { exportTake } from "./export.mjs";
 import { openVideo } from "./files.mjs";
 import { OUTPUT, registerOrigins, serveOrigins } from "./serve.mjs";
@@ -69,13 +69,14 @@ app.whenReady().then(async () => {
   const library = await openLibrary(process.env.STAGE_HOME ?? path.join(app.getPath("music"), "Stage"), path.join(ROOT, "starter"));
   let setFile = await library.lastSet();
   let set = await library.readSet(setFile);
-  const open = async (name) => {
+  const inTurn = takeTurns();   // or a set slow to read opens over the one asked for after it
+  const open = (name) => inTurn(async () => {
     if (!(await library.sets()).includes(name)) throw new Error("no such set");
     set = await library.readSet(name);
     setFile = name;
     await library.rememberSet(name);
     return { file: setFile, ...set };
-  };
+  });
   let expectedUpload = null;   // the one file an export in progress may write: { name, video }
   const videoDraft = library.file(".drafts", "export.mp4");
   await fs.rm(videoDraft, { force: true });   // from an export that was quit
@@ -179,8 +180,9 @@ app.whenReady().then(async () => {
       return hub.record(library.file("takes"), name, soundId, { set: { file: setFile, ...set } }).then(() => ({ name }), saidWhy);
     },
     "take:finish": () => hub.finish().catch(saidWhy),
+    "take:recording": () => hub.began,
     "take:list": () => library.takes(hub.recording),
-    "take:export": ({ take, height, fps }) => exports.start(async () => {
+    "take:export": ({ take, height, fps }) => exports.start(async (signal) => {
       if (take === hub.recording) throw new Error("the take is still being recorded");
       const header = await library.takeHeader(take);
       // Takes made before the set was stored in the header only name its file.
@@ -191,7 +193,7 @@ app.whenReady().then(async () => {
       expectedUpload = { name, video };
       try {
         const result = await exportTake({
-          origin: OUTPUT, name, fps, height, width: Math.round((height * 16) / 9), look: Boolean(played.look),
+          origin: OUTPUT, name, fps, height, signal, width: Math.round((height * 16) / 9), look: Boolean(played.look),
           takeUrl: library.address("takes", `${take}.take`), setUrl: library.address(".drafts", "take-set.json"),
         });
         expectedUpload = null;
@@ -200,9 +202,10 @@ app.whenReady().then(async () => {
       } catch (error) {
         expectedUpload = null;
         await video.drop();
-        throw error;
+        throw signal.aborted ? new Error("Stopped.") : error;
       }
     })?.catch(saidWhy) ?? { error: "Stage is already exporting a take." },
+    "take:stop": () => exports.stop(),
     reveal: ({ file }) => shell.showItemInFolder(file),
   };
   for (const [channel, handler] of Object.entries(handlers)) {
@@ -212,6 +215,8 @@ app.whenReady().then(async () => {
     });
   }
 
+  // A page loaded again has forgotten what it asked for: nobody would hear how it went, and nobody could stop it.
+  window.webContents.on("did-navigate", () => { jobs.stop(); exports.stop(); });
   // One window: when it closes the app is done, whatever hidden windows a job may still hold.
   window.on("closed", () => app.quit());
   app.on("second-instance", () => {

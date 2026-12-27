@@ -35,8 +35,10 @@ type Calls = {
   "claude:forget": [undefined, Claude];
   "take:record": [{ soundId: string | null }, { name: string } | { error: string }];
   "take:finish": [undefined, { lines: number; seconds: number | null } | { error: string } | null];
+  "take:recording": [undefined, number | null];
   "take:list": [undefined, Take[]];
   "take:export": [{ take: string; height: number; fps: number }, Exported];
+  "take:stop": [undefined, void];
   reveal: [{ file: string }, void];
 };
 

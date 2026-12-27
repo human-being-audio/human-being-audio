@@ -128,6 +128,15 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
         return target;
     }
 
+    // An edit still open under Undo, Redo or A/B starts again from `from`: what it moves after that is a step of its
+    // own, recorded by closeResumed() only if it moved anything, so the redo steps wait until then.
+    void resume(Snapshot from) { resumed_ = std::move(from); }
+    bool resumed() const noexcept { return resumed_.has_value(); }
+    void closeResumed(const Snapshot& current) {
+        if (const auto from = std::exchange(resumed_, std::nullopt); from && !(*from == current))
+            push(*from);
+    }
+
     // Swaps between A and B, returning the snapshot to apply. The first switch into B initialises B
     // from A (so the user starts tweaking from their current sound) with an empty B history.
     Snapshot toggleAB(const Snapshot& current) {
@@ -168,6 +177,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
     void clearHistory() noexcept {
         lastCoalesceTag_ = 0;
         taken_.reset();
+        resumed_.reset();
         for (auto& slot : slots_) {
             slot.undo.clear();
             slot.redo.clear();
@@ -198,6 +208,7 @@ template <typename Snapshot, std::size_t kMaxDepth = 64> class History {
 
     std::array<Slot, 2> slots_{};
     std::optional<Taken> taken_;
+    std::optional<Snapshot> resumed_;
     std::uint64_t lastCoalesceTag_ = 0;
     std::int64_t lastCoalesceMs_ = 0;
     std::size_t activeSlot_ = 0;
