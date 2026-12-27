@@ -389,6 +389,9 @@ cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev
 
+# The same on a computer other agents are building on, in turn with them (a slot for every five cores):
+python3 ../../factory/quality/build_slot.py -- sh -c 'cmake --build --preset dev && ctest --preset dev'
+
 # The editor's scripted sessions in a Debug build, the only one with Visage's assertions on, at a display's scale of 1 and 2:
 CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 
