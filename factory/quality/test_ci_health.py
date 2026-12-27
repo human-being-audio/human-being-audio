@@ -507,7 +507,7 @@ class CiHealthTests(unittest.TestCase):
         self.assertEqual(
             ci_health.test_lines(ci_health.test_times(jobs))[0], "No earlier report to compare with (--previous)."
         )
-        self.assertEqual(ci_health.test_lines({}), ["No tests notices from main's builds."])
+        self.assertEqual(ci_health.test_lines({}), ["No tests notices from merge-queue runs."])
         report: ci_health.HealthReport = {
             "days": 7,
             "generated": "now",
@@ -521,7 +521,7 @@ class CiHealthTests(unittest.TestCase):
             "caches": ci_health.summarize_caches([], []),
         }
         self.assertIn(
-            "## Test time per product (newest 3 main builds)\n\nNo product's test time rose over 20 %.\n\n### rtsan\n",
+            "## Test time per product (newest 3 merge-queue runs)\n\nNo product's test time rose over 20 %.\n\n### rtsan\n",
             ci_health.markdown(report),
         )
 
