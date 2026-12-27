@@ -14,7 +14,7 @@ REFUSED = re.compile(
 LLVM = "export PATH=/opt/homebrew/opt/llvm@22/bin:/usr/local/opt/llvm@22/bin:$PATH"
 QUIET = r"clang-format did not modify any files|no modified files to format"
 PROBE = r"""
-probe=$(mktemp -d)
+probe=$(mktemp -d "$TMPDIR/probe.XXXXXX")
 cat > "$probe/probe.cpp" <<'CPP'
 #include <hba/dsp/gain.h>
 #include <hba/dsp/peak_db.h>

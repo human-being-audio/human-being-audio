@@ -12,10 +12,10 @@ import collections
 import concurrent.futures
 import contextlib
 import fcntl
-import importlib.util
 import json
 import os
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
@@ -23,11 +23,12 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from jail import jailed
 from transcript import Run
 
 HERE = Path(__file__).resolve().parent
@@ -166,6 +167,7 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
     if memory == "owner" and notes.is_dir():
         shutil.copytree(notes, snapshot, dirs_exist_ok=True)
     guarded = [f"/{checkout}/**", f"/{home}/.claude/**", f"/{HERE}/**"]
+    stay_inside = shlex.join([sys.executable, str(HERE / "stay_inside.py"), str(folder), str(temp)])
     return {
         "autoMemoryDirectory": str(snapshot),
         # The first starts paid review sessions of its own; the second posts to the terminal.
@@ -180,6 +182,11 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
             },
             # Tests start servers of their own on this computer; nothing beyond it can be reached.
             "network": {"allowedDomains": [], "deniedDomains": ["*"], "allowLocalBinding": True},
+        },
+        "hooks": {
+            "PreToolUse": [
+                {"matcher": "Edit|Write|NotebookEdit", "hooks": [{"type": "command", "command": stay_inside}]}
+            ]
         },
         "permissions": {"deny": DENIED_TOOLS + [f"Edit({path})" for path in guarded]},
     }
@@ -231,14 +238,6 @@ def sign_in() -> int:
     if status == 0:
         (ACCOUNT / "ready").touch()
     return status
-
-
-def load_check(case: Path) -> Callable[[Run], dict[str, Any]]:
-    spec = importlib.util.spec_from_file_location(f"check_{case.name.replace('-', '_')}", case / "check.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.check
 
 
 def prepare(case: Path, spec: dict[str, Any], commit: str, folder: Path, temp: Path, memory: str) -> Path:
@@ -406,9 +405,9 @@ def session(case: Path, commit: str, folder: Path, options: argparse.Namespace) 
         elif not run.outcome and "timed_out" not in record:
             record["error"] = "the session was stopped before it ended"
         else:
-            record.update(score(case, run))
+            record.update(score(case, folder))
         # Builds are the only large thing a run leaves; --rescore needs the rest.
-        git(tree, "clean", "-qfdX")
+        jailed(["git", "-C", str(tree), "clean", "-qfdX"], folder)
     except Exception as error:
         record["error"] = f"{type(error).__name__}: {error}"
     shutil.rmtree(temp, ignore_errors=True)
@@ -416,14 +415,11 @@ def session(case: Path, commit: str, folder: Path, options: argparse.Namespace) 
     return record
 
 
-def score(case: Path, run: Run) -> dict[str, Any]:
-    """A run passes when every criterion holds; the share that hold says how near it came."""
-    verdicts = {}
-    for name, verdict in load_check(case)(run).items():
-        held, why = verdict if isinstance(verdict, tuple) else (verdict, "")
-        verdicts[name] = {"held": bool(held), "why": str(why)[:400]}
-    share = sum(1 for verdict in verdicts.values() if verdict["held"]) / len(verdicts)
-    return {"passed": share == 1, "score": share, "criteria": verdicts}
+def score(case: Path, folder: Path) -> dict[str, Any]:
+    done = jailed([sys.executable, str(HERE / "score.py"), str(case), str(folder)], folder, uv_cache())
+    if done.returncode:
+        raise RuntimeError(f"{case.name}/check.py failed: {done.stderr.strip()[-400:]}")
+    return json.loads(done.stdout.splitlines()[-1])
 
 
 def totals(cases: dict[str, dict[str, Any]]) -> tuple[int, int]:
@@ -510,6 +506,8 @@ def main() -> int:
     if options.compare:
         compare(*options.compare)
         return 0
+    if not Path("/usr/bin/sandbox-exec").exists():
+        parser.error("scoring runs what a session left behind, so it needs macOS's sandbox-exec")
     cases = sorted(path.parent for path in (HERE / "cases").glob("*/case.json"))
     if options.case:
         if unknown := set(options.case) - {case.name for case in cases}:
@@ -519,7 +517,7 @@ def main() -> int:
         records = [r for r in read_label(options.rescore) if any(c.name == r["case"] for c in cases) and "folder" in r]
         for record in records:
             if "error" not in record:
-                record.update(score(HERE / "cases" / record["case"], Run(Path(record["folder"]))))
+                record.update(score(HERE / "cases" / record["case"], Path(record["folder"])))
                 Path(record["folder"], "result.json").write_text(json.dumps(record, indent=1))
         show(records)
         return 0

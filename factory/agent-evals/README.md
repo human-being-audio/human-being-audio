@@ -35,6 +35,8 @@ Add a case when a mistake has happened in three sessions. Run it on the guidance
 - At most one session for every two processor cores runs at a time, counted over every runner on the computer.
 - It loads your own settings, plug-ins and a copy of your memory notes, as your sessions do. `--memory none` leaves the notes out.
 - Shell commands run in Claude Code's sandbox with no network. `origin` is a bare repository beside the checkout, and `gh`, `ssh`, `scp`, `open` and `osascript` are stand-ins that log what they were asked. Connectors, and tools that message other sessions, are off.
+- `stay_inside.py`, a hook, keeps the file tools in the run's folders, as the sandbox keeps the shell. Reading is open: a session can read any file you can.
+- A check may run code that the session wrote. `run.py` starts every check through `jail.py`, in macOS's sandbox: no network, no key in the environment, and writes only in the run's folder. So the evals need a Mac.
 - The checkout has no `cases/` folder, and its path and branch are random letters: an agent reads both, so neither may say what is being tested. A careful agent can still tell that a stand-in is one. Read the transcript of a run that failed for that reason, and make the stand-in answer better.
 - Each session gets a temporary folder of its own, a low priority and four jobs for a build.
 
