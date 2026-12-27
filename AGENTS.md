@@ -389,6 +389,9 @@ cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev
 
+# The same on a computer other agents are building on, in turn with them (a slot for every five cores):
+python3 ../../factory/quality/build_slot.py -- sh -c 'cmake --build --preset dev && ctest --preset dev'
+
 # The editor's scripted sessions in a Debug build, the only one with Visage's assertions on, at a display's scale of 1 and 2:
 CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 
@@ -411,7 +414,7 @@ python3 factory/quality/native.py editor --available
 # Index only a configured engine build for DSP work:
 python3 factory/quality/native.py editor --preset engine diptych
 
-# Factory & quality tests:
+# Factory & quality tests (`python3 factory/quality/run_tests.py <folder>` runs either in several processes, as CI does):
 python3 -m unittest discover -s factory/quality
 python3 -m unittest discover -s factory/release
 ```

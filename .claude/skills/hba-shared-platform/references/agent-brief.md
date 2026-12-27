@@ -46,12 +46,14 @@ you have and report it.
   adding it.
 
 ## Build and test
-Export these in every shell that builds, so ccache hits across worktrees:
-`export CCACHE_BASEDIR=<main checkout root> CCACHE_NOHASHDIR=1 CCACHE_MAXSIZE=12G`
+ccache hits across worktrees by itself: configuring writes its settings into the build folder. Export no `CCACHE_*`
+variable. `CCACHE_BASEDIR` stops that file being written, and `CCACHE_MAXSIZE` in one shell is undone by the next.
 
 - Build products one at a time, from `products/<slug>`, with the dev and engine presets as in `AGENTS.md`. Keep at
   most three build folders, delete each once it passes, and delete all of yours before you report. Disk is
   shared with the other agents.
+- Run every build and test suite through `python3 factory/quality/build_slot.py -- <command>`, which waits its turn
+  with the other agents' builds. Start it in the background and let its exit wake you; don't poll with `sleep`.
 - If you touch `modules/`: run the modules suite and every product's dev preset, unless your ticket narrows it.
 - If you change an engine API: build `factory/showcase` and keep `research/` compiling.
 - If presets, `parameters.json` or quoted code move: run `npm test` in `web/`.
