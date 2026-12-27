@@ -14,7 +14,8 @@ constexpr hba::kit::DeckLayout kLayout{.width = kW,
                                        .topBar = {0.0f, 0.0f, kW, 56.0f},
                                        .stage = {0.0f, 56.0f, kW, 411.0f},
                                        .deck = {0.0f, 467.0f, kW, 281.0f},
-                                       .macroBar = {0.0f, 748.0f, kW, 52.0f}};
+                                       .macroBar = {0.0f, 748.0f, kW, 52.0f},
+                                       .narrow = true};
 } // namespace
 
 int Context::sourcePage(int source) const {
@@ -26,6 +27,10 @@ std::optional<Focus> Context::sourceStation(int source) const {
     if (source == static_cast<int>(ModSource::fltEnv) || source == static_cast<int>(ModSource::modEnv))
         return Focus::envelopes;
     return std::nullopt;
+}
+
+std::string Context::sourceGroup(int source) const {
+    return source == static_cast<int>(ModSource::fltEnv) ? kFilterEnvelope : kModEnvelope;
 }
 
 struct Editor::Impl final : hba::kit::DeckEditor<Context> {

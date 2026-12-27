@@ -124,14 +124,18 @@ falls (`Places::row` in `products/diptych/ui/src/stage.cpp`), and the kit keeps 
 
 An app that puts a playing surface under the editor hides the deck to make room (`EditorBase::showDeck(false)`,
 `heightWithoutDeck()`). The script language can't hide the deck, so test that in C++ as
-`modules/visage-ui/tests/DeckAwayTests.cpp` does.
+`modules/visage-ui/tests/DeckAwayTests.cpp` does. HBA-3X12's `PluginTests.cpp` measures its stage that way at every
+iPad's width. Under 1000 points the studio's top bar and macro bar give a finger only 38 to 42 points. A row of tabs that
+would have less than a finger each can go: the pages they open are out of sight with the deck, and the narrow layout that
+brings them back has tabs of its own.
 
 ## Narrow
 
 Below 700 points (`kNarrowBelow`) a product that has a narrow layout shows it (`kit/narrow.h`). Without one, the whole
 design shows, too small to play. `git grep -l "narrow = true" -- products` names those that have one: Nitride, whose
-stage draws its pages' pictures, Diptych, whose pages each have their own, and Pole Field, whose stage draws the Morph
-page's and whose other pages have their own.
+stage draws its pages' pictures, Diptych, whose pages each have their own, Pole Field, whose stage draws the Morph
+page's and whose other pages have their own, and HBA-3X12, whose stage draws the Clocks page's and whose two filters
+share a tab with the Shaper between them.
 
 **Nothing in it slides under a finger.** The founder on the scrolling column it replaced: "they can slide under your
 fingers". So a page is still, and as much of it as fits shows at once. The rest is on **leaves**, one tab each. The top bar, the

@@ -1,0 +1,21 @@
+# Every stage of the three envelopes has its own value where fingers play: the deck shows eight of the fourteen to a
+# pointer. At an 11-inch iPad's size.
+touch on
+size 93.3
+tick 10
+focus 5
+tick 16
+param ampSustain 0.5
+param fltSustain 0.5
+param modSustain 0.5
+tick 3
+pull 20 0 Amp Sustain
+expect ampSustain 0.54 0.02
+pull 20 0 Filter Sustain
+expect fltSustain 0.54 0.02
+pull 20 0 Mod Sustain
+expect modSustain 0.54 0.02
+pull 20 0 Amp Decay
+pull 20 0 Filter Release
+pull 20 0 Mod Attack
+expect gestures 0
