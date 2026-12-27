@@ -34,6 +34,13 @@ macro(hba_product_setup ns)
     if(APPLE)
         # Visage's and JUCE's macOS sources are Objective-C++.
         enable_language(OBJC OBJCXX)
+        # Line tables name the file and line in a crash, a sample or a backtrace, for a third of the disk that full
+        # debug information takes. For variables and types in lldb, build the assertions preset (Debug), or pass -g2.
+        foreach(_hba_lang IN ITEMS C CXX OBJC OBJCXX)
+            string(REGEX REPLACE "(^| )-g( |$)" "\\1-gline-tables-only\\2" CMAKE_${_hba_lang}_FLAGS_RELWITHDEBINFO
+                "${CMAKE_${_hba_lang}_FLAGS_RELWITHDEBINFO}")
+        endforeach()
+        unset(_hba_lang)
     endif()
     set(CMAKE_CXX_STANDARD 20)
     set(CMAKE_CXX_STANDARD_REQUIRED ON)
