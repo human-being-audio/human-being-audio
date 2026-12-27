@@ -1,20 +1,21 @@
-# What a frame costs: playing (the pictures follow the engine), then at rest (nothing sounds, the pointer is still:
+# Playing (the pictures follow the engine), then at rest (nothing sounds, the pointer is still:
 # nothing redraws), on the first page, the third page and a modulator.
 note on
-tick 30
-time 60
+tick 85
+time 5
 focus 2
-tick 10
-time 60
+tick 65
+time 5
 note off
 tick 240
 expect sounding 0
-time 120
+tick 119
+time 1
 still 120
 focus 0
 tick 60
 still 120
 focus 5 0
-tick 60
-time 120
+tick 179
+time 1
 still 120

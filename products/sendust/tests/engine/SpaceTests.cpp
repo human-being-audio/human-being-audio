@@ -735,7 +735,7 @@ TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and
         p[rm::ParamId::headPattern] = static_cast<float>(c.pattern);
         const auto mode = rm::loopMode(c.routing, c.crossFeed, c.pattern);
         const double drawn = rm::loopT60Seconds(rm::headDelayTimesMs(p, 120.0), mode.taps, 0.6);
-        const auto out = measure(c, 0.6f, 9000.0);
+        const auto out = measure(c, 0.6f, 8000.0);
         const double dbPerSec = (level(out, 2000.0, 3000.0) - level(out, 7000.0, 8000.0)) / 5.0;
         const double measured = 60.0 / dbPerSec;
         INFO("routing " << static_cast<int>(c.routing) << " pattern " << static_cast<int>(c.pattern) << " cross-feed "
@@ -744,7 +744,7 @@ TEST_CASE("The loop rings as long as the Echo Field draws, in every routing, and
         CHECK(measured == Catch::Approx(drawn).epsilon(0.15));
 
         // Just under unity the strongest mode still falls: with no Dub Resonance nothing blooms below 100%.
-        const auto edge = measure(c, 0.97f, 30000.0);
+        const auto edge = measure(c, 0.97f, 28000.0);
         CHECK(level(edge, 26000.0, 28000.0) < level(edge, 2000.0, 4000.0) - 6.0);
     }
 }

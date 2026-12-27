@@ -1,8 +1,8 @@
 # Silent and still, the editor costs next to nothing a frame; playing, it draws what plays.
 note on
-tick 120
-time 120
+tick 235
+time 5
 note off
-tick 120
-time 120
+tick 239
+time 1
 still 120

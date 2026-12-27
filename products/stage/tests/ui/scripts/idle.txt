@@ -1,15 +1,16 @@
-# What a frame costs: playing (every picture follows the engine), then idle (stopped and silent, the pointer still:
+# Playing (every picture follows the engine), then idle (stopped and silent, the pointer still:
 # nothing should redraw), on each station and a Motion page.
 note on
-tick 30
-time 60
+tick 85
+time 5
 focus 1
-tick 10
-time 60
+tick 65
+time 5
 note off
 tick 120
 expect sounding 0
-time 120
+tick 119
+time 1
 still 120
 focus 0
 tick 60

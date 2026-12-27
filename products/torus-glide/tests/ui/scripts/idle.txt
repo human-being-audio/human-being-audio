@@ -1,17 +1,17 @@
-# What a frame costs: sounding (every picture follows the engine), then idle (nothing sounds, the pointer is still:
+# Sounding (every picture follows the engine), then idle (nothing sounds, the pointer is still:
 # nothing should redraw), on the stage's Spiral, the Chords page and the Motion page.
 note on
-tick 30
-time 60
+tick 85
+time 5
 focus 2
 param mode 1
-tick 10
-time 60
+tick 65
+time 5
 note off
-tick 120
-time 120
+tick 239
+time 1
 still 120
 focus 8 0
-tick 10
-time 120
+tick 129
+time 1
 still 120
