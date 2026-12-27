@@ -5,6 +5,11 @@ inputs:
   product:
     description: The product's slug in studio.json.
     required: true
+  cache-only:
+    description: "'true' on main's build of commits the merge queue passed: builds for the ccache only main saves,
+      without the tests or validators."
+    required: false
+    default: 'false'
 
 # macos-product.yml runs this once for each product of its batch, after setting up the runner. A status check here
 # reads this product's steps alone, so a failure stops this product and not the batch.
@@ -66,6 +71,7 @@ runs:
       run: python3 "$GITHUB_WORKSPACE/factory/quality/ci_summary.py" ccache
     - id: tests
       name: Run the tests
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       run: ctest --preset ci
@@ -85,6 +91,7 @@ runs:
         overwrite: true
 
     - name: Validate with pluginval
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       env:
@@ -104,6 +111,7 @@ runs:
             --skip-gui-tests --timeout-ms 300000 --validate "$artefacts/VST3/${name}.vst3"
         done 3< "$RUNNER_TEMP/plugins"
     - name: Validate the CLAP
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       env:
@@ -126,6 +134,7 @@ runs:
         done 3< "$RUNNER_TEMP/plugins"
         bash "$GITHUB_WORKSPACE/factory/release/clap-validator.sh" "${claps[@]}"
     - name: Validate the Audio Unit
+      if: inputs.cache-only != 'true'
       shell: bash
       working-directory: products/${{ inputs.product }}
       env:

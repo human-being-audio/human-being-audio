@@ -223,7 +223,8 @@ LANES = ("ubuntu", "windows", "macos", "rtsan", "livecut-macos", "livecut-window
 CCACHE_RUNS = 3
 CCACHE_NOTICE = re.compile(r"^(\d+) of (\d+) compilations came from the cache")
 # Every test step prints its product's test count and times as a notice (ci_summary.py), and the RealtimeSanitizer job
-# its batch's as one notice, a line each. The table compares builds of main, which run at full depth.
+# its batch's as one notice, a line each. The table compares merge-queue runs, which test at full depth; main's build
+# only refreshes its caches once the queue has passed its range (native.py passed_by_queue).
 TEST_RUNS = 3
 TESTS_NOTICE = re.compile(
     r"^(?P<product>[^:\n]+): tests=(?P<tests>\d+) cpu=(?P<cpu>[\d.]+) real=(?P<real>[\d.]+) "
@@ -459,7 +460,7 @@ def test_times(
     jobs: Sequence[AnnotatedJob],
     previous: Mapping[str, Mapping[str, Mapping[str, object]]] | None = None,
 ) -> dict[str, dict[str, TestTimeRow]]:
-    """Each lane's products' test time from the `tests` notices of main's builds: jobs are {"name", "annotations"}, as
+    """Each lane's products' test time from the `tests` notices of merge-queue runs: jobs are {"name", "annotations"}, as
     for ccache_rates. Per product: its median real time, its slowest test at its slowest, and the change in real time
     against `previous`, an earlier report's "tests", flagged when it rose by more than TEST_RISE_PCT."""
     found: dict[str, dict[str, list[re.Match[str]]]] = {}
@@ -499,7 +500,7 @@ def change_cell(row: TestTimeRow) -> str:
 def test_lines(tests: Mapping[str, Mapping[str, TestTimeRow]] | None) -> list[str]:
     """The report's test table: what rose, then each lane's products."""
     if not tests:
-        return ["No tests notices from main's builds."]
+        return ["No tests notices from merge-queue runs."]
     rose = [
         f"{name} {product} {row['change_pct']:+.1f} %"
         for name, rows in tests.items()
@@ -620,7 +621,7 @@ def allowance_lines(rows: Sequence[AllowanceSlackRow], threshold: float = ALLOWA
         if flagged
         else f"No allowance at or above {threshold:g}x its measured time."
         if seen
-        else "No measured allowance times from main's builds."
+        else "No measured allowance times from merge-queue runs."
     )
     out = [
         header,
@@ -900,7 +901,7 @@ def collect(
         return jobs
 
     compiled = annotated(runs[-CCACHE_RUNS:])
-    tested = annotated([r for r in runs if r.get("branch") == "main" and r.get("event") != "merge_group"][-TEST_RUNS:])
+    tested = annotated([r for r in runs if r.get("event") == "merge_group"][-TEST_RUNS:])
     caches, open_prs, queue_refs = collect_caches(repo)
     return runs, flaky, compiled, tested, caches, open_prs, queue_refs
 
@@ -992,7 +993,7 @@ def markdown(report: HealthReport) -> str:
         if report["ccache"]
         else ["No ccache notices."]
     ) + [""]
-    out += [f"## Test time per product (newest {TEST_RUNS} main builds)", "", *test_lines(report.get("tests")), ""]
+    out += [f"## Test time per product (newest {TEST_RUNS} merge-queue runs)", "", *test_lines(report.get("tests")), ""]
     if "allowances" in report:
         out += ["## Test budget allowances", "", *allowance_lines(report["allowances"]), ""]
     steps = report.get("apt_steps")

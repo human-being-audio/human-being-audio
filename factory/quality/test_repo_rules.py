@@ -1,5 +1,6 @@
 import functools
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -14,20 +15,26 @@ import feature_probes
 
 import repo_rules
 
-# Every job of every CI run waits for these tests, and so does every commit: no one test may take this long. The
-# slowest is about 2 seconds; the allowance is for a loaded machine.
+# Every job of every CI run waits for these tests, and so does every commit: no one test may use this much processor
+# time, its git processes' included. The slowest is about 2 seconds. A clock on the wall would fail a cheap test on a
+# machine that is building other things.
 RULE_SECONDS = 10.0
 _run = unittest.TestCase.run
 
 
+def _processor_seconds() -> float:
+    return sum(os.times()[:4])
+
+
 def _timed_run(self, result=None):
-    began = time.perf_counter()
+    began = _processor_seconds()
     outcome = _run(self, result)
-    took = time.perf_counter() - began
+    took = _processor_seconds() - began
     if result is not None and took > RULE_SECONDS:
         try:
             raise self.failureException(
-                f"{self.id()} took {took:.1f} s; a test of factory/quality has {RULE_SECONDS:.0f} s. Every CI job "
+                f"{self.id()} took {took:.1f} s of processor time; a test of factory/quality has "
+                f"{RULE_SECONDS:.0f} s. Every CI job "
                 "waits for these tests. Make the check cheaper: read each file once, search each file once for "
                 "everything the rule looks for, and go line by line only where that finds something."
             )
@@ -94,17 +101,41 @@ class RuleTimeTests(unittest.TestCase):
     def test_a_test_over_its_time_fails_and_says_what_to_do(self):
         class Scan(unittest.TestCase):
             def test_tree(self):
-                time.sleep(0.02)
+                until = time.process_time() + 0.1
+                while time.process_time() < until:
+                    pass
 
-        slow = unittest.TestResult()
-        with unittest.mock.patch.dict(globals(), {"RULE_SECONDS": 0.01}):
+            def test_waiting_for_a_busy_machine(self):
+                time.sleep(0.1)
+
+        slow, waiting = unittest.TestResult(), unittest.TestResult()
+        with unittest.mock.patch.dict(globals(), {"RULE_SECONDS": 0.05}):
             Scan("test_tree").run(slow)
+            Scan("test_waiting_for_a_busy_machine").run(waiting)
+        self.assertEqual(waiting.failures, [])
         self.assertEqual(len(slow.failures), 1)
         self.assertIn("test_tree took", slow.failures[0][1])
         self.assertIn("search each file once", slow.failures[0][1])
         quick = unittest.TestResult()
         Scan("test_tree").run(quick)
         self.assertEqual((quick.testsRun, quick.failures, quick.errors), (1, [], []))
+
+
+class ReadTests(unittest.TestCase):
+    def test_the_checkout_is_read_once_and_a_tests_own_tree_every_time(self):
+        rules = Path(repo_rules.__file__)
+        repo_rules.read(rules)
+        with unittest.mock.patch.object(Path, "read_text", side_effect=AssertionError("read again")):
+            self.assertIn("def read(", repo_rules.read(rules))
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "note.txt"
+            for text in ("one", "two"):
+                note.write_text(text, encoding="utf-8")
+                self.assertEqual(repo_rules.read(note), text)
+
+    def test_a_rule_cannot_change_the_listing_the_next_rule_reads(self):
+        repo_rules.tracked_files().clear()
+        self.assertIn("AGENTS.md", repo_rules.tracked_files())
 
 
 class PrecisionTests(unittest.TestCase):
@@ -382,7 +413,7 @@ class TreeTests(unittest.TestCase):
             )
 
     def test_agents_guide_links_to_the_studio_principles(self):
-        guide = (repo_rules.ROOT / repo_rules.AGENTS_GUIDE).read_text(encoding="utf-8")
+        guide = repo_rules.read(repo_rules.ROOT / repo_rules.AGENTS_GUIDE)
         links = {target.partition("#")[0] for target in re.findall(r"\]\(([^)\n]+)\)", guide)}
         for subject in ("PRODUCT", "DESIGN", "SECURITY", "ENGINEERING"):
             path = f"docs/{subject}.md"
@@ -952,17 +983,17 @@ class CatalogueNameTests(unittest.TestCase):
 
 class FactoryPythonTests(unittest.TestCase):
     def test_factory_python_3_9_contract_is_pinned_in_pyproject_and_ci(self):
-        pyproject = (repo_rules.ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        pyproject = repo_rules.read(repo_rules.ROOT / "pyproject.toml")
         self.assertIn('target-version = "py39"', pyproject)
         self.assertIn('python-version = "3.9"', pyproject)
-        workflow = (repo_rules.ROOT / ".github/workflows/native.yml").read_text(encoding="utf-8")
+        workflow = repo_rules.read(repo_rules.ROOT / ".github/workflows/native.yml")
         for required in (
             "uvx ruff==0.17.7 check",
             "uvx ruff==0.17.7 format --check",
             "uvx ty==1.4.0 check",
             "uv run --project film --locked --with ty==1.4.0 ty check --project film",
-            "uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/quality",
-            "uv run --isolated --no-project --python 3.9 -m unittest discover -s factory/release",
+            "uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/quality",
+            "uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/release",
             "uv run --project film --locked python film/tests/run_ci.py",
         ):
             with self.subTest(required=required):
@@ -1161,13 +1192,13 @@ WATCH = (
 
 class QueueWatchTests(unittest.TestCase):
     def test_the_queue_watch_runs_after_each_studio_checks_run_and_on_a_timer_and_never_overlaps(self):
-        gaps = repo_rules.queue_watch_gaps((repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8"))
+        gaps = repo_rules.queue_watch_gaps(repo_rules.read(repo_rules.ROOT / repo_rules.QUEUE_WATCH))
         if gaps:
             self.fail("\n".join(gaps))
 
     def test_a_build_of_main_starts_queue_watch_when_it_ends(self):
-        native = (repo_rules.ROOT / repo_rules.QUEUE_GUARD_WORKFLOW).read_text(encoding="utf-8")
-        watch = (repo_rules.ROOT / repo_rules.QUEUE_WATCH).read_text(encoding="utf-8")
+        native = repo_rules.read(repo_rules.ROOT / repo_rules.QUEUE_GUARD_WORKFLOW)
+        watch = repo_rules.read(repo_rules.ROOT / repo_rules.QUEUE_WATCH)
         self.assertEqual(repo_rules.main_build_report_gaps(native, watch), [])
         cases = {
             "no watch job": (native.replace("  watch:\n", "  told:\n"), watch, "no `watch` job"),
@@ -1256,7 +1287,7 @@ class QueueWatchTests(unittest.TestCase):
 
 class DependencyTests(unittest.TestCase):
     def test_visage_clones_nothing_from_git(self):
-        hits = repo_rules.visage_clones((repo_rules.ROOT / repo_rules.STUDIO_DEPENDENCIES).read_text())
+        hits = repo_rules.visage_clones(repo_rules.read(repo_rules.ROOT / repo_rules.STUDIO_DEPENDENCIES))
         if hits:
             self.fail(
                 "Visage clones these with git at every configure, and one failed clone fails the CI job. In "
@@ -2708,12 +2739,12 @@ class StudioEngineeringRuleTests(unittest.TestCase):
         for slug in repo_rules.preset_products():
             root = f"products/{slug}/"
             reference = repo_rules.ROOT / root / "docs/parameters.json"
-            params = json.loads(reference.read_text(encoding="utf-8"))["parameters"]
+            params = json.loads(repo_rules.read(reference))["parameters"]
             counts = {p["id"]: len(p["choices"]) for p in params if p["kind"] == "choice"}
             for path in files:
                 if not path.startswith(root + "presets/") or not path.endswith(".json"):
                     continue
-                preset = json.loads((repo_rules.ROOT / path).read_text(encoding="utf-8"))
+                preset = json.loads(repo_rules.read(repo_rules.ROOT / path))
                 for key, value in preset.get("params", preset).items():
                     if key in counts and type(value) in (int, float) and value not in range(counts[key]):
                         gaps.append(f"{path}: {key} is {value}, use an index from 0 to {counts[key] - 1}")
@@ -2908,7 +2939,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
 
     def test_kindred_keeps_its_library_and_pin_beside_its_kits(self):
         self.assertIn("kindred", repo_rules.preset_products())
-        tests = (repo_rules.ROOT / "products/kindred/tests/Tests.cpp").read_text()
+        tests = repo_rules.read(repo_rules.ROOT / "products/kindred/tests/Tests.cpp")
         self.assertIn("PROCESSOR_STATE", tests)
         self.assertIn("PIN_RECALL", tests)
 
@@ -2918,7 +2949,7 @@ class StudioEngineeringRuleTests(unittest.TestCase):
             self.assertEqual((item["kind"], item["tier"]), ("composer", "free"))
             root = repo_rules.ROOT / "products" / slug
             self.assertFalse((root / "presets").exists())
-            self.assertIn("PROCESSOR_STATE", (root / "tests/Tests.cpp").read_text())
+            self.assertIn("PROCESSOR_STATE", repo_rules.read(root / "tests/Tests.cpp"))
 
     def test_network_is_confined_to_afterbar_requests(self):
         hits = repo_rules.network_code_hits(repo_rules.tracked_files())
@@ -4010,7 +4041,7 @@ class QueueGuardTests(unittest.TestCase):
             ):
                 with self.subTest(path=path, change=new):
                     target = root / path
-                    before = target.read_text(encoding="utf-8")
+                    before = repo_rules.read(target)
                     after = before.replace(old, new, 1)
                     self.assertNotEqual(before, after)
                     target.write_text(after, encoding="utf-8")
@@ -4653,7 +4684,7 @@ class TestBudgetTests(unittest.TestCase):
             )
 
     def test_every_product_reads_the_allowance_after_its_tests(self):
-        macro = (repo_rules.ROOT / "cmake/StudioProject.cmake").read_text(encoding="utf-8")
+        macro = repo_rules.read(repo_rules.ROOT / "cmake/StudioProject.cmake")
         body = macro[macro.index("macro(hba_product_tests") :]
         body = body[: body.index("endmacro()")]
         self.assertTrue(

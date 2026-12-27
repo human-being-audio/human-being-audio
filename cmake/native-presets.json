@@ -14,7 +14,12 @@
       "name": "engine",
       "inherits": "base",
       "displayName": "Core, engine and offline tools (no JUCE or Visage)",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo", "HBA_ENGINE_ONLY": "ON" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "HBA_ENGINE_ONLY": "ON",
+        "CMAKE_OSX_ARCHITECTURES": "",
+        "CMAKE_OSX_SYSROOT": "macosx"
+      }
     },
     {
       "name": "dev",

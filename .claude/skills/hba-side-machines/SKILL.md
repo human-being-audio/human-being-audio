@@ -15,7 +15,9 @@ the founder has ruled that out.
 ## Coordinating from the Mac Studio
 
 Run ordinary builds and tests directly over SSH. Start independent checks together on the Mac, Windows and Ubuntu,
-keeping a separate log for each. Check for competing builds first with
+keeping a separate log for each. Start a build or a test run with `side.sh win-build` or `side.sh ubuntu-build`: each
+machine then runs one at a time, and yours waits for the one ahead of it. Use `win` and `ubuntu` for short commands,
+which don't wait. A build started any other way is not in the queue: look for one with
 `Get-Process cmake,ninja,ctest -ErrorAction SilentlyContinue` on Windows and `pgrep -x 'cmake|ninja|ctest'` on Ubuntu.
 Leave other sessions' worktrees and jobs alone.
 
@@ -81,7 +83,8 @@ To tell a PR's failure from one main already has, build the same product in a wo
 
 ## Windows
 
-Write the PowerShell to a file and run it with `bash .claude/skills/hba-side-machines/scripts/side.sh win <file.ps1>`.
+Write the PowerShell to a file and run it with `bash .claude/skills/hba-side-machines/scripts/side.sh win <file.ps1>`,
+or `win-build` in place of `win` when it builds or tests.
 The script sends it as `-EncodedCommand`, which avoids quoting through `cmd`, and filters SSH's warnings.
 
 A product's build and tests exactly as CI runs them, about 4 to 7 minutes each:
@@ -127,7 +130,7 @@ clang-format: format on the Mac.
 The same steps as CI's Ubuntu job, run from `products/<product>` in your worktree:
 
 ```bash
-bash .claude/skills/hba-side-machines/scripts/side.sh ubuntu 'cd <worktree>/products/<product> &&
+bash .claude/skills/hba-side-machines/scripts/side.sh ubuntu-build 'cd <worktree>/products/<product> &&
   cmake --preset ci && cmake --build --preset ci &&
   CI=true xvfb-run -a ../../cmake/with-window-manager.sh ctest --preset ci'
 ```
