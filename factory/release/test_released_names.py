@@ -68,7 +68,7 @@ def misretired(slug: str, root: Path = ROOT, fixtures: Path = released_names.FIX
     ]
     pinned = released_names.load(slug, fixtures)
     releases = [pinned] if pinned else []
-    releases += [released_names.shipped(tag, root) for tag in released_names.release_tags(root).get(slug, [])]
+    releases += released_names.shipped(released_names.release_tags(root).get(slug, []), root).values()
     if releases:
         known = {key for release in releases for key in release["choices"]}
         problems += [
@@ -80,6 +80,11 @@ def misretired(slug: str, root: Path = ROOT, fixtures: Path = released_names.FIX
 
 
 def unloadable(slug: str, released: dict, root: Path = ROOT) -> list[str]:
+    return unloadable_of_each(slug, [released], root)[0]
+
+
+def unloadable_of_each(slug: str, releases: list[dict], root: Path = ROOT) -> list[list[str]]:
+    """The names of each release that no longer load. The product as it stands is read once for them all."""
     tables = renamed_tables(slug, root)
     retired = retired_params(slug, root)
     params = tables.get("kRenamedParams", {})
@@ -92,35 +97,42 @@ def unloadable(slug: str, released: dict, root: Path = ROOT) -> list[str]:
     bank = [json.loads(path.read_text(encoding="utf-8")) for path in (product / "presets").glob("*.json")]
     names = {preset["name"] for preset in bank}
     keys = {f"{preset.get('category', '')}/{preset['name']}" for preset in bank}
-    problems: list[str] = []
-    for key, olds in released["choices"].items():
-        now = choices.get(params.get(key, key))
-        if not now:
-            if key not in retired:
-                problems.append(f"{slug}: {key} is no longer a choice")
-            continue
-        problems += [f"{slug}: {key} label {label!r}" for label in olds if labels.get(label, label) not in now]
-    for preset in released["presets"]:
-        key = f"{preset['category']}/{preset['name']}"
-        if presets.get(preset["name"], preset["name"]) not in names:
-            problems.append(f"{slug}: preset {preset['name']!r}")
-        if favourites.get(key, key) not in keys:
-            problems.append(f"{slug}: favourite {key!r}")
-    return problems
+    found: list[list[str]] = []
+    for released in releases:
+        problems: list[str] = []
+        for key, olds in released["choices"].items():
+            now = choices.get(params.get(key, key))
+            if not now:
+                if key not in retired:
+                    problems.append(f"{slug}: {key} is no longer a choice")
+                continue
+            problems += [f"{slug}: {key} label {label!r}" for label in olds if labels.get(label, label) not in now]
+        for preset in released["presets"]:
+            key = f"{preset['category']}/{preset['name']}"
+            if presets.get(preset["name"], preset["name"]) not in names:
+                problems.append(f"{slug}: preset {preset['name']!r}")
+            if favourites.get(key, key) not in keys:
+                problems.append(f"{slug}: favourite {key!r}")
+        found.append(problems)
+    return found
 
 
 def unloadable_since_fixtures(root: Path = ROOT, fixtures: Path = released_names.FIXTURES) -> tuple[list[str], int]:
     """The names no longer loading that a release newer than its product's fixture shipped, and how many products
     have release tags here."""
     tags = released_names.release_tags(root)
-    problems: list[str] = []
-    for slug, found in tags.items():
-        if not (root / "products" / slug / "docs/parameters.json").is_file():
-            continue
-        for tag in released_names.unpinned(released_names.load(slug, fixtures), found):
-            problems += [
-                f"{problem} (shipped in {tag})" for problem in unloadable(slug, released_names.shipped(tag, root), root)
-            ]
+    newer = {
+        slug: released_names.unpinned(released_names.load(slug, fixtures), found)
+        for slug, found in tags.items()
+        if (root / "products" / slug / "docs/parameters.json").is_file()
+    }
+    shipped = released_names.shipped([tag for found in newer.values() for tag in found], root)
+    problems = [
+        f"{problem} (shipped in {tag})"
+        for slug, found in newer.items()
+        for tag, lost in zip(found, unloadable_of_each(slug, [shipped[tag] for tag in found], root))
+        for problem in lost
+    ]
     return problems, len(tags)
 
 
@@ -129,20 +141,20 @@ def misplaced_parameters(root: Path = ROOT) -> tuple[list[str], int]:
     many products have release tags here. JUCE lists an Audio Unit's parameters by hint, then by a hash of the ID, so
     one added with a shipped hint lands among the older ones."""
     tags = released_names.release_tags(root)
+    references = {slug: root / "products" / slug / "docs/parameters.json" for slug in tags}
+    newest_tags = {slug: found[-1] for slug, found in tags.items() if references[slug].is_file()}
+    shipped = released_names.shipped_version_hints(list(newest_tags.values()), root)
     problems: list[str] = []
-    for slug, found in tags.items():
-        reference = root / "products" / slug / "docs/parameters.json"
-        if not reference.is_file():
-            continue
-        released = released_names.shipped_version_hints(found[-1], root)
+    for slug, tag in newest_tags.items():
+        released = shipped[tag]
         if not released:
             continue
         newest = max(released.values())
-        for key, hint in released_names.version_hints(reference.read_text(encoding="utf-8")).items():
+        for key, hint in released_names.version_hints(references[slug].read_text(encoding="utf-8")).items():
             if key not in released and hint <= newest:
-                problems.append(f"{slug}: {key} is new since {found[-1]} and needs versionHint {newest + 1}")
+                problems.append(f"{slug}: {key} is new since {tag} and needs versionHint {newest + 1}")
             elif key in released and hint != released[key]:
-                problems.append(f"{slug}: {key} shipped in {found[-1]} with versionHint {released[key]}, not {hint}")
+                problems.append(f"{slug}: {key} shipped in {tag} with versionHint {released[key]}, not {hint}")
     return problems, len(tags)
 
 
@@ -297,6 +309,35 @@ class ReleasesInARepository(unittest.TestCase):
             ),
         )
         self.assertEqual(self.check(), ([], 1))
+
+    def test_any_number_of_releases_is_read_in_the_same_few_git_processes(self):
+        self.git("commit", "-q", "--allow-empty", "-m", "before the product")
+        self.git("tag", "demo/v0.9.0")
+        self.release("demo/v1.0.0", ["Saw"], ["Keep"])
+        self.release("demo/v1.1.0", ["Saw", "Sine"], ["Keep", "New"])
+        self.git("config", "uploadpack.allowFilter", "true")
+        self.git("config", "uploadpack.allowAnySHA1InWant", "true")
+        blobless = self.root.parent / "blobless"
+        self.git("clone", "-q", "--filter=blob:none", "--no-checkout", self.root.as_uri(), str(blobless))
+        keep, new = ({"name": name, "category": "Leads"} for name in ("Keep", "New"))
+        shipped = {
+            "demo/v0.9.0": {"tag": "demo/v0.9.0", "choices": {}, "presets": []},
+            "demo/v1.0.0": {"tag": "demo/v1.0.0", "choices": {"mode": ["Saw"]}, "presets": [keep]},
+            "demo/v1.1.0": {"tag": "demo/v1.1.0", "choices": {"mode": ["Saw", "Sine"]}, "presets": [keep, new]},
+        }
+        for root in (self.root, blobless):
+            # Without lazy fetches, git fails on a blob the one fetch did not bring instead of fetching it on its own.
+            with (
+                self.subTest(root=root.name),
+                mock.patch.dict(os.environ, {"GIT_NO_LAZY_FETCH": "1"}),
+                mock.patch.object(released_names, "_git", wraps=released_names._git) as git,
+            ):
+                released_names.shipped(["demo/v1.0.0"], root)
+                for_one = git.call_count
+                self.assertEqual(released_names.shipped(list(shipped), root), shipped)
+                self.assertLessEqual(git.call_count - for_one, for_one)
+        with self.assertRaisesRegex(LookupError, "demo/v9.9.9"):
+            released_names.shipped(["demo/v1.0.0", "demo/v9.9.9"], self.root)
 
     def test_a_release_under_a_former_slug_is_read_from_the_folder_it_had(self):
         self.release("demo/v1.0.0", ["Saw"], ["Old Name"])

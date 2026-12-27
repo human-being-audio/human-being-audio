@@ -156,6 +156,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
       - the four tests every product runs over its parameter table and its factory presets' numbers (`hba/core/test/parameter_reference.h`: a `ParameterTable` named in `HBA_PARAMETER_REFERENCE_TESTS`)
       - how loud a click is above the low sines it breaks (`hba/core/test/click.h`: `peakAboveDb`, which an engine's tests hold a moved control to)
       - how much of a sweep a test plays (`hba/core/test/sweep.h`: `sweep`, `sweepStep`, `sweepLimit` and `HBA_SWEEP`, which sample a sweep over one path's settings under RealtimeSanitizer and at the quick depth, `HBA_TEST_DEPTH=quick`, and play it whole everywhere else)
+      - what a render costs, other work on the machine left out (`hba/core/test/render_clock.h`: `threadSeconds`, for a render on the test's own thread, and `leastMs`, for one that starts threads)
       - an environment variable as a test reads it (`hba/core/test/environment.h`)
       - a preset as a release before a label was renamed wrote it (`hba/core/test/renamed.h`: `restoreOldLabel`)
   - `modules/visage-ui` (`hba_visage_ui`):
@@ -356,7 +357,7 @@ Until 2027 `web/lib/listing.ts`'s `PAID_PRODUCTS_LISTED` is `false`: the website
 - Every product's `hba_program_tests` (`modules/plugin-host/tests/RenderTests.cpp`):
   - plays every program at 44.1, 96 and 192 kHz in blocks of 0, 1, 7 and 333 samples, through its bypass too, with a rolling transport and a SysEx longer than a plug-in reserves. On Linux each block plays from a nonblocking function under RealtimeSanitizer (`hba_realtime_probe`, `cmake/StudioHelpers.cmake`), so `processBlock`, `processBlockBypassed` and every shared piece under them are checked as the plug-in ships.
   - holds a key and the pedal through a bypass and through a host's reset: neither may leave a note sounding, a pedal down or a wheel moved, and an instrument is silent while bypassed, its sidechain fed.
-- Only pull requests can request `HBA_TEST_DEPTH=quick`. The queue and main run at full depth, with the same RealtimeSanitizer sampling described above. `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
+- Only pull requests can request `HBA_TEST_DEPTH=quick`. The queue runs at full depth, with the same RealtimeSanitizer sampling described above, and so does main's build when it tests (it only refreshes its caches once the queue has passed its range). `HBA_TEST_DEPTH=quick ctest --preset engine` runs the quick depth locally.
 - Processor owns Undo/Redo & A/B `hba::core::History` so history persists across closing/reopening the editor.
 
 ## Rules are tests
@@ -389,6 +390,9 @@ cmake --preset dev -DCPM_SOURCE_CACHE="$HOME/.cache/CPM"
 cmake --build --preset dev
 ctest --preset dev
 
+# The same on a computer other agents are building on, in turn with them (a slot for every five cores):
+python3 ../../factory/quality/build_slot.py -- sh -c 'cmake --build --preset dev && ctest --preset dev'
+
 # The editor's scripted sessions in a Debug build, the only one with Visage's assertions on, at a display's scale of 1 and 2:
 CPM_SOURCE_CACHE="$HOME/.cache/CPM" cmake --workflow --preset assertions
 
@@ -411,7 +415,7 @@ python3 factory/quality/native.py editor --available
 # Index only a configured engine build for DSP work:
 python3 factory/quality/native.py editor --preset engine diptych
 
-# Factory & quality tests:
+# Factory & quality tests (`python3 factory/quality/run_tests.py <folder>` runs either in several processes, as CI does):
 python3 -m unittest discover -s factory/quality
 python3 -m unittest discover -s factory/release
 ```

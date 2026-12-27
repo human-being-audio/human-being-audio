@@ -7,6 +7,11 @@ on:
       products:
         required: true
         type: string
+      # Main's build of commits the merge queue passed: it builds for its caches and tests nothing again.
+      cache_only:
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   actions: write
@@ -71,11 +76,14 @@ jobs:
         name: Number the batch's products
         env:
           PRODUCTS: ${{ inputs.products }}
+          # The validators run once more when main has lost their archives, so that it saves them again.
+          CACHE_ONLY: ${{ inputs.cache_only && steps.pluginval.outputs.cache-hit == 'true' && steps.clap-validator.outputs.cache-hit == 'true' }}
         run: |
           # As native.yml's ubuntu job's: share compiled hba_studio_kit / Visage / FreeType / Catch2 objects across the batch.
           mkdir -p "$RUNNER_TEMP/batch-ccache"
           echo "CCACHE_REMOTE_STORAGE=file://$RUNNER_TEMP/batch-ccache" >> "$GITHUB_ENV"
           python3 factory/quality/native.py places macos "$PRODUCTS" >> "$GITHUB_OUTPUT"
+          echo "cache-only=$CACHE_ONLY" >> "$GITHUB_OUTPUT"
 
       # One step per place in a batch (native.py BATCH). Each runs whatever the products before it did, so one
       # product's failure fails the job without leaving the rest unbuilt, and each has the time one product's own job
@@ -86,54 +94,63 @@ jobs:
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product1 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product2 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product2 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product2 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product3 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product3 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product3 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product4 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product4 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product4 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product5 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product5 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product5 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product6 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product6 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product6 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product7 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product7 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product7 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product8 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product8 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product8 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
       - name: ${{ steps.batch.outputs.product9 }} · macOS
         if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
         timeout-minutes: 45
         uses: ./.github/actions/macos-plugin
         with:
           product: ${{ steps.batch.outputs.product9 }}
+          cache-only: ${{ steps.batch.outputs.cache-only }}
 
       # Pull requests and the merge queue only restore: saving every run's cache would evict main's.
       - if: github.ref == 'refs/heads/main' && steps.ccache-tool.outputs.cache-hit != 'true'

@@ -1150,12 +1150,127 @@ class NativeQualityTests(unittest.TestCase):
         )
         self.assertFalse(everything["livecut_windows_only"])
         self.assertFalse(everything["windows_skip_tests"] or everything["livecut_build_only"])
+        self.assertFalse(everything["cache_only"])
         editor = ["modules/plugin-host/tests/windows/CMakeLists.txt"]
         self.assertTrue(native.main_checks(CATALOGUE, editor)["windows_editor_only"])
         self.assertFalse(
             native.main_checks(CATALOGUE, [*editor, "cmake/native-presets.json"])["windows_editor_only"],
             "A build that refreshes every Windows cache builds Torus Glide whole, shared target included",
         )
+
+    def test_main_only_refreshes_its_caches_once_the_queue_passed_every_commit(self):
+        with tempfile.TemporaryDirectory() as root:
+
+            def git(*args: str) -> str:
+                identity = ["-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false"]
+                return subprocess.check_output(["git", *identity, *args], cwd=root, text=True).strip()
+
+            git("init", "-q")
+            commits = []
+            for n in range(3):
+                git("commit", "-q", "--allow-empty", "-m", str(n))
+                commits.append(git("rev-parse", "HEAD"))
+            base, first, head = commits
+            for name, since, green, expected in (
+                ("every commit passed", base, [first, head, "unrelated"], True),
+                ("an earlier commit has no green run", base, [head], False),
+                ("the newest commit has no green run", base, [first], False),
+                ("the lookup failed", base, [], False),
+                ("main has no green build", "", [first, head], False),
+                ("the base is not in this history", "0" * 40, [first, head], False),
+                ("nothing landed since", head, [head], False),
+            ):
+                with self.subTest(name):
+                    self.assertIs(native.passed_by_queue(since, green, Path(root)), expected)
+
+    def test_a_cache_only_main_build_still_builds_whatever_main_saves(self):
+        for changes in (
+            ["products/kick-stencil/core/include/ks/engine.h"],
+            ["modules/dsp/include/hba/dsp/svf.h"],
+            ["web/app/page.tsx"],
+            [".github/workflows/native.yml"],
+            None,
+        ):
+            with self.subTest(changes=changes):
+                full = native.plan_checks(CATALOGUE, changes, event="main")
+                caches = native.plan_checks(CATALOGUE, changes, event="main", queue_passed=True)
+                self.assertFalse(full["cache_only"] or full["windows_skip_tests"])
+                self.assertTrue(caches["cache_only"] and caches["windows_skip_tests"])
+                for lane in ("products", "realtime", "macos", "windows"):
+                    self.assertEqual(caches[lane], full[lane], "Pull requests restore only the caches main saves")
+                dropped = set(full["jobs"]) - set(caches["jobs"])
+                self.assertLessEqual(dropped, native.CHECKS_WITHOUT_A_CACHE)
+                stale = native.refresh_checks(CATALOGUE, changes, lambda path: True)["jobs"]
+                self.assertFalse(dropped.intersection(stale), "A job whose saved cache is stale still runs")
+        for event in ("pull_request", "merge_group"):
+            with self.subTest(event=event):
+                changes = ["modules/dsp/include/hba/dsp/svf.h"]
+                self.assertEqual(
+                    native.plan_checks(CATALOGUE, changes, event=event, queue_passed=True),
+                    native.plan_checks(CATALOGUE, changes, event=event),
+                    "Only main's build may skip what the queue passed",
+                )
+
+    def test_a_cache_only_build_skips_every_check_and_no_build(self):
+        guard = "inputs.cache-only != 'true'"
+        for action, checks, kept in (
+            (
+                "ubuntu-product",
+                (
+                    "ctest --preset ci",
+                    "ctest --preset assertions\n",
+                    "assertions-2x",
+                    "linux-distros.sh",
+                    "studio-lint",
+                ),
+                ("cmake --build --preset ci", "cmake --build --preset assertions"),
+            ),
+            ("realtime-product", ("cmake --workflow --preset rtsan",), ("cmake --build --preset rtsan",)),
+            (
+                "macos-plugin",
+                ("ctest --preset ci", "pluginval.sh", "clap-validator.sh", "auval.sh"),
+                ("cmake --build --preset ci",),
+            ),
+        ):
+            text = (native.ROOT / f".github/actions/{action}/action.yml").read_text()
+            steps = re.split(r"(?m)^    - ", text[text.index("  steps:\n") :])
+            for command in checks:
+                with self.subTest(action=action, command=command):
+                    found = [step for step in steps if command in step]
+                    self.assertTrue(found)
+                    self.assertTrue(all(guard in step for step in found), "Main would run what the queue passed")
+            for command in kept:
+                with self.subTest(action=action, command=command):
+                    self.assertTrue(
+                        any(command in step and guard not in step for step in steps),
+                        "Main must build whatever its ccache serves, or pull requests compile it again",
+                    )
+
+    def test_main_trusts_the_queue_only_while_main_is_green_and_github_answers(self):
+        def answers(*outputs: str | Exception) -> set[str]:
+            results = [o if isinstance(o, Exception) else unittest.mock.Mock(stdout=o) for o in outputs]
+            with unittest.mock.patch.object(native.subprocess, "run", side_effect=results) as run:
+                heads = native.queue_heads()
+            self.assertEqual(run.call_count, len(outputs))
+            self.assertTrue(all(call.kwargs["check"] for call in run.call_args_list))
+            return heads
+
+        refused = subprocess.CalledProcessError(1, "gh")
+        self.assertEqual(answers("success\n", "a1\nb2\n"), {"a1", "b2"})
+        self.assertEqual(answers("failure\n"), set(), "A red main is tested whole until it passes")
+        self.assertEqual(answers("cancelled\n"), set())
+        self.assertEqual(answers(""), set())
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(answers(refused), set())
+            self.assertEqual(answers("success\n", refused), set())
+            self.assertEqual(answers(FileNotFoundError("gh")), set())
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        self.assertIn(
+            "          TRUST_QUEUE: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' "
+            "|| '' }}\n          GH_TOKEN: ${{ github.token }}\n",
+            workflow,
+        )
+        self.assertIn('--event "$EVENT" ${TRUST_QUEUE:+"$TRUST_QUEUE"} >> "$GITHUB_OUTPUT"', workflow)
 
     def test_every_selected_livecut_mac_build_runs_its_tests(self):
         workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
@@ -1667,13 +1782,16 @@ class NativeQualityTests(unittest.TestCase):
                 jobs["ubuntu"],
                 "ubuntu-product",
                 "${{ steps.batch.outputs.product{n} }} · Ubuntu x64",
-                "          quality-base: ${{ needs.plan.outputs.lint_base }}\n",
+                (
+                    "          quality-base: ${{ needs.plan.outputs.lint_base }}\n"
+                    "          cache-only: ${{ needs.plan.outputs.cache_only }}\n"
+                ),
             ),
             "realtime": (
                 jobs["realtime"],
                 "realtime-product",
                 "${{ steps.batch.outputs.product{n} }} · RealtimeSanitizer",
-                "",
+                "          cache-only: ${{ needs.plan.outputs.cache_only }}\n",
             ),
             "windows": (
                 jobs["windows"],
@@ -1688,7 +1806,7 @@ class NativeQualityTests(unittest.TestCase):
                 (native.ROOT / ".github/workflows/macos-product.yml").read_text(),
                 "macos-plugin",
                 "${{ steps.batch.outputs.product{n} }} · macOS",
-                "",
+                "          cache-only: ${{ steps.batch.outputs.cache-only }}\n",
             ),
         }
         for lane, (job, action, name, extra) in lanes.items():

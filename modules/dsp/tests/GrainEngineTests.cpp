@@ -9,6 +9,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <hba/core/sample_engine_params.h>
+#include <hba/core/test/render_clock.h>
 #include <hba/core/test/sweep.h>
 #include <hba/dsp/grain_engine.h>
 #include <hba/dsp/grain_law.h>
@@ -16,7 +17,6 @@
 #include <hba/dsp/sample_reader.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -1761,7 +1761,7 @@ TEST_CASE("The report tells a tap that has not started from one thinned to nothi
 
 TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark]") {
     if (!timedBuild() || hba::core::test::sweepsSampled())
-        SKIP("a wall clock is timed only in an optimised build without sanitizers, at full depth");
+        SKIP("a render is timed only in an optimised build without sanitizers, at full depth");
     const Clip clip;
     // Shares of a 512-sample block at the median, the 99th percentile and the worst for nine voices looping near End
     // at +36 semitones: each block's least time over three takes of the same blocks, the engine's cost without the
@@ -1784,7 +1784,7 @@ TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark
             std::array<float, 512> left{}, right{};
             const LoopSpan loop = loopSpan(v);
             for (int b = 0; b < blocks; ++b) {
-                const auto t0 = std::chrono::steady_clock::now();
+                const double t0 = hba::core::test::threadSeconds();
                 for (int k = 0; k < voices; ++k) {
                     SampleHead& head = h[static_cast<std::size_t>(k)];
                     e[static_cast<std::size_t>(k)]->render(v, head, rate, std::exp2(3.0), p, left.data(), right.data(),
@@ -1793,7 +1793,7 @@ TEST_CASE("Nine voices at the costliest settings, in blocks of 512", "[benchmark
                     if (inLoop(loop, head.position - head.step * 512))
                         head.position = foldIntoLoop(loop, head.position);
                 }
-                const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                const double t = hba::core::test::threadSeconds() - t0;
                 least[static_cast<std::size_t>(b)] = std::min(least[static_cast<std::size_t>(b)], t);
             }
         }
