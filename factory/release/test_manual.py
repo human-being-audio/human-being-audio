@@ -28,6 +28,7 @@ NOTICES = (
     "Every installer puts THIRD-PARTY-NOTICES.txt beside LICENSE: the MIT, BSD, Apache, FreeType and font "
     "licences of what a build contains ask for their notice to travel with it; {where} leaves it out"
 )
+TOOLCHAIN = "A payload's toolchain file is for payloads.py: an installer names the files it packs, and never this one"
 
 # Node for the packaging tests: checks it was asked for web/scripts/manual.ts SLUG VERSION OUT [--newest] and writes
 # a stand-in saying which.
@@ -134,7 +135,7 @@ def job(workflow, name):
 
 def manual_staging(env, checkout, runner_temp, slug):
     """Runs bundle.yml's payload job's line that stages the manual, from a release's tag checked out at `checkout`."""
-    stage = test_bundle.steps("bundle.yml", "payload")["Stage the plug-ins in the private draft"]
+    stage = test_bundle.steps("bundle.yml", "payload")["Pack the plug-ins"]
     (line,) = [line.strip() for line in stage.splitlines() if "web/scripts/manual.ts" in line and "release.py" in line]
     (Path(runner_temp) / "payload" / slug).mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -272,6 +273,7 @@ class LinuxArchiveTests(test_bundle.Planned):
                     (folder / "Standalone").mkdir(exist_ok=True)
                     (folder / "Standalone" / plugin["name"]).write_text("app")
             shutil.copyfile(release.ROOT / "products" / slug / "LICENSE", folder / "LICENSE")
+            (folder / "toolchain").write_text("ubuntu26 1, node v26\n")
             written = folder / release.manual_name(item["name"])
             if index % 2 == 0:
                 self.assertTrue(written.is_file(), f"bundle.yml's payload job did not stage {slug}'s manual")
@@ -289,6 +291,7 @@ class LinuxArchiveTests(test_bundle.Planned):
         )
         archive = work / "dist" / self.manifest["files"]["linux"]
         found = members(archive)
+        self.assertEqual([name for name in found if name.endswith("toolchain")], [], TOOLCHAIN)
 
         def manual(item):
             return f"{self.manifest['folder']}/{item['name']}/{release.manual_name(item['name'])}"
@@ -340,6 +343,7 @@ class MacPackageTests(unittest.TestCase):
             staged = work / "staged"
             staged.mkdir()
             (staged / "LICENSE").write_text("licence")
+            (staged / "toolchain").write_text("macos26 1, node v26\n")
             (staged / name).write_text("the release's own manual\n")
             roots = {stage: checkout(work / (stage or "released"), stage) for stage in (None, "experiment")}
             for stage, notices, expected in (
@@ -369,6 +373,7 @@ class MacPackageTests(unittest.TestCase):
                     self.assertEqual(location, "/Library/Application Support/Human Being Audio/Tract Form")
                     self.assertIn("THIRD-PARTY-NOTICES.txt", files, NOTICES.format(where="macos-components.sh"))
                     files.remove("THIRD-PARTY-NOTICES.txt")
+                    self.assertNotIn("toolchain", files, TOOLCHAIN)
                     self.assertEqual(
                         files,
                         ["LICENSE", name] if expected else ["LICENSE"],
@@ -644,12 +649,13 @@ class WorkflowTests(unittest.TestCase):
                 self.assertNotRegex(setup[: setup.index("\n      - ")], r"(?m)^\s+if:", message)
 
     def test_node_is_ready_before_the_long_build_and_a_broken_manual_stops_the_release_first(self):
-        for workflow, name in (("release.yml", "package"), ("bundle.yml", "payload")):
+        # The payload job sets it up even before checkout: whether it builds at all depends on the Node it would use.
+        for workflow, name, place in (("release.yml", "package", 1), ("bundle.yml", "payload", 0)):
             keys = list(test_bundle.steps(workflow, name))
             with self.subTest(workflow=workflow, job=name):
                 self.assertTrue(
-                    keys[1].startswith("uses: actions/setup-node@"),
-                    f"{workflow}'s {name} job must set up Node directly after checkout, so a failure "
+                    keys[place].startswith("uses: actions/setup-node@"),
+                    f"{workflow}'s {name} job must set up Node as step {place + 1}, so a failure "
                     "there costs nothing and the build steps stay identical to the bundle's",
                 )
         check = test_bundle.steps("release.yml", "prepare")["Check source and version"]
@@ -668,7 +674,7 @@ class WorkflowTests(unittest.TestCase):
             "LICENSE, when the tag has web/scripts/manual.ts, so the bundle never packs main's manual under "
             "that release's version"
         )
-        stage = test_bundle.steps("bundle.yml", "payload")["Stage the plug-ins in the private draft"]
+        stage = test_bundle.steps("bundle.yml", "payload")["Pack the plug-ins"]
         self.assertRegex(
             stage,
             r'if \[\[ -f web/scripts/manual\.ts \]\]; then "\$PY" factory/release/release\.py '

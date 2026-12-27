@@ -810,9 +810,12 @@ class WorkflowTests(unittest.TestCase):
             for line in payload_steps[tests].replace(again[0], '          "${tests[@]}"').splitlines()
             if not line.lstrip().startswith("#")
         )
+        # The one other difference: a payload job skips its build when the payload is kept (test_payloads.py).
+        kept = "steps.kept.outputs.same != 'true'"
         for key in shared:
             if not key.startswith("uses: actions/checkout@") and key != "id: pins #0":
-                self.assertEqual(payload_steps[key], release_steps[key], key)
+                built = payload_steps[key].replace(f"\n        if: {kept}\n", "\n").replace(f"if: {kept} && ", "if: ")
+                self.assertEqual(built, release_steps[key], key)
 
     def test_universal_macos_ccache_key_hashes_the_macos_visage_patch(self):
         # The cache never re-saves under a key it matched, so a patch the key ignores would leave

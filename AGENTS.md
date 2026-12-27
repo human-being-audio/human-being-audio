@@ -325,7 +325,7 @@ For native Windows, Linux or RealtimeSanitizer checks, use the [side-machine wor
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - `factory/release/live_layouts.py` builds the optional Live VST3 defaults and Racks from the parameter references. See [Host Automation](docs/Host-Automation.md).
-  - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed)
+  - Python release packaging (`factory/release/`: VST3, AU, CLAP and the app; the pinned `pluginval.sh` and `clap-validator.sh` that CI and releases run; `linux-install.sh`, the `install.sh` of the Ubuntu archives, which installs for the user and uninstalls only what it installed; `payloads.py`, which keeps the plug-ins an All Plugins bundle built for the next one)
   - verification (`verify_product.py`, `verify_recall.py`)
   - CI/quality tooling (`factory/quality/`)
   - the merge queue's status and alarm (`factory/release/queue_status.py`, which `.github/workflows/queue-watch.yml` runs after every Studio checks run, every push to main and on a timer, and which also starts main's two-hourly build, the bundle's nightly check and Store watch)

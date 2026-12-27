@@ -7,6 +7,9 @@ run-name: ${{ (github.event_name == 'schedule' || inputs.nightly) && 'Keep All P
 # so there is nothing public to repackage. Payloads and finished installers wait in a private draft
 # release (bundle-staging/<run id>), never in workflow artifacts, which anyone signed in to GitHub can
 # download from a public repository. factory/release/README.md describes the flow.
+# A payload built from the same release by these same steps on the same toolchain is not built twice: the
+# unsigned payloads of a bundle whose three installers passed wait in the private installer archive for the
+# next one (factory/release/payloads.py). Any edit to this file has every payload built again.
 # Each night the edition on sale is compared with the newest bundle in the installer archive, and
 # rebuilt and delivered when a paid product has a newer published release, so no one has to start it.
 # GitHub starts that timer hours late or not at all, so Queue watch also starts the same check, a dispatch
@@ -30,6 +33,10 @@ on:
         default: false
       deliver:
         description: Deliver the qualified installers to the edition's store benefit
+        type: boolean
+        default: false
+      rebuild:
+        description: Build every plug-in again, using no payload kept from an earlier bundle
         type: boolean
         default: false
       nightly:
@@ -149,13 +156,15 @@ jobs:
   plan:
     needs: current
     if: needs.current.outputs.stale == 'true'
+    environment: release
     permissions:
       contents: write
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 35
     outputs:
       manifest: ${{ steps.plan.outputs.manifest }}
       products: ${{ steps.plan.outputs.products }}
+      kept: ${{ steps.restore.outputs.kept }}
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ !inputs.nightly && inputs.version || needs.current.outputs.version }}
@@ -189,9 +198,21 @@ jobs:
           gh release create "$STAGING" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
             --title "All Plugins staging · run $GITHUB_RUN_ID · never publish" \
             --notes "Plug-in payloads and bundle installers of $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID for repository writers. Delete this draft when done; never publish it."
+      - name: Stage the payloads earlier bundles built from these releases
+        id: restore
+        # Here, since a payload job runs a release's build and so never sees the archive's token.
+        if: inputs.nightly || !inputs.rebuild
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+        run: |
+          draft=$(gh release view "$STAGING" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+          kept=$(python3 factory/release/payloads.py restore "$RUNNER_TEMP/bundle.json" --draft "$draft" --summary "$GITHUB_STEP_SUMMARY")
+          echo "kept=$kept" >> "$GITHUB_OUTPUT"
 
   # Builds and tests each product exactly as release.yml's package job does, from the released commit, and
-  # stages its unsigned plug-ins in the draft.
+  # stages its unsigned plug-ins in the draft, unless plan staged some that this very runner would build again.
   payload:
     name: ${{ matrix.product.name }} ${{ matrix.product.version }} on ${{ matrix.os }}
     needs: plan
@@ -210,18 +231,65 @@ jobs:
       run:
         shell: bash
     steps: &payload-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: refs/tags/${{ matrix.product.tag }}
-          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
+      - name: Compare this runner with the one that built the staged payload
+        id: kept
+        # Before the checkout, which takes longer than the rest of a job that has nothing to build. When this fails,
+        # `same` is unset and the job builds.
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ matrix.product.source }}
+          TOOLCHAIN: ${{ fromJSON(needs.plan.outputs.kept || '{}')[format('{0}-{1}', matrix.product.slug, runner.os)].toolchain }}
+          SHA256: ${{ fromJSON(needs.plan.outputs.kept || '{}')[format('{0}-{1}', matrix.product.slug, runner.os)].sha256 }}
+        run: |
+          temp=$RUNNER_TEMP
+          case $RUNNER_OS in
+            macOS) platform=macos ;;
+            Windows) platform=windows temp=$(cygpath -u "$RUNNER_TEMP") ;;
+            Linux) platform=linux ;;
+          esac
+          fetch() {
+            # An answer other than the file still reaches stdout, and must not be run in its place.
+            gh api "repos/$GITHUB_REPOSITORY/contents/$1?ref=$2" -H "Accept: application/vnd.github.raw" > "$temp/fetched"
+            mv "$temp/fetched" "$temp/${1##*/}"
+          }
+          fetch factory/release/toolchain.sh "$GITHUB_SHA"
+          if [[ -z $TOOLCHAIN ]]; then
+            echo "No payload of an earlier bundle is staged for this product"
+            exit 0
+          fi
+          if [[ $RUNNER_OS == Linux ]]; then
+            fetch cmake/apt-install.sh "$GITHUB_SHA"
+            fetch cmake/ubuntu-26.04-packages.txt "$SOURCE"
+            xargs bash "$temp/apt-install.sh" < "$temp/ubuntu-26.04-packages.txt"
+          fi
+          runner=$(bash "$temp/toolchain.sh")
+          staged=$(gh release view "$STAGING" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq ".assets[] | select(.name == \"$PRODUCT-$platform.tar.gz\") | .digest")
+          if [[ $runner != "$TOOLCHAIN" ]]; then
+            echo "::notice::Built again: the kept payload was built with $TOOLCHAIN, and this runner has $runner"
+          elif [[ $staged != "sha256:$SHA256" ]]; then
+            echo "::warning::Built again: the draft holds ${staged:-no payload}, not the kept payload sha256:$SHA256"
+          else
+            echo "same=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not built again: this runner has the toolchain of the kept payload sha256:$SHA256"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.kept.outputs.same != 'true'
+        with:
+          ref: refs/tags/${{ matrix.product.tag }}
+          persist-credentials: false
       - name: Check out the commit the release records
+        if: steps.kept.outputs.same != 'true'
         env:
           SOURCE: ${{ matrix.product.source }}
         run: test "$(git rev-parse HEAD)" = "$SOURCE"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.kept.outputs.same != 'true'
         with:
           path: .cpm-cache
           key: cpm-plugin-v3-${{ runner.os }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/CPM.cmake', 'cmake/patches/juce/**', 'cmake/patches/visage/**') }}-${{ hashFiles(format('cmake/patches/{0}/**', runner.os == 'Windows' && 'windows' || runner.os == 'macOS' && 'macos' || 'none')) || 'stock' }}
@@ -229,7 +297,7 @@ jobs:
           # reuses the previous cache and downloads only what changed instead of every package in every job.
           restore-keys: cpm-plugin-v3-${{ runner.os }}-
       - id: pins
-        if: runner.os == 'Windows'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'Windows'
         shell: pwsh
         env:
           TAG: ${{ matrix.product.tag }}
@@ -249,7 +317,7 @@ jobs:
           "llvm=$($llvm.Groups[1].Value)" >> $env:GITHUB_OUTPUT
           "ccache=$($ccache.Groups[1].Value)" >> $env:GITHUB_OUTPUT
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: runner.os == 'Windows'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'Windows'
         with:
           path: |
             C:\Program Files\LLVM\bin\clang.exe
@@ -261,12 +329,12 @@ jobs:
             C:\Program Files\LLVM\lib\clang
           key: llvm-win64-slim-${{ steps.pins.outputs.llvm }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: runner.os == 'Windows'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'Windows'
         with:
           path: .tools
           key: ccache-win64-${{ steps.pins.outputs.ccache }}
       - name: Identify the universal macOS compiler cache
-        if: runner.os == 'macOS'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'macOS'
         id: mac-toolchain
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -282,16 +350,17 @@ jobs:
           echo "version=$(xcrun clang --version | head -1)-$(xcrun --show-sdk-version)" >> "$GITHUB_OUTPUT"
           echo "CCACHE_MAXSIZE=200M" >> "$GITHUB_ENV"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: runner.os == 'macOS'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'macOS'
         with:
           path: .ccache
           key: ccache-universal-release-v1-${{ matrix.product.slug }}-${{ steps.mac-toolchain.outputs.version }}-${{ hashFiles('cmake/StudioDependencies.cmake', 'cmake/native-presets.json', 'cmake/StudioHelpers.cmake', 'cmake/StudioProject.cmake', 'cmake/patches/macos/**', 'cmake/patches/juce/**', 'cmake/patches/visage/**') }}
       - name: Export release environment
+        if: steps.kept.outputs.same != 'true'
         run: |
           PY=$(command -v python3 || command -v python)
           "$PY" factory/release/release.py env "$PRODUCT"
       - name: Install Linux dependencies
-        if: runner.os == 'Linux'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'Linux'
         timeout-minutes: 20
         env:
           GH_TOKEN: ${{ github.token }}
@@ -304,7 +373,7 @@ jobs:
           echo CC=clang-22 >> "$GITHUB_ENV"
           echo CXX=clang++-22 >> "$GITHUB_ENV"
       - name: Build Release and run the native tests
-        if: runner.os != 'Windows'
+        if: steps.kept.outputs.same != 'true' && runner.os != 'Windows'
         working-directory: products/${{ matrix.product.slug }}
         # Each tag passed these tests when it was released. One that fails here and passes again is a warning, not
         # a bundle held back for every product: on 2026-12-12 one Linux editor test did that to all twenty.
@@ -325,12 +394,13 @@ jobs:
             "${tests[@]}" --rerun-failed
           fi
       - name: Build Release and run the native Windows tests
-        if: runner.os == 'Windows'
+        if: steps.kept.outputs.same != 'true' && runner.os == 'Windows'
         shell: pwsh
         run: ./cmake/windows-release.ps1 -Product $env:PRODUCT
-      - name: Stage the plug-ins in the private draft
+      - name: Pack the plug-ins
+        id: pack
+        if: steps.kept.outputs.same != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ matrix.product.version }}
           PLUGINS: ${{ toJSON(matrix.product.plugins) }}
         run: |
@@ -369,9 +439,29 @@ jobs:
           # The manual from the release's own sources, when its tag has the script; bundle.py manuals gives an
           # older release the newest manual, which says it may describe a newer version.
           if [[ -f web/scripts/manual.ts ]]; then "$PY" factory/release/release.py manual "$PRODUCT" "$RUNNER_TEMP/payload/$PRODUCT"; fi
+          # For payloads.py keep, which leaves out a payload with no toolchain. No installer packs this file.
+          bash "$temp/toolchain.sh" > "$stage/toolchain" \
+            || echo "::warning::This payload is built again next time: its runner could not name its toolchain"
           archive="$temp/$PRODUCT-$platform.tar.gz"
           COPYFILE_DISABLE=1 tar -C "$temp/payload" -czf "$archive" "$PRODUCT"
-          gh release upload "$STAGING" "$archive" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+      - name: Report the SHA-256 of the packed plug-ins
+        if: steps.kept.outputs.same != 'true'
+        # Every payload job can write any file of the draft, so keep-payloads believes only this notice: it lands on
+        # this job's own check run, which takes a `checks: write` token to change. A step of its own, because GitHub
+        # keeps ten notices a step.
+        continue-on-error: true
+        env:
+          ARCHIVE: ${{ steps.pack.outputs.archive }}
+        run: |
+          if [[ $RUNNER_OS == macOS ]]; then sum=$(shasum -a 256 <"$ARCHIVE"); else sum=$(sha256sum <"$ARCHIVE"); fi
+          echo "::notice title=payload SHA-256::${ARCHIVE##*/} ${sum%% *}"
+      - name: Stage the packed plug-ins in the private draft
+        if: steps.kept.outputs.same != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.pack.outputs.archive }}
+        run: gh release upload "$STAGING" "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --clobber
 
   # The payload job on macOS. The account has five macOS runners, which the merge queue builds on too: three at once
   # leave it two, where every product's job queued at once left none (docs/ci-audit-2026-11-30.md, Owner decisions).
@@ -399,6 +489,8 @@ jobs:
     environment: release
     permissions:
       contents: write
+    outputs:
+      packed: ${{ steps.payloads.outputs.packed }}
     runs-on: macos-26
     # Signing every bundle plus Apple's notarization queue for one large PKG.
     timeout-minutes: 120
@@ -413,10 +505,13 @@ jobs:
         with:
           node-version: 26
       - name: Collect the plug-ins from the private draft
+        id: payloads
         run: |
           printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
           python3 factory/release/bundle.py env "$RUNNER_TEMP/bundle.json"
           gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-macos.tar.gz' -D "$RUNNER_TEMP/archives"
+          packed=$(python3 factory/release/payloads.py packed "$RUNNER_TEMP/bundle.json" macos "$RUNNER_TEMP/archives")
+          echo "packed=$packed" >> "$GITHUB_OUTPUT"
           mkdir "$RUNNER_TEMP/payloads"
           for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP/payloads"; done
       - name: Collect the original signed Mac AAX bundles
@@ -450,6 +545,8 @@ jobs:
     permissions:
       contents: write
       id-token: write
+    outputs:
+      packed: ${{ steps.payloads.outputs.packed }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     env:
@@ -475,6 +572,8 @@ jobs:
           echo "PAYLOADS=$RUNNER_TEMP\\payloads" >> "$GITHUB_ENV"
           echo "BUNDLE_SECTIONS=$RUNNER_TEMP\\bundle-sections.nsh" >> "$GITHUB_ENV"
           gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-windows.tar.gz' -D "$temp/archives"
+          packed=$("$PY" factory/release/payloads.py packed "$temp/bundle.json" windows "$temp/archives")
+          echo "packed=$packed" >> "$GITHUB_OUTPUT"
           mkdir "$temp/payloads"
           for archive in "$temp"/archives/*.tar.gz; do tar -xzf "$archive" -C "$temp/payloads"; done
           "$PY" factory/release/bundle.py manuals "$temp/bundle.json" "$RUNNER_TEMP\\payloads"
@@ -528,6 +627,8 @@ jobs:
     needs: [plan, payload]
     permissions:
       contents: write
+    outputs:
+      packed: ${{ steps.payloads.outputs.packed }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
@@ -544,10 +645,13 @@ jobs:
         timeout-minutes: 20
         run: xargs -a cmake/ubuntu-26.04-packages.txt bash cmake/apt-install.sh
       - name: Collect the plug-ins from the private draft and build the archive
+        id: payloads
         run: |
           printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
           python3 factory/release/bundle.py env "$RUNNER_TEMP/bundle.json"
           gh release download "$STAGING" --repo "$GITHUB_REPOSITORY" -p '*-linux.tar.gz' -D "$RUNNER_TEMP/archives"
+          packed=$(python3 factory/release/payloads.py packed "$RUNNER_TEMP/bundle.json" linux "$RUNNER_TEMP/archives")
+          echo "packed=$packed" >> "$GITHUB_OUTPUT"
           mkdir "$RUNNER_TEMP/payloads"
           for archive in "$RUNNER_TEMP"/archives/*.tar.gz; do tar -xzf "$archive" -C "$RUNNER_TEMP/payloads"; done
           bash factory/release/linux-bundle.sh "$RUNNER_TEMP/payloads" "$RUNNER_TEMP/bundle.json" dist
@@ -576,10 +680,44 @@ jobs:
       - name: Stage the tested archive in the private draft
         run: gh release upload "$STAGING" "dist/$LINUX_FILE" --repo "$GITHUB_REPOSITORY" --clobber
 
+  # Keeps the payloads for the next bundle: only those the three installers were packed from, by the SHA-256 each
+  # installer job gave, only where the job that built the payload reported that same SHA-256 (or plan staged it), and
+  # only once every installer is signed, installed and validated. Its step never fails the job, since deliver waits
+  # for it: delivery deletes the draft the payloads are read from.
+  keep-payloads:
+    needs: [plan, macos, windows, linux]
+    environment: release
+    # A draft's files are served only to a token that can write. The reads are for the run's jobs and their notices.
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 35
+    env:
+      MANIFEST: ${{ needs.plan.outputs.manifest }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Keep the payloads the three installers were packed from
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          INSTALLER_ARCHIVE_TOKEN: ${{ secrets.INSTALLER_ARCHIVE_TOKEN }}
+          PACKED: '{"macos": ${{ needs.macos.outputs.packed }}, "windows": ${{ needs.windows.outputs.packed }}, "linux": ${{ needs.linux.outputs.packed }}}'
+          REUSED: ${{ needs.plan.outputs.kept }}
+        run: |
+          printf '%s' "$MANIFEST" > "$RUNNER_TEMP/bundle.json"
+          draft=$(gh release view "$STAGING" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+          python3 factory/release/payloads.py keep "$RUNNER_TEMP/bundle.json" --draft "$draft" --packed "$PACKED" \
+            --reused "$REUSED" --run "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+
   # Only a nightly run or one dispatched with deliver reaches the store. A qualifying run leaves the tested
   # installers in the private draft for maintainers to try; delete it afterwards.
   deliver:
-    needs: [plan, macos, windows, linux]
+    needs: [plan, macos, windows, linux, keep-payloads]
     if: (github.event_name == 'schedule' || inputs.nightly) || inputs.deliver
     environment: release
     # One queue for every job that writes a Polar benefit: see publish.yml.
