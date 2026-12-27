@@ -169,7 +169,7 @@ std::vector<double> normalizeAxis(const std::vector<double>& vals) {
     return out;
 }
 
-double goertzelBandMag(const float* x, std::size_t count, double hz, double sr) {
+double goertzelBandMag(const float* x, const double* window, std::size_t count, double hz, double sr) {
     if (count == 0u || hz >= 0.48 * sr)
         return 0.0;
     const double w = hba::dsp::kTwoPi * hz / sr;
@@ -177,9 +177,7 @@ double goertzelBandMag(const float* x, std::size_t count, double hz, double sr) 
     double s1 = 0.0;
     double s2 = 0.0;
     for (std::size_t i = 0u; i < count; ++i) {
-        const double hann =
-            0.5 * (1.0 - std::cos(hba::dsp::kTwoPi * static_cast<double>(i) / static_cast<double>(count)));
-        const double s0 = static_cast<double>(x[i]) * hann + coef * s1 - s2;
+        const double s0 = static_cast<double>(x[i]) * window[i] + coef * s1 - s2;
         s2 = s1;
         s1 = s0;
     }
@@ -348,6 +346,12 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
     for (std::size_t b = 0u; b < kBands; ++b)
         bandHz[b] = 110.0 * std::pow(96.0, static_cast<double>(b) / static_cast<double>(kBands - 1u));
 
+    // The bands and the extrema are read from the start of each cell's window.
+    std::array<double, 512> hann{};
+    const std::size_t probeLen = std::min(analysisWin, hann.size());
+    for (std::size_t k = 0u; k < probeLen; ++k)
+        hann[k] = 0.5 * (1.0 - std::cos(hba::dsp::kTwoPi * static_cast<double>(k) / static_cast<double>(probeLen)));
+
     std::vector<double> rawBright(static_cast<std::size_t>(targetCells), 0.5);
     std::vector<double> rawTexture(static_cast<std::size_t>(targetCells), 0.5);
     std::vector<double> rawPitchLog(static_cast<std::size_t>(targetCells), 0.5);
@@ -428,7 +432,7 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
         double flux = 0.0;
         std::array<double, kBands> mags{};
         for (std::size_t b = 0u; b < kBands; ++b) {
-            const double m = goertzelBandMag(slice, std::min<std::size_t>(analysisWin, 512u), bandHz[b], sr);
+            const double m = goertzelBandMag(slice, hann.data(), probeLen, bandHz[b], sr);
             mags[b] = m;
             magSum += m;
             logHzWeighted += m * std::log2(bandHz[b] / 110.0);
@@ -445,7 +449,6 @@ void analyzeTerrain(Terrain& terrain, std::uint64_t generation) {
         const double fluxNorm = std::clamp(flux / std::max(1.0e-5, magSum), 0.0, 1.0);
 
         // DAFx-26 extrema density in a short 512-sample probe measures micro-transient activity directly.
-        const std::size_t probeLen = std::min<std::size_t>(analysisWin, 512u);
         const std::size_t extCount =
             hba::dsp::findExtremaKeyframes(slice, probeLen, extBuf.data(), extBuf.size(), 0.05f);
         const double extDensity = std::clamp(static_cast<double>(extCount) / 80.0, 0.0, 1.0);
