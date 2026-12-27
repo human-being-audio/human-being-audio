@@ -331,7 +331,7 @@ TEST_CASE("A WAV bounce plays the mod wheel where the player has it", "[plugin][
             processor.resampler.invalidate();
             model.startExport(kind);
             REQUIRE(hba::host::runMessageThreadUntil(
-                [&] { return processor.resampler.state() == dt::ui::ExportState::ready; }));
+                [&] { return processor.resampler.state() == dt::ui::ExportState::ready; }, 30.0));
             const auto wav = hba::core::readWav(processor.resampler.file().getFullPathName().toStdString());
             REQUIRE(wav);
             return wav->interleaved;
