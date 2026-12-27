@@ -12,8 +12,10 @@ import sys
 import tempfile
 import unittest
 import unittest.mock
+from collections.abc import Sequence
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import native
 import repo_rules
@@ -1362,11 +1364,312 @@ class NativeQualityTests(unittest.TestCase):
             self.assertEqual(answers(FileNotFoundError("gh")), set())
         workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
         self.assertIn(
-            "          TRUST_QUEUE: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' "
-            "|| '' }}\n          GH_TOKEN: ${{ github.token }}\n",
+            "          TRUST: ${{ github.event_name == 'merge_group' && '--trust-pull-request' || "
+            "github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' || '' }}\n"
+            "          GH_TOKEN: ${{ github.token }}\n",
             workflow,
         )
-        self.assertIn('--event "$EVENT" ${TRUST_QUEUE:+"$TRUST_QUEUE"} >> "$GITHUB_OUTPUT"', workflow)
+        self.assertIn(
+            '--event "$EVENT" ${TRUST:+"$TRUST"} > "$RUNNER_TEMP/plan.txt"\n'
+            '          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"\n',
+            workflow,
+        )
+
+    PASSED_RUN = "https://github.com/studio/repo/actions/runs/7"
+
+    def queue_plan(
+        self,
+        plan: native.Plan,
+        *,
+        jobs: list[dict] | None = None,
+        records: list[dict] | None = None,
+        answers: list[str | Exception] | None = None,
+        env: dict[str, str] | None = None,
+        events: Sequence[str] = ("labeled", "added_to_merge_queue"),
+        caches: int = 0,
+        pulls: Sequence[tuple[int, str]] = ((12, "main"),),
+        **run: object,
+    ) -> tuple[native.Plan, str, str]:
+        """`plan` as a queue run leaves it when GitHub reports this pull request run, with the log and job summary."""
+        jobs = self.passed_jobs(plan) if jobs is None else jobs
+        found = {
+            "id": 7,
+            "html_url": self.PASSED_RUN,
+            "event": "pull_request",
+            "path": ".github/workflows/native.yml",
+            "head_repository": {"full_name": "studio/repo"},
+            "head_sha": "a1",
+            "head_branch": "feat/one",
+            "pull_requests": [{"number": 12, "head": {"sha": "a1"}}],
+            "run_attempt": 1,
+            "created_at": (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "total_count": len(jobs),
+            **run,
+        }
+        results = answers or [
+            json.dumps({"artifacts": [{"id": 1, "workflow_run": {"id": 7}}] if records is None else records}),
+            json.dumps(found),
+            json.dumps({"total_count": found["total_count"], "jobs": jobs}),
+            json.dumps({"events": list(events)}),
+            json.dumps({"total_count": caches, "actions_caches": []}),
+            json.dumps({"pulls": pulls}),
+        ]
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stderr(io.StringIO()) as log:
+            summary = Path(folder) / "summary.md"
+            summary.touch()
+            ci = {
+                "GITHUB_REPOSITORY": "studio/repo",
+                "GITHUB_REF": "refs/heads/gh-readonly-queue/main/pr-12-" + "b" * 40,
+                "GITHUB_STEP_SUMMARY": str(summary),
+                **(env or {}),
+            }
+            with (
+                unittest.mock.patch.dict(native.os.environ, ci, clear=True),
+                unittest.mock.patch.object(
+                    native.subprocess,
+                    "run",
+                    side_effect=[r if isinstance(r, Exception) else unittest.mock.Mock(stdout=r) for r in results],
+                ) as gh,
+            ):
+                left = native.without_passed_lanes(plan, "studio-tree-t-b")
+            self.calls = [" ".join(call.args[0]) for call in gh.call_args_list]
+            self.assertTrue(all(call.kwargs["check"] for call in gh.call_args_list))
+            return left, log.getvalue(), summary.read_text()
+
+    @staticmethod
+    def passed_jobs(plan: native.Plan) -> list[dict]:
+        """The jobs GitHub lists for a green pull request run of every job in `plan`."""
+
+        def job(name: str, steps: Sequence[str] = (), conclusion: str = "success") -> dict:
+            return {
+                "name": name,
+                "conclusion": conclusion,
+                "steps": [{"name": step, "conclusion": conclusion} for step in steps],
+            }
+
+        jobs = [job("plan"), job("Studio PR checks"), job("macos", conclusion="skipped")]
+        for lane, suffix, batches in (
+            ("ubuntu", "Ubuntu x64", plan["ubuntu_batches"]),
+            ("realtime", "RealtimeSanitizer", plan["realtime_batches"]),
+        ):
+            if lane in plan["jobs"]:
+                # GitHub cuts a job's name at 100 characters, so only the steps name every product.
+                jobs += [
+                    job(f"{suffix} ({batch})"[:100], [f"{p} · {suffix}" for p in batch.split()]) for batch in batches
+                ]
+            else:
+                jobs.append(job(suffix, conclusion="skipped"))
+        for lane, names in (
+            ("format", ["format"]),
+            ("python", ["Python checks"]),
+            ("modules", ["Shared C++ modules"]),
+            ("windows-modules", ["Shared C++ modules · Windows x64"]),
+            ("stage-app", ["stage-app / checks"]),
+            ("website", ["website / checks", "website / browser 1 of 2", "website / browser 2 of 2"]),
+            ("factory", ["factory / release-metadata"]),
+        ):
+            jobs += [job(name, conclusion="success" if lane in plan["jobs"] else "skipped") for name in names]
+        # Auto-merge queues the pull request while this one still waits.
+        return [*jobs, {"name": "Settle for auto-merge", "conclusion": None, "steps": []}]
+
+    def test_the_queue_leaves_out_only_linux_lanes_the_pull_request_passed_on_the_same_tree(self):
+        everything = native.plan_checks(CATALOGUE, None, event="merge_group")
+        left, log, summary = self.queue_plan(everything)
+        self.assertEqual(left["jobs"], ["windows-modules", "windows", "macos", "livecut", "factory"])
+        self.assertEqual(
+            self.calls,
+            [
+                "gh api repos/studio/repo/actions/artifacts?name=studio-tree-t-b",
+                "gh api repos/studio/repo/actions/runs/7",
+                "gh api repos/studio/repo/actions/runs/7/jobs?per_page=100",
+                "gh api repos/studio/repo/issues/12/events?per_page=100 --jq {events: [.[].event]}",
+                "gh api repos/studio/repo/actions/caches?ref=refs/pull/12/merge",
+                (
+                    "gh api repos/studio/repo/pulls?state=all&head=studio%3Afeat%2Fone "
+                    "--jq {pulls: [.[] | [.number, .base.ref]]}"
+                ),
+            ],
+        )
+        for told in (log, summary):
+            self.assertIn(self.PASSED_RUN, told)
+            self.assertIn("ubuntu, format, python, realtime, modules, stage-app, website", told)
+        self.assertEqual({**left, "jobs": everything["jobs"]}, everything, "Leaving out a lane changes no other's plan")
+
+    def test_a_lane_the_pull_request_did_not_pass_whole_runs_again(self):
+        plan = native.plan_checks(CATALOGUE, None, event="merge_group")
+
+        def change(name: str, step: str | None = None, conclusion: str | None = "failure") -> list[dict]:
+            jobs = self.passed_jobs(plan)
+            job = next(job for job in jobs if job["name"].startswith(name))
+            for result in [job] if step is None else [s for s in job["steps"] if s["name"] == step]:
+                result["conclusion"] = conclusion
+            return jobs
+
+        first = plan["ubuntu_batches"][0].split()[0]
+        for name, jobs, lane in (
+            ("one job of the lane failed", change("website / browser 2"), "website"),
+            ("one job of the lane was cancelled", change("Ubuntu x64 (", conclusion="cancelled"), "ubuntu"),
+            ("one job of the lane has not finished", change("RealtimeSanitizer (", conclusion=None), "realtime"),
+            ("the lane was skipped", change("Shared C++ modules", conclusion="skipped"), "modules"),
+            ("the lane is missing", [j for j in self.passed_jobs(plan) if j["name"] != "format"], "format"),
+            ("a product was not built", change("Ubuntu x64 (", f"{first} · Ubuntu x64", "skipped"), "ubuntu"),
+        ):
+            with self.subTest(name):
+                left, _, _ = self.queue_plan(plan, jobs=jobs)
+                self.assertEqual(
+                    [job for job in left["jobs"] if job in native.REUSABLE_LANES], [lane], "Only that lane runs again"
+                )
+        fewer = native.plan_checks(CATALOGUE, ["products/diptych/engine/src/engine.cpp"], event="merge_group")
+        left, _, _ = self.queue_plan(plan, jobs=self.passed_jobs(fewer))
+        self.assertIn("ubuntu", left["jobs"], "The pull request built one product of the queue's many")
+        left, _, _ = self.queue_plan(fewer)
+        self.assertNotIn("ubuntu", left["jobs"])
+        untested: native.Plan = {
+            **fewer,
+            "jobs": [job for job in fewer["jobs"] if job != "realtime"],
+            "realtime_batches": [],
+        }
+        left, _, _ = self.queue_plan(fewer, jobs=self.passed_jobs(untested))
+        self.assertIn("realtime", left["jobs"], "Most pull requests leave RealtimeSanitizer to the queue")
+
+    def test_any_doubt_about_the_pull_request_run_tests_everything(self):
+        plan = native.plan_checks(CATALOGUE, None, event="merge_group")
+        jobs = self.passed_jobs(plan)
+        ungated = [{**j, "conclusion": "failure"} if j["name"] == native.GATE else j for j in jobs]
+        refused = subprocess.CalledProcessError(1, "gh")
+        found, run = json.dumps({"artifacts": [{"id": 1, "workflow_run": {"id": 7}}]}), json.dumps({"id": 7})
+        none = json.dumps({"total_count": 0, "jobs": []})
+        cases: list[tuple[str, dict[str, Any], str]] = [
+            ("no run recorded this tree and base", {"records": []}, "no pull request's run tested this tree"),
+            ("a queue or main run", {"event": "merge_group"}, "is not a pull request's"),
+            ("another workflow", {"path": ".github/workflows/other.yml"}, "is another workflow's"),
+            ("a fork", {"head_repository": {"full_name": "someone/repo"}}, "comes from a fork"),
+            ("a deleted fork", {"head_repository": None}, "TypeError"),
+            (
+                "another pull request",
+                {"pull_requests": [{"number": 1, "head": {"sha": "a1"}}]},
+                "did not test the queued",
+            ),
+            ("a pull request into another branch", {"pulls": [(12, "other")]}, "another pull request of its branch"),
+            (
+                "a second pull request of the branch, closed or not",
+                {"pulls": [(13, "other"), (12, "main")]},
+                "another pull request of its branch",
+            ),
+            ("a branch the queued pull request is not from", {"pulls": []}, "another pull request of its branch"),
+            ("a pull request pointed at main later", {"events": ["base_ref_changed"]}, "base changed"),
+            ("more events than were read", {"events": ["labeled"] * 100}, "base changed"),
+            ("a cache of the pull request's own", {"caches": 1}, "could read a cache"),
+            ("an earlier commit of the pull request", {"head_sha": "a0"}, "did not test the queued"),
+            ("a closed pull request", {"pull_requests": []}, "did not test the queued"),
+            ("no queue branch", {"env": {"GITHUB_REF": "refs/heads/main"}}, "place in main's queue"),
+            ("a run someone re-ran", {"run_attempt": 2}, "was run again"),
+            ("an old run", {"created_at": "2026-12-01T00:00:00Z"}, "is over 3:00:00 old"),
+            ("more jobs than a page", {"total_count": 101}, "has more jobs"),
+            ("a failed run", {"jobs": ungated}, "has not passed Studio PR checks"),
+            ("a run still going", {"jobs": [j for j in jobs if j["name"] != native.GATE]}, "has not passed"),
+            ("GitHub refuses the record", {"answers": [refused]}, "CalledProcessError"),
+            ("GitHub refuses the run", {"answers": [found, refused]}, "CalledProcessError"),
+            ("GitHub refuses the jobs", {"answers": [found, run, refused]}, "CalledProcessError"),
+            ("GitHub refuses the events", {"answers": [found, run, none, refused]}, "CalledProcessError"),
+            (
+                "GitHub refuses the caches",
+                {"answers": [found, run, none, '{"events": []}', refused]},
+                "CalledProcessError",
+            ),
+            ("GitHub hangs", {"answers": [subprocess.TimeoutExpired("gh", 60)]}, "TimeoutExpired"),
+            ("no gh", {"answers": [FileNotFoundError("gh")]}, "FileNotFoundError"),
+            ("an answer that is not JSON", {"answers": ["<html>"]}, "JSONDecodeError"),
+            ("an answer without the fields", {"answers": [found, run, "{}"]}, "KeyError"),
+        ]
+        for name, answer, reason in cases:
+            with self.subTest(name):
+                left, log, summary = self.queue_plan(plan, **answer)
+                self.assertEqual(left, plan)
+                self.assertIn("Testing everything", log)
+                self.assertIn(reason, log)
+                self.assertEqual(summary, "")
+
+    def test_the_newest_run_of_a_tree_answers_for_it(self):
+        plan = native.plan_checks(CATALOGUE, None, event="merge_group")
+        records = [{"id": n, "workflow_run": {"id": n * 10}} for n in (1, 3, 2)]
+        self.queue_plan(plan, records=records)
+        self.assertTrue(self.calls[1].endswith("/runs/30"), "An older pass must not hide a newer failure")
+
+    def test_a_record_names_one_tree_on_one_base(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+
+            def commit(text: str) -> None:
+                (root / "file").write_text(text)
+                identity = ["-c", "user.name=t", "-c", "user.email=t@t.invalid", "-c", "commit.gpgsign=false"]
+                subprocess.check_output(["git", "add", "file"], cwd=root)
+                subprocess.check_output(["git", *identity, "commit", "-q", "--allow-empty", "-m", text], cwd=root)
+
+            subprocess.check_output(["git", "init", "-q"], cwd=root)
+            commit("one")
+            one = native.record_name("a" * 40, root)
+            self.assertRegex(one, r"\Astudio-tree-[0-9a-f]{40}-a{40}\Z")
+            commit("two")
+            self.assertNotEqual(native.record_name("a" * 40, root), one)
+            commit("one")
+            self.assertEqual(native.record_name("a" * 40, root), one, "The merge commit differs, its tree does not")
+            self.assertNotEqual(
+                native.record_name("c" * 40, root), one, "Lint and format read the lines changed since the base"
+            )
+
+    def test_only_a_pull_request_run_records_its_tree_and_no_check_depends_on_it(self):
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        step = workflow[
+            workflow.index("      - name: Record the tree this run tests\n") : workflow.index("\n  format:\n")
+        ]
+        for line in (
+            "        if: github.event_name == 'pull_request'\n",
+            "        continue-on-error: true\n",
+            "          name: ${{ steps.plan.outputs.record }}\n",
+            "          path: ${{ runner.temp }}/plan.txt\n",
+            "          overwrite: true\n",
+        ):
+            self.assertIn(line, step)
+        for event, records in (("pull_request", True), ("merge_group", False), ("main", False)):
+            with self.subTest(event=event), contextlib.redirect_stdout(io.StringIO()) as out:
+                with unittest.mock.patch.object(sys, "argv", ["native.py", "plan", "--base", "HEAD", "--event", event]):
+                    native.main()
+                self.assertEqual(f"record={native.record_name('HEAD')}\n" in out.getvalue(), records)
+
+    def test_a_lane_the_queue_may_leave_out_runs_the_same_for_a_pull_request(self):
+        workflow = (native.ROOT / ".github/workflows/native.yml").read_text()
+        jobs: dict[str, str] = dict(
+            re.findall(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)", workflow[workflow.index("\njobs:\n") :])
+        )
+        self.assertIn(f"    name: {native.GATE}\n", jobs["required"])
+
+        def runs(lane: str) -> str:
+            called = re.findall(r"uses: \./(\.github/\S+)", jobs[lane])
+            files = {native.ROOT / (path if path.endswith(".yml") else f"{path}/action.yml") for path in called}
+            return jobs[lane] + "".join(f.read_text() for f in files if f.parent.name != "queue-guard")
+
+        by_event = re.compile(r"github\.event|GITHUB_EVENT|HBA_TEST_DEPTH")
+        # The same tree and base give both runs the same of these, but for the products: passed_lanes counts those.
+        same = {"jobs", "base", "lint_base", "lint_shared", "cache_only", "ubuntu_batches", "realtime_batches"}
+        for lane, name in native.REUSABLE_LANES.items():
+            with self.subTest(lane=lane):
+                text = runs(lane)
+                self.assertNotRegex(
+                    text,
+                    by_event,
+                    "Take the lane out of native.py's REUSABLE_LANES before a pull request may do less in it",
+                )
+                self.assertLessEqual(
+                    set(re.findall(r"needs\.plan\.outputs\.(\w+)", text)),
+                    same,
+                    "Take the lane out of REUSABLE_LANES if the plan can ask less of it for a pull request",
+                )
+                self.assertEqual(set(re.findall(r"runs-on: (\S+)", text)), {"ubuntu-26.04"})
+                if "uses: ./.github/workflows/" in jobs[lane]:
+                    self.assertEqual(name, lane, "A called workflow's jobs are listed as `<job> / <its job>`")
+                else:
+                    self.assertEqual(re.findall(r"(?m)^    name: (.+)$", jobs[lane]) or [lane], [name])
 
     def test_every_selected_livecut_mac_build_runs_its_tests(self):
         workflow = (native.ROOT / ".github/workflows/livecut.yml").read_text()
@@ -1637,6 +1940,14 @@ class NativeQualityTests(unittest.TestCase):
                 self.assertFalse(passes(merge_group, missing=job))
                 for result in ("failure", "skipped", "cancelled"):
                     self.assertFalse(passes(merge_group, {job: result}))
+        left, _, _ = self.queue_plan(merge_group)
+        self.assertTrue(passes(left))
+        for job in merge_group["jobs"]:
+            with self.subTest(left=job):
+                if job in left["jobs"]:
+                    self.assertFalse(passes(left, missing=job) or passes(left, {job: "skipped"}))
+                else:
+                    self.assertFalse(passes(left, {job: "failure"}), "A lane left out must not have run")
         macos = native.plan_checks(CATALOGUE, [".github/workflows/macos-product.yml"], event="merge_group")
         self.assertTrue(passes(macos))
         self.assertFalse(passes(macos, {"macos": "failure"}))

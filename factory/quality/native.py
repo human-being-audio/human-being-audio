@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import functools
 import itertools
 import json
@@ -13,10 +14,11 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Literal, NamedTuple, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import catalog
@@ -46,6 +48,17 @@ class Plan(PlanBase):
     windows_batches: list[str]
     macos_batches: list[str]
     lint_shared: str
+
+
+class JobResult(NamedTuple):
+    name: str
+    conclusion: str | None
+    passed_steps: frozenset[str]
+
+
+class PassedRun(NamedTuple):
+    url: str
+    jobs: list[JobResult]
 
 
 class AllowanceRow(TypedDict):
@@ -1090,8 +1103,9 @@ def plan_checks(
     base: str | None = None,
     queue_passed: bool = False,
 ) -> Plan:
-    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing, so main's own
-    build repeats none of it when the queue passed every commit in its range (passed_by_queue)."""
+    """Only pull requests can shorten the checks. A merge group must pass main's plan before landing, here or in the
+    pull request's own run of the same tree (without_passed_lanes), so main's own build repeats none of it when the
+    queue passed every commit in its range (passed_by_queue)."""
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r}; expected one of {EVENTS}")
     if event == "pull_request":
@@ -1437,14 +1451,133 @@ def queue_heads() -> set[str]:
 
 
 def passed_by_queue(base: str | None, green: Collection[str], cwd: Path = ROOT) -> bool:
-    """Whether the merge queue passed every commit since `base`. The queue plans a candidate as main_checks does and
-    main then moves to that very commit, so the head of a green queue run (`green`) is a tree main need not test
-    again. No base, no commits or one commit without a green run answers no."""
+    """Whether the merge queue passed every commit since `base`. The queue plans a candidate as main_checks does, leaves
+    out only what a pull request's run passed on that very tree (without_passed_lanes), and main then moves to that
+    very commit, so the head of a green queue run (`green`) is a tree main need not test again. No base, no commits or
+    one commit without a green run answers no."""
     if not base:
         return False
     found = subprocess.run(["git", "rev-list", f"{base}..HEAD"], cwd=cwd, check=False, capture_output=True, text=True)
     commits = found.stdout.split()
     return found.returncode == 0 and bool(commits) and set(commits) <= set(green)
+
+
+GATE = "Studio PR checks"
+# The lanes a queue run may leave to the pull request's own run, and what each calls its jobs: these run the same steps,
+# at the same depth, for both. Windows, macOS and Livecut sample or skip their tests for a pull request, and the factory
+# job compiles the gain study for one only when the change reaches it.
+REUSABLE_LANES = {
+    "ubuntu": "Ubuntu x64",
+    "format": "format",
+    "python": "Python checks",
+    "realtime": "RealtimeSanitizer",
+    "modules": "Shared C++ modules",
+    "stage-app": "stage-app",
+    "website": "website",
+}
+# The runner image, Ubuntu's packages and the releases that the Python and website tests read all move on, so an older
+# pass says less about now.
+REUSE_WITHIN = datetime.timedelta(hours=3)
+# The most of a pull request's events that GitHub gives at once.
+EVENTS_READ = 100
+
+
+def record_name(base: str | None, cwd: Path = ROOT) -> str:
+    """What a pull request's run calls the artifact that says which tree it tests, and against which commit: GitHub's
+    API gives such a run the pull request's head, never the merge it checked out. The same tree on the same base is the
+    same change, so both runs select, lint and format-check the same lines."""
+    tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=cwd, text=True).strip()
+    return f"studio-tree-{tree}-{base}"
+
+
+def passed_by_pull_request(record: str) -> PassedRun | None:
+    """The green run that left `record`, the queue candidate's tree and base, for the queued pull request.
+    None, which tests everything, when GitHub does not answer or the newest such run leaves any doubt. An earlier
+    commit's run is in doubt: it followed that commit's own workflow, which could name any tree. So is one against
+    another base, which followed that branch's workflow, and one that could read a cache only an earlier commit's
+    workflow can have saved. So is a run that someone re-ran: a check may have failed on this tree before it passed."""
+    try:
+        repo = os.environ["GITHUB_REPOSITORY"]
+        queued = re.fullmatch(r"refs/heads/gh-readonly-queue/main/pr-(\d+)-\w+", os.environ["GITHUB_REF"])
+        if not queued:
+            raise ValueError(f"{os.environ['GITHUB_REF']} is not a pull request's place in main's queue")
+        number = int(queued[1])
+
+        def read(path: str, *options: str) -> dict:
+            command = ["gh", "api", f"repos/{repo}/{path}", *options]
+            answer = subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=60)
+            return json.loads(answer.stdout)
+
+        records = read(f"actions/artifacts?name={record}")["artifacts"]
+        if not records:
+            raise ValueError("no pull request's run tested this tree on this base")
+        run = read(f"actions/runs/{max(records, key=lambda found: found['id'])['workflow_run']['id']}")
+        listed = read(f"actions/runs/{run['id']}/jobs?per_page=100")
+        jobs = [
+            JobResult(
+                job["name"],
+                job["conclusion"],
+                frozenset(step["name"] for step in job["steps"] if step["conclusion"] == "success"),
+            )
+            for job in listed["jobs"]
+        ]
+        history = read(f"issues/{number}/events?per_page={EVENTS_READ}", "--jq", "{events: [.[].event]}")["events"]
+        caches = read(f"actions/caches?ref=refs/pull/{number}/merge")["total_count"]
+        # Every one the run's branch ever had, closed ones too: the run says only which are open now.
+        branch = urllib.parse.quote(f"{repo.split('/')[0]}:{run['head_branch']}", safe="")
+        ever = read(f"pulls?state=all&head={branch}", "--jq", "{pulls: [.[] | [.number, .base.ref]]}")["pulls"]
+        # GitHub lists each open pull request with the head it has now, not the one the run tested.
+        heads = {(pr["number"], pr["head"]["sha"]) for pr in run["pull_requests"]}
+        created = datetime.datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        age = datetime.datetime.now(datetime.timezone.utc) - created
+        for trusted, doubt in (
+            (run["event"] == "pull_request", "is not a pull request's"),
+            (run["path"] == ".github/workflows/native.yml", "is another workflow's"),
+            (run["head_repository"]["full_name"] == repo, "comes from a fork"),
+            ((number, run["head_sha"]) in heads, "did not test the queued pull request's last commit"),
+            (ever == [[number, "main"]], "may have tested another pull request of its branch"),
+            (
+                len(history) < EVENTS_READ and not any("base" in event for event in history),
+                "may be from before the pull request's base changed",
+            ),
+            (caches == 0, "could read a cache its own pull request saved"),
+            (run["run_attempt"] == 1, "was run again"),
+            (age < REUSE_WITHIN, f"is over {REUSE_WITHIN} old"),
+            (listed["total_count"] == len(jobs), "has more jobs than were read"),
+            ((GATE, "success") in [(job.name, job.conclusion) for job in jobs], f"has not passed {GATE}"),
+        ):
+            if not trusted:
+                raise ValueError(f"{run['html_url']} {doubt}")
+        return PassedRun(run["html_url"], jobs)
+    except (OSError, subprocess.SubprocessError, ValueError, LookupError, TypeError, AttributeError) as error:
+        print(f"Testing everything because no earlier run can stand in: {error!r}", file=sys.stderr)
+        return None
+
+
+def passed_lanes(plan: Plan, jobs: Sequence[JobResult]) -> list[str]:
+    """The lanes of `plan` that `jobs`, an earlier run's of the same tree, passed whole: every job of the lane
+    succeeded and, in a lane of products, so did the step of each product the plan asks for."""
+
+    def passed(lane: str, name: str) -> bool:
+        ran = [job for job in jobs if job.name == name or job.name.startswith((f"{name} (", f"{name} / "))]
+        steps = {step for job in ran for step in job.passed_steps}
+        products = {"ubuntu": plan["products"], "realtime": plan["realtime"]}.get(lane, [])
+        return {job.conclusion for job in ran} == {"success"} and all(f"{p} · {name}" in steps for p in products)
+
+    return [lane for lane in plan["jobs"] if lane in REUSABLE_LANES and passed(lane, REUSABLE_LANES[lane])]
+
+
+def without_passed_lanes(plan: Plan, record: str) -> Plan:
+    """The queue's `plan` less the lanes that the pull request's own run passed on the candidate's very tree."""
+    run = passed_by_pull_request(record)
+    lanes = passed_lanes(plan, run.jobs) if run else []
+    if not run or not lanes:
+        return plan
+    note = f"Not run again, because {run.url} passed them on this tree: {', '.join(lanes)}."
+    print(note, file=sys.stderr)
+    with open(os.environ.get("GITHUB_STEP_SUMMARY", os.devnull), "a", encoding="utf-8") as summary:
+        summary.write(note + "\n")
+    return {**plan, "jobs": [job for job in plan["jobs"] if job not in lanes]}
 
 
 def main_checks(
@@ -1855,6 +1988,11 @@ def main() -> None:
         action="store_true",
         help="with --event main: only refresh main's caches when the merge queue passed every commit since --base",
     )
+    plan.add_argument(
+        "--trust-pull-request",
+        action="store_true",
+        help="with --event merge_group: leave out the Linux lanes the pull request's own run passed on this very tree",
+    )
     number = actions.add_parser("places", help="number a batch's products as step outputs for its lane's steps")
     number.add_argument("lane", choices=tuple(BATCH))
     number.add_argument("products", nargs="*")
@@ -1897,6 +2035,10 @@ def main() -> None:
             keys_changed=lambda path: cache_keys_changed(args.base, path),
             queue_passed=args.trust_queue and passed_by_queue(args.base, queue_heads()),
         )
+        if args.trust_pull_request:
+            result = without_passed_lanes(result, record_name(args.base))
+        if args.event == "pull_request":
+            print(f"record={record_name(args.base)}")
         for name, value in result.items():
             print(f"{name}={json.dumps(value, separators=(',', ':'))}")
     elif args.action == "places":

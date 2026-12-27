@@ -2,7 +2,8 @@ name: Studio checks
 on:
   pull_request:
   merge_group:
-  # Only pull requests sample. The queue runs main's checks on each candidate before merging.
+  # Only pull requests sample. Each queue candidate passes main's checks before merging: the queue runs them all, less
+  # the Linux lanes that the pull request's own run passed on that very tree (native.py without_passed_lanes).
   # Only main saves caches. A cache from a merge-queue branch cannot be read by later runs. On
   # 2026-12-07 such copies held 4.6 GB of the repository's 10 GB while main's were evicted. Measured the same day:
   # started by the merge itself, main's build held 14 of the account's 20 runners while the next pull request's checks
@@ -31,6 +32,8 @@ jobs:
     permissions:
       actions: write
       contents: read
+      # Whether a queued pull request ever changed its base (native.py passed_by_pull_request).
+      pull-requests: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
       ubuntu_batches: ${{ steps.plan.outputs.ubuntu_batches }}
@@ -82,15 +85,27 @@ jobs:
       - id: plan
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || steps.green.outputs.sha }}
-          TRUST_QUEUE: ${{ github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' || '' }}
+          TRUST: ${{ github.event_name == 'merge_group' && '--trust-pull-request' || github.event_name == 'workflow_dispatch' && !inputs.full && '--trust-queue' || '' }}
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event_name || 'main' }}
         run: |
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" ${TRUST_QUEUE:+"$TRUST_QUEUE"} >> "$GITHUB_OUTPUT"
+          python3 factory/quality/native.py plan --base "$BASE" --event "$EVENT" ${TRUST:+"$TRUST"} > "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
           # An empty lint base checks every translation unit (main's build). Pull requests and the merge queue use
           # Ninja's deps log to lint every changed unit and every unit that reads a changed header.
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then echo "lint_base=$BASE" >> "$GITHUB_OUTPUT"; fi
+      # The artifact's name is what the queue looks up; the plan inside is for people. Without it the queue tests
+      # everything, so a failed upload fails nothing.
+      - name: Record the tree this run tests
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.plan.outputs.record }}
+          path: ${{ runner.temp }}/plan.txt
+          retention-days: 1
+          overwrite: true
 
   format:
     needs: plan
