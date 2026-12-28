@@ -2074,8 +2074,8 @@ class NativeQualityTests(unittest.TestCase):
         own = [f"products/{p}/engine/a.cpp" for p in plugins]
         message = (
             "Under GitHub Team the org gets 60 concurrent standard jobs and 5 macOS jobs: macOS stays <= 5 jobs "
-            "(4 batches + Livecut) while Ubuntu runs 6 batches of 6, Windows 4 batches of 8, and RealtimeSanitizer "
-            "3 batches of 11. Past these counts, add places to the lane's job and raise native.BATCH."
+            "(4 batches + Livecut) while Ubuntu runs 6 batches of 6, Windows 4 batches of 9, and RealtimeSanitizer "
+            "3 batches of 12. Past these counts, add places to the lane's job and raise native.BATCH."
         )
         # (changes, event, the most jobs each lane may plan, the most jobs the whole build may plan)
         cases: tuple[tuple[list[str] | None, native.Event, dict[native.Lane, int], int], ...] = (
@@ -2456,7 +2456,7 @@ class NativeQualityTests(unittest.TestCase):
         )
         self.assertEqual(
             native.affected(CATALOGUE, ["modules/core/testing/allocations.cpp"]),
-            ["skewline", "hba-g96", "kymogram", "kindred", "wakefield"],
+            ["skewline", "hba-g96", "kymogram", "kindred", "wakefield", "timeslip"],
         )
         # Headers included via a product's shared module test source (e.g. pole-field -> DspModulesTests.cpp) are caught.
         self.assertEqual(

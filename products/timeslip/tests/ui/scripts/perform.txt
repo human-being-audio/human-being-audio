@@ -1,0 +1,52 @@
+# Interactive performance test: 12-slot pad selection & slide-across, MIDI toggle, TIME/GATE mode toggle,
+# canvas curve edit and macro modulation at rest.
+focus 0
+tick 10
+expect slot 0 0.01
+expect midiNotes 0 0.01
+
+# Stage starts below 56 px TopBar: SlotMatrix is at x = 914..1220, y = 56 + 76..334 (124..382).
+# Row 0 Col 1 (Slot 2) center is roughly (1067, 155).
+down 1067 155
+up 1067 155
+expect slot 1 0.01
+
+# Slide-across triggering: press Row 1 Col 0 (Slot 4: 965, 220), drag across to Row 1 Col 1 (Slot 5: 1067, 220).
+down 965 220
+expect slot 3 0.01
+drag 1067 220
+up 1067 220
+expect slot 4 0.01
+
+# Click MIDI toggle button (x = 1196, y = 56 + 59 = 107) on and back off.
+down 1196 107
+up 1196 107
+expect midiNotes 1 0.01
+down 1196 107
+up 1196 107
+expect midiNotes 0 0.01
+
+# Switch to GATE curve editing (x = 466, y = 56 + 24 = 72) and back to TIME (x = 410, y = 72).
+down 466 72
+up 466 72
+tick 4
+down 410 72
+up 410 72
+tick 4
+
+# Double-click on SlipCanvas (x = 420, y = 240) to add a breakpoint, then drag it vertically and release.
+dbl 420 240
+up 420 240
+down 420 240
+drag 420 200
+up 420 200
+tick 4
+
+# Macro 1 at 50% modulates resting timeDepth (default init: timeDepth 1.0, Macro 1 -> -0.82 => 0.59).
+param macro1 0.5
+tick 4
+expect rest.timeDepth 0.59 0.02
+expect timeDepth 1.0 0.01
+param macro1 0
+
+expect gestures 0

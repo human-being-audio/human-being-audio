@@ -45,6 +45,7 @@ ROLES = {
         "drive-braid",
         "skewline",
         "wakefield",
+        "timeslip",
         "lumenverb",
         "sendust",
         "peak-mantle",

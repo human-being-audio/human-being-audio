@@ -231,6 +231,7 @@ MACOS_LONGEST_FIRST = (
     "hba-2x9",
     "skewline",
     "wakefield",
+    "timeslip",
     "hatflux",
     "resolvent",
     "lumenverb",
@@ -275,6 +276,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "varactor": 233,
         "skewline": 230,
         "wakefield": 230,
+        "timeslip": 215,
         "pole-field": 228,
         "prism-vein": 218,
         "drive-braid": 214,
@@ -313,6 +315,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "varactor": 174,
         "skewline": 173,
         "wakefield": 173,
+        "timeslip": 170,
         "peak-mantle": 170,
         "backplane": 164,
         "hba-2x9": 162,
@@ -344,6 +347,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "hba-2x9": 141,
         "skewline": 140,
         "wakefield": 140,
+        "timeslip": 138,
         "hitglide": 138,
         "vitrelith": 138,
         "phase-weld": 137,
@@ -375,6 +379,7 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
         "vitrelith": 18,
         "skewline": 17,
         "wakefield": 17,
+        "timeslip": 16,
         "subprint": 16,
         "torus-glide": 16,
         "drive-braid": 14,
@@ -396,8 +401,8 @@ LANE_SECONDS: dict[Lane, Mapping[str, int]] = {
 # each place. Under GitHub Team, the org has 60 concurrent standard jobs (Linux and Windows) and 5 concurrent macOS
 # jobs. A build of every product deals macOS 4 batches, which with Livecut's job fill those 5 and no more: macOS is the
 # lane that ends such a build (docs/ci-audit-2026-11-30.md, finding 18). Ubuntu uses 6 batches of 6, Windows 4 batches
-# of 8, and RealtimeSanitizer 3 batches of 11 (leaving ample headroom within the 60-job cap).
-BATCH: dict[Lane, int] = {"ubuntu": 6, "realtime": 11, "windows": 8, "macos": 9}
+# of 9, and RealtimeSanitizer 3 batches of 12 (leaving ample headroom within the 60-job cap).
+BATCH: dict[Lane, int] = {"ubuntu": 6, "realtime": 12, "windows": 9, "macos": 9}
 # Pull requests use the same batch sizes.
 PULL_REQUEST_BATCH: dict[Lane, int] = {**BATCH}
 # The plan's products that each lane's batches are dealt from.
