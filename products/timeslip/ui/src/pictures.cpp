@@ -99,41 +99,112 @@ float pictureKey(Context& ctx) {
     return k.asFloat();
 }
 
+namespace {
+void drawScan(Context& ctx, visage::Canvas& canvas, Graph& g, const Splice& live) {
+    auto& m = ctx.model;
+    const int start = hba::kit::choiceOf(ctx, P::spliceSlot);
+    const float offset = m.effective(P::padScan);
+    const float spacing = g.plotH() / kSlotCount;
+    const bool gate = live.gate > 0.0 && live.amount <= 0.0;
+    const auto ink = gate ? gateColour() : bandColour(2);
+    drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, {});
+    drawCaption(canvas, g, gate ? "PAD SCAN   /   GATE" : "PAD SCAN   /   TIME");
+    constexpr int steps = 192;
+    for (int i = 0; i < steps; ++i) {
+        const float x = static_cast<float>(i) / steps;
+        const float weight = static_cast<float>(live.weight(x));
+        if (weight > 0.0f)
+            vline(canvas, g.toX(x), g.plotY(), g.plotH(), g.plotW() / steps + 0.5f, withAlpha(ink, 0.075f * weight));
+    }
+    for (int i = 0; i <= kSlotCount; ++i) {
+        const int pad = (start + i) % kSlotCount;
+        const float row = static_cast<float>(i);
+        const float at = g.toY(row / kSlotCount);
+        const float share = std::max(0.0f, 1.0f - std::abs(offset - row));
+        const auto slot = m.slotData(pad);
+        const auto& shape = gate ? slot.gateCurve : slot.timeCurve;
+        const float bright = 0.52f + 0.48f * share;
+        if (spacing >= g.px(11) || i % 2 == 0)
+            caps(canvas, ctx, std::to_string(pad + 1), 0, at - g.px(6), g.px(12), bright, 8.5f, visage::Font::kRight,
+                 g.plotX() - g.px(8), share > 0.0f ? ink : ctx.theme.ink);
+        visage::Path ribbon;
+        for (int j = 0; j <= steps; ++j) {
+            const double phase = static_cast<double>(j) / steps;
+            const float x = g.toX(static_cast<float>(phase));
+            const float y = at - 0.35f * spacing *
+                                     hba::dsp::evaluate(shape, hba::dsp::frac(std::min(phase, 0.99999) + live.offset));
+            if (j == 0)
+                ribbon.moveTo(x, y);
+            else
+                ribbon.lineTo(x, y);
+        }
+        canvas.setColor(share > 0.0f ? withAlpha(ink, bright) : ctx.theme.inkA(0.35f));
+        canvas.stroke(ribbon, 0, 0, g.width(), g.height(), std::max(1.0f, g.px(1.0f + share)),
+                      visage::Path::Join::Round);
+    }
+    hline(canvas, g.plotX(), g.toY(offset / kSlotCount), g.plotW(), 1.0f, withAlpha(ink, 0.5f));
+}
+} // namespace
+
 void spliceGraph(Context& ctx, Graph& graph) {
+    graph.plotOnly = true;
     graph.setInsets(48.0f, 28.0f, 12.0f, 21.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
         auto& m = ctx.model;
         const bool multi = m.get(P::multiband) >= 0.5f;
         const Splice live = spliceFrom([&](P id) { return m.effective(id); });
         const Splice base = spliceFrom([&](P id) { return m.get(id); });
-        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
-        drawCaption(canvas, g, multi ? "SPLICE TIME   /   LOW  ·  MID  ·  HIGH" : "SPLICE TIME   /   CYCLE POSITION");
-        constexpr int count = 385;
-        const auto drawWindow = [&](const Splice& window, int band, bool outline) {
-            std::array<float, count> values{};
-            for (int i = 0; i < count; ++i) {
-                const double u = static_cast<double>(i) / (count - 1);
-                values[static_cast<std::size_t>(i)] =
-                    static_cast<float>(window.weight(u, band) * (outline ? 1.0 : window.amount));
+        if (ctx.spliceAxis == 2) {
+            drawScan(ctx, canvas, g, live);
+        } else {
+            const bool gate = ctx.spliceAxis == 1;
+            drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
+            const bool closed = gate && m.effective(P::gateDepth) <= 0.0f;
+            const auto title = gate ? "SPLICE GATE" : "SPLICE TIME";
+            drawCaption(canvas, g,
+                        std::string(title) + (closed  ? "   /   GATE DEPTH IS ZERO"
+                                              : multi ? "   /   LOW  ·  MID  ·  HIGH"
+                                                      : "   /   CYCLE POSITION"));
+            constexpr int count = 385;
+            const auto drawWindow = [&](const Splice& window, int band, bool outline) {
+                std::array<float, count> values{};
+                const double amount = outline ? 1.0 : gate ? window.gate : window.amount;
+                for (int i = 0; i < count; ++i) {
+                    const double u = static_cast<double>(i) / (count - 1);
+                    values[static_cast<std::size_t>(i)] = static_cast<float>(window.weight(u, band) * amount);
+                }
+                Trace trace;
+                trace.set(values, 0, 1);
+                trace.setTint(gate && !multi ? gateColour() : bandColour(band));
+                trace.draw(canvas, g, outline ? Look::ghost : Look::light, outline ? -1.0f : 0.0f,
+                           outline ? 0.48f : 0.93f);
+            };
+            drawWindow(base, 1, true);
+            if (multi) {
+                drawWindow(live, 0, false);
+                drawWindow(live, 2, false);
             }
-            Trace trace;
-            trace.set(values, 0, 1);
-            trace.setTint(bandColour(band));
-            trace.draw(canvas, g, outline ? Look::ghost : Look::light, outline ? -1.0f : 0.0f, outline ? 0.48f : 0.93f);
-        };
-        drawWindow(base, 1, true);
-        if (multi) {
-            drawWindow(live, 0, false);
-            drawWindow(live, 2, false);
+            drawWindow(live, 1, false);
         }
-        drawWindow(live, 1, false);
         if (m.sounding())
             vline(canvas, g.toX(m.visuals().engine.cyclePhase), g.plotY(), g.plotH(), 1.0f, ctx.theme.inkA(0.6f));
     };
     graph.watch = [&ctx] { return pictureKey(ctx); };
     graph.animate = [&ctx] { return ctx.model.sounding(); };
-    graph.describe = [](visage::Point u) { return "Center " + pct(u.x) + "  ·  Time " + pct(u.y); };
-    graph.addHandle(hba::kit::handle(ctx.model, "Center / Splice Time", P::spliceCenter, P::spliceAmount));
+    graph.describe = [&ctx](visage::Point u) {
+        std::string label = "Center " + pct(u.x) + "  ·  ";
+        if (ctx.spliceAxis == 2)
+            return label + "Scan +" + ctx.model.format(P::padScan, u.y * kSlotCount);
+        return label + (ctx.spliceAxis == 1 ? "Gate " : "Time ") + pct(u.y);
+    };
+    const auto add = [&](int axis, P param, const char* label) {
+        auto handle = hba::kit::handle(ctx.model, label, P::spliceCenter, param);
+        handle.shown = [&ctx, axis] { return ctx.spliceAxis == axis; };
+        graph.addHandle(std::move(handle));
+    };
+    add(0, P::spliceAmount, "Center / Splice Time");
+    add(1, P::spliceGate, "Center / Splice Gate");
+    add(2, P::padScan, "Center / Pad Scan");
 }
 
 void velocityGraph(Context& ctx, Graph& graph) {
@@ -148,8 +219,9 @@ void velocityGraph(Context& ctx, Graph& graph) {
         const int slotIdx = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1)
                                          : std::clamp(static_cast<int>(std::lround(m.get(P::slot))), 0, kSlotCount - 1);
         const SlotData slot = m.slotData(slotIdx);
-        const SlotData donor = m.slotData(hba::kit::choiceOf(ctx, P::spliceSlot));
-        const auto splice = spliceFrom([&](P id) { return m.effective(id); });
+        const ScanView scan(ctx);
+        const auto& donor = scan.first;
+        const auto splice = scan.apply(spliceFrom([&](P id) { return m.effective(id); }));
         const int lenIdx =
             slot.cycleOverride >= 0 ? slot.cycleOverride : static_cast<int>(std::lround(m.get(P::cycleLen)));
         const double cycQ = effectiveCycleQuarters(lenIdx, static_cast<int>(std::lround(m.get(P::cycleFeel))),
@@ -162,7 +234,8 @@ void velocityGraph(Context& ctx, Graph& graph) {
                   : BandScale::unity;
         const double depth = static_cast<double>(m.effective(P::timeDepth));
         const double scrub = static_cast<double>(m.effective(P::scrubOffset));
-        const auto baseSplice = spliceFrom([&](P id) { return m.get(id); });
+        const ScanView baseScan(ctx, false);
+        const auto baseSplice = baseScan.apply(spliceFrom([&](P id) { return m.get(id); }));
         const double restDepth = static_cast<double>(m.get(P::timeDepth));
         const double restScrub = static_cast<double>(m.get(P::scrubOffset));
 
@@ -171,7 +244,7 @@ void velocityGraph(Context& ctx, Graph& graph) {
         for (int i = 0; i < kPts; ++i) {
             const double ph = std::min(0.99999, static_cast<double>(i) / static_cast<double>(kPts - 1));
             restVel[static_cast<std::size_t>(i)] = static_cast<float>(
-                baseSplice.velocity(slot, donor, ph, cycQ, restDepth, restBandDepth, scale, restScrub));
+                baseSplice.velocity(slot, baseScan.first, ph, cycQ, restDepth, restBandDepth, scale, restScrub));
             liveVel[static_cast<std::size_t>(i)] =
                 static_cast<float>(splice.velocity(slot, donor, ph, cycQ, depth, bandDepth, scale, scrub));
         }
@@ -288,8 +361,9 @@ void gateGraph(Context& ctx, Graph& graph) {
         const int slotIdx = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1)
                                          : std::clamp(static_cast<int>(std::lround(m.get(P::slot))), 0, kSlotCount - 1);
         const SlotData slot = m.slotData(slotIdx);
-        const SlotData donor = m.slotData(hba::kit::choiceOf(ctx, P::spliceSlot));
-        const auto splice = spliceFrom([&](P id) { return m.effective(id); });
+        const ScanView scan(ctx);
+        const auto& donor = scan.first;
+        const auto splice = scan.apply(spliceFrom([&](P id) { return m.effective(id); }));
         const double depth = static_cast<double>(m.effective(P::gateDepth));
         const bool multi = m.get(P::multiband) >= 0.5f;
         const double mainDepth = multi ? depth * static_cast<double>(m.effective(P::midGate)) : depth;

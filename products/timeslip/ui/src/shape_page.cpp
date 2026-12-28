@@ -74,11 +74,18 @@ class ShapeTile final : public hba::kit::Hotspot, public hba::ui::HasNoMenu {
     }
     void focusChanged(bool focused, bool clicked) override {
         Hotspot::focusChanged(focused, clicked);
-        pointerFocus_ = focused && (clicked || hba::ui::FocusVisibility::pressing);
+        if (focused && (clicked || hba::ui::FocusVisibility::pressing))
+            ctx_.pointerTile = column_;
+        else if (focused && hba::ui::FocusVisibility::tabbing)
+            ctx_.pointerTile = -1;
     }
     bool keyPress(const visage::KeyEvent& key) override {
-        if (pointerFocus_ && (key.keyCode() == visage::KeyCode::Space || key.keyCode() == visage::KeyCode::Return))
+        using K = visage::KeyCode;
+        const auto code = key.keyCode();
+        if (ctx_.pointerTile == column_ && (code == K::Space || code == K::Return))
             return false;
+        if (!key.isMainModifier() && (code == K::Left || code == K::Right || code == K::Up || code == K::Down))
+            ctx_.pointerTile = -1;
         return Hotspot::keyPress(key);
     }
 
@@ -143,7 +150,6 @@ class ShapeTile final : public hba::kit::Hotspot, public hba::ui::HasNoMenu {
         return {editSlot(ctx_), ctx_.shapeBank, ctx_.gateLayer, ctx_.paired, ctx_.model.slotsRevision()};
     }
     Target held_{};
-    bool pointerFocus_ = false;
     Context& ctx_;
     int column_;
     int index_ = -1;

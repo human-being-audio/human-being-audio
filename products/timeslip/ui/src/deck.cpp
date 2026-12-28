@@ -69,15 +69,59 @@ std::unique_ptr<Page> timePage(Context& ctx) {
 
 std::unique_ptr<Page> splicePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "SPLICE", [&ctx] {
-        const int donor = hba::kit::choiceOf(ctx, P::spliceSlot);
-        return std::string(ctx.model.slotData(donor).name.view());
+        const auto pads = scanPosition(ctx);
+        if (blending(pads))
+            return "Pads " + scanLabel(pads);
+        const auto slot = ctx.model.slotData(pads.mix >= 0.995 ? pads.second : pads.first);
+        return hba::kit::fitText(ctx, slot.name.view(), ctx.px(kLeftW), 31.0f, Weight::semibold);
     });
     auto& p = *page;
-    p.setRole("Drag sideways to place the window and up to borrow more of the other pad’s timing.");
-    p.chooser(P::spliceSlot, "FROM PAD");
-    p.toggle(P::multiband, "Split low, mid and high");
-    p.chooser(P::slot, "PLAY PAD");
-    spliceGraph(ctx, p.display());
+    auto& graph = p.display();
+    spliceGraph(ctx, graph);
+    p.setRole("Drag across for position, up for the selected lane.");
+    using Button = hba::kit::TextButton;
+    constexpr std::array labels{"Time", "Gate", "Scan"};
+    std::array<Button*, labels.size()> lanes{};
+    for (std::size_t i = 0; i < lanes.size(); ++i) {
+        lanes[i] = &p.own<Button>(ctx, labels[i], [&ctx, &graph, i] {
+            if (!graph.held()) {
+                ctx.spliceAxis = static_cast<int>(i);
+                graph.redraw();
+            }
+        });
+    }
+    p.onTick = [&ctx, lanes, drawn = -1]() mutable {
+        if (drawn == ctx.spliceAxis)
+            return false;
+        drawn = ctx.spliceAxis;
+        for (std::size_t i = 0; i < lanes.size(); ++i) {
+            const bool selected = static_cast<int>(i) == drawn;
+            lanes[i]->setLook(selected ? Button::Look::primary : Button::Look::framed);
+            lanes[i]->setActive(selected);
+        }
+        return true;
+    };
+    p.onTick();
+    p.narrowRow({lanes.begin(), lanes.end()}, 44.0f);
+    auto& split = p.own<hba::kit::Toggle>(ctx, P::multiband, "Split low, mid and high");
+    p.narrowRow({&split}, 44.0f);
+    auto& from = p.own<hba::kit::Chooser>(ctx, P::spliceSlot, "FROM");
+    auto& play = p.own<hba::kit::Chooser>(ctx, P::slot, "PLAY");
+    p.narrowRow({&from, &play}, 44.0f);
+    auto& scan = p.value(P::padScan, "PAD SCAN", kLeftX, 212.0f, kLeftW);
+    p.onLayout = [layout = std::move(p.onLayout), &ctx, &p, &from, &play, &scan, &split, lanes] {
+        layout();
+        const float row = ctx.touch ? 46.0f : p.px(32.0f);
+        const float y = p.rowAfter(row);
+        const float left = p.px(kLeftX);
+        const float w = p.px(kLeftW);
+        for (std::size_t i = 0; i < lanes.size(); ++i)
+            lanes[i]->setBounds(left + static_cast<float>(i) * w / 3, y, w / 3 - p.px(5.0f), row - 2);
+        split.setBounds(left, y + row, w, row);
+        from.setBounds(left, y + 2 * row, 0.5f * w, row);
+        play.setBounds(left + 0.5f * w, y + 2 * row, 0.5f * w, row);
+        scan.setBounds(left, y + 3 * row, w, ctx.touch ? 46.0f : p.px(46.0f));
+    };
     p.valueAt(P::spliceAmount, "SPLICE TIME", 0, 0);
     p.valueAt(P::spliceGate, "SPLICE GATE", 1, 0);
     p.valueAt(P::spliceCenter, "CENTER", 0, 1);

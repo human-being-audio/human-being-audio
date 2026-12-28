@@ -27,7 +27,11 @@ For another knob or fader, right-click the target, choose **Learn MIDI CC**, the
 
 ### Moving between pads in Timeslip
 
-Put a different pair of shapes on each pad. Record **Slot** for the playing pad and **Splice Slot** for the one it borrows from. A drag in the Splice picture writes **Splice Center** horizontally and **Splice Time** vertically. **Splice Width**, **Splice Edge**, **Splice Offset**, **Splice Spread** and **Splice Gate** have their own lanes. Use Configure to expose them in Live. The curves themselves are preset and session edits.
+In the Timeslip VST3 default and Rack, bank 3 puts Slot, Splice Slot, Pad Scan, Splice Center, Splice Time and Splice Gate before Mix and Output. Bank 5 has the four remaining Splice controls followed by Time Depth, Gate Depth, Stereo Slip and Transient Keep.
+
+Put a different pair of shapes on each pad. Record **Slot** for the playing pad and **Splice Slot** for the start of the scan. On **Splice**, choose **Time**, **Gate** or **Scan**. If you use your own layout, enable Configure in Live and drag inside the graph to expose **Splice Center** horizontally and **Splice Time**, **Splice Gate** or **Pad Scan** vertically. **Splice Width**, **Splice Edge**, **Splice Offset** and **Splice Spread** have their own lanes. The shapes themselves travel with the preset or session.
+
+For one trip through the pads, raise **Splice Time** and draw a **Pad Scan** ramp from 0 to 12. The two ends meet. A value of 0.5 reads halfway between the starting pad and the next. For rhythmic modulation without changing the timing, keep both splice amounts at zero and route **Window** to filter cutoff. Record **Splice Center** to move that accent through the bar.
 
 ### Recording a matrix amount
 

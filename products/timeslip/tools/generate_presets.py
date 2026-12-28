@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "factory"))
-from macros_lib import line_routes, macro_problems, names_of, own_routes
+from macros_lib import line_routes, macro_problems, names_of, own_routes, route
 
 PRODUCT = Path(__file__).resolve().parent.parent
 OUT = PRODUCT / "presets"
@@ -413,6 +413,16 @@ def make_bank(theme: str, hero: tuple[str, str, str] | None = None, hero_pitch: 
 # Macro gesture library: each gesture is guaranteed audible across both halves of travel and level-safe.
 # Single capitalised word <= 9 letters.
 GESTURES = {
+    "Scout": "padScan 0.50",
+    "Anchor": "mod1Depth -1.0, spliceWidth -0.34",
+    "Station": "padScan 0.375, gateDepth 0.22",
+    "Breathe": "gateDepth -0.62, outputGain -0.22",
+    "Skid": "timeDepth 0.72, spliceAmount 0.88",
+    "Shift": "spliceOffset -0.45, cyclePhase 0.36",
+    "Drift": "padScan 0.42, spliceOffset 0.21",
+    "Bloom": "grainDensity 0.62, tilt 0.45",
+    "Rotate": "mod1Phase 1.0",
+    "Knock": "transientKeep 0.8, tilt 0.38, outputGain -0.17",
     "Travel": "spliceCenter -0.58, spliceOffset 0.21",
     "Widen": "spliceWidth 0.56, spliceAmount 0.22",
     "Fray": "spliceEdge 0.68, spliceOffset -0.30",
@@ -1691,6 +1701,146 @@ SPLICES = [
 ]
 
 
+# Keep the same twelve shapes as the corresponding Splice patches so a player can compare the moving pad.
+SCANS = [
+    (
+        "57-chasing-ghosts",
+        "Chasing Ghosts",
+        "Pad Scan",
+        ("Pair 3", None, 0.0),
+        {
+            "slot": "Slot 1",
+            "spliceSlot": "Slot 2",
+            "padScan": 1.0,
+            "motion": 1.0,
+            "mod1Rate": "2 bars",
+            "mod1Phase": 270.0,
+            "spliceCenter": 0.64,
+            "spliceWidth": 0.62,
+            "spliceEdge": 0.32,
+            "spliceAmount": 0.96,
+            "spliceGate": 0.86,
+            "gateDepth": 0.42,
+            "transientKeep": 0.23,
+            "declickMs": 5.5,
+            "filterOn": True,
+            "filterModel": "LP 12",
+            "filterCutoff": 2100.0,
+            "filterRes": 0.16,
+            "mix": 0.92,
+        },
+        "Scout Anchor Travel Tone Swing Trade Grit Slip",
+        [route("Mod 1", "padScan", 1 / 12), route("Window", "filterCutoff", 0.30)],
+    ),
+    (
+        "58-pocket-radio",
+        "Pocket Radio",
+        "Pad Scan",
+        ("Pair 4", None, 0.0),
+        {
+            "slot": "Slot 1",
+            "spliceSlot": "Slot 4",
+            "padScan": 1.5,
+            "timeDepth": 0.0,
+            "cycleLen": "1/2 bar",
+            "cycleSwing": 0.56,
+            "spliceCenter": 0.57,
+            "spliceWidth": 0.72,
+            "spliceEdge": 0.18,
+            "spliceAmount": 0.0,
+            "spliceGate": 1.0,
+            "gateDepth": 0.73,
+            "gateSmooth": 6.5,
+            "envSens": 8.0,
+            "envAttack": 14.0,
+            "envRelease": 220.0,
+            "motion": 1.0,
+            "mod1Rate": "1/2",
+            "mod1Feel": "Dotted",
+            "mod1Shape": "Triangle",
+            "outputGain": 1.6,
+        },
+        "Station Breathe Skid Shift Knock Speed Grit Mirror",
+        [
+            route("Mod 1", "padScan", 0.125),
+            route("Env", "padScan", 0.25, via="Window"),
+            route("Window", "tilt", 0.33),
+        ],
+    ),
+    (
+        "59-glass-relay",
+        "Glass Relay",
+        "Pad Scan",
+        ("Pair 8", None, 0.0),
+        {
+            "slot": "Slot 1",
+            "spliceSlot": "Slot 5",
+            "padScan": 2.0,
+            "cycleLen": "2 bars",
+            "readMode": "Sync Pitch",
+            "pitchShift": 7.0,
+            "grainSize": 52.0,
+            "grainDensity": 0.12,
+            "spliceCenter": 0.56,
+            "spliceWidth": 0.74,
+            "spliceEdge": 0.91,
+            "spliceAmount": 1.0,
+            "spliceGate": 0.82,
+            "gateDepth": 0.48,
+            "motion": 1.0,
+            "mod1Rate": "4 bars",
+            "mod1Phase": 270.0,
+            "mod2On": True,
+            "mod2Rate": "1 bar",
+            "mod2Shape": "Triangle",
+            "mix": 0.78,
+            "outputGain": 1.5,
+        },
+        "Drift Bloom Travel Sub Octave Flutter Blend Cloud",
+        [
+            route("Mod 1", "padScan", 1 / 6),
+            route("Mod 2", "spliceOffset", 0.12, via="Window"),
+            route("Window", "grainDensity", 0.72),
+        ],
+    ),
+    (
+        "60-twelve-turns",
+        "Twelve Turns",
+        "Pad Scan",
+        ("Pair 6", None, 0.0),
+        {
+            "slot": "Slot 7",
+            "spliceSlot": "Slot 12",
+            "padScan": 6.0,
+            "cycleLen": "3 beats",
+            "spliceCenter": 0.54,
+            "spliceWidth": 0.64,
+            "spliceEdge": 0.82,
+            "spliceAmount": 0.93,
+            "spliceGate": 0.87,
+            "gateDepth": 0.52,
+            "spliceSpread": 0.52,
+            "motion": 1.0,
+            "mod1Shape": "Saw Up",
+            "mod1Rate": "1 bar",
+            "multiband": True,
+            "lowTime": 0.0,
+            "lowGate": 0.0,
+            "subMono": True,
+            "transientKeep": 0.16,
+            "platterInertia": 2.5,
+            "mix": 0.93,
+        },
+        "Rotate Anchor Scatter Topbend Warp Swing Grit Mirror",
+        [
+            route("Mod 1", "padScan", 0.5),
+            # Only the shoulders of the window break up. Its centre leaves the borrowed sound clear.
+            route("Window", "drive", 0.72, [[0, 0, 0, "smooth"], [0.5, 1, 0, "smooth"], [1, 0, 0, "line"]]),
+        ],
+    ),
+]
+
+
 def generate(renderer: Path, work: Path) -> None:
     programs = []
     performance = []
@@ -1700,6 +1850,7 @@ def generate(renderer: Path, work: Path) -> None:
         BANKS[theme] = json.loads(subprocess.check_output([renderer, "--bank", str(number)]))
         params = {"slot": f"Slot {playing}", "spliceSlot": f"Slot {donor}", **settings}
         patches.append((stem, name, "Splice", (theme, None, 0.0), params, gestures, []))
+    patches.extend(SCANS)
     for stem, name, category, bank_spec, overrides, gestures, extra_routes in patches:
         theme, hero, hero_pitch = bank_spec
         data: dict = {

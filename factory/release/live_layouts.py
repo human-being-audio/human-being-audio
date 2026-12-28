@@ -29,6 +29,7 @@ SIGNATURE = {
     "backplane": "perfX perfY splitLowHz splitHighHz splitFocus splitMode",
     "cutline": "density swing dynamics velocity gateLen busCutoff busResonance busDrive",
     "livecut-redux": "procedure grid gate stutter filterCutoff filterQ",
+    "timeslip": "slot spliceSlot padScan spliceCenter spliceAmount spliceGate",
     "torus-glide": "padX padY timbre filterHz filterRes drive space",
 }
 OUTPUTS = ("mix", "outputGain", "outputDb", "output", "level")
@@ -61,6 +62,9 @@ def controls(slug: str) -> list[dict]:
         clocks = [f"lfo{i}{field}" for i in (1, 2) for field in ("Mode", "Rate", "Swing", "Shape")]
     if slug == "cutline":
         clocks = [f"motion{i}{field}" for i in (1, 2) for field in ("Feel", "Swing", "Shape", "Send")]
+    if slug == "timeslip":
+        window = "spliceWidth spliceEdge spliceOffset spliceSpread timeDepth gateDepth stereoSlip transientKeep"
+        featured = window.split() + featured
     keys = list(dict.fromkeys(front + [k for k in clocks if k in table] + featured + list(table)))[:64]
     return [
         {"name": table[key]["name"], "id": parameter_id(key), "x-slot": i // 4, "y-slot": i % 4}

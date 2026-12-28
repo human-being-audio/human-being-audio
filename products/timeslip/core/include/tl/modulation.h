@@ -38,6 +38,7 @@ enum class ModSource : std::uint8_t {
     macro6,
     macro7,
     macro8,
+    window,
     count
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
@@ -56,11 +57,12 @@ struct ModSourceInfo {
 };
 
 inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
-    {"Off", "", false},      {"Mod 1", "M1", true},   {"Mod 2", "M2", true},    {"Mod 3", "M3", true},
-    {"Mod 4", "M4", true},   {"Env", "Env", false},   {"Platter", "Vel", true}, {"Key", "Key", true},
-    {"Bend", "Bnd", true},   {"Wheel", "Whl", false}, {"Slide", "Sld", true},   {"Pressure", "AT", false},
-    {"Macro 1", "1", false}, {"Macro 2", "2", false}, {"Macro 3", "3", false},  {"Macro 4", "4", false},
-    {"Macro 5", "5", false}, {"Macro 6", "6", false}, {"Macro 7", "7", false},  {"Macro 8", "8", false},
+    {"Off", "", false},       {"Mod 1", "M1", true},   {"Mod 2", "M2", true},    {"Mod 3", "M3", true},
+    {"Mod 4", "M4", true},    {"Env", "Env", false},   {"Platter", "Vel", true}, {"Key", "Key", true},
+    {"Bend", "Bnd", true},    {"Wheel", "Whl", false}, {"Slide", "Sld", true},   {"Pressure", "AT", false},
+    {"Macro 1", "1", false},  {"Macro 2", "2", false}, {"Macro 3", "3", false},  {"Macro 4", "4", false},
+    {"Macro 5", "5", false},  {"Macro 6", "6", false}, {"Macro 7", "7", false},  {"Macro 8", "8", false},
+    {"Window", "Win", false},
 }};
 
 constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {

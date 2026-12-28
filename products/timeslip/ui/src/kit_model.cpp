@@ -17,6 +17,7 @@ ModSourceValues heldMidi(const Visuals& visuals) {
 } // namespace
 
 void Kit::engrave(const hba::kit::Engrave<ParamId>& engrave) {
+    engrave(ParamId::padScan, 1.0f, 0.125f);
     engrave(ParamId::pitchShift, 12.0f, 1.0f);
     engrave(ParamId::cyclePhase, 90.0f, 15.0f, 1.2f);
     engrave(ParamId::inputGain, 6.0f, 1.0f);

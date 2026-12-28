@@ -99,6 +99,7 @@ class Engine {
         double smoothDelay = 0.0;
         double prevTarget = 0.0;
         double prevVel = 1.0;
+        double scanSpeed = 0.0;
         double altDelay = 0.0;
         double altVel = 1.0;
         double xfadePos = 1.0; // 1.0 = steady on main head, <1.0 = fading from alt -> main
@@ -121,11 +122,12 @@ class Engine {
     float readCubic(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING;
     float readSinc(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING;
     float readSample(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING;
-    float processHead(const RingBuffer& ring, HeadReader& head, double targetDelay, double targetVel, ReadMode mode,
-                      double pitchRatio, double inertiaCoef, double declickSamples, double grainSamples,
+    float processHead(const RingBuffer& ring, HeadReader& head, double targetDelay, double targetVel, double scanSpeed,
+                      ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples, double grainSamples,
                       double grainShimmer, double flutterSamples, double jumpThreshold) const noexcept HBA_NONBLOCKING;
-    void updateSlotMachine(const Params& params, double ppq, int numSamples,
-                           double quartersPerSample) noexcept HBA_NONBLOCKING;
+    void updateSlotMachine(const Params& params, double ppq) noexcept HBA_NONBLOCKING;
+    void processSlice(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
+                      const float* scLeft, const float* scRight, bool first) noexcept HBA_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
     int qualityFactor_ = 4;
@@ -137,7 +139,7 @@ class Engine {
     static_assert(std::atomic<double>::is_always_lock_free);
 
     static constexpr auto kSpliceFirst = static_cast<std::size_t>(ParamId::spliceAmount);
-    static constexpr auto kSpliceCount = static_cast<std::size_t>(ParamId::spliceGate) + 1 - kSpliceFirst;
+    static constexpr auto kSpliceCount = static_cast<std::size_t>(ParamId::padScan) + 1 - kSpliceFirst;
     std::array<hba::dsp::Ramp, kSpliceCount> spliceRamps_{};
     bool splicePrimed_ = false;
 
@@ -189,6 +191,7 @@ class Engine {
     double quantTotalQ_ = 0.0;
     bool slotEngaged_ = true;
     bool queuedEngage_ = true;
+    bool queuedShot_ = false;
     bool quantPending_ = false;
     bool oneShotActive_ = false;
     double oneShotRemainingQ_ = 0.0;

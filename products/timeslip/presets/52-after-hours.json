@@ -130,7 +130,8 @@
         "spliceEdge": 0.6,
         "spliceOffset": 0.0,
         "spliceSpread": 0.0,
-        "spliceGate": 0.93
+        "spliceGate": 0.93,
+        "padScan": 0.0
     },
     "macroNames": [
         "Travel",

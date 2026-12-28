@@ -144,8 +144,7 @@ TEST_CASE("A key is down until every channel holding it lets go, and a stray rel
           }) == "");
 }
 
-TEST_CASE("Splice records its eight host controls and clears them on restoring a pre-Splice session",
-          "[plugin][splice]") {
+TEST_CASE("Splice records its host controls and clears them on restoring a pre-Splice session", "[plugin][splice]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     auto p = std::make_unique<tl::PluginProcessor>();
     hba::host::setParameter(*p, "timeDepth", 0.64f);
@@ -157,7 +156,7 @@ TEST_CASE("Splice records its eight host controls and clears them on restoring a
         auto* parameter = p->state.getParameter(id);
         REQUIRE(parameter != nullptr);
         CHECK(parameter->isAutomatable());
-        CHECK(parameter->getVersionHint() == 2);
+        CHECK(parameter->getVersionHint() == (row.id == tl::ParamId::padScan ? 3 : 2));
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
         parameter->setValueNotifyingHost(1.0f);
     }
@@ -257,4 +256,29 @@ TEST_CASE("A pad sweep through bypass cannot lose the last lift or a short latch
     p->postStagePad(6, false);
     CHECK(play());
     CHECK(visuals.engine.activeSlot == 6);
+}
+
+TEST_CASE("A saved Splice keeps its donor and clears only Pad Scan when that lane is missing", "[plugin][scan]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<tl::PluginProcessor>();
+    auto* scan = p->state.getParameter("padScan");
+    REQUIRE(scan != nullptr);
+    CHECK(scan->isAutomatable());
+    CHECK(scan->getVersionHint() == 3);
+    hba::host::setParameter(*p, "spliceSlot", 11);
+    hba::host::setParameter(*p, "spliceAmount", 0.64f);
+    hba::host::setParameter(*p, "padScan", 2.375f);
+    juce::MemoryBlock saved;
+    p->getStateInformation(saved);
+    auto old = p->state.copyState();
+    old.removeChild(old.getChildWithProperty("id", "padScan"), nullptr);
+    juce::MemoryBlock before;
+    juce::AudioProcessor::copyXmlToBinary(*old.createXml(), before);
+    p->setStateInformation(before.getData(), static_cast<int>(before.getSize()));
+    CHECK(scan->getValue() == 0.0f);
+    const auto params = p->currentParams();
+    CHECK(params[tl::ParamId::spliceSlot] == 11.0f);
+    CHECK(params[tl::ParamId::spliceAmount] == Catch::Approx(0.64f).margin(1e-6));
+    p->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    CHECK(scan->convertFrom0to1(scan->getValue()) == Catch::Approx(2.375f).margin(0.0001));
 }

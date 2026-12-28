@@ -1,0 +1,1271 @@
+{
+    "format": "timeslip-preset",
+    "version": 1,
+    "name": "Glass Relay",
+    "category": "Pad Scan",
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "slot": "Slot 1",
+        "playMode": "Always",
+        "launchQuant": "1/8",
+        "releaseQuant": "1/8",
+        "cycleLen": "2 bars",
+        "cycleFeel": "Straight",
+        "cycleSpeed": 1.0,
+        "cycleSwing": 0.5,
+        "cyclePhase": 0.0,
+        "timeDepth": 1.0,
+        "readMode": "Sync Pitch",
+        "pitchShift": 7.0,
+        "platterInertia": 4.0,
+        "declickMs": 4.0,
+        "transientKeep": 0.0,
+        "scrubOffset": 0.0,
+        "multiband": false,
+        "lowSplit": 140.0,
+        "highSplit": 2800.0,
+        "lowTime": 1.0,
+        "midTime": 1.0,
+        "highTime": 1.0,
+        "lowScale": "1×",
+        "midScale": "1×",
+        "highScale": "1×",
+        "subMono": false,
+        "stereoSlip": 0.0,
+        "grainSize": 52.0,
+        "grainDensity": 0.12,
+        "tapeFlutter": 0.0,
+        "gateDepth": 0.48,
+        "gateSmooth": 3.0,
+        "lowGate": 1.0,
+        "midGate": 1.0,
+        "highGate": 1.0,
+        "filterOn": false,
+        "filterModel": "LP 24",
+        "filterCutoff": 4800.0,
+        "filterRes": 0.2,
+        "filterShape": 0.5,
+        "filterVelTrack": 0.0,
+        "drive": 0.0,
+        "tilt": 0.0,
+        "mix": 0.78,
+        "inputGain": 0.0,
+        "outputGain": 1.5,
+        "limit": true,
+        "ceiling": -0.3,
+        "motion": 1.0,
+        "envSens": 6.0,
+        "envAttack": 12.0,
+        "envRelease": 200.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "glide": 40.0,
+        "envSource": "Input",
+        "midiNotes": false,
+        "mod1On": true,
+        "mod1Rate": "4 bars",
+        "mod1Phase": 270.0,
+        "mod1Depth": 1.0,
+        "mod1Shape": "Sine",
+        "mod1Follow": "Own",
+        "mod1Ratio": "×1",
+        "mod1Mode": "Sync",
+        "mod1Hz": 0.5,
+        "mod1Sustain": 1.0,
+        "mod1Loop": false,
+        "mod1Feel": "Straight",
+        "mod1Swing": 0.5,
+        "mod2On": true,
+        "mod2Rate": "1 bar",
+        "mod2Phase": 90.0,
+        "mod2Depth": 1.0,
+        "mod2Shape": "Triangle",
+        "mod2Follow": "Own",
+        "mod2Ratio": "×1",
+        "mod2Mode": "Sync",
+        "mod2Hz": 0.5,
+        "mod2Sustain": 1.0,
+        "mod2Loop": false,
+        "mod2Feel": "Straight",
+        "mod2Swing": 0.5,
+        "mod3On": false,
+        "mod3Rate": "1/4",
+        "mod3Phase": 180.0,
+        "mod3Depth": 1.0,
+        "mod3Shape": "Sine",
+        "mod3Follow": "Own",
+        "mod3Ratio": "×1",
+        "mod3Mode": "Sync",
+        "mod3Hz": 0.5,
+        "mod3Sustain": 1.0,
+        "mod3Loop": false,
+        "mod3Feel": "Straight",
+        "mod3Swing": 0.5,
+        "mod4On": false,
+        "mod4Rate": "1/8",
+        "mod4Phase": 270.0,
+        "mod4Depth": 1.0,
+        "mod4Shape": "Sine",
+        "mod4Follow": "Own",
+        "mod4Ratio": "×1",
+        "mod4Mode": "Sync",
+        "mod4Hz": 0.5,
+        "mod4Sustain": 1.0,
+        "mod4Loop": false,
+        "mod4Feel": "Straight",
+        "mod4Swing": 0.5,
+        "spliceSlot": "Slot 5",
+        "spliceAmount": 1.0,
+        "spliceCenter": 0.56,
+        "spliceWidth": 0.74,
+        "spliceEdge": 0.91,
+        "spliceOffset": 0.0,
+        "spliceSpread": 0.0,
+        "spliceGate": 0.82,
+        "padScan": 2.0
+    },
+    "macroNames": [
+        "Drift",
+        "Bloom",
+        "Travel",
+        "Sub",
+        "Octave",
+        "Flutter",
+        "Blend",
+        "Cloud"
+    ],
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "padScan",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 1",
+            "dest": "spliceOffset",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 2",
+            "dest": "grainDensity",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 2",
+            "dest": "tilt",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 3",
+            "dest": "spliceCenter",
+            "amount": -0.58
+        },
+        {
+            "source": "Macro 3",
+            "dest": "spliceOffset",
+            "amount": 0.21
+        },
+        {
+            "source": "Macro 4",
+            "dest": "pitchShift",
+            "amount": -0.5
+        },
+        {
+            "source": "Macro 4",
+            "dest": "tilt",
+            "amount": -0.35
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 5",
+            "dest": "pitchShift",
+            "amount": 0.5
+        },
+        {
+            "source": "Macro 5",
+            "dest": "grainDensity",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tapeFlutter",
+            "amount": 0.85
+        },
+        {
+            "source": "Macro 6",
+            "dest": "platterInertia",
+            "amount": 0.45
+        },
+        {
+            "source": "Macro 6",
+            "dest": "tilt",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.08
+        },
+        {
+            "source": "Macro 7",
+            "dest": "mix",
+            "amount": -0.72
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 8",
+            "dest": "grainSize",
+            "amount": 0.75
+        },
+        {
+            "source": "Macro 8",
+            "dest": "grainDensity",
+            "amount": 0.65
+        },
+        {
+            "source": "Macro 8",
+            "dest": "stereoSlip",
+            "amount": 0.45
+        },
+        {
+            "source": "Mod 1",
+            "dest": "padScan",
+            "amount": 0.16666667
+        },
+        {
+            "source": "Mod 2",
+            "dest": "spliceOffset",
+            "amount": 0.12,
+            "via": "Window"
+        },
+        {
+            "source": "Window",
+            "dest": "grainDensity",
+            "amount": 0.72
+        },
+        {
+            "source": "Wheel",
+            "dest": "scrubOffset",
+            "amount": 0.6
+        },
+        {
+            "source": "Pressure",
+            "dest": "filterRes",
+            "amount": 0.4
+        },
+        {
+            "source": "Platter",
+            "dest": "filterCutoff",
+            "amount": 0.25
+        }
+    ],
+    "slots": [
+        {
+            "name": "Micro Wow",
+            "time": [
+                [
+                    0.0,
+                    0.99875,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    0.994375,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    0.64,
+                    -0.1,
+                    "line"
+                ],
+                [
+                    0.09375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.25,
+                    0.64,
+                    -0.1,
+                    "line"
+                ],
+                [
+                    0.34375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.5,
+                    0.64,
+                    -0.1,
+                    "line"
+                ],
+                [
+                    0.59375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.75,
+                    0.64,
+                    -0.1,
+                    "line"
+                ],
+                [
+                    0.84375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Capstan",
+            "time": [
+                [
+                    0.0,
+                    0.99625,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.125,
+                    0.99125,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.3125,
+                    0.99875,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5625,
+                    0.99,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.75,
+                    0.99625,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.875,
+                    0.9925,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.5,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.15625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.1875,
+                    0.20000005,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.234375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.5,
+                    -0.5,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.65625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.6875,
+                    0.20000005,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.734375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Soft Lean",
+            "time": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.6875,
+                    0.96,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.9375,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.8,
+                    0.15,
+                    "line"
+                ],
+                [
+                    0.8125,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Shiver",
+            "time": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.25,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.3125,
+                    0.9775,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.375,
+                    0.9975,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.4375,
+                    0.98,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.75,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.8125,
+                    0.985,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.875,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.25,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.290625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.3125,
+                    0.29999995,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.353125,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.375,
+                    0.5,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.415625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.75,
+                    -0.3,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.790625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.8125,
+                    0.100000024,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.853125,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.875,
+                    0.5,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.915625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Late Hats",
+            "time": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.125,
+                    0.97625,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.25,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.375,
+                    0.9725,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.625,
+                    0.97625,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.75,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.875,
+                    0.985,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.125,
+                    -0.7,
+                    0.3,
+                    "line"
+                ],
+                [
+                    0.21875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.375,
+                    -0.7,
+                    0.3,
+                    "line"
+                ],
+                [
+                    0.46875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.625,
+                    -0.7,
+                    0.3,
+                    "line"
+                ],
+                [
+                    0.71875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.875,
+                    -0.7,
+                    0.3,
+                    "line"
+                ],
+                [
+                    0.96875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Pitch Tide",
+            "time": [
+                [
+                    0.0,
+                    0.90625,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.3125,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5625,
+                    0.875,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.8125,
+                    0.96875,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.9,
+                    -0.25,
+                    "line"
+                ],
+                [
+                    0.4375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.5,
+                    -0.9,
+                    -0.25,
+                    "line"
+                ],
+                [
+                    0.9375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Flinch",
+            "time": [
+                [
+                    0.0,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.1875,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.21875,
+                    0.95625,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.25,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.6875,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.71875,
+                    0.9725,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.75,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.1875,
+                    -0.8,
+                    0.5,
+                    "line"
+                ],
+                [
+                    0.25,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.6875,
+                    -0.8,
+                    0.5,
+                    "line"
+                ],
+                [
+                    0.75,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Pendulum Air",
+            "time": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.1875,
+                    0.8125,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.8125,
+                    0.8125,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.8,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.0625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.09375,
+                    -0.19999999,
+                    0.25,
+                    "line"
+                ],
+                [
+                    0.25,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.5,
+                    -0.8,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.59375,
+                    -0.19999999,
+                    0.25,
+                    "line"
+                ],
+                [
+                    0.75,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Drift Left",
+            "time": [
+                [
+                    0.0,
+                    0.8875,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.75,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.875,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.5,
+                    0.45,
+                    "line"
+                ],
+                [
+                    0.2375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.25,
+                    -0.5,
+                    0.45,
+                    "line"
+                ],
+                [
+                    0.4875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.5,
+                    -0.5,
+                    0.45,
+                    "line"
+                ],
+                [
+                    0.7375,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.75,
+                    -0.5,
+                    0.45,
+                    "line"
+                ],
+                [
+                    0.9875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Aftertouch",
+            "time": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.375,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.4375,
+                    0.96,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.5,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.875,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.9375,
+                    0.925,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.375,
+                    -0.64,
+                    -0.2,
+                    "line"
+                ],
+                [
+                    0.4875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.875,
+                    -0.64,
+                    -0.2,
+                    "line"
+                ],
+                [
+                    0.9875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "Halo",
+            "time": [
+                [
+                    0.0,
+                    0.96875,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.25,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.375,
+                    0.955,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.625,
+                    0.99375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.75,
+                    0.9625,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.3,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.15,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.1875,
+                    0.20000005,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.296875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.375,
+                    -0.6,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.625,
+                    0.0,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.71875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.75,
+                    -0.3,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        },
+        {
+            "name": "False Start",
+            "time": [
+                [
+                    0.0,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.0625,
+                    0.9,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.1875,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.4375,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.53125,
+                    0.9375,
+                    0.0,
+                    "smooth"
+                ],
+                [
+                    0.59375,
+                    1.0,
+                    0.0,
+                    "smooth"
+                ]
+            ],
+            "gate": [
+                [
+                    0.0,
+                    -0.8,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.0625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.078125,
+                    -0.3,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.171875,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.4375,
+                    -0.5,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.5625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ],
+                [
+                    0.578125,
+                    0.20000005,
+                    0.0,
+                    "line"
+                ],
+                [
+                    0.640625,
+                    1.0,
+                    0.0,
+                    "hold"
+                ]
+            ]
+        }
+    ]
+}

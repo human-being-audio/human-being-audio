@@ -59,6 +59,8 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     bool gateLayer = false;
     bool paired = false;
     int shapeBank = 0;
+    int pointerTile = -1;
+    int spliceAxis = 0;
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;
