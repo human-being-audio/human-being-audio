@@ -20,6 +20,7 @@
 #include <hba/dsp/transport_run.h>
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -66,12 +67,7 @@ class Engine {
 
     const TelemetrySnapshot& telemetry() const noexcept HBA_NONBLOCKING { return telemetry_; }
 
-    static constexpr std::array<ParamId, 8> kTailParams{{
-        ParamId::cycleLen,
-        ParamId::cycleFeel,
-        ParamId::cycleSpeed,
-        ParamId::timeDepth,
-        ParamId::scrubOffset,
+    static constexpr std::array<ParamId, 3> kTailParams{{
         ParamId::filterOn,
         ParamId::filterModel,
         ParamId::filterRes,
@@ -137,6 +133,13 @@ class Engine {
     int osLatency_ = 5;
     int maxDelaySamples_ = 48000;
     bool useSinc_ = true;
+    std::atomic<double> tapeTailSeconds_{0.0};
+    static_assert(std::atomic<double>::is_always_lock_free);
+
+    static constexpr auto kSpliceFirst = static_cast<std::size_t>(ParamId::spliceAmount);
+    static constexpr auto kSpliceCount = static_cast<std::size_t>(ParamId::spliceGate) + 1 - kSpliceFirst;
+    std::array<hba::dsp::Ramp, kSpliceCount> spliceRamps_{};
+    bool splicePrimed_ = false;
 
     std::array<std::array<float, kSincTaps>, kSincPhases> sincTable_{};
 

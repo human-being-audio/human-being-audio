@@ -8,7 +8,7 @@
 
 namespace tl {
 
-inline constexpr std::array<hba::core::ParamHelp, 71> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 79> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"slot", "Selects which of the twelve editable Time and Gate performance slots is playing."},
     {"playMode", "Sets whether the active slot runs continuously, only while held, toggled on latch or as a one-shot."},
@@ -80,6 +80,15 @@ inline constexpr std::array<hba::core::ParamHelp, 71> kParamHelp{{
     {"mod{n}Loop", "Repeats an Envelope-mode shape up to its sustain point while a note is held."},
     {"mod{n}Feel", "Plays the modulator length straight, dotted or as a triplet."},
     {"mod{n}Swing", "Delays every second sixteenth in Sync and Retrig from 50% straight up to 75%."},
+    {"spliceSlot", "Borrows this slot's Time and Gate curves while keeping the playing slot's pitch and clock."},
+    {"spliceAmount", "Blends the borrowed Time curve into the playing slot inside the Splice window."},
+    {"spliceCenter", "Moves the centre of the window around the cycle, wrapping across the downbeat."},
+    {"spliceWidth", "Sets how much of the cycle the window covers, from 2% up to the whole cycle."},
+    {"spliceEdge", "Softens both edges of the window, bending the read head between the two curves."},
+    {"spliceOffset", "Shifts both borrowed curves by part of a cycle, with positive values reading further along."},
+    {"spliceSpread", "Staggers the window across bands, with positive values bringing Low in early and High in late."},
+    {"spliceGate",
+     "Blends in the borrowed Gate inside the window independently of Splice Time, subject to Gate Depth."},
 }};
 
 } // namespace tl

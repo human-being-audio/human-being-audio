@@ -1,0 +1,58 @@
+tick 20
+down 635 492
+up 635 492
+tick 5
+down 295 619
+up 295 619
+tick 3
+down 576 561
+up 576 561
+tick 4
+expect pad.time 25
+expect pad.gate 25
+key Right
+key Return
+tick 3
+expect pad.time 26
+expect pad.gate 26
+key Left
+key Space
+tick 3
+expect pad.time 25
+expect pad.gate 25
+down 200 620
+up 200 620
+tick 2
+down 714 560
+up 714 560
+tick 5
+expect pad.time 25
+expect pad.gate 26
+down 232 443
+up 232 443
+tick 24
+down 526 613
+drag 741 560
+up 741 560
+tick 4
+expect spliceCenter 0.75 0.025
+expect spliceAmount 0.75 0.025
+expect gestures 0
+note on
+tick 8
+shot playing-splice.png
+note off
+tick 300
+still 6
+focus 5
+tick 20
+down 269 655
+up 269 655
+choose Replace Gate on all 12 pads with Breaks
+tick 4
+expect pad.time 25
+expect pad.gate 24
+param slot 11
+tick 5
+expect pad.gate 35
+expect gestures 0

@@ -71,6 +71,9 @@ TEST_CASE("Timeslip audio thread performs zero heap allocations across all read 
     for (int mode = 0; mode < 4; ++mode) {
         p.set(tl::ParamId::readMode, static_cast<float>(mode));
         for (int blk = 0; blk < 16; ++blk) {
+            p.set(tl::ParamId::spliceWidth, 1.0f);
+            p.set(tl::ParamId::spliceAmount, static_cast<float>(blk) / 15.0f);
+            p.set(tl::ParamId::spliceGate, static_cast<float>(blk) / 15.0f);
             const double ppq = static_cast<double>(blk) * 256.0 * (128.0 / 60.0 / 48000.0);
             engine.process(p, {128.0, ppq, true}, L.data(), R.data(), 256);
         }
@@ -469,4 +472,197 @@ TEST_CASE("Stereo Slip evaluates Right channel Freeze Grain at Right phase and m
     const double boostedRms = runGain(1.0f);
     // ModScale::automatic half-span for inputGain (-12..+12 dB) is 12 dB, so amount 0.5 => +6.0 dB.
     CHECK(20.0 * std::log10(boostedRms / baseRms) == Catch::Approx(6.0).margin(0.15));
+}
+
+TEST_CASE("Splice moves the read head at the blended speed only inside each stereo window", "[engine][splice]") {
+    using namespace tl;
+    using P = ParamId;
+    constexpr int samples = 24000;
+    constexpr double rate = 48000.0;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = makeSlot("Live", TimeMove::clean);
+    slots[3] = makeSlot("Borrow", TimeMove::halfTime, GateMove::open, 12.0f, 8);
+    engine.setSlots(slots);
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::macro1, P::spliceAmount, 1.0f);
+    engine.setRoutes(routes);
+    auto p = Params::defaults();
+    p.set(P::cycleLen, 1.0f);
+    p.set(P::platterInertia, 0.0f);
+    p.set(P::spliceCenter, 0.5f);
+    p.set(P::spliceWidth, 0.5f);
+    p.set(P::stereoSlip, 1.0f);
+    for (const float amount : {0.0f, 0.5f, 1.0f}) {
+        CAPTURE(amount);
+        engine.reset();
+        p.set(P::macro1, amount);
+        std::vector<float> left(2 * samples), right(2 * samples);
+        for (std::size_t i = 0; i < left.size(); ++i)
+            left[i] = right[i] =
+                static_cast<float>(0.3 * std::sin(2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / rate));
+        for (int pos = 0; pos < 2 * samples; pos += 64)
+            engine.process(p, {120.0, static_cast<double>(pos) / samples, true}, left.data() + pos, right.data() + pos,
+                           std::min(64, 2 * samples - pos));
+        const double frequency = 440.0 * (1.0 - 0.5 * amount);
+        CHECK(dominantHz(left, samples + 1200, 4096, rate, 180.0, 480.0) == Catch::Approx(440.0).margin(2.0));
+        CHECK(dominantHz(right, samples + 1200, 4096, rate, 180.0, 480.0) == Catch::Approx(frequency).margin(2.0));
+        CHECK(dominantHz(left, samples + 9200, 4096, rate, 180.0, 480.0) == Catch::Approx(frequency).margin(2.0));
+        CHECK(dominantHz(right, samples + 15300, 4096, rate, 180.0, 480.0) == Catch::Approx(440.0).margin(2.0));
+        CHECK(engine.telemetry().cycleQuarters == Catch::Approx(1.0));
+        CHECK(engine.telemetry().activeSlot == 0);
+    }
+}
+
+TEST_CASE("Splice can move only the gate, Low first and High last, leaving the middle of the phrase intact",
+          "[engine][splice]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = makeSlot("Live", TimeMove::clean);
+    slots[3] = makeSlot("Mute", TimeMove::halfTime);
+    slots[3].gateCurve.points[0].y = -1.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::cycleLen, 2.0f);
+    p.set(P::gateDepth, 1.0f);
+    p.set(P::multiband, 1.0f);
+    p.set(P::lowSplit, 400.0f);
+    p.set(P::midGate, 0.0f);
+    p.set(P::spliceCenter, 0.5f);
+    p.set(P::spliceWidth, 0.2f);
+    p.set(P::spliceSpread, 0.8f);
+    p.set(P::spliceGate, 1.0f);
+    constexpr int samples = 48000;
+    std::vector<float> low(samples), high(samples);
+    for (std::size_t i = 0; i < low.size(); ++i) {
+        const double phase = 2.0 * std::numbers::pi * static_cast<double>(i) / samples;
+        low[i] = static_cast<float>(0.3 * std::sin(60.0 * phase));
+        high[i] = static_cast<float>(0.3 * std::sin(11000.0 * phase));
+    }
+    for (int pos = 0; pos < samples; pos += 64)
+        engine.process(p, {120.0, 2.0 * pos / samples, true}, low.data() + pos, high.data() + pos, 64);
+    CHECK(rms(low, 12800, 3200) < 0.003);
+    CHECK(rms(high, 12800, 3200) > 0.2);
+    CHECK(rms(low, 22400, 3200) > 0.2);
+    CHECK(rms(high, 22400, 3200) > 0.2);
+    CHECK(rms(low, 32000, 3200) > 0.2);
+    CHECK(rms(high, 32000, 3200) < 0.003);
+}
+
+TEST_CASE("Splice automation ramps across uneven block boundaries and reset snaps to the new sound",
+          "[engine][splice]") {
+    using namespace tl;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = makeSlot("Live", TimeMove::clean);
+    slots[3] = makeSlot("Behind", TimeMove::clean);
+    slots[3].timeCurve.points[0].y = 0.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(ParamId::spliceWidth, 1.0f);
+    std::array<float, 256> left{}, right{};
+    engine.process(p, {120.0, 0.0, true}, left.data(), right.data(), 64);
+    p.set(ParamId::spliceAmount, 1.0f);
+    engine.process(p, {120.0, 0.0, true}, left.data(), right.data(), 1);
+    const double start = engine.telemetry().readDelayNorm;
+    CHECK(start > 0.0);
+    CHECK(start < 0.01);
+    engine.process(p, {120.0, 0.0, true}, left.data(), right.data(), 7);
+    CHECK(engine.telemetry().readDelayNorm == Catch::Approx(8.0 * start).margin(1e-6));
+    engine.process(p, {120.0, 0.0, true}, left.data(), right.data(), 256);
+    CHECK(engine.telemetry().readDelayNorm == Catch::Approx(0.5));
+    p.set(ParamId::spliceAmount, 0.0f);
+    engine.reset();
+    engine.process(p, {120.0, 0.0, true}, left.data(), right.data(), 1);
+    CHECK(engine.telemetry().readDelayNorm == 0.0f);
+}
+
+TEST_CASE("The host tail covers slow playback even before a long slot reaches the audio thread", "[engine][tail]") {
+    tl::Engine engine;
+    const auto p = tl::Params::defaults();
+    const double before = engine.tailSeconds(p, {});
+    auto slots = tl::defaultSlotBank();
+    slots[0].cycleOverride = 9;
+    engine.setSlots(slots);
+    CHECK(before >= 8.0);
+    CHECK(engine.tailSeconds(p, {}) == before);
+}
+
+TEST_CASE("A fast Splice edit keeps the outgoing tape head coasting through consecutive jumps", "[engine][splice]") {
+    using namespace tl;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = makeSlot("Live", TimeMove::clean);
+    slots[3] = makeSlot("Behind", TimeMove::clean);
+    slots[3].timeCurve.points[0].y = 0.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(ParamId::spliceWidth, 1.0f);
+    constexpr int edit = 49152;
+    std::vector<float> left(edit + 1024), right(left.size());
+    for (std::size_t i = 0; i < left.size(); ++i)
+        left[i] = right[i] =
+            static_cast<float>(0.3 * std::sin(2.0 * std::numbers::pi * 223.0 * static_cast<double>(i) / 48000.0));
+    for (int pos = 0; pos < static_cast<int>(left.size()); pos += 64) {
+        if (pos == edit)
+            p.set(ParamId::spliceAmount, 1.0f);
+        engine.process(p, {120.0, static_cast<double>(pos) / 24000.0, true}, left.data() + pos, right.data() + pos, 64);
+    }
+    double largest = 0.0;
+    for (std::size_t i = edit; i < left.size(); ++i)
+        largest = std::max(largest, std::abs(static_cast<double>(left[i] - left[i - 1])));
+    CHECK(largest < 0.02);
+}
+
+TEST_CASE("Returning from granular playback to Tape cannot replay a stale outgoing head", "[engine][splice]") {
+    using namespace tl;
+    for (const auto mode : {ReadMode::syncPitch, ReadMode::formant}) {
+        CAPTURE(mode);
+        Engine engine;
+        auto slots = defaultSlotBank();
+        slots[0] = makeSlot("Live", TimeMove::clean);
+        engine.setSlots(slots);
+        auto p = Params::defaults();
+        p.set(ParamId::readMode, static_cast<float>(mode));
+        std::array<float, 64> left{}, right{};
+        float peak = 0.0f;
+        // Pull back 2400 samples while silent. Only the last 1600 samples contain input,
+        // so no sound from either mode should have reached the output yet.
+        for (int b = 0; b < 400; ++b) {
+            if (b == 32)
+                p.set(ParamId::scrubOffset, -0.05f);
+            if (b == 390)
+                p.set(ParamId::readMode, static_cast<float>(ReadMode::tape));
+            left.fill(b < 375 ? 0.0f : 0.25f);
+            right = left;
+            engine.process(p, {120.0, b * 64.0 / 24000.0, true}, left.data(), right.data(), 64);
+            for (const float sample : left)
+                peak = std::max(peak, std::abs(sample));
+        }
+        CHECK(peak < 1.0e-6f);
+    }
+}
+
+TEST_CASE("Swing changes the speed of both the playing pad and a borrowed half-time line", "[engine][splice]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = slots[3] = makeSlot("Half", TimeMove::halfTime);
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::cycleLen, 1.0f);
+    p.set(P::cycleSwing, 0.75f);
+    p.set(P::spliceWidth, 1.0f);
+    for (float amount : {0.0f, 1.0f}) {
+        p.set(P::spliceAmount, amount);
+        engine.reset();
+        float left = 0.3f, right = 0.3f;
+        engine.process(p, {120.0, 0.125, true}, &left, &right, 1);
+        CHECK(engine.telemetry().platterVelocity == Catch::Approx(2.0 / 3.0).margin(0.001));
+        engine.process(p, {120.0, 0.425, true}, &left, &right, 1);
+        CHECK(engine.telemetry().platterVelocity == Catch::Approx(0.0).margin(0.001));
+    }
 }

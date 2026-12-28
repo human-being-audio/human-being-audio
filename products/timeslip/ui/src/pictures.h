@@ -21,6 +21,7 @@ inline constexpr Axis kTransferAxis{-1.0f, 1.0f};
 
 float pictureKey(Context& ctx);
 
+void spliceGraph(Context& ctx, Graph& graph);
 void velocityGraph(Context& ctx, Graph& graph);
 void crossoverGraph(Context& ctx, Graph& graph);
 void gateGraph(Context& ctx, Graph& graph);

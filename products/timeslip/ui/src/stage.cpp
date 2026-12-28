@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "panels.h"
 #include "pictures.h"
+#include "tl/splice.h"
 
 #include <hba/dsp/curve_ops.h>
 #include <hba/kit/controls.h>
@@ -40,6 +41,8 @@ struct Station {
     Focus focus;
 };
 constexpr std::array<Station, kStationCount> kStations{{
+    {"Shapes", Focus::shapes},
+    {"Splice", Focus::splice},
     {"Time", Focus::time},
     {"Bands", Focus::bands},
     {"Gate", Focus::gate},
@@ -71,6 +74,13 @@ std::string pct(float v) {
 std::string stationValue(Context& ctx, Focus f) {
     auto& m = ctx.model;
     switch (f) {
+    case Focus::shapes:
+        return std::string(bankName(ctx.gateLayer, ctx.shapeBank)) + (ctx.paired      ? "  /  Pair"
+                                                                      : ctx.gateLayer ? "  /  Gate"
+                                                                                      : "  /  Time");
+    case Focus::splice:
+        return "Pad " + std::to_string(hba::kit::choiceOf(ctx, ParamId::spliceSlot) + 1) + "   " +
+               pct(m.effective(ParamId::spliceAmount)) + "  /  " + pct(m.effective(ParamId::spliceGate));
     case Focus::time:
         return hba::kit::choiceName(ctx, static_cast<int>(ParamId::readMode)) + "  " +
                pct(m.effective(ParamId::timeDepth));
@@ -106,15 +116,17 @@ class SlipCanvas final : public Panel {
     ~SlipCanvas() override { finishEdit(); }
 
     void setEditingGate(bool gate) {
+        context_.gateLayer = gate;
         if (editingGate_ != gate) {
             finishEdit();
             editingGate_ = gate;
             redraw();
         }
     }
-    bool editingGate() const { return editingGate_; }
 
     void applyWholeOp(int op) {
+        if (context_.model.slotEditing())
+            return;
         const int idx = activeSlotIndex();
         SlotData slot = context_.model.slotData(idx);
         auto& curve = editingGate_ ? slot.gateCurve : slot.timeCurve;
@@ -140,14 +152,19 @@ class SlipCanvas final : public Panel {
     void tick() override {
         if (!isDrawing())
             return;
+        cancelStaleEdit();
+        setEditingGate(context_.gateLayer);
         const float k = pictureKey(context_);
-        if (k != drawnKey_ || editingGate_ != drawnGate_ || context_.model.sounding())
+        if (lastFocus_ != context_.focus || lastPair_ != context_.paired || k != drawnKey_ ||
+            editingGate_ != drawnGate_ || context_.model.sounding())
             redraw();
     }
 
     void mouseDown(const visage::MouseEvent& e) override {
+        if (context_.model.slotEditing())
+            return;
+        setEditingGate(context_.gateLayer);
         if (e.isRightButton()) {
-            finishEdit();
             openContextMenu(e.position);
             return;
         }
@@ -170,23 +187,27 @@ class SlipCanvas final : public Panel {
             }
             if (changed)
                 context_.model.setSlotData(idx, slot);
+            editRevision_ = context_.model.slotsRevision();
             redraw();
         }
     }
 
     void mouseDrag(const visage::MouseEvent& e) override {
+        cancelStaleEdit();
         if (!editing_ || !gesture_.active())
             return;
         SlotData slot = context_.model.slotData(editSlot_);
         auto& curve = editGate_ ? slot.gateCurve : slot.timeCurve;
         if (gesture_.drag(curve, plotArea(), {e.position.x, e.position.y}, e.isShiftDown())) {
             context_.model.setSlotData(editSlot_, slot);
+            editRevision_ = context_.model.slotsRevision();
             redraw();
         }
     }
 
     void mouseUp(const visage::MouseEvent& e) override {
-        if (!editing_)
+        cancelStaleEdit();
+        if (!editing_ || (!e.isCancelled() && e.button_id != visage::kMouseButtonLeft))
             return;
         if (!e.isCancelled()) {
             SlotData slot = context_.model.slotData(editSlot_);
@@ -201,6 +222,8 @@ class SlipCanvas final : public Panel {
     void draw(visage::Canvas& canvas) override {
         drawnKey_ = pictureKey(context_);
         drawnGate_ = editingGate_;
+        lastFocus_ = context_.focus;
+        lastPair_ = context_.paired;
         const auto& t = context_.theme;
         auto& m = context_.model;
         const auto area = plotArea();
@@ -214,26 +237,48 @@ class SlipCanvas final : public Panel {
         const int idx = activeSlotIndex();
         const SlotData slot = m.slotData(idx);
         const auto& eng = m.visuals().engine;
-        const int lenIdx =
-            slot.cycleOverride >= 0 ? slot.cycleOverride : static_cast<int>(std::lround(m.get(ParamId::cycleLen)));
+        const auto playing =
+            m.sounding() && eng.activeSlot != idx ? m.slotData(std::clamp(eng.activeSlot, 0, kSlotCount - 1)) : slot;
+        const int lenIdx = playing.cycleOverride >= 0 ? playing.cycleOverride
+                                                      : static_cast<int>(std::lround(m.get(ParamId::cycleLen)));
         const double cycQ = effectiveCycleQuarters(lenIdx, static_cast<int>(std::lround(m.get(ParamId::cycleFeel))),
                                                    static_cast<double>(m.effective(ParamId::cycleSpeed)));
-        const int beats = std::clamp(static_cast<int>(std::lround(cycQ)), 1, 16);
+        const bool countBeats = cycQ >= 1.0 && cycQ <= 16.0 && std::abs(cycQ - std::round(cycQ)) < 1.0e-6;
+        const int beats = countBeats ? static_cast<int>(std::lround(cycQ)) : 4;
 
-        // 1. Live input & output scrolling waveform backdrop inside the beat canvas.
-        const float midY = area.y + area.height * 0.5f;
+        using P = ParamId;
+        const auto splice = spliceFrom([&](P id) { return m.effective(id); });
+        const int source = hba::kit::choiceOf(context_, P::spliceSlot);
+        const auto donor = m.slotData(source);
+        const bool multi = m.get(P::multiband) >= 0.5f;
+        const bool window = splice.amount > 0.0 || splice.gate > 0.0 || context_.focus == Focus::splice;
+        const bool gateVisible = editingGate_ || context_.paired || m.effective(P::gateDepth) > 0.0f;
+        const unsigned accent = editingGate_ ? gateColour() : t.accent;
+        const auto midY = area.y + area.height * 0.5f;
         const float binW = area.width / static_cast<float>(kWaveBins);
         for (int b = 0; b < kWaveBins; ++b) {
+            const auto bin = static_cast<std::size_t>(b);
             const float x = area.x + static_cast<float>(b) * binW;
-            const float inH = std::clamp(eng.waveIn[static_cast<std::size_t>(b)], 0.0f, 1.0f) * area.height * 0.42f;
-            const float outH = std::clamp(eng.waveOut[static_cast<std::size_t>(b)], 0.0f, 1.0f) * area.height * 0.42f;
-            if (inH > 0.5f) {
-                canvas.setColor(t.inkA(0.085f));
-                canvas.rectangle(x, midY - inH, std::max(1.0f, binW - 0.5f), inH * 2.0f);
+            const auto u = (static_cast<double>(b) + 0.5) / kWaveBins;
+            if (window) {
+                const float mask = static_cast<float>(splice.weight(u));
+                canvas.setColor(withAlpha(bandColour(2), mask * 0.105f));
+                canvas.rectangle(x, area.y, binW, area.height);
+                canvas.setColor(withAlpha(bandColour(2), mask * 0.93f));
+                canvas.rectangle(x, area.y - px(5), binW, px(2.5f));
             }
-            if (outH > 0.5f) {
-                canvas.setColor(withAlpha(t.accent, 0.14f));
-                canvas.rectangle(x, midY - outH, std::max(1.0f, binW - 0.5f), outH * 2.0f);
+            const float input = std::clamp(eng.waveIn[bin], 0.0f, 1.0f) * area.height * 0.47f;
+            const float output = std::clamp(eng.waveOut[bin], 0.0f, 1.0f) * area.height * 0.47f;
+            const float w = std::max(1.0f, binW - 1.0f);
+            if (input > 0.5f) {
+                canvas.setColor(t.inkA(0.14f));
+                canvas.rectangle(x, midY - input, w, input);
+                hline(canvas, x, midY - input, w, 1.0f, t.inkA(0.37f));
+            }
+            if (output > 0.5f) {
+                canvas.setColor(withAlpha(accent, 0.24f));
+                canvas.rectangle(x, midY, w, output);
+                hline(canvas, x, midY + output, w, 1.0f, withAlpha(accent, 0.72f));
             }
         }
 
@@ -247,7 +292,10 @@ class SlipCanvas final : public Panel {
             if (major && s < subDiv) {
                 const int beatNum = s / (subDiv / beats) + 1;
                 char lbl[8];
-                std::snprintf(lbl, sizeof lbl, "%d", beatNum);
+                if (countBeats)
+                    std::snprintf(lbl, sizeof lbl, "%d", beatNum);
+                else
+                    std::snprintf(lbl, sizeof lbl, "%d%%", (beatNum - 1) * 25);
                 caps(canvas, context_, lbl, gx + px(3.0f), area.y + area.height + px(3.0f), px(12.0f), 0.42f, 8.2f);
             }
         }
@@ -257,73 +305,93 @@ class SlipCanvas final : public Panel {
             hline(canvas, area.x, gy, area.width, 1.0f, t.inkA(r == 0 || r == 4 ? 0.14f : 0.06f));
         }
 
-        // Reference diagonals: top-left to bottom-right = 0x freeze; top-left to mid-right = 0.5x half-time.
-        {
-            visage::Path freezeGuide;
-            freezeGuide.moveTo(area.x, area.y);
-            freezeGuide.lineTo(area.x + area.width, area.y + area.height);
-            canvas.setColor(t.inkA(0.11f));
-            canvas.stroke(freezeGuide, 0, 0, width(), height(), std::max(1.0f, px(1.0f)));
-
-            visage::Path halfGuide;
-            halfGuide.moveTo(area.x, area.y);
-            halfGuide.lineTo(area.x + area.width, area.y + area.height * 0.5f);
-            canvas.setColor(withAlpha(t.accent, 0.14f));
-            canvas.stroke(halfGuide, 0, 0, width(), height(), std::max(1.0f, px(1.0f)));
+        if (area.height > px(100)) {
+            caps(canvas, context_, "IN", px(6), midY - px(24), px(12), 0.55f, 8.4f, visage::Font::kRight,
+                 area.x - px(10));
+            caps(canvas, context_, "OUT", px(6), midY + px(12), px(12), 0.85f, 8.4f, visage::Font::kRight,
+                 area.x - px(10), accent);
         }
 
         // Y-axis subtle legends (adapt to Time offset vs Gate level).
         caps(canvas, context_, editingGate_ ? "100%" : "NOW", px(6.0f), area.y - px(2.0f), px(12.0f), 0.48f, 7.6f,
              visage::Font::kRight, area.x - px(10.0f));
-        caps(canvas, context_, editingGate_ ? "50%" : "1/2", px(6.0f), area.y + area.height * 0.5f - px(5.0f),
-             px(12.0f), 0.36f, 7.6f, visage::Font::kRight, area.x - px(10.0f));
+        if (area.height > px(50))
+            caps(canvas, context_, editingGate_ ? "50%" : "1/2", px(6.0f), area.y + area.height * 0.5f - px(5.0f),
+                 px(12.0f), 0.36f, 7.6f, visage::Font::kRight, area.x - px(10.0f));
         caps(canvas, context_, editingGate_ ? "0%" : "-1 CYC", px(6.0f), area.y + area.height - px(9.0f), px(12.0f),
              0.36f, 7.6f, visage::Font::kRight, area.x - px(10.0f));
 
-        // 3. Draw both Gate curve and Time curve (active edit layer emphasized with editable handles).
-        const auto drawCurve = [&](const hba::dsp::Curve& c, unsigned col, float alpha, float strokePx, bool fill,
-                                   bool fillFromBottom) {
-            constexpr int kSteps = 220;
-            const float fillBaseY = fillFromBottom ? area.y + area.height : area.y;
-            visage::Path linePath;
-            visage::Path fillPath;
-            for (int i = 0; i <= kSteps; ++i) {
-                const float u = static_cast<float>(i) / static_cast<float>(kSteps);
-                const float v = hba::dsp::evaluate(c, static_cast<double>(u < 1.0f ? u : 0.9999f));
-                const float cx = hba::ui::edit::toX(area, u);
-                const float cy = hba::ui::edit::toY(area, v);
-                if (i == 0) {
-                    linePath.moveTo(cx, cy);
-                    if (fill) {
-                        fillPath.moveTo(cx, fillBaseY);
-                        fillPath.lineTo(cx, cy);
-                    }
-                } else {
-                    linePath.lineTo(cx, cy);
-                    if (fill)
-                        fillPath.lineTo(cx, cy);
+        // The handles stay on the saved curve. The bright line is the requested path after modulation,
+        // before read-head inertia and gate smoothing. The contour lines divide its travel into eighths.
+        constexpr int steps = 512;
+        const auto path = [&](auto value, unsigned colour, float thickness, bool contours) {
+            std::array<float, steps + 1> values;
+            for (int i = 0; i <= steps; ++i) {
+                const double phase = std::min(0.99999, static_cast<double>(i) / steps);
+                values[static_cast<std::size_t>(i)] = static_cast<float>(value(phase));
+            }
+            const float anchor = editingGate_ ? 1.0f : 0.0f;
+            const auto curve = [&](float layer) {
+                visage::Path line;
+                for (int i = 0; i <= steps; ++i) {
+                    const float y = area.y + area.height * lerp(anchor, values[static_cast<std::size_t>(i)], layer);
+                    const float x = area.x + area.width * static_cast<float>(i) / steps;
+                    if (i == 0)
+                        line.moveTo(x, y);
+                    else
+                        line.lineTo(x, y);
                 }
+                return line;
+            };
+            auto line = curve(1.0f);
+            if (contours) {
+                const float y0 = area.y + area.height * anchor;
+                auto fill = curve(1.0f);
+                fill.lineTo(area.x + area.width, y0);
+                fill.lineTo(area.x, y0);
+                fill.close();
+                canvas.setColor(withAlpha(colour, 0.085f));
+                canvas.fill(fill, 0, 0, width(), height());
+                for (int j = 1; j < 8; ++j) {
+                    const float f = static_cast<float>(j) / 8;
+                    const auto contour = curve(f);
+                    canvas.setColor(withAlpha(colour, 0.05f + 0.16f * f * f));
+                    canvas.stroke(contour, 0, 0, width(), height(), 1.0f);
+                }
+                canvas.setColor(withAlpha(colour, 0.11f));
+                canvas.stroke(line, 0, 0, width(), height(), px(7.0f), visage::Path::Join::Round);
             }
-            if (fill) {
-                fillPath.lineTo(area.x + area.width, fillBaseY);
-                fillPath.close();
-                canvas.setColor(withAlpha(col, 0.10f * alpha));
-                canvas.fill(fillPath, 0, 0, width(), height());
-            }
-            canvas.setColor(withAlpha(col, alpha));
-            canvas.stroke(linePath, 0, 0, width(), height(), std::max(1.2f, px(strokePx)), visage::Path::Join::Round,
+            canvas.setColor(colour);
+            canvas.stroke(line, 0, 0, width(), height(), std::max(1.0f, px(thickness)), visage::Path::Join::Round,
                           visage::Path::EndCap::Round);
         };
-
-        const bool gateVisible = editingGate_ || m.effective(ParamId::gateDepth) > 0.01f;
-        if (!editingGate_) {
-            if (gateVisible)
-                drawCurve(slot.gateCurve, gateColour(), 0.45f, 1.35f, false, true);
-            drawCurve(slot.timeCurve, t.accent, 0.98f, 2.2f, true, false);
-        } else {
-            drawCurve(slot.timeCurve, t.accent, 0.35f, 1.4f, false, false);
-            drawCurve(slot.gateCurve, gateColour(), 0.98f, 2.2f, true, true);
+        const auto& edit = editingGate_ ? slot.gateCurve : slot.timeCurve;
+        path([&](double u) { return curveYToDelayNorm(hba::dsp::evaluate(edit, u)); }, t.inkA(0.52f), 1.25f, false);
+        const auto trajectory = [&](int band, bool gate, unsigned col, bool primary) {
+            constexpr std::array scales{P::lowScale, P::midScale, P::highScale};
+            constexpr std::array depths{P::lowTime, P::midTime, P::highTime};
+            constexpr std::array gates{P::lowGate, P::midGate, P::highGate};
+            const auto i = static_cast<std::size_t>(band);
+            const auto scale =
+                multi ? static_cast<BandScale>(hba::kit::choiceOf(context_, scales[i])) : BandScale::unity;
+            const double depth = multi ? m.effective(depths[i]) : 1.0f;
+            const double gateDepth = m.effective(P::gateDepth) * (multi ? m.effective(gates[i]) : 1.0f);
+            const double master = m.effective(P::timeDepth), scrub = m.effective(P::scrubOffset);
+            path(
+                [&](double u) {
+                    if (gate)
+                        return 1.0 - splice.gain(playing, donor, u, gateDepth, band);
+                    return splice.delay(playing, donor, u, cycQ, master, depth, scale, scrub, band) / cycQ;
+                },
+                col, primary ? 2.2f : 1.35f, primary);
+        };
+        if (gateVisible && !editingGate_)
+            trajectory(1, true, withAlpha(gateColour(), 0.62f), false);
+        if (multi) {
+            trajectory(0, editingGate_, withAlpha(bandColour(0), 0.78f), false);
+            trajectory(2, editingGate_, withAlpha(bandColour(2), 0.82f), false);
         }
+        trajectory(1, editingGate_, accent, true);
 
         // Draw editable handles on the active curve.
         const auto& activeCurve = editingGate_ ? slot.gateCurve : slot.timeCurve;
@@ -344,13 +412,14 @@ class SlipCanvas final : public Panel {
             const float headX = area.x + std::clamp(eng.cyclePhase, 0.0f, 1.0f) * area.width;
             vline(canvas, headX, area.y, area.height, std::max(1.0f, px(1.25f)), withAlpha(t.ink, 0.42f));
 
-            const float beadYL = area.y + std::clamp(eng.readDelayNorm, 0.0f, 1.0f) * area.height;
+            const float beadYL =
+                area.y + std::clamp(editingGate_ ? 1.0f - eng.gateGain : eng.readDelayNorm, 0.0f, 1.0f) * area.height;
             const float beadYR = area.y + std::clamp(eng.readDelayNormR, 0.0f, 1.0f) * area.height;
-            if (std::abs(beadYR - beadYL) > px(1.5f)) {
+            if (!editingGate_ && std::abs(beadYR - beadYL) > px(1.5f)) {
                 canvas.setColor(withAlpha(bandColour(2), 0.78f));
                 canvas.circle(headX - px(4.0f), beadYR - px(4.0f), px(8.0f));
             }
-            canvas.setColor(withAlpha(t.accent, 0.28f));
+            canvas.setColor(withAlpha(accent, 0.28f));
             canvas.circle(headX - px(9.0f), beadYL - px(9.0f), px(18.0f));
             canvas.setColor(t.ink);
             canvas.circle(headX - px(4.2f), beadYL - px(4.2f), px(8.4f));
@@ -363,16 +432,21 @@ class SlipCanvas final : public Panel {
             std::snprintf(pBuf, sizeof pBuf, "  ·  %+.0f st", static_cast<double>(slot.pitchOffsetSt));
             slotTag += pBuf;
         }
-        slotTag += editingGate_ ? "  ·  EDITING GATE" : "  ·  EDITING TIME";
-        caps(canvas, context_, slotTag, area.x, px(7.0f), px(14.0f), 0.72f, 8.8f, visage::Font::kLeft,
-             area.width * 0.72f, editingGate_ ? gateColour() : t.ink);
+        slotTag += editingGate_ ? "  /  GATE" : "  /  TIME";
+        if (window)
+            slotTag += "     +     SPLICE  " + std::to_string(source + 1) + "   " + std::string(donor.name.view());
+        if (m.sounding() && eng.activeSlot != idx)
+            slotTag += "   ·   PLAYING " + std::to_string(eng.activeSlot + 1);
+        const float labelW = std::max(0.0f, area.width - px(168.0f));
+        caps(canvas, context_, hba::kit::fitCaps(context_, slotTag, labelW, 9.4f), area.x, px(3), px(16), 0.8f, 9.4f,
+             visage::Font::kLeft, labelW, editingGate_ ? gateColour() : t.ink);
 
         const float vel = m.sounding() ? eng.platterVelocity : 1.0f;
         const auto readMode = static_cast<ReadMode>(std::clamp(
             static_cast<int>(std::lround(m.effective(ParamId::readMode))), 0, static_cast<int>(ReadMode::freezeGrain)));
-        const double elasticPitchSt =
-            std::clamp(static_cast<double>(m.effective(ParamId::pitchShift)) + static_cast<double>(slot.pitchOffsetSt),
-                       -24.0, 24.0);
+        const double elasticPitchSt = std::clamp(static_cast<double>(m.effective(ParamId::pitchShift)) +
+                                                     static_cast<double>(playing.pitchOffsetSt),
+                                                 -24.0, 24.0);
         char velBuf[48];
         if (readMode == ReadMode::syncPitch || readMode == ReadMode::formant) {
             if (std::abs(vel) < 0.05f)
@@ -390,6 +464,9 @@ class SlipCanvas final : public Panel {
             const double st = 12.0 * std::log2(std::max(0.05, static_cast<double>(vel)));
             std::snprintf(velBuf, sizeof velBuf, "+%.2fx  %+.1f st", static_cast<double>(vel), st);
         }
+        if (editingGate_ || !m.sounding())
+            std::snprintf(velBuf, sizeof velBuf, "%s  %s", editingGate_ ? "GATE" : "DEPTH",
+                          pct(m.effective(editingGate_ ? P::gateDepth : P::timeDepth)).c_str());
         tabular(canvas, context_, velBuf, area.x + area.width - px(176.0f), px(6.0f), px(16.0f), 10.0f, 0.85f,
                 Weight::medium, visage::Font::kRight, px(176.0f),
                 std::abs(vel - 1.0f) > 0.04f ? t.accent : t.inkA(0.65f));
@@ -402,16 +479,26 @@ class SlipCanvas final : public Panel {
 
     hba::ui::edit::Area plotArea() const {
         const float left = px(44.0f);
-        const float top = px(26.0f);
+        const float top = std::min(px(34.0f), height() * 0.33f);
         const float right = px(14.0f);
-        const float bottom = px(20.0f);
+        const float bottom = std::min(px(20.0f), height() * 0.22f);
         return {left, top, std::max(20.0f, width() - left - right), std::max(20.0f, height() - top - bottom)};
+    }
+
+    void cancelStaleEdit() {
+        if (editing_ && (editSlot_ != activeSlotIndex() || editGate_ != context_.gateLayer ||
+                         editRevision_ != context_.model.slotsRevision()))
+            finishEdit();
     }
 
     void finishEdit() {
         if (editing_) {
             context_.model.endSlotEdit();
             editing_ = false;
+            gesture_ = {};
+            gesture_.setValueDivisions(8);
+            gesture_.setSnapDivisions(16);
+            redraw();
         }
     }
 
@@ -431,17 +518,7 @@ class SlipCanvas final : public Panel {
                 menu.addOption(4, "Delete point");
             menu.addBreak();
         }
-        if (!editingGate_) {
-            visage::PopupMenu moves("Stamp Time move");
-            for (int m = 0; m < kTimeMoveCount; ++m)
-                moves.addOption(100 + m, std::string(kTimeMoveNames[static_cast<std::size_t>(m)]));
-            menu.addSubMenu(moves);
-        } else {
-            visage::PopupMenu moves("Stamp Gate move");
-            for (int m = 0; m < kGateMoveCount; ++m)
-                moves.addOption(200 + m, std::string(kGateMoveNames[static_cast<std::size_t>(m)]));
-            menu.addSubMenu(moves);
-        }
+        menu.addOption(100, "Browse shapes");
         menu.addBreak();
         visage::PopupMenu pMenu("Slot pitch offset");
         constexpr std::array<int, 7> kPitchOpts{{-12, -7, -5, 0, 5, 7, 12}};
@@ -459,7 +536,10 @@ class SlipCanvas final : public Panel {
         menu.addOption(13, "Repeat 2x");
         menu.addOption(14, "Reset clean");
 
-        menu.onSelection() += [this, idx, hit](int id) {
+        menu.onSelection() += [this, idx, hit, gate = editingGate_, rev = context_.model.slotsRevision()](int id) {
+            if (context_.model.slotEditing() || rev != context_.model.slotsRevision() || idx != activeSlotIndex() ||
+                gate != context_.gateLayer || gate != editingGate_)
+                return;
             constexpr std::array<int, 7> kOpts{{-12, -7, -5, 0, 5, 7, 12}};
             if (id >= 1 && id <= 4 && hit >= 0) {
                 SlotData s = context_.model.slotData(idx);
@@ -478,12 +558,8 @@ class SlipCanvas final : public Panel {
                     context_.model.endSlotEdit();
                     redraw();
                 }
-            } else if (id >= 100 && id < 100 + kTimeMoveCount) {
-                context_.model.stampTimeMove(idx, static_cast<TimeMove>(id - 100));
-                redraw();
-            } else if (id >= 200 && id < 200 + kGateMoveCount) {
-                context_.model.stampGateMove(idx, static_cast<GateMove>(id - 200));
-                redraw();
+            } else if (id == 100) {
+                context_.openStation(Focus::shapes);
             } else if (id >= 300 && id < 300 + static_cast<int>(kOpts.size())) {
                 SlotData s = context_.model.slotData(idx);
                 s.pitchOffsetSt = static_cast<float>(kOpts[static_cast<std::size_t>(id - 300)]);
@@ -503,8 +579,11 @@ class SlipCanvas final : public Panel {
     bool editGate_ = false;
     bool editing_ = false;
     int editSlot_ = 0;
+    std::uint64_t editRevision_ = 0;
     float drawnKey_ = -1.0f;
     bool drawnGate_ = false;
+    bool lastPair_ = false;
+    Focus lastFocus_ = Focus::time;
 };
 
 // Interactive 3x4 12-Slot Playable Performance Matrix with live mini sparklines, keyboard grid nav & live pad hold.
@@ -545,8 +624,9 @@ class SlotMatrix final : public Panel {
         const int p = padAt(e.position.x, e.position.y);
         if (p < 0)
             return;
+        if (pressed_)
+            return;
         if (e.isRightButton()) {
-            releasePad();
             openPadMenu(p, e.position);
             return;
         }
@@ -558,7 +638,7 @@ class SlotMatrix final : public Panel {
     }
 
     bool keyPress(const visage::KeyEvent& key) override {
-        if (key.isMainModifier())
+        if (pressed_ || key.isMainModifier())
             return false;
         using K = visage::KeyCode;
         const auto code = key.keyCode();
@@ -585,9 +665,9 @@ class SlotMatrix final : public Panel {
         else if (code == K::Right)
             next = (cur + 1) % kSlotCount;
         else if (code == K::Up)
-            next = (cur + kSlotCount - 3) % kSlotCount;
+            next = (cur + kSlotCount - columns()) % kSlotCount;
         else if (code == K::Down)
-            next = (cur + 3) % kSlotCount;
+            next = (cur + columns()) % kSlotCount;
         else
             return false;
         m.begin(ParamId::slot);
@@ -605,8 +685,8 @@ class SlotMatrix final : public Panel {
             selectAndPress(p);
     }
 
-    void mouseUp(const visage::MouseEvent&) override {
-        if (pressed_)
+    void mouseUp(const visage::MouseEvent& e) override {
+        if (pressed_ && (e.isCancelled() || e.button_id == visage::kMouseButtonLeft))
             releasePad();
     }
 
@@ -619,7 +699,11 @@ class SlotMatrix final : public Panel {
         const int liveSlot = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1) : paramSlot;
         const int queued = eng.queuedSlot;
         const bool showMidi = m.get(ParamId::midiNotes) >= 0.5f;
-        const bool gateOn = m.effective(ParamId::gateDepth) > 0.01f;
+        const bool gateOn = m.effective(ParamId::gateDepth) > 0.01f || context_.gateLayer || context_.paired;
+        const int donor = context_.focus == Focus::splice || m.effective(ParamId::spliceAmount) > 0.0f ||
+                                  m.effective(ParamId::spliceGate) > 0.0f
+                              ? hba::kit::choiceOf(context_, ParamId::spliceSlot)
+                              : -1;
 
         for (int i = 0; i < kSlotCount; ++i) {
             const auto r = padRect(i);
@@ -654,13 +738,15 @@ class SlotMatrix final : public Panel {
                      px(10.0f), 0.48f, 7.0f, visage::Font::kRight, px(22.0f));
             }
 
-            // Live miniature curve sparkline inside pad!
+            if (i == donor && r.w >= px(74.0f))
+                caps(canvas, context_, "FROM", r.x, r.y + px(3), px(11), 1.0f, 7.5f, visage::Font::kCenter, r.w,
+                     bandColour(2));
             const float sx = r.x + px(6.0f);
             const float sy = r.y + px(16.0f);
             const float sw = r.w - px(12.0f);
             const float sh = std::max(8.0f, r.h - px(32.0f));
             visage::Path tPath;
-            constexpr int kN = 24;
+            constexpr int kN = 96;
             for (int k = 0; k <= kN; ++k) {
                 const float u = static_cast<float>(k) / static_cast<float>(kN);
                 const float yVal = hba::dsp::evaluate(s.timeCurve, static_cast<double>(u < 1.0f ? u : 0.999f));
@@ -686,14 +772,14 @@ class SlotMatrix final : public Panel {
                 canvas.setColor(withAlpha(gateColour(), isSelected ? 0.55f : 0.30f));
                 canvas.stroke(gPath, 0, 0, width(), height(), 1.0f);
             }
-            canvas.setColor(isSelected || isLive ? t.accent : t.inkA(0.52f));
+            canvas.setColor(isSelected || isLive ? t.accent : i == donor ? bandColour(2) : t.inkA(0.68f));
             canvas.stroke(tPath, 0, 0, width(), height(), std::max(1.1f, px(1.35f)), visage::Path::Join::Round,
                           visage::Path::EndCap::Round);
 
             // Slot name at bottom of pad.
-            caps(canvas, context_, std::string(s.name.view()), r.x + px(5.0f), r.y + r.h - px(14.0f), px(12.0f),
-                 isSelected || isLive ? 0.96f : 0.68f, 7.6f, visage::Font::kCenter, r.w - px(10.0f),
-                 isSelected || isLive ? t.ink : t.inkA(0.85f));
+            caps(canvas, context_, hba::kit::fitCaps(context_, s.name.view(), r.w - px(10.0f), 8.6f), r.x + px(5.0f),
+                 r.y + r.h - px(14.0f), px(12.0f), isSelected || isLive ? 1.0f : 0.84f, 8.6f, visage::Font::kCenter,
+                 r.w - px(10.0f), isSelected || isLive ? t.ink : t.inkA(0.85f));
         }
     }
 
@@ -702,9 +788,15 @@ class SlotMatrix final : public Panel {
         float x, y, w, h;
     };
 
+    int columns() const {
+        if (!context_.touch || height() >= 4 * 44 + 3 * px(5))
+            return 3;
+        return height() >= 2 * 44 + px(5) ? 6 : 12;
+    }
+
     Rect padRect(int index) const {
-        constexpr int kCols = 3;
-        constexpr int kRows = 4;
+        const int kCols = columns();
+        const int kRows = kSlotCount / kCols;
         const float gap = px(5.0f);
         const float cellW = (width() - gap * static_cast<float>(kCols - 1)) / static_cast<float>(kCols);
         const float cellH = (height() - gap * static_cast<float>(kRows - 1)) / static_cast<float>(kRows);
@@ -749,6 +841,9 @@ class SlotMatrix final : public Panel {
         auto& m = context_.model;
         const auto& eng = m.visuals().engine;
         Key k;
+        k(context_.gateLayer ? 1 : 0)(context_.paired ? 1 : 0)(static_cast<int>(context_.focus))(
+            m.get(ParamId::spliceSlot));
+        k(m.effective(ParamId::spliceAmount))(m.effective(ParamId::spliceGate));
         k(m.get(ParamId::slot))(m.get(ParamId::midiNotes))(m.effective(ParamId::gateDepth));
         k(static_cast<int>(m.slotsRevision() & 0xFFFFu));
         k(m.sounding() ? 1 : 0)(eng.activeSlot)(eng.queuedSlot)(eng.slotEngaged ? 1 : 0)(hover_);
@@ -758,16 +853,9 @@ class SlotMatrix final : public Panel {
     void openPadMenu(int slot, visage::Point pos) {
         const SlotData cur = context_.model.slotData(slot);
         visage::PopupMenu menu;
-        visage::PopupMenu tMoves("Stamp Time move");
-        for (int m = 0; m < kTimeMoveCount; ++m)
-            tMoves.addOption(100 + m, std::string(kTimeMoveNames[static_cast<std::size_t>(m)]));
-        menu.addSubMenu(tMoves);
-
-        visage::PopupMenu gMoves("Stamp Gate move");
-        for (int m = 0; m < kGateMoveCount; ++m)
-            gMoves.addOption(200 + m, std::string(kGateMoveNames[static_cast<std::size_t>(m)]));
-        menu.addSubMenu(gMoves);
-
+        menu.addOption(100, "Use as Splice source");
+        menu.addOption(101, "Edit shapes on this pad");
+        menu.addBreak();
         visage::PopupMenu pMenu("Slot pitch offset");
         constexpr std::array<int, 7> kPitchOpts{{-12, -7, -5, 0, 5, 7, 12}};
         for (std::size_t pi = 0; pi < kPitchOpts.size(); ++pi) {
@@ -779,15 +867,22 @@ class SlotMatrix final : public Panel {
 
         menu.addBreak();
         menu.addOption(1, "Reset slot to Clean");
-        menu.onSelection() += [this, slot](int id) {
+        menu.onSelection() += [this, slot, rev = context_.model.slotsRevision()](int id) {
+            if (pressed_ || context_.model.slotEditing() || rev != context_.model.slotsRevision())
+                return;
             constexpr std::array<int, 7> kOpts{{-12, -7, -5, 0, 5, 7, 12}};
             if (id == 1)
                 context_.model.resetSlotClean(slot);
-            else if (id >= 100 && id < 100 + kTimeMoveCount)
-                context_.model.stampTimeMove(slot, static_cast<TimeMove>(id - 100));
-            else if (id >= 200 && id < 200 + kGateMoveCount)
-                context_.model.stampGateMove(slot, static_cast<GateMove>(id - 200));
-            else if (id >= 300 && id < 300 + static_cast<int>(kOpts.size())) {
+            else if (id == 100 || id == 101) {
+                const auto param = id == 100 ? ParamId::spliceSlot : ParamId::slot;
+                auto& m = context_.model;
+                if (hba::kit::choiceOf(context_, param) != slot) {
+                    m.begin(param);
+                    m.set(param, static_cast<float>(slot));
+                    m.end(param);
+                }
+                context_.openStation(id == 100 ? Focus::splice : Focus::shapes);
+            } else if (id >= 300 && id < 300 + static_cast<int>(kOpts.size())) {
                 SlotData s = context_.model.slotData(slot);
                 s.pitchOffsetSt = static_cast<float>(kOpts[static_cast<std::size_t>(id - 300)]);
                 context_.model.beginSlotEdit();
@@ -809,11 +904,12 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
   public:
     explicit Stage(Context& ctx) : Panel(ctx) {
         setName("Stage");
-        readRow_ = &add<hba::kit::TokenRow>(ctx, ParamId::readMode, 10.0f, 9.0f, 22.0f);
+        readRow_ = &add<hba::kit::TokenRow>(ctx, ParamId::readMode, 11.5f, 13.0f, 24.0f);
 
         editTimeBtn_ = &add<TextButton>(
             ctx, "TIME",
             [this] {
+                context_.paired = false;
                 canvas_->setEditingGate(false);
                 syncButtons();
             },
@@ -822,13 +918,15 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         editGateBtn_ = &add<TextButton>(
             ctx, "GATE",
             [this] {
+                context_.paired = false;
                 canvas_->setEditingGate(true);
                 syncButtons();
             },
             9.2f);
         editGateBtn_->setLook(TextButton::Look::framed);
 
-        movesBtn_ = &add<TextButton>(ctx, "MOVES", [this] { openMovesMenu(); }, 9.2f);
+        movesBtn_ = &add<TextButton>(ctx, "EDIT", [this] { openMovesMenu(); }, 10.0f);
+        movesBtn_->setMenu(true);
         movesBtn_->setLook(TextButton::Look::framed);
 
         sources_ = &add<hba::kit::SourceStrip>(
@@ -842,7 +940,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         canvas_ = &add<SlipCanvas>(ctx);
         slots_ = &add<SlotMatrix>(ctx);
 
-        playRow_ = &add<hba::kit::TokenRow>(ctx, ParamId::playMode, 9.2f, 6.0f, 20.0f);
+        playRow_ = &add<hba::kit::TokenRow>(ctx, ParamId::playMode, 10.8f, 10.0f, 22.0f);
         midiBtn_ = &add<TextButton>(
             ctx, "MIDI",
             [this] {
@@ -937,7 +1035,9 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         canvas_->setVisible(showBody);
         slots_->setVisible(showBody);
         if (showBody) {
-            const float cW = inner * 0.68f;
+            const int cols = bodyH >= 4 * 44 + 3 * px(5) ? 3 : bodyH >= 2 * 44 + px(5) ? 6 : 12;
+            const float cW =
+                inner - std::max(inner * 0.32f, static_cast<float>(cols) * std::max(44.0f + px(5), inner * 0.052f));
             canvas_->setBounds(margin, y, cW - 8.0f, bodyH);
             slots_->setBounds(margin + cW, y, inner - cW, bodyH);
         }
@@ -984,6 +1084,8 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     }
 
     void tick() override {
+        if (!isDrawing())
+            return;
         const float k = drawKey();
         if (k != syncedKey_) {
             syncedKey_ = k;
@@ -1039,7 +1141,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
 
   private:
     void syncButtons() {
-        const bool gate = canvas_->editingGate();
+        const bool gate = context_.gateLayer;
         editTimeBtn_->setLook(!gate ? TextButton::Look::primary : TextButton::Look::framed);
         editTimeBtn_->setActive(!gate);
         editGateBtn_->setLook(gate ? TextButton::Look::primary : TextButton::Look::framed);
@@ -1050,18 +1152,8 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     }
 
     void openMovesMenu() {
-        const int idx = std::clamp(static_cast<int>(std::lround(context_.model.get(ParamId::slot))), 0, kSlotCount - 1);
         visage::PopupMenu menu;
-        visage::PopupMenu tMoves("Time moves");
-        for (int m = 0; m < kTimeMoveCount; ++m)
-            tMoves.addOption(100 + m, std::string(kTimeMoveNames[static_cast<std::size_t>(m)]));
-        menu.addSubMenu(tMoves);
-
-        visage::PopupMenu gMoves("Gate moves");
-        for (int m = 0; m < kGateMoveCount; ++m)
-            gMoves.addOption(200 + m, std::string(kGateMoveNames[static_cast<std::size_t>(m)]));
-        menu.addSubMenu(gMoves);
-
+        menu.addOption(1, "Browse shapes");
         menu.addBreak();
         menu.addOption(10, "Invert curve");
         menu.addOption(11, "Reverse curve");
@@ -1069,11 +1161,13 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         menu.addOption(13, "Repeat 2x");
         menu.addOption(14, "Reset clean");
 
-        menu.onSelection() += [this, idx](int id) {
-            if (id >= 100 && id < 100 + kTimeMoveCount)
-                context_.model.stampTimeMove(idx, static_cast<TimeMove>(id - 100));
-            else if (id >= 200 && id < 200 + kGateMoveCount)
-                context_.model.stampGateMove(idx, static_cast<GateMove>(id - 200));
+        menu.onSelection() += [this, idx = hba::kit::choiceOf(context_, ParamId::slot), gate = context_.gateLayer,
+                               rev = context_.model.slotsRevision()](int id) {
+            if (context_.model.slotEditing() || rev != context_.model.slotsRevision() ||
+                idx != hba::kit::choiceOf(context_, ParamId::slot) || gate != context_.gateLayer)
+                return;
+            if (id == 1)
+                context_.openStation(Focus::shapes);
             else if (id >= 10 && id <= 14)
                 canvas_->applyWholeOp(id - 10);
             canvas_->redraw();
@@ -1085,7 +1179,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     float drawKey() {
         Key k;
         k(static_cast<int>(context_.focus))(pictureKey(context_));
-        k(canvas_->editingGate() ? 1 : 0);
+        k(context_.gateLayer ? 1 : 0)(context_.paired ? 1 : 0)(context_.shapeBank);
         return k.asFloat();
     }
 

@@ -18,7 +18,9 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     SlotData slotData(int index) const override { return processor_.slots.get(index); }
     void setSlotData(int index, const SlotData& data) override { processor_.slots.set(index, data); }
+    void setSlotBank(const SlotBank& bank) override { processor_.slots.setAll(bank); }
     std::uint64_t slotsRevision() const override { return processor_.slots.revision(); }
+    bool slotEditing() const override { return slotEdit_; }
     void beginSlotEdit() override { this->openEdit(slotEdit_); }
     void endSlotEdit() override { this->closeEdit(slotEdit_); }
     void pressStagePad(int slot, bool down) override { processor_.postStagePad(slot, down); }

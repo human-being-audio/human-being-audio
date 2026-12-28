@@ -2,6 +2,7 @@
 // Offline CLI renderer for Timeslip: drives tl_engine over built-in signals or WAV input for audits & verification.
 #include "tl/engine.h"
 #include "tl/preset.h"
+#include "tl/shape_banks.h"
 
 #include <hba/core/preset_canon.h>
 #include <hba/core/test_signals.h>
@@ -38,6 +39,7 @@ void writeStereoWav(const std::string& path, const std::vector<float>& L, const 
 void printUsage(FILE* stream) {
     std::fprintf(stream, "Usage: tl-render --preset file.json --out out.wav [--in in.wav] [--dry-out dry.wav]\n"
                          "                 [--source mix|bass] [--bpm 128] [--sr 48000] [--bars 2] [--slot N]\n"
+                         "       tl-render --bank 1..8\n"
                          "       tl-render --canon preset1.json [preset2.json ...]\n");
 }
 
@@ -50,6 +52,21 @@ int main(int argc, char** argv) {
             printUsage(stdout);
             return 0;
         }
+    }
+    if (argc == 3 && std::string_view(argv[1]) == "--bank") {
+        const std::string_view number(argv[2]);
+        if (number.size() != 1 || number.front() < '1' || number.front() >= '1' + tl::kShapeBanks)
+            return 1;
+        tl::SlotBank slots{};
+        for (int i = 0; i < tl::kSlotCount; ++i) {
+            auto& slot = slots[static_cast<std::size_t>(i)];
+            const int index = (number.front() - '1') * tl::kShapesPerBank + i;
+            slot.name.assign(tl::shapeName(false, index));
+            slot.timeCurve = tl::bankShape(false, index);
+            slot.gateCurve = tl::bankShape(true, index);
+        }
+        std::puts(tl::serialiseSlotBank(slots).c_str());
+        return 0;
     }
     if (argc >= 3 && std::string_view(argv[1]) == "--canon")
         return hba::core::canonicalisePresets(std::span(argv, static_cast<std::size_t>(argc)).subspan(2),

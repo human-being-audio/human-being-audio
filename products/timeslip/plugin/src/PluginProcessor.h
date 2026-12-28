@@ -62,16 +62,13 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     void setMacroNames(const MacroNames& names) { modulation.setMacroNames(names); }
     int preparedQualityFactor() const noexcept { return engine_.qualityFactor(); }
 
-    // Lock-free SPSC ring of stage pad press/release events from UI thread to audio thread.
+    // The single stage pointer can cross many pads while bypassed. The engine consumes only the
+    // last down edge and the final held state. A lift must preserve a tap between two callbacks.
     void postStagePad(int slot, bool down) noexcept {
-        const std::uint16_t packed =
-            static_cast<std::uint16_t>((std::clamp(slot, 0, kSlotCount - 1) & 0xFF) | (down ? 0x100 : 0));
-        const std::uint32_t w = padWrite_.load(std::memory_order_relaxed);
-        const std::uint32_t r = padRead_.load(std::memory_order_acquire);
-        if ((w - r) < kPadRingSize) {
-            padRing_[w & (kPadRingSize - 1u)] = packed;
-            padWrite_.store(w + 1u, std::memory_order_release);
-        }
+        if (down)
+            stagePad_.store(1 + std::clamp(slot, 0, kSlotCount - 1), std::memory_order_relaxed);
+        else
+            stagePad_.fetch_or(kPadLift, std::memory_order_relaxed);
     }
 
     struct HistorySnapshot {
@@ -127,10 +124,9 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     ModCurves audioCurves_ = defaultModCurves();
     ModRoutes audioRoutes_ = defaultRoutes();
     SlotBank audioSlots_ = defaultSlotBank();
-    static constexpr std::uint32_t kPadRingSize = 16u;
-    std::array<std::uint16_t, kPadRingSize> padRing_{};
-    std::atomic<std::uint32_t> padWrite_{0};
-    std::atomic<std::uint32_t> padRead_{0};
+    static constexpr int kPadLift = 0x100;
+    static_assert(kSlotCount < kPadLift && std::atomic<int>::is_always_lock_free);
+    std::atomic<int> stagePad_{0};
     hba::host::MidiLearn learn_{*this, {hba::core::kModWheelCc, hba::core::kSlideCc}};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PluginProcessor)

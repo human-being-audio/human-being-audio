@@ -44,17 +44,21 @@ inline unsigned bandColour(int band) {
 
 inline unsigned gateColour() { return hba::kit::oklchArgb(kGateHue, 0.76f, 0.145f); }
 
-enum class Focus { time, bands, gate, tone, output, motion, library };
-inline constexpr int kStationCount = 5;
+enum class Focus { time, bands, gate, tone, output, shapes, splice, motion, library };
+inline constexpr int kStationCount = 7;
 static_assert(static_cast<int>(Focus::motion) == kStationCount);
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
 
 struct Context : hba::kit::StudioContext<Model, Focus> {
     explicit Context(Model& m)
-        : StudioContext(m, kHue, {.home = Focus::time, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
+        : StudioContext(m, kHue, {.home = Focus::shapes, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::macro1);
     }
+
+    bool gateLayer = false;
+    bool paired = false;
+    int shapeBank = 0;
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;

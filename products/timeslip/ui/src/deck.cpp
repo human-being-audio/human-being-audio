@@ -67,6 +67,28 @@ std::unique_ptr<Page> timePage(Context& ctx) {
     return page;
 }
 
+std::unique_ptr<Page> splicePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "SPLICE", [&ctx] {
+        const int donor = hba::kit::choiceOf(ctx, P::spliceSlot);
+        return std::string(ctx.model.slotData(donor).name.view());
+    });
+    auto& p = *page;
+    p.setRole("Drag sideways to place the window and up to borrow more of the other pad’s timing.");
+    p.chooser(P::spliceSlot, "FROM PAD");
+    p.toggle(P::multiband, "Split low, mid and high");
+    p.chooser(P::slot, "PLAY PAD");
+    spliceGraph(ctx, p.display());
+    p.valueAt(P::spliceAmount, "SPLICE TIME", 0, 0);
+    p.valueAt(P::spliceGate, "SPLICE GATE", 1, 0);
+    p.valueAt(P::spliceCenter, "CENTER", 0, 1);
+    p.valueAt(P::spliceWidth, "WIDTH", 1, 1);
+    p.valueAt(P::spliceEdge, "EDGE", 0, 2);
+    p.valueAt(P::spliceOffset, "OFFSET", 1, 2);
+    p.valueAt(P::spliceSpread, "BAND SPREAD", 0, 3).setRelevant([&ctx] { return ctx.model.get(P::multiband) >= 0.5f; });
+    p.valueAt(P::gateDepth, "GATE DEPTH", 1, 3);
+    return page;
+}
+
 std::unique_ptr<Page> bandsPage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "MULTIBAND & SLIP", [&ctx] {
         return ctx.model.get(P::multiband) >= 0.5f ? std::string("3-Band LR4") : std::string("Full Band");
@@ -240,6 +262,8 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(gatePage(ctx));
         addPage(tonePage(ctx));
         addPage(outputPage(ctx));
+        addPage(makeShapes(ctx));
+        addPage(splicePage(ctx));
         for (int m = 0; m < kModCount; ++m)
             addPage(modPage(ctx, m));
         addPage(matrixPage(ctx));

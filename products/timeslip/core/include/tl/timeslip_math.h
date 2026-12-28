@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Single source of truth for Timeslip's causal time-offset math, cycle timing, 12-slot bank and 24 iconic moves.
+// Single source of truth for Timeslip's causal time-offset math, cycle timing, 12-slot bank and the original move
+// stamps.
 #pragma once
 
 #include <hba/dsp/control.h>

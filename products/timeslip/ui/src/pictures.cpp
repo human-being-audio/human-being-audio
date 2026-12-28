@@ -2,6 +2,7 @@
 #include "pictures.h"
 
 #include "tl/timeslip_math.h"
+#include "tl/splice.h"
 #include "tl/wet_tone.h"
 
 #include <hba/dsp/gain.h>
@@ -48,9 +49,9 @@ const std::vector<GridLine>& fullFreqLines() {
     return lines;
 }
 
-const std::vector<GridLine>& beatLines() {
+const std::vector<GridLine>& phaseLines() {
     static const std::vector<GridLine> lines{
-        {0.0f, "1", true}, {0.25f, "2", false}, {0.5f, "3", true}, {0.75f, "4", false}, {1.0f, "", true}};
+        {0, "0%", true}, {0.25f, "25%", false}, {0.5f, "50%", true}, {0.75f, "75%", false}, {1, "100%", true}};
     return lines;
 }
 
@@ -98,17 +99,57 @@ float pictureKey(Context& ctx) {
     return k.asFloat();
 }
 
+void spliceGraph(Context& ctx, Graph& graph) {
+    graph.setInsets(48.0f, 28.0f, 12.0f, 21.0f);
+    graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        auto& m = ctx.model;
+        const bool multi = m.get(P::multiband) >= 0.5f;
+        const Splice live = spliceFrom([&](P id) { return m.effective(id); });
+        const Splice base = spliceFrom([&](P id) { return m.get(id); });
+        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
+        drawCaption(canvas, g, multi ? "SPLICE TIME   /   LOW  ·  MID  ·  HIGH" : "SPLICE TIME   /   CYCLE POSITION");
+        constexpr int count = 385;
+        const auto drawWindow = [&](const Splice& window, int band, bool outline) {
+            std::array<float, count> values{};
+            for (int i = 0; i < count; ++i) {
+                const double u = static_cast<double>(i) / (count - 1);
+                values[static_cast<std::size_t>(i)] =
+                    static_cast<float>(window.weight(u, band) * (outline ? 1.0 : window.amount));
+            }
+            Trace trace;
+            trace.set(values, 0, 1);
+            trace.setTint(bandColour(band));
+            trace.draw(canvas, g, outline ? Look::ghost : Look::light, outline ? -1.0f : 0.0f, outline ? 0.48f : 0.93f);
+        };
+        drawWindow(base, 1, true);
+        if (multi) {
+            drawWindow(live, 0, false);
+            drawWindow(live, 2, false);
+        }
+        drawWindow(live, 1, false);
+        if (m.sounding())
+            vline(canvas, g.toX(m.visuals().engine.cyclePhase), g.plotY(), g.plotH(), 1.0f, ctx.theme.inkA(0.6f));
+    };
+    graph.watch = [&ctx] { return pictureKey(ctx); };
+    graph.animate = [&ctx] { return ctx.model.sounding(); };
+    graph.describe = [](visage::Point u) { return "Center " + pct(u.x) + "  ·  Time " + pct(u.y); };
+    graph.addHandle(hba::kit::handle(ctx.model, "Center / Splice Time", P::spliceCenter, P::spliceAmount));
+}
+
 void velocityGraph(Context& ctx, Graph& graph) {
     graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
-        drawGrid(canvas, g, kCycleAxis, beatLines(), kSpeedAxis, speedLines());
-        drawCaption(canvas, g, "PLATTER SPEED PROFILE");
+        drawGrid(canvas, g, kCycleAxis, phaseLines(), kSpeedAxis, speedLines());
+        drawCaption(canvas, g,
+                    ctx.model.effective(P::cycleSwing) > 0.5f ? "SPEED BEFORE SWING" : "PLATTER SPEED PROFILE");
 
         auto& m = ctx.model;
         const auto& eng = m.visuals().engine;
         const int slotIdx = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1)
                                          : std::clamp(static_cast<int>(std::lround(m.get(P::slot))), 0, kSlotCount - 1);
         const SlotData slot = m.slotData(slotIdx);
+        const SlotData donor = m.slotData(hba::kit::choiceOf(ctx, P::spliceSlot));
+        const auto splice = spliceFrom([&](P id) { return m.effective(id); });
         const int lenIdx =
             slot.cycleOverride >= 0 ? slot.cycleOverride : static_cast<int>(std::lround(m.get(P::cycleLen)));
         const double cycQ = effectiveCycleQuarters(lenIdx, static_cast<int>(std::lround(m.get(P::cycleFeel))),
@@ -121,25 +162,25 @@ void velocityGraph(Context& ctx, Graph& graph) {
                   : BandScale::unity;
         const double depth = static_cast<double>(m.effective(P::timeDepth));
         const double scrub = static_cast<double>(m.effective(P::scrubOffset));
+        const auto baseSplice = spliceFrom([&](P id) { return m.get(id); });
         const double restDepth = static_cast<double>(m.get(P::timeDepth));
         const double restScrub = static_cast<double>(m.get(P::scrubOffset));
 
         constexpr int kPts = 129;
         std::array<float, kPts> restVel{}, liveVel{};
         for (int i = 0; i < kPts; ++i) {
-            const double ph = static_cast<double>(i) / static_cast<double>(kPts - 1);
+            const double ph = std::min(0.99999, static_cast<double>(i) / static_cast<double>(kPts - 1));
             restVel[static_cast<std::size_t>(i)] = static_cast<float>(
-                evalBandVelocity(slot.timeCurve, ph, cycQ, restDepth, restBandDepth, scale, restScrub));
+                baseSplice.velocity(slot, donor, ph, cycQ, restDepth, restBandDepth, scale, restScrub));
             liveVel[static_cast<std::size_t>(i)] =
-                static_cast<float>(evalBandVelocity(slot.timeCurve, ph, cycQ, depth, bandDepth, scale, scrub));
+                static_cast<float>(splice.velocity(slot, donor, ph, cycQ, depth, bandDepth, scale, scrub));
         }
 
         // Highlight 0x freeze line subtly.
         hline(canvas, g.plotX(), g.toY(kSpeedAxis.unit(0.0f)), g.plotW(), std::max(1.0f, g.px(1.0f)),
               withAlpha(ctx.theme.ink, 0.22f));
 
-        if (std::abs(depth - restDepth) > 1.0e-3 || std::abs(scrub - restScrub) > 1.0e-3 ||
-            std::abs(bandDepth - restBandDepth) > 1.0e-3) {
+        if (liveVel != restVel) {
             Trace ghost;
             ghost.set(restVel, kSpeedAxis.min, kSpeedAxis.max);
             ghost.draw(canvas, g, Look::ghost, -1.0f, 0.7f);
@@ -239,7 +280,7 @@ void crossoverGraph(Context& ctx, Graph& graph) {
 void gateGraph(Context& ctx, Graph& graph) {
     graph.setInsets(48.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
-        drawGrid(canvas, g, kCycleAxis, beatLines(), kGateAxis, gateLines());
+        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
         drawCaption(canvas, g, "COUPLED FADER GATE");
 
         auto& m = ctx.model;
@@ -247,6 +288,8 @@ void gateGraph(Context& ctx, Graph& graph) {
         const int slotIdx = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1)
                                          : std::clamp(static_cast<int>(std::lround(m.get(P::slot))), 0, kSlotCount - 1);
         const SlotData slot = m.slotData(slotIdx);
+        const SlotData donor = m.slotData(hba::kit::choiceOf(ctx, P::spliceSlot));
+        const auto splice = spliceFrom([&](P id) { return m.effective(id); });
         const double depth = static_cast<double>(m.effective(P::gateDepth));
         const bool multi = m.get(P::multiband) >= 0.5f;
         const double mainDepth = multi ? depth * static_cast<double>(m.effective(P::midGate)) : depth;
@@ -254,12 +297,12 @@ void gateGraph(Context& ctx, Graph& graph) {
         constexpr int kPts = 129;
         std::array<float, kPts> mainGate{}, loGate{}, hiGate{};
         for (int i = 0; i < kPts; ++i) {
-            const double ph = static_cast<double>(i) / static_cast<double>(kPts - 1);
-            mainGate[static_cast<std::size_t>(i)] = static_cast<float>(evalGateGain(slot.gateCurve, ph, mainDepth));
+            const double ph = std::min(0.99999, static_cast<double>(i) / static_cast<double>(kPts - 1));
+            mainGate[static_cast<std::size_t>(i)] = static_cast<float>(splice.gain(slot, donor, ph, mainDepth));
             loGate[static_cast<std::size_t>(i)] = static_cast<float>(
-                evalGateGain(slot.gateCurve, ph, depth * static_cast<double>(m.effective(P::lowGate))));
+                splice.gain(slot, donor, ph, depth * static_cast<double>(m.effective(P::lowGate)), 0));
             hiGate[static_cast<std::size_t>(i)] = static_cast<float>(
-                evalGateGain(slot.gateCurve, ph, depth * static_cast<double>(m.effective(P::highGate))));
+                splice.gain(slot, donor, ph, depth * static_cast<double>(m.effective(P::highGate)), 2));
         }
 
         if (multi) {

@@ -18,7 +18,7 @@ class Editor : public hba::kit::EditorBase {
     explicit Editor(Model& model, std::function<void()> showAbout = {});
     ~Editor();
 
-    // Focus: 0 Time, 1 Bands, 2 Gate, 3 Tone, 4 Output, 5 Motion (tabs 0..3 mods, 4 Matrix, 5 Responses), 6 Library.
+    // Focus: 0 Time, 1 Bands, 2 Gate, 3 Tone, 4 Output, 5 Shapes, 6 Splice, 7 Motion, 8 Library.
     void setFocus(int focus, int tab = 0);
 
   private:

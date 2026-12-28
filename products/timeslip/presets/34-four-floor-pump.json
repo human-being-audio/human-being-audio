@@ -122,7 +122,15 @@
         "mod4Sustain": 1.0,
         "mod4Loop": false,
         "mod4Feel": "Straight",
-        "mod4Swing": 0.5
+        "mod4Swing": 0.5,
+        "spliceSlot": "Slot 4",
+        "spliceAmount": 0.0,
+        "spliceCenter": 0.875,
+        "spliceWidth": 0.25,
+        "spliceEdge": 0.2,
+        "spliceOffset": 0.0,
+        "spliceSpread": 0.0,
+        "spliceGate": 0.0
     },
     "macroNames": [
         "Open",

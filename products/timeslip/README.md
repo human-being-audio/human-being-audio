@@ -4,6 +4,23 @@ Multiband elastic and tape time-shaper, coupled fader gate, stereo time-slip and
 
 Draw time-offset and volume-gate trajectories directly on a beat-locked stage while playing twelve live slots from the stage pads, host automation or MIDI (`C3`–`B3` when MIDI Notes is enabled).
 
+## Play a splice
+
+Loop a beat and load **Fourth Floor** in the Splice category. The playing pad runs at half speed. Pad 7 supplies a reverse move near the end of the bar. Open **Splice** and drag horizontally across the graph to move the change through the beat. Pull down to get the original timing back. Drag up slowly in Tape mode to hear the speeds between the two moves.
+
+- **From Pad** chooses the second pad. Right-clicking a stage pad and choosing **Use as Splice source** also selects it. The playing pad keeps its clock and pitch. Set **Offset** to read a different part of the borrowed curves.
+- **Center** and **Width** place the window. It wraps across the downbeat. At full width it covers the whole cycle. **Edge** rounds the transition. A short edge between distant tape positions can produce a fast pitch sweep.
+- **Splice Time** and **Splice Gate** borrow independent amounts. The gate still needs **Gate Depth** above zero. With both splice amounts at zero the original curves play alone.
+- Enable **Split low, mid and high** and raise **Band Spread** to bring the low band in first and the high band in last. Negative values reverse the order. Try **Snare Migration** to keep the low end steady.
+
+## Build a set of pads
+
+On **Shapes**, select a pad and a bank. **Time** changes its tape move and name. **Gate** replaces just its fader shape. **Pair** writes both. **Fill 12 pads** offers to put the whole bank on the pads, keeping their pitch offsets and cycle lengths. One Undo restores the previous bank. There are eight banks of twelve shapes in each lane, including the original 24 Time and 12 Gate moves.
+
+Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. The seven continuous Splice controls take Motion, macro and performance sources through the matrix. The eight new Splice presets follow the original 49 in the program list.
+
+The editable points stay on the selected pad while the bright line follows the playing pad. The speed profile shows the unswung curve. The live marker accounts for Swing. The bright line shows the requested path before tape inertia or gate smoothing, with fine lines dividing its travel into eighths. In three-band mode amber is low, green is mid and blue is high. The blue window marks the middle band. The upper and lower bars are the input and output peaks for each part of the cycle, using the louder channel and capped at full scale.
+
 ## Core capabilities
 
 - **Causal time-offset engine.** Every point on the time curve sets a beat-locked delay offset into a continuous stereo ring buffer, turning slopes into exact varispeed playback (`+1×` horizontal, `+0.5×` half-time, `0×` freeze, `-1×` reverse, `+2×` double-time) and downward jumps into beat repeats with automatic dual-head equal-power de-click crossfading (`0.5–40 ms`).

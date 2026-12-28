@@ -8,6 +8,7 @@
 #include "tl/param_help.h"
 #include "tl/params.h"
 #include "tl/telemetry.h"
+#include "tl/shape_banks.h"
 #include "tl/timeslip_math.h"
 
 #include <algorithm>
@@ -57,7 +58,41 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     // 12-slot Time & Gate curve bank with single-step undo boundaries.
     virtual SlotData slotData(int index) const = 0;
     virtual void setSlotData(int index, const SlotData& data) = 0;
+    virtual void setSlotBank(const SlotBank& bank) = 0;
+
+    void applyShapes(int slot, int index, bool gate, bool paired, bool all) {
+        static_assert(kShapesPerBank == kSlotCount);
+        if (slotEditing() || index < 0 || index >= kShapeCount || slot < 0 || slot >= kSlotCount)
+            return;
+        SlotBank bank;
+        bool changed = false;
+        for (int i = 0; i < kSlotCount; ++i) {
+            auto& next = bank[static_cast<std::size_t>(i)];
+            next = slotData(i);
+            if (!all && i != slot)
+                continue;
+            const auto old = next;
+            const int shape = all ? index - index % kShapesPerBank + i : index;
+            if (!gate || paired) {
+                next.timeCurve = bankShape(false, shape);
+                next.name.assign(shapeName(false, shape));
+            }
+            if (gate || paired)
+                next.gateCurve = bankShape(true, shape);
+            changed = changed || next != old;
+        }
+        if (!changed)
+            return;
+        beginSlotEdit();
+        if (all)
+            setSlotBank(bank);
+        else
+            setSlotData(slot, bank[static_cast<std::size_t>(slot)]);
+        endSlotEdit();
+    }
+
     virtual std::uint64_t slotsRevision() const { return 0; }
+    virtual bool slotEditing() const = 0;
     virtual void beginSlotEdit() {}
     virtual void endSlotEdit() {}
 
@@ -66,6 +101,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
 
     // Atomic one-undo-step helpers for stamping built-in moves or resetting the active slot.
     void stampTimeMove(int index, TimeMove move) {
+        if (slotEditing())
+            return;
         auto s = slotData(index);
         s.timeCurve = makeTimeMove(move);
         s.name.assign(kTimeMoveNames[static_cast<std::size_t>(move)]);
@@ -75,6 +112,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     }
 
     void stampGateMove(int index, GateMove move) {
+        if (slotEditing())
+            return;
         auto s = slotData(index);
         s.gateCurve = makeGateMove(move);
         beginSlotEdit();
@@ -83,6 +122,8 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     }
 
     void resetSlotClean(int index) {
+        if (slotEditing())
+            return;
         auto s = slotData(index);
         s.name.assign("Clean");
         s.timeCurve = makeTimeMove(TimeMove::clean);

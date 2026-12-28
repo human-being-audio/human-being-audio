@@ -126,6 +126,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
 }
 
 void PluginProcessor::reset() {
+    stagePad_.store(0, std::memory_order_relaxed);
     learn_.resetWheel();
     engine_.reset();
 }
@@ -181,14 +182,11 @@ void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiB
     if (slots.pull(audioSlots_))
         engine_.setSlots(audioSlots_);
 
-    std::uint32_t r = padRead_.load(std::memory_order_relaxed);
-    const std::uint32_t w = padWrite_.load(std::memory_order_acquire);
-    while (r != w) {
-        const std::uint16_t packed = padRing_[r & (kPadRingSize - 1u)];
-        engine_.setStagePad(static_cast<int>(packed & 0xFFu), (packed & 0x100u) != 0u);
-        ++r;
-    }
-    padRead_.store(r, std::memory_order_release);
+    const int pad = stagePad_.exchange(0, std::memory_order_relaxed);
+    if (const int pressed = pad & ~kPadLift; pressed != 0)
+        engine_.setStagePad(pressed - 1, true);
+    if ((pad & kPadLift) != 0)
+        engine_.setStagePad(-1, false);
 
     auto wheel = learn_.wheel(params[macroParam(0)], audioRoutes_, ModSource::wheel);
     engine_.setModWheel(wheel.patch());

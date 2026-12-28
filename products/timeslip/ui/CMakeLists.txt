@@ -13,6 +13,7 @@ add_library(tl_ui STATIC
     src/panels.h
     src/pictures.cpp
     src/pictures.h
+    src/shape_page.cpp
     src/stage.cpp
     src/theme.h)
 target_include_directories(tl_ui PUBLIC include PRIVATE src)

@@ -32,6 +32,7 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     std::string macroName(int k) const override { return names_[static_cast<std::size_t>(k)]; }
     void setMacroName(int k, const std::string& name) override { names_[static_cast<std::size_t>(k)] = name; }
 
+    bool slotEditing() const override { return slotOpen_; }
     void beginSlotEdit() override { gesture(slotOpen_, true); }
     void endSlotEdit() override { gesture(slotOpen_, false); }
     int openGestures() const noexcept { return SnapshotGestures::openGestures() + (slotOpen_ ? 1 : 0); }
@@ -41,6 +42,10 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     }
     void setSlotData(int index, const SlotData& data) override {
         slots_[static_cast<std::size_t>(std::clamp(index, 0, kSlotCount - 1))] = data;
+        ++slotsRev_;
+    }
+    void setSlotBank(const SlotBank& bank) override {
+        slots_ = bank;
         ++slotsRev_;
     }
     std::uint64_t slotsRevision() const override { return slotsRev_; }

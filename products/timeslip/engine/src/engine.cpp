@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "tl/engine.h"
+#include "tl/splice.h"
 
 #include <hba/dsp/denormals.h>
 #include <hba/dsp/gain.h>
@@ -114,6 +115,10 @@ void Engine::prepare(double sampleRate, int qualityFactor) {
     osLatency_ = os_[0].latencySamples();
     limiter_.prepare(sampleRate_);
     latencySamples_ = osLatency_ + limiter_.latency();
+    // A tail query can run concurrently with slot edits. The longest reachable delay is bounded by
+    // the prepared tape, even at the slowest tempo or when the next pad overrides the global clock.
+    tapeTailSeconds_.store(static_cast<double>(maxDelaySamples_ + latencySamples_) / sampleRate_,
+                           std::memory_order_relaxed);
     reset();
 }
 
@@ -149,6 +154,7 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     lastVelocity_ = 1.0;
     smoothVelocity_ = 1.0;
     lastWaveBin_ = -1;
+    splicePrimed_ = false;
     slotPrimed_ = false;
     for (std::size_t i = 0; i < telemetry_.waveIn.size(); ++i) {
         telemetry_.waveIn[i] = 0.0f;
@@ -279,25 +285,6 @@ void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
 
 double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const noexcept HBA_NONBLOCKING {
     const auto ends = Matrix::ends(params, routes);
-    double maxDelaySec = 0.0;
-    int maxSlotLen = -1;
-    for (int s = 0; s < kSlotCount; ++s)
-        if (slots_[static_cast<std::size_t>(s)].cycleOverride > maxSlotLen)
-            maxSlotLen = slots_[static_cast<std::size_t>(s)].cycleOverride;
-    const auto check = [&](const Params& p) {
-        const double depth = std::abs(static_cast<double>(p[ParamId::timeDepth]));
-        const double scrub = 0.5 * std::abs(static_cast<double>(p[ParamId::scrubOffset]));
-        const int lenIdx = std::max(p.choice(ParamId::cycleLen), maxSlotLen);
-        const double quarters = effectiveCycleQuarters(lenIdx, p.choice(ParamId::cycleFeel), p[ParamId::cycleSpeed]);
-        // At 120 BPM reference (0.5 s / quarter), bounded by ring buffer capacity.
-        const double delaySec = std::min(8.0, quarters * 0.5 * std::max(std::max(depth, scrub), 0.25));
-        if (delaySec > maxDelaySec)
-            maxDelaySec = delaySec;
-    };
-    check(params);
-    check(ends.first);
-    check(ends.second);
-
     double filterTail = 0.0;
     if (params.on(ParamId::filterOn)) {
         const auto model = filterModelAt(params.choice(ParamId::filterModel));
@@ -314,7 +301,7 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
                          ? 0.25 + 1.5 * res * res
                          : 0.05 + 0.45 * res * res;
     }
-    return maxDelaySec + filterTail + static_cast<double>(latencySamples_) / sampleRate_ + 0.05;
+    return tapeTailSeconds_.load(std::memory_order_relaxed) + filterTail + 0.05;
 }
 
 float Engine::readCubic(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING {
@@ -388,8 +375,12 @@ float Engine::processHead(const RingBuffer& ring, HeadReader& head, double targe
     // Automatic discontinuity detector: crossfade between coasting outgoing head and snapped incoming head.
     const double jump = std::abs(clampedTarget - head.prevTarget);
     if (jump > jumpThreshold) {
-        head.altDelay = head.smoothDelay;
-        head.altVel = std::clamp(head.prevVel, -3.0, 3.0);
+        // A single fast automation ramp can exceed the jump threshold on every sample.
+        // Keep coasting on the original head until the destination settles.
+        if (head.xfadePos > head.xfadeStep) {
+            head.altDelay = head.smoothDelay;
+            head.altVel = std::clamp(head.prevVel, -3.0, 3.0);
+        }
         head.smoothDelay = clampedTarget;
         head.xfadePos = 0.0;
         head.xfadeStep = 1.0 / std::max(8.0, declickSamples);
@@ -523,6 +514,8 @@ float Engine::processHead(const RingBuffer& ring, HeadReader& head, double targe
     };
 
     if (mode == ReadMode::syncPitch || mode == ReadMode::formant) {
+        // These modes never advance the outgoing tape head. Its fade must not resume on a later switch.
+        head.xfadePos = 1.0;
         const double shimmer = std::max(0.0, (grainShimmer - 0.5) * 2.0);
         return readGrains(delayWithFlutter, pitchRatio, shimmer > 0.01);
     }
@@ -791,6 +784,17 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     // Read played parameters for this block.
     const auto& slot = slots_[static_cast<std::size_t>(std::clamp(activeSlot_, 0, kSlotCount - 1))];
+    const auto& donor = slots_[static_cast<std::size_t>(played.choice(ParamId::spliceSlot))];
+    const int rampSamples = static_cast<int>(std::lround(0.003 * sampleRate_));
+    for (std::size_t i = 0; i < spliceRamps_.size(); ++i) {
+        auto& ramp = spliceRamps_[i];
+        const double target = played.values[kSpliceFirst + i];
+        if (!splicePrimed_)
+            ramp.snap(target);
+        else if (target != ramp.target)
+            ramp.to(target, rampSamples);
+    }
+    splicePrimed_ = true;
     const int cycleLenIdx = slot.cycleOverride >= 0 ? slot.cycleOverride : played.choice(ParamId::cycleLen);
     const int cycleFeelIdx = played.choice(ParamId::cycleFeel);
     const double cycleSpeed = static_cast<double>(played[ParamId::cycleSpeed]);
@@ -916,6 +920,14 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         // Cycle phase & flutter LFO.
         const double samplePpq = blockPpq + quartersPerSample * static_cast<double>(i);
         const double phaseL = resolveCyclePhase(samplePpq, cycleQuarters, cycleSwing, cyclePhaseDeg);
+        const double swingRate =
+            cycleSwing > 0.5
+                ? 0.5 / (hba::dsp::frac(samplePpq / hba::dsp::kLaneSwingPairQuarters) < cycleSwing ? cycleSwing
+                                                                                                   : 1.0 - cycleSwing)
+                : 1.0;
+        const auto clockSpeed = [swingRate](double v) noexcept HBA_NONBLOCKING {
+            return swingRate == 1.0 ? v : std::clamp(1.0 - (1.0 - v) * swingRate, -4.0, 4.0);
+        };
         const bool hasStereoSlip = std::abs(stereoSlip) > 1.0e-5;
         const double phaseR =
             hasStereoSlip ? resolveCyclePhase(samplePpq, cycleQuarters, cycleSwing, cyclePhaseDeg + stereoPhaseOffDeg)
@@ -932,6 +944,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             maxFlutterSamples * (0.65 * std::sin(wowPhase_ + 1.1) + 0.35 * std::sin(flutterPhase_ + 1.9));
 
         engageGain_ += engageCoef * (engageTarget - engageGain_);
+        const auto splice = spliceFrom([&](ParamId id) noexcept HBA_NONBLOCKING {
+            return spliceRamps_[static_cast<std::size_t>(id) - kSpliceFirst].next();
+        });
 
         double wetL = 0.0;
         double wetR = 0.0;
@@ -947,15 +962,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             rings_[1][0].push(static_cast<float>(inL));
             rings_[1][1].push(static_cast<float>(inR));
 
-            curDelayBeatsL = evalBandDelayBeats(slot.timeCurve, phaseL, cycleQuarters, masterTimeDepth, 1.0,
-                                                BandScale::unity, scrubOffset);
-            curDelayBeatsR = evalBandDelayBeats(slot.timeCurve, phaseR, cycleQuarters, masterTimeDepth, 1.0,
-                                                BandScale::unity, scrubOffset);
-            curVel = evalBandVelocity(slot.timeCurve, phaseL, cycleQuarters, masterTimeDepth, 1.0, BandScale::unity,
-                                      scrubOffset);
-            const double curVelR = hasStereoSlip ? evalBandVelocity(slot.timeCurve, phaseR, cycleQuarters,
-                                                                    masterTimeDepth, 1.0, BandScale::unity, scrubOffset)
-                                                 : curVel;
+            const auto leftHead =
+                splice.head(slot, donor, phaseL, cycleQuarters, masterTimeDepth, 1.0, BandScale::unity, scrubOffset);
+            const auto rightHead = hasStereoSlip ? splice.head(slot, donor, phaseR, cycleQuarters, masterTimeDepth, 1.0,
+                                                               BandScale::unity, scrubOffset)
+                                                 : leftHead;
+            curDelayBeatsL = leftHead.delay;
+            curDelayBeatsR = rightHead.delay;
+            curVel = clockSpeed(leftHead.velocity);
+            const double curVelR = clockSpeed(rightHead.velocity);
 
             const double targetSampL = curDelayBeatsL * samplesPerQuarter;
             const double targetSampR = curDelayBeatsR * samplesPerQuarter;
@@ -966,8 +981,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                                  readMode, pitchRatio, inertiaCoef, declickSamples,
                                                                  grainSamples, grainDensity, flutterR, jumpThreshold));
 
-            const double gTargetL = evalGateGain(slot.gateCurve, phaseL, masterGateDepth);
-            const double gTargetR = evalGateGain(slot.gateCurve, phaseR, masterGateDepth);
+            const double gTargetL = splice.gain(slot, donor, phaseL, masterGateDepth);
+            const double gTargetR = hasStereoSlip ? splice.gain(slot, donor, phaseR, masterGateDepth) : gTargetL;
             gateSmoothState_[1][0] += gateSmoothCoef * (gTargetL - gateSmoothState_[1][0]);
             gateSmoothState_[1][1] += gateSmoothCoef * (gTargetR - gateSmoothState_[1][1]);
             curGate = gateSmoothState_[1][0];
@@ -997,16 +1012,15 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 rings_[bi][0].push(static_cast<float>(inBandL[bi]));
                 rings_[bi][1].push(static_cast<float>(inBandR[bi]));
 
-                const double dBeatsL = evalBandDelayBeats(slot.timeCurve, phaseL, cycleQuarters, masterTimeDepth,
-                                                          bandTime[bi], bandScale[bi], scrubOffset);
-                const double dBeatsR = evalBandDelayBeats(slot.timeCurve, phaseR, cycleQuarters, masterTimeDepth,
-                                                          bandTime[bi], bandScale[bi], scrubOffset);
-                const double velL = evalBandVelocity(slot.timeCurve, phaseL, cycleQuarters, masterTimeDepth,
-                                                     bandTime[bi], bandScale[bi], scrubOffset);
-                const double velR = hasStereoSlip
-                                        ? evalBandVelocity(slot.timeCurve, phaseR, cycleQuarters, masterTimeDepth,
-                                                           bandTime[bi], bandScale[bi], scrubOffset)
-                                        : velL;
+                const auto leftHead = splice.head(slot, donor, phaseL, cycleQuarters, masterTimeDepth, bandTime[bi],
+                                                  bandScale[bi], scrubOffset, b);
+                const auto rightHead = hasStereoSlip ? splice.head(slot, donor, phaseR, cycleQuarters, masterTimeDepth,
+                                                                   bandTime[bi], bandScale[bi], scrubOffset, b)
+                                                     : leftHead;
+                const double dBeatsL = leftHead.delay;
+                const double dBeatsR = rightHead.delay;
+                const double velL = clockSpeed(leftHead.velocity);
+                const double velR = clockSpeed(rightHead.velocity);
                 if (b == 1) {
                     curDelayBeatsL = dBeatsL;
                     curDelayBeatsR = dBeatsR;
@@ -1020,8 +1034,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                             velR, readMode, pitchRatio, inertiaCoef, declickSamples,
                                                             grainSamples, grainDensity, flutterR, jumpThreshold));
 
-                const double gTargetL = evalGateGain(slot.gateCurve, phaseL, bandGate[bi]);
-                const double gTargetR = evalGateGain(slot.gateCurve, phaseR, bandGate[bi]);
+                const double gTargetL = splice.gain(slot, donor, phaseL, bandGate[bi], b);
+                const double gTargetR = hasStereoSlip ? splice.gain(slot, donor, phaseR, bandGate[bi], b) : gTargetL;
                 gateSmoothState_[bi][0] += gateSmoothCoef * (gTargetL - gateSmoothState_[bi][0]);
                 gateSmoothState_[bi][1] += gateSmoothCoef * (gTargetR - gateSmoothState_[bi][1]);
                 if (b == 1)
@@ -1169,6 +1183,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     telemetry_.gainReductionDb = static_cast<float>(blockMaxGrDb);
     telemetry_.bandLevel = bandPeaks;
     telemetry_.played = played.values;
+    for (std::size_t i = 0; i < spliceRamps_.size(); ++i)
+        telemetry_.played[kSpliceFirst + i] = static_cast<float>(spliceRamps_[i].value);
     for (std::size_t s = 0; s < kModSourceCount; ++s)
         telemetry_.source[s] = static_cast<float>(sources[s]);
     for (int m = 0; m < kModCount; ++m) {

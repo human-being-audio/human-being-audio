@@ -2,7 +2,13 @@ tick 200
 still 5
 note on
 tick 12
+shot shape-bank.png
+focus 0
+tick 15
 shot stage-time.png
+focus 6
+tick 15
+shot splice.png
 focus 1
 tick 15
 shot stage-bands.png
@@ -15,10 +21,10 @@ shot stage-tone.png
 focus 4
 tick 15
 shot stage-output.png
-focus 5 4
+focus 7 4
 tick 15
 shot stage-matrix.png
-focus 6
+focus 8
 tick 40
 shot stage-library.png
 note off

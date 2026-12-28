@@ -60,6 +60,8 @@ std::string_view Model::destGroup(int param) const {
         return "Gate";
     case Section::tone:
         return "Tone";
+    case Section::splice:
+        return "Splice";
     case Section::motion:
         return "Motion";
     default:
@@ -67,6 +69,8 @@ std::string_view Model::destGroup(int param) const {
     }
 }
 
-std::vector<std::string> Model::destGroupOrder() const { return {"Time", "Bands", "Gate", "Tone", "Output", "Motion"}; }
+std::vector<std::string> Model::destGroupOrder() const {
+    return {"Time", "Splice", "Bands", "Gate", "Tone", "Output", "Motion"};
+}
 
 } // namespace tl::ui

@@ -25,6 +25,10 @@ Right-click **Macro 1 → Mod Wheel (CC 1)**. Auto follows the sound. Choose **W
 
 For another knob or fader, right-click the target, choose **Learn MIDI CC**, then move the controller. Right-click again to select Absolute, Pickup or the relative format your encoder sends. Pickup waits for the hardware to reach the current value. MIDI Learn and wheel mode belong to the instance.
 
+### Moving between pads in Timeslip
+
+Put a different pair of shapes on each pad. Record **Slot** for the playing pad and **Splice Slot** for the one it borrows from. A drag in the Splice picture writes **Splice Center** horizontally and **Splice Time** vertically. **Splice Width**, **Splice Edge**, **Splice Offset**, **Splice Spread** and **Splice Gate** have their own lanes. Use Configure to expose them in Live. The curves themselves are preset and session edits.
+
 ### Recording a matrix amount
 
 Right-click a route’s amount bar in the matrix and choose **Assign to Route Depth 1** or another free slot. With Configure on, move the bar to expose the slot in Live. Each of the eight slots spans −100% to +100%. The assignment remembers the row, source, destination and secondary source. A different route in that row leaves the assignment dormant. Return to the original route to resume it, or clear the slot in **Missing targets**. Removing the assignment restores the sound’s own amount.

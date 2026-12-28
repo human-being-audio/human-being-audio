@@ -1,0 +1,59 @@
+touch on
+window 1024 768
+focus 5
+tick 12
+finger 1 down 579 165
+finger 1 up 579 165
+expect slot 1
+finger 2 down 769 161
+expect slot 4
+finger 2 cancel 769 161
+expect gestures 0
+finger 1 down 639 370
+finger 1 up 639 370
+tick 8
+finger 1 down 308 474
+finger 1 up 308 474
+tick 5
+finger 1 down 444 475
+finger 1 cancel 444 475
+expect pad.time 14
+finger 1 down 444 475
+finger 1 up 444 475
+tick 3
+expect pad.time 24
+expect pad.gate 24
+expect gestures 0
+# Automation must not retarget a held tile to another pad.
+finger 1 down 444 475
+param slot 0
+tick 2
+finger 1 up 444 475
+expect pad.time 1
+expect pad.gate 1
+# A second finger can turn the page without stamping the first finger's position.
+finger 1 down 444 475
+finger 2 down 785 368
+finger 2 up 785 368
+tick 3
+finger 1 up 444 475
+expect pad.time 1
+expect pad.gate 1
+expect gestures 0
+# Stamping while a breakpoint is held must leave the open edit alone.
+finger 1 down 61 152
+expect gestures 1
+finger 2 down 444 475
+finger 2 up 444 475
+expect pad.time 1
+expect gestures 1
+finger 1 cancel 61 152
+expect gestures 0
+# Host selection can end a drag before the original finger comes up.
+finger 1 down 61 152
+expect gestures 1
+param slot 1
+tick 3
+expect gestures 0
+finger 1 up 61 152
+expect gestures 0

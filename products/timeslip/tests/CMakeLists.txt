@@ -2,7 +2,7 @@ add_test(NAME preset.canon COMMAND "${CMAKE_COMMAND}" "-DRENDER=$<TARGET_FILE:tl
     "-DFACTORY_PRESET=${PROJECT_SOURCE_DIR}/presets/init.json"
     -P "${PROJECT_SOURCE_DIR}/../../modules/core/tests/preset_canon.cmake")
 
-add_executable(tl-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
+add_executable(tl-core-tests core/CoreTests.cpp core/ParameterReferenceTests.cpp core/ShapeBankTests.cpp)
 hba_build_for_host_only(tl-core-tests)
 target_link_libraries(tl-core-tests PRIVATE hba_core_testing tl_core Catch2::Catch2WithMain tl_warnings)
 target_compile_definitions(tl-core-tests PRIVATE TL_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets"

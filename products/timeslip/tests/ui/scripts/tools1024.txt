@@ -1,15 +1,15 @@
 touch on
 window 1024 768
 tick 10
-focus 5 0
+focus 7 0
 tick 12
 touchTargets 44
-focus 5 4
+focus 7 4
 tick 12
 touchTargets 44
-focus 5 5
+focus 7 5
 tick 12
 touchTargets 44
-focus 6
+focus 8
 tick 12
 touchTargets 44

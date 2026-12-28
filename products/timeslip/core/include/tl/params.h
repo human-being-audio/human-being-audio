@@ -33,7 +33,7 @@ using hba::core::ModScale;
 using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Section : std::uint8_t { macro, time, bands, gate, tone, output, motion, setup };
+enum class Section : std::uint8_t { macro, time, bands, gate, tone, output, motion, setup, splice };
 
 enum class ParamId : std::uint8_t {
     // 0..7: Macros (Bank 1 — always first eight automatable parameters)
@@ -175,6 +175,15 @@ enum class ParamId : std::uint8_t {
     mod4Feel,
     mod4Swing,
 
+    spliceSlot,
+    spliceAmount,
+    spliceCenter,
+    spliceWidth,
+    spliceEdge,
+    spliceOffset,
+    spliceSpread,
+    spliceGate,
+
     count
 };
 
@@ -230,6 +239,7 @@ struct ParamSpec {
     float modReach = 0.0f;
     Section section = Section::macro;
     bool automatable = true;
+    int versionHint = 1;
 };
 
 namespace choices {
@@ -512,15 +522,30 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::choice(P::envSource, "envSource", "Env Source", choices::envSource, 0, S::output)),
         detail::setup(detail::toggle(P::midiNotes, "midiNotes", "MIDI Notes", false, S::time)),
     };
+    auto splice = std::array{detail::choice(P::spliceSlot, "spliceSlot", "Splice Slot", choices::slot, 3, S::splice),
+                             detail::amount(P::spliceAmount, "spliceAmount", "Splice Time", 0.0f, S::splice, 1.0f),
+                             detail::amount(P::spliceCenter, "spliceCenter", "Splice Center", 0.875f, S::splice, 1.0f),
+                             detail::ranged(P::spliceWidth, "spliceWidth", "Splice Width", 0.02f, 1.0f, 0.25f,
+                                            Unit::percent, 1.0f, S::splice, 0.98f),
+                             detail::amount(P::spliceEdge, "spliceEdge", "Splice Edge", 0.2f, S::splice, 1.0f),
+                             detail::bipolar(P::spliceOffset, "spliceOffset", "Splice Offset", 0.0f, S::splice, 1.0f),
+                             detail::bipolar(P::spliceSpread, "spliceSpread", "Splice Spread", 0.0f, S::splice, 1.0f),
+                             detail::amount(P::spliceGate, "spliceGate", "Splice Gate", 0.0f, S::splice, 1.0f)};
+    for (auto& row : splice) {
+        row.featured = false;
+        row.versionHint = 2;
+    }
     return hba::core::joinRows(
         std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 6, .phase = 90.0f}),
-        detail::lane(2, {.rate = 7, .phase = 180.0f}), detail::lane(3, {.rate = 8, .phase = 270.0f}));
+        detail::lane(2, {.rate = 7, .phase = 180.0f}), detail::lane(3, {.rate = 8, .phase = 270.0f}), splice);
 }
 } // namespace detail
 
 inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality", "glide", "envSource"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
-static_assert(kAutomatableCount == 117);
+static_assert(kAutomatableCount == 125);
+static_assert(static_cast<int>(ParamId::spliceSlot) == 120 && kParamCount == 128,
+              "Keep Splice after the original 120 controls and add future banks in groups of eight");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];

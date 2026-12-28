@@ -143,3 +143,118 @@ TEST_CASE("A key is down until every channel holding it lets go, and a stray rel
               return visuals.engine.modPhase[0];
           }) == "");
 }
+
+TEST_CASE("Splice records its eight host controls and clears them on restoring a pre-Splice session",
+          "[plugin][splice]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<tl::PluginProcessor>();
+    hba::host::setParameter(*p, "timeDepth", 0.64f);
+    auto old = p->state.copyState();
+    for (const auto& row : tl::kParams) {
+        if (row.section != tl::Section::splice)
+            continue;
+        const auto id = tl::toJuce(row.key);
+        auto* parameter = p->state.getParameter(id);
+        REQUIRE(parameter != nullptr);
+        CHECK(parameter->isAutomatable());
+        CHECK(parameter->getVersionHint() == 2);
+        old.removeChild(old.getChildWithProperty("id", id), nullptr);
+        parameter->setValueNotifyingHost(1.0f);
+    }
+
+    juce::MemoryBlock saved;
+    p->getStateInformation(saved);
+    juce::MemoryBlock previous;
+    juce::AudioProcessor::copyXmlToBinary(*old.createXml(), previous);
+    p->setStateInformation(previous.getData(), static_cast<int>(previous.getSize()));
+    const auto cleared = p->currentParams();
+    CHECK(cleared[tl::ParamId::timeDepth] == Catch::Approx(0.64f).margin(1e-6));
+    p->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    const auto restored = p->currentParams();
+    for (const auto& row : tl::kParams) {
+        if (row.section == tl::Section::splice) {
+            CAPTURE(row.key);
+            CHECK(cleared[row.id] == Catch::Approx(row.def).margin(1e-6));
+            CHECK(restored[row.id] == Catch::Approx(row.max).margin(1e-6));
+        }
+    }
+}
+
+TEST_CASE("Paired shapes fill a bank as one edit, preserve pad settings and recall with automation",
+          "[plugin][splice]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<tl::PluginProcessor>();
+    auto custom = tl::makeSlot("Custom", tl::TimeMove::clean, tl::GateMove::open, 7, 3);
+    p->slots.set(4, custom);
+    tl::PluginModel model(*p);
+    const auto before = p->slots.all();
+    model.applyShapes(4, 24, false, true, true);
+    const auto bank = p->slots.all();
+    for (int i = 0; i < tl::kSlotCount; ++i) {
+        const auto& slot = bank[static_cast<std::size_t>(i)];
+        CHECK(slot.timeCurve == tl::bankShape(false, 24 + i));
+        CHECK(slot.gateCurve == tl::bankShape(true, 24 + i));
+    }
+    CHECK(bank[4].cycleOverride == 3);
+    CHECK(bank[4].pitchOffsetSt == 7.0f);
+    model.undo();
+    CHECK(p->slots.all() == before);
+    CHECK_FALSE(model.canUndo());
+    model.redo();
+    CHECK(p->slots.all() == bank);
+    model.applyShapes(4, 43, true, false, false);
+    const auto gate = model.slotData(4);
+    CHECK(gate.gateCurve == tl::bankShape(true, 43));
+    CHECK(gate.timeCurve == bank[4].timeCurve);
+    model.undo();
+    CHECK(p->slots.all() == bank);
+    using P = tl::ParamId;
+    model.beginPair(P::spliceCenter, P::spliceAmount);
+    model.set(P::spliceCenter, 0.36f);
+    model.set(P::spliceAmount, 0.83f);
+    model.end(P::spliceAmount);
+    model.end(P::spliceCenter);
+    model.undo();
+    CHECK(model.get(P::spliceAmount) == 0);
+    CHECK(model.get(P::spliceCenter) == Catch::Approx(0.875f));
+    model.redo();
+    juce::MemoryBlock state;
+    p->getStateInformation(state);
+    auto next = std::make_unique<tl::PluginProcessor>();
+    next->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    CHECK(next->currentParams()[P::spliceCenter] == Catch::Approx(0.36f));
+    CHECK(next->currentParams()[P::spliceAmount] == Catch::Approx(0.83f));
+    CHECK(next->slots.all() == bank);
+}
+
+TEST_CASE("A pad sweep through bypass cannot lose the last lift or a short latch tap", "[plugin][splice]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<tl::PluginProcessor>();
+    p->prepareToPlay(48000.0, 256);
+    hba::host::setParameter(*p, "playMode", 1);
+    hba::host::setParameter(*p, "launchQuant", 0);
+    hba::host::setParameter(*p, "releaseQuant", 0);
+    juce::MidiBuffer midi;
+    juce::AudioBuffer<float> buffer(2, 256);
+    tl::ui::Visuals visuals;
+    const auto play = [&] {
+        buffer.clear();
+        buffer.setSample(0, 0, 0.2f);
+        p->processBlock(buffer, midi);
+        p->analysis.update(visuals, 0.016f);
+        return visuals.engine.slotEngaged;
+    };
+    p->postStagePad(1, true);
+    REQUIRE(play());
+    for (int i = 0; i < 35; ++i) {
+        p->postStagePad(i % tl::kSlotCount, true);
+        p->processBlockBypassed(buffer, midi);
+    }
+    p->postStagePad(34 % tl::kSlotCount, false);
+    CHECK_FALSE(play());
+    hba::host::setParameter(*p, "playMode", 2);
+    p->postStagePad(6, true);
+    p->postStagePad(6, false);
+    CHECK(play());
+    CHECK(visuals.engine.activeSlot == 6);
+}

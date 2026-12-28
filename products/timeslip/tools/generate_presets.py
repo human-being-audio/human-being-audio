@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Timeslip's 49 iconic playable factory presets and programs.txt."""
+"""Generate Timeslip's playable factory presets and programs.txt."""
 
 from __future__ import annotations
 
@@ -413,6 +413,16 @@ def make_bank(theme: str, hero: tuple[str, str, str] | None = None, hero_pitch: 
 # Macro gesture library: each gesture is guaranteed audible across both halves of travel and level-safe.
 # Single capitalised word <= 9 letters.
 GESTURES = {
+    "Travel": "spliceCenter -0.58, spliceOffset 0.21",
+    "Widen": "spliceWidth 0.56, spliceAmount 0.22",
+    "Fray": "spliceEdge 0.68, spliceOffset -0.30",
+    "Scatter": "spliceSpread -0.94, spliceCenter -0.28, stereoSlip 0.54",
+    "Chase": "spliceWidth 0.48, spliceOffset 0.34, cyclePhase 0.2",
+    "Rake": "spliceEdge 0.68, spliceOffset -0.36, highTime -0.45, scrubOffset -0.24",
+    "Tear": "spliceWidth 0.32, spliceGate 0.3, outputGain -0.39",
+    "Fan": "spliceSpread -0.94, spliceCenter -0.28",
+    "Trade": "spliceAmount -0.81, spliceGate -0.72, timeDepth -0.25",
+    "Fold": "spliceAmount 0.68, spliceOffset 0.32",
     "Warp": "timeDepth -0.85",
     "Deepen": "timeDepth 0.85, scrubOffset -0.25",
     "Invert": "timeDepth -1.0, scrubOffset 0.25",
@@ -1530,10 +1540,167 @@ PRESETS = [
 ]
 
 
+# Each pair of indices is the playing pad and the pad it borrows from, in stage order.
+SPLICES = [
+    (
+        "49-fourth-floor",
+        "Fourth Floor",
+        1,
+        2,
+        7,
+        {
+            "spliceCenter": 0.84,
+            "spliceWidth": 0.32,
+            "spliceAmount": 1.0,
+            "spliceGate": 0.84,
+            "gateDepth": 0.42,
+            "transientKeep": 0.25,
+            "declickMs": 6.0,
+        },
+        "Travel Widen Trade Fray Slip Punch Grit Blend",
+    ),
+    (
+        "50-needle-exchange",
+        "Needle Exchange",
+        2,
+        12,
+        4,
+        {
+            "spliceCenter": 0.62,
+            "spliceWidth": 0.45,
+            "spliceAmount": 0.86,
+            "spliceGate": 1.0,
+            "gateDepth": 0.34,
+            "spliceEdge": 0.46,
+            "stereoSlip": 0.08,
+        },
+        "Travel Trade Flutter Widen Swing Scrub Grit Blend",
+    ),
+    (
+        "51-snare-migration",
+        "Snare Migration",
+        3,
+        1,
+        4,
+        {
+            "spliceCenter": 0.69,
+            "spliceWidth": 0.43,
+            "spliceAmount": 0.92,
+            "spliceGate": 0.8,
+            "spliceSpread": 0.46,
+            "gateDepth": 0.51,
+            "multiband": True,
+            "lowTime": 0.0,
+            "lowGate": 0.0,
+            "subMono": True,
+            "transientKeep": 0.3,
+        },
+        "Travel Scatter Chase Rake Topbend Swing Grit Blend",
+    ),
+    (
+        "52-after-hours",
+        "After Hours",
+        4,
+        3,
+        12,
+        {
+            "spliceCenter": 0.56,
+            "spliceWidth": 0.4,
+            "spliceAmount": 0.65,
+            "spliceGate": 0.93,
+            "gateDepth": 0.46,
+            "cycleSwing": 0.58,
+            "spliceEdge": 0.6,
+            "mix": 0.9,
+        },
+        "Travel Fold Widen Swing Warp Slip Grit Blend",
+    ),
+    (
+        "53-seven-against-three",
+        "Seven Against Three",
+        5,
+        1,
+        3,
+        {
+            "spliceCenter": 0.72,
+            "spliceWidth": 0.5,
+            "spliceAmount": 1.0,
+            "spliceGate": 1.0,
+            "gateDepth": 0.6,
+            "multiband": True,
+            "spliceSpread": 0.36,
+            "lowTime": 0.4,
+            "spliceEdge": 0.04,
+        },
+        "Fan Travel Trade Widen Warp Slip Scrub Blend",
+    ),
+    (
+        "54-orbit-tear",
+        "Orbit Tear",
+        6,
+        3,
+        2,
+        {
+            "spliceCenter": 0.64,
+            "spliceWidth": 0.31,
+            "spliceAmount": 0.58,
+            "spliceGate": 0.62,
+            "gateDepth": 0.51,
+            "spliceEdge": 0.54,
+            "platterInertia": 2.0,
+        },
+        "Travel Fold Tear Warp Gate Scrub Phase Blend",
+    ),
+    (
+        "55-fifth-dimension",
+        "Fifth Dimension",
+        7,
+        1,
+        5,
+        {
+            "spliceCenter": 0.81,
+            "spliceWidth": 0.35,
+            "spliceAmount": 1.0,
+            "spliceGate": 0.75,
+            "gateDepth": 0.28,
+            "spliceEdge": 0.12,
+            "multiband": True,
+            "spliceSpread": 0.29,
+            "subMono": True,
+        },
+        "Travel Widen Fan Trade Slip Swing Grit Blend",
+    ),
+    (
+        "56-capstan-tide",
+        "Capstan Tide",
+        8,
+        2,
+        6,
+        {
+            "spliceCenter": 0.56,
+            "spliceWidth": 0.53,
+            "spliceAmount": 0.73,
+            "spliceGate": 0.92,
+            "spliceEdge": 0.79,
+            "gateDepth": 0.39,
+            "stereoSlip": 0.18,
+            "mix": 0.83,
+        },
+        "Travel Fold Widen Flutter Scrub Punch Grit Blend",
+    ),
+]
+
+
 def generate(renderer: Path, work: Path) -> None:
     programs = []
     performance = []
-    for stem, name, category, bank_spec, overrides, gestures, extra_routes in PRESETS:
+    patches = list(PRESETS)
+    for stem, name, number, playing, donor, settings, gestures in SPLICES:
+        theme = f"Pair {number}"
+        BANKS[theme] = json.loads(subprocess.check_output([renderer, "--bank", str(number)]))
+        params = {"slot": f"Slot {playing}", "spliceSlot": f"Slot {donor}", **settings}
+        patches.append((stem, name, "Splice", (theme, None, 0.0), params, gestures, []))
+    for stem, name, category, bank_spec, overrides, gestures, extra_routes in patches:
         theme, hero, hero_pitch = bank_spec
         data: dict = {
             "format": "timeslip-preset",
@@ -1566,8 +1733,6 @@ def generate(renderer: Path, work: Path) -> None:
             raise ValueError(f"{filename} duplicates macro set of {seen_sets[key]}: {key}")
         seen_sets[key] = filename
     OUT.mkdir(parents=True, exist_ok=True)
-    for existing in OUT.glob("*.json"):
-        existing.unlink()
     for filename in programs:
         (OUT / filename).write_bytes((work / filename).read_bytes())
     (OUT / "programs.txt").write_text("\n".join(programs) + "\n", encoding="utf-8")
