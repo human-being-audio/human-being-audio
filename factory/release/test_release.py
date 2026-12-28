@@ -233,6 +233,7 @@ class ProductIdentityTests(unittest.TestCase):
             "hatflux": ("ABCDEF019182FAEB48626D7548746678", "ABCDEF011234ABCD48626D7548746678"),
             "stage": ("ABCDEF019182FAEB48626D7553746765", "ABCDEF011234ABCD48626D7553746765"),
             "wakefield": ("ABCDEF019182FAEB48626D75576B6664", "ABCDEF011234ABCD48626D75576B6664"),
+            "timeslip": ("ABCDEF019182FAEB48626D75546D736C", "ABCDEF011234ABCD48626D75546D736C"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():

@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#pragma once
+
+#include <hba/kit/typed_model.h>
+
+#include "tl/modulation.h"
+#include "tl/modulators.h"
+#include "tl/param_help.h"
+#include "tl/params.h"
+#include "tl/telemetry.h"
+#include "tl/timeslip_math.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace tl::ui {
+
+using PresetInfo = hba::kit::PresetInfo;
+
+struct Visuals {
+    static constexpr int kSpectrumBands = 160;
+    static constexpr int kEnvHistoryPoints = 96;
+
+    TelemetrySnapshot engine{};
+    std::array<float, kSpectrumBands> inputSpectrumDb{};
+    std::array<float, kEnvHistoryPoints> envHistory{};
+    float peakDbLeft = -100.0f;
+    float peakDbRight = -100.0f;
+    float inPeakDbLeft = -100.0f;
+    float inPeakDbRight = -100.0f;
+    float gainReductionDb = 0.0f;
+    int latencySamples = 0;
+};
+
+struct Kit {
+    using Matrix = tl::Matrix;
+    using Params = tl::Params;
+    using Motion = tl::Motion;
+    static constexpr auto& help = kParamHelp;
+    static constexpr int macros = kMacroCount;
+    static constexpr bool via = true;
+    static void engrave(const hba::kit::Engrave<ParamId>& engrave);
+    static Params rest(const Params& set, const ModRoutes& routes, const ModSourceValues& sources);
+};
+
+class Model : public hba::kit::TypedModel<Model, Kit> {
+  public:
+    ~Model() override = default;
+
+    virtual hba::dsp::Curve modCurve(int mod) const = 0;
+    virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
+
+    // 12-slot Time & Gate curve bank with single-step undo boundaries.
+    virtual SlotData slotData(int index) const = 0;
+    virtual void setSlotData(int index, const SlotData& data) = 0;
+    virtual std::uint64_t slotsRevision() const { return 0; }
+    virtual void beginSlotEdit() {}
+    virtual void endSlotEdit() {}
+
+    // Live performance pad press/release on the stage.
+    virtual void pressStagePad(int /*slot*/, bool /*down*/) {}
+
+    // Atomic one-undo-step helpers for stamping built-in moves or resetting the active slot.
+    void stampTimeMove(int index, TimeMove move) {
+        auto s = slotData(index);
+        s.timeCurve = makeTimeMove(move);
+        s.name.assign(kTimeMoveNames[static_cast<std::size_t>(move)]);
+        beginSlotEdit();
+        setSlotData(index, s);
+        endSlotEdit();
+    }
+
+    void stampGateMove(int index, GateMove move) {
+        auto s = slotData(index);
+        s.gateCurve = makeGateMove(move);
+        beginSlotEdit();
+        setSlotData(index, s);
+        endSlotEdit();
+    }
+
+    void resetSlotClean(int index) {
+        auto s = slotData(index);
+        s.name.assign("Clean");
+        s.timeCurve = makeTimeMove(TimeMove::clean);
+        s.gateCurve = makeGateMove(GateMove::open);
+        s.pitchOffsetSt = 0.0f;
+        s.cycleOverride = -1;
+        beginSlotEdit();
+        setSlotData(index, s);
+        endSlotEdit();
+    }
+
+    virtual const Visuals& visuals() const = 0;
+    double sampleRate() const { return static_cast<double>(std::max(8000.0f, visuals().engine.sampleRate)); }
+    virtual bool presetPrint(int /*index*/, std::uint64_t& /*key*/,
+                             std::function<std::array<float, 24>()>& /*job*/) const {
+        return false;
+    }
+
+    std::string_view destGroup(int param) const final;
+    std::vector<std::string> destGroupOrder() const final;
+    bool sounding() const final { return visuals().engine.active; }
+
+    float reportedSource(int s) const { return visuals().engine.source[static_cast<std::size_t>(s)]; }
+    float reportedPlayed(ParamId id) const { return visuals().engine.played[static_cast<std::size_t>(id)]; }
+    hba::kit::LaneReport reportedLane(int m) const;
+    ModSourceValues sourcesAtRest(const Params& set) const;
+};
+
+} // namespace tl::ui

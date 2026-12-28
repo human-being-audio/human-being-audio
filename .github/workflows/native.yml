@@ -656,6 +656,13 @@ jobs:
         with:
           product: ${{ steps.batch.outputs.product11 }}
           cache-only: ${{ needs.plan.outputs.cache_only }}
+      - name: ${{ steps.batch.outputs.product12 }} · RealtimeSanitizer
+        if: ${{ !cancelled() && steps.batch.outputs.product12 != '' }}
+        timeout-minutes: 25
+        uses: ./.github/actions/realtime-product
+        with:
+          product: ${{ steps.batch.outputs.product12 }}
+          cache-only: ${{ needs.plan.outputs.cache_only }}
       # GitHub keeps 50 annotations a job, and a full batch's products already print a ccache notice each.
       - name: Report the batch's test times
         if: ${{ !cancelled() }}
@@ -825,6 +832,14 @@ jobs:
         uses: ./.github/actions/windows-product
         with:
           product: ${{ steps.batch.outputs.product8 }}
+          editor-only: ${{ needs.plan.outputs.windows_editor_only }}
+          skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
+      - name: ${{ steps.batch.outputs.product9 == 'torus-glide' && needs.plan.outputs.windows_editor_only == 'true' && 'Shared editor' || steps.batch.outputs.product9 }} · Windows x64
+        if: ${{ !cancelled() && steps.batch.outputs.product9 != '' }}
+        timeout-minutes: 60
+        uses: ./.github/actions/windows-product
+        with:
+          product: ${{ steps.batch.outputs.product9 }}
           editor-only: ${{ needs.plan.outputs.windows_editor_only }}
           skip-tests: ${{ needs.plan.outputs.windows_skip_tests }}
 

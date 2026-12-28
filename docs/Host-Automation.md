@@ -46,7 +46,7 @@ The following exclusions apply only where explicitly declared in a product’s t
 | Excluded keys | Reason |
 | --- | --- |
 | `quality`, `latencyMode`, `oversample`, `mode`, `spectral`, `computeMode` | Engine configuration, GPU/CPU backend switch or latency change. `mode` and `spectral` are Livecut Redux’s processing switches. |
-| `glide`, `envSource` | Skewline and Wakefield input settings. Glide sets how quickly the Key source follows incoming notes. Env Source selects the main or sidechain signal feeding the envelope follower. |
+| `glide`, `envSource` | Skewline, Wakefield and Timeslip input settings. Glide sets how quickly the Key source follows incoming notes. Env Source selects the main or sidechain signal feeding the envelope follower. |
 | `refPitch` | Concert tuning reference for the whole instrument. |
 | `touchPlay`, `padTouch`, `padHold` | Editor audition, held notes or touch interaction. Pad coordinates remain independent automatable axes. |
 | `audition`, `auditionLoop`, `auditionScene`, `demo`, `refBassMode` | Audition and reference sources that can add test audio. |

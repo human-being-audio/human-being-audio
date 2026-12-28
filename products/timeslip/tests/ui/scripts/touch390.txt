@@ -1,0 +1,18 @@
+touch on
+window 390 844
+tick 10
+focus 0
+tick 12
+touchTargets 44
+focus 1
+tick 12
+touchTargets 44
+focus 2
+tick 12
+touchTargets 44
+focus 3
+tick 12
+touchTargets 44
+focus 4
+tick 12
+touchTargets 44

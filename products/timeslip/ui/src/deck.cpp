@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "panels.h"
+#include "pictures.h"
+
+#include <hba/kit/deck.h>
+#include <hba/kit/field.h>
+#include <hba/kit/graph.h>
+#include <hba/kit/mapping.h>
+#include <hba/kit/motion.h>
+#include <hba/kit/page.h>
+#include <hba/kit/voicing.h>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <string>
+
+namespace tl::ui {
+
+namespace {
+
+using hba::kit::kLeftW;
+using hba::kit::kLeftX;
+using Page = hba::kit::PageOf<Context>;
+using P = ParamId;
+
+std::string choiceText(const Context& ctx, P id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
+
+std::unique_ptr<Page> timePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "TIME & CLOCK", [&ctx] { return choiceText(ctx, P::readMode); });
+    auto& p = *page;
+    p.setRole("Shape beat-locked time depth, read physics, platter inertia, de-click and transient punch.");
+    auto& mode = p.own<hba::kit::Chooser>(ctx, P::readMode, "MODE");
+    auto& slotPick = p.own<hba::kit::Chooser>(ctx, P::slot, "SLOT");
+    auto& len = p.own<hba::kit::Chooser>(ctx, P::cycleLen, "LENGTH");
+    auto& feel = p.own<hba::kit::Chooser>(ctx, P::cycleFeel, "FEEL");
+    auto& launch = p.own<hba::kit::Chooser>(ctx, P::launchQuant, "LAUNCH");
+    auto& release = p.own<hba::kit::Chooser>(ctx, P::releaseQuant, "RELEASE");
+    p.narrowRow({&mode, &slotPick}, 22.0f);
+    p.narrowRow({&len, &feel}, 22.0f);
+    p.narrowRow({&launch, &release}, 22.0f);
+    p.onLayout = [&ctx, &p, &mode, &slotPick, &len, &feel, &launch, &release] {
+        const float half = (kLeftW - 14.0f) * 0.5f;
+        const float modeW = (kLeftW - 14.0f) * 0.60f;
+        const float slotW = (kLeftW - 14.0f) - modeW;
+        const float h = ctx.touch ? 44.0f : p.px(22.0f);
+        const float step = ctx.touch ? 46.0f : p.px(30.0f);
+        const float y0 = p.rowAfter(h);
+        mode.setBounds(p.px(kLeftX), y0, p.px(modeW), h);
+        slotPick.setBounds(p.px(kLeftX + modeW + 14.0f), y0, p.px(slotW), h);
+        const float y1 = y0 + step;
+        len.setBounds(p.px(kLeftX), y1, p.px(half), h);
+        feel.setBounds(p.px(kLeftX + half + 14.0f), y1, p.px(half), h);
+        const float y2 = y1 + step;
+        launch.setBounds(p.px(kLeftX), y2, p.px(half), h);
+        release.setBounds(p.px(kLeftX + half + 14.0f), y2, p.px(half), h);
+    };
+    velocityGraph(ctx, p.display());
+    p.valueAt(P::timeDepth, "TIME DEPTH", 0, 0);
+    p.valueAt(P::cycleSpeed, "SPEED", 1, 0);
+    p.valueAt(P::cycleSwing, "SWING", 0, 1);
+    p.valueAt(P::cyclePhase, "PHASE", 1, 1);
+    p.valueAt(P::pitchShift, "PITCH", 0, 2);
+    p.valueAt(P::platterInertia, "INERTIA", 1, 2);
+    p.valueAt(P::declickMs, "DE-CLICK", 0, 3);
+    p.valueAt(P::transientKeep, "TRANSIENT", 1, 3);
+    return page;
+}
+
+std::unique_ptr<Page> bandsPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "MULTIBAND & SLIP", [&ctx] {
+        return ctx.model.get(P::multiband) >= 0.5f ? std::string("3-Band LR4") : std::string("Full Band");
+    });
+    auto& p = *page;
+    p.setRole("Split audio into three phase-coherent bands with independent scale, stereo slip and grains.");
+    p.toggle(P::multiband, "Multiband 3-way split");
+    p.toggle(P::subMono, "Sub Mono below Low Split");
+    auto& loSc = p.own<hba::kit::Chooser>(ctx, P::lowScale, "LOW SCALE");
+    auto& midSc = p.own<hba::kit::Chooser>(ctx, P::midScale, "MID SCALE");
+    auto& hiSc = p.own<hba::kit::Chooser>(ctx, P::highScale, "HIGH SCALE");
+    loSc.setRelevant([&ctx] { return ctx.model.get(P::multiband) >= 0.5f; });
+    midSc.setRelevant([&ctx] { return ctx.model.get(P::multiband) >= 0.5f; });
+    hiSc.setRelevant([&ctx] { return ctx.model.get(P::multiband) >= 0.5f; });
+    p.narrowRow({&loSc, &midSc}, 22.0f);
+    p.narrowRow({&hiSc}, 22.0f);
+    p.onLayout = [&ctx, &p, &loSc, &midSc, &hiSc] {
+        const float half = (kLeftW - 14.0f) * 0.5f;
+        const float h = ctx.touch ? 44.0f : p.px(22.0f);
+        const float step = ctx.touch ? 46.0f : p.px(32.0f);
+        const float y1 = p.rowAfter(h);
+        loSc.setBounds(p.px(kLeftX), y1, p.px(half), h);
+        midSc.setBounds(p.px(kLeftX + half + 14.0f), y1, p.px(half), h);
+        const float y2 = y1 + step;
+        hiSc.setBounds(p.px(kLeftX), y2, p.px(kLeftW), h);
+    };
+    crossoverGraph(ctx, p.display());
+    p.valueAt(P::lowSplit, "LOW SPLIT", 0, 0);
+    p.valueAt(P::highSplit, "HIGH SPLIT", 1, 0);
+    p.valueAt(P::lowTime, "LOW TIME", 0, 1);
+    p.valueAt(P::midTime, "MID TIME", 1, 1);
+    p.valueAt(P::highTime, "HIGH TIME", 0, 2);
+    p.valueAt(P::stereoSlip, "STEREO SLIP", 1, 2);
+    p.valueAt(P::grainSize, "GRAIN SIZE", 0, 3);
+    p.valueAt(P::grainDensity, "SHIMMER", 1, 3);
+    return page;
+}
+
+std::unique_ptr<Page> gatePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "COUPLED GATE & PLAY", [&ctx] { return choiceText(ctx, P::playMode); });
+    auto& p = *page;
+    p.setRole("Carve rhythmic volume pockets per band and set live slot play behaviour, scrub and flutter.");
+    p.tokens(P::playMode, "PLAY MODE", 10.5f, 8.0f);
+    p.toggle(P::midiNotes, "MIDI C3-B3 slot triggers");
+
+    const auto stampBtn = [&](const char* label, GateMove move) -> hba::kit::TextButton& {
+        auto& btn = p.own<hba::kit::TextButton>(
+            ctx, label,
+            [&ctx, move] {
+                const int idx = std::clamp(static_cast<int>(std::lround(ctx.model.get(P::slot))), 0, kSlotCount - 1);
+                ctx.model.stampGateMove(idx, move);
+            },
+            9.0f);
+        btn.setLook(hba::kit::TextButton::Look::framed);
+        return btn;
+    };
+    auto& bPump = stampBtn("PUMP", GateMove::sidechainPump);
+    auto& bTrance = stampBtn("TRANCE", GateMove::trance16);
+    auto& bChop = stampBtn("CHOP", GateMove::transformCut);
+    auto& bOpen = stampBtn("OPEN", GateMove::open);
+    p.narrowRow({&bPump, &bTrance, &bChop, &bOpen}, 26.0f);
+    p.onLayout = [&ctx, &p, &bPump, &bTrance, &bChop, &bOpen] {
+        const float h = ctx.touch ? 44.0f : p.px(26.0f);
+        const float y = p.rowAfter(h);
+        const float gap = 6.0f;
+        const float w = (kLeftW - 3.0f * gap) * 0.25f;
+        std::array<hba::kit::TextButton*, 4> btns{&bPump, &bTrance, &bChop, &bOpen};
+        for (std::size_t i = 0; i < btns.size(); ++i)
+            btns[i]->setBounds(p.px(kLeftX + static_cast<float>(i) * (w + gap)), y, p.px(w), h);
+    };
+
+    gateGraph(ctx, p.display());
+    p.valueAt(P::gateDepth, "GATE DEPTH", 0, 0);
+    p.valueAt(P::gateSmooth, "SMOOTH", 1, 0);
+    p.valueAt(P::lowGate, "LOW GATE", 0, 1);
+    p.valueAt(P::midGate, "MID GATE", 1, 1);
+    p.valueAt(P::highGate, "HIGH GATE", 0, 2);
+    p.valueAt(P::scrubOffset, "SCRUB", 1, 2);
+    p.valueAt(P::tapeFlutter, "FLUTTER", 0, 3);
+    return page;
+}
+
+std::unique_ptr<Page> tonePage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "FILTER & DRIVE", [&ctx] { return choiceText(ctx, P::filterModel); });
+    auto& p = *page;
+    p.setRole("Sculpt warped audio with 23 studio filters, platter velocity tracking, ADAA2 drive and tilt.");
+    p.toggle(P::filterOn, "Filter active");
+    p.chooser(P::filterModel, "MODEL");
+    toneGraph(ctx, p.display());
+    p.valueAt(P::filterCutoff, "CUTOFF", 0, 0);
+    p.valueAt(P::filterRes, "RESONANCE", 1, 0);
+    auto& shapeTape = p.valueAt(P::filterShape, "SHAPE", 0, 1);
+    shapeTape.setRelevant([&ctx] {
+        const auto m = filterModelAt(static_cast<int>(std::lround(ctx.model.get(P::filterModel))));
+        return !hba::dsp::filterInfo(m).shape.empty();
+    });
+    p.valueAt(P::filterVelTrack, "VEL TRACK", 1, 1);
+    p.valueAt(P::drive, "DRIVE", 0, 2);
+    p.valueAt(P::tilt, "TILT", 1, 2);
+    return page;
+}
+
+std::unique_ptr<Page> outputPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "OUTPUT", [] { return std::string("Output"); });
+    auto& p = *page;
+    p.setRole("Set mix, oversampling quality, levels, envelope follower dynamics and look-ahead ceiling.");
+    hba::kit::voicingColumn(p, voicing());
+    p.toggle(P::limit, "Limit");
+    p.tokens(P::envSource, "ENV SRC", 11.0f, 10.0f);
+    outputGraph(ctx, p.display());
+    p.valueAt(P::mix, "MIX", 0, 0);
+    p.valueAt(P::ceiling, "CEILING", 1, 0);
+    p.valueAt(P::inputGain, "INPUT", 0, 1);
+    p.valueAt(P::outputGain, "OUTPUT", 1, 1);
+    p.valueAt(P::envSens, "ENV SENS", 0, 2);
+    p.valueAt(P::envAttack, "ATTACK", 1, 2);
+    p.valueAt(P::envRelease, "RELEASE", 0, 3);
+    return page;
+}
+
+std::unique_ptr<Page> modPage(Context& ctx, int mod) {
+    const auto field = [mod](ModField f) { return modParam(mod, f); };
+    const std::string eyebrow = "MOTION  \xc2\xb7  MOD " + std::to_string(mod + 1);
+    auto page = std::make_unique<Page>(ctx, eyebrow, [&ctx, field] {
+        const auto mode = static_cast<ModMode>(std::lround(ctx.model.get(field(ModField::mode))));
+        return mode == ModMode::oneShot ? std::string("Envelope") : choiceText(ctx, field(ModField::shape));
+    });
+    Page& p = *page;
+    p.toggle(field(ModField::on), "On");
+    p.chooser(field(ModField::shape), "SHAPE");
+    p.tokens(field(ModField::mode), "MODE", 11.0f, 11.0f);
+    p.toggle(field(ModField::loop), "Loop to sustain");
+    auto& follow = p.own<hba::kit::Chooser>(ctx, field(ModField::follow), "FOLLOW");
+    auto& ratio = p.own<hba::kit::Chooser>(ctx, field(ModField::ratio), "RATIO");
+    ratio.setRelevant([&ctx, field] { return std::lround(ctx.model.get(field(ModField::follow))) != 0; });
+    p.narrowRow({&follow, &ratio}, 22.0f);
+    p.onLayout = [&p, &follow, &ratio] {
+        const float half = (kLeftW - 16.0f) * 0.5f;
+        const float y = p.rowAfter(p.px(22.0f));
+        follow.setBounds(p.px(kLeftX), y, p.px(half), p.px(22.0f));
+        ratio.setBounds(p.px(kLeftX + half + 16.0f), y, p.px(half), p.px(22.0f));
+    };
+    hba::kit::MotionValues values;
+    values.length = static_cast<int>(field(ModField::rate));
+    values.hz = static_cast<int>(field(ModField::hz));
+    auto& feel = p.own<hba::kit::Chooser>(ctx, field(ModField::feel), "FEEL");
+    p.place(feel, hba::kit::kRightX, hba::kit::kValueTop + hba::kit::kValuePitch + 12.0f, hba::kit::kValueW, 22.0f);
+    values.speed = static_cast<int>(field(ModField::speed));
+    values.phase = static_cast<int>(field(ModField::phase));
+    values.swing = static_cast<int>(field(ModField::swing));
+    values.sustain = static_cast<int>(field(ModField::sustain));
+    values.depth = static_cast<int>(field(ModField::depth));
+    hba::kit::addMotionValues(p, mod, values);
+    hba::kit::addMotion(p, mod);
+    return page;
+}
+
+std::unique_ptr<Page> matrixPage(Context& ctx) {
+    auto page = std::make_unique<Page>(ctx, "MOTION  \xc2\xb7  MATRIX", [] { return std::string("Matrix"); });
+    Page& p = *page;
+    p.value(ParamId::motion, "MOTION", kLeftX, 110.0f, 200.0f);
+    hba::kit::addMatrix(p, 176.0f);
+    return page;
+}
+
+class Deck final : public hba::kit::DeckPages<Panel> {
+  public:
+    explicit Deck(Context& ctx) : DeckPages(ctx) {
+        addPage(timePage(ctx));
+        addPage(bandsPage(ctx));
+        addPage(gatePage(ctx));
+        addPage(tonePage(ctx));
+        addPage(outputPage(ctx));
+        for (int m = 0; m < kModCount; ++m)
+            addPage(modPage(ctx, m));
+        addPage(matrixPage(ctx));
+        addPage(hba::kit::makeResponsesPage(ctx));
+        addPage(makeLibrary(ctx));
+        showInitialPage();
+    }
+
+    void draw(visage::Canvas& canvas) override {
+        canvas.setColor(context_.theme.bg);
+        canvas.rectangle(0.0f, 0.0f, width(), height());
+        hline(canvas, 0.0f, 0.5f, width(), 1.0f, context_.theme.inkA(0.07f));
+    }
+
+  private:
+    std::size_t wanted() const override {
+        switch (context_.focus) {
+        case Focus::motion:
+            return static_cast<std::size_t>(kStationCount + std::clamp(context_.motionTab, 0, kResponsesTab));
+        case Focus::library:
+            return pageCount() - 1;
+        default:
+            return static_cast<std::size_t>(context_.focus);
+        }
+    }
+};
+
+} // namespace
+
+std::unique_ptr<Panel> makeDeck(Context& context) { return std::make_unique<Deck>(context); }
+
+} // namespace tl::ui

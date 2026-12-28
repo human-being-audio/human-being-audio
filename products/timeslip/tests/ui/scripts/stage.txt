@@ -1,0 +1,24 @@
+tick 200
+still 5
+note on
+tick 12
+shot stage-time.png
+focus 1
+tick 15
+shot stage-bands.png
+focus 2
+tick 15
+shot stage-gate.png
+focus 3
+tick 15
+shot stage-tone.png
+focus 4
+tick 15
+shot stage-output.png
+focus 5 4
+tick 15
+shot stage-matrix.png
+focus 6
+tick 40
+shot stage-library.png
+note off

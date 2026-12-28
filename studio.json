@@ -467,6 +467,16 @@
       "tier": "paid",
       "stage": "development"
     },
+    "timeslip": {
+      "name": "Timeslip",
+      "artifacts": "plugin/Timeslip_artefacts/Release",
+      "bundle": "com.humanbeingmusic.timeslip",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Tmsl",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "tier": "paid",
+      "stage": "development"
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",

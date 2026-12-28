@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include "pictures.h"
+
+#include "tl/timeslip_math.h"
+#include "tl/wet_tone.h"
+
+#include <hba/dsp/gain.h>
+#include <hba/kit/mod.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+namespace tl::ui {
+
+namespace {
+
+using hba::kit::caps;
+using hba::kit::drawCaption;
+using hba::kit::drawGrid;
+using hba::kit::frequencyLines;
+using hba::kit::GridLine;
+using hba::kit::Trace;
+using hba::ui::colour::withAlpha;
+using Look = Trace::Look;
+using P = ParamId;
+
+std::string pct(float v) {
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "%d%%", static_cast<int>(std::lround(v * 100.0f)));
+    return buf;
+}
+
+std::string hzText(float hz) {
+    char buf[32];
+    if (hz >= 1000.0f)
+        std::snprintf(buf, sizeof buf, "%.2f kHz", static_cast<double>(hz) * 0.001);
+    else
+        std::snprintf(buf, sizeof buf, "%.0f Hz", static_cast<double>(hz));
+    return buf;
+}
+
+const std::vector<GridLine>& fullFreqLines() {
+    static const std::vector<GridLine> lines = frequencyLines(20.0f, 20000.0f);
+    return lines;
+}
+
+const std::vector<GridLine>& beatLines() {
+    static const std::vector<GridLine> lines{
+        {0.0f, "1", true}, {0.25f, "2", false}, {0.5f, "3", true}, {0.75f, "4", false}, {1.0f, "", true}};
+    return lines;
+}
+
+const std::vector<GridLine>& speedLines() {
+    static const std::vector<GridLine> lines{
+        {-1.0f, "-1x", false}, {0.0f, "0x", true}, {0.5f, "0.5x", false}, {1.0f, "1x", true}, {2.0f, "2x", false}};
+    return lines;
+}
+
+const std::vector<GridLine>& gateLines() {
+    static const std::vector<GridLine> lines{{0.0f, "0%", true}, {0.5f, "50%", false}, {1.0f, "100%", true}};
+    return lines;
+}
+
+const std::vector<GridLine>& filterDbLines() {
+    static const std::vector<GridLine> lines{
+        {-18.0f, "-18", false}, {-12.0f, "-12", false}, {0.0f, "0 dB", true}, {12.0f, "+12", false}};
+    return lines;
+}
+
+const std::vector<GridLine>& crossDbLines() {
+    static const std::vector<GridLine> lines{
+        {-30.0f, "-30", false}, {-18.0f, "-18", false}, {-6.0f, "-6", false}, {0.0f, "0 dB", true}};
+    return lines;
+}
+
+float toDbClamped(double mag, float lo, float hi) {
+    const double db = 20.0 * std::log10(std::max(1.0e-5, mag));
+    return std::clamp(static_cast<float>(db), lo, hi);
+}
+
+} // namespace
+
+float pictureKey(Context& ctx) {
+    auto& m = ctx.model;
+    const auto& eng = m.visuals().engine;
+    Key k;
+    k(static_cast<int>(m.slotsRevision() & 0xFFFFFFFFu));
+    k(m.sounding() ? 1 : 0);
+    k(m.sampleRate());
+    for (int i = 0; i < kParamCount; ++i)
+        k(m.effective(static_cast<ParamId>(i)));
+    if (m.sounding())
+        k(eng.activeSlot)(eng.cyclePhase)(eng.platterVelocity)(eng.gateGain);
+    return k.asFloat();
+}
+
+void velocityGraph(Context& ctx, Graph& graph) {
+    graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
+    graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        drawGrid(canvas, g, kCycleAxis, beatLines(), kSpeedAxis, speedLines());
+        drawCaption(canvas, g, "PLATTER SPEED PROFILE");
+
+        auto& m = ctx.model;
+        const auto& eng = m.visuals().engine;
+        const int slotIdx = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1)
+                                         : std::clamp(static_cast<int>(std::lround(m.get(P::slot))), 0, kSlotCount - 1);
+        const SlotData slot = m.slotData(slotIdx);
+        const int lenIdx =
+            slot.cycleOverride >= 0 ? slot.cycleOverride : static_cast<int>(std::lround(m.get(P::cycleLen)));
+        const double cycQ = effectiveCycleQuarters(lenIdx, static_cast<int>(std::lround(m.get(P::cycleFeel))),
+                                                   static_cast<double>(m.effective(P::cycleSpeed)));
+        const bool multi = m.get(P::multiband) >= 0.5f;
+        const double bandDepth = multi ? static_cast<double>(m.effective(P::midTime)) : 1.0;
+        const double restBandDepth = multi ? static_cast<double>(m.get(P::midTime)) : 1.0;
+        const BandScale scale =
+            multi ? static_cast<BandScale>(std::clamp(static_cast<int>(std::lround(m.get(P::midScale))), 0, 4))
+                  : BandScale::unity;
+        const double depth = static_cast<double>(m.effective(P::timeDepth));
+        const double scrub = static_cast<double>(m.effective(P::scrubOffset));
+        const double restDepth = static_cast<double>(m.get(P::timeDepth));
+        const double restScrub = static_cast<double>(m.get(P::scrubOffset));
+
+        constexpr int kPts = 129;
+        std::array<float, kPts> restVel{}, liveVel{};
+        for (int i = 0; i < kPts; ++i) {
+            const double ph = static_cast<double>(i) / static_cast<double>(kPts - 1);
+            restVel[static_cast<std::size_t>(i)] = static_cast<float>(
+                evalBandVelocity(slot.timeCurve, ph, cycQ, restDepth, restBandDepth, scale, restScrub));
+            liveVel[static_cast<std::size_t>(i)] =
+                static_cast<float>(evalBandVelocity(slot.timeCurve, ph, cycQ, depth, bandDepth, scale, scrub));
+        }
+
+        // Highlight 0x freeze line subtly.
+        hline(canvas, g.plotX(), g.toY(kSpeedAxis.unit(0.0f)), g.plotW(), std::max(1.0f, g.px(1.0f)),
+              withAlpha(ctx.theme.ink, 0.22f));
+
+        if (std::abs(depth - restDepth) > 1.0e-3 || std::abs(scrub - restScrub) > 1.0e-3 ||
+            std::abs(bandDepth - restBandDepth) > 1.0e-3) {
+            Trace ghost;
+            ghost.set(restVel, kSpeedAxis.min, kSpeedAxis.max);
+            ghost.draw(canvas, g, Look::ghost, -1.0f, 0.7f);
+        }
+        Trace tr;
+        tr.set(liveVel, kSpeedAxis.min, kSpeedAxis.max);
+        tr.draw(canvas, g, Look::light, kSpeedAxis.unit(1.0f), 1.0f);
+
+        if (m.sounding()) {
+            const auto& e = m.visuals().engine;
+            const float pxX = g.toX(std::clamp(e.cyclePhase, 0.0f, 1.0f));
+            const float pxY = g.toY(kSpeedAxis.unit(std::clamp(e.platterVelocity, kSpeedAxis.min, kSpeedAxis.max)));
+            vline(canvas, pxX, g.plotY(), g.plotH(), std::max(1.0f, g.px(1.0f)), withAlpha(ctx.theme.accent, 0.45f));
+            canvas.setColor(ctx.theme.accent);
+            canvas.circle(pxX - g.px(4.0f), pxY - g.px(4.0f), g.px(8.0f));
+        }
+    };
+    graph.watch = [&ctx] { return pictureKey(ctx); };
+    graph.animate = [&ctx] { return ctx.model.sounding(); };
+    graph.describe = [&ctx](visage::Point u) {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "Phase %d%%  ·  %+.2fx speed  ·  Depth %s",
+                      static_cast<int>(std::lround(u.x * 100.0f)), static_cast<double>(kSpeedAxis.value(u.y)),
+                      pct(ctx.model.effective(P::timeDepth)).c_str());
+        return std::string(buf);
+    };
+    auto h = hba::kit::handle(ctx.model, "Scrub / Time Depth", P::scrubOffset, P::timeDepth);
+    h.follow = false;
+    graph.addHandle(std::move(h));
+}
+
+void crossoverGraph(Context& ctx, Graph& graph) {
+    graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
+    graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        drawGrid(canvas, g, kFrequency, fullFreqLines(), kCrossDbAxis, crossDbLines());
+        drawCaption(canvas, g, "LR4 3-BAND CROSSOVER");
+
+        auto& m = ctx.model;
+        Trace spec;
+        spec.set(m.visuals().inputSpectrumDb, kSpectrumDbAxis.min, kSpectrumDbAxis.max);
+        spec.draw(canvas, g, Look::shade, 0.0f, 0.85f);
+
+        const bool multi = m.get(P::multiband) >= 0.5f;
+        const double sr = m.sampleRate();
+        const double loHz = static_cast<double>(m.effective(P::lowSplit));
+        const double hiHz = static_cast<double>(m.effective(P::highSplit));
+
+        constexpr int kPts = 129;
+        std::array<float, kPts> loCurve{}, midCurve{}, hiCurve{};
+        for (int i = 0; i < kPts; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(kPts - 1);
+            const double hz = static_cast<double>(kFrequency.value(u));
+            double lm = 1.0, mm = 1.0, hm = 1.0;
+            threeBandMagnitudes(loHz, hiHz, hz, sr, lm, mm, hm);
+            loCurve[static_cast<std::size_t>(i)] = toDbClamped(lm, kCrossDbAxis.min, kCrossDbAxis.max);
+            midCurve[static_cast<std::size_t>(i)] = toDbClamped(mm, kCrossDbAxis.min, kCrossDbAxis.max);
+            hiCurve[static_cast<std::size_t>(i)] = toDbClamped(hm, kCrossDbAxis.min, kCrossDbAxis.max);
+        }
+
+        const float alpha = multi ? 1.0f : 0.35f;
+        Trace tLo, tMid, tHi;
+        tLo.set(loCurve, kCrossDbAxis.min, kCrossDbAxis.max);
+        tLo.setTint(bandColour(0));
+        tLo.draw(canvas, g, Look::light, 0.0f, alpha);
+        tMid.set(midCurve, kCrossDbAxis.min, kCrossDbAxis.max);
+        tMid.setTint(bandColour(1));
+        tMid.draw(canvas, g, Look::light, 0.0f, alpha);
+        tHi.set(hiCurve, kCrossDbAxis.min, kCrossDbAxis.max);
+        tHi.setTint(bandColour(2));
+        tHi.draw(canvas, g, Look::light, 0.0f, alpha);
+
+        if (m.get(P::subMono) >= 0.5f) {
+            const float sx = g.toX(kFrequency.unit(static_cast<float>(loHz)));
+            canvas.setColor(withAlpha(bandColour(0), 0.12f));
+            canvas.rectangle(g.plotX(), g.plotY(), std::max(0.0f, sx - g.plotX()), g.plotH());
+            caps(canvas, ctx, "SUB MONO", g.plotX() + g.px(6.0f), g.plotY() + g.plotH() - g.px(16.0f), g.px(10.0f),
+                 0.75f, 8.0f, visage::Font::kLeft, g.px(80.0f), bandColour(0));
+        }
+    };
+    graph.watch = [&ctx] { return pictureKey(ctx); };
+    graph.animate = [&ctx] { return ctx.model.sounding(); };
+    graph.describe = [&ctx](visage::Point u) {
+        return hzText(kFrequency.value(u.x)) + "  ·  Low " + hzText(ctx.model.effective(P::lowSplit)) + " / High " +
+               hzText(ctx.model.effective(P::highSplit));
+    };
+    auto hLo = hba::kit::handle(ctx.model, "Low Split / Low Time", P::lowSplit, P::lowTime);
+    hLo.xUnit = [](float hz) { return kFrequency.unit(hz); };
+    hLo.xValue = [](float x) { return clampValue(spec(P::lowSplit), kFrequency.value(x)); };
+    graph.addHandle(std::move(hLo));
+
+    auto hHi = hba::kit::handle(ctx.model, "High Split / High Time", P::highSplit, P::highTime);
+    hHi.xUnit = [](float hz) { return kFrequency.unit(hz); };
+    hHi.xValue = [](float x) { return clampValue(spec(P::highSplit), kFrequency.value(x)); };
+    graph.addHandle(std::move(hHi));
+}
+
+void gateGraph(Context& ctx, Graph& graph) {
+    graph.setInsets(48.0f, 22.0f, 12.0f, 20.0f);
+    graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        drawGrid(canvas, g, kCycleAxis, beatLines(), kGateAxis, gateLines());
+        drawCaption(canvas, g, "COUPLED FADER GATE");
+
+        auto& m = ctx.model;
+        const auto& eng = m.visuals().engine;
+        const int slotIdx = m.sounding() ? std::clamp(eng.activeSlot, 0, kSlotCount - 1)
+                                         : std::clamp(static_cast<int>(std::lround(m.get(P::slot))), 0, kSlotCount - 1);
+        const SlotData slot = m.slotData(slotIdx);
+        const double depth = static_cast<double>(m.effective(P::gateDepth));
+        const bool multi = m.get(P::multiband) >= 0.5f;
+        const double mainDepth = multi ? depth * static_cast<double>(m.effective(P::midGate)) : depth;
+
+        constexpr int kPts = 129;
+        std::array<float, kPts> mainGate{}, loGate{}, hiGate{};
+        for (int i = 0; i < kPts; ++i) {
+            const double ph = static_cast<double>(i) / static_cast<double>(kPts - 1);
+            mainGate[static_cast<std::size_t>(i)] = static_cast<float>(evalGateGain(slot.gateCurve, ph, mainDepth));
+            loGate[static_cast<std::size_t>(i)] = static_cast<float>(
+                evalGateGain(slot.gateCurve, ph, depth * static_cast<double>(m.effective(P::lowGate))));
+            hiGate[static_cast<std::size_t>(i)] = static_cast<float>(
+                evalGateGain(slot.gateCurve, ph, depth * static_cast<double>(m.effective(P::highGate))));
+        }
+
+        if (multi) {
+            Trace tLo, tHi;
+            tLo.set(loGate, 0.0f, 1.0f);
+            tLo.setTint(bandColour(0));
+            tLo.draw(canvas, g, Look::ghost, -1.0f, 0.65f);
+            tHi.set(hiGate, 0.0f, 1.0f);
+            tHi.setTint(bandColour(2));
+            tHi.draw(canvas, g, Look::ghost, -1.0f, 0.65f);
+        }
+
+        Trace tr;
+        tr.set(mainGate, 0.0f, 1.0f);
+        tr.setTint(gateColour());
+        tr.draw(canvas, g, Look::light, 0.0f, 1.0f);
+
+        if (m.sounding()) {
+            const auto& e = m.visuals().engine;
+            const float pxX = g.toX(std::clamp(e.cyclePhase, 0.0f, 1.0f));
+            const float pxY = g.toY(std::clamp(e.gateGain, 0.0f, 1.0f));
+            vline(canvas, pxX, g.plotY(), g.plotH(), std::max(1.0f, g.px(1.0f)), withAlpha(gateColour(), 0.45f));
+            canvas.setColor(gateColour());
+            canvas.circle(pxX - g.px(4.0f), pxY - g.px(4.0f), g.px(8.0f));
+        }
+    };
+    graph.watch = [&ctx] { return pictureKey(ctx); };
+    graph.animate = [&ctx] { return ctx.model.sounding(); };
+    graph.describe = [&ctx](visage::Point u) {
+        return "Phase " + pct(u.x) + "  ·  Gate " + pct(ctx.model.effective(P::gateDepth));
+    };
+    auto h = hba::kit::handle(ctx.model, "Smooth / Gate Depth", P::gateSmooth, P::gateDepth);
+    h.follow = false;
+    graph.addHandle(std::move(h));
+}
+
+void toneGraph(Context& ctx, Graph& graph) {
+    graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
+    graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        drawGrid(canvas, g, kFrequency, fullFreqLines(), kFilterDbAxis, filterDbLines());
+        drawCaption(canvas, g, "STUDIO FILTER & VELOCITY TRACK");
+
+        auto& m = ctx.model;
+        Trace spec;
+        spec.set(m.visuals().inputSpectrumDb, kSpectrumDbAxis.min, kSpectrumDbAxis.max);
+        spec.draw(canvas, g, Look::shade, 0.0f, 0.85f);
+
+        const bool on = m.get(P::filterOn) >= 0.5f;
+        const auto model = filterModelAt(static_cast<int>(std::lround(m.get(P::filterModel))));
+        const int qIdx = std::clamp(static_cast<int>(std::lround(m.get(P::quality))), 0, 2);
+        const double sr = m.sampleRate();
+        const double filterRate = sr * static_cast<double>(kQualityFactors[static_cast<std::size_t>(qIdx)]);
+        const double baseCut = static_cast<double>(m.effective(P::filterCutoff));
+        const double vel = m.sounding() ? static_cast<double>(m.visuals().engine.platterVelocity) : 1.0;
+        const double liveCut =
+            velocityFilterCutoff(baseCut, vel, static_cast<double>(m.effective(P::filterVelTrack)), filterRate);
+        const double res = static_cast<double>(m.effective(P::filterRes));
+        const double shape = static_cast<double>(m.effective(P::filterShape));
+        const double tiltDb = static_cast<double>(m.effective(P::tilt));
+
+        constexpr int kPts = 129;
+        std::array<float, kPts> baseDb{}, liveDb{};
+        for (int i = 0; i < kPts; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(kPts - 1);
+            const double hz = static_cast<double>(kFrequency.value(u));
+            baseDb[static_cast<std::size_t>(i)] =
+                toDbClamped(filterAndTiltGain(model, on, baseCut, res, shape, tiltDb, hz, sr, filterRate),
+                            kFilterDbAxis.min, kFilterDbAxis.max);
+            liveDb[static_cast<std::size_t>(i)] =
+                toDbClamped(filterAndTiltGain(model, on, liveCut, res, shape, tiltDb, hz, sr, filterRate),
+                            kFilterDbAxis.min, kFilterDbAxis.max);
+        }
+
+        if (std::abs(liveCut - baseCut) > 1.0) {
+            Trace ghost;
+            ghost.set(baseDb, kFilterDbAxis.min, kFilterDbAxis.max);
+            ghost.draw(canvas, g, Look::ghost, -1.0f, 0.65f);
+        }
+        Trace tr;
+        tr.set(liveDb, kFilterDbAxis.min, kFilterDbAxis.max);
+        tr.draw(canvas, g, Look::light, kFilterDbAxis.unit(0.0f), on ? 1.0f : 0.45f);
+    };
+    graph.watch = [&ctx] { return pictureKey(ctx); };
+    graph.animate = [&ctx] { return ctx.model.sounding(); };
+    graph.describe = [](visage::Point u) {
+        return hzText(kFrequency.value(u.x)) + "  ·  " +
+               std::to_string(static_cast<int>(std::lround(kFilterDbAxis.value(u.y)))) + " dB";
+    };
+    auto h = hba::kit::handle(ctx.model, "Cutoff / Resonance", P::filterCutoff, P::filterRes);
+    h.xUnit = [](float hz) { return kFrequency.unit(hz); };
+    h.xValue = [](float x) { return clampValue(spec(P::filterCutoff), kFrequency.value(x)); };
+    graph.addHandle(std::move(h));
+}
+
+void outputGraph(Context& ctx, Graph& graph) {
+    graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
+    graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        drawGrid(canvas, g, kTransferAxis, {{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}},
+                 kTransferAxis, {{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}});
+        drawCaption(canvas, g, "ADAA2 TRANSFER & CEILING");
+
+        auto& m = ctx.model;
+        const double drv = static_cast<double>(m.effective(P::drive));
+        const double ceilLin = hba::dsp::dbToGain(static_cast<double>(m.effective(P::ceiling)));
+        const bool limOn = m.get(P::limit) >= 0.5f;
+
+        constexpr int kPts = 129;
+        std::array<float, kPts> unity{}, transfer{};
+        for (int i = 0; i < kPts; ++i) {
+            const double x = -1.0 + 2.0 * static_cast<double>(i) / static_cast<double>(kPts - 1);
+            unity[static_cast<std::size_t>(i)] = static_cast<float>(x);
+            double y = evalDriveStatic(x, drv);
+            if (limOn)
+                y = std::clamp(y, -ceilLin, ceilLin);
+            transfer[static_cast<std::size_t>(i)] = static_cast<float>(std::clamp(y, -1.0, 1.0));
+        }
+
+        Trace ref;
+        ref.set(unity, -1.0f, 1.0f);
+        ref.draw(canvas, g, Look::ghost, -1.0f, 0.5f);
+
+        Trace tr;
+        tr.set(transfer, -1.0f, 1.0f);
+        tr.draw(canvas, g, Look::light, 0.5f, 1.0f);
+
+        // Ceiling guides.
+        const float yHi = g.toY(kTransferAxis.unit(static_cast<float>(std::min(1.0, ceilLin))));
+        const float yLo = g.toY(kTransferAxis.unit(static_cast<float>(-std::min(1.0, ceilLin))));
+        const unsigned ceilCol = withAlpha(ctx.theme.accent, limOn ? 0.55f : 0.2f);
+        hline(canvas, g.plotX(), yHi, g.plotW(), std::max(1.0f, g.px(1.0f)), ceilCol);
+        hline(canvas, g.plotX(), yLo, g.plotW(), std::max(1.0f, g.px(1.0f)), ceilCol);
+
+        // Live envelope follower overlay along bottom strip.
+        Trace env;
+        env.set(m.visuals().envHistory, 0.0f, 1.0f);
+        env.draw(canvas, g, Look::shade, 0.0f, 0.55f);
+    };
+    graph.watch = [&ctx] { return pictureKey(ctx); };
+    graph.animate = [&ctx] { return ctx.model.sounding(); };
+    graph.describe = [&ctx](visage::Point) {
+        return "Drive " + pct(ctx.model.effective(P::drive)) + "  ·  Ceiling " +
+               ctx.model.format(P::ceiling, ctx.model.effective(P::ceiling));
+    };
+    auto h = hba::kit::handle(ctx.model, "Drive / Ceiling", P::drive, P::ceiling);
+    h.xUnit = [](float d) { return 0.5f + 0.48f * std::clamp(d, 0.0f, 1.0f); };
+    h.xValue = [](float u) { return std::clamp((u - 0.5f) / 0.48f, 0.0f, 1.0f); };
+    h.yUnit = [](float db) {
+        return kTransferAxis.unit(static_cast<float>(std::min(1.0, hba::dsp::dbToGain(static_cast<double>(db)))));
+    };
+    h.yValue = [](float u) {
+        const double lin = std::max(0.05, static_cast<double>(kTransferAxis.value(u)));
+        return clampValue(spec(P::ceiling), static_cast<float>(hba::dsp::gainToDb(lin)));
+    };
+    h.follow = false;
+    graph.addHandle(std::move(h));
+}
+
+} // namespace tl::ui
