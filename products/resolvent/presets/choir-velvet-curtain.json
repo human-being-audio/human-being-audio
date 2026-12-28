@@ -24,7 +24,7 @@
         "notes": "Mixolydian",
         "octave": "2",
         "odd": 0.0,
-        "follow": true,
+        "follow": false,
         "hold": false,
         "texture": 0.52,
         "stack": 0.8,

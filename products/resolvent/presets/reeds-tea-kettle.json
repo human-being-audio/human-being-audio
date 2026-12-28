@@ -24,7 +24,7 @@
         "notes": "Sus2",
         "octave": "3",
         "odd": 0.56,
-        "follow": true,
+        "follow": false,
         "hold": false,
         "texture": 0.25,
         "stack": 0.32,

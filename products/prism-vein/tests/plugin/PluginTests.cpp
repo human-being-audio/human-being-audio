@@ -495,6 +495,7 @@ TEST_CASE("A held MIDI chord is captured into a slot as one undo step", "[plugin
     auto proc = std::make_unique<PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);
     PluginModel model(*proc);
+    model.set(ParamId::chordSource, static_cast<float>(ChordSource::midiElseProgression));
     juce::AudioBuffer<float> audio(2, 256);
     juce::MidiBuffer midi;
     midi.addEvent(juce::MidiMessage::noteOn(1, 50, 0.8f), 0);

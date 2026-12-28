@@ -343,6 +343,7 @@ enum class ParamId : std::uint8_t {
     cutGroove,
     humanise,
     pitchMode,
+    midiNotes,
 
     count
 };
@@ -395,6 +396,7 @@ struct ParamSpec {
     // Share of travel a full-amount Mutate may move this control (0: never mutated).
     float mutate = 0.0f;
     bool automatable = true;
+    int versionHint = 1;
 };
 
 namespace choices {
@@ -526,6 +528,10 @@ constexpr ParamSpec perBlock(ParamSpec s) {
 }
 constexpr ParamSpec vary(ParamSpec s, float share) {
     s.mutate = share;
+    return s;
+}
+constexpr ParamSpec hinted(int versionHint, ParamSpec s) {
+    s.versionHint = versionHint;
     return s;
 }
 constexpr ParamSpec macro(ParamId id, std::string_view key, std::string_view name) {
@@ -974,6 +980,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::setup(detail::amount(P::cutGroove, "cutGroove", "Cut Groove", 0.0f, S::phrase, 1.f)),
         detail::setup(detail::amount(P::humanise, "humanise", "Humanise", 0.0f, S::phrase, 1.f)),
         detail::setup(detail::choice(P::pitchMode, "pitchMode", "Pitch Mode", choices::pitchMode, 0, S::slice)),
+        detail::hinted(2, detail::setup(detail::toggle(P::midiNotes, "midiNotes", "MIDI Notes", false, S::phrase))),
     };
     return hba::core::joinRows(
         std::to_array(fixed),

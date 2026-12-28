@@ -554,7 +554,7 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         detail::choice(P::tuning, "tuning", "Tuning", choices::tuning, 0, S::chords),
         detail::toggle(P::subMono, "subMono", "Sub Mono", true, S::sub),
 
-        detail::setup(detail::choice(P::chordSource, "chordSource", "Chords From", choices::chordSource, 2, S::setup)),
+        detail::setup(detail::choice(P::chordSource, "chordSource", "Chords From", choices::chordSource, 0, S::setup)),
         detail::setup(detail::choice(P::latencyMode, "latencyMode", "Latency", choices::latencyMode, 0, S::setup)),
         detail::setup(detail::choice(P::quality, "quality", "Quality", choices::quality, 1, S::setup)),
         detail::setup(detail::toggle(P::demo, "demo", "Demo Loop", false, S::setup)),

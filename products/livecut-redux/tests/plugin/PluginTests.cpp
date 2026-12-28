@@ -610,6 +610,7 @@ TEST_CASE("Play Held cuts while a MIDI note or the Cut button holds it, from the
     Session session(128);
     useDefaults(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::quantize, static_cast<float>(quantize));
     session.prepare();
     auto& processor = *session.processor;
@@ -652,6 +653,7 @@ TEST_CASE("Play Held with Latch holds after the note lets go", "[plugin][play]")
     Session session(128);
     useDefaults(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::latch, 1.0f);
     session.prepare();
     const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
@@ -675,6 +677,7 @@ TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again
     Session session(240);
     useDefaults(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::latch, 1.0f);
     session.prepare();
     auto& processor = *session.processor;
@@ -720,6 +723,7 @@ TEST_CASE("A latched pad survives a loop wrap, a seek and a stop, and its next p
     Session session(240);
     useDefaults(*session.processor);
     setParam(*session.processor, P::padMode, 1.0f);
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::padTrigger, 1.0f);
     const bool always = GENERATE(false, true); // between pads: the Auto pad, or nothing
     setParam(*session.processor, P::play, static_cast<float>(always ? lc::Play::always : lc::Play::held));
@@ -764,6 +768,7 @@ TEST_CASE("All Notes Off lets a latched pad go, played or stopped", "[plugin][pl
     Session session(240);
     useDefaults(*session.processor);
     setParam(*session.processor, P::padMode, 1.0f);
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::padTrigger, 1.0f);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
     session.prepare();
@@ -829,6 +834,7 @@ TEST_CASE("The same touches play the same output at any host buffer size", "[plu
         useDefaults(*session.processor);
         useAudibleCuts(*session.processor);
         setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+        setParam(*session.processor, P::midiNotes, 1.0f);
         session.prepare();
         auto& processor = *session.processor;
         std::vector<float> out;
@@ -861,6 +867,7 @@ TEST_CASE("A press while the host is stopped stays dry; playing with it held cut
     useDefaults(*session.processor);
     useAudibleCuts(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     session.prepare();
     auto& processor = *session.processor;
     const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
@@ -892,6 +899,7 @@ TEST_CASE("Held's gate closes the wet signal first, so Studio and the spectral e
     useDefaults(*session.processor);
     useAudibleCuts(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
     setParam(*session.processor, P::spectral, spectral ? 1.0f : 0.0f);
     session.processor->setNonRealtime(true);
@@ -928,6 +936,7 @@ TEST_CASE("In Studio a press lands half a second late, like the input it cuts", 
     useDefaults(*session.processor);
     useAudibleCuts(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
     session.prepare();
     const auto latency = studio ? 24000 : 0;
@@ -950,6 +959,7 @@ TEST_CASE("Play Held never allocates: presses, releases, Latch and Quantize chan
     Session session(256);
     useDefaults(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     session.prepare();
     auto& processor = *session.processor;
     juce::AudioBuffer<float> buffer(2, session.blockSize);
@@ -999,6 +1009,7 @@ TEST_CASE("Engaging and letting go of Cut on the Suction filter leaves the cutte
     Session session(128);
     useDefaults(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::filterOn, 1.0f);
     setParam(*session.processor, P::filterType, static_cast<float>(lc::FilterType::suction));
     session.prepare();
@@ -1021,6 +1032,66 @@ TEST_CASE("Engaging and letting go of Cut on the Suction filter leaves the cutte
         CHECK_FALSE(processor.telemetry.read().engaged);
     }
     CHECK(band);
+}
+
+TEST_CASE("Passing MIDI notes leave Cut and Pads idle while MIDI Notes is off", "[plugin][play][midi]") {
+    Session session(128);
+    useDefaults(*session.processor);
+    useAudibleCuts(*session.processor);
+    setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    session.prepare();
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+
+    session.play(beat, message(juce::MidiMessage::noteOn(1, 60, 0.9f)));
+    CHECK_FALSE(session.processor->getCutter().isCutting());
+    CHECK_FALSE(session.processor->telemetry.read().engaged);
+
+    setParam(*session.processor, P::padMode, 1.0f);
+    session.play(beat, message(juce::MidiMessage::noteOn(1, 38, 1.0f)));
+    CHECK(session.processor->telemetry.read().activePad == -1);
+}
+
+TEST_CASE("A v3 session without midiNotes migrates MIDI Notes on so saved MIDI triggers keep working",
+          "[plugin][state][midi]") {
+    juce::MemoryBlock v3State;
+    {
+        auto source = makeProcessor();
+        useDefaults(*source);
+        useAudibleCuts(*source);
+        setParam(*source, P::play, static_cast<float>(lc::Play::held));
+        source->getStateInformation(v3State);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(v3State.getData(), static_cast<int>(v3State.getSize()));
+        REQUIRE(xml != nullptr);
+        xml->setAttribute("livecutState", 3);
+        for (auto* child = xml->getFirstChildElement(); child != nullptr;) {
+            auto* next = child->getNextElement();
+            if (child->hasTagName("PARAM") && child->getStringAttribute("id") == "midiNotes")
+                xml->removeChildElement(child, true);
+            child = next;
+        }
+        juce::AudioProcessor::copyXmlToBinary(*xml, v3State);
+    }
+
+    Session session(128);
+    REQUIRE(value(*session.processor, P::midiNotes) == 0.0f);
+    session.processor->setStateInformation(v3State.getData(), static_cast<int>(v3State.getSize()));
+    CHECK(value(*session.processor, P::midiNotes) == 1.0f);
+
+    session.prepare();
+    const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
+    session.play(beat, message(juce::MidiMessage::noteOn(1, 60, 0.9f)));
+    CHECK(session.processor->telemetry.read().engaged);
+
+    setParam(*session.processor, P::padMode, 1.0f);
+    session.play(beat, message(juce::MidiMessage::noteOn(1, 38, 1.0f)));
+    CHECK(session.processor->telemetry.read().activePad >= 0);
+
+    setParam(*session.processor, P::midiNotes, 0.0f);
+    juce::MemoryBlock resaved;
+    session.processor->getStateInformation(resaved);
+    auto reloaded = makeProcessor();
+    reloaded->setStateInformation(resaved.getData(), static_cast<int>(resaved.getSize()));
+    CHECK(value(*reloaded, P::midiNotes) == 0.0f);
 }
 
 TEST_CASE("The mod wheel, slide and pressure reach their sources", "[plugin][midi]") {
@@ -1074,6 +1145,7 @@ TEST_CASE("A host's reset lets go of the keys and drops what is still in the del
     useDefaults(*session.processor);
     useAudibleCuts(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
     setParam(*session.processor, P::spectral, spectral ? 1.0f : 0.0f);
     session.processor->setNonRealtime(true);

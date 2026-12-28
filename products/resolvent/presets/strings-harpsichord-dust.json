@@ -24,7 +24,7 @@
         "notes": "Maj7",
         "octave": "2",
         "odd": 0.0,
-        "follow": true,
+        "follow": false,
         "hold": false,
         "texture": 0.48,
         "stack": 0.87,

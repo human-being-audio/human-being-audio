@@ -11,7 +11,7 @@
 
 namespace lc {
 
-inline constexpr std::array<hba::core::ParamHelp, 176> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 177> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"padMode", "Enables the eight performance keys on MIDI notes 36 to 43."},
     {"padClock", "Locks steps to the grid, follows the incoming groove or uses Swing and Scatter."},
@@ -163,6 +163,7 @@ inline constexpr std::array<hba::core::ParamHelp, 176> kParamHelp{{
     {"humanise", "Starts each cut a little late and a little softer, differently each time but the same for a seed."},
     {"pitchMode",
      "Tape moves a cut's pitch and speed together; Stretch moves each alone, so a repeat still plays its whole slice."},
+    {"midiNotes", "Lets incoming MIDI notes play the pads (36 to 43) or hold Cut in Held mode."},
     {"samplerMix", "Blends in the 12-bit sampler after the cuts, bypassing it at zero."},
     {"samplerClock", "Sets the sampler clock in Hz, with lower rates folding high frequencies down."},
     {"grainMix", "Blends granulated tails into the cuts, bypassing the grain effect at zero."},

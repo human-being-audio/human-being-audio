@@ -22,7 +22,7 @@ using P = lc::ParamId;
 // Sessions this version saves carry it; one without it was saved by Livecut Redux 2.0, whose parameters were other
 // ones, in other units.
 const juce::Identifier kStateVersion{"livecutState"};
-constexpr int kStateVersionValue = 3;
+constexpr int kStateVersionValue = 4;
 const juce::Identifier kPresetName{"presetName"};
 
 // A session 2.0 saved, as this version plays it.
@@ -757,6 +757,11 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             handleMidiInput(*event++);
         auto& delay = resources.keyDelay;
         auto liveKey = keys.take(midiPressure, midiSlide);
+        if (!input.inputs.params.flag(P::midiNotes)) {
+            liveKey.pad = -1;
+            liveKey.strike = 0;
+            liveKey.held = false;
+        }
         if (button >= 0) {
             liveKey.pad = button & 7;
             liveKey.strike = 0x80000000u | static_cast<unsigned>(button);
@@ -1346,6 +1351,15 @@ bool LivecutAudioProcessor::restoreSession(const void* data, int sizeInBytes) {
     auto session = juce::ValueTree::fromXml(*xml);
     if (!session.hasProperty(kStateVersion))
         session = convertedSession(session);
+    else if (static_cast<int>(session.getProperty(kStateVersion, 0)) < kStateVersionValue) {
+        if (!session.getChildWithProperty("id", "midiNotes").isValid()) {
+            juce::ValueTree param("PARAM");
+            param.setProperty("id", "midiNotes", nullptr);
+            param.setProperty("value", 1.0f, nullptr);
+            session.appendChild(param, nullptr);
+        }
+        session.setProperty(kStateVersion, kStateVersionValue, nullptr);
+    }
     // Migrate legacy v3 session keys ("fade" -> "declick", "reader" Grain/Tape -> "procedure") and strip them
     // so subsequent project saves never re-trigger migration over newer user edits.
     if (const auto oldFade = session.getChildWithProperty("id", "fade"); oldFade.isValid()) {

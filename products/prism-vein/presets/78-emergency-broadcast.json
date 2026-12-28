@@ -60,7 +60,7 @@
         "hold": false,
         "tuning": "Equal",
         "subMono": true,
-        "chordSource": "MIDI, else progression",
+        "chordSource": "Progression",
         "mod1On": true,
         "mod1Rate": "1 bar",
         "mod1Phase": 0.0,

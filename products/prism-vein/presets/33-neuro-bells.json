@@ -60,7 +60,7 @@
         "hold": false,
         "tuning": "Neuro",
         "subMono": true,
-        "chordSource": "MIDI, else progression",
+        "chordSource": "Progression",
         "mod1On": false,
         "mod1Rate": "2 bars",
         "mod1Phase": 0.0,
