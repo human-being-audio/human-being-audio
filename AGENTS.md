@@ -129,6 +129,7 @@ Read each guide that matches the decision before proposing, implementing or revi
   - `hatflux` — 8-voice MPE physical & analog hi-hat, cymbal, granular shaker & 4-lane polymetric micro-groove top-loop synthesizer (JUCE 9 + Visage 1.0)
   - `kindred` — Nine-pad MPE sample instrument on a 48 kHz timbre map of the player's own sounds, with four pad engines, a step pattern and factory kits as recipes drawn from the map (JUCE 9 + Visage 1.0)
   - `stage` — Visuals played by a track, in development: notes choose scenes, and the sound, MIDI and Motion play eight controls each scene names. Its companion Stage Sound (`sound/`) sends the mix, and the Stage Screen (`app/`, Electron) draws the scenes and has Claude write them (JUCE 9 + Visage 1.0)
+  - `wakefield` — GPU-compute 2D nonlinear wavefield continuum, Mach-wake automation synthesizer and moving-clamp acoustic FX across Metal, Direct3D 11, Vulkan and CPU fallback, in development (JUCE 9 + Visage 1.0)
   - `afterbar` — Experimental audio-to-MIDI transcription and composition tool (JUCE 9)
 - `factory/`:
   - `factory/release/live_layouts.py` builds the optional Live VST3 defaults and Racks from the parameter references. See [Host Automation](docs/Host-Automation.md).

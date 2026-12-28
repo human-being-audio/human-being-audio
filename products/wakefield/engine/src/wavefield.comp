@@ -1,0 +1,293 @@
+#version 450
+
+layout(local_size_x = 16, local_size_y = 16, local_size_z = 1) in;
+
+struct StepParams {
+    float lambda0Sq;
+    float lambdaHeadroom;
+    float muSq;
+    float betaNonlinear;
+
+    float buckleGain;
+    float sigma0;
+    float sigma1;
+    float nlDamp;
+
+    float excX;
+    float excY;
+    float excVx;
+    float excVy;
+
+    float audioIn;
+    float audioInR;
+    float bowGain;
+    float wakeGain;
+
+    float pickLX;
+    float pickLY;
+    float pickRX;
+    float pickRY;
+
+    float clampPos;
+    float clampStiff;
+    float clampDamp;
+    float pickupVelBlend;
+
+    float floquetDepth;
+    float floquetPhase;
+    float floquetOrder;
+    float tensionWarp;
+
+    uint clampShape;
+    uint edgeAbsorb;
+    float excRadiusSq;
+    float grainScale;
+};
+
+layout(push_constant) uniform PushConstants {
+    uint gridN;
+    uint stepOffset;
+    uint numSteps;
+    uint bufPhase;
+} dc;
+
+layout(std430, binding = 0) buffer BufU0 { float u0[]; };
+layout(std430, binding = 1) buffer BufU1 { float u1[]; };
+layout(std430, binding = 2) buffer BufU2 { float u2[]; };
+layout(std430, binding = 3) readonly buffer BufParams { StepParams params[]; };
+layout(std430, binding = 4) writeonly buffer BufOutL { float outL[]; };
+layout(std430, binding = 5) writeonly buffer BufOutR { float outR[]; };
+
+float rdBuf(uint slot, int N, int x, int y) {
+    int cx = clamp(x, 0, N - 1);
+    int cy = clamp(y, 0, N - 1);
+    int idx = cy * N + cx;
+    if (slot == 0u) return u0[idx];
+    if (slot == 1u) return u1[idx];
+    return u2[idx];
+}
+
+void wrBuf(uint slot, int idx, float val) {
+    if (slot == 0u) u0[idx] = val;
+    else if (slot == 1u) u1[idx] = val;
+    else u2[idx] = val;
+}
+
+float smoothstep01(float edge0, float edge1, float x) {
+    float t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+float computeWallMask(float fx, float fy, float N, StepParams p) {
+    if (p.clampShape == 0u || (p.clampStiff <= 1e-6 && p.clampDamp <= 1e-6)) return 0.0;
+    float nx = fx / N;
+    float ny = fy / N;
+    if (p.clampShape == 1u) {
+        float barX = clamp(p.clampPos, 0.14, 0.96) * N;
+        return smoothstep01(barX - 1.5, barX + 1.5, fx);
+    } else if (p.clampShape == 2u) {
+        float dx = nx - 0.5;
+        float dy = ny - 0.5;
+        float r = sqrt(dx * dx + dy * dy);
+        float rInner = clamp(p.clampPos, 0.04, 0.42);
+        float innerMask = 1.0 - smoothstep01(rInner - 0.018, rInner + 0.018, r);
+        float outerMask = smoothstep01(0.455, 0.485, r);
+        return max(innerMask, outerMask);
+    } else if (p.clampShape == 3u) {
+        float dy = ny - 0.5;
+        float curve = 0.75 * dy * dy;
+        float leftMirrorX = (0.14 + 0.20 * clamp(p.clampPos, 0.0, 1.0)) + curve;
+        float rightMirrorX = (0.90 - 0.16 * clamp(p.clampPos, 0.0, 1.0)) - 0.55 * curve;
+        float mL = 1.0 - smoothstep01(leftMirrorX - 0.020, leftMirrorX + 0.020, nx);
+        float mR = smoothstep01(rightMirrorX - 0.020, rightMirrorX + 0.020, nx);
+        return max(mL, mR);
+    } else if (p.clampShape == 4u) {
+        float wallX = clamp(p.clampPos, 0.20, 0.80) * N;
+        float xBand = 1.0 - smoothstep01(1.2, 3.0, abs(fx - wallX));
+        float slit1 = 1.0 - smoothstep01(0.035, 0.065, abs(ny - 0.34));
+        float slit2 = 1.0 - smoothstep01(0.035, 0.065, abs(ny - 0.66));
+        return xBand * (1.0 - max(slit1, slit2));
+    }
+    return 0.0;
+}
+
+float surfaceGrain(float x, float y) {
+    return 0.50 * sin(x * 1.73 + y * 0.91)
+         + 0.32 * cos(x * 2.89 - y * 2.41)
+         + 0.18 * sin(x * 5.17 + y * 4.63);
+}
+
+float edgeFlux(float du, float invLenSq, float midX, float midY, float halfN, StepParams p) {
+    float s = du * du * invLenSq;
+    float arg = p.betaNonlinear * s + p.tensionWarp;
+    float lamSq = p.lambda0Sq + p.lambdaHeadroom * (arg / (1.0 + arg));
+    if (p.floquetDepth > 1e-6) {
+        float theta = atan(midY - halfN, midX - halfN);
+        lamSq *= (1.0 + p.floquetDepth * cos(p.floquetOrder * theta - p.floquetPhase));
+    }
+    return lamSq * du;
+}
+
+float catmullRom(float p0, float p1, float p2, float p3, float t) {
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return 0.5 * ((2.0 * p1)
+                + (-p0 + p2) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3);
+}
+
+float sampleBicubic(uint slot, int N, float px, float py) {
+    float cx = clamp(px, 2.0, float(N - 3));
+    float cy = clamp(py, 2.0, float(N - 3));
+    int ix = int(floor(cx));
+    int iy = int(floor(cy));
+    float tx = cx - float(ix);
+    float ty = cy - float(iy);
+    float rows[4];
+    for (int j = 0; j < 4; ++j) {
+        int y = iy - 1 + j;
+        rows[j] = catmullRom(
+            rdBuf(slot, N, ix - 1, y), rdBuf(slot, N, ix, y),
+            rdBuf(slot, N, ix + 1, y), rdBuf(slot, N, ix + 2, y), tx);
+    }
+    return catmullRom(rows[0], rows[1], rows[2], rows[3], ty);
+}
+
+void main() {
+    int N = int(dc.gridN);
+    int gx = int(gl_GlobalInvocationID.x);
+    int gy = int(gl_GlobalInvocationID.y);
+    if (gx >= N || gy >= N) return;
+
+    uint sPrev = dc.bufPhase % 3u;
+    uint sCurr = (dc.bufPhase + 1u) % 3u;
+    uint sNext = (dc.bufPhase + 2u) % 3u;
+
+    StepParams p = params[dc.stepOffset];
+    int idx = gy * N + gx;
+
+    if (gx == 0 && gy == 0) {
+        float pLc = sampleBicubic(sCurr, N, p.pickLX, p.pickLY);
+        float pLp = sampleBicubic(sPrev, N, p.pickLX, p.pickLY);
+        float pRc = sampleBicubic(sCurr, N, p.pickRX, p.pickRY);
+        float pRp = sampleBicubic(sPrev, N, p.pickRX, p.pickRY);
+        float velW = 2.8 * p.pickupVelBlend;
+        float posW = 0.45 * (1.0 - p.pickupVelBlend) + 0.12 * p.pickupVelBlend;
+        outL[dc.stepOffset] = velW * (pLc - pLp) + posW * pLc;
+        outR[dc.stepOffset] = velW * (pRc - pRp) + posW * pRc;
+    }
+
+    if (gx <= 0 || gx >= N - 1 || gy <= 0 || gy >= N - 1) {
+        wrBuf(sNext, idx, 0.0);
+        return;
+    }
+    if (p.muSq > 1e-9 && (gx <= 1 || gx >= N - 2 || gy <= 1 || gy >= N - 2)) {
+        wrBuf(sNext, idx, 0.0);
+        return;
+    }
+
+    float Nf = float(N);
+    float halfN = 0.5 * Nf;
+    float fx = float(gx);
+    float fy = float(gy);
+
+    float uC  = rdBuf(sCurr, N, gx, gy);
+    float uP  = rdBuf(sPrev, N, gx, gy);
+    float uL  = rdBuf(sCurr, N, gx - 1, gy);
+    float uR  = rdBuf(sCurr, N, gx + 1, gy);
+    float uD  = rdBuf(sCurr, N, gx, gy - 1);
+    float uU  = rdBuf(sCurr, N, gx, gy + 1);
+    float uDL = rdBuf(sCurr, N, gx - 1, gy - 1);
+    float uDR = rdBuf(sCurr, N, gx + 1, gy - 1);
+    float uUL = rdBuf(sCurr, N, gx - 1, gy + 1);
+    float uUR = rdBuf(sCurr, N, gx + 1, gy + 1);
+
+    float lap5 = (uL + uR + uD + uU) - 4.0 * uC;
+    float biharm = 0.0;
+    if (p.muSq > 1e-9) {
+        biharm = 20.0 * uC
+               - 8.0 * (uL + uR + uD + uU)
+               + 2.0 * (uDL + uDR + uUL + uUR)
+               + (rdBuf(sCurr, N, gx - 2, gy) + rdBuf(sCurr, N, gx + 2, gy)
+                + rdBuf(sCurr, N, gx, gy - 2) + rdBuf(sCurr, N, gx, gy + 2));
+    }
+
+    float fluxCard = edgeFlux(uL - uC, 1.0, fx - 0.5, fy, halfN, p)
+                   + edgeFlux(uR - uC, 1.0, fx + 0.5, fy, halfN, p)
+                   + edgeFlux(uD - uC, 1.0, fx, fy - 0.5, halfN, p)
+                   + edgeFlux(uU - uC, 1.0, fx, fy + 0.5, halfN, p);
+    float fluxDiag = edgeFlux(uDL - uC, 0.5, fx - 0.5, fy - 0.5, halfN, p)
+                   + edgeFlux(uDR - uC, 0.5, fx + 0.5, fy - 0.5, halfN, p)
+                   + edgeFlux(uUL - uC, 0.5, fx - 0.5, fy + 0.5, halfN, p)
+                   + edgeFlux(uUR - uC, 0.5, fx + 0.5, fy + 0.5, halfN, p);
+    float nlDivForce = (4.0 / 6.0) * fluxCard + (1.0 / 6.0) * fluxDiag;
+
+    float vC = uC - uP;
+    float lap5Prev = (rdBuf(sPrev, N, gx - 1, gy) + rdBuf(sPrev, N, gx + 1, gy)
+                    + rdBuf(sPrev, N, gx, gy - 1) + rdBuf(sPrev, N, gx, gy + 1)) - 4.0 * uP;
+    float kvDamp = 2.0 * p.sigma1 * (lap5 - lap5Prev);
+
+    float buckle = 0.0;
+    if (p.buckleGain > 1e-6) {
+        float u2 = 4.0 * uC * uC;
+        buckle = -p.buckleGain * (u2 / (1.0 + u2)) * uC;
+    }
+
+    float wallM = computeWallMask(fx, fy, Nf, p);
+    float kWall = p.clampStiff * wallM;
+    float sWall = p.clampDamp * wallM;
+
+    float sEdge = 0.0;
+    if (p.edgeAbsorb != 0u) {
+        float distEdge = min(min(fx, Nf - 1.0 - fx), min(fy, Nf - 1.0 - fy));
+        float sponge = 1.0 - smoothstep01(1.0, 6.0, distEdge);
+        sEdge = 0.085 * sponge * sponge;
+    }
+
+    float v2 = vC * vC;
+    float sNl = p.nlDamp * (v2 / (0.04 + v2));
+    float sTot = p.sigma0 + sWall + sEdge + sNl;
+
+    float fExt = 0.0;
+    float dx = fx - p.excX;
+    float dy = fy - p.excY;
+    float d2 = dx * dx + dy * dy;
+    if (d2 < 36.0) {
+        float g = exp(-d2 * p.excRadiusSq);
+        float speed = sqrt(p.excVx * p.excVx + p.excVy * p.excVy);
+        float fKin = 0.0;
+        if (speed > 1e-5) {
+            if (p.bowGain > 1e-6) {
+                float bowAmp = p.bowGain * (speed / (speed + 0.035));
+                float vBow = clamp(speed * 1.8, 0.0, 0.65);
+                float vRel = vBow - vC;
+                float a = 24.0;
+                float stribeck = sqrt(2.0 * a) * vRel * exp(-a * vRel * vRel + 0.5);
+                fKin += bowAmp * stribeck * 0.35;
+            }
+            if (p.wakeGain > 1e-6) {
+                float grain = surfaceGrain(p.excX, p.excY);
+                float speedScale = min(speed * 4.2, 2.2);
+                float dirDot = (dx * p.excVx + dy * p.excVy) / (speed + 1e-6);
+                float wakePulse = (0.55 + 0.45 * clamp(dirDot * 0.6, -1.0, 1.0)) *
+                                  (0.45 + p.grainScale * grain);
+                fKin += p.wakeGain * speedScale * wakePulse;
+            }
+        }
+        fExt += g * (p.audioIn + fKin);
+    }
+    if (abs(p.audioInR) > 1e-7) {
+        float rx = p.excX;
+        float ry = Nf - 1.0 - p.excY;
+        float rdx = fx - rx;
+        float rdy = fy - ry;
+        float rd2 = rdx * rdx + rdy * rdy;
+        if (rd2 < 36.0) fExt += exp(-rd2 * p.excRadiusSq) * p.audioInR;
+    }
+
+    float rhs = 2.0 * uC - (1.0 - sTot) * uP + nlDivForce - p.muSq * biharm + kvDamp + buckle + fExt;
+    float uNext = rhs / (1.0 + sTot + kWall);
+    bool ok = !isnan(uNext) && !isinf(uNext);
+    wrBuf(sNext, idx, ok ? clamp(uNext, -8.0, 8.0) : 0.0);
+}

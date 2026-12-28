@@ -1,0 +1,23 @@
+tick 40
+note on
+tick 12
+shot stage-surface
+focus 1
+tick 12
+shot stage-kinetic
+focus 2
+tick 12
+shot stage-clamp
+focus 3
+tick 12
+shot stage-pickups
+focus 4
+tick 12
+shot stage-output
+focus 5 4
+tick 12
+shot stage-matrix
+focus 6
+tick 12
+shot stage-library
+note off

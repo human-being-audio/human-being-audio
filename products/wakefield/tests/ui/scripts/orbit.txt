@@ -1,0 +1,22 @@
+focus 0
+tick 8
+named
+down 1058 304
+up 1058 304
+expect orbitMode 1 0.0001
+down 1120 304
+up 1120 304
+expect orbitMode 2 0.0001
+down 1180 304
+up 1180 304
+expect orbitMode 3 0.0001
+down 998 304
+up 998 304
+expect orbitMode 0 0.0001
+down 1178 350
+up 1178 350
+expect freeze 1 0.0001
+down 1178 350
+up 1178 350
+expect freeze 0 0.0001
+expect gestures 0

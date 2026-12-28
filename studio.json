@@ -457,6 +457,16 @@
         }
       }
     },
+    "wakefield": {
+      "name": "Wakefield",
+      "artifacts": "plugin/Wakefield_artefacts/Release",
+      "bundle": "com.humanbeingmusic.wakefield",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Wkfd",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "tier": "paid",
+      "stage": "development"
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",
