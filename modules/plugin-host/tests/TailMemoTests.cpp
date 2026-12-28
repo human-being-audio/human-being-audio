@@ -6,6 +6,7 @@
 
 #include <array>
 #include <atomic>
+#include <barrier>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -73,7 +74,11 @@ TEST_CASE("Threads asking and storing at once only ever get the tail of the key 
     Memo memo;
     constexpr int kCalls = 200000;
     constexpr std::uint64_t kSettings = 5;
-    std::atomic<int> wrong{0}, hits{0};
+    // A miss is legal on every contested read. Let each worker read the same published key before any can replace it.
+    constexpr std::array strides{1u, 2u, 3u};
+    memo.store(keyOf(0), tailOf(0));
+    std::barrier start(static_cast<std::ptrdiff_t>(strides.size()));
+    std::atomic<int> wrong{0}, initialMisses{0};
     const auto run = [&](std::uint64_t stride) {
         for (int i = 0; i < kCalls; ++i) {
             const std::uint64_t setting = (static_cast<std::uint64_t>(i) * stride / 3) % kSettings;
@@ -84,17 +89,18 @@ TEST_CASE("Threads asking and storing at once only ever get the tail of the key 
             });
             if (tail != tailOf(setting))
                 wrong.fetch_add(1, std::memory_order_relaxed);
-            if (hit)
-                hits.fetch_add(1, std::memory_order_relaxed);
+            if (i == 0) {
+                if (!hit)
+                    initialMisses.fetch_add(1, std::memory_order_relaxed);
+                start.arrive_and_wait();
+            }
         }
     };
     std::vector<std::thread> threads;
-    for (const std::uint64_t stride : {1u, 2u, 3u})
+    for (const std::uint64_t stride : strides)
         threads.emplace_back(run, stride);
     for (auto& thread : threads)
         thread.join();
     CHECK(wrong.load() == 0);
-    // The first thread asks with each key three times in a row: some of its calls find the tail kept while the
-    // others store theirs.
-    CHECK(hits.load() > 0);
+    CHECK(initialMisses.load() == 0);
 }
