@@ -1,0 +1,19 @@
+Prism Vein walkthrough | Play a drum break in chords | Human Being Audio
+
+Can you play a drum break like a chord instrument? Start with a four-bar loop in Ableton Live 12, then send MIDI chords into Prism Vein. Listen for the snare ringing in F minor, move the top note down a semitone and turn one hit into a shimmering pad.
+
+0:00 Play the break
+0:44 Add Prism Vein to an audio track
+1:23 Shape the ring with Lattice and Decay
+2:59 Build a four-chord progression
+3:50 Route a MIDI track to Prism Vein
+5:07 Keep the attack and low end with Shield and Sub Lock
+5:39 Try Bell, Comb and Spin
+6:36 Compare saw and pulse in Vocoder
+7:02 Turn a snare into a pad with Freeze and Shimmer
+7:34 Hear the full phrase
+
+Recorded in Ableton Live 12 with Prism Vein 1.4.0 VST3. The animated tines are a Blender illustration. Narration by Lily, an ElevenLabs AI voice.
+
+Human Being Audio
+https://humanbeingaudio.com

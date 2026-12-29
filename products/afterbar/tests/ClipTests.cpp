@@ -388,6 +388,7 @@ TEST_CASE("A preview stops and starts on screen while the host bypasses the plug
     Session s(song);
     auto& ed = *s.window;
     auto& play = control(ed, "Play");
+    auto& roll = control<Roll>(ed, "Piano roll");
     juce::MidiBuffer midi;
     float loudest = 0;
     const auto blocks = [&](bool bypassed) {
@@ -400,7 +401,8 @@ TEST_CASE("A preview stops and starts on screen while the host bypasses the plug
                 s.p.processBlock(s.buffer, midi);
             loudest = std::max(loudest, s.buffer.getMagnitude(0, s.buffer.getNumSamples()));
         }
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(150);
+        REQUIRE(s.p.preview.ready());
+        untilUI([&] { return roll.playhead == s.p.preview.position; });
     };
     play.onClick();
     blocks(false);
@@ -414,6 +416,7 @@ TEST_CASE("A preview stops and starts on screen while the host bypasses the plug
     CHECK(play.getButtonText() == "Stop");
     play.onClick();
     blocks(true);
+    CHECK(s.p.preview.position == -1);
     CHECK(ed.getDescription() == "Preview stopped.");
     CHECK(play.getButtonText() == "Play");
     blocks(false);
@@ -422,6 +425,7 @@ TEST_CASE("A preview stops and starts on screen while the host bypasses the plug
     blocks(true);
     play.onClick();
     blocks(true);
+    CHECK(s.p.preview.position == 0);
     CHECK(play.getButtonText() == "Stop");
     blocks(false);
     CHECK(loudest > 0.f);

@@ -11,6 +11,13 @@
 #include <limits>
 #include <thread>
 
+#if JUCE_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace wk {
 
 namespace {
@@ -48,9 +55,36 @@ void PluginProcessor::WavefieldWorker::prepare(int gridN, bool forceCpu, double 
     backendKind_.store(gpu_->kind(), std::memory_order_relaxed);
 }
 
+void PluginProcessor::WavefieldWorker::startWorker() {
+#if JUCE_WINDOWS
+    // JUCE's Windows realtime launch changes the host process priority. Its thread
+    // entry also attaches to the UI input queue while the UI may be joining us.
+    windowsThread_ = std::thread([this] {
+        setCurrentThreadName(getThreadName());
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+        run();
+    });
+#else
+    const double batchMs = 1000.0 * static_cast<double>(kGpuBatchSize) / std::max(8000.0, sampleRate_);
+    const auto rtOpts = juce::Thread::RealtimeOptions()
+                            .withPriority(9)
+                            .withPeriodMs(batchMs)
+                            .withProcessingTimeMs(std::min(2.0, batchMs * 0.45))
+                            .withMaximumProcessingTimeMs(batchMs * 0.90);
+    if (!startRealtimeThread(rtOpts))
+        startThread(juce::Thread::Priority::highest);
+#endif
+}
+
 void PluginProcessor::WavefieldWorker::stopWorker() {
     cancel_.store(true, std::memory_order_release);
+#if JUCE_WINDOWS
+    notify();
+    if (windowsThread_.joinable())
+        windowsThread_.join();
+#else
     stopThread(-1);
+#endif
     cancel_.store(false, std::memory_order_release);
 }
 
@@ -66,7 +100,7 @@ void PluginProcessor::WavefieldWorker::pumpOffline(Engine& engine) {
 
 void PluginProcessor::WavefieldWorker::run() {
     int idleSpins = 0;
-    while (!threadShouldExit()) {
+    while (!threadShouldExit() && !cancel_.load(std::memory_order_acquire)) {
         if (offline_.load(std::memory_order_acquire)) {
             wait(4);
             idleSpins = 0;
@@ -162,14 +196,7 @@ void PluginProcessor::prepareEngine() {
     dryDelay_.prepare(engine_.latencySamples(), sampleRate_);
     setLatencySamples(engine_.latencySamples());
     analysis.setLatency(engine_.latencySamples());
-    const double batchMs = 1000.0 * static_cast<double>(kGpuBatchSize) / std::max(8000.0, sampleRate_);
-    const auto rtOpts = juce::Thread::RealtimeOptions()
-                            .withPriority(9)
-                            .withPeriodMs(batchMs)
-                            .withProcessingTimeMs(std::min(2.0, batchMs * 0.45))
-                            .withMaximumProcessingTimeMs(batchMs * 0.90);
-    if (!worker_.startRealtimeThread(rtOpts))
-        worker_.startThread(juce::Thread::Priority::highest);
+    worker_.startWorker();
     prepared_ = true;
 }
 
