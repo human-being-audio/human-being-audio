@@ -1,0 +1,64 @@
+focus 3
+tick 12
+down 264 671
+up 264 671
+tick 5
+down 630 727
+up 630 727
+tick 4
+expect airEdge 8000
+expect airReturn 0
+expect gestures 0
+down 550 603
+drag 630 557
+up 630 557
+tick 4
+expect airReturn 0.75 0.01
+expect airEdge 4000 60
+expect filterCutoff 4800
+expect gestures 0
+shot return.png
+down 123 670
+up 123 670
+tick 5
+down 958 78
+up 958 78
+tick 6
+down 739 557
+up 739 557
+tick 4
+expect airEdge 8000 120
+expect filterCutoff 4800
+expect gestures 0
+touch on
+window 1024 768
+tick 14
+touchTargets 44
+finger 1 down 412 420
+finger 2 down 120 545
+finger 2 up 120 545
+finger 1 drag 740 590
+finger 1 up 740 590
+tick 6
+expect airEdge 8000 150
+expect airReturn 0.34 0.02
+expect gestures 0
+expect filterCutoff 4800
+shot return-touch.png
+window 390 820
+tick 14
+touchTargets 44
+shot return-narrow.png
+finger 1 down 116 720
+finger 1 up 116 720
+tick 4
+finger 1 down 210 200
+finger 1 drag 175 254
+finger 1 up 175 254
+tick 6
+expect airEdge 8000 150
+expect airReturn 0.34 0.02
+expect filterCutoff 200 15
+expect gestures 0
+tick 100
+still 5

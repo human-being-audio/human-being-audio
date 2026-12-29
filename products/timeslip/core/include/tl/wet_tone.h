@@ -26,6 +26,17 @@ constexpr hba::dsp::FilterModel filterModelAt(int index) noexcept {
 
 inline constexpr std::array<int, 3> kQualityFactors{{2, 4, 8}};
 
+inline double brakeWeight(double speed) noexcept HBA_NONBLOCKING {
+    const double u = std::clamp(2.0 * (1.0 - std::abs(speed)), 0.0, 1.0);
+    return u * u * (3.0 - 2.0 * u);
+}
+
+inline double airFilterGain(double hz, double edge, double rate) noexcept {
+    using hba::dsp::response::svfHp;
+    return std::abs(svfHp(hz, edge, 1.0 / hba::dsp::kButterworth4K1, rate) *
+                    svfHp(hz, edge, 1.0 / hba::dsp::kButterworth4K2, rate));
+}
+
 // ADAA2 tape/console saturation drive gain, wet blend and RMS-matched makeup gain.
 inline double driveInputGain(double drive) noexcept HBA_NONBLOCKING {
     const double d = std::clamp(drive, 0.0, 1.0);

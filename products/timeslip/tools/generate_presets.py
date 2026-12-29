@@ -21,6 +21,14 @@ TIME_MOVES = {
     "clean": [[0, 1, 0, "hold"]],
     "half": [[0, 1, 0, "line"], [0.9999, 0, 0, "hold"]],
     "halfBounce": [[0, 1, 0, "line"], [0.499, 0.5, 0, "hold"], [0.5, 1, 0, "line"], [0.9999, 0.5, 0, "hold"]],
+    "slowReverse": [
+        [0, 1, 0, "hold"],
+        [0.25, 1, 0, "line"],
+        [0.5, 0.25, 0, "hold"],
+        [0.501, 1, 0, "line"],
+        [0.75, 0.253, 0, "line"],
+        [0.9999, 1, 0, "hold"],
+    ],
     "vinylStop": [[0, 1, 0.35, "line"], [0.9999, 0, 0, "hold"]],
     "brakeEnd": [[0, 1, 0, "hold"], [0.75, 1, 0.35, "line"], [0.9999, 0.65, 0, "hold"]],
     "spinUp": [[0, 1, -0.35, "line"], [0.5, 0.5, 0, "hold"], [0.501, 1, 0, "hold"]],
@@ -413,6 +421,14 @@ def make_bank(theme: str, hero: tuple[str, str, str] | None = None, hero_pitch: 
 # Macro gesture library: each gesture is guaranteed audible across both halves of travel and level-safe.
 # Single capitalised word <= 9 letters.
 GESTURES = {
+    "Sustain": "hitTail 0.86",
+    "Pluck": "hitTail -0.92",
+    "Smaller": "bodyShift 1.0",
+    "Grow": "bodyShift -0.94",
+    "Shrink": "bodyShift 0.8",
+    "Radius": "mod1Depth 0.38, mod2Depth 0.38",
+    "Lustre": "airEdge -0.48, airReturn 0.36, tilt 0.32, outputGain -0.09",
+    "Veil": "airReturn -0.84, airEdge 0.29, tilt -0.55, outputGain -0.06",
     "Scout": "padScan 0.50",
     "Anchor": "mod1Depth -1.0, spliceWidth -0.34",
     "Station": "padScan 0.375, gateDepth 0.22",
@@ -1240,7 +1256,7 @@ PRESETS = [
         ("gate", ("Dub", "staircase", "dub"), 0.0),
         {
             "inputGain": 6.5,
-            "outputGain": 1.0,
+            "outputGain": 2.0,
             "timeDepth": 0.12,
             "gateDepth": 0.78,
             "gateSmooth": 10.0,
@@ -1841,6 +1857,267 @@ SCANS = [
 ]
 
 
+AIR_RETURNS = [
+    (
+        "61-silver-lining",
+        "Silver Lining",
+        "Air Return",
+        ("halftime", ("Silver", "half", "offbeat"), 0.0),
+        {
+            "platterInertia": 0.0,
+            "airReturn": 0.64,
+            "airEdge": 7200.0,
+            "mix": 1.0,
+        },
+        "Lustre Warp Gate Swing Flutter Punch Grit Slip",
+        [],
+    ),
+    (
+        "62-brake-dust",
+        "Brake Dust",
+        "Air Return",
+        ("vinyl", ("Dust", "vinylStop", "beat4"), 0.0),
+        {
+            "multiband": True,
+            "lowTime": 0.0,
+            "lowGate": 0.0,
+            "subMono": True,
+            "midTime": 0.6,
+            "highSplit": 3200.0,
+            "gateDepth": 0.25,
+            "airReturn": 0.78,
+            "airEdge": 9100.0,
+            "transientKeep": 0.1,
+            "mix": 0.95,
+        },
+        "Veil Warp Topbend Swing Midbend Knock Grit Mirror",
+        [route("Brake", "airEdge", -0.26), route("Brake", "tilt", 0.25)],
+    ),
+    (
+        "63-paper-choir",
+        "Paper Choir",
+        "Air Return",
+        ("elastic", ("Paper", "halfBounce", "breath"), 0.0),
+        {
+            "readMode": "Formant",
+            "pitchShift": -7.0,
+            "grainSize": 32.0,
+            "grainDensity": 0.23,
+            "gateDepth": 0.13,
+            "airReturn": 0.56,
+            "airEdge": 5100.0,
+            "mix": 0.9,
+        },
+        "Lustre Octave Cloud Warp Gate Scrub Shade Slip",
+        [],
+    ),
+    (
+        "64-reverse-stitch",
+        "Reverse Stitch",
+        "Air Return",
+        ("reverse", ("Stitch", "slowReverse", "sync"), 0.0),
+        {
+            "platterInertia": 2.0,
+            "gateDepth": 0.32,
+            "airReturn": 0.9,
+            "airEdge": 5200.0,
+            "spliceSlot": "Slot 7",
+            "spliceCenter": 0.625,
+            "spliceWidth": 0.24,
+            "spliceEdge": 0.44,
+            "mix": 0.92,
+        },
+        "Veil Fold Warp Shift Gate Swing Saturate Mirror",
+        [route("Brake", "drive", 0.34, via="Window"), route("Window", "airEdge", -0.24)],
+    ),
+]
+
+
+BODIES = [
+    (
+        "65-true-fifth",
+        "True Fifth",
+        "Body Shift",
+        ("elastic", ("True", "clean", "offbeat"), 0.0),
+        {
+            "readMode": "Formant",
+            "pitchShift": 7.0,
+            "grainSize": 44.0,
+            "grainDensity": 0.12,
+            "mix": 1.0,
+        },
+        "Smaller Sub Cloud Scrub Gate Shade Punch Blend",
+        [],
+    ),
+    (
+        "66-little-giant",
+        "Little Giant",
+        "Body Shift",
+        ("halftime", ("Giant", "half", "breath"), 0.0),
+        {
+            "readMode": "Formant",
+            "pitchShift": -12.0,
+            "bodyShift": 3.0,
+            "grainSize": 58.0,
+            "airReturn": 0.38,
+            "airEdge": 6000.0,
+            "mix": 0.96,
+        },
+        "Grow Octave Warp Lustre Gate Scrub Grit Slip",
+        [],
+    ),
+    (
+        "67-hollow-reed",
+        "Hollow Reed",
+        "Body Shift",
+        ("vinyl", ("Reed", "brakeEnd", "chop8"), 0.0),
+        {
+            "bodyShift": 2.0,
+            "platterInertia": 5.0,
+            "transientKeep": 0.12,
+            "gateDepth": 0.32,
+            "mix": 0.94,
+        },
+        "Shrink Warp Phase Swing Grit Gate Scrub Knock",
+        [route("Brake", "bodyShift", -0.86)],
+    ),
+    (
+        "68-twin-orbit",
+        "Twin Orbit",
+        "Body Shift",
+        ("elastic", ("Orbit", "halfBounce", "sync"), 0.0),
+        {
+            "readMode": "Formant",
+            "motion": 1.0,
+            "mod1Depth": 0.62,
+            "mod2Depth": 0.62,
+            "mod1Rate": "2 bars",
+            "mod2On": True,
+            "mod2Rate": "2 bars",
+            "mod2Phase": 90.0,
+            "grainSize": 32.0,
+            "gateDepth": 0.1,
+            "mix": 0.95,
+        },
+        "Radius Rotate Grow Cloud Warp Swing Gate Grit",
+        [route("Mod 1", "pitchShift", 0.44), route("Mod 2", "bodyShift", 0.8)],
+    ),
+]
+
+
+HITS = [
+    (
+        "69-return-fire",
+        "Return Fire",
+        "Tape Hit",
+        ("reverse", ("Return", "revBeat", "revRamp"), 0.0),
+        {
+            "filterOn": True,
+            "filterModel": "Ladder 12",
+            "filterCutoff": 1250.0,
+            "filterRes": 0.28,
+            "hitLead": 80.0,
+            "hitTail": 95.0,
+            "outputGain": 4.5,
+            "declickMs": 6.0,
+            "gateDepth": 0.12,
+            "mix": 0.94,
+        },
+        "Sustain Warp Bright Swing Mirror Gate Grit Blend",
+        [route("Tape Hit", "filterCutoff", 0.56), route("Tape Hit", "drive", 0.26)],
+    ),
+    (
+        "70-heel-print",
+        "Heel Print",
+        "Tape Hit",
+        ("gate", ("Heel", "half", "trance16"), 0.0),
+        {
+            "multiband": True,
+            "lowTime": 0.0,
+            "lowGate": 0.0,
+            "subMono": True,
+            "gateDepth": 0.9,
+            "gateSmooth": 4.0,
+            "hitLead": 18.0,
+            "hitTail": 240.0,
+            "airReturn": 0.37,
+            "mix": 0.96,
+        },
+        "Pluck Breathe Warp Topbend Swing Lustre Saturate Phase",
+        [route("Tape Hit", "gateDepth", -0.95), route("Tape Hit", "airReturn", 0.62)],
+    ),
+    (
+        "71-glass-throat",
+        "Glass Throat",
+        "Tape Hit",
+        ("elastic", ("Glass", "halfBounce", "offbeat"), 0.0),
+        {
+            "readMode": "Formant",
+            "pitchShift": -5.0,
+            "bodyShift": -3.0,
+            "hitLead": 34.0,
+            "hitTail": 125.0,
+            "grainSize": 36.0,
+            "gateDepth": 0.19,
+            "mix": 0.91,
+        },
+        "Sustain Shrink Fifth Warp Phase Gate Scrub Shade",
+        [route("Tape Hit", "bodyShift", 0.84), route("Tape Hit", "tilt", 0.22)],
+    ),
+    (
+        "72-pinwheel",
+        "Pinwheel",
+        "Tape Hit",
+        ("glitch", ("Spin", "qRepeat", "chop8"), 0.0),
+        {
+            "readMode": "Sync Pitch",
+            "pitchShift": 7.0,
+            "grainSize": 28.0,
+            "hitLead": 45.0,
+            "hitTail": 285.0,
+            "gateDepth": 0.21,
+            "mod1Rate": "2 bars",
+            "mod1Depth": 0.88,
+            "motion": 1.0,
+            "filterOn": True,
+            "filterModel": "LP 12",
+            "filterCutoff": 3200.0,
+            "filterRes": 0.23,
+            "mix": 0.88,
+        },
+        "Pluck Rotate Sub Warp Gate Slip Focus Air",
+        [route("Mod 1", "filterCutoff", 0.41, via="Tape Hit"), route("Tape Hit", "grainDensity", 0.38)],
+    ),
+]
+
+
+# Level compensation depends on where the tape stops and on the preset's crossover.
+VOICINGS = {
+    "02-angel-octave-chop": {"Warp": "timeDepth -0.85, outputGain -0.06"},
+    "06-vinyl-deck-performer": {"Inertia": "platterInertia 0.78, tilt -0.35, outputGain -0.15"},
+    "34-four-floor-pump": {"Split": "lowSplit 0.45, highSplit -0.35, stereoSlip 0.35, outputGain -0.06"},
+    "42-sub-anchor-backspin": {"Warp": "timeDepth -1.0, highTime -0.28"},
+    "11-fifth-harmonic-half": {"Warp": "timeDepth -0.85, outputGain -0.07"},
+    "47-sub-octave-drop": {"Tone": "filterCutoff -0.42, filterRes 0.24, outputGain -0.32"},
+    "63-paper-choir": {"Warp": "timeDepth -0.85, outputGain -0.17"},
+    "64-reverse-stitch": {"Warp": "timeDepth -0.85, outputGain -0.22"},
+    "68-twin-orbit": {"Grow": "bodyShift -0.94, outputGain -0.15"},
+    "69-return-fire": {
+        "Sustain": "hitTail 0.86, hitLead 0.68",
+        "Blend": "mix -0.72, outputGain -0.29",
+    },
+    "70-heel-print": {"Pluck": "hitTail -0.92, hitLead -0.09, airReturn -0.35, tilt 0.54, outputGain -0.13"},
+    "71-glass-throat": {
+        "Sustain": "hitTail 0.86, grainDensity 0.55, tilt 0.24, outputGain -0.15",
+        "Shrink": "bodyShift 0.8, outputGain -0.09",
+    },
+    "72-pinwheel": {
+        "Pluck": "hitTail -0.92, gateDepth 0.51, filterRes 0.15",
+        "Rotate": "mod1Phase 1.0, cyclePhase 0.35, hitLead 0.64",
+    },
+}
+
+
 def generate(renderer: Path, work: Path) -> None:
     programs = []
     performance = []
@@ -1851,6 +2128,9 @@ def generate(renderer: Path, work: Path) -> None:
         params = {"slot": f"Slot {playing}", "spliceSlot": f"Slot {donor}", **settings}
         patches.append((stem, name, "Splice", (theme, None, 0.0), params, gestures, []))
     patches.extend(SCANS)
+    patches.extend(AIR_RETURNS)
+    patches.extend(BODIES)
+    patches.extend(HITS)
     for stem, name, category, bank_spec, overrides, gestures, extra_routes in patches:
         theme, hero, hero_pitch = bank_spec
         data: dict = {
@@ -1862,7 +2142,8 @@ def generate(renderer: Path, work: Path) -> None:
             "slots": make_bank(theme, hero, hero_pitch),
         }
         if gestures:
-            lines = [f"{word}: {GESTURES[word]}" for word in gestures.split()]
+            voice = VOICINGS.get(stem, {})
+            lines = [f"{word}: {voice.get(word, GESTURES[word])}" for word in gestures.split()]
             data["macroNames"] = names_of(lines)
             data["modMatrix"] = line_routes(lines) + extra_routes + performance
         path = work / f"{stem}.json"

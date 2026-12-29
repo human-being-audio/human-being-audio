@@ -53,19 +53,19 @@ struct Curve {
 
 namespace detail {
 // 0..1 -> 0..1 along a segment.
-inline float segmentShape(Segment segment, float tension, float t) noexcept HBA_NONBLOCKING {
+template <class Real> inline Real segmentShape(Segment segment, float tension, Real t) noexcept HBA_NONBLOCKING {
     switch (segment) {
     case Segment::hold:
         return 0.0f;
     case Segment::smooth:
-        return 0.5f - 0.5f * std::cos(static_cast<float>(kPi) * t);
+        return Real{0.5} - Real{0.5} * std::cos(static_cast<Real>(kPi) * t);
     case Segment::line:
         break;
     }
     if (tension == 0.0f)
         return t;
     // An exponent from 1/8 to 8: symmetric about the straight line. 8^x as 2^(3x): exp2 is cheaper than pow.
-    const float exponent = std::exp2(3.0f * std::clamp(tension, -1.0f, 1.0f));
+    const Real exponent = std::exp2(Real{3} * std::clamp(tension, -1.0f, 1.0f));
     return std::pow(t, exponent);
 }
 
@@ -95,17 +95,15 @@ CurvePoint movePoint(Shape& shape, int index, float x, float y, float lastX) noe
     shape.points[i].y = std::clamp(safeY, -1.0f, 1.0f);
     return shape.points[i];
 }
-} // namespace detail
 
-// The curve's value in -1..1 at `phase` (any real number; it wraps).
-inline float evaluate(const Curve& curve, double phase) noexcept HBA_NONBLOCKING {
+template <class Real> inline Real periodicValue(const Curve& curve, double phase) noexcept HBA_NONBLOCKING {
     const int count = std::min(curve.count, kMaxCurvePoints);
     if (count <= 0 || !std::isfinite(phase))
         return 0.0f;
     if (count == 1)
         return curve.points[0].y;
 
-    const auto x = static_cast<float>(phase - std::floor(phase));
+    const auto x = static_cast<Real>(phase - std::floor(phase));
     const auto last = static_cast<std::size_t>(count - 1);
 
     // The segment that contains x: from point i to point i+1, wrapping at the ends.
@@ -120,8 +118,8 @@ inline float evaluate(const Curve& curve, double phase) noexcept HBA_NONBLOCKING
     const CurvePoint& a = curve.points[from];
     const CurvePoint& b = curve.points[to];
 
-    float start = a.x;
-    float end = b.x;
+    Real start = a.x;
+    Real end = b.x;
     if (from == last) {
         // Wrapping segment: either we are past the last point or before the first.
         if (beforeFirst)
@@ -129,9 +127,22 @@ inline float evaluate(const Curve& curve, double phase) noexcept HBA_NONBLOCKING
         else
             end += 1.0f;
     }
-    const float span = end - start;
-    const float t = span > 1.0e-6f ? std::clamp((x - start) / span, 0.0f, 1.0f) : 0.0f;
-    return a.y + (b.y - a.y) * detail::segmentShape(a.segment, a.tension, t);
+    const Real span = end - start;
+    const Real t = span > 1.0e-6f ? std::clamp((x - start) / span, Real{0}, Real{1}) : Real{0};
+    const Real y = a.y;
+    return y + (b.y - y) * segmentShape(a.segment, a.tension, t);
+}
+
+} // namespace detail
+
+// The curve's value in -1..1 at `phase` (any real number; it wraps).
+inline float evaluate(const Curve& curve, double phase) noexcept HBA_NONBLOCKING {
+    return detail::periodicValue<float>(curve, phase);
+}
+
+// Delay readers scale the curve by the cycle length, which can span hundreds of thousands of samples.
+inline double evaluatePrecise(const Curve& curve, double phase) noexcept HBA_NONBLOCKING {
+    return detail::periodicValue<double>(curve, phase);
 }
 
 // The curve played once, as a one-shot envelope plays it: `phase` 0..1 across, holding the first point's

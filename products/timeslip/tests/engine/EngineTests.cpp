@@ -75,6 +75,10 @@ TEST_CASE("Timeslip audio thread performs zero heap allocations across all read 
             p.set(tl::ParamId::spliceAmount, static_cast<float>(blk) / 15.0f);
             p.set(tl::ParamId::spliceGate, static_cast<float>(blk) / 15.0f);
             p.set(tl::ParamId::padScan, static_cast<float>(blk) * 0.8f);
+            p.set(tl::ParamId::bodyShift, static_cast<float>(blk) - 6.0f);
+            p.set(tl::ParamId::filterModel, static_cast<float>(blk));
+            p.set(tl::ParamId::airReturn, static_cast<float>(blk) / 15.0f);
+            p.set(tl::ParamId::airEdge, 16000.0f - static_cast<float>(blk) * 1000.0f);
             const double ppq = static_cast<double>(blk) * 256.0 * (128.0 / 60.0 / 48000.0);
             engine.process(p, {128.0, ppq, true}, L.data(), R.data(), 256);
         }

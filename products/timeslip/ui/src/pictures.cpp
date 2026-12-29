@@ -95,7 +95,7 @@ float pictureKey(Context& ctx) {
     for (int i = 0; i < kParamCount; ++i)
         k(m.effective(static_cast<ParamId>(i)));
     if (m.sounding())
-        k(eng.activeSlot)(eng.cyclePhase)(eng.platterVelocity)(eng.gateGain);
+        k(eng.activeSlot)(eng.cyclePhase)(eng.platterVelocity)(eng.gateGain)(eng.airGain)(eng.airHz);
     return k.asFloat();
 }
 
@@ -207,9 +207,77 @@ void spliceGraph(Context& ctx, Graph& graph) {
     add(2, P::padScan, "Center / Pad Scan");
 }
 
+namespace {
+constexpr Axis kPitch{-24.0f, 24.0f}, kBody{-12.0f, 12.0f};
+
+float pitchAt(float unit) { return std::round(kPitch.value(unit)); }
+float bodyAt(float unit) {
+    const float shift = kBody.value(unit);
+    return std::abs(shift) < 0.3f ? 0.0f : shift;
+}
+
+void drawBody(Context& ctx, visage::Canvas& canvas, Graph& g) {
+    static const std::vector<GridLine> pitchLines{{-24, "-24", true}, {-12, "-12", true}, {-7, "-7", false},
+                                                  {0, "0", true},     {7, "+7", false},   {12, "+12", true},
+                                                  {24, "+24", true}};
+    static const std::vector<GridLine> bodyLines{
+        {-12, "-12", true}, {-6, "-6", false}, {0, "0", true}, {6, "+6", false}, {12, "+12", true}};
+    auto& m = ctx.model;
+    const auto mode = static_cast<ReadMode>(hba::kit::choiceOf(ctx, P::readMode));
+    drawGrid(canvas, g, kPitch, pitchLines, kBody, bodyLines);
+    drawCaption(canvas, g,
+                mode == ReadMode::tape          ? "BODY SHIFT    /    PITCH NEEDS GRAINS"
+                : mode == ReadMode::freezeGrain ? "HOLD PITCH    /    BODY SHIFT"
+                                                : "PITCH    /    BODY SHIFT    (ST)");
+    const auto x = [&](float p) { return g.toX(kPitch.unit(p)); };
+    const auto y = [&](float b) { return g.toY(kBody.unit(b)); };
+    const auto ink = bandColour(2);
+    for (int key = -23; key < 24; ++key) {
+        const float length = g.px(key % 12 == 0 ? 8.0f : 3.0f);
+        vline(canvas, x(static_cast<float>(key)), g.plotY() + g.plotH() - length, length, g.px(1.0f),
+              ctx.theme.inkA(0.35f));
+    }
+    const auto& t = m.visuals().engine;
+    const auto& trail = t.trail;
+    // In Formant the slanted line marks zero correction, including the pad's own transposition.
+    if (mode == ReadMode::formant) {
+        const int pad = m.sounding() ? std::clamp(t.activeSlot, 0, kSlotCount - 1) : hba::kit::choiceOf(ctx, P::slot);
+        const float offset = m.slotData(pad).pitchOffsetSt;
+        canvas.setColor(withAlpha(ink, 0.38f));
+        for (int i = -12; i <= 12; ++i) {
+            const float b = static_cast<float>(i);
+            const float p = b - offset;
+            if (p >= kPitch.min && p <= kPitch.max)
+                canvas.circle(x(p) - g.px(1.2f), y(b) - g.px(1.2f), g.px(2.4f));
+        }
+    }
+    if (m.sounding()) {
+        for (std::size_t i = 1; i < trail.count; ++i) {
+            const std::size_t index = trail.next + trail.capacity - trail.count + i;
+            const auto a = trail.points[(index - 1) % trail.capacity];
+            const auto b = trail.points[index % trail.capacity];
+            if (a.pitch == b.pitch && a.body == b.body)
+                continue;
+            const float age = static_cast<float>(i) / static_cast<float>(trail.count);
+            canvas.setColor(withAlpha(ink, 0.1f + 0.78f * age));
+            canvas.segment(x(a.pitch), y(a.body), x(b.pitch), y(b.body), g.px(1.0f + age * 1.5f), true);
+        }
+    }
+    const float px = x(m.effective(P::pitchShift));
+    const float py = y(m.effective(P::bodyShift));
+    hline(canvas, g.plotX(), py, g.plotW(), g.px(1.0f), withAlpha(ink, 0.65f));
+    vline(canvas, px, g.plotY(), g.plotH(), g.px(1.0f), withAlpha(ctx.theme.accent, 0.45f));
+    canvas.setColor(withAlpha(ctx.theme.accent, 0.13f));
+    canvas.circle(px - g.px(11.0f), py - g.px(11.0f), g.px(22.0f));
+}
+} // namespace
+
 void velocityGraph(Context& ctx, Graph& graph) {
+    graph.plotOnly = true;
     graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        if (ctx.timeAxis == 1)
+            return drawBody(ctx, canvas, g);
         drawGrid(canvas, g, kCycleAxis, phaseLines(), kSpeedAxis, speedLines());
         drawCaption(canvas, g,
                     ctx.model.effective(P::cycleSwing) > 0.5f ? "SPEED BEFORE SWING" : "PLATTER SPEED PROFILE");
@@ -275,6 +343,11 @@ void velocityGraph(Context& ctx, Graph& graph) {
     graph.animate = [&ctx] { return ctx.model.sounding(); };
     graph.describe = [&ctx](visage::Point u) {
         char buf[64];
+        if (ctx.timeAxis == 1) {
+            std::snprintf(buf, sizeof buf, "Pitch %+.1f st  ·  Body %+.1f st", static_cast<double>(pitchAt(u.x)),
+                          static_cast<double>(bodyAt(u.y)));
+            return std::string(buf);
+        }
         std::snprintf(buf, sizeof buf, "Phase %d%%  ·  %+.2fx speed  ·  Depth %s",
                       static_cast<int>(std::lround(u.x * 100.0f)), static_cast<double>(kSpeedAxis.value(u.y)),
                       pct(ctx.model.effective(P::timeDepth)).c_str());
@@ -282,10 +355,24 @@ void velocityGraph(Context& ctx, Graph& graph) {
     };
     auto h = hba::kit::handle(ctx.model, "Scrub / Time Depth", P::scrubOffset, P::timeDepth);
     h.follow = false;
+    h.shown = [&ctx] { return ctx.timeAxis == 0; };
     graph.addHandle(std::move(h));
+    auto body = hba::kit::handle(ctx.model, "Pitch / Body Shift", P::pitchShift, P::bodyShift);
+    // A one-axis drag must leave a fine-tuned value on the other axis untouched.
+    body.xValue = [&ctx](float u) {
+        const float set = ctx.model.get(P::pitchShift);
+        return std::abs(kPitch.unit(set) - u) < 1.e-6f ? set : pitchAt(u);
+    };
+    body.yValue = [&ctx](float u) {
+        const float set = ctx.model.get(P::bodyShift);
+        return std::abs(kBody.unit(set) - u) < 1.e-6f ? set : bodyAt(u);
+    };
+    body.shown = [&ctx] { return ctx.timeAxis == 1; };
+    graph.addHandle(std::move(body));
 }
 
 void crossoverGraph(Context& ctx, Graph& graph) {
+    graph.plotOnly = true;
     graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
         drawGrid(canvas, g, kFrequency, fullFreqLines(), kCrossDbAxis, crossDbLines());
@@ -350,11 +437,90 @@ void crossoverGraph(Context& ctx, Graph& graph) {
     graph.addHandle(std::move(hHi));
 }
 
+namespace {
+constexpr float hitCentre = 0.4f;
+constexpr float hitFloor = 0.055f;
+
+float hitPosition(float ms) {
+    if (ms < 0.0f)
+        return hitCentre * (1.0f - std::sqrt(-ms / spec(P::hitLead).max));
+    return hitCentre + (1.0f - hitCentre) * std::cbrt(ms / spec(P::hitTail).max);
+}
+
+float hitTime(float x) {
+    if (x < hitCentre) {
+        const auto d = 1.0f - x / hitCentre;
+        return -spec(P::hitLead).max * d * d;
+    }
+    const auto d = (x - hitCentre) / (1.0f - hitCentre);
+    return spec(P::hitTail).max * d * d * d;
+}
+
+float hitHeight(float value) { return hitFloor + (0.96f - hitFloor) * value; }
+
+void drawHit(Context& ctx, visage::Canvas& canvas, Graph& g) {
+    auto& m = ctx.model;
+    const auto live = m.sounding();
+    const float lead = m.effective(P::hitLead), tail = m.effective(P::hitTail);
+    const auto& eng = m.visuals().engine;
+    const float pulse = live ? eng.source[static_cast<std::size_t>(ModSource::tapeHit)] : 0.0f;
+    static const std::vector<GridLine> times{{0, "-300", true},
+                                             {hitPosition(-75), "-75", false},
+                                             {hitCentre, "HIT", true},
+                                             {hitPosition(24), "24", false},
+                                             {hitPosition(150), "150", false},
+                                             {hitPosition(540), "540", false},
+                                             {1, "1200", true}};
+    static const std::vector<GridLine> levels{
+        {hitFloor, "0%", true}, {hitHeight(0.5f), "50%", false}, {hitHeight(1.0f), "100%", true}};
+    drawGrid(canvas, g, kCycleAxis, times, kGateAxis, levels);
+    const auto title = [&](const char* label, float at, float width, auto colour) {
+        caps(canvas, ctx, label, g.toX(at), g.px(1.0f), g.px(12.0f), 1.0f, 9.5f, visage::Font::kLeft, g.plotW() * width,
+             colour);
+    };
+    title("LEAD   /   MS", 0.0f, hitCentre, bandColour(2));
+    title("TAIL   /   MS", hitCentre + 0.035f, 0.4f, ctx.theme.accent);
+    const auto envelope = [&](float attack, float decay, bool ghost) {
+        std::array<float, 401> level{};
+        for (std::size_t i = 0; i < level.size(); ++i) {
+            const float ms = hitTime(static_cast<float>(i) / 400.0f);
+            const float duration = ms < 0.0f ? attack : decay;
+            const float v = duration > 0.0f ? std::max(0.0f, 1.0f - std::abs(ms) / duration) : 0.0f;
+            level[i] = hitHeight(v * v);
+        }
+        Trace trace;
+        trace.set(level, 0.0f, 1.0f);
+        trace.setTint(ghost ? ctx.theme.inkA(0.6f) : ctx.theme.accent);
+        trace.draw(canvas, g, ghost ? Look::ghost : Look::light, ghost ? -1.0f : hitFloor, ghost ? 0.5f : 1.0f);
+    };
+    if (live && (std::abs(lead - m.get(P::hitLead)) > 0.1f || std::abs(tail - m.get(P::hitTail)) > 0.1f))
+        envelope(m.get(P::hitLead), m.get(P::hitTail), true);
+    envelope(lead, tail, false);
+    vline(canvas, g.toX(hitCentre), g.toY(hitHeight(1.0f)), g.plotH() * (hitHeight(1.0f) - hitFloor), g.px(1.5f),
+          ctx.theme.inkA(0.55f));
+    if (pulse > 0.0001f) {
+        const auto ink = eng.hitRising ? bandColour(2) : ctx.theme.accent;
+        const float x = g.toX(hitPosition((eng.hitRising ? -lead : tail) * (1.0f - std::sqrt(pulse))));
+        const float y = g.toY(hitHeight(pulse));
+        vline(canvas, x, y, g.toY(hitFloor) - y, g.px(1.5f), withAlpha(ink, 0.65f));
+        canvas.setColor(withAlpha(ink, 0.24f));
+        canvas.circle(x - g.px(9.0f), y - g.px(9.0f), g.px(18.0f));
+        canvas.setColor(ctx.theme.inkA(1.0f));
+        canvas.circle(x - g.px(4.0f), y - g.px(4.0f), g.px(8.0f));
+    }
+}
+} // namespace
+
 void gateGraph(Context& ctx, Graph& graph) {
+    graph.plotOnly = true;
     graph.setInsets(48.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
-        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
-        drawCaption(canvas, g, "COUPLED FADER GATE");
+        if (ctx.gateAxis == 1)
+            return drawHit(ctx, canvas, g);
+        caps(canvas, ctx, "GATE", g.plotX(), g.px(1.0f), g.px(12.0f), 1.0f, 9.5f, visage::Font::kLeft, g.px(45.0f),
+             gateColour());
+        caps(canvas, ctx, "TAPE HIT", g.plotX() + g.px(50.0f), g.px(1.0f), g.px(12.0f), 1.0f, 9.5f, visage::Font::kLeft,
+             g.px(84.0f), ctx.theme.accent);
 
         auto& m = ctx.model;
         const auto& eng = m.visuals().engine;
@@ -389,6 +555,21 @@ void gateGraph(Context& ctx, Graph& graph) {
             tHi.draw(canvas, g, Look::ghost, -1.0f, 0.65f);
         }
 
+        if (m.sounding()) {
+            const auto w = g.plotW() / static_cast<float>(kWaveBins);
+            for (std::size_t i = 0; i < eng.tapeHit.size(); ++i) {
+                const float pulse = eng.tapeHit[i];
+                if (pulse <= 0.0f)
+                    continue;
+                const auto x = g.plotX() + static_cast<float>(i) * w;
+                const auto y = g.toY(pulse);
+                canvas.setColor(withAlpha(ctx.theme.accent, 0.14f + 0.28f * pulse));
+                canvas.rectangle(x, y, std::max(1.0f, w - 1.0f), g.toY(0.0f) - y);
+                hline(canvas, x, y, w, g.px(1.6f), ctx.theme.accent);
+            }
+        }
+
+        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
         Trace tr;
         tr.set(mainGate, 0.0f, 1.0f);
         tr.setTint(gateColour());
@@ -406,16 +587,79 @@ void gateGraph(Context& ctx, Graph& graph) {
     graph.watch = [&ctx] { return pictureKey(ctx); };
     graph.animate = [&ctx] { return ctx.model.sounding(); };
     graph.describe = [&ctx](visage::Point u) {
-        return "Phase " + pct(u.x) + "  ·  Gate " + pct(ctx.model.effective(P::gateDepth));
+        if (ctx.gateAxis == 1) {
+            const float ms = hitTime(u.x);
+            return (ms < 0.0f ? "Lead " : "Tail ") +
+                   ctx.model.format(ms < 0.0f ? P::hitLead : P::hitTail, std::abs(ms));
+        }
+        std::string readout = "Phase " + pct(u.x) + "  ·  Gate " + pct(ctx.model.effective(P::gateDepth));
+        if (ctx.model.sounding()) {
+            const auto& hits = ctx.model.visuals().engine.tapeHit;
+            const auto bin = static_cast<std::size_t>(std::clamp(static_cast<int>(u.x * kWaveBins), 0, kWaveBins - 1));
+            readout += "  ·  Hit " + pct(hits[bin]);
+        }
+        return readout;
     };
     auto h = hba::kit::handle(ctx.model, "Smooth / Gate Depth", P::gateSmooth, P::gateDepth);
     h.follow = false;
+    h.shown = [&ctx] { return ctx.gateAxis == 0; };
     graph.addHandle(std::move(h));
+    for (const auto id : {P::hitLead, P::hitTail}) {
+        const bool lead = id == P::hitLead;
+        auto point = hba::kit::handleX(ctx.model, lead ? "Hit Lead" : "Hit Tail", id);
+        point.xUnit = [lead](float value) { return hitPosition(lead ? -value : value); };
+        point.xValue = [lead](float x) { return std::max(0.0f, (lead ? -1.0f : 1.0f) * hitTime(x)); };
+        // A press on either slope is for reading time. Only an endpoint edits it.
+        point.grabOnly = true;
+        point.fixedY = hitFloor;
+        point.shown = [&ctx] { return ctx.gateAxis == 1; };
+        graph.addHandle(std::move(point));
+    }
 }
 
+namespace {
+constexpr Axis kAirAxis{1000.0f, 16000.0f, true};
+
+void drawAir(Context& ctx, visage::Canvas& canvas, Graph& g) {
+    static const std::vector<GridLine> frequencies{
+        {1000, "1k", true}, {2000, "2k", false}, {4000, "4k", true}, {8000, "8k", false}, {16000, "16k", true}};
+    drawGrid(canvas, g, kAirAxis, frequencies, kGateAxis, gateLines());
+    auto& m = ctx.model;
+    const float edge = m.effective(P::airEdge);
+    const float amount = m.effective(P::airReturn);
+    const float live = m.sounding() ? m.visuals().engine.airGain : 0.0f;
+    const float liveEdge = m.sounding() ? m.visuals().engine.airHz : edge;
+    const auto band = m.get(P::multiband) >= 0.5f ? "HIGH BAND" : "FULL BAND";
+    drawCaption(canvas, g, std::string(band) + "    /    SET " + pct(amount) + "    /    NOW " + pct(live));
+
+    std::array<float, 129> profile{}, playing{};
+    for (std::size_t i = 0; i < profile.size(); ++i) {
+        const auto x = static_cast<float>(i) / static_cast<float>(profile.size() - 1);
+        const double hz = kAirAxis.value(x);
+        const auto gain =
+            hz < 0.5 * m.sampleRate() ? static_cast<float>(airFilterGain(hz, edge, m.sampleRate())) : 0.0f;
+        profile[i] = gain * amount;
+        playing[i] =
+            hz < 0.5 * m.sampleRate() ? static_cast<float>(airFilterGain(hz, liveEdge, m.sampleRate())) * live : 0.0f;
+    }
+    Trace set, returning;
+    set.set(profile, 0, 1);
+    set.setTint(bandColour(2));
+    set.draw(canvas, g, Look::light, 0.0f, 0.85f);
+    if (live > 0.001f) {
+        returning.set(playing, 0, 1);
+        returning.draw(canvas, g, Look::light, 0.0f, 0.95f);
+    }
+    vline(canvas, g.toX(kAirAxis.unit(edge)), g.plotY(), g.plotH(), g.px(1.0f), ctx.theme.inkA(0.38f));
+}
+} // namespace
+
 void toneGraph(Context& ctx, Graph& graph) {
+    graph.plotOnly = true;
     graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
+        if (ctx.toneAxis == 1)
+            return drawAir(ctx, canvas, g);
         drawGrid(canvas, g, kFrequency, fullFreqLines(), kFilterDbAxis, filterDbLines());
         drawCaption(canvas, g, "STUDIO FILTER & VELOCITY TRACK");
 
@@ -461,17 +705,24 @@ void toneGraph(Context& ctx, Graph& graph) {
     };
     graph.watch = [&ctx] { return pictureKey(ctx); };
     graph.animate = [&ctx] { return ctx.model.sounding(); };
-    graph.describe = [](visage::Point u) {
+    graph.describe = [&ctx](visage::Point u) {
+        if (ctx.toneAxis == 1)
+            return "Edge " + hzText(kAirAxis.value(u.x)) + "  ·  Return " + pct(u.y);
         return hzText(kFrequency.value(u.x)) + "  ·  " +
                std::to_string(static_cast<int>(std::lround(kFilterDbAxis.value(u.y)))) + " dB";
     };
     auto h = hba::kit::handle(ctx.model, "Cutoff / Resonance", P::filterCutoff, P::filterRes);
     h.xUnit = [](float hz) { return kFrequency.unit(hz); };
     h.xValue = [](float x) { return clampValue(spec(P::filterCutoff), kFrequency.value(x)); };
+    h.shown = [&ctx] { return ctx.toneAxis == 0; };
     graph.addHandle(std::move(h));
+    auto air = hba::kit::handle(ctx.model, "Air Edge / Return", P::airEdge, P::airReturn);
+    air.shown = [&ctx] { return ctx.toneAxis == 1; };
+    graph.addHandle(std::move(air));
 }
 
 void outputGraph(Context& ctx, Graph& graph) {
+    graph.plotOnly = true;
     graph.setInsets(40.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
         drawGrid(canvas, g, kTransferAxis, {{-1.0f, "-1", false}, {0.0f, "0", true}, {1.0f, "+1", false}},

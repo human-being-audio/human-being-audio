@@ -89,8 +89,14 @@ std::string stationValue(Context& ctx, Focus f) {
                                                        m.format(ParamId::highSplit, m.effective(ParamId::highSplit))
                                                  : std::string("Full  Slip ") + pct(m.effective(ParamId::stereoSlip));
     case Focus::gate:
+        if (ctx.gateAxis == 1)
+            return "Hit  " + std::to_string(std::lround(m.effective(ParamId::hitLead))) + " / " +
+                   std::to_string(std::lround(m.effective(ParamId::hitTail))) + " ms";
         return "Depth  " + pct(m.effective(ParamId::gateDepth));
     case Focus::tone:
+        if (m.effective(ParamId::airReturn) > 0.0f)
+            return "Air " + pct(m.effective(ParamId::airReturn)) + "   " +
+                   m.format(ParamId::airEdge, m.effective(ParamId::airEdge));
         return m.get(ParamId::filterOn) >= 0.5f
                    ? hba::kit::choiceName(ctx, static_cast<int>(ParamId::filterModel)) + "  " +
                          m.format(ParamId::filterCutoff, m.effective(ParamId::filterCutoff))
@@ -266,6 +272,10 @@ class SlipCanvas final : public Panel {
                 canvas.rectangle(x, area.y, binW, area.height);
                 canvas.setColor(withAlpha(bandColour(2), mask * 0.93f));
                 canvas.rectangle(x, area.y - px(5), binW, px(2.5f));
+            }
+            if ((editingGate_ || context_.focus == Focus::gate) && m.sounding() && eng.tapeHit[bin] == 1.0f) {
+                canvas.setColor(t.accent);
+                canvas.rectangle(x, area.y + area.height - px(7), std::max(px(2), binW * 0.5f), px(7));
             }
             const float input = std::clamp(eng.waveIn[bin], 0.0f, 1.0f) * area.height * 0.47f;
             const float output = std::clamp(eng.waveOut[bin], 0.0f, 1.0f) * area.height * 0.47f;
@@ -986,8 +996,9 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         sources_ = &add<hba::kit::SourceStrip>(
             ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
                                   static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
-                                  static_cast<int>(ModSource::env), static_cast<int>(ModSource::platter),
-                                  static_cast<int>(ModSource::window), static_cast<int>(ModSource::key),
+                                  static_cast<int>(ModSource::env), static_cast<int>(ModSource::tapeHit),
+                                  static_cast<int>(ModSource::platter), static_cast<int>(ModSource::window),
+                                  static_cast<int>(ModSource::brake), static_cast<int>(ModSource::key),
                                   static_cast<int>(ModSource::bend), static_cast<int>(ModSource::wheel),
                                   static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
                                   hba::kit::kNoSource});

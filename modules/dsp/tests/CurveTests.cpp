@@ -40,6 +40,20 @@ TEST_CASE("hba::dsp::Curve evaluates periodic shapes and tensions cleanly", "[ds
     }
 }
 
+TEST_CASE("Double precision covers smooth wraps, line tension and exact hold boundaries", "[dsp][curve][precision]") {
+    const auto sine = curves::sine();
+    for (double phase : {-0.123456789, 0.123456789, 0.623456789, 1.123456789})
+        CHECK(std::abs(evaluatePrecise(sine, phase) - std::sin(kTwoPi * phase)) < 1.0e-14);
+
+    const auto bent = curves::make({{0.25f, -0.78f, 0.43f}, {0.75f, 0.61f}});
+    const double exponent = std::pow(8.0, 0.43f);
+    const double a = -0.78f, b = 0.61f;
+    const double t = 0.8123456789;
+    CHECK(std::abs(evaluatePrecise(bent, 0.25 + 0.5 * t) - (a + (b - a) * std::pow(t, exponent))) < 1.0e-14);
+    CHECK(evaluatePrecise(curves::square(), std::nextafter(0.5, 0.0)) == 1.0);
+    CHECK(evaluatePrecise(curves::square(), 0.5) == -1.0);
+}
+
 TEST_CASE("hba::dsp::Curve edit helpers preserve ordering, bounds and capacity", "[dsp][curve]") {
     Curve c;
     CHECK(evaluate(c, 0.3) == Approx(0.0f));

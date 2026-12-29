@@ -213,7 +213,7 @@ inline double evalBandDelayBeats(const hba::dsp::Curve& timeCurve, double phase,
         evalPhase = inv >= 1.0 ? 0.0 : inv;
     }
 
-    const double rawY = static_cast<double>(hba::dsp::evaluate(timeCurve, evalPhase));
+    const double rawY = hba::dsp::evaluatePrecise(timeCurve, evalPhase);
     const double effDepth = masterDepth * bandDepth * scaleMul;
     double delayNorm = 0.0;
     if (effDepth >= 0.0) {

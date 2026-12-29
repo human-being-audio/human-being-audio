@@ -33,6 +33,12 @@ Put a different pair of shapes on each pad. Record **Slot** for the playing pad 
 
 For one trip through the pads, raise **Splice Time** and draw a **Pad Scan** ramp from 0 to 12. The two ends meet. A value of 0.5 reads halfway between the starting pad and the next. For rhythmic modulation without changing the timing, keep both splice amounts at zero and route **Window** to filter cutoff. Record **Splice Center** to move that accent through the bar.
 
+In **Time → Pitch**, drag horizontally for **Pitch** in semitone steps and vertically for **Body Shift**. Set fractional pitches with the Pitch control. **Formant** holds the original resonances at zero Body Shift. Try **Twin Orbit** and record its **Radius** macro to change the size of the movement.
+
+In **Tone → Air Return**, drag across for **Air Edge** and up for **Air Return**. With Configure on, each pair of graph axes exposes separate lanes. The eight Rack mappings stay in place. **Brake** is a modulation source. To record its influence, assign a route amount as described below.
+
+In **Return Fire**, click **Hit** to open **Gate → Tape Hit**. With Configure on, drag the left endpoint for **Hit Lead** and the right endpoint for **Hit Tail**. Turn Configure off, enable Automation Arm and record a pass. Lead can open a filter before a reversed snare because that attack is already on the tape. At the live edge only the tail is available. To automate how much a hit changes the filter, record its matrix amount.
+
 ### Recording a matrix amount
 
 Right-click a route’s amount bar in the matrix and choose **Assign to Route Depth 1** or another free slot. With Configure on, move the bar to expose the slot in Live. Each of the eight slots spans −100% to +100%. The assignment remembers the row, source, destination and secondary source. A different route in that row leaves the assignment dormant. Return to the original route to resume it, or clear the slot in **Missing targets**. Removing the assignment restores the sound’s own amount.

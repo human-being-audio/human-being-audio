@@ -8,7 +8,7 @@
 
 namespace tl {
 
-inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 85> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"slot", "Selects which of the twelve editable Time and Gate performance slots is playing."},
     {"playMode", "Sets whether the active slot runs continuously, only while held, toggled on latch or as a one-shot."},
@@ -20,10 +20,11 @@ inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
     {"cycleSwing", "Delays every second sixteenth of the time-shaper clock from straight 50% up to 75%."},
     {"cyclePhase", "Offsets where the time and gate curves begin within the musical cycle."},
     {"timeDepth", "Scales how far the time curve pulls audio into the past, or inverts it below zero."},
-    {"readMode", "Selects varispeed Tape, pitch-locked Sync Pitch, Formant clarity or Freeze Grain hold."},
+    {"readMode",
+     "Selects Tape, Sync Pitch, Formant to hold resonances as pitch moves, or Freeze Grain to sustain a stop."},
     {"pitchShift", "Transposes playback pitch independently of speed in Sync Pitch, Formant and Freeze Grain modes."},
     {"platterInertia", "Adds physical platter slew to the read head so sharp steps glide like a turntable motor."},
-    {"declickMs", "Sets the dual-head equal-power crossfade length that silences jumps in the time curve."},
+    {"declickMs", "Sets the length of the equal-power fade between tape heads on a jump."},
     {"transientKeep", "Lets incoming drum or pluck attacks punch through dry before the time curve grabs the tail."},
     {"scrubOffset", "Nudges the read head manually earlier or deeper into the buffer for live platter bends."},
     {"multiband", "Splits the signal through a phase-coherent 3-band Linkwitz-Riley crossover before time-warping."},
@@ -37,8 +38,9 @@ inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
     {"highScale", "Sets the High band's relative time behaviour: Bypass, half depth, unity, double rate or reversed."},
     {"subMono", "Folds audio below Low Split to mono so stereo time-slip keeps the low end centred."},
     {"stereoSlip", "Offsets the right channel's curve phase from the left for wide stereo time divergence."},
-    {"grainSize", "Sets the window length of overlapping grains in Sync Pitch, Formant and Freeze Grain modes."},
-    {"grainDensity", "Sets harmonic shimmer and overlap texture in the granular read modes."},
+    {"grainSize",
+     "Sets grain length, which Sync Pitch and Formant shorten near the live input to keep attacks in time."},
+    {"grainDensity", "Blends an upper grain into the pitched modes above halfway, or into a Freeze Grain hold."},
     {"tapeFlutter", "Adds slow capstan wow and fast flutter drift to the read head's delay position."},
     {"gateDepth", "Blends the active slot's coupled fader-gate curve over the warped signal."},
     {"gateSmooth", "Sets the smoothing time on the coupled fader-gate envelope to prevent sharp clicks."},
@@ -54,7 +56,7 @@ inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
     {"drive", "Pushes the post-warp signal into RMS-compensated ADAA2 saturation before the filter."},
     {"tilt", "Pivots the wet tone around 1 kHz to darken lows or brighten highs."},
     {"mix", "Blends the phase-aligned dry input with the time-shaped and filtered signal."},
-    {"inputGain", "Sets the level entering the time-shaper and envelope follower; the dry path skips it."},
+    {"inputGain", "Sets the input level for the tape and envelope follower while leaving the dry level alone."},
     {"outputGain", "Sets the final stereo level after the dry/wet mix and before the safety limiter."},
     {"limit", "Holds sample peaks at Ceiling with a look-ahead limiter; off, only gentle soft clipping remains."},
     {"ceiling", "Sets the highest sample peak the output safety limiter allows."},
@@ -63,7 +65,8 @@ inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
     {"envAttack", "Sets how fast Env rises 90% of the way toward louder peaks."},
     {"envRelease", "Sets how fast Env falls 90% of the way back toward silence."},
     {"mod{n}Speed", "Reads the modulator's cycle faster or slower in locked musical steps."},
-    {"quality", "Oversamples the filter and drive stage 2, 4 or 8 times and widens sinc interpolation taps."},
+    {"quality",
+     "Sets the filter and drive oversampling to 2×, 4× or 8× and widens the tape reader at higher settings."},
     {"glide", "Sets how long the Key modulation source takes to slide 90% of the way to a new note."},
     {"envSource", "Chooses whether the envelope follower listens to the main input or the sidechain."},
     {"midiNotes", "Allows incoming MIDI notes C3 to B3 to trigger and switch the twelve performance slots."},
@@ -92,6 +95,13 @@ inline constexpr std::array<hba::core::ParamHelp, 80> kParamHelp{{
      "Blends in the borrowed Gate inside the window independently of Splice Time, subject to Gate Depth."},
     {"padScan",
      "Moves forward from Splice Slot, blending adjacent pads at fractions and returning to the start at 12."},
+    {"airReturn", "Brings back the highs from the same piece of tape at their original pitch as playback slows."},
+    {"airEdge", "Sets the lower edge of the detail Air Return adds, from 1 to 16 kHz."},
+    {"bodyShift",
+     "Moves resonances up or down independently of pitch, relative to the original sound in Formant mode."},
+    {"hitLead", "Starts the Tape Hit rise before a recorded attack, with no advance at the live edge."},
+    {"hitTail",
+     "Sets how long Tape Hit takes to fade after the left head crosses a recorded attack in either direction."},
 }};
 
 } // namespace tl

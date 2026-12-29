@@ -131,7 +131,12 @@
         "spliceOffset": 0.0,
         "spliceSpread": 0.0,
         "spliceGate": 0.0,
-        "padScan": 0.0
+        "padScan": 0.0,
+        "airReturn": 0.0,
+        "airEdge": 8000.0,
+        "bodyShift": 0.0,
+        "hitTail": 180.0,
+        "hitLead": 0.0
     },
     "macroNames": [
         "Warp",
@@ -148,6 +153,11 @@
             "source": "Macro 1",
             "dest": "timeDepth",
             "amount": -0.85
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.07
         },
         {
             "source": "Macro 2",

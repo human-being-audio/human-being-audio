@@ -131,7 +131,12 @@
         "spliceOffset": 0.0,
         "spliceSpread": 0.0,
         "spliceGate": 1.0,
-        "padScan": 1.5
+        "padScan": 1.5,
+        "airReturn": 0.0,
+        "airEdge": 8000.0,
+        "bodyShift": 0.0,
+        "hitTail": 180.0,
+        "hitLead": 0.0
     },
     "macroNames": [
         "Station",

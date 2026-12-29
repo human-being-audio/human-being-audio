@@ -184,6 +184,11 @@ enum class ParamId : std::uint8_t {
     spliceSpread,
     spliceGate,
     padScan,
+    airReturn,
+    airEdge,
+    bodyShift,
+    hitTail,
+    hitLead,
 
     count
 };
@@ -538,15 +543,32 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         row.featured = false;
         row.versionHint = row.id == P::padScan ? 3 : 2;
     }
-    return hba::core::joinRows(
-        std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 6, .phase = 90.0f}),
-        detail::lane(2, {.rate = 7, .phase = 180.0f}), detail::lane(3, {.rate = 8, .phase = 270.0f}), splice);
+    auto colour = std::array{
+        detail::amount(P::airReturn, "airReturn", "Air Return", 0.0f, S::tone, 1.0f),
+        detail::ranged(P::airEdge, "airEdge", "Air Edge", 1000.0f, 16000.0f, 8000.0f, Unit::hz, 0.0f, S::tone, 4.0f),
+        detail::ranged(P::bodyShift, "bodyShift", "Body Shift", -12.0f, 12.0f, 0.0f, Unit::semitones, 1.0f, S::tone,
+                       12.0f)};
+    for (auto& row : colour) {
+        row.featured = false;
+        row.versionHint = 4;
+    }
+    auto hit = std::array{
+        detail::ranged(P::hitTail, "hitTail", "Hit Tail", 12.0f, 1200.0f, 180.0f, Unit::ms, 0.0f, S::gate, 3.0f),
+        detail::ranged(P::hitLead, "hitLead", "Hit Lead", 0.0f, 300.0f, 0.0f, Unit::ms, 2.0f, S::gate, 200.0f)};
+    for (auto& row : hit) {
+        row.featured = false;
+        row.versionHint = 5;
+    }
+    return hba::core::joinRows(std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}),
+                               detail::lane(1, {.rate = 6, .phase = 90.0f}),
+                               detail::lane(2, {.rate = 7, .phase = 180.0f}),
+                               detail::lane(3, {.rate = 8, .phase = 270.0f}), splice, colour, hit);
 }
 } // namespace detail
 
 inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality", "glide", "envSource"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
-static_assert(kAutomatableCount == 126);
+static_assert(kAutomatableCount == 131);
 static_assert(static_cast<int>(ParamId::spliceSlot) == 120 && static_cast<int>(ParamId::padScan) == 128,
               "Preserve the original controls and Splice bank in saved automation");
 
@@ -596,7 +618,8 @@ inline float fromNormalised(const ParamSpec& s, float norm) noexcept HBA_NONBLOC
 }
 
 constexpr hba::core::ValueStyle valueStyle(const ParamSpec& s) noexcept {
-    const bool hzLow = s.id == ParamId::lowSplit || s.id == ParamId::highSplit || s.id == ParamId::filterCutoff;
+    const bool hzLow = s.id == ParamId::lowSplit || s.id == ParamId::highSplit || s.id == ParamId::filterCutoff ||
+                       s.id == ParamId::airEdge;
     return {s.unit, s.min < 0.0f, hzLow};
 }
 
