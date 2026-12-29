@@ -5,6 +5,8 @@ description = "Audio and video production scripts for Human Being Audio films"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "numpy==2.5.5",
+    "opencv-python-headless==5.1.0.95",
+    "pillow==13.0.0",
     "pyloudnorm==0.2.0",
     "scipy==1.18.1",
     "soundfile==0.14.0",
@@ -34,6 +36,7 @@ known-first-party = [
     "filmed",
     "footage",
     "forms",
+    "framing",
     "kinetics",
     "lab",
     "learn",
@@ -43,7 +46,9 @@ known-first-party = [
     "mixdown",
     "motion",
     "parts",
+    "pictures",
     "practice",
+    "prism_score",
     "rack_sets",
     "racks",
     "reel",
@@ -85,6 +90,7 @@ root = [
     "series/takes",
     "series",
     "phase-weld",
+    "prism-vein",
     ".",
 ]
 
@@ -124,6 +130,7 @@ include = [
     "phase-weld/sculpture.py",
     "backplane/board.py",
     "breakbone/spine.py",
+    "prism-vein/tines.py",
 ]
 [tool.ty.overrides.analysis]
 allowed-unresolved-imports = ["bpy", "bpy.**", "bpy_extras.**", "bmesh", "bmesh.**", "mathutils", "mathutils.**"]

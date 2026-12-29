@@ -1,0 +1,295 @@
+WEBVTT
+
+00:00:04.300 --> 00:00:07.280
+Listen to the note that
+hangs on after the snare.
+
+00:00:07.280 --> 00:00:08.870
+Where do you think that came from?
+
+00:00:13.000 --> 00:00:15.115
+Here's everything on the audio track.
+
+00:00:19.500 --> 00:00:22.845
+And here's the very same recording,
+ringing in F minor.
+
+00:00:32.000 --> 00:00:35.190
+I'm using Prism Vein in Ableton Live 12.
+
+00:00:35.190 --> 00:00:38.070
+By the end, we'll be playing
+this break from a MIDI clip,
+
+00:00:38.070 --> 00:00:40.575
+and stealing one hit to make a pad.
+
+00:00:45.000 --> 00:00:46.220
+Start in Arrangement View.
+
+00:00:46.220 --> 00:00:51.380
+Drop a drum loop on an audio track.
+I've called mine Break.
+
+00:00:51.380 --> 00:00:53.865
+Pick something with a bit
+of air between the hits.
+
+00:00:57.800 --> 00:01:02.020
+In the browser, open Plug-ins,
+filter for VST3,
+
+00:01:02.020 --> 00:01:06.160
+and search for Prism Vein.
+Drag it onto Break.
+
+00:01:06.160 --> 00:01:08.660
+Here's where it lands,
+down in Device View.
+
+00:01:11.000 --> 00:01:13.400
+Click the spanner to open the editor.
+
+00:01:13.400 --> 00:01:15.680
+Leave that sidechain input empty.
+
+00:01:15.680 --> 00:01:17.880
+The drums are already coming
+in through the track.
+
+00:01:23.500 --> 00:01:27.570
+For this patch I started with
+Init, turned off Motion one,
+
+00:01:27.570 --> 00:01:30.910
+and took G and E flat
+out of the first chord.
+
+00:01:30.910 --> 00:01:33.620
+That leaves F, A flat and C.
+
+00:01:37.000 --> 00:01:39.890
+On the Colour page, choose Lattice.
+
+00:01:39.890 --> 00:01:44.560
+Imagine three rows of metal tines.
+Each row plays one note,
+
+00:01:44.560 --> 00:01:47.305
+and the smaller tines above
+it play its harmonics.
+
+00:01:49.300 --> 00:01:53.950
+The drum hits set those rows ringing.
+Start with Color at zero,
+
+00:01:53.950 --> 00:01:56.765
+then bring it up until you
+can sing the notes back.
+
+00:02:08.200 --> 00:02:10.530
+Look at the lines across the spectrum.
+
+00:02:10.530 --> 00:02:13.310
+Follow the lowest one past a snare hit.
+
+00:02:13.310 --> 00:02:15.865
+How much of the gap do you
+want that note to fill?
+
+00:02:21.000 --> 00:02:24.365
+Try a short Decay.
+Get it down to a little tick.
+
+00:02:33.900 --> 00:02:37.300
+Now stretch it out.
+Listen behind the hats.
+
+00:02:46.600 --> 00:02:48.800
+I like it somewhere in between.
+
+00:02:48.800 --> 00:02:51.580
+If the next chord blurs
+into the last one,
+
+00:02:51.580 --> 00:02:54.625
+shorten Decay before you
+turn the whole effect down.
+
+00:02:59.500 --> 00:03:04.580
+Open Chords. Each column is a chord.
+Click a square to add a note,
+
+00:03:04.580 --> 00:03:08.195
+click again to take it out.
+Shift click sets the root.
+
+00:03:12.300 --> 00:03:15.130
+With Progression on Hold,
+we stay on one chord.
+
+00:03:15.130 --> 00:03:19.885
+Set it to one bar, and watch the
+four slots step along with Live.
+
+00:03:31.500 --> 00:03:35.700
+Here's a trick for the end of a phrase.
+Change that to half a bar.
+
+00:03:35.700 --> 00:03:38.410
+The chords go round
+twice in the same space.
+
+00:03:50.600 --> 00:03:51.870
+Let's write a different top line.
+
+00:03:51.870 --> 00:03:56.170
+Make a MIDI track with
+Cmd + Shift + T on a Mac,
+
+00:03:56.170 --> 00:04:00.400
+or Ctrl + Shift + T on Windows.
+Leave it empty of instruments.
+
+00:04:03.600 --> 00:04:07.820
+Find the two output menus on
+that track. In the upper one,
+
+00:04:07.820 --> 00:04:12.220
+choose Break. In the one underneath,
+choose 1-Prism Vein.
+
+00:04:16.300 --> 00:04:20.130
+Back on the Chords page,
+set Chords From to MIDI,
+
+00:04:20.130 --> 00:04:23.990
+else progression.
+Now a held note takes over,
+
+00:04:23.990 --> 00:04:27.135
+and the moment you let go,
+the built-in pattern comes back.
+
+00:04:29.100 --> 00:04:31.880
+Draw a clip with one chord per bar.
+
+00:04:31.880 --> 00:04:34.380
+Hold F and C through the first two,
+
+00:04:34.380 --> 00:04:37.395
+and move the top note
+down from A flat to G.
+
+00:04:42.000 --> 00:04:44.560
+I've left the last bar empty this time.
+
+00:04:44.560 --> 00:04:46.895
+Watch for the fourth
+slot to light up again.
+
+00:04:54.600 --> 00:04:57.150
+If you're using a keyboard,
+arm the MIDI track
+
+00:04:57.150 --> 00:05:00.970
+with monitoring on Auto.
+Keep the break playing.
+
+00:05:00.970 --> 00:05:05.045
+The keys tell the effect where to ring,
+and the drums give it energy.
+
+00:05:08.000 --> 00:05:11.720
+Now for the punch. I'll take
+Shield all the way down,
+
+00:05:11.720 --> 00:05:15.365
+then bring it up. Follow the
+very front of the snare.
+
+00:05:26.600 --> 00:05:28.200
+Shield lets the attack through dry.
+
+00:05:28.200 --> 00:05:32.510
+Sub Lock does a different job.
+Here, everything below a
+
+00:05:32.510 --> 00:05:36.535
+hundred and ten hertz takes the
+low path, with Sub Mono on.
+
+00:05:39.500 --> 00:05:42.860
+For a fill, try Bell
+in place of Harmonic.
+
+00:05:42.860 --> 00:05:45.620
+That changes the spacing
+of the overtones.
+
+00:05:45.620 --> 00:05:48.910
+Leave the notes alone and listen
+to the metal in the tail.
+
+00:05:58.700 --> 00:06:00.190
+Switch to Comb.
+
+00:06:00.190 --> 00:06:03.870
+We're feeding a short delay
+back into itself for each note.
+
+00:06:03.870 --> 00:06:07.760
+A little Drive inside that loop
+changes how the ring breaks up.
+
+00:06:12.000 --> 00:06:15.880
+Open Space and push Spin up.
+On headphones,
+
+00:06:15.880 --> 00:06:18.170
+follow the high notes
+as they move apart.
+
+00:06:37.000 --> 00:06:40.940
+Select Vocoder, and choose
+the saw chord as the carrier.
+
+00:06:40.940 --> 00:06:43.800
+The drums shape the sound of those saws.
+
+00:06:43.800 --> 00:06:46.155
+Listen for the rhythm of
+the hats in the chord.
+
+00:06:50.000 --> 00:06:52.260
+Now swap saw for pulse.
+
+00:07:02.700 --> 00:07:07.280
+For the pad, pick the Freeze engine.
+There's a separate Freeze switch.
+
+00:07:07.280 --> 00:07:11.220
+Flick it on just after a snare to
+keep that slice of the spectrum.
+
+00:07:15.500 --> 00:07:19.930
+While it's held, turn up Shimmer.
+That brings in the octave above.
+
+00:07:19.930 --> 00:07:22.920
+Then release the switch and
+let the rhythm back in.
+
+00:07:34.600 --> 00:07:36.740
+Here's how I'd use it in a track.
+
+00:07:36.740 --> 00:07:40.920
+Leave the first pass dry.
+Bring up Color over four bars,
+
+00:07:40.920 --> 00:07:43.340
+then let the MIDI clip answer the drums.
+
+00:07:54.000 --> 00:07:56.985
+That's Prism Vein,
+from Human Being Audio.
