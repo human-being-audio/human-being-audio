@@ -179,9 +179,7 @@ TEST_CASE("Returning Pitch to zero rejoins a straight tape at half Mix", "[fidel
 
 TEST_CASE("Passing through zero for one control step leaves the grain match intact", "[fidelity][crossing]") {
     tl::Engine engine;
-    engine.setSlots(ramp(1.0));
     engine.setRoutes({});
-    // Cross centre on a grain launch. A near-zero pitch takes the same path without touching zero.
     constexpr int edge = 6 * 2016 - 16;
     const auto sweep = [&](float centre) {
         engine.reset();
@@ -200,12 +198,20 @@ TEST_CASE("Passing through zero for one control step leaves the grain match inta
         engine.process(p, {120.0, 2.0 * (edge + 32) / rate, true}, l.data() + edge + 32, r.data() + edge + 32, 2016);
         return l;
     };
-    const auto zero = sweep(0.0f);
-    const auto near = sweep(-0.0001f);
-    float error = 0.0f;
-    for (std::size_t i = edge; i < zero.size(); ++i)
-        error = std::max(error, std::abs(zero[i] - near[i]));
-    CHECK(error < 1.0e-4f);
+    // At the live edge the window shortens. Leave the head room for the full
+    // 42 ms grain too, where the centre step coincides with the next launch.
+    for (float position : {1.0f, 0.75f}) {
+        CAPTURE(position);
+        auto bank = ramp(1.0);
+        bank[0].timeCurve.points[0].y = bank[0].timeCurve.points[1].y = position;
+        engine.setSlots(bank);
+        const auto zero = sweep(0.0f);
+        const auto near = sweep(-0.0001f);
+        float error = 0.0f;
+        for (std::size_t i = edge; i < zero.size(); ++i)
+            error = std::max(error, std::abs(zero[i] - near[i]));
+        CHECK(error < 1.0e-4f);
+    }
 }
 
 TEST_CASE("Releasing Stereo Slip keeps the right head on its own inertial path", "[fidelity][relink]") {

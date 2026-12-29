@@ -13,6 +13,13 @@ TEST_CASE("Timeslip UI model reports live cycle, velocity and waveform telemetry
     model.refreshVisuals();
     CHECK(model.sounding());
     CHECK(!model.destGroupOrder().empty());
+    const auto& hits = model.visuals().engine.tapeHit;
+    bool triggered = false;
+    for (float pulse : hits) {
+        if (pulse == 1.0f)
+            triggered = true;
+    }
+    CHECK(triggered);
     CHECK(model.slotData(0).timeCurve.count >= 2);
 }
 

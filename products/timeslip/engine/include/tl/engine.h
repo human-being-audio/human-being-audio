@@ -5,6 +5,7 @@
 #include "tl/modulation.h"
 #include "tl/modulators.h"
 #include "tl/params.h"
+#include "tl/tape_hits.h"
 #include "tl/telemetry.h"
 #include "tl/timeslip_math.h"
 #include "tl/tone_filter.h"
@@ -108,8 +109,20 @@ class Engine {
         double brake = 0.0;
         int step = -1;
     };
+    struct GrainLock {
+        int period = 0;
+        int slice = 0;
+        std::uint64_t searchAfter = 0;
+    };
+    struct AttackHead {
+        double time = 0.0, pitch = 1.0, mix = 0.0;
+        int age = 0;
+        bool restarted = false;
+    };
     struct HeadReader {
         AirVoice air{};
+        GrainLock lock{};
+        AttackHead attack{};
         hba::dsp::DcBlocker stopDc{};
         double stopBlend = 0.0;
         double smoothDelay = 0.0;
@@ -134,6 +147,8 @@ class Engine {
 
         void stopGrains() noexcept HBA_NONBLOCKING {
             activeGrains = 0;
+            attack = {};
+            lock = {};
             shimmerActive = false;
             grainPhase = 0.0;
             unisonPhase = 0.0;
@@ -154,8 +169,10 @@ class Engine {
     struct StereoReads;
     float readSample(std::size_t band, std::size_t ch, StereoReads* paired, double delay,
                      double speed) const noexcept HBA_NONBLOCKING;
+    int periodMatch(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference, double headroom,
+                    int local, GrainLock& lock) const noexcept HBA_NONBLOCKING;
     double alignGrain(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference,
-                      double headroom, double length, bool treble = false) const noexcept HBA_NONBLOCKING;
+                      double headroom, double length, GrainLock* lock) const noexcept HBA_NONBLOCKING;
     float processHead(std::size_t band, std::size_t ch, StereoReads* paired, double targetDelay, double targetVel,
                       double scanSpeed, ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples,
                       double grainSamples, double grainShimmer, double flutterSamples,
@@ -208,6 +225,9 @@ class Engine {
     hba::dsp::Limiter limiter_{};
 
     // Onset detector for Transient Keep
+    TapeHits hits_;
+    double hitRemaining_ = 0.0;
+    std::array<int, 16> matchTaps_{};
     double onsetFast_ = 0.0;
     double onsetSlow_ = 0.0;
     double onsetHold_ = 0.0;

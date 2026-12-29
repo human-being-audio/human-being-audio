@@ -221,6 +221,7 @@ TEST_CASE("Air and Brake round trip as a source, depth control and destinations"
     CHECK(restored->params[ParamId::airReturn] == 0.375f);
     CHECK_FALSE(Matrix::bipolar(ModSource::brake));
     CHECK(static_cast<int>(ModSource::window) == 20);
+    CHECK(static_cast<int>(ModSource::brake) == 21);
     CHECK(static_cast<int>(ParamId::airReturn) == 129);
     CHECK(static_cast<int>(ParamId::airEdge) == 130);
     CHECK(static_cast<int>(ParamId::bodyShift) == 131);
@@ -229,4 +230,32 @@ TEST_CASE("Air and Brake round trip as a source, depth control and destinations"
         CHECK(spec(id).automatable);
         REQUIRE(modDestFor(id).has_value());
     }
+}
+
+TEST_CASE("A saved hit can drive a destination, scale a route and take modulation on its own tail", "[core][tapehit]") {
+    using namespace tl;
+    CHECK(static_cast<int>(ModSource::tapeHit) == 22);
+    CHECK(static_cast<int>(ParamId::hitTail) == 132);
+    CHECK(static_cast<int>(ParamId::hitLead) == 133);
+    CHECK_FALSE(spec(ParamId::hitLead).featured);
+    CHECK(spec(ParamId::hitLead).automatable);
+    REQUIRE(modDestFor(ParamId::hitLead).has_value());
+    CHECK_FALSE(Matrix::bipolar(ModSource::tapeHit));
+    CHECK_FALSE(spec(ParamId::hitTail).featured);
+    CHECK(spec(ParamId::hitTail).automatable);
+    REQUIRE(modDestFor(ParamId::hitTail).has_value());
+    Preset patch;
+    patch.params.set(ParamId::hitTail, 325.5f);
+    patch.params.set(ParamId::hitLead, 36.75f);
+    patch.routes[3] = makeRoute(ModSource::mod1, ParamId::hitLead, 0.6f);
+    patch.routes[0] = makeRoute(ModSource::tapeHit, ParamId::filterCutoff, 0.75f);
+    patch.routes[1] = makeRoute(ModSource::mod2, ParamId::tilt, -0.5f, {}, ModSource::tapeHit);
+    patch.routes[2] = makeRoute(ModSource::macro1, ParamId::hitTail, 0.375f);
+    const auto saved = serialisePreset(patch);
+    CHECK(saved.find("Tape Hit") != std::string::npos);
+    const auto restored = parsePreset(saved);
+    REQUIRE(restored.has_value());
+    CHECK(restored->routes == patch.routes);
+    CHECK(restored->params[ParamId::hitTail] == 325.5f);
+    CHECK(restored->params[ParamId::hitLead] == 36.75f);
 }

@@ -134,7 +134,9 @@
         "padScan": 0.0,
         "airReturn": 0.64,
         "airEdge": 7200.0,
-        "bodyShift": 0.0
+        "bodyShift": 0.0,
+        "hitTail": 180.0,
+        "hitLead": 0.0
     },
     "macroNames": [
         "Lustre",

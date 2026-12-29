@@ -8,7 +8,7 @@
 
 namespace tl {
 
-inline constexpr std::array<hba::core::ParamHelp, 83> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 85> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"slot", "Selects which of the twelve editable Time and Gate performance slots is playing."},
     {"playMode", "Sets whether the active slot runs continuously, only while held, toggled on latch or as a one-shot."},
@@ -38,7 +38,8 @@ inline constexpr std::array<hba::core::ParamHelp, 83> kParamHelp{{
     {"highScale", "Sets the High band's relative time behaviour: Bypass, half depth, unity, double rate or reversed."},
     {"subMono", "Folds audio below Low Split to mono so stereo time-slip keeps the low end centred."},
     {"stereoSlip", "Offsets the right channel's curve phase from the left for wide stereo time divergence."},
-    {"grainSize", "Sets the window length of overlapping grains in Sync Pitch, Formant and Freeze Grain modes."},
+    {"grainSize",
+     "Sets grain length, which Sync Pitch and Formant shorten near the live input to keep attacks in time."},
     {"grainDensity", "Blends an upper grain into the pitched modes above halfway, or into a Freeze Grain hold."},
     {"tapeFlutter", "Adds slow capstan wow and fast flutter drift to the read head's delay position."},
     {"gateDepth", "Blends the active slot's coupled fader-gate curve over the warped signal."},
@@ -98,6 +99,9 @@ inline constexpr std::array<hba::core::ParamHelp, 83> kParamHelp{{
     {"airEdge", "Sets the lower edge of the detail Air Return adds, from 1 to 16 kHz."},
     {"bodyShift",
      "Moves resonances up or down independently of pitch, relative to the original sound in Formant mode."},
+    {"hitLead", "Starts the Tape Hit rise before a recorded attack, with no advance at the live edge."},
+    {"hitTail",
+     "Sets how long Tape Hit takes to fade after the left head crosses a recorded attack in either direction."},
 }};
 
 } // namespace tl

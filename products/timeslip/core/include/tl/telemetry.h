@@ -57,6 +57,8 @@ struct TelemetrySnapshot {
     std::array<float, kBandCount> bandLevel{};
     std::array<float, kWaveBins> waveIn{};
     std::array<float, kWaveBins> waveOut{};
+    std::array<float, kWaveBins> tapeHit{};
+    bool hitRising = false;
     std::array<float, kParamCount> played{};
     std::array<float, kModSourceCount> source{};
     std::array<float, kModSlotCount> route{};

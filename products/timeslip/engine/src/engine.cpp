@@ -89,6 +89,14 @@ void Engine::prepare(double sampleRate, int qualityFactor) {
     }
     maxDelaySamples_ = std::max(1024, (rings_[0][0].mask + 1) - 64);
 
+    hits_.prepare(rings_[full][0].mask + 1, sampleRate_);
+    // Close notes can cancel for a grain. Spread the observations across the beat
+    // and keep the longest look back last for the tape bound in periodMatch.
+    constexpr std::array<double, 16> tapMs{0.12, 5.41,  70.71, 10.76,  33.35, 15.15, 55.34, 88.51,
+                                           21.8, 41.25, 72.91, 109.54, 0.04,  93.98, 38.71, 113.12};
+    static_assert(*std::max_element(tapMs.begin(), tapMs.end()) == tapMs.back(), "Put the largest grain tap last");
+    for (std::size_t k = 0; k < matchTaps_.size(); ++k)
+        matchTaps_[k] = static_cast<int>(std::ceil(0.001 * sampleRate_ * tapMs[k]));
     const double osRate = sampleRate_ * static_cast<double>(qualityFactor_);
     trailStep_ = static_cast<int>(std::round(sampleRate_ / 32.0));
     airHop_ = static_cast<int>(std::lround(sampleRate_ * 0.006));
@@ -128,6 +136,10 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     filter_.reset();
     body_.reset();
     limiter_.reset();
+    hits_.clear();
+    hitRemaining_ = 0.0;
+    telemetry_.hitRising = false;
+    telemetry_.source[static_cast<std::size_t>(ModSource::tapeHit)] = 0.0f;
     onsetFast_ = 0.0;
     onsetSlow_ = 0.0;
     onsetHold_ = 0.0;
@@ -151,6 +163,7 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     for (std::size_t i = 0; i < telemetry_.waveIn.size(); ++i) {
         telemetry_.waveIn[i] = 0.0f;
         telemetry_.waveOut[i] = 0.0f;
+        telemetry_.tapeHit[i] = 0.0f;
     }
 }
 
@@ -304,7 +317,7 @@ struct Engine::StereoReads {
         double delay, rate;
         float right;
     };
-    std::array<Tap, 8 + 1 + 2> taps; // Grains, shimmer and two tape heads.
+    std::array<Tap, 8 + 1 + 1 + 2> taps; // Grains, attack, shimmer and two tape heads.
     std::size_t used = 0, next = 0;
 };
 
@@ -366,102 +379,6 @@ float Engine::readSample(std::size_t band, std::size_t ch, StereoReads* paired, 
     return static_cast<float>(signal / sum);
 }
 
-double Engine::alignGrain(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference,
-                          double headroom, double length, bool treble) const noexcept HBA_NONBLOCKING {
-    if (desired == reference)
-        return desired;
-    constexpr int span = 24;
-    const int base = static_cast<int>(std::ceil(desired));
-    const int ref = static_cast<int>(reference);
-    int stride = 1;
-    if (!treble) {
-        // A bass cycle is longer than the usual match window. Spread the same number
-        // of comparisons over more of it when adjacent samples change slowly.
-        double power = 0.0, change = 0.0;
-        const auto inspect = [&](const RingBuffer& channel) noexcept HBA_NONBLOCKING {
-            const int spacing = std::min(7, (ring.mask - ref - 2) / span);
-            for (int k = 0; k < span; ++k) {
-                const int at = ref + spacing * k;
-                const double x = channel.atOffset(at);
-                const double y = channel.atOffset(at + 1);
-                power += x * x + y * y;
-                change += 2.0 * (x - y) * (x - y);
-            }
-        };
-        inspect(ring);
-        if (stereo)
-            inspect(*stereo);
-        if (power < 1.0e-12)
-            return desired;
-        stride = static_cast<int>(std::clamp(0.42 * std::sqrt(power / (change + 1.0e-16)), 1.0, 32.0));
-    }
-    const int reach = std::min(static_cast<int>(0.5 * length), 192 + (stride - 1) * 36);
-    const int range = treble ? 16 : std::max(1, reach);
-    const int first = -std::min(range, static_cast<int>(base - headroom));
-    const int last = std::min(range, maxDelaySamples_ - 8 - static_cast<int>(std::ceil(desired)));
-    stride = std::min(stride, (ring.mask - std::max(ref, base + last) - 3) / span);
-    // Normalise joint correlation so a nearby loud hit cannot win solely on level.
-    // Look backwards from both anchors, even when matching right at the leading edge.
-    const auto correlation = [&](int off) noexcept HBA_NONBLOCKING {
-        double dot = 0.0, energy = 0.0;
-        const auto accumulate = [&](const RingBuffer& channel) noexcept HBA_NONBLOCKING {
-            for (int k = 1; k <= span; ++k) {
-                const auto value = [&](int offset) noexcept HBA_NONBLOCKING {
-                    const double x = channel.atOffset(offset);
-                    return treble ? x - 2.0 * channel.atOffset(offset + 1) + channel.atOffset(offset + 2) : x;
-                };
-                const double a = value(ref + k * stride);
-                const double b = value(base + off + k * stride);
-                dot += a * b;
-                energy += a * a + b * b;
-            }
-        };
-        accumulate(ring);
-        if (stereo)
-            accumulate(*stereo);
-        return 2.0 * dot / (energy + 1.0e-12);
-    };
-    double bestScore = 0.0;
-    int best = 0;
-    const auto tryOffset = [&](int off) noexcept HBA_NONBLOCKING {
-        const double similarity = correlation(off);
-        const double penalty = std::min(0.01, std::max(0.0, 1.0 - similarity));
-        const double score = similarity - penalty * std::abs(off) / range;
-        if (score > bestScore) {
-            bestScore = score;
-            best = off;
-        }
-    };
-    const int step = std::max(4, stride);
-    if (treble) {
-        for (int off = first; off <= last; ++off)
-            tryOffset(off);
-        return desired + best;
-    }
-    // Refine an interior match before testing the bounds. At the live edge a peak
-    // just beyond the tape can otherwise beat the coarse sample next to a full match.
-    for (int off = first + step; off <= last - step; off += step)
-        tryOffset(off);
-    const int coarse = best;
-    for (int off = std::max(first, coarse - step); off <= std::min(last, coarse + step); ++off)
-        tryOffset(off);
-    tryOffset(0);
-    tryOffset(first);
-    tryOffset(last);
-    if (bestScore < 0.35)
-        return desired;
-    const double left = correlation(best - 1);
-    const double peak = correlation(best);
-    const double right = correlation(best + 1);
-    const double curvature = 2.0 * peak - left - right;
-    const double cosine = (left + right) / (2.0 * peak);
-    double fine = curvature > 1.0e-9 ? 0.5 * (right - left) / curvature : 0.0;
-    if (cosine > -0.99 && cosine < 0.995)
-        fine = std::atan2(right - left, 2.0 * peak * std::sqrt(1.0 - cosine * cosine)) / std::acos(cosine);
-    const double position = base + best + std::clamp(fine, -0.5, 0.5) + (reference - ref);
-    return std::clamp(position, headroom, static_cast<double>(maxDelaySamples_ - 8));
-}
-
 double Engine::airSample(std::size_t band, std::size_t ch, bool linked, ReadMode mode, double pitchRatio,
                          double smoothing, double amount, const hba::dsp::Bw4Coefs& coefs) noexcept HBA_NONBLOCKING {
     const auto& head = heads_[band][ch];
@@ -498,7 +415,7 @@ double Engine::airSample(std::size_t band, std::size_t ch, bool linked, ReadMode
             voice.next = heads_[band][0].air.start;
         } else {
             const int delay = static_cast<int>(alignGrain(ring, linked && ch == 0 ? &rings_[band][1] : nullptr, start,
-                                                          voice.current.delay, 0.0, airHop_, true));
+                                                          voice.current.delay, 0.0, airHop_, nullptr));
             voice.next = {delay, stride};
         }
         voice.start = voice.next;
@@ -616,7 +533,7 @@ float Engine::processHead(std::size_t band, std::size_t ch, StereoReads* paired,
         return readTape();
     }
     const auto readGrains = [&](double anchorDelay, double ratio, double shimmer) noexcept HBA_NONBLOCKING -> float {
-        const double gLen = std::clamp(grainSamples, 64.0, std::min(16384.0, 0.45 * maxD));
+        const double gLen = std::clamp(grainSamples, 64.0, 0.45 * maxD);
         const double step = 1.0 / gLen;
         const double prevPhase = head.grainPhase;
         head.grainPhase += step;
@@ -669,8 +586,18 @@ float Engine::processHead(std::size_t band, std::size_t ch, StereoReads* paired,
                     baseDelay = left.grainDelay[g];
                 } else if (peer < g || peer < head.activeGrains) {
                     const double peerDelay = head.grainDelay[peer] + (peer > g ? delayDelta : 0.0);
-                    baseDelay = alignGrain(ring, linked && ch == 0 ? &rings_[band][1] : nullptr, baseDelay,
-                                           std::clamp(peerDelay, 0.0, maxD), headRoom, gLen);
+                    // Moving a grain onto or off a recorded attack can double or erase a hit.
+                    const auto crossesHit = [&](double delay) noexcept HBA_NONBLOCKING {
+                        return pitched && hits_.contains(delay - ratio * (1.0 - ph) * gLen - sampleRate_ * 0.006,
+                                                         delay + sampleRate_ * 0.012);
+                    };
+                    if (!crossesHit(baseDelay)) {
+                        const double locked =
+                            alignGrain(ring, linked && ch == 0 ? &rings_[band][1] : nullptr, baseDelay,
+                                       std::clamp(peerDelay, 0.0, maxD), headRoom, gLen, &head.lock);
+                        if (!crossesHit(locked))
+                            baseDelay = locked;
+                    }
                 }
                 head.grainDelay[g] = baseDelay;
             } else {
@@ -680,6 +607,38 @@ float Engine::processHead(std::size_t band, std::size_t ch, StereoReads* paired,
             out += gains[g / 2] * win * sample(head.grainDelay[g], ratio);
         }
         head.activeGrains = count;
+
+        // A new attack can arrive between launches while both grains are reading an
+        // older cycle of a chord. Read its leading edge once at the requested pitch.
+        // Latch the rate until the fade ends so automation cannot move this read.
+        auto& attack = head.attack;
+        if (pitched && hits_.arriving() && anchorDelay < 0.012 * sampleRate_ && attack.mix == 0.0) {
+            attack.time = std::max(anchorDelay, 0.008 * sampleRate_ * std::max(0.0, 1.0 - 1.0 / ratio));
+            attack.pitch = ratio;
+            attack.mix = std::min(1.0, 2.0 - anchorDelay / (0.006 * sampleRate_));
+            attack.age = 0;
+            attack.restarted = false;
+        }
+        if (attack.mix > 0.0) {
+            const double age = static_cast<double>(attack.age++);
+            const double t = (age - attack.time) * attack.pitch / sampleRate_;
+            const double up = std::clamp(std::min(age / sampleRate_, t + 0.0015) / 0.0007, 0.0, 1.0);
+            const double down = std::clamp((0.0075 - t) / 0.003, 0.0, 1.0);
+            const double x = std::min(up, down);
+            if (down <= 0.0)
+                attack.mix = 0.0;
+            if (x > 0.0) {
+                const double delay = age + (attack.time - age) * attack.pitch;
+                const double hit = sample(std::max(0.0, delay), attack.pitch);
+                out += attack.mix * x * x * (3.0 - 2.0 * x) * (hit - out);
+                // Only while fully covered can a grain launched before the hit be
+                // retired without a step. Otherwise it may replay the hit a period later.
+                if (x == 1.0 && attack.mix == 1.0 && !attack.restarted) {
+                    head.activeGrains = 0;
+                    attack.restarted = true;
+                }
+            }
+        }
 
         if (shimmer > 0.0) {
             const double shimRatio = std::clamp(ratio * 2.0, 0.25, 4.0);
@@ -826,7 +785,8 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const int untilLaunch = static_cast<int>(std::lround(quantRemainingQ_ / quartersPerSample));
     const auto moves = [](ModSource src) noexcept HBA_NONBLOCKING {
         return (src >= ModSource::mod1 && src <= ModSource::mod4) || src == ModSource::env ||
-               src == ModSource::platter || src == ModSource::key || src == ModSource::brake;
+               src == ModSource::platter || src == ModSource::key || src == ModSource::brake ||
+               src == ModSource::tapeHit;
     };
     bool usesWindow = false, movingRoute = false;
     const bool filterOn = params.on(ParamId::filterOn);
@@ -944,6 +904,8 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
     ModSourceValues sources{};
     sources[static_cast<std::size_t>(ModSource::window)] = spliceFrom(params).weight(phase);
     sources[static_cast<std::size_t>(ModSource::brake)] = brake_;
+    // A hit can move its own head and tail. Use the previous tick to break that loop.
+    sources[static_cast<std::size_t>(ModSource::tapeHit)] = hitRemaining_ * hitRemaining_;
     for (int k = 0; k < kMacroCount; ++k)
         sources[static_cast<std::size_t>(macroSource(k))] =
             std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
@@ -1061,6 +1023,8 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
     const double inertiaMs = static_cast<double>(played[ParamId::platterInertia]);
     const double inertiaCoef = inertiaMs <= 0.05 ? 1.0 : 1.0 - std::exp(-1.0 / (inertiaMs * 0.001 * sampleRate_));
     const double declickSamples = std::max(8.0, static_cast<double>(played[ParamId::declickMs]) * 0.001 * sampleRate_);
+    const double hitLead = 0.001 * sampleRate_ * played[ParamId::hitLead];
+    const double hitStep = 1000.0 / (sampleRate_ * static_cast<double>(played[ParamId::hitTail]));
     const double transientKeep = std::clamp(static_cast<double>(played[ParamId::transientKeep]), 0.0, 1.0);
 
     const double lowSplitHz = std::clamp(static_cast<double>(played[ParamId::lowSplit]), 40.0, 600.0);
@@ -1168,6 +1132,7 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         const double dryAlignedL = dryAlign_[0].process(alignedL);
         const double dryAlignedR = dryAlign_[1].process(alignedR);
 
+        hits_.push(inL, inR);
         // Live onset detector for Transient Keep.
         const double instPeak = std::max(std::abs(inL), std::abs(inR));
         onsetFast_ += onsetFastCoef * (instPeak - onsetFast_);
@@ -1223,8 +1188,8 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         if (airEdge_.remaining)
             airCoefs = hba::dsp::Bw4Coefs::fromPrewarped(airEdge_.next());
         const bool linked = !hasStereoSlip && tapeFlutter == 0.0;
-        const auto read = [&](const Splice::Head& position, int band, int ch,
-                              StereoReads& reads) noexcept HBA_NONBLOCKING {
+        const auto read = [&](const Splice::Head& position, int band, int ch, StereoReads& reads,
+                              double window) noexcept HBA_NONBLOCKING {
             const bool split = band != full;
             const auto bi = static_cast<std::size_t>(band);
             const auto ci = static_cast<std::size_t>(ch);
@@ -1244,7 +1209,7 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
                 scanSpeed = std::min(delay * samplesPerQuarter, maxD) - std::min(target, maxD);
             }
             const double main = processHead(bi, ci, linked ? &reads : nullptr, target, clockSpeed(position.velocity),
-                                            scanSpeed, readMode, pitchRatio, inertiaCoef, declickSamples, grainSamples,
+                                            scanSpeed, readMode, pitchRatio, inertiaCoef, declickSamples, window,
                                             grainDensity, ch == 0 ? flutterL : flutterR, jumpThreshold);
             if (split && band != 2)
                 return main;
@@ -1260,6 +1225,8 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         double curVel = 0.0;
         double curGate = 0.0;
         brake_ = 0.0;
+        hitRemaining_ = std::max(0.0, hitRemaining_ - hitStep);
+        telemetry_.hitRising = false;
 
         // Both sets of heads run only during the short changeover. The tape keeps rolling on all four.
         const int begin = splitMix > 0.0 ? 0 : full;
@@ -1278,9 +1245,17 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
                                                                depth, scale, scrubOffset, lane)
                                                  : leftHead;
             const bool entering = !heads_[bi][0].primed;
+            // Near the input, a full window would put the centre of a high grain
+            // tens of ms late. Share a clock so releasing stereo motion can relink the grains.
+            const double gap = std::min(leftHead.delay, rightHead.delay) * samplesPerQuarter;
+            const double reserve = 2.0 * (gap + 0.003 * sampleRate_ + grainSamples / 14.0);
+            const double excursion = std::abs(pitchRatio - 1.0);
+            const double drift = std::max(excursion, std::min(0.75, 2.5 * excursion));
+            const bool pitched = readMode == ReadMode::syncPitch || readMode == ReadMode::formant;
+            const double window = pitched && drift * grainSamples > reserve ? reserve / drift : grainSamples;
             StereoReads reads;
-            double bL = read(leftHead, b, 0, reads);
-            double bR = read(rightHead, b, 1, reads);
+            double bL = read(leftHead, b, 0, reads, window);
+            double bR = read(rightHead, b, 1, reads, window);
             const double gL = splice.gain(slot, donor, phaseL, gate, lane);
             const double gR = hasStereoSlip ? splice.gain(slot, donor, phaseR, gate, lane) : gL;
             auto& gain = gateSmoothState_[bi];
@@ -1294,7 +1269,19 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
             if (lane == 1) {
                 curDelayBeatsL += weight * leftHead.delay;
                 curDelayBeatsR += weight * rightHead.delay;
-                curVel += weight * heads_[bi][0].prevVel;
+                const auto& head = heads_[bi][0];
+                curVel += weight * head.prevVel;
+                if (weight >= 0.5) {
+                    if (hits_.crossed(head.readDelay, head.travel))
+                        hitRemaining_ = 1.0;
+                    else if (hitLead > 0.0) {
+                        const double rise = hits_.approach(head.readDelay, head.travel, hitLead);
+                        if (rise > hitRemaining_) {
+                            hitRemaining_ = rise;
+                            telemetry_.hitRising = true;
+                        }
+                    }
+                }
                 curGate += weight * gain[0];
             }
             if (b == full || b == 2)
@@ -1402,12 +1389,15 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         const int bin = std::clamp(static_cast<int>(phaseL * static_cast<double>(kWaveBins)), 0, kWaveBins - 1);
         const float inAmp = static_cast<float>(std::min(1.0, std::max(std::abs(inL), std::abs(inR))));
         const float outAmp = std::min(1.0f, std::max(std::abs(finalL), std::abs(finalR)));
+        const auto pulse = static_cast<float>(hitRemaining_ * hitRemaining_);
         if (bin != lastWaveBin_) {
+            telemetry_.tapeHit[static_cast<std::size_t>(bin)] = pulse;
             telemetry_.waveIn[static_cast<std::size_t>(bin)] = inAmp;
             telemetry_.waveOut[static_cast<std::size_t>(bin)] = outAmp;
             lastWaveBin_ = bin;
         } else {
             const auto bi = static_cast<std::size_t>(bin);
+            telemetry_.tapeHit[bi] = std::max(telemetry_.tapeHit[bi], pulse);
             if (inAmp > telemetry_.waveIn[bi])
                 telemetry_.waveIn[bi] = inAmp;
             if (outAmp > telemetry_.waveOut[bi])
@@ -1468,6 +1458,7 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
     telemetry_.played[kSpliceFirst + scanIndex] = static_cast<float>(scanPosition(spliceRamps_[scanIndex].value));
     for (std::size_t s = 0; s < kModSourceCount; ++s)
         telemetry_.source[s] = static_cast<float>(sources[s]);
+    telemetry_.source[static_cast<std::size_t>(ModSource::tapeHit)] = static_cast<float>(hitRemaining_ * hitRemaining_);
     for (int m = 0; m < kModCount; ++m) {
         const auto mi = static_cast<std::size_t>(m);
         const auto lt = hba::dsp::resolveLaneTime(mods, m);

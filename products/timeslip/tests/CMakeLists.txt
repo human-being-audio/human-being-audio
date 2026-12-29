@@ -9,7 +9,7 @@ target_compile_definitions(tl-core-tests PRIVATE TL_PRESET_DIR="${PROJECT_SOURCE
     TL_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
 catch_discover_tests(tl-core-tests DISCOVERY_MODE PRE_TEST)
 
-add_executable(tl-engine-tests engine/EngineTests.cpp engine/TruthTests.cpp engine/FidelityTests.cpp)
+add_executable(tl-engine-tests engine/EngineTests.cpp engine/TruthTests.cpp engine/FidelityTests.cpp engine/PitchTests.cpp)
 target_link_libraries(tl-engine-tests PRIVATE tl_engine_internal hba_allocation_probe Catch2::Catch2WithMain tl_warnings)
 if(HBA_RTSAN)
     hba_realtime_suite(tl-engine-tests "~[timing]")

@@ -25,11 +25,23 @@ Load **Chasing Ghosts** and choose **Splice → Scan**. As Motion 1 moves up and
 
 On **Shapes**, select a pad and a bank. **Time** changes its tape move and name. **Gate** replaces just its fader shape. **Pair** writes both. **Fill 12 pads** offers to put the whole bank on the pads, keeping their pitch offsets and cycle lengths. One Undo restores the previous bank. There are eight banks of twelve shapes in each lane, including the original 24 Time and 12 Gate moves.
 
-Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. All eight continuous Splice controls take Motion, macro and performance sources through the matrix. The 69 factory programs keep the original 49 first, followed by eight Splice, four Pad Scan, four Air Return and four Body Shift presets.
+Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. All eight continuous Splice controls take Motion, macro and performance sources through the matrix. The 73 factory programs keep the original 49 first, followed by eight Splice and four each for Pad Scan, Air Return, Body Shift and Tape Hit.
 
 With the pads focused, use the arrows to select a pad. Hold Return to play it in Hold mode and release to let go. Shift+Return opens its menu.
 
 The editable points stay on the selected pad while the bright line follows the playing pad. The speed profile shows the unswung curve. The live marker accounts for Swing. The bright line shows the requested path before tape inertia or gate smoothing, with fine lines dividing its travel into eighths. In three-band mode amber is low, green is mid and blue is high. The blue window marks the middle band. The upper and lower bars are the input and output peaks for each part of the cycle, using the louder channel and capped at full scale.
+
+## Open the filter before a reversed snare
+
+Loop a break, load **Return Fire** and click **Hit** in the source strip. On **Gate → Tape Hit**, drag the left point towards the centre for a shorter rise. Take it all the way to the centre and the filter waits for the snare. Drag the right point out to let the brightness linger. **Sustain** lengthens both sides.
+
+Timeslip marks sharp changes on either input channel as it records. The left tape head plays those marks in either direction, even with the gate shut. With **Multiband** on it follows the middle band. The marks describe the tape path, so a jump over a hit can skip it. A held head lets the previous pulse die away.
+
+- **Hit Lead** sets up to 300 ms of rise at the current head speed. The attack has to be on the tape already. A short delay shortens the rise. There is no advance at the live edge.
+- **Hit Tail** takes 12 ms to 1.2 seconds to fall to zero. Record the two endpoints separately in the host. Double-click either point to reset it.
+- **Fader** shows the pulses in green behind the purple gate. Drag **Hit** onto a destination, or choose **Tape Hit** as a matrix source or **via**. The live input envelope and the attack currently under the tape head can be on different beats.
+
+In **Heel Print**, the returning hit opens the gate and restores treble while the low band stays on the grid. **Glass Throat** raises the resonances on each attack. **Pinwheel** lets the hits decide how much Motion 1 reaches the filter.
 
 ## Keep the bite of a slowed hit
 
@@ -50,11 +62,11 @@ In **Formant**, set Body Shift to zero to keep the resonances near their origina
 - **Little Giant** drops the pitch an octave while lifting the resonances. **Hollow Reed** uses Brake to bring them down.
 - In **Twin Orbit**, two Motion lanes sweep pitch and body a quarter cycle apart. Raise **Radius** to widen the path. Record either axis, or route **Window** to Body Shift to change the colour of just one part of a bar.
 
-The engine measures the spectral envelope of the warped sound in up to 24 Bark bands. Both channels share the same correction and level matching. The correction changes the balance of the harmonics that are there. It cannot recreate missing harmonics. At zero Body Shift outside Formant, the correction sleeps after a short fade.
+The engine measures the spectral envelope of the warped sound in up to 24 Bark bands. Both channels share the same correction and level matching. The correction changes the balance of the harmonics that are there. It cannot recreate missing harmonics. On a sudden change of note, a fast stereo level check keeps the previous correction from boosting the new attack too far. At zero Body Shift outside Formant, the correction sleeps after a short fade.
 
 ## Playback quality and timing
 
-**Quality** changes the width of the speed-dependent tape reader and the oversampling of Drive and Filter. A faster pass filters out input frequencies that would fold back into the track. Pitched grains line up using both channels unless Flutter or Stereo Slip separates the heads. Pitch drops can bring in up to eight overlapping grains to cover short attacks. A pitch rise at the live edge needs enough recorded sound to finish a grain. Longer grains can move those attacks later.
+**Quality** changes the width of the speed-dependent tape reader and the oversampling of Drive and Filter. A faster pass filters out input frequencies that would fold back into the track. Pitched grains line up using both channels unless Flutter or Stereo Slip separates the heads. Pitch drops can bring in up to eight overlapping grains to cover short attacks. Near the live edge, Sync Pitch and Formant shorten the grains when a pitch change would push a hit late. A short extra read catches a fresh attack between grain launches. On held chords, the heads check for a repeating section on both channels before reaching further back. The check spans several grains so a quiet dip between two close bass notes in mono can pass without losing either note. Grain Size still sets the full window away from the live edge. Extreme bends and dense chords can still waver.
 
 At 48 kHz, Timeslip reports 139, 147 or 151 samples of latency at 2×, 4× or 8×. The default 4× adds about 3.06 ms in total, including the limiter delay. Dry, wet and bypass keep the same delay when Limit switches. Full-band and split tapes run together so a change of split can fade over 3 ms without dropping the previous beat.
 

@@ -437,12 +437,90 @@ void crossoverGraph(Context& ctx, Graph& graph) {
     graph.addHandle(std::move(hHi));
 }
 
+namespace {
+constexpr float hitCentre = 0.4f;
+constexpr float hitFloor = 0.055f;
+
+float hitPosition(float ms) {
+    if (ms < 0.0f)
+        return hitCentre * (1.0f - std::sqrt(-ms / spec(P::hitLead).max));
+    return hitCentre + (1.0f - hitCentre) * std::cbrt(ms / spec(P::hitTail).max);
+}
+
+float hitTime(float x) {
+    if (x < hitCentre) {
+        const auto d = 1.0f - x / hitCentre;
+        return -spec(P::hitLead).max * d * d;
+    }
+    const auto d = (x - hitCentre) / (1.0f - hitCentre);
+    return spec(P::hitTail).max * d * d * d;
+}
+
+float hitHeight(float value) { return hitFloor + (0.96f - hitFloor) * value; }
+
+void drawHit(Context& ctx, visage::Canvas& canvas, Graph& g) {
+    auto& m = ctx.model;
+    const auto live = m.sounding();
+    const float lead = m.effective(P::hitLead), tail = m.effective(P::hitTail);
+    const auto& eng = m.visuals().engine;
+    const float pulse = live ? eng.source[static_cast<std::size_t>(ModSource::tapeHit)] : 0.0f;
+    static const std::vector<GridLine> times{{0, "-300", true},
+                                             {hitPosition(-75), "-75", false},
+                                             {hitCentre, "HIT", true},
+                                             {hitPosition(24), "24", false},
+                                             {hitPosition(150), "150", false},
+                                             {hitPosition(540), "540", false},
+                                             {1, "1200", true}};
+    static const std::vector<GridLine> levels{
+        {hitFloor, "0%", true}, {hitHeight(0.5f), "50%", false}, {hitHeight(1.0f), "100%", true}};
+    drawGrid(canvas, g, kCycleAxis, times, kGateAxis, levels);
+    const auto title = [&](const char* label, float at, float width, auto colour) {
+        caps(canvas, ctx, label, g.toX(at), g.px(1.0f), g.px(12.0f), 1.0f, 9.5f, visage::Font::kLeft, g.plotW() * width,
+             colour);
+    };
+    title("LEAD   /   MS", 0.0f, hitCentre, bandColour(2));
+    title("TAIL   /   MS", hitCentre + 0.035f, 0.4f, ctx.theme.accent);
+    const auto envelope = [&](float attack, float decay, bool ghost) {
+        std::array<float, 401> level{};
+        for (std::size_t i = 0; i < level.size(); ++i) {
+            const float ms = hitTime(static_cast<float>(i) / 400.0f);
+            const float duration = ms < 0.0f ? attack : decay;
+            const float v = duration > 0.0f ? std::max(0.0f, 1.0f - std::abs(ms) / duration) : 0.0f;
+            level[i] = hitHeight(v * v);
+        }
+        Trace trace;
+        trace.set(level, 0.0f, 1.0f);
+        trace.setTint(ghost ? ctx.theme.inkA(0.6f) : ctx.theme.accent);
+        trace.draw(canvas, g, ghost ? Look::ghost : Look::light, ghost ? -1.0f : hitFloor, ghost ? 0.5f : 1.0f);
+    };
+    if (live && (std::abs(lead - m.get(P::hitLead)) > 0.1f || std::abs(tail - m.get(P::hitTail)) > 0.1f))
+        envelope(m.get(P::hitLead), m.get(P::hitTail), true);
+    envelope(lead, tail, false);
+    vline(canvas, g.toX(hitCentre), g.toY(hitHeight(1.0f)), g.plotH() * (hitHeight(1.0f) - hitFloor), g.px(1.5f),
+          ctx.theme.inkA(0.55f));
+    if (pulse > 0.0001f) {
+        const auto ink = eng.hitRising ? bandColour(2) : ctx.theme.accent;
+        const float x = g.toX(hitPosition((eng.hitRising ? -lead : tail) * (1.0f - std::sqrt(pulse))));
+        const float y = g.toY(hitHeight(pulse));
+        vline(canvas, x, y, g.toY(hitFloor) - y, g.px(1.5f), withAlpha(ink, 0.65f));
+        canvas.setColor(withAlpha(ink, 0.24f));
+        canvas.circle(x - g.px(9.0f), y - g.px(9.0f), g.px(18.0f));
+        canvas.setColor(ctx.theme.inkA(1.0f));
+        canvas.circle(x - g.px(4.0f), y - g.px(4.0f), g.px(8.0f));
+    }
+}
+} // namespace
+
 void gateGraph(Context& ctx, Graph& graph) {
     graph.plotOnly = true;
     graph.setInsets(48.0f, 22.0f, 12.0f, 20.0f);
     graph.onPaint = [&ctx](visage::Canvas& canvas, Graph& g) {
-        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
-        drawCaption(canvas, g, "COUPLED FADER GATE");
+        if (ctx.gateAxis == 1)
+            return drawHit(ctx, canvas, g);
+        caps(canvas, ctx, "GATE", g.plotX(), g.px(1.0f), g.px(12.0f), 1.0f, 9.5f, visage::Font::kLeft, g.px(45.0f),
+             gateColour());
+        caps(canvas, ctx, "TAPE HIT", g.plotX() + g.px(50.0f), g.px(1.0f), g.px(12.0f), 1.0f, 9.5f, visage::Font::kLeft,
+             g.px(84.0f), ctx.theme.accent);
 
         auto& m = ctx.model;
         const auto& eng = m.visuals().engine;
@@ -477,6 +555,21 @@ void gateGraph(Context& ctx, Graph& graph) {
             tHi.draw(canvas, g, Look::ghost, -1.0f, 0.65f);
         }
 
+        if (m.sounding()) {
+            const auto w = g.plotW() / static_cast<float>(kWaveBins);
+            for (std::size_t i = 0; i < eng.tapeHit.size(); ++i) {
+                const float pulse = eng.tapeHit[i];
+                if (pulse <= 0.0f)
+                    continue;
+                const auto x = g.plotX() + static_cast<float>(i) * w;
+                const auto y = g.toY(pulse);
+                canvas.setColor(withAlpha(ctx.theme.accent, 0.14f + 0.28f * pulse));
+                canvas.rectangle(x, y, std::max(1.0f, w - 1.0f), g.toY(0.0f) - y);
+                hline(canvas, x, y, w, g.px(1.6f), ctx.theme.accent);
+            }
+        }
+
+        drawGrid(canvas, g, kCycleAxis, phaseLines(), kGateAxis, gateLines());
         Trace tr;
         tr.set(mainGate, 0.0f, 1.0f);
         tr.setTint(gateColour());
@@ -494,11 +587,34 @@ void gateGraph(Context& ctx, Graph& graph) {
     graph.watch = [&ctx] { return pictureKey(ctx); };
     graph.animate = [&ctx] { return ctx.model.sounding(); };
     graph.describe = [&ctx](visage::Point u) {
-        return "Phase " + pct(u.x) + "  ·  Gate " + pct(ctx.model.effective(P::gateDepth));
+        if (ctx.gateAxis == 1) {
+            const float ms = hitTime(u.x);
+            return (ms < 0.0f ? "Lead " : "Tail ") +
+                   ctx.model.format(ms < 0.0f ? P::hitLead : P::hitTail, std::abs(ms));
+        }
+        std::string readout = "Phase " + pct(u.x) + "  ·  Gate " + pct(ctx.model.effective(P::gateDepth));
+        if (ctx.model.sounding()) {
+            const auto& hits = ctx.model.visuals().engine.tapeHit;
+            const auto bin = static_cast<std::size_t>(std::clamp(static_cast<int>(u.x * kWaveBins), 0, kWaveBins - 1));
+            readout += "  ·  Hit " + pct(hits[bin]);
+        }
+        return readout;
     };
     auto h = hba::kit::handle(ctx.model, "Smooth / Gate Depth", P::gateSmooth, P::gateDepth);
     h.follow = false;
+    h.shown = [&ctx] { return ctx.gateAxis == 0; };
     graph.addHandle(std::move(h));
+    for (const auto id : {P::hitLead, P::hitTail}) {
+        const bool lead = id == P::hitLead;
+        auto point = hba::kit::handleX(ctx.model, lead ? "Hit Lead" : "Hit Tail", id);
+        point.xUnit = [lead](float value) { return hitPosition(lead ? -value : value); };
+        point.xValue = [lead](float x) { return std::max(0.0f, (lead ? -1.0f : 1.0f) * hitTime(x)); };
+        // A press on either slope is for reading time. Only an endpoint edits it.
+        point.grabOnly = true;
+        point.fixedY = hitFloor;
+        point.shown = [&ctx] { return ctx.gateAxis == 1; };
+        graph.addHandle(std::move(point));
+    }
 }
 
 namespace {

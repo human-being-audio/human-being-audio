@@ -1,0 +1,78 @@
+focus 0
+tick 12
+down 841 78
+up 841 78
+tick 7
+expect hitLead 0
+expect hitTail 180
+down 530 560
+drag 450 560
+up 450 560
+tick 4
+expect hitTail 180
+expect hitLead 0
+down 591 705
+drag 505 705
+up 505 705
+tick 4
+expect hitLead 75 3
+expect hitTail 180
+expect gestures 0
+down 727 705
+drag 848 705
+up 848 705
+tick 4
+expect hitTail 1200 12
+expect hitLead 75 3
+expect gestures 0
+param hitLead 0
+param hitTail 180
+note on
+tick 35
+shot hits.png
+down 1137 679
+drag 1137 634
+up 1137 634
+tick 4
+expect hitTail 500 0.6
+expect gateSmooth 3
+expect gestures 0
+note off
+touch on
+window 1024 768
+tick 15
+shot hit-ipad.png
+touchTargets 44
+param hitLead 0
+param hitTail 180
+tick 4
+finger 1 down 591 686
+finger 2 down 727 686
+finger 1 drag 505 686
+finger 2 drag 848 686
+expect gestures 2
+finger 1 up 505 686
+finger 2 up 848 686
+tick 4
+expect hitLead 75 4
+expect hitTail 1200 15
+expect gestures 0
+param hitTail 500
+tick 5
+finger 1 down 1126 538
+expect gestures 1
+finger 1 drag 1126 760
+finger 1 up 1126 760
+tick 5
+expect hitTail 12
+expect gestures 0
+window 390 820
+tick 15
+touchTargets 44
+pull 0 -230 Hit Tail
+tick 5
+expect gestures 0
+shot hits-narrow.png
+expect hitTail 1200 0.1
+tick 260
+still 5

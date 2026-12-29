@@ -187,6 +187,8 @@ enum class ParamId : std::uint8_t {
     airReturn,
     airEdge,
     bodyShift,
+    hitTail,
+    hitLead,
 
     count
 };
@@ -550,15 +552,23 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         row.featured = false;
         row.versionHint = 4;
     }
-    return hba::core::joinRows(
-        std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 6, .phase = 90.0f}),
-        detail::lane(2, {.rate = 7, .phase = 180.0f}), detail::lane(3, {.rate = 8, .phase = 270.0f}), splice, colour);
+    auto hit = std::array{
+        detail::ranged(P::hitTail, "hitTail", "Hit Tail", 12.0f, 1200.0f, 180.0f, Unit::ms, 0.0f, S::gate, 3.0f),
+        detail::ranged(P::hitLead, "hitLead", "Hit Lead", 0.0f, 300.0f, 0.0f, Unit::ms, 2.0f, S::gate, 200.0f)};
+    for (auto& row : hit) {
+        row.featured = false;
+        row.versionHint = 5;
+    }
+    return hba::core::joinRows(std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}),
+                               detail::lane(1, {.rate = 6, .phase = 90.0f}),
+                               detail::lane(2, {.rate = 7, .phase = 180.0f}),
+                               detail::lane(3, {.rate = 8, .phase = 270.0f}), splice, colour, hit);
 }
 } // namespace detail
 
 inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality", "glide", "envSource"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
-static_assert(kAutomatableCount == 129);
+static_assert(kAutomatableCount == 131);
 static_assert(static_cast<int>(ParamId::spliceSlot) == 120 && static_cast<int>(ParamId::padScan) == 128,
               "Preserve the original controls and Splice bank in saved automation");
 

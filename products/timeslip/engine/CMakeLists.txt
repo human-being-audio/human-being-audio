@@ -1,5 +1,7 @@
 add_library(tl_engine STATIC
     include/tl/engine.h
+    include/tl/tape_hits.h
+    src/grain_match.cpp
     src/engine.cpp)
 
 target_include_directories(tl_engine

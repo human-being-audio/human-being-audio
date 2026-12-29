@@ -37,6 +37,8 @@ In **Time → Pitch**, drag horizontally for **Pitch** in semitone steps and ver
 
 In **Tone → Air Return**, drag across for **Air Edge** and up for **Air Return**. With Configure on, each pair of graph axes exposes separate lanes. The eight Rack mappings stay in place. **Brake** is a modulation source. To record its influence, assign a route amount as described below.
 
+In **Return Fire**, click **Hit** to open **Gate → Tape Hit**. With Configure on, drag the left endpoint for **Hit Lead** and the right endpoint for **Hit Tail**. Turn Configure off, enable Automation Arm and record a pass. Lead can open a filter before a reversed snare because that attack is already on the tape. At the live edge only the tail is available. To automate how much a hit changes the filter, record its matrix amount.
+
 ### Recording a matrix amount
 
 Right-click a route’s amount bar in the matrix and choose **Assign to Route Depth 1** or another free slot. With Configure on, move the bar to expose the slot in Live. Each of the eight slots spans −100% to +100%. The assignment remembers the row, source, destination and secondary source. A different route in that row leaves the assignment dormant. Return to the original route to resume it, or clear the slot in **Missing targets**. Removing the assignment restores the sound’s own amount.

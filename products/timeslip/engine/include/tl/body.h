@@ -31,8 +31,13 @@ class Body {
   public:
     void prepare(double rate) noexcept HBA_NONBLOCKING {
         hop_ = static_cast<int>(std::round(rate * 0.004));
-        follow_ = 1.0 - std::exp(-1.0 / (rate * 0.014));
-        smooth_ = 1.0 - std::exp(-1.0 / (rate * 0.005));
+        const double step = 1.0 / rate;
+        follow_ = hba::dsp::onePoleCoef(0.014, step);
+        smooth_ = hba::dsp::onePoleCoef(0.005, step);
+        peakRise_ = hba::dsp::onePoleCoef(0.000025, step);
+        peakFall_ = hba::dsp::onePoleCoef(0.008, step);
+        levelRise_ = hba::dsp::onePoleCoef(0.004, step);
+        levelFall_ = hba::dsp::onePoleCoef(0.046, step);
         count_ = 0;
         const auto& edges = hba::dsp::kBarkEdgesHz;
         while (count_ < bands_.size() && hz[count_] < 0.42 * rate) {
@@ -56,6 +61,7 @@ class Body {
             band.power = 0.0;
         }
         before_ = after_ = 0.0;
+        inputPeak_ = outputPeak_ = recentPeak_ = 0.0;
         trim_ = 1.0;
         step_ = idle_ = 0;
     }
@@ -80,11 +86,21 @@ class Body {
             l += (a * a - 1.0) * band.bell[0].bandpass(c, l);
             r += (a * a - 1.0) * band.bell[1].bandpass(c, r);
         }
-        before_ += follow_ * (inL * inL + inR * inR - before_);
-        after_ += follow_ * (l * l + r * r - after_);
+        const double input = inL * inL + inR * inR;
+        const double output = l * l + r * r;
+        before_ += follow_ * (input - before_);
+        after_ += follow_ * (output - after_);
         const double match =
             ratio == 1.0 ? 1.0 : std::sqrt(std::clamp((before_ + 1.e-10) / (after_ + 1.e-10), 0.05, 1.4));
-        trim_ += smooth_ * (match - trim_);
+        // Bells fitted to one syllable can still be boosting a gap when a new note
+        // arrives there. Only catch fresh peaks, leaving a held vowel's crest alone.
+        inputPeak_ += (input > inputPeak_ ? peakRise_ : peakFall_) * (input - inputPeak_);
+        outputPeak_ += (output > outputPeak_ ? peakRise_ : peakFall_) * (output - outputPeak_);
+        recentPeak_ += (outputPeak_ > recentPeak_ ? levelRise_ : levelFall_) * (outputPeak_ - recentPeak_);
+        double target = match;
+        if (outputPeak_ > 1.82 * recentPeak_)
+            target = std::min(match, 1.18 * std::sqrt((inputPeak_ + 1.e-8) / (outputPeak_ + 1.e-8)));
+        trim_ += (target < match && target < trim_ ? peakRise_ : smooth_) * (target - trim_);
         l *= trim_;
         r *= trim_;
         if (++step_ == hop_) {
@@ -123,6 +139,8 @@ class Body {
     std::size_t count_ = 0;
     int hop_ = 0, step_ = 0, idle_ = 0;
     double follow_ = 0.0, smooth_ = 0.0;
+    double peakRise_ = 0.0, peakFall_ = 0.0, levelRise_ = 0.0, levelFall_ = 0.0;
+    double inputPeak_ = 0.0, outputPeak_ = 0.0, recentPeak_ = 0.0;
     double before_ = 0.0, after_ = 0.0, trim_ = 1.0;
 };
 

@@ -134,7 +134,9 @@
         "padScan": 0.0,
         "airReturn": 0.0,
         "airEdge": 8000.0,
-        "bodyShift": 0.0
+        "bodyShift": 0.0,
+        "hitTail": 180.0,
+        "hitLead": 0.0
     },
     "macroNames": [
         "Warp",
@@ -175,7 +177,7 @@
         {
             "source": "Macro 3",
             "dest": "outputGain",
-            "amount": -0.14
+            "amount": -0.32
         },
         {
             "source": "Macro 4",

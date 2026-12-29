@@ -134,7 +134,9 @@
         "padScan": 0.0,
         "airReturn": 0.56,
         "airEdge": 5100.0,
-        "bodyShift": 0.0
+        "bodyShift": 0.0,
+        "hitTail": 180.0,
+        "hitLead": 0.0
     },
     "macroNames": [
         "Lustre",
@@ -196,6 +198,11 @@
             "source": "Macro 4",
             "dest": "timeDepth",
             "amount": -0.85
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.17
         },
         {
             "source": "Macro 5",

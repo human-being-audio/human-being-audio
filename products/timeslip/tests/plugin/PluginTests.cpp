@@ -283,7 +283,7 @@ TEST_CASE("A saved Splice keeps its donor and clears only Pad Scan when that lan
     CHECK(scan->convertFrom0to1(scan->getValue()) == Catch::Approx(2.375f).margin(0.0001));
 }
 
-TEST_CASE("Air follows saved automation, falls back to neutral for older songs and leaves Pad Scan alone",
+TEST_CASE("Air, Body Shift and Tape Hit restore automation or their defaults in older songs without touching Pad Scan",
           "[plugin][air]") {
     using P = tl::ParamId;
     const juce::ScopedJuceInitialiser_GUI gui;
@@ -297,6 +297,15 @@ TEST_CASE("Air follows saved automation, falls back to neutral for older songs a
         CHECK(parameter->getVersionHint() == 4);
         old.removeChild(old.getChildWithProperty("id", id), nullptr);
     }
+    for (const auto id : {"hitTail", "hitLead"}) {
+        auto* parameter = p->state.getParameter(id);
+        REQUIRE(parameter != nullptr);
+        CHECK(parameter->isAutomatable());
+        CHECK(parameter->getVersionHint() == 5);
+        old.removeChild(old.getChildWithProperty("id", id), nullptr);
+    }
+    hba::host::setParameter(*p, "hitLead", 73.5f);
+    hba::host::setParameter(*p, "hitTail", 317.5f);
     hba::host::setParameter(*p, "bodyShift", -4.5f);
     hba::host::setParameter(*p, "airReturn", 0.63f);
     hba::host::setParameter(*p, "airEdge", 6800.0f);
@@ -305,6 +314,8 @@ TEST_CASE("Air follows saved automation, falls back to neutral for older songs a
     juce::AudioProcessor::copyXmlToBinary(*old.createXml(), before);
     p->setStateInformation(before.getData(), static_cast<int>(before.getSize()));
     const auto legacy = p->currentParams();
+    CHECK(legacy[P::hitLead] == 0.0f);
+    CHECK(legacy[P::hitTail] == Catch::Approx(180.0f).margin(0.01f));
     CHECK(legacy[P::bodyShift] == 0.0f);
     CHECK(legacy[P::airReturn] == 0.0f);
     CHECK(legacy[P::airEdge] == Catch::Approx(8000.0f).margin(0.01f));
@@ -313,4 +324,6 @@ TEST_CASE("Air follows saved automation, falls back to neutral for older songs a
     CHECK(p->currentParams()[P::airReturn] == Catch::Approx(0.63f).margin(0.0001f));
     CHECK(p->currentParams()[P::bodyShift] == Catch::Approx(-4.5f).margin(0.0001f));
     CHECK(p->currentParams()[P::airEdge] == Catch::Approx(6800.0f).margin(0.01f));
+    CHECK(p->currentParams()[P::hitLead] == Catch::Approx(73.5f).margin(0.01f));
+    CHECK(p->currentParams()[P::hitTail] == Catch::Approx(317.5f).margin(0.01f));
 }
