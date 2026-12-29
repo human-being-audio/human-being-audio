@@ -28,6 +28,7 @@ TOOLS = Path.home() / ".cache/hba-media/bin"
 # ID its bundle's moduleinfo.json gives, where it is not the template's own.
 PRODUCTS = {
     "phase-weld": ("Phase Weld", "PhaseWeld", "PhaseWeldPresetName", None),
+    "prism-vein": ("Prism Vein", "PrismVein", "PrismVeinPresetName", "ABCDEF019182FAEB48626D755072766E"),
     "backplane": ("Backplane", "Backplane", "BackplanePresetName", "ABCDEF019182FAEB48626D75426B706C"),
 }
 
@@ -44,6 +45,8 @@ def parameter_id(key):
 
 
 class Set:
+    curve_count = 6
+
     def __init__(self, bpm, beats, work=WORK):
         self.work = work
         self.root = read(TEMPLATE)
@@ -240,7 +243,7 @@ class Set:
         if "lutCurve" in meta:
             root.set("lutCurve", meta["lutCurve"])
         root.set("macroNames", meta["macroNames"].replace("\\n", "\n"))
-        for lane in range(1, 7):
+        for lane in range(1, self.curve_count + 1):
             root.set(f"lane{lane}Curve", meta[f"lane{lane}Curve"])
         for k, v in (extra or {}).items():
             root.set(k, v)

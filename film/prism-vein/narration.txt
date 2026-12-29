@@ -1,0 +1,34 @@
+4.3|0|0|Listen to the note that hangs on after the snare. Where do you think that came from?
+13|0|1|Here's everything on the audio track.
+19.5|0|2|And here's the very same recording, ringing in F minor.
+32|0|3|I'm using Prism Vein in Ableton Live twelve. By the end, we'll be playing this break from a MIDI clip, and stealing one hit to make a pad.
+45|0|4|Start in Arrangement View. Drop a drum loop on an audio track. I've called mine Break. Pick something with a bit of air between the hits.
+57.8|0|5|In the browser, open Plug-ins, filter for V S T three, and search for Prism Vein. Drag it onto Break. Here's where it lands, down in Device View.
+71|0|6|Click the spanner to open the editor. Leave that sidechain input empty. The drums are already coming in through the track.
+83.5|0|7|For this patch I started with Init, turned off Motion one, and took G and E flat out of the first chord. That leaves F, A flat and C.
+97|0|8|On the Colour page, choose Lattice. Imagine three rows of metal tines. Each row plays one note, and the smaller tines above it play its harmonics.
+109.3|0|9|The drum hits set those rows ringing. Start with Color at zero, then bring it up until you can sing the notes back.
+128.2|0|10|Look at the lines across the spectrum. Follow the lowest one past a snare hit. How much of the gap do you want that note to fill?
+141|0|11|Try a short Decay. Get it down to a little tick.
+153.9|0|12|Now stretch it out. Listen behind the hats.
+166.6|0|13|I like it somewhere in between. If the next chord blurs into the last one, shorten Decay before you turn the whole effect down.
+179.5|1|14|Open Chords. Each column is a chord. Click a square to add a note, click again to take it out. Shift click sets the root.
+192.3|1|15|With Progression on Hold, we stay on one chord. Set it to one bar, and watch the four slots step along with Live.
+211.5|0|16|Here's a trick for the end of a phrase. Change that to half a bar. The chords go round twice in the same space.
+230.6|0|17|Let's write a different top line. Make a MIDI track with Command Shift T on a Mac, or Control Shift T on Windows. Leave it empty of instruments.
+243.6|0|18|Find the two output menus on that track. In the upper one, choose Break. In the one underneath, choose one, Prism Vein.
+256.3|0|19|Back on the Chords page, set Chords From to MIDI, else progression. Now a held note takes over, and the moment you let go, the built-in pattern comes back.
+269.1|0|20|Draw a clip with one chord per bar. Hold F and C through the first two, and move the top note down from A flat to G.
+282|0|21|I've left the last bar empty this time. Watch for the fourth slot to light up again.
+294.6|0|22|If you're using a keyboard, arm the MIDI track with monitoring on Auto. Keep the break playing. The keys tell the effect where to ring, and the drums give it energy.
+308|0|23|Now for the punch. I'll take Shield all the way down, then bring it up. Follow the very front of the snare.
+326.6|1|24|Shield lets the attack through dry. Sub Lock does a different job. Here, everything below a hundred and ten hertz takes the low path, with Sub Mono on.
+339.5|0|25|For a fill, try Bell in place of Harmonic. That changes the spacing of the overtones. Leave the notes alone and listen to the metal in the tail.
+358.7|0|26|Switch to Comb. We're feeding a short delay back into itself for each note. A little Drive inside that loop changes how the ring breaks up.
+372|0|27|Open Space and push Spin up. On headphones, follow the high notes as they move apart.
+397|0|29|Select Vocoder, and choose the saw chord as the carrier. The drums shape the sound of those saws. Listen for the rhythm of the hats in the chord.
+410|0|30|Now swap saw for pulse.
+422.7|1|31|For the pad, pick the Freeze engine. There's a separate Freeze switch. Flick it on just after a snare to keep that slice of the spectrum.
+435.5|1|32|While it's held, turn up Shimmer. That brings in the octave above. Then release the switch and let the rhythm back in.
+454.6|0|33|Here's how I'd use it in a track. Leave the first pass dry. Bring up Color over four bars, then let the MIDI clip answer the drums.
+474|0|34|That's Prism Vein, from Human Being Audio.

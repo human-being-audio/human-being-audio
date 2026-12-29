@@ -1,0 +1,30 @@
+PRISM VEIN    /    PLAY THE BREAK
+Human Being Audio    •    Live 12 Suite 12.2.7    •    Prism Vein 1.4.0 VST3
+
+Unzip both project folders before opening the Sets. Each includes its own copy of Pocket.wav, a four-bar studio drum recording at 150 BPM. The Prism Vein plug-in must be installed separately.
+
+START WITH PLAY THE BREAK
+Play the first four bars to hear the internal progression. The next four bars use the MIDI clip. The fourth bar of the next group has no notes, so watch slot four light up. Try deleting a different chord or moving the top note up one semitone.
+
+Break holds the VST3. On Chords, the two MIDI output menus read Break and 1-Prism Vein. In Prism Vein, set Chords From to “MIDI, else progression” and leave MIDI hold off. For a controller, arm Chords with monitoring set to Auto. Play the drum loop while holding the keys.
+
+THE FILMED SET
+Open Prism Vein.als for the complete automation pass. These are Arrangement bars, counted from one. The film reorders passages and repeats some of them for comparison.
+
+  1    Color at zero
+  9    Bring in Lattice
+ 21    Short and long Decay
+ 41    Stored chords every bar
+ 45    MIDI takes over
+ 57    Half-bar changes
+ 65    Shield down and up
+ 85    Bell, then Harmonic
+ 97    Comb, Drive and Spin
+117    Vocoder, saw and pulse
+133    Freeze and Shimmer
+157    Return to Lattice
+165    MIDI over the break
+
+The patch starts at Init with Motion 1 off, G and Eb removed from slot one, Grit and Air at zero and the MIDI fallback enabled. For manual edits, use the shorter Set. It starts at 64% Color with a one-bar progression and no automation.
+
+Pocket is a resampled version of the studio’s original Funky break, built from individual CC0 drum hits. The MIDI track has no instrument. Both Sets use the same recording.
