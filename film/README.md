@@ -8,6 +8,8 @@ A product’s website gallery, card and press picture come from its editor, off 
 
 The [Phase Weld walkthrough](phase-weld/README.md) shows the plug-in at work in Live 12. The [Backplane](backplane/README.md) and [Breakbone](breakbone/README.md) walkthroughs were made with the same tools.
 
+The [Prism Vein walkthrough](prism-vein/README.md) shows how to play chords over a drum break with a second MIDI track in Live 12.
+
 The [Field Guides](learn/README.md) pair four shorter lessons with playable examples and downloadable backing tracks.
 
 The [Peak Mantle walkthrough](peak-mantle/README.md) is an eight-minute film recorded in Live 12, in 4K.
