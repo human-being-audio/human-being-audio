@@ -19,7 +19,8 @@ class ToneOversampler {
     template <int Radius> struct Stage {
         static constexpr std::size_t size = 2 * Radius;
         std::array<float, Radius> coefficients{};
-        std::array<float, size> upHistory{}, downHistory{};
+        // Mirroring each write makes the whole symmetric FIR window contiguous.
+        std::array<float, 2 * size> upHistory{}, downHistory{};
         std::array<float, Radius> evenHistory{};
         std::size_t upIndex = 0, downIndex = 0, evenIndex = 0;
 
@@ -34,24 +35,31 @@ class ToneOversampler {
         }
 
         void reset() noexcept HBA_NONBLOCKING {
-            for (std::size_t i = 0; i < size; ++i)
+            for (std::size_t i = 0; i < 2 * size; ++i)
                 upHistory[i] = downHistory[i] = 0.0f;
             for (auto& x : evenHistory)
                 x = 0.0f;
             upIndex = downIndex = evenIndex = 0;
         }
 
-        float odd(const std::array<float, size>& history, std::size_t index) const noexcept HBA_NONBLOCKING {
+        float odd(const std::array<float, 2 * size>& history, std::size_t index) const noexcept HBA_NONBLOCKING {
             float sum = 0.0f;
-            for (std::size_t i = 0; i < Radius; ++i)
-                sum += coefficients[i] * (history[(index + i) % size] + history[(index + size - 1 - i) % size]);
+            for (std::size_t i = 0; i < Radius; ++i) {
+                const float pair = history[index + i] + history[index + size - 1 - i];
+#if defined(__FP_FAST_FMAF)
+                // Preserve the single rounding of the scalar filter when the loop vectorizes.
+                sum = std::fma(coefficients[i], pair, sum);
+#else
+                sum += coefficients[i] * pair;
+#endif
+            }
             return sum;
         }
 
         void up(float x, float* pair) noexcept HBA_NONBLOCKING {
             upIndex = (upIndex + size - 1) % size;
-            upHistory[upIndex] = x;
-            pair[0] = upHistory[(upIndex + Radius) % size];
+            upHistory[upIndex] = upHistory[upIndex + size] = x;
+            pair[0] = upHistory[upIndex + Radius];
             pair[1] = odd(upHistory, upIndex);
         }
 
@@ -64,7 +72,7 @@ class ToneOversampler {
             if (mix > 0.0f)
                 result += 0.5f * mix * (odd(downHistory, downIndex) - direct);
             downIndex = (downIndex + size - 1) % size;
-            downHistory[downIndex] = pair[1];
+            downHistory[downIndex] = downHistory[downIndex + size] = pair[1];
             return result;
         }
     };

@@ -90,9 +90,11 @@ class Engine {
             if (written <= mask)
                 ++written;
         }
-        float atOffset(int delayInt) const noexcept HBA_NONBLOCKING {
-            const int idx = (writePos - 1 - delayInt) & mask;
-            return delayInt < written ? data[static_cast<std::size_t>(idx)] : 0.0f;
+        std::size_t indexAt(int delay) const noexcept HBA_NONBLOCKING {
+            return static_cast<std::size_t>((writePos - 1 - delay) & mask);
+        }
+        float atOffset(int delay) const noexcept HBA_NONBLOCKING {
+            return delay < written ? data[indexAt(delay)] : 0.0f;
         }
     };
 
@@ -123,6 +125,7 @@ class Engine {
         bool primed = false;
 
         double grainPhase = 0.0;
+        double unisonPhase = 0.0;
         double coverage = 1.0;
         std::size_t activeGrains = 0;
         std::array<double, 8> grainDelay{};
@@ -133,6 +136,7 @@ class Engine {
             activeGrains = 0;
             shimmerActive = false;
             grainPhase = 0.0;
+            unisonPhase = 0.0;
         }
 
         // Smooth freeze crossfade for Freeze Grain mode
@@ -147,10 +151,12 @@ class Engine {
     double airSample(std::size_t band, std::size_t ch, bool linked, ReadMode mode, double pitchRatio, double smoothing,
                      double amount, const hba::dsp::Bw4Coefs& coefs) noexcept HBA_NONBLOCKING;
 
-    float readSample(const RingBuffer& ring, double delay, double speed) const noexcept HBA_NONBLOCKING;
+    struct StereoReads;
+    float readSample(std::size_t band, std::size_t ch, StereoReads* paired, double delay,
+                     double speed) const noexcept HBA_NONBLOCKING;
     double alignGrain(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference,
                       double headroom, double length, bool treble = false) const noexcept HBA_NONBLOCKING;
-    float processHead(std::size_t band, std::size_t ch, bool linked, double targetDelay, double targetVel,
+    float processHead(std::size_t band, std::size_t ch, StereoReads* paired, double targetDelay, double targetVel,
                       double scanSpeed, ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples,
                       double grainSamples, double grainShimmer, double flutterSamples,
                       double jumpThreshold) noexcept HBA_NONBLOCKING;

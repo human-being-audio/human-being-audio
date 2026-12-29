@@ -135,6 +135,110 @@ TEST_CASE("A straight tape and unpitched grains null against the host delay at a
     }
 }
 
+TEST_CASE("Returning Pitch to zero rejoins a straight tape at half Mix", "[fidelity][unison]") {
+    tl::Engine engine;
+    engine.setRoutes({});
+    constexpr int change = rate / 4;
+    constexpr int length = change + 6000;
+    std::vector<float> input(length);
+    for (int i = 0; i < length; ++i)
+        input[static_cast<std::size_t>(i)] = static_cast<float>(0.21 * std::sin(tau * 530 * i / rate));
+    for (int mode : {1, 2}) {
+        for (int delay : {0, period / 8}) {
+            engine.reset();
+            auto bank = ramp(1.0);
+            auto& path = bank[0].timeCurve;
+            path.points[0].y = path.points[1].y = delay == 0 ? 1.0f : 0.75f;
+            engine.setSlots(bank);
+            auto p = clean();
+            p.set(P::readMode, static_cast<float>(mode));
+            p.set(P::pitchShift, delay == 0 ? -12.0f : 7.0f);
+            p.set(P::mix, 0.5f);
+            p.set(P::grainSize, 42.0f);
+            auto l = input, r = input;
+            engine.process(p, {120.0, 0.0, true}, l.data(), r.data(), change);
+            p.set(P::pitchShift, 0.0f);
+            engine.process(p, {120.0, 2.0 * change / rate, true}, l.data() + change, r.data() + change,
+                           length - change);
+            const auto error = [&](int start) {
+                float peak = 0.0f;
+                for (int i = start; i < start + 1024; ++i) {
+                    const auto at = static_cast<std::size_t>(i - engine.latencySamples());
+                    const auto tape = at - static_cast<std::size_t>(delay);
+                    const float expected = 0.5f * (input[at] + input[tape]);
+                    peak = std::max(peak, std::abs(l[static_cast<std::size_t>(i)] - expected));
+                }
+                return peak;
+            };
+            CAPTURE(mode, delay);
+            CHECK(error(change - 1024) > 0.02f);
+            CHECK(error(length - 1024) < 1.0e-5f);
+        }
+    }
+}
+
+TEST_CASE("Passing through zero for one control step leaves the grain match intact", "[fidelity][crossing]") {
+    tl::Engine engine;
+    engine.setSlots(ramp(1.0));
+    engine.setRoutes({});
+    // Cross centre on a grain launch. A near-zero pitch takes the same path without touching zero.
+    constexpr int edge = 6 * 2016 - 16;
+    const auto sweep = [&](float centre) {
+        engine.reset();
+        auto p = clean();
+        p.set(P::readMode, 1);
+        p.set(P::grainSize, 42.0f);
+        p.set(P::pitchShift, -12.0f);
+        std::vector<float> l(edge + 2048);
+        for (std::size_t i = 0; i < l.size(); ++i)
+            l[i] = static_cast<float>(0.2 * std::sin(tau * 530 * static_cast<double>(i) / rate));
+        auto r = l;
+        engine.process(p, {120.0, 0.0, true}, l.data(), r.data(), edge);
+        p.set(P::pitchShift, centre);
+        engine.process(p, {120.0, 2.0 * edge / rate, true}, l.data() + edge, r.data() + edge, 32);
+        p.set(P::pitchShift, 7.0f);
+        engine.process(p, {120.0, 2.0 * (edge + 32) / rate, true}, l.data() + edge + 32, r.data() + edge + 32, 2016);
+        return l;
+    };
+    const auto zero = sweep(0.0f);
+    const auto near = sweep(-0.0001f);
+    float error = 0.0f;
+    for (std::size_t i = edge; i < zero.size(); ++i)
+        error = std::max(error, std::abs(zero[i] - near[i]));
+    CHECK(error < 1.0e-4f);
+}
+
+TEST_CASE("Releasing Stereo Slip keeps the right head on its own inertial path", "[fidelity][relink]") {
+    tl::Engine engine;
+    engine.setRoutes({});
+    engine.setSlots(ramp(0.5));
+    constexpr int change = 3200;
+    const auto render = [&](bool slip) {
+        engine.reset();
+        auto p = clean();
+        p.set(P::platterInertia, 18.0f);
+        // Slip spans a quarter cycle. Keep the move just below the jump threshold so the heads coast separately.
+        constexpr float offset = 1.0f / 32.0f;
+        p.set(slip ? P::stereoSlip : P::cyclePhase, slip ? offset : 90.0f * offset);
+        std::vector<float> l(change + 1024), r(l.size());
+        for (std::size_t i = 0; i < r.size(); ++i)
+            r[i] = static_cast<float>(0.25 * std::sin(tau * 877 * static_cast<double>(i) / rate));
+        engine.process(p, {120.0, 0.0, true}, l.data(), r.data(), change);
+        p.set(slip ? P::stereoSlip : P::cyclePhase, 0.0f);
+        engine.process(p, {120.0, 2.0 * change / rate, true}, l.data() + change, r.data() + change, 1024);
+        return r;
+    };
+    const auto independent = render(true);
+    const auto together = render(false);
+    float peak = 0.0f, difference = 0.0f;
+    for (std::size_t i = change; i < together.size(); ++i) {
+        peak = std::max(peak, std::abs(together[i]));
+        difference = std::max(difference, std::abs(together[i] - independent[i]));
+    }
+    CHECK(peak > 0.2f);
+    CHECK(difference < 1.0e-6f);
+}
+
 TEST_CASE("Unslipped stereo grains do not move a centre tone into the sides when side detail changes", "[fidelity]") {
     tl::Engine engine;
     engine.setSlots(ramp(0.5));

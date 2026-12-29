@@ -296,36 +296,73 @@ double Engine::tailSeconds(const Params& params, const ModRoutes& routes) const 
     return tapeTailSeconds_.load(std::memory_order_relaxed) + filterTail + 0.05;
 }
 
-float Engine::readSample(const RingBuffer& ring, double delay, double speed) const noexcept HBA_NONBLOCKING {
+// Both tapes advance together. A linked head usually asks for the same weights twice.
+// Keep the right result for this band and frame only. After Slip or Flutter releases,
+// inertia and grains can still disagree about the position or the speed.
+struct Engine::StereoReads {
+    struct Tap {
+        double delay, rate;
+        float right;
+    };
+    std::array<Tap, 8 + 1 + 2> taps; // Grains, shimmer and two tape heads.
+    std::size_t used = 0, next = 0;
+};
+
+float Engine::readSample(std::size_t band, std::size_t ch, StereoReads* paired, double delay,
+                         double speed) const noexcept HBA_NONBLOCKING {
+    const auto& ring = rings_[band][ch];
     using Reader = hba::dsp::SampleReader;
     const double rate = std::max(std::abs(speed), 1.0);
     const int frame = static_cast<int>(delay);
     if (rate == 1.0 && delay == static_cast<double>(frame))
         return ring.atOffset(frame);
 
+    if (paired && ch == 1 && paired->next < paired->used) {
+        const auto& tap = paired->taps[paired->next++];
+        if (tap.delay == delay && tap.rate == rate)
+            return tap.right;
+    }
+
     // At double speed two input samples pass per output sample, so the kernel spans twice the tape.
     // At the live edge take only recorded samples, then restore unit DC gain.
     const double radius = std::min(rate, Reader::kMaxRate) * kernelHalf_;
-    const double taper = rate > Reader::kMaxRate
-                             ? (1.0 - (Reader::kMaxRate / rate) * (Reader::kMaxRate / rate)) / (radius * radius)
-                             : 0.0;
     const int first = std::max(0, static_cast<int>(std::ceil(delay - radius)));
+    if (first >= ring.written)
+        return 0.0f;
     const int last = std::min(ring.mask, static_cast<int>(delay + radius));
     const double scale = Reader::kTableResolution / rate;
-    double signal = 0.0, sum = 0.0;
-    for (int i = first; i <= last; ++i) {
-        const double x = std::abs(i - delay) * scale;
+    const bool stereo = paired && ch == 0 && paired->used < paired->taps.size();
+    double signal = 0.0, right = 0.0, sum = 0.0;
+    const auto weight = [&](double distance) noexcept HBA_NONBLOCKING {
+        const double x = std::abs(distance) * scale;
         const auto k = static_cast<std::size_t>(x);
-        double w = kernel_[k] + (x - static_cast<double>(k)) * slope_[k];
+        return kernel_[k] + (x - static_cast<double>(k)) * slope_[k];
+    };
+    const auto add = [&](int i, double w) noexcept HBA_NONBLOCKING {
+        if (i < ring.written) {
+            const auto index = ring.indexAt(i);
+            signal += w * ring.data[index];
+            if (stereo)
+                right += w * rings_[band][1].data[index];
+        }
+        sum += w;
+    };
+    if (rate <= Reader::kMaxRate) {
+        for (int i = first; i <= last; ++i)
+            add(i, weight(i - delay));
+    } else {
         // A fast Splice can move further than sixteen samples per frame. Keep the
         // moving cutoff, taper the truncated support and bound the audio-thread work.
-        if (rate > Reader::kMaxRate) {
-            const double edge = 1.0 - taper * (i - delay) * (i - delay);
-            w *= edge * edge * edge * edge;
+        const double ratio = Reader::kMaxRate / rate;
+        const double taper = (1.0 - ratio * ratio) / (radius * radius);
+        for (int i = first; i <= last; ++i) {
+            const double distance = i - delay;
+            const double edge = 1.0 - taper * distance * distance;
+            add(i, weight(distance) * (edge * edge * edge * edge));
         }
-        signal += w * ring.atOffset(i);
-        sum += w;
     }
+    if (stereo)
+        paired->taps[paired->used++] = {delay, rate, static_cast<float>(right / sum)};
     return static_cast<float>(signal / sum);
 }
 
@@ -479,10 +516,11 @@ double Engine::airSample(std::size_t band, std::size_t ch, bool linked, ReadMode
     return gain * voice.hp2.highpass(coefs.second, voice.hp1.highpass(coefs.first, sample));
 }
 
-float Engine::processHead(std::size_t band, std::size_t ch, bool linked, double targetDelay, double targetVel,
+float Engine::processHead(std::size_t band, std::size_t ch, StereoReads* paired, double targetDelay, double targetVel,
                           double scanSpeed, ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples,
                           double grainSamples, double grainShimmer, double flutterSamples,
                           double jumpThreshold) noexcept HBA_NONBLOCKING {
+    const bool linked = paired != nullptr;
     const auto& ring = rings_[band][ch];
     auto& head = heads_[band][ch];
     const double maxD = static_cast<double>(maxDelaySamples_ - 8);
@@ -537,14 +575,17 @@ float Engine::processHead(std::size_t band, std::size_t ch, bool linked, double 
         head.stopBlend += headSmoothing_ * (stationary - head.stopBlend);
         return static_cast<float>(sample + head.stopBlend * (dcFree - sample));
     };
+    const auto sample = [&](double delay, double speed) noexcept HBA_NONBLOCKING {
+        return readSample(band, ch, paired, delay, speed);
+    };
     const auto readTape = [&]() noexcept HBA_NONBLOCKING -> float {
-        const float mainSample = readSample(ring, delayWithFlutter, readSpeed);
+        const float mainSample = sample(delayWithFlutter, readSpeed);
         if (head.xfadePos >= 1.0)
             return tape(mainSample);
         // Outgoing head coasts smoothly at its pre-jump playback velocity (dDelay/dn = 1 - vel).
         const double previous = head.altDelay;
         head.altDelay = std::clamp(head.altDelay + (1.0 - head.altVel), 0.0, maxD);
-        const float altSample = readSample(ring, head.altDelay, 1.0 + (previous - head.altDelay));
+        const float altSample = sample(head.altDelay, 1.0 + (previous - head.altDelay));
         const double angle = head.xfadePos * (0.5 * hba::dsp::kPi);
         const float gMain = static_cast<float>(std::sin(angle));
         const float gAlt = static_cast<float>(std::cos(angle));
@@ -585,6 +626,9 @@ float Engine::processHead(std::size_t band, std::size_t ch, bool linked, double 
         // Put the loudest part of each grain on the requested moment. Reserve only
         // the additional headroom needed to finish a rising grain without reading ahead.
         const double travel = pitchMix == 0.0 ? 0.0 : std::clamp(readSpeed, -4.0, 4.0);
+        // A sweep passing through the centre should not reset the matching phase.
+        const bool straight = ratio == 1.0 && std::abs(travel - 1.0) < 1.0e-9;
+        head.unisonPhase = straight ? std::min(1.0, head.unisonPhase + step) : 0.0;
         const auto atCentre = [&](double speed, double phase, double room) noexcept HBA_NONBLOCKING {
             const double lead = (0.5 - phase) * gLen;
             return std::clamp(anchorDelay + (speed - travel) * lead, room, maxD);
@@ -616,8 +660,12 @@ float Engine::processHead(std::size_t band, std::size_t ch, bool linked, double 
                 const double headRoom = std::max(0.0, ratio - 1.0) * (1.0 - ph) * gLen;
                 double baseDelay = atCentre(ratio, ph, headRoom);
                 const std::size_t peer = g < 2 ? 1 - g : (head.grainPhase >= 0.25 && head.grainPhase < 0.75 ? 0 : 1);
-                if (linked && ch == 1 && g < left.activeGrains && left.grainPhase == head.grainPhase &&
-                    left.readDelay == head.readDelay) {
+                // At unison on a straight path each new grain can land on the exact tape position.
+                // Matching the outgoing grain instead can keep its old phase offset indefinitely.
+                if (head.unisonPhase >= 0.125) {
+                    baseDelay = anchorDelay;
+                } else if (linked && ch == 1 && g < left.activeGrains && left.grainPhase == head.grainPhase &&
+                           left.readDelay == head.readDelay) {
                     baseDelay = left.grainDelay[g];
                 } else if (peer < g || peer < head.activeGrains) {
                     const double peerDelay = head.grainDelay[peer] + (peer > g ? delayDelta : 0.0);
@@ -629,7 +677,7 @@ float Engine::processHead(std::size_t band, std::size_t ch, bool linked, double 
                 head.grainDelay[g] = std::clamp(head.grainDelay[g] + delayDelta, 0.0, maxD);
             }
             const double win = 0.5 - 0.5 * std::cos(2.0 * hba::dsp::kPi * ph);
-            out += gains[g / 2] * win * readSample(ring, head.grainDelay[g], ratio);
+            out += gains[g / 2] * win * sample(head.grainDelay[g], ratio);
         }
         head.activeGrains = count;
 
@@ -649,7 +697,7 @@ float Engine::processHead(std::size_t band, std::size_t ch, bool linked, double 
                 head.shimmerDelay = std::clamp(head.shimmerDelay + (1.0 - shimRatio), 0.0, maxD);
             }
             const double win = 0.5 - 0.5 * std::cos(2.0 * hba::dsp::kPi * ph);
-            out = out * (1.0 - 0.25 * shimmer) + shimmer * win * readSample(ring, head.shimmerDelay, shimRatio);
+            out = out * (1.0 - 0.25 * shimmer) + shimmer * win * sample(head.shimmerDelay, shimRatio);
         } else {
             head.shimmerActive = false;
         }
@@ -1151,9 +1199,11 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         flutterPhase_ += flutInc;
         if (flutterPhase_ > 2.0 * hba::dsp::kPi)
             flutterPhase_ -= 2.0 * hba::dsp::kPi;
-        const double flutterL = maxFlutterSamples * (0.65 * std::sin(wowPhase_) + 0.35 * std::sin(flutterPhase_));
-        const double flutterR =
-            maxFlutterSamples * (0.65 * std::sin(wowPhase_ + 1.1) + 0.35 * std::sin(flutterPhase_ + 1.9));
+        double flutterL = 0.0, flutterR = 0.0;
+        if (tapeFlutter != 0.0) {
+            flutterL = maxFlutterSamples * (0.65 * std::sin(wowPhase_) + 0.35 * std::sin(flutterPhase_));
+            flutterR = maxFlutterSamples * (0.65 * std::sin(wowPhase_ + 1.1) + 0.35 * std::sin(flutterPhase_ + 1.9));
+        }
 
         engageGain_ += engageCoef * (engageTarget - engageGain_);
         if (shot && slotEngaged_ && (oneShotRemainingQ_ -= quartersPerSample) <= 1.0e-10) {
@@ -1172,7 +1222,9 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         const double airAmount = airReturn_.next();
         if (airEdge_.remaining)
             airCoefs = hba::dsp::Bw4Coefs::fromPrewarped(airEdge_.next());
-        const auto read = [&](const Splice::Head& position, int band, int ch) noexcept HBA_NONBLOCKING {
+        const bool linked = !hasStereoSlip && tapeFlutter == 0.0;
+        const auto read = [&](const Splice::Head& position, int band, int ch,
+                              StereoReads& reads) noexcept HBA_NONBLOCKING {
             const bool split = band != full;
             const auto bi = static_cast<std::size_t>(band);
             const auto ci = static_cast<std::size_t>(ch);
@@ -1191,10 +1243,9 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
                 const double maxD = static_cast<double>(maxDelaySamples_ - 8);
                 scanSpeed = std::min(delay * samplesPerQuarter, maxD) - std::min(target, maxD);
             }
-            const bool linked = !hasStereoSlip && tapeFlutter == 0.0;
-            const double main = processHead(bi, ci, linked, target, clockSpeed(position.velocity), scanSpeed, readMode,
-                                            pitchRatio, inertiaCoef, declickSamples, grainSamples, grainDensity,
-                                            ch == 0 ? flutterL : flutterR, jumpThreshold);
+            const double main = processHead(bi, ci, linked ? &reads : nullptr, target, clockSpeed(position.velocity),
+                                            scanSpeed, readMode, pitchRatio, inertiaCoef, declickSamples, grainSamples,
+                                            grainDensity, ch == 0 ? flutterL : flutterR, jumpThreshold);
             if (split && band != 2)
                 return main;
             return main + airSample(bi, ci, linked, readMode, pitchRatio, smoothVelCoef, airAmount, airCoefs);
@@ -1227,8 +1278,9 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
                                                                depth, scale, scrubOffset, lane)
                                                  : leftHead;
             const bool entering = !heads_[bi][0].primed;
-            double bL = read(leftHead, b, 0);
-            double bR = read(rightHead, b, 1);
+            StereoReads reads;
+            double bL = read(leftHead, b, 0, reads);
+            double bR = read(rightHead, b, 1, reads);
             const double gL = splice.gain(slot, donor, phaseL, gate, lane);
             const double gR = hasStereoSlip ? splice.gain(slot, donor, phaseR, gate, lane) : gL;
             auto& gain = gateSmoothState_[bi];
@@ -1297,7 +1349,9 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         // Oversampled ADAA2 Drive + 23-Model Studio Filter stage.
         os_[0].up(static_cast<float>(wetL), osBufL.data());
         os_[1].up(static_cast<float>(wetR), osBufR.data());
-        for (int k = 0; k < qualityFactor_; ++k) {
+        const bool toneActive = filtering || drive > 1.0e-6;
+        const int toneSamples = toneActive ? qualityFactor_ : 0;
+        for (int k = 0; k < toneSamples; ++k) {
             double sL = static_cast<double>(osBufL[static_cast<std::size_t>(k)]);
             double sR = static_cast<double>(osBufR[static_cast<std::size_t>(k)]);
             if (drive > 1.0e-6) {
@@ -1311,7 +1365,6 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
             osBufL[static_cast<std::size_t>(k)] = static_cast<float>(sL);
             osBufR[static_cast<std::size_t>(k)] = static_cast<float>(sR);
         }
-        const bool toneActive = filtering || drive > 1.0e-6;
         wetL = static_cast<double>(os_[0].down(osBufL.data(), toneActive));
         wetR = static_cast<double>(os_[1].down(osBufR.data(), toneActive));
 
