@@ -421,6 +421,9 @@ def make_bank(theme: str, hero: tuple[str, str, str] | None = None, hero_pitch: 
 # Macro gesture library: each gesture is guaranteed audible across both halves of travel and level-safe.
 # Single capitalised word <= 9 letters.
 GESTURES = {
+    "Echo": "traceDelay 1.0",
+    "Lag": "traceGlide 1.0, tilt -0.54",
+    "Catch": "traceDelay -0.92, gateDepth 0.42",
     "Sustain": "hitTail 0.86",
     "Pluck": "hitTail -0.92",
     "Smaller": "bodyShift 1.0",
@@ -2091,8 +2094,203 @@ HITS = [
 ]
 
 
+TRACES = [
+    (
+        "73-ghost-cymbals",
+        "Ghost Cymbals",
+        "Traces",
+        ("default", ("Forward", "clean", "pump"), 0.0),
+        {
+            "traceHead": "Pad 4",
+            "traceGlide": 12.0,
+            "filterOn": True,
+            "filterModel": "Ladder 12",
+            "filterCutoff": 650.0,
+            "filterRes": 0.32,
+            "outputGain": 4.1,
+            "mix": 0.91,
+        },
+        "Echo Lag Bright Swing Gate Grit Shade Blend",
+        [route("Tape Bright", "filterCutoff", 0.86), route("Tape Level", "drive", 0.21)],
+    ),
+    (
+        "74-shadow-singer",
+        "Shadow Singer",
+        "Traces",
+        ("default", ("Shadow", "clean", "breath"), 0.0),
+        {
+            "traceHead": "Live",
+            "traceDelay": 0.5,
+            "traceGlide": 32.0,
+            "readMode": "Formant",
+            "pitchShift": 7.0,
+            "bodyShift": -2.0,
+            "mix": 0.72,
+            "outputGain": 2.0,
+        },
+        "Echo Catch Grow Octave Lag Air Gate Blend",
+        [route("Tape Pitch", "pitchShift", -0.6, via="Tape Tone"), route("Tape Tone", "bodyShift", 0.26)],
+    ),
+    (
+        "75-split-seam",
+        "Split Seam",
+        "Traces",
+        ("default", ("Thread", "half", "trance16"), 0.0),
+        {
+            "traceHead": "Live",
+            "traceGlide": 48.0,
+            "multiband": True,
+            "lowTime": 0.0,
+            "lowGate": 0.0,
+            "midGate": 0.38,
+            "subMono": True,
+            "gateDepth": 0.18,
+            "mix": 0.85,
+            "outputGain": 1.6,
+        },
+        "Lag Warp Slip Gate Swing Grit Punch Air",
+        [
+            route("Tape Pan", "stereoSlip", -0.48),
+            route("Tape Width", "highTime", -0.85),
+            route("Tape Width", "gateDepth", 0.8),
+            route("Tape Bright", "tilt", 0.38),
+        ],
+    ),
+    (
+        "76-paper-shutter",
+        "Paper Shutter",
+        "Traces",
+        ("default", ("Paper", "clean", "chop8"), 0.0),
+        {"traceHead": "Pad 2", "traceGlide": 4.0, "gateDepth": 0.96, "drive": 0.14, "mix": 0.97, "outputGain": 1.2},
+        "Echo Lag Open Swing Punch Grit Shade Blend",
+        [route("Tape Level", "gateDepth", -0.94), route("Tape Bright", "drive", 0.54)],
+    ),
+    (
+        "77-breath-index",
+        "Breath Index",
+        "Traces",
+        ("default", ("Exhale", "half", "breath"), 0.0),
+        {
+            "traceHead": "Tape",
+            "traceGlide": 23.0,
+            "readMode": "Formant",
+            "gateDepth": 0.14,
+            "filterOn": True,
+            "filterModel": "LP 12",
+            "filterCutoff": 7200.0,
+            "filterRes": 0.15,
+            "mix": 0.83,
+            "outputGain": 2.8,
+        },
+        "Echo Lag Shrink Warp Gate Fifth Air Blend",
+        [
+            route("Tape Tone", "bodyShift", -0.48),
+            route("Tape Tone", "filterCutoff", -0.47),
+            route("Tape Bright", "airReturn", 0.8),
+        ],
+    ),
+    (
+        "78-sidewinder",
+        "Sidewinder",
+        "Traces",
+        ("default", ("Orbit", "halfBounce", "offbeat"), 0.0),
+        {
+            "traceHead": "Pad 3",
+            "traceGlide": 68.0,
+            "spliceSlot": "Slot 4",
+            "spliceCenter": 0.48,
+            "spliceWidth": 0.6,
+            "spliceAmount": 0.58,
+            "platterInertia": 8.0,
+            "mix": 0.79,
+            "outputGain": 1.8,
+        },
+        "Lag Warp Gate Widen Mirror Grit Swing Blend",
+        [
+            route("Tape Pan", "spliceCenter", 0.48),
+            route("Tape Width", "spliceSpread", 0.91),
+            route("Tape Level", "spliceAmount", 0.46),
+        ],
+    ),
+    (
+        "79-pitch-lantern",
+        "Pitch Lantern",
+        "Traces",
+        ("default", ("Glint", "revBeat", "chop8"), 0.0),
+        {
+            "traceHead": "Tape",
+            "traceGlide": 18.0,
+            "filterOn": True,
+            "filterModel": "Ladder 12",
+            "filterCutoff": 1800.0,
+            "filterRes": 0.41,
+            "mix": 0.86,
+            "outputGain": 5.6,
+        },
+        "Echo Lag Warp Gate Mirror Bright Grit Blend",
+        [
+            route("Tape Pitch", "filterCutoff", 0.42, via="Tape Tone"),
+            route("Tape Bright", "filterRes", 0.34),
+            route("Tape Tone", "drive", 0.29),
+        ],
+    ),
+    (
+        "80-receding-ink",
+        "Receding Ink",
+        "Traces",
+        ("default", ("Wash", "stutter8", "beat4"), 0.0),
+        {
+            "traceHead": "Pad 6",
+            "traceDelay": 0.25,
+            "traceGlide": 34.0,
+            "gateDepth": 0.64,
+            "filterOn": True,
+            "filterModel": "LP 12",
+            "filterCutoff": 4100.0,
+            "mix": 0.89,
+            "outputGain": 1.1,
+        },
+        "Echo Catch Lag Warp Slip Swing Grit Air",
+        [
+            route("Tape Level", "traceDelay", 0.51),
+            route("Tape Bright", "filterCutoff", -0.6),
+            route("Tape Level", "gateDepth", -0.59),
+            route("Tape Tone", "drive", 0.34),
+        ],
+    ),
+]
+
+
 # Level compensation depends on where the tape stops and on the preset's crossover.
 VOICINGS = {
+    "73-ghost-cymbals": {
+        "Bright": "filterCutoff 0.42, tilt 0.55, outputGain -0.07",
+        "Blend": "mix -0.72, outputGain -0.22",
+    },
+    "74-shadow-singer": {
+        "Echo": "traceDelay 1.0, pitchShift -0.292, outputGain -0.14",
+        "Grow": "bodyShift -0.9, tilt -0.46",
+        "Octave": "pitchShift 0.5, grainDensity 0.45, outputGain -0.04",
+    },
+    "75-split-seam": {"Gate": "gateDepth 0.88, highGate -0.29, midGate 0.59"},
+    "78-sidewinder": {"Lag": "traceGlide 1.0, tilt -0.36"},
+    "76-paper-shutter": {
+        "Lag": "traceGlide 1.0, tilt -0.36",
+        "Open": "gateDepth -0.82, tilt 0.55, outputGain -0.11",
+        "Swing": "cycleSwing 0.92, cyclePhase 0.23, traceDelay 0.75, tilt 0.42",
+        "Punch": "transientKeep 0.85, tilt 0.53",
+        "Blend": "mix -0.72, outputGain -0.26, tilt -0.46",
+    },
+    "77-breath-index": {"Echo": "traceDelay 1.0, cyclePhase -0.25"},
+    "79-pitch-lantern": {
+        "Echo": "traceDelay 1.0, cyclePhase 0.25",
+        "Gate": "gateDepth 0.98, tilt -0.54, outputGain -0.05",
+        "Blend": "mix -0.72, outputGain -0.37",
+    },
+    "80-receding-ink": {
+        "Echo": "traceDelay 1.0, cyclePhase -0.375",
+        "Catch": "traceDelay -0.92, gateDepth 0.42, filterCutoff 0.29",
+    },
     "02-angel-octave-chop": {"Warp": "timeDepth -0.85, outputGain -0.06"},
     "06-vinyl-deck-performer": {"Inertia": "platterInertia 0.78, tilt -0.35, outputGain -0.15"},
     "34-four-floor-pump": {"Split": "lowSplit 0.45, highSplit -0.35, stereoSlip 0.35, outputGain -0.06"},
@@ -2131,6 +2329,7 @@ def generate(renderer: Path, work: Path) -> None:
     patches.extend(AIR_RETURNS)
     patches.extend(BODIES)
     patches.extend(HITS)
+    patches.extend(TRACES)
     for stem, name, category, bank_spec, overrides, gestures, extra_routes in patches:
         theme, hero, hero_pitch = bank_spec
         data: dict = {

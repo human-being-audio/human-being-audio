@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "panels.h"
+#include "tile.h"
 
 #include <hba/kit/controls.h>
 #include <hba/kit/hotspot.h>
@@ -17,10 +18,10 @@ using hba::ui::colour::withAlpha;
 
 int editSlot(const Context& ctx) { return hba::kit::choiceOf(ctx, ParamId::slot); }
 
-class ShapeTile final : public hba::kit::Hotspot, public hba::ui::HasNoMenu {
+class ShapeTile final : public Tile {
   public:
     ShapeTile(Context& ctx, int column)
-        : Hotspot(
+        : Tile(
               ctx,
               [&ctx, column] {
                   const int index = ctx.shapeBank * kShapesPerBank + column;
@@ -33,9 +34,7 @@ class ShapeTile final : public hba::kit::Hotspot, public hba::ui::HasNoMenu {
                   ctx.model.applyShapes(editSlot(ctx), ctx.shapeBank * kShapesPerBank + column, ctx.gateLayer,
                                         ctx.paired, false);
               }),
-          ctx_(ctx), column_(column) {
-        setIgnoresMouseEvents(false, false);
-    }
+          column_(column) {}
 
     void update(const SlotData& slot) {
         const int index = ctx_.shapeBank * kShapesPerBank + column_;
@@ -72,23 +71,6 @@ class ShapeTile final : public hba::kit::Hotspot, public hba::ui::HasNoMenu {
         if (press_.lift(*this, e) && held_ == target())
             activate();
     }
-    void focusChanged(bool focused, bool clicked) override {
-        Hotspot::focusChanged(focused, clicked);
-        if (focused && (clicked || hba::ui::FocusVisibility::pressing))
-            ctx_.pointerTile = column_;
-        else if (focused && hba::ui::FocusVisibility::tabbing)
-            ctx_.pointerTile = -1;
-    }
-    bool keyPress(const visage::KeyEvent& key) override {
-        using K = visage::KeyCode;
-        const auto code = key.keyCode();
-        if (ctx_.pointerTile == column_ && (code == K::Space || code == K::Return))
-            return false;
-        if (!key.isMainModifier() && (code == K::Left || code == K::Right || code == K::Up || code == K::Down))
-            ctx_.pointerTile = -1;
-        return Hotspot::keyPress(key);
-    }
-
     void draw(visage::Canvas& canvas) override {
         const auto& t = ctx_.theme;
         const auto px = [this](float x) { return ctx_.px(x); };
@@ -150,7 +132,6 @@ class ShapeTile final : public hba::kit::Hotspot, public hba::ui::HasNoMenu {
         return {editSlot(ctx_), ctx_.shapeBank, ctx_.gateLayer, ctx_.paired, ctx_.model.slotsRevision()};
     }
     Target held_{};
-    Context& ctx_;
     int column_;
     int index_ = -1;
     bool selected_ = false, hover_ = false;

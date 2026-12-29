@@ -112,12 +112,13 @@ class LiveLayouts(unittest.TestCase):
         for bank, keys in (
             (3, "slot spliceSlot padScan spliceCenter spliceAmount spliceGate mix outputGain"),
             (5, "spliceWidth spliceEdge spliceOffset spliceSpread timeDepth gateDepth stereoSlip transientKeep"),
+            (6, "traceHead traceDelay traceGlide hitLead hitTail bodyShift airEdge airReturn"),
         ):
             with self.subTest(bank=bank):
                 self.assertEqual(
                     ids[8 * (bank - 1) : 8 * bank],
                     list(map(live.parameter_id, keys.split())),
-                    "Keep both pad selectors and the graph axes together, with window shape and depths in bank 5",
+                    "Keep the Splice controls in banks 3 and 5 and the tape readers together in bank 6",
                 )
 
     def test_pilot_layout_and_non_destructive_install(self):

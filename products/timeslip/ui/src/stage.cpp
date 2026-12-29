@@ -43,6 +43,7 @@ struct Station {
 constexpr std::array<Station, kStationCount> kStations{{
     {"Shapes", Focus::shapes},
     {"Splice", Focus::splice},
+    {"Traces", Focus::traces},
     {"Time", Focus::time},
     {"Bands", Focus::bands},
     {"Gate", Focus::gate},
@@ -78,6 +79,9 @@ std::string stationValue(Context& ctx, Focus f) {
         return std::string(bankName(ctx.gateLayer, ctx.shapeBank)) + (ctx.paired      ? "  /  Pair"
                                                                       : ctx.gateLayer ? "  /  Gate"
                                                                                       : "  /  Time");
+    case Focus::traces:
+        return m.format(ParamId::traceHead, m.get(ParamId::traceHead)) + "  /  " +
+               std::string(kModSources[kTraceFirst + static_cast<std::size_t>(ctx.traceLane)].tag);
     case Focus::splice:
         return "Pad " + scanLabel(scanPosition(ctx)) + "   " + pct(m.effective(ParamId::spliceAmount)) + "  /  " +
                pct(m.effective(ParamId::spliceGate));
@@ -422,6 +426,12 @@ class SlipCanvas final : public Panel {
             const float headX = area.x + std::clamp(eng.cyclePhase, 0.0f, 1.0f) * area.width;
             vline(canvas, headX, area.y, area.height, std::max(1.0f, px(1.25f)), withAlpha(t.ink, 0.42f));
 
+            if (context_.focus == Focus::traces && eng.traces.count && eng.traces.delayBeats < cycQ) {
+                const float pos = area.x + eng.traces.readPhase * area.width;
+                vline(canvas, pos, area.y, area.height * 0.5f, px(1.6f), bandColour(0));
+                canvas.setColor(bandColour(0));
+                canvas.circle(pos - px(3.5f), midY - px(3.5f), px(7));
+            }
             const float beadYL =
                 area.y + std::clamp(editingGate_ ? 1.0f - eng.gateGain : eng.readDelayNorm, 0.0f, 1.0f) * area.height;
             const float beadYR = area.y + std::clamp(eng.readDelayNormR, 0.0f, 1.0f) * area.height;
@@ -682,7 +692,8 @@ class SlotMatrix final : public Panel {
             return false;
         focusCue_.keyboardUsed();
         auto& m = context_.model;
-        const int cur = std::clamp(static_cast<int>(std::lround(m.get(ParamId::slot))), 0, kSlotCount - 1);
+        const int tracing = hba::kit::choiceOf(context_, ParamId::traceHead) - 2;
+        const int cur = context_.tracePads && tracing >= 0 ? tracing : hba::kit::choiceOf(context_, ParamId::slot);
         if (code == K::Return && key.isShiftDown()) {
             if (!key.isRepeat()) {
                 const auto r = padRect(cur);
@@ -692,6 +703,11 @@ class SlotMatrix final : public Panel {
         }
         if (code == K::Return) {
             if (!key.isRepeat()) {
+                if (context_.tracePads) {
+                    selectAndPress(cur);
+                    releasePad();
+                    return true;
+                }
                 keyboardSlot_ = cur;
                 m.pressStagePad(cur, true);
                 redraw();
@@ -707,9 +723,10 @@ class SlotMatrix final : public Panel {
             next = (cur + kSlotCount - columns()) % kSlotCount;
         else if (code == K::Down)
             next = (cur + columns()) % kSlotCount;
-        m.begin(ParamId::slot);
-        m.set(ParamId::slot, static_cast<float>(next));
-        m.end(ParamId::slot);
+        const auto target = context_.tracePads ? ParamId::traceHead : ParamId::slot;
+        m.begin(target);
+        m.set(target, static_cast<float>(next + (context_.tracePads ? 2 : 0)));
+        m.end(target);
         redraw();
         return true;
     }
@@ -764,6 +781,14 @@ class SlotMatrix final : public Panel {
             canvas.setColor(fillCol);
             canvas.roundedRectangle(r.x, r.y, r.w, r.h, px(5.0f));
 
+            const bool tracePad =
+                context_.focus == Focus::traces && i + 2 == hba::kit::choiceOf(context_, ParamId::traceHead);
+            if (tracePad) {
+                hline(canvas, r.x + px(5), r.y + r.h - px(2), r.w - px(10), px(2), bandColour(0));
+                if (r.w >= px(74) && !borrow)
+                    caps(canvas, context_, "READ", r.x, r.y + px(3), px(11), 1, 7.5f, visage::Font::kCenter, r.w,
+                         bandColour(0));
+            }
             const unsigned borderCol = isQueued     ? bandColour(0)
                                        : isLive     ? t.accent
                                        : isSelected ? withAlpha(t.accent, 0.65f)
@@ -879,12 +904,17 @@ class SlotMatrix final : public Panel {
     void selectAndPress(int slot) {
         auto& m = context_.model;
         if (!pressed_) {
-            m.begin(ParamId::slot);
+            reading_ = context_.tracePads;
+            m.begin(reading_ ? ParamId::traceHead : ParamId::slot);
             pressed_ = true;
         }
         pressedSlot_ = slot;
-        m.set(ParamId::slot, static_cast<float>(slot));
-        m.pressStagePad(slot, true);
+        if (reading_)
+            m.set(ParamId::traceHead, static_cast<float>(slot + 2));
+        else {
+            m.set(ParamId::slot, static_cast<float>(slot));
+            m.pressStagePad(slot, true);
+        }
         redraw();
     }
 
@@ -892,8 +922,10 @@ class SlotMatrix final : public Panel {
         if (!pressed_)
             return;
         auto& m = context_.model;
-        m.pressStagePad(pressedSlot_, false);
-        m.end(ParamId::slot);
+        if (!reading_)
+            m.pressStagePad(pressedSlot_, false);
+        m.end(reading_ ? ParamId::traceHead : ParamId::slot);
+        reading_ = false;
         pressed_ = false;
         pressedSlot_ = -1;
         redraw();
@@ -906,6 +938,7 @@ class SlotMatrix final : public Panel {
         k(context_.gateLayer ? 1 : 0)(context_.paired ? 1 : 0)(static_cast<int>(context_.focus))(
             m.get(ParamId::spliceSlot));
         k(m.effective(ParamId::spliceAmount))(m.effective(ParamId::spliceGate))(m.effective(ParamId::padScan));
+        k(m.get(ParamId::traceHead))(context_.tracePads ? 1 : 0);
         k(m.get(ParamId::slot))(m.get(ParamId::midiNotes))(m.effective(ParamId::gateDepth));
         k(static_cast<int>(m.slotsRevision() & 0xFFFFu));
         k(m.sounding() ? 1 : 0)(eng.activeSlot)(eng.queuedSlot)(eng.slotEngaged ? 1 : 0)(hover_);
@@ -917,6 +950,7 @@ class SlotMatrix final : public Panel {
         visage::PopupMenu menu;
         menu.addOption(100, "Start Pad Scan here");
         menu.addOption(101, "Edit shapes on this pad");
+        menu.addOption(102, "Read traces from this pad");
         menu.addBreak();
         visage::PopupMenu pMenu("Slot pitch offset");
         constexpr std::array<int, 7> kPitchOpts{{-12, -7, -5, 0, 5, 7, 12}};
@@ -935,7 +969,15 @@ class SlotMatrix final : public Panel {
             constexpr std::array<int, 7> kOpts{{-12, -7, -5, 0, 5, 7, 12}};
             if (id == 1)
                 context_.model.resetSlotClean(slot);
-            else if (id == 100 || id == 101) {
+            else if (id == 102) {
+                auto& model = context_.model;
+                if (hba::kit::choiceOf(context_, ParamId::traceHead) != slot + 2) {
+                    model.begin(ParamId::traceHead);
+                    model.set(ParamId::traceHead, static_cast<float>(slot + 2));
+                    model.end(ParamId::traceHead);
+                }
+                context_.openStation(Focus::traces);
+            } else if (id == 100 || id == 101) {
                 const auto param = id == 100 ? ParamId::spliceSlot : ParamId::slot;
                 auto& m = context_.model;
                 if (hba::kit::choiceOf(context_, param) != slot) {
@@ -958,7 +1000,7 @@ class SlotMatrix final : public Panel {
 
     hba::ui::FocusVisibility focusCue_;
     int keyboardSlot_ = -1;
-    bool pressed_ = false;
+    bool pressed_ = false, reading_ = false;
     int pressedSlot_ = -1;
     int hover_ = -1;
     float drawnKey_ = -1.0f;
@@ -1073,7 +1115,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         y += row;
         const float tabW = w / static_cast<float>(touchTabs_.size());
         for (std::size_t i = 0; i < touchTabs_.size(); ++i)
-            touchTabs_[i]->setBounds(x + static_cast<float>(i) * tabW + 1.0f, y + 1.0f, tabW - 2.0f, row - 2.0f);
+            touchTabs_[i]->setBounds(x + static_cast<float>(i) * tabW, y + 1.0f, tabW, row - 2.0f);
     }
 
     void touchLayout(float w) {
@@ -1245,6 +1287,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     float drawKey() {
         Key k;
         k(static_cast<int>(context_.focus))(pictureKey(context_));
+        k(context_.traceLane)(context_.model.get(ParamId::traceHead));
         k(context_.gateLayer ? 1 : 0)(context_.paired ? 1 : 0)(context_.shapeBank);
         return k.asFloat();
     }

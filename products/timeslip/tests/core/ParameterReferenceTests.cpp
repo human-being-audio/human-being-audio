@@ -16,6 +16,8 @@ std::string sectionOf(const tl::ParamSpec& spec, std::size_t) {
         return "Macros";
     case Section::time:
         return "Time";
+    case Section::traces:
+        return "Traces";
     case Section::splice:
         return "Splice";
     case Section::bands:

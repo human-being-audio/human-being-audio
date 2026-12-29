@@ -6,6 +6,7 @@
 #include "tl/modulators.h"
 #include "tl/params.h"
 #include "tl/tape_hits.h"
+#include "tl/tape_traces.h"
 #include "tl/telemetry.h"
 #include "tl/timeslip_math.h"
 #include "tl/tone_filter.h"
@@ -230,6 +231,7 @@ class Engine {
 
     // Onset detector for Transient Keep
     TapeHits hits_;
+    TapeTraces traces_;
     double hitRemaining_ = 0.0;
     std::array<int, 16> matchTaps_{};
     double onsetFast_ = 0.0;

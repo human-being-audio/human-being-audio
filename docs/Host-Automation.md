@@ -27,7 +27,9 @@ For another knob or fader, right-click the target, choose **Learn MIDI CC**, the
 
 ### Moving between pads in Timeslip
 
-In the Timeslip VST3 default and Rack, bank 3 puts Slot, Splice Slot, Pad Scan, Splice Center, Splice Time and Splice Gate before Mix and Output. Bank 5 has the four remaining Splice controls followed by Time Depth, Gate Depth, Stereo Slip and Transient Keep.
+In the Timeslip VST3 default and Rack, bank 3 puts Slot, Splice Slot, Pad Scan, Splice Center, Splice Time and Splice Gate before Mix and Output. Bank 5 has the four remaining Splice controls followed by Time Depth, Gate Depth, Stereo Slip and Transient Keep. Bank 6 groups Trace Head, Trace Delay and Trace Glide with Hit Lead, Hit Tail, Body Shift, Air Edge and Air Return.
+
+Load **Ghost Cymbals** and open **Traces**. Choose **Trace pads** and drag across the pads to record **Trace Head** while keeping Slot still. The Head menu also offers Live and Tape. Only the filter and drive borrow the reverse move. Record **Trace Delay** to offset the sources in beats and **Trace Glide** to round off the jumps. For a repeating automation shape, hold the view and print a trace to Motion. This replaces the selected Motion curve and resets its clock. Route that Motion source to the destination, then automate its amount. The session saves the curve, never the recorded input.
 
 Put a different pair of shapes on each pad. Record **Slot** for the playing pad and **Splice Slot** for the start of the scan. On **Splice**, choose **Time**, **Gate** or **Scan**. If you use your own layout, enable Configure in Live and drag inside the graph to expose **Splice Center** horizontally and **Splice Time**, **Splice Gate** or **Pad Scan** vertically. **Splice Width**, **Splice Edge**, **Splice Offset** and **Splice Spread** have their own lanes. The shapes themselves travel with the preset or session.
 

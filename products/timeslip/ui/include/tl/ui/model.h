@@ -55,6 +55,35 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual hba::dsp::Curve modCurve(int mod) const = 0;
     virtual void setModCurve(int mod, const hba::dsp::Curve& curve) = 0;
 
+    bool printTrace(const TraceRoll& roll, std::size_t lane, int beats, int mod) {
+        if (mod < 0 || mod >= kModCount || slotEditing())
+            return false;
+        const auto c = traceCurve(roll, lane, beats);
+        if (c.count < 2)
+            return false;
+        beginCurveEdit();
+        const auto write = [&](ModField field, float v) {
+            const auto id = tl::modParam(mod, field);
+            if (get(id) == v)
+                return;
+            beginJoined(id);
+            set(id, v);
+            end(id);
+        };
+        // A follower edits its leader. Detach this lane before touching its clock or shape.
+        write(ModField::follow, 0);
+        write(ModField::mode, 0);
+        write(ModField::phase, 0);
+        write(ModField::speed, 1);
+        write(ModField::swing, hba::dsp::kLaneSwingMin);
+        setCurveQuarters(mod, beats);
+        setModCurve(mod, c);
+        playCurve(mod);
+        write(ModField::on, 1);
+        endCurveEdit();
+        return true;
+    }
+
     // 12-slot Time & Gate curve bank with single-step undo boundaries.
     virtual SlotData slotData(int index) const = 0;
     virtual void setSlotData(int index, const SlotData& data) = 0;

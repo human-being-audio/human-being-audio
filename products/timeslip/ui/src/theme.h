@@ -44,8 +44,8 @@ inline unsigned bandColour(int band) {
 
 inline unsigned gateColour() { return hba::kit::oklchArgb(kGateHue, 0.76f, 0.145f); }
 
-enum class Focus { time, bands, gate, tone, output, shapes, splice, motion, library };
-inline constexpr int kStationCount = 7;
+enum class Focus { time, bands, gate, tone, output, shapes, splice, traces, motion, library };
+inline constexpr int kStationCount = 8;
 static_assert(static_cast<int>(Focus::motion) == kStationCount);
 inline constexpr int kMatrixTab = kModCount;
 inline constexpr int kResponsesTab = kModCount + 1;
@@ -56,6 +56,8 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
         selectedSource = static_cast<int>(ModSource::macro1);
         openSource = [this, open = std::move(openSource)](int source) {
             requested = static_cast<ModSource>(source);
+            if (isTrace(requested))
+                traceLane = source - static_cast<int>(kTraceFirst);
             open(source);
         };
         isSourceOpen = [this, shown = std::move(isSourceOpen)](int source) {
@@ -65,6 +67,8 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
                 return false;
             if (source == static_cast<int>(ModSource::platter) && timeAxis != 0)
                 return false;
+            if (isTrace(static_cast<ModSource>(source)))
+                return focus == Focus::traces && traceLane == source - static_cast<int>(kTraceFirst);
             return shown(source);
         };
         gateAxis = m.get(ParamId::hitLead) > 0.0f ? 1 : 0;
@@ -77,7 +81,13 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     bool gateLayer = false;
     bool paired = false;
     int shapeBank = 0;
-    int pointerTile = -1;
+    int traceLane = 0;
+    bool tracePads = false;
+    void focusChanged() override {
+        if (focus != Focus::traces)
+            tracePads = false;
+    }
+    const visage::Frame* pointerTile = nullptr;
     int spliceAxis = 0;
     int toneAxis = 0;
     int timeAxis = 0;

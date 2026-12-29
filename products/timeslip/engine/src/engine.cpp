@@ -89,6 +89,7 @@ void Engine::prepare(double sampleRate, int qualityFactor) {
     }
     maxDelaySamples_ = std::max(1024, (rings_[0][0].mask + 1) - 64);
 
+    traces_.prepare(maxDelaySamples_, sampleRate_);
     hits_.prepare(rings_[full][0].mask + 1, sampleRate_);
     // Close notes can cancel for a grain. Spread the observations across the beat
     // and keep the longest look back last for the tape bound in periodMatch.
@@ -137,6 +138,10 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     body_.reset();
     limiter_.reset();
     hits_.clear();
+    traces_.clear();
+    telemetry_.traces.clear();
+    for (std::size_t i = 0; i < kTraceCount; ++i)
+        telemetry_.source[kTraceFirst + i] = 0;
     hitRemaining_ = 0.0;
     telemetry_.hitRising = false;
     telemetry_.source[static_cast<std::size_t>(ModSource::tapeHit)] = 0.0f;
@@ -786,7 +791,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const auto moves = [](ModSource src) noexcept HBA_NONBLOCKING {
         return (src >= ModSource::mod1 && src <= ModSource::mod4) || src == ModSource::env ||
                src == ModSource::platter || src == ModSource::key || src == ModSource::brake ||
-               src == ModSource::tapeHit;
+               src == ModSource::tapeHit || isTrace(src);
     };
     bool usesWindow = false, movingRoute = false;
     const bool filterOn = params.on(ParamId::filterOn);
@@ -906,6 +911,8 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
     sources[static_cast<std::size_t>(ModSource::brake)] = brake_;
     // A hit can move its own head and tail. Use the previous tick to break that loop.
     sources[static_cast<std::size_t>(ModSource::tapeHit)] = hitRemaining_ * hitRemaining_;
+    for (std::size_t i = 0; i < kTraceCount; ++i)
+        sources[kTraceFirst + i] = traces_.values()[i];
     for (int k = 0; k < kMacroCount; ++k)
         sources[static_cast<std::size_t>(macroSource(k))] =
             std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
@@ -1023,6 +1030,11 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
     const double inertiaMs = static_cast<double>(played[ParamId::platterInertia]);
     const double inertiaCoef = inertiaMs <= 0.05 ? 1.0 : 1.0 - std::exp(-1.0 / (inertiaMs * 0.001 * sampleRate_));
     const double declickSamples = std::max(8.0, static_cast<double>(played[ParamId::declickMs]) * 0.001 * sampleRate_);
+    const int traceHead = played.choice(ParamId::traceHead);
+    const auto& controlPad = slots_[static_cast<std::size_t>(std::max(0, traceHead - 2))];
+    const double traceLength = controlPad.cycleOverride >= 0
+                                   ? effectiveCycleQuarters(controlPad.cycleOverride, cycleFeelIdx, cycleSpeed)
+                                   : cycleQuarters;
     const double hitLead = 0.001 * sampleRate_ * played[ParamId::hitLead];
     const double hitStep = 1000.0 / (sampleRate_ * static_cast<double>(played[ParamId::hitTail]));
     const double transientKeep = std::clamp(static_cast<double>(played[ParamId::transientKeep]), 0.0, 1.0);
@@ -1132,6 +1144,7 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
         const double dryAlignedL = dryAlign_[0].process(alignedL);
         const double dryAlignedR = dryAlign_[1].process(alignedR);
 
+        const bool traceTick = traces_.push(rawL, rawR);
         hits_.push(inL, inR);
         // Live onset detector for Transient Keep.
         const double instPeak = std::max(std::abs(inL), std::abs(inR));
@@ -1304,6 +1317,29 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
             wetR += weight * bR;
         }
 
+        if (traceTick) {
+            const auto band = splitMix >= 0.5 ? 1u : static_cast<std::size_t>(full);
+            double distance = traceHead == 0 ? heads_[band][0].readDelay : 0.0;
+            if (traceHead >= 2) {
+                const double pos = resolveCyclePhase(samplePpq, traceLength, cycleSwing, cyclePhaseDeg);
+                distance = samplesPerQuarter *
+                           evalBandDelayBeats(controlPad.timeCurve, pos, traceLength, 1., 1., BandScale::unity, 0.);
+            }
+            distance = std::clamp(distance + samplesPerQuarter * played[ParamId::traceDelay], 0.0,
+                                  static_cast<double>(maxDelaySamples_ - 8));
+            traces_.read(distance, played[ParamId::traceGlide]);
+            if (transport.playing || audioActive) {
+                auto& roll = telemetry_.traces;
+                roll.delayBeats = static_cast<float>(distance * quartersPerSample);
+                roll.voiced = traces_.voiced();
+                roll.readPhase = static_cast<float>(resolveCyclePhase(samplePpq - distance * quartersPerSample,
+                                                                      cycleQuarters, cycleSwing, cyclePhaseDeg));
+                const double clockPhase = resolveCyclePhase(samplePpq, 4.0, 0.5, 0.0);
+                roll.push(traces_.values(),
+                          std::clamp(static_cast<int>(clockPhase * TraceRoll::size), 0, TraceRoll::size - 1));
+            }
+        }
+
         body_.process(wetL, wetR, bodyRatio);
 
         if (transientKeep > 1.0e-4 && onsetHold_ > 1.0e-4) {
@@ -1459,6 +1495,8 @@ void Engine::processSlice(const Params& params, const Transport& transport, floa
     for (std::size_t s = 0; s < kModSourceCount; ++s)
         telemetry_.source[s] = static_cast<float>(sources[s]);
     telemetry_.source[static_cast<std::size_t>(ModSource::tapeHit)] = static_cast<float>(hitRemaining_ * hitRemaining_);
+    for (std::size_t i = 0; i < kTraceCount; ++i)
+        telemetry_.source[kTraceFirst + i] = traces_.values()[i];
     for (int m = 0; m < kModCount; ++m) {
         const auto mi = static_cast<std::size_t>(m);
         const auto lt = hba::dsp::resolveLaneTime(mods, m);

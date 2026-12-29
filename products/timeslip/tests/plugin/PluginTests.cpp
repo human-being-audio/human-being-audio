@@ -327,3 +327,52 @@ TEST_CASE("Air, Body Shift and Tape Hit restore automation or their defaults in 
     CHECK(p->currentParams()[P::hitLead] == Catch::Approx(73.5f).margin(0.01f));
     CHECK(p->currentParams()[P::hitTail] == Catch::Approx(317.5f).margin(0.01f));
 }
+
+TEST_CASE("Printing a tape gesture detaches just the target Motion, survives recall and undoes in one step",
+          "[plugin][traces]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<tl::PluginProcessor>();
+    using P = tl::ParamId;
+    hba::host::setParameter(*p, "mod2Follow", 1);
+    hba::host::setParameter(*p, "mod2Phase", 90);
+    hba::host::setParameter(*p, "mod2Mode", 2);
+    hba::host::setParameter(*p, "mod2Speed", 2);
+    hba::host::setParameter(*p, "traceHead", 5);
+    hba::host::setParameter(*p, "traceDelay", 1.5f);
+    tl::PluginModel model(*p);
+    const auto leader = model.modCurve(0), original = model.modCurve(1);
+    tl::TraceRoll r;
+    CHECK_FALSE(model.printTrace(r, 4, 1, 1));
+    for (int j = 0; j < 96; ++j) {
+        tl::TraceFrame t{};
+        t[4] = j == 54 ? 1.0f : -0.3f;
+        r.push(t, j);
+    }
+    CHECK_FALSE(model.printTrace(r, 4, 2, 1));
+    REQUIRE(model.printTrace(r, 4, 1, 1));
+    REQUIRE(model.curvePlayed(1));
+    const auto printed = model.modCurve(1);
+    CHECK(printed != original);
+    CHECK(model.modCurve(0) == leader);
+    CHECK(model.get(P::mod2Phase) == 0);
+    CHECK(model.get(P::mod2Follow) == 0);
+    CHECK(model.get(P::mod2Mode) == 0);
+    CHECK(model.get(P::mod2Speed) == 1);
+    CHECK(model.get(P::mod2On) == 1);
+    CHECK(tl::kModRateQuarters[static_cast<std::size_t>(model.get(P::mod2Rate))] == Catch::Approx(1.0));
+    juce::MemoryBlock state;
+    p->getStateInformation(state);
+    model.undo();
+    CHECK(model.modCurve(1) == original);
+    CHECK(model.get(P::mod2Follow) == 1);
+    CHECK(model.get(P::mod2Phase) == Catch::Approx(90));
+    CHECK(model.get(P::mod2Mode) == 2);
+    CHECK(model.get(P::mod2Speed) == 2);
+    CHECK_FALSE(model.canUndo());
+    auto other = std::make_unique<tl::PluginProcessor>();
+    other->setStateInformation(state.getData(), static_cast<int>(state.getSize()));
+    tl::PluginModel restored(*other);
+    CHECK(restored.modCurve(1) == printed);
+    CHECK(restored.get(P::traceHead) == 5);
+    CHECK(restored.get(P::traceDelay) == Catch::Approx(1.5));
+}

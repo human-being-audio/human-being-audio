@@ -359,6 +359,7 @@ class Deck final : public hba::kit::DeckPages<Panel> {
         addPage(outputPage(ctx));
         addPage(makeShapes(ctx));
         addPage(splicePage(ctx));
+        addPage(makeTraces(ctx));
         for (int m = 0; m < kModCount; ++m)
             addPage(modPage(ctx, m));
         addPage(matrixPage(ctx));

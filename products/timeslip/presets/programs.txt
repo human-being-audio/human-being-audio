@@ -71,3 +71,11 @@ init.json
 70-heel-print.json
 71-glass-throat.json
 72-pinwheel.json
+73-ghost-cymbals.json
+74-shadow-singer.json
+75-split-seam.json
+76-paper-shutter.json
+77-breath-index.json
+78-sidewinder.json
+79-pitch-lantern.json
+80-receding-ink.json

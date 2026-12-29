@@ -21,10 +21,10 @@ shot stage-tone.png
 focus 4
 tick 15
 shot stage-output.png
-focus 7 4
+focus 8 4
 tick 15
 shot stage-matrix.png
-focus 8
+focus 9
 tick 40
 shot stage-library.png
 note off
