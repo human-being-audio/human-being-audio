@@ -282,3 +282,35 @@ TEST_CASE("A saved Splice keeps its donor and clears only Pad Scan when that lan
     p->setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
     CHECK(scan->convertFrom0to1(scan->getValue()) == Catch::Approx(2.375f).margin(0.0001));
 }
+
+TEST_CASE("Air follows saved automation, falls back to neutral for older songs and leaves Pad Scan alone",
+          "[plugin][air]") {
+    using P = tl::ParamId;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto p = std::make_unique<tl::PluginProcessor>();
+    hba::host::setParameter(*p, "padScan", 5.625f);
+    auto old = p->state.copyState();
+    for (const auto id : {"airReturn", "airEdge", "bodyShift"}) {
+        auto* parameter = p->state.getParameter(id);
+        REQUIRE(parameter != nullptr);
+        CHECK(parameter->isAutomatable());
+        CHECK(parameter->getVersionHint() == 4);
+        old.removeChild(old.getChildWithProperty("id", id), nullptr);
+    }
+    hba::host::setParameter(*p, "bodyShift", -4.5f);
+    hba::host::setParameter(*p, "airReturn", 0.63f);
+    hba::host::setParameter(*p, "airEdge", 6800.0f);
+    juce::MemoryBlock upgraded, before;
+    p->getStateInformation(upgraded);
+    juce::AudioProcessor::copyXmlToBinary(*old.createXml(), before);
+    p->setStateInformation(before.getData(), static_cast<int>(before.getSize()));
+    const auto legacy = p->currentParams();
+    CHECK(legacy[P::bodyShift] == 0.0f);
+    CHECK(legacy[P::airReturn] == 0.0f);
+    CHECK(legacy[P::airEdge] == Catch::Approx(8000.0f).margin(0.01f));
+    CHECK(legacy[P::padScan] == Catch::Approx(5.625f).margin(0.0001f));
+    p->setStateInformation(upgraded.getData(), static_cast<int>(upgraded.getSize()));
+    CHECK(p->currentParams()[P::airReturn] == Catch::Approx(0.63f).margin(0.0001f));
+    CHECK(p->currentParams()[P::bodyShift] == Catch::Approx(-4.5f).margin(0.0001f));
+    CHECK(p->currentParams()[P::airEdge] == Catch::Approx(6800.0f).margin(0.01f));
+}

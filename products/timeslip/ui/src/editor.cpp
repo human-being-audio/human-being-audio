@@ -28,6 +28,8 @@ std::optional<Focus> Context::sourceStation(int source) const {
         return Focus::output;
     if (source == static_cast<int>(ModSource::window))
         return Focus::splice;
+    if (source == static_cast<int>(ModSource::brake))
+        return Focus::tone;
     if (source == static_cast<int>(ModSource::platter))
         return Focus::time;
     return std::nullopt;

@@ -1,0 +1,92 @@
+focus 0
+param readMode 2
+tick 14
+shot body-time.png
+down 158 702
+up 158 702
+tick 5
+down 510 489
+up 510 489
+tick 4
+expect pitchShift 0
+expect bodyShift 0
+expect gestures 0
+param pitchShift -24
+param bodyShift 12
+tick 4
+down 411 502
+drag 560 610
+up 560 610
+tick 4
+expect pitchShift -8 0.1
+expect bodyShift 0 0.01
+expect gestures 0
+param pitchShift 7.5
+param bodyShift 0.2
+tick 4
+down 698 608
+drag 698 556
+up 698 556
+tick 4
+expect pitchShift 7.5 0.001
+expect bodyShift 6 0.3
+param bodyShift 0.2
+tick 4
+down 698 608
+drag 740 608
+up 740 608
+tick 4
+expect pitchShift 12 0.001
+expect bodyShift 0.2 0.001
+expect gestures 0
+down 526 613
+drag 741 556
+up 741 556
+tick 4
+shot body-xy.png
+expect pitchShift 12 0.01
+expect bodyShift 6 0.2
+expect timeDepth 1
+expect gestures 0
+down 874 78
+up 874 78
+tick 5
+down 630 612
+drag 655 614
+up 655 614
+tick 4
+expect pitchShift 12 0.01
+expect bodyShift 6 0.2
+expect gestures 0
+param timeDepth 1
+down 158 708
+up 158 708
+tick 5
+touch on
+window 1024 768
+tick 14
+touchTargets 44
+finger 1 down 540 470
+finger 2 down 90 662
+finger 2 up 90 662
+finger 1 drag 566 537
+finger 1 up 566 537
+tick 6
+expect pitchShift -7 0.01
+expect bodyShift 0 0.01
+expect timeDepth 1
+expect gestures 0
+shot body-touch.png
+window 390 820
+tick 15
+touchTargets 44
+finger 1 down 200 225
+finger 1 drag 263 345
+finger 1 up 263 345
+tick 5
+expect pitchShift 4 0.01
+expect bodyShift -7 0.3
+expect gestures 0
+shot body-mobile.png
+tick 100
+still 5

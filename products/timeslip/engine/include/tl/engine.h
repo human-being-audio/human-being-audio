@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 
+#include "tl/body.h"
 #include "tl/modulation.h"
 #include "tl/modulators.h"
 #include "tl/params.h"
 #include "tl/telemetry.h"
 #include "tl/timeslip_math.h"
+#include "tl/tone_filter.h"
+#include "tl/tone_oversampler.h"
 #include "tl/wet_tone.h"
 
 #include <hba/dsp/adaa.h>
@@ -15,7 +18,6 @@
 #include <hba/dsp/limiter.h>
 #include <hba/dsp/nonblocking.h>
 #include <hba/dsp/note_stack.h>
-#include <hba/dsp/oversampling.h>
 #include <hba/dsp/tilt.h>
 #include <hba/dsp/transport_run.h>
 
@@ -74,29 +76,43 @@ class Engine {
     }};
 
   private:
-    static constexpr int kSincPhases = 64;
-    static constexpr int kSincTaps = 8;
-    static constexpr int kSincHalf = kSincTaps / 2;
-
     struct RingBuffer {
         std::vector<float> data;
         int mask = 0;
         int writePos = 0;
+        int written = 0;
 
         void prepare(int minSamples);
         void clear() noexcept HBA_NONBLOCKING;
         void push(float x) noexcept HBA_NONBLOCKING {
             data[static_cast<std::size_t>(writePos)] = x;
             writePos = (writePos + 1) & mask;
+            if (written <= mask)
+                ++written;
         }
         float atOffset(int delayInt) const noexcept HBA_NONBLOCKING {
             const int idx = (writePos - 1 - delayInt) & mask;
-            return data[static_cast<std::size_t>(idx)];
+            return delayInt < written ? data[static_cast<std::size_t>(idx)] : 0.0f;
         }
     };
 
+    struct AirVoice {
+        struct Grain {
+            int delay = 0;
+            int stride = 0;
+        };
+        Grain current{}, next{}, start{};
+        hba::dsp::SvfState hp1{}, hp2{};
+        double brake = 0.0;
+        int step = -1;
+    };
     struct HeadReader {
+        AirVoice air{};
+        hba::dsp::DcBlocker stopDc{};
+        double stopBlend = 0.0;
         double smoothDelay = 0.0;
+        double readDelay = 0.0;
+        double travel = 1.0;
         double prevTarget = 0.0;
         double prevVel = 1.0;
         double scanSpeed = 0.0;
@@ -106,25 +122,38 @@ class Engine {
         double xfadeStep = 0.005;
         bool primed = false;
 
-        // Dual-grain + shimmer grain state for Sync Pitch / Formant / Freeze Grain modes
         double grainPhase = 0.0;
-        std::array<double, 3> grainDelay{{0.0, 0.0, 0.0}};
-        std::array<bool, 3> grainInit{{false, false, false}};
+        double coverage = 1.0;
+        std::size_t activeGrains = 0;
+        std::array<double, 8> grainDelay{};
+        double shimmerDelay = 0.0;
+        bool shimmerActive = false;
+
+        void stopGrains() noexcept HBA_NONBLOCKING {
+            activeGrains = 0;
+            shimmerActive = false;
+            grainPhase = 0.0;
+        }
 
         // Smooth freeze crossfade for Freeze Grain mode
+        hba::dsp::Ramp pitched{};
+        double grainMix = 0.0;
         double freezeBlend = 0.0;
         double frozenAnchor = 0.0;
 
         void reset() noexcept HBA_NONBLOCKING;
     };
 
-    void buildSincTable();
-    float readCubic(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING;
-    float readSinc(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING;
-    float readSample(const RingBuffer& ring, double delaySamples) const noexcept HBA_NONBLOCKING;
-    float processHead(const RingBuffer& ring, HeadReader& head, double targetDelay, double targetVel, double scanSpeed,
-                      ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples, double grainSamples,
-                      double grainShimmer, double flutterSamples, double jumpThreshold) const noexcept HBA_NONBLOCKING;
+    double airSample(std::size_t band, std::size_t ch, bool linked, ReadMode mode, double pitchRatio, double smoothing,
+                     double amount, const hba::dsp::Bw4Coefs& coefs) noexcept HBA_NONBLOCKING;
+
+    float readSample(const RingBuffer& ring, double delay, double speed) const noexcept HBA_NONBLOCKING;
+    double alignGrain(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference,
+                      double headroom, double length, bool treble = false) const noexcept HBA_NONBLOCKING;
+    float processHead(std::size_t band, std::size_t ch, bool linked, double targetDelay, double targetVel,
+                      double scanSpeed, ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples,
+                      double grainSamples, double grainShimmer, double flutterSamples,
+                      double jumpThreshold) noexcept HBA_NONBLOCKING;
     void updateSlotMachine(const Params& params, double ppq) noexcept HBA_NONBLOCKING;
     void processSlice(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
                       const float* scLeft, const float* scRight, bool first) noexcept HBA_NONBLOCKING;
@@ -132,36 +161,43 @@ class Engine {
     double sampleRate_ = 48000.0;
     int qualityFactor_ = 4;
     int latencySamples_ = 0;
-    int osLatency_ = 5;
     int maxDelaySamples_ = 48000;
-    bool useSinc_ = true;
+    int kernelHalf_ = 0;
+    const float* kernel_ = nullptr;
+    const float* slope_ = nullptr;
     std::atomic<double> tapeTailSeconds_{0.0};
     static_assert(std::atomic<double>::is_always_lock_free);
 
     static constexpr auto kSpliceFirst = static_cast<std::size_t>(ParamId::spliceAmount);
     static constexpr auto kSpliceCount = static_cast<std::size_t>(ParamId::padScan) + 1 - kSpliceFirst;
     std::array<hba::dsp::Ramp, kSpliceCount> spliceRamps_{};
-    bool splicePrimed_ = false;
+    bool rampsPrimed_ = false;
+    hba::dsp::Ramp shimmer_{};
+    hba::dsp::Ramp inputGain_{}, mix_{}, outputGain_{}, drive_{}, tiltDb_{};
+    hba::dsp::Ramp airReturn_{}, airEdge_{};
+    int airHop_ = 288;
+    double brake_ = 0.0;
+    double freezeCoef_ = 0.0;
+    double headSmoothing_ = 0.0;
+    hba::dsp::Ramp splitMix_{}, monoMix_{};
 
-    std::array<std::array<float, kSincTaps>, kSincPhases> sincTable_{};
-
-    // 3 bands x 2 channels
-    std::array<std::array<RingBuffer, 2>, kBandCount> rings_{};
-    std::array<std::array<HeadReader, 2>, kBandCount> heads_{};
+    // Full-band history stays separate from Mid across host automation.
+    static constexpr int full = kBandCount;
+    static constexpr int tapes = full + 1;
+    std::array<std::array<RingBuffer, 2>, tapes> rings_{};
+    std::array<std::array<HeadReader, 2>, tapes> heads_{};
     std::array<hba::dsp::ThreeBandSplit, 2> split_{};
     std::array<hba::dsp::Lr4Split, 2> subSplit_{};
     std::array<hba::dsp::Lr4Allpass, 2> dryApLo_{};
     std::array<hba::dsp::Lr4Allpass, 2> dryApHi_{};
-    std::array<std::array<double, 2>, kBandCount> gateSmoothState_{{{{1.0, 1.0}}, {{1.0, 1.0}}, {{1.0, 1.0}}}};
+    std::array<std::array<double, 2>, tapes> gateSmoothState_{};
 
     // Post-warp filter, drive, tilt, dry alignment, limiter
-    std::array<hba::dsp::Oversampler, 2> os_{};
+    std::array<ToneOversampler, 2> os_{};
     std::array<hba::dsp::Adaa2<hba::dsp::TanhShaper>, 2> adaa_{};
-    std::array<hba::dsp::Filter, 2> filter_{};
-    hba::dsp::FilterCoefs filterCoefs_{};
-    hba::dsp::FilterRate filterRate_{};
+    ToneFilter filter_{};
     std::array<hba::dsp::TiltState, 2> tilt_{};
-    std::array<hba::dsp::TiltState, 2> formantTilt_{};
+    Body body_{};
     std::array<hba::dsp::DelayLine<double>, 2> dryAlign_{};
     hba::dsp::Limiter limiter_{};
 
@@ -230,6 +266,7 @@ class Engine {
     ModRoutes routes_ = defaultRoutes();
     hba::core::ModPlayback<Motion> modPlayback_{};
 
+    int trailStep_ = 1500, trailSamples_ = 0;
     TelemetrySnapshot telemetry_{};
 };
 

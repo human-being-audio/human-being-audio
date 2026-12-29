@@ -25,16 +25,43 @@ Load **Chasing Ghosts** and choose **Splice → Scan**. As Motion 1 moves up and
 
 On **Shapes**, select a pad and a bank. **Time** changes its tape move and name. **Gate** replaces just its fader shape. **Pair** writes both. **Fill 12 pads** offers to put the whole bank on the pads, keeping their pitch offsets and cycle lengths. One Undo restores the previous bank. There are eight banks of twelve shapes in each lane, including the original 24 Time and 12 Gate moves.
 
-Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. All eight continuous Splice controls take Motion, macro and performance sources through the matrix. The 61 factory programs keep the original 49 first, followed by eight Splice and four Pad Scan presets.
+Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. All eight continuous Splice controls take Motion, macro and performance sources through the matrix. The 69 factory programs keep the original 49 first, followed by eight Splice, four Pad Scan, four Air Return and four Body Shift presets.
 
 With the pads focused, use the arrows to select a pad. Hold Return to play it in Hold mode and release to let go. Shift+Return opens its menu.
 
 The editable points stay on the selected pad while the bright line follows the playing pad. The speed profile shows the unswung curve. The live marker accounts for Swing. The bright line shows the requested path before tape inertia or gate smoothing, with fine lines dividing its travel into eighths. In three-band mode amber is low, green is mid and blue is high. The blue window marks the middle band. The upper and lower bars are the input and output peaks for each part of the cycle, using the louder channel and capped at full scale.
 
+## Keep the bite of a slowed hit
+
+Load **Silver Lining** on a drum loop and open **Tone → Air Return**. Pull down to hear just the half-speed tape, then drag up to bring back the top of the same hit at its recorded pitch. Drag left to include more of the stick or right to leave just the hiss. **Air Edge** is the lower edge of this layer, from 1 to 16 kHz.
+
+Air Return reads short, overlapping pieces at the tape head, even in reverse. It goes through the same fader gate as the dragged sound. With **Multiband** on it reads the high band only. **Transient Keep** does a different job. It brings through an attack from the live input, even when the tape is playing something older.
+
+- The blue line shows how much detail you asked for. The bright line shows what the speed allows through now. A normal-speed or faster head adds nothing. At half speed or slower the whole setting is available.
+- **Brake** (Brk) in the source strip follows that slowdown even with Air Return at zero. Use it to lower the filter cutoff or scale another route. It follows playback speed in either direction, uses grain pitch for Sync Pitch and Formant, and blends the two readings on a Freeze Grain hold. With two heads it follows the stronger slowdown. In a split it watches High.
+- Try **Brake Dust** for a stop with a steady low band, **Paper Choir** for a pitched voice, or **Reverse Stitch** for backwards playback with Drive under the window.
+
+## Move pitch and body separately
+
+Start with **True Fifth** on a voice or chord. Open **Time → Pitch**. Drag across to move the grain pitch in semitones, up to raise the resonances or down to lower them. Set **Pitch** and **Body Shift** by number for finer tuning. The blue trail holds up to four seconds of the two settings after modulation. **Speed** returns to the tape profile.
+
+In **Formant**, set Body Shift to zero to keep the resonances near their original frequencies as the notes move. The dotted diagonal shows where the resonances follow the transposition, including any pitch stored on the playing pad. In the other modes Body Shift moves the colour of the warped signal. **Tape** gets its pitch from the slope, and **Freeze Grain** uses the Pitch control on a hold.
+
+- **Little Giant** drops the pitch an octave while lifting the resonances. **Hollow Reed** uses Brake to bring them down.
+- In **Twin Orbit**, two Motion lanes sweep pitch and body a quarter cycle apart. Raise **Radius** to widen the path. Record either axis, or route **Window** to Body Shift to change the colour of just one part of a bar.
+
+The engine measures the spectral envelope of the warped sound in up to 24 Bark bands. Both channels share the same correction and level matching. The correction changes the balance of the harmonics that are there. It cannot recreate missing harmonics. At zero Body Shift outside Formant, the correction sleeps after a short fade.
+
+## Playback quality and timing
+
+**Quality** changes the width of the speed-dependent tape reader and the oversampling of Drive and Filter. A faster pass filters out input frequencies that would fold back into the track. Pitched grains line up using both channels unless Flutter or Stereo Slip separates the heads. Pitch drops can bring in up to eight overlapping grains to cover short attacks. A pitch rise at the live edge needs enough recorded sound to finish a grain. Longer grains can move those attacks later.
+
+At 48 kHz, Timeslip reports 139, 147 or 151 samples of latency at 2×, 4× or 8×. The default 4× adds about 3.06 ms in total, including the limiter delay. Dry, wet and bypass keep the same delay when Limit switches. Full-band and split tapes run together so a change of split can fade over 3 ms without dropping the previous beat.
+
 ## Core capabilities
 
 - **Causal time-offset engine.** Every point on the time curve sets a beat-locked delay offset into a continuous stereo ring buffer, turning slopes into exact varispeed playback (`+1×` horizontal, `+0.5×` half-time, `0×` freeze, `-1×` reverse, `+2×` double-time) and downward jumps into beat repeats with automatic dual-head equal-power de-click crossfading (`0.5–40 ms`).
-- **Four read physics modes.** Switch between `Tape` (windowed-sinc varispeed with physical platter inertia and optional capstan flutter), `Sync Pitch` (dual-grain pitch-independent time-warp with `-24` to `+24 st` independent pitch shift), `Formant` (spectral-tilt-compensated grain playback for chords and vocals), and `Freeze Grain` (automatic micro-grain sustain whenever platter velocity approaches a stop).
+- **Four read physics modes.** Switch between `Tape` (windowed-sinc varispeed with physical platter inertia and optional capstan flutter), `Sync Pitch` (adaptive overlapping grains with `-24` to `+24 st` independent pitch shift), `Formant` (spectral envelope correction for chords and vocals), and `Freeze Grain` (automatic micro-grain sustain whenever platter velocity approaches a stop).
 - **Phase-coherent 3-band split and stereo slip.** Split audio through a 4th-order Linkwitz-Riley 3-band crossover (`Low`, `Mid`, `High`) with independent per-band Time depth, band speed scaling (`Bypass`, `1/2×`, `1×`, `2×`, `Reverse`), independent per-band Gate depth, `Sub Mono` protection, `Transient Keep` onset punch-through, and bipolar `Stereo Slip` L/R time divergence.
 - **Playable 12-slot performance matrix.** Trigger twelve editable Time + Gate slots with `Always`, `Hold`, `Latch`, or `One-Shot` behaviour and independent `Launch` and `Release` quantization (`Instant`, `1/16`, `1/8`, `1/4`, `1/2`, `1 Bar`).
 - **Velocity-coupled studio filter, ADAA2 drive and modulation.** Post-warp 23-model studio filter with instantaneous platter-velocity cutoff tracking, ADAA2 saturation, 1 kHz spectral tilt, four Motion modulators, envelope follower, 32-slot matrix with response curves and `via` scaling, and eight patch-specific macros per factory preset.

@@ -8,6 +8,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -28,6 +29,23 @@ TEST_CASE("Timeslip causal curve slopes match exact musical playback speeds", "[
     CHECK(evalBandVelocity(rev, 0.1, 4.0, 1.0, 1.0, BandScale::unity, 0.0) == Catch::Approx(-1.0).margin(2e-2));
     CHECK(evalBandVelocity(dbl, 0.2, 4.0, 1.0, 1.0, BandScale::unity, 0.0) == Catch::Approx(2.0).margin(2e-2));
     CHECK(evalBandVelocity(frz, 0.35, 4.0, 1.0, 1.0, BandScale::unity, 0.0) == Catch::Approx(0.0).margin(2e-2));
+}
+
+TEST_CASE("An eight-second Half-Time sweep follows its stored line to within 1e-8 sample", "[core][precision]") {
+    using namespace tl;
+    constexpr int length = 8 * 48000;
+    const auto half = makeTimeMove(TimeMove::halfTime);
+    const double end = half.points[1].x;
+    double peak = 0.0;
+    for (int i = 0; i < end * length; i += 293) {
+        const double phase = static_cast<double>(i) / length;
+        const double beats = evalBandDelayBeats(half, phase, 16.0, 1.0, 1.0, BandScale::unity, 0.0);
+        peak = std::max(peak, std::abs(beats * 24000.0 - i / (2.0 * end)));
+    }
+    CHECK(peak < 1.0e-8);
+    const auto step = hba::dsp::curves::square();
+    CHECK(evalBandDelayBeats(step, std::nextafter(0.5, 0.0), 16, 1, 1, BandScale::unity, 0) == 0.0);
+    CHECK(evalBandDelayBeats(step, 0.5, 16, 1, 1, BandScale::unity, 0) == 16.0);
 }
 
 TEST_CASE("Timeslip preset round-trips parameters, modulation routes, curves and 12-slot bank", "[core]") {
@@ -184,4 +202,31 @@ TEST_CASE("An unspliced double-rate pad also measures velocity on its own side o
     CHECK(evalBandVelocity(half.timeCurve, 0.4995, 4, 1, 1, BandScale::doubleRate, 0) ==
           Catch::Approx(0.5).margin(0.001));
     CHECK(Splice{}.velocity(half, half, 0.4995, 4, 1, 1, BandScale::doubleRate, 0) == Catch::Approx(0.5).margin(0.001));
+}
+
+TEST_CASE("Air and Brake round trip as a source, depth control and destinations", "[core][air]") {
+    using namespace tl;
+    Preset patch;
+    patch.params.set(ParamId::bodyShift, -5.25f);
+    patch.routes[2] = makeRoute(ModSource::brake, ParamId::bodyShift, 0.5f);
+    patch.params.set(ParamId::airEdge, 6144.0f);
+    patch.params.set(ParamId::airReturn, 0.375f);
+    patch.routes[0] = makeRoute(ModSource::brake, ParamId::airEdge, -0.25f);
+    patch.routes[1] = makeRoute(ModSource::mod3, ParamId::airReturn, 0.5f, {}, ModSource::brake);
+    const auto restored = parsePreset(serialisePreset(patch));
+    REQUIRE(restored.has_value());
+    CHECK(restored->routes == patch.routes);
+    CHECK(restored->params[ParamId::bodyShift] == -5.25f);
+    CHECK(restored->params[ParamId::airEdge] == 6144.0f);
+    CHECK(restored->params[ParamId::airReturn] == 0.375f);
+    CHECK_FALSE(Matrix::bipolar(ModSource::brake));
+    CHECK(static_cast<int>(ModSource::window) == 20);
+    CHECK(static_cast<int>(ParamId::airReturn) == 129);
+    CHECK(static_cast<int>(ParamId::airEdge) == 130);
+    CHECK(static_cast<int>(ParamId::bodyShift) == 131);
+    for (const auto id : {ParamId::airReturn, ParamId::airEdge, ParamId::bodyShift}) {
+        CHECK_FALSE(spec(id).featured);
+        CHECK(spec(id).automatable);
+        REQUIRE(modDestFor(id).has_value());
+    }
 }

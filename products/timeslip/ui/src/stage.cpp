@@ -91,6 +91,9 @@ std::string stationValue(Context& ctx, Focus f) {
     case Focus::gate:
         return "Depth  " + pct(m.effective(ParamId::gateDepth));
     case Focus::tone:
+        if (m.effective(ParamId::airReturn) > 0.0f)
+            return "Air " + pct(m.effective(ParamId::airReturn)) + "   " +
+                   m.format(ParamId::airEdge, m.effective(ParamId::airEdge));
         return m.get(ParamId::filterOn) >= 0.5f
                    ? hba::kit::choiceName(ctx, static_cast<int>(ParamId::filterModel)) + "  " +
                          m.format(ParamId::filterCutoff, m.effective(ParamId::filterCutoff))
@@ -987,10 +990,10 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
                                   static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
                                   static_cast<int>(ModSource::env), static_cast<int>(ModSource::platter),
-                                  static_cast<int>(ModSource::window), static_cast<int>(ModSource::key),
-                                  static_cast<int>(ModSource::bend), static_cast<int>(ModSource::wheel),
-                                  static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
-                                  hba::kit::kNoSource});
+                                  static_cast<int>(ModSource::window), static_cast<int>(ModSource::brake),
+                                  static_cast<int>(ModSource::key), static_cast<int>(ModSource::bend),
+                                  static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::slide),
+                                  static_cast<int>(ModSource::pressure), hba::kit::kNoSource});
 
         canvas_ = &add<SlipCanvas>(ctx);
         slots_ = &add<SlotMatrix>(ctx);

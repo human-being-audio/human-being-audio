@@ -131,7 +131,10 @@
         "spliceOffset": 0.0,
         "spliceSpread": 0.0,
         "spliceGate": 0.92,
-        "padScan": 0.0
+        "padScan": 0.0,
+        "airReturn": 0.0,
+        "airEdge": 8000.0,
+        "bodyShift": 0.0
     },
     "macroNames": [
         "Travel",

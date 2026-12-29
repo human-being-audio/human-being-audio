@@ -54,6 +54,21 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     explicit Context(Model& m)
         : StudioContext(m, kHue, {.home = Focus::shapes, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::macro1);
+        openSource = [this, open = std::move(openSource)](int source) {
+            requested = static_cast<ModSource>(source);
+            open(source);
+        };
+        isSourceOpen = [this, shown = std::move(isSourceOpen)](int source) {
+            if (source == static_cast<int>(ModSource::brake) && toneAxis != 1)
+                return false;
+            if (source == static_cast<int>(ModSource::platter) && timeAxis != 0)
+                return false;
+            return shown(source);
+        };
+        toneAxis = m.get(ParamId::airReturn) > 0.0f ? 1 : 0;
+        timeAxis =
+            m.get(ParamId::readMode) == static_cast<float>(ReadMode::formant) || m.get(ParamId::bodyShift) != 0.0f ? 1
+                                                                                                                   : 0;
     }
 
     bool gateLayer = false;
@@ -61,6 +76,9 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     int shapeBank = 0;
     int pointerTile = -1;
     int spliceAxis = 0;
+    int toneAxis = 0;
+    int timeAxis = 0;
+    ModSource requested = ModSource::off;
 
     int sourcePage(int source) const override;
     std::optional<Focus> sourceStation(int source) const override;

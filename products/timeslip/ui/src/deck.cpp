@@ -26,10 +26,47 @@ using P = ParamId;
 
 std::string choiceText(const Context& ctx, P id) { return hba::kit::choiceName(ctx, static_cast<int>(id)); }
 
+template <std::size_t N>
+auto graphLanes(Context& ctx, Page& p, Graph& graph, int& axis, const std::array<const char*, N>& labels,
+                ModSource source = ModSource::off, int lane = 0) {
+    using Button = hba::kit::TextButton;
+    std::array<Button*, N> lanes{};
+    for (std::size_t i = 0; i < lanes.size(); ++i) {
+        lanes[i] = &p.own<Button>(ctx, labels[i], [&axis, &graph, i] {
+            if (!graph.held()) {
+                axis = static_cast<int>(i);
+                graph.redraw();
+            }
+        });
+    }
+    p.onTick = [&ctx, &axis, &graph, lanes, source, lane, drawn = -1]() mutable {
+        if (source != ModSource::off && ctx.requested == source) {
+            if (!graph.held())
+                axis = lane;
+            ctx.requested = ModSource::off;
+        }
+        if (drawn == axis)
+            return false;
+        drawn = axis;
+        graph.redraw();
+        for (std::size_t i = 0; i < lanes.size(); ++i) {
+            const bool selected = static_cast<int>(i) == drawn;
+            lanes[i]->setLook(selected ? Button::Look::primary : Button::Look::framed);
+            lanes[i]->setActive(selected);
+        }
+        return true;
+    };
+    p.onTick();
+    p.narrowRow({lanes.begin(), lanes.end()}, 44.0f);
+    return lanes;
+}
+
 std::unique_ptr<Page> timePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "TIME & CLOCK", [&ctx] { return choiceText(ctx, P::readMode); });
     auto& p = *page;
-    p.setRole("Shape beat-locked time depth, read physics, platter inertia, de-click and transient punch.");
+    p.setRole("On Pitch, drag across in semitones and up to raise resonances. Use the values for fine tuning.");
+    auto& graph = p.display();
+    velocityGraph(ctx, graph);
     auto& mode = p.own<hba::kit::Chooser>(ctx, P::readMode, "MODE");
     auto& slotPick = p.own<hba::kit::Chooser>(ctx, P::slot, "SLOT");
     auto& len = p.own<hba::kit::Chooser>(ctx, P::cycleLen, "LENGTH");
@@ -39,7 +76,11 @@ std::unique_ptr<Page> timePage(Context& ctx) {
     p.narrowRow({&mode, &slotPick}, 22.0f);
     p.narrowRow({&len, &feel}, 22.0f);
     p.narrowRow({&launch, &release}, 22.0f);
-    p.onLayout = [&ctx, &p, &mode, &slotPick, &len, &feel, &launch, &release] {
+    const auto lanes = graphLanes(ctx, p, graph, ctx.timeAxis, std::array{"Speed", "Pitch"}, ModSource::platter);
+    auto& body = p.value(P::bodyShift, "BODY SHIFT", kLeftX + 146.0f, 219.0f, kLeftW - 146.0f);
+    p.onLayout = [layout = std::move(p.onLayout), &ctx, &p, &mode, &slotPick, &len, &feel, &launch, &release, &body,
+                  lanes] {
+        layout();
         const float half = (kLeftW - 14.0f) * 0.5f;
         const float modeW = (kLeftW - 14.0f) * 0.60f;
         const float slotW = (kLeftW - 14.0f) - modeW;
@@ -54,8 +95,14 @@ std::unique_ptr<Page> timePage(Context& ctx) {
         const float y2 = y1 + step;
         launch.setBounds(p.px(kLeftX), y2, p.px(half), h);
         release.setBounds(p.px(kLeftX + half + 14.0f), y2, p.px(half), h);
+        const float y3 = y2 + step;
+        const float buttonH = ctx.touch ? 44.0f : p.px(30.0f);
+        for (std::size_t i = 0; i < lanes.size(); ++i) {
+            lanes[i]->setBounds(p.px(kLeftX + 68.0f * static_cast<float>(i)), y3, p.px(64.0f), buttonH);
+        }
+        body.setBounds(p.px(kLeftX + 146.0f), y3 - (ctx.touch ? 0.0f : p.px(6.0f)), p.px(kLeftW - 146.0f),
+                       ctx.touch ? 46.0f : p.px(46.0f));
     };
-    velocityGraph(ctx, p.display());
     p.valueAt(P::timeDepth, "TIME DEPTH", 0, 0);
     p.valueAt(P::cycleSpeed, "SPEED", 1, 0);
     p.valueAt(P::cycleSwing, "SWING", 0, 1);
@@ -79,30 +126,7 @@ std::unique_ptr<Page> splicePage(Context& ctx) {
     auto& graph = p.display();
     spliceGraph(ctx, graph);
     p.setRole("Drag across for position, up for the selected lane.");
-    using Button = hba::kit::TextButton;
-    constexpr std::array labels{"Time", "Gate", "Scan"};
-    std::array<Button*, labels.size()> lanes{};
-    for (std::size_t i = 0; i < lanes.size(); ++i) {
-        lanes[i] = &p.own<Button>(ctx, labels[i], [&ctx, &graph, i] {
-            if (!graph.held()) {
-                ctx.spliceAxis = static_cast<int>(i);
-                graph.redraw();
-            }
-        });
-    }
-    p.onTick = [&ctx, lanes, drawn = -1]() mutable {
-        if (drawn == ctx.spliceAxis)
-            return false;
-        drawn = ctx.spliceAxis;
-        for (std::size_t i = 0; i < lanes.size(); ++i) {
-            const bool selected = static_cast<int>(i) == drawn;
-            lanes[i]->setLook(selected ? Button::Look::primary : Button::Look::framed);
-            lanes[i]->setActive(selected);
-        }
-        return true;
-    };
-    p.onTick();
-    p.narrowRow({lanes.begin(), lanes.end()}, 44.0f);
+    const auto lanes = graphLanes(ctx, p, graph, ctx.spliceAxis, std::array{"Time", "Gate", "Scan"});
     auto& split = p.own<hba::kit::Toggle>(ctx, P::multiband, "Split low, mid and high");
     p.narrowRow({&split}, 44.0f);
     auto& from = p.own<hba::kit::Chooser>(ctx, P::spliceSlot, "FROM");
@@ -216,12 +240,24 @@ std::unique_ptr<Page> gatePage(Context& ctx) {
 }
 
 std::unique_ptr<Page> tonePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "FILTER & DRIVE", [&ctx] { return choiceText(ctx, P::filterModel); });
+    auto page = std::make_unique<Page>(ctx, "TONE", [&ctx] {
+        return ctx.toneAxis == 1 ? std::string("Air Return") : choiceText(ctx, P::filterModel);
+    });
     auto& p = *page;
-    p.setRole("Sculpt warped audio with 23 studio filters, platter velocity tracking, ADAA2 drive and tilt.");
+    p.setRole("Drag to shape the filter or bring back detail as the tape slows.");
     p.toggle(P::filterOn, "Filter active");
     p.chooser(P::filterModel, "MODEL");
-    toneGraph(ctx, p.display());
+    auto& graph = p.display();
+    toneGraph(ctx, graph);
+    const auto lanes = graphLanes(ctx, p, graph, ctx.toneAxis, std::array{"Filter", "Air Return"}, ModSource::brake, 1);
+    p.onLayout = [layout = std::move(p.onLayout), &ctx, &p, lanes] {
+        layout();
+        const float h = ctx.touch ? 44.0f : p.px(30.0f);
+        const float half = p.px(kLeftW) * 0.5f;
+        const float y = p.rowAfter(h);
+        lanes[0]->setBounds(p.px(kLeftX), y, half - p.px(5.0f), h);
+        lanes[1]->setBounds(p.px(kLeftX) + half, y, half, h);
+    };
     p.valueAt(P::filterCutoff, "CUTOFF", 0, 0);
     p.valueAt(P::filterRes, "RESONANCE", 1, 0);
     auto& shapeTape = p.valueAt(P::filterShape, "SHAPE", 0, 1);
@@ -232,6 +268,8 @@ std::unique_ptr<Page> tonePage(Context& ctx) {
     p.valueAt(P::filterVelTrack, "VEL TRACK", 1, 1);
     p.valueAt(P::drive, "DRIVE", 0, 2);
     p.valueAt(P::tilt, "TILT", 1, 2);
+    p.valueAt(P::airReturn, "AIR RETURN", 0, 3);
+    p.valueAt(P::airEdge, "AIR EDGE", 1, 3);
     return page;
 }
 

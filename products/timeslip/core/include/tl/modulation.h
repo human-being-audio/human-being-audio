@@ -39,6 +39,7 @@ enum class ModSource : std::uint8_t {
     macro7,
     macro8,
     window,
+    brake,
     count
 };
 inline constexpr int kModSourceCount = static_cast<int>(ModSource::count);
@@ -62,7 +63,7 @@ inline constexpr std::array<ModSourceInfo, kModSourceCount> kModSources{{
     {"Bend", "Bnd", true},    {"Wheel", "Whl", false}, {"Slide", "Sld", true},   {"Pressure", "AT", false},
     {"Macro 1", "1", false},  {"Macro 2", "2", false}, {"Macro 3", "3", false},  {"Macro 4", "4", false},
     {"Macro 5", "5", false},  {"Macro 6", "6", false}, {"Macro 7", "7", false},  {"Macro 8", "8", false},
-    {"Window", "Win", false},
+    {"Window", "Win", false}, {"Brake", "Brk", false},
 }};
 
 constexpr const ModSourceInfo& modSourceInfo(ModSource source) noexcept {
