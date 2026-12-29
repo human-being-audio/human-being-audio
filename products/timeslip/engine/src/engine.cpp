@@ -30,6 +30,12 @@ double besselI0(double x) noexcept {
     return sum;
 }
 
+double scanPosition(double x) noexcept HBA_NONBLOCKING {
+    if (x < 0.0)
+        return x + kSlotCount;
+    return x > kSlotCount ? x - kSlotCount : x;
+}
+
 inline float scrubSample(float x) noexcept HBA_NONBLOCKING { return std::isfinite(x) ? x : 0.0f; }
 } // namespace
 
@@ -50,6 +56,7 @@ void Engine::HeadReader::reset() noexcept HBA_NONBLOCKING {
     smoothDelay = 0.0;
     prevTarget = 0.0;
     prevVel = 1.0;
+    scanSpeed = 0.0;
     altDelay = 0.0;
     altVel = 1.0;
     xfadePos = 1.0;
@@ -156,6 +163,8 @@ void Engine::clearAudio() noexcept HBA_NONBLOCKING {
     lastWaveBin_ = -1;
     splicePrimed_ = false;
     slotPrimed_ = false;
+    for (int m = 0; m < kModCount; ++m)
+        telemetry_.source[static_cast<std::size_t>(modulatorSource(m))] = 0.0f;
     for (std::size_t i = 0; i < telemetry_.waveIn.size(); ++i) {
         telemetry_.waveIn[i] = 0.0f;
         telemetry_.waveOut[i] = 0.0f;
@@ -354,9 +363,9 @@ float Engine::readSample(const RingBuffer& ring, double delaySamples) const noex
     return readSinc(ring, delaySamples);
 }
 
-float Engine::processHead(const RingBuffer& ring, HeadReader& head, double targetDelay, double targetVel, ReadMode mode,
-                          double pitchRatio, double inertiaCoef, double declickSamples, double grainSamples,
-                          double grainShimmer, double flutterSamples,
+float Engine::processHead(const RingBuffer& ring, HeadReader& head, double targetDelay, double targetVel,
+                          double scanSpeed, ReadMode mode, double pitchRatio, double inertiaCoef, double declickSamples,
+                          double grainSamples, double grainShimmer, double flutterSamples,
                           double jumpThreshold) const noexcept HBA_NONBLOCKING {
     const double maxD = static_cast<double>(maxDelaySamples_ - kSincHalf - 4);
     const double clampedTarget = std::clamp(targetDelay, 0.0, maxD);
@@ -382,12 +391,15 @@ float Engine::processHead(const RingBuffer& ring, HeadReader& head, double targe
             head.altVel = std::clamp(head.prevVel, -3.0, 3.0);
         }
         head.smoothDelay = clampedTarget;
+        head.scanSpeed = 0.0;
         head.xfadePos = 0.0;
         head.xfadeStep = 1.0 / std::max(8.0, declickSamples);
     } else {
         head.smoothDelay += inertiaCoef * (clampedTarget - head.smoothDelay);
-        head.prevVel = targetVel;
+        head.scanSpeed += inertiaCoef * (scanSpeed - head.scanSpeed);
+        targetVel = std::clamp(targetVel + head.scanSpeed, -4.0, 4.0);
     }
+    head.prevVel = targetVel;
     head.prevTarget = clampedTarget;
 
     const double delayWithFlutter = std::clamp(head.smoothDelay + flutterSamples, 0.0, maxD);
@@ -544,8 +556,7 @@ float Engine::processHead(const RingBuffer& ring, HeadReader& head, double targe
     return tapeSig * (1.0f - mixF) + grainSig * mixF;
 }
 
-void Engine::updateSlotMachine(const Params& params, double ppq, int numSamples,
-                               double quartersPerSample) noexcept HBA_NONBLOCKING {
+void Engine::updateSlotMachine(const Params& params, double ppq) noexcept HBA_NONBLOCKING {
     const auto mode = static_cast<PlayMode>(params.choice(ParamId::playMode));
     const double launchQ = kQuantQuarters[static_cast<std::size_t>(params.choice(ParamId::launchQuant))];
     const double releaseQ = kQuantQuarters[static_cast<std::size_t>(params.choice(ParamId::releaseQuant))];
@@ -557,33 +568,26 @@ void Engine::updateSlotMachine(const Params& params, double ppq, int numSamples,
     const bool hasEdge = stagePadEdge_ || (midiEnabled && midiPadEdge_);
     const int edgeSlot = stagePadEdge_ ? stagePadEdgeSlot_ : (midiEnabled && midiPadEdge_ ? midiPadEdgeSlot_ : -1);
 
-    const auto queueTransition = [&](int targetSlot, bool targetEngage, double q) noexcept HBA_NONBLOCKING {
-        if (q <= 1.0e-6) {
-            if (targetSlot >= 0 && targetSlot < kSlotCount)
-                activeSlot_ = targetSlot;
-            slotEngaged_ = targetEngage;
-            queuedSlot_ = -1;
-            quantPending_ = false;
-            quantRemainingQ_ = 0.0;
-            quantTotalQ_ = 0.0;
-        } else {
-            const double rem = std::max(0.0, nextQuantBoundary(ppq, q) - ppq);
-            queuedSlot_ = targetSlot;
-            queuedEngage_ = targetEngage;
-            quantRemainingQ_ = rem;
-            quantTotalQ_ = std::max(rem, 1.0e-4);
-            quantPending_ = true;
-        }
+    const auto cancelQueued = [&]() noexcept HBA_NONBLOCKING {
+        queuedSlot_ = -1;
+        quantPending_ = false;
+        quantRemainingQ_ = 0.0;
+        quantTotalQ_ = 0.0;
+    };
+    const auto queueTransition = [&](int target, bool engage, double q, bool shot = false) noexcept HBA_NONBLOCKING {
+        queuedSlot_ = target;
+        queuedEngage_ = engage;
+        queuedShot_ = shot;
+        quantRemainingQ_ = std::clamp(nextQuantBoundary(ppq, q) - ppq, 0.0, q);
+        quantTotalQ_ = std::max(quantRemainingQ_, 1.0e-4);
+        quantPending_ = true;
     };
 
     if (!slotPrimed_) {
         activeSlot_ = paramSlot;
         lastParamSlot_ = paramSlot;
         lastPlayMode_ = mode;
-        queuedSlot_ = -1;
-        quantPending_ = false;
-        quantRemainingQ_ = 0.0;
-        quantTotalQ_ = 0.0;
+        cancelQueued();
         oneShotActive_ = false;
         oneShotRemainingQ_ = 0.0;
         slotEngaged_ = (mode == PlayMode::always);
@@ -591,10 +595,7 @@ void Engine::updateSlotMachine(const Params& params, double ppq, int numSamples,
         slotPrimed_ = true;
     } else if (mode != lastPlayMode_) {
         lastPlayMode_ = mode;
-        queuedSlot_ = -1;
-        quantPending_ = false;
-        quantRemainingQ_ = 0.0;
-        quantTotalQ_ = 0.0;
+        cancelQueued();
         oneShotActive_ = false;
         oneShotRemainingQ_ = 0.0;
         if (mode == PlayMode::always)
@@ -616,7 +617,9 @@ void Engine::updateSlotMachine(const Params& params, double ppq, int numSamples,
 
     if (mode == PlayMode::always) {
         const int want = hasEdge ? edgeSlot : livePadSlot;
-        if (want >= 0 && want != activeSlot_ && (!quantPending_ || queuedSlot_ != want))
+        if (want == activeSlot_ && quantPending_)
+            cancelQueued();
+        else if (want >= 0 && want != activeSlot_ && (!quantPending_ || queuedSlot_ != want))
             queueTransition(want, true, launchQ);
         slotEngaged_ = true;
         oneShotActive_ = false;
@@ -624,19 +627,14 @@ void Engine::updateSlotMachine(const Params& params, double ppq, int numSamples,
         if (anyLiveDown) {
             const int want = livePadSlot >= 0 ? livePadSlot : paramSlot;
             if (slotEngaged_ && want == activeSlot_) {
-                if (quantPending_ && !queuedEngage_) {
-                    queuedSlot_ = -1;
-                    quantPending_ = false;
-                    quantRemainingQ_ = 0.0;
-                }
+                if (quantPending_)
+                    cancelQueued();
             } else if (!quantPending_ || queuedSlot_ != want || !queuedEngage_) {
                 queueTransition(want, true, launchQ);
             }
         } else {
             if (!slotEngaged_ && quantPending_ && queuedEngage_) {
-                queuedSlot_ = -1;
-                quantPending_ = false;
-                quantRemainingQ_ = 0.0;
+                cancelQueued();
             } else if (slotEngaged_ && (!quantPending_ || queuedEngage_)) {
                 queueTransition(activeSlot_, false, releaseQ);
             }
@@ -649,41 +647,8 @@ void Engine::updateSlotMachine(const Params& params, double ppq, int numSamples,
             const double q = wantOn ? launchQ : releaseQ;
             queueTransition(edgeSlot, wantOn, q);
         }
-    } else if (mode == PlayMode::oneShot) {
-        if (hasEdge && edgeSlot >= 0) {
-            const auto& slot = slots_[static_cast<std::size_t>(edgeSlot)];
-            const int lenIdx = slot.cycleOverride >= 0 ? slot.cycleOverride : params.choice(ParamId::cycleLen);
-            const double cycQ = effectiveCycleQuarters(lenIdx, params.choice(ParamId::cycleFeel),
-                                                       static_cast<double>(params[ParamId::cycleSpeed]));
-            oneShotActive_ = true;
-            oneShotRemainingQ_ = cycQ;
-            queueTransition(edgeSlot, true, launchQ);
-        }
-    }
-
-    // Consume press edges once handled (Hold continues to read stagePadDown_/midiPadDown_ levels).
-    stagePadEdge_ = false;
-    midiPadEdge_ = false;
-
-    const double blockQ = quartersPerSample * static_cast<double>(numSamples);
-    if (quantPending_) {
-        quantRemainingQ_ -= blockQ;
-        if (quantRemainingQ_ <= 1.0e-5) {
-            if (queuedSlot_ >= 0 && queuedSlot_ < kSlotCount)
-                activeSlot_ = queuedSlot_;
-            slotEngaged_ = queuedEngage_;
-            queuedSlot_ = -1;
-            quantPending_ = false;
-            quantRemainingQ_ = 0.0;
-            quantTotalQ_ = 0.0;
-        }
-    } else if (oneShotActive_ && slotEngaged_) {
-        oneShotRemainingQ_ -= blockQ;
-        if (oneShotRemainingQ_ <= 1.0e-5) {
-            slotEngaged_ = false;
-            oneShotActive_ = false;
-            oneShotRemainingQ_ = 0.0;
-        }
+    } else if (mode == PlayMode::oneShot && hasEdge && edgeSlot >= 0) {
+        queueTransition(edgeSlot, true, launchQ, true);
     }
 }
 
@@ -694,9 +659,58 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     const double bpm = std::isfinite(transport.bpm) ? std::clamp(transport.bpm, 20.0, 320.0) : 120.0;
     const double quartersPerSample = bpm / (60.0 * sampleRate_);
-    const double samplesPerQuarter = (60.0 * sampleRate_) / bpm;
-    const double blockSec =
-        transport.blockSeconds > 0.0 ? transport.blockSeconds : static_cast<double>(numSamples) / sampleRate_;
+    const double ppq = transport.playing && std::isfinite(transport.ppq) ? transport.ppq : freePpq_;
+    updateSlotMachine(params, ppq);
+    const int untilLaunch = static_cast<int>(std::lround(quantRemainingQ_ / quartersPerSample));
+    bool usesWindow = false;
+    for (const auto& route : routes_)
+        if (route.active() && (route.source == ModSource::window || route.via == ModSource::window)) {
+            usesWindow = true;
+            break;
+        }
+
+    for (int offset = 0; offset < numSamples;) {
+        if (quantPending_ && offset == untilLaunch) {
+            activeSlot_ = queuedSlot_;
+            if (lastPlayMode_ != PlayMode::oneShot || queuedShot_)
+                slotEngaged_ = queuedEngage_;
+            if (queuedShot_) {
+                oneShotActive_ = true;
+                oneShotRemainingQ_ = 0.0;
+            }
+            queuedSlot_ = -1;
+            quantPending_ = false;
+            quantRemainingQ_ = 0.0;
+            quantTotalQ_ = 0.0;
+        }
+        int count = numSamples - offset;
+        if (quantPending_)
+            count = std::min(count, untilLaunch - offset);
+        if (usesWindow) {
+            // At least two ticks fit even a narrow window compressed by Swing, down to one sample.
+            const int overrideLen = slots_[static_cast<std::size_t>(activeSlot_)].cycleOverride;
+            const int len = overrideLen >= 0 ? overrideLen : params.choice(ParamId::cycleLen);
+            const double cycle =
+                effectiveCycleQuarters(len, params.choice(ParamId::cycleFeel), params[ParamId::cycleSpeed]);
+            const double half = cycle * params[ParamId::spliceWidth] * (1.0 - params[ParamId::cycleSwing]);
+            count = std::min(count, std::clamp(static_cast<int>(half / quartersPerSample), 1, 32));
+        }
+        if (quantPending_)
+            quantRemainingQ_ = std::max(0.0, quantRemainingQ_ - count * quartersPerSample);
+        const Transport slice{bpm, ppq + offset * quartersPerSample, transport.playing};
+        processSlice(params, slice, left + offset, right + offset, count, scLeft ? scLeft + offset : nullptr,
+                     scRight ? scRight + offset : nullptr, offset == 0);
+        stagePadEdge_ = false;
+        midiPadEdge_ = false;
+        offset += count;
+    }
+}
+
+void Engine::processSlice(const Params& params, const Transport& transport, float* left, float* right, int numSamples,
+                          const float* scLeft, const float* scRight, bool first) noexcept HBA_NONBLOCKING {
+    const double quartersPerSample = transport.bpm / (60.0 * sampleRate_);
+    const double samplesPerQuarter = (60.0 * sampleRate_) / transport.bpm;
+    const double blockSec = static_cast<double>(numSamples) / sampleRate_;
 
     // 1. Key glide & envelope follower on block input/sidechain (uses prior-block modulated env params when primed).
     const double glideMs = static_cast<double>(params[ParamId::glide]);
@@ -745,8 +759,17 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         blockPpq = freePpq_;
     }
 
-    // 2. Modulation sources & Motion lanes.
+    const auto& slot = slots_[static_cast<std::size_t>(activeSlot_)];
+    const int cycleLenIdx = slot.cycleOverride >= 0 ? slot.cycleOverride : params.choice(ParamId::cycleLen);
+    const int cycleFeelIdx = params.choice(ParamId::cycleFeel);
+
+    // Window can drive its own width, phase and speed. Sample the unmodulated left clock
+    // once per block so these routes never feed back, even when both Splice amounts are zero.
+    const double baseLength = effectiveCycleQuarters(cycleLenIdx, cycleFeelIdx, params[ParamId::cycleSpeed]);
+    const double phase =
+        resolveCyclePhase(blockPpq, baseLength, params[ParamId::cycleSwing], params[ParamId::cyclePhase]);
     ModSourceValues sources{};
+    sources[static_cast<std::size_t>(ModSource::window)] = spliceFrom(params).weight(phase);
     for (int k = 0; k < kMacroCount; ++k)
         sources[static_cast<std::size_t>(macroSource(k))] =
             std::clamp(static_cast<double>(params[macroParam(k)]), 0.0, 1.0);
@@ -760,6 +783,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     const hba::dsp::LaneClock clock{
         transport.playing ? transport.ppq : blockPpq, notePpq_, freeSec_, noteSec_, releasePpq_, noteSeed_};
+    // Motion settings read the previous tick's lane sends so circular routes have a single-tick delay.
+    for (int m = 0; m < kModCount; ++m) {
+        const auto index = static_cast<std::size_t>(modulatorSource(m));
+        sources[index] = telemetry_.source[index];
+    }
+    const auto beforeMotion = sources;
     double motionScale = static_cast<double>(params[ParamId::motion]);
     const ModConfigs mods = runModulators(params, routes_, modCurves_, clock, sources, motionScale, modPlayback_);
     if (transport.playing || audioActive || !heldKeys_.empty()) {
@@ -770,35 +799,51 @@ void Engine::process(const Params& params, const Transport& transport, float* le
         }
     }
 
-    // 3. Apply matrix sums to parameters and update slot state machine using modulated played parameters.
-    const auto sums = Matrix::sums(routes_, sources, telemetry_.route);
+    auto sums = Matrix::sums(routes_, sources, telemetry_.route);
+    for (std::size_t i = 0; i < routes_.size(); ++i) {
+        const auto& route = routes_[i];
+        if (!route.active() || static_cast<std::size_t>(route.dest) >= sums.size() ||
+            spec(modDestInfo(route.dest).param).section != Section::motion)
+            continue;
+        const double send = hba::core::routeSend(route, beforeMotion, kModSources);
+        sums[static_cast<std::size_t>(route.dest)] += send - hba::core::routeSend(route, sources, kModSources);
+        telemetry_.route[i] = static_cast<float>(send);
+    }
     const Params played = Matrix::apply(params, sums);
     lastEnvSensDb_ = static_cast<double>(played[ParamId::envSens]);
     lastEnvAttackMs_ = static_cast<double>(played[ParamId::envAttack]);
     lastEnvReleaseMs_ = static_cast<double>(played[ParamId::envRelease]);
     envModPrimed_ = true;
 
-    updateSlotMachine(played, blockPpq, numSamples, quartersPerSample);
-
     const double inGainLin = hba::dsp::dbToGain(static_cast<double>(played[ParamId::inputGain]));
 
     // Read played parameters for this block.
-    const auto& slot = slots_[static_cast<std::size_t>(std::clamp(activeSlot_, 0, kSlotCount - 1))];
-    const auto& donor = slots_[static_cast<std::size_t>(played.choice(ParamId::spliceSlot))];
+    const int origin = played.choice(ParamId::spliceSlot);
+    constexpr auto scanIndex = static_cast<std::size_t>(ParamId::padScan) - kSpliceFirst;
     const int rampSamples = static_cast<int>(std::lround(0.003 * sampleRate_));
     for (std::size_t i = 0; i < spliceRamps_.size(); ++i) {
         auto& ramp = spliceRamps_[i];
         const double target = played.values[kSpliceFirst + i];
         if (!splicePrimed_)
             ramp.snap(target);
-        else if (target != ramp.target)
+        else if (target != ramp.target) {
+            // Move the ramp start onto the nearest turn. Its target stays in host units
+            // so splitting a ramp into shorter blocks never restarts it.
+            if (i == scanIndex) {
+                if (target - ramp.value > kSlotCount * 0.5)
+                    ramp.value += kSlotCount;
+                else if (ramp.value - target > kSlotCount * 0.5)
+                    ramp.value -= kSlotCount;
+            }
             ramp.to(target, rampSamples);
+        }
     }
     splicePrimed_ = true;
-    const int cycleLenIdx = slot.cycleOverride >= 0 ? slot.cycleOverride : played.choice(ParamId::cycleLen);
-    const int cycleFeelIdx = played.choice(ParamId::cycleFeel);
     const double cycleSpeed = static_cast<double>(played[ParamId::cycleSpeed]);
     const double cycleQuarters = effectiveCycleQuarters(cycleLenIdx, cycleFeelIdx, cycleSpeed);
+    const bool shot = oneShotActive_ && slotEngaged_;
+    if (shot && oneShotRemainingQ_ <= 0.0)
+        oneShotRemainingQ_ = cycleQuarters;
     const double cycleSwing = static_cast<double>(played[ParamId::cycleSwing]);
     const double cyclePhaseDeg = static_cast<double>(played[ParamId::cyclePhase]);
 
@@ -867,7 +912,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const double ceilingLin = hba::dsp::dbToGain(static_cast<double>(played[ParamId::ceiling]));
 
     const double jumpThreshold = std::max(12.0, 0.002 * sampleRate_);
-    const double engageTarget = slotEngaged_ ? 1.0 : 0.0;
+    double engageTarget = slotEngaged_ ? 1.0 : 0.0;
     const double engageCoef = 1.0 - std::exp(-1.0 / std::max(1.0, 0.004 * sampleRate_));
     const double smoothVelCoef = 1.0 - std::exp(-1.0 / std::max(1.0, 0.002 * sampleRate_));
     const double onsetFastCoef = 1.0 - std::exp(-1.0 / std::max(1.0, 0.0015 * sampleRate_));
@@ -877,12 +922,12 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     const double flutInc = 2.0 * hba::dsp::kPi * 5.8 / sampleRate_;
     const double maxFlutterSamples = tapeFlutter * 0.0055 * sampleRate_;
 
-    float blockInPeakL = 0.0f;
-    float blockInPeakR = 0.0f;
-    float blockOutPeakL = 0.0f;
-    float blockOutPeakR = 0.0f;
-    double blockMaxGrDb = 0.0;
-    std::array<float, kBandCount> bandPeaks{{0.0f, 0.0f, 0.0f}};
+    float blockInPeakL = first ? 0.0f : telemetry_.inPeakL;
+    float blockInPeakR = first ? 0.0f : telemetry_.inPeakR;
+    float blockOutPeakL = first ? 0.0f : telemetry_.outPeakL;
+    float blockOutPeakR = first ? 0.0f : telemetry_.outPeakR;
+    double blockMaxGrDb = first ? 0.0 : telemetry_.gainReductionDb;
+    auto bandPeaks = first ? std::array<float, kBandCount>{} : telemetry_.bandLevel;
     double endPhase = 0.0;
     double endDelayNormL = 0.0;
     double endDelayNormR = 0.0;
@@ -944,9 +989,41 @@ void Engine::process(const Params& params, const Transport& transport, float* le
             maxFlutterSamples * (0.65 * std::sin(wowPhase_ + 1.1) + 0.35 * std::sin(flutterPhase_ + 1.9));
 
         engageGain_ += engageCoef * (engageTarget - engageGain_);
-        const auto splice = spliceFrom([&](ParamId id) noexcept HBA_NONBLOCKING {
+        if (shot && slotEngaged_ && (oneShotRemainingQ_ -= quartersPerSample) <= 1.0e-10) {
+            slotEngaged_ = false;
+            oneShotActive_ = false;
+            engageTarget = 0.0;
+        }
+        auto splice = spliceFrom([&](ParamId id) noexcept HBA_NONBLOCKING {
             return spliceRamps_[static_cast<std::size_t>(id) - kSpliceFirst].next();
         });
+        const double previous = spliceRamps_[scanIndex].value;
+        const auto scan = padScan(origin, scanPosition(spliceRamps_[scanIndex].next()));
+        const auto& donor = slots_[static_cast<std::size_t>(scan.first)];
+        splice.next = &slots_[static_cast<std::size_t>(scan.second)];
+        splice.blend = scan.mix;
+        const auto read = [&](const Splice::Head& position, int band, int ch) noexcept HBA_NONBLOCKING {
+            const auto bi = static_cast<std::size_t>(band);
+            const auto ci = static_cast<std::size_t>(ch);
+            const double target = position.delay * samplesPerQuarter;
+            double scanSpeed = 0.0;
+            if (previous != spliceRamps_[scanIndex].value && splice.amount > 0.0) {
+                // Isolate motion across pads from the curve's own speed by sampling both at the same phase.
+                const auto from = padScan(origin, scanPosition(previous));
+                auto prior = splice;
+                prior.next = &slots_[static_cast<std::size_t>(from.second)];
+                prior.blend = from.mix;
+                const double delay =
+                    prior.delay(slot, slots_[static_cast<std::size_t>(from.first)], ch == 0 ? phaseL : phaseR,
+                                cycleQuarters, masterTimeDepth, multiband ? bandTime[bi] : 1.0,
+                                multiband ? bandScale[bi] : BandScale::unity, scrubOffset, band);
+                const double maxD = static_cast<double>(maxDelaySamples_ - kSincHalf - 4);
+                scanSpeed = std::min(delay * samplesPerQuarter, maxD) - std::min(target, maxD);
+            }
+            return static_cast<double>(processHead(
+                rings_[bi][ci], heads_[bi][ci], target, clockSpeed(position.velocity), scanSpeed, readMode, pitchRatio,
+                inertiaCoef, declickSamples, grainSamples, grainDensity, ch == 0 ? flutterL : flutterR, jumpThreshold));
+        };
 
         double wetL = 0.0;
         double wetR = 0.0;
@@ -969,17 +1046,9 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                                                  : leftHead;
             curDelayBeatsL = leftHead.delay;
             curDelayBeatsR = rightHead.delay;
-            curVel = clockSpeed(leftHead.velocity);
-            const double curVelR = clockSpeed(rightHead.velocity);
-
-            const double targetSampL = curDelayBeatsL * samplesPerQuarter;
-            const double targetSampR = curDelayBeatsR * samplesPerQuarter;
-            const double readL = static_cast<double>(processHead(rings_[1][0], heads_[1][0], targetSampL, curVel,
-                                                                 readMode, pitchRatio, inertiaCoef, declickSamples,
-                                                                 grainSamples, grainDensity, flutterL, jumpThreshold));
-            const double readR = static_cast<double>(processHead(rings_[1][1], heads_[1][1], targetSampR, curVelR,
-                                                                 readMode, pitchRatio, inertiaCoef, declickSamples,
-                                                                 grainSamples, grainDensity, flutterR, jumpThreshold));
+            const double readL = read(leftHead, 1, 0);
+            const double readR = read(rightHead, 1, 1);
+            curVel = heads_[1][0].prevVel;
 
             const double gTargetL = splice.gain(slot, donor, phaseL, masterGateDepth);
             const double gTargetR = hasStereoSlip ? splice.gain(slot, donor, phaseR, masterGateDepth) : gTargetL;
@@ -1017,22 +1086,13 @@ void Engine::process(const Params& params, const Transport& transport, float* le
                 const auto rightHead = hasStereoSlip ? splice.head(slot, donor, phaseR, cycleQuarters, masterTimeDepth,
                                                                    bandTime[bi], bandScale[bi], scrubOffset, b)
                                                      : leftHead;
-                const double dBeatsL = leftHead.delay;
-                const double dBeatsR = rightHead.delay;
-                const double velL = clockSpeed(leftHead.velocity);
-                const double velR = clockSpeed(rightHead.velocity);
+                double bL = read(leftHead, b, 0);
+                double bR = read(rightHead, b, 1);
                 if (b == 1) {
-                    curDelayBeatsL = dBeatsL;
-                    curDelayBeatsR = dBeatsR;
-                    curVel = velL;
+                    curDelayBeatsL = leftHead.delay;
+                    curDelayBeatsR = rightHead.delay;
+                    curVel = heads_[bi][0].prevVel;
                 }
-
-                double bL = static_cast<double>(processHead(rings_[bi][0], heads_[bi][0], dBeatsL * samplesPerQuarter,
-                                                            velL, readMode, pitchRatio, inertiaCoef, declickSamples,
-                                                            grainSamples, grainDensity, flutterL, jumpThreshold));
-                double bR = static_cast<double>(processHead(rings_[bi][1], heads_[bi][1], dBeatsR * samplesPerQuarter,
-                                                            velR, readMode, pitchRatio, inertiaCoef, declickSamples,
-                                                            grainSamples, grainDensity, flutterR, jumpThreshold));
 
                 const double gTargetL = splice.gain(slot, donor, phaseL, bandGate[bi], b);
                 const double gTargetR = hasStereoSlip ? splice.gain(slot, donor, phaseR, bandGate[bi], b) : gTargetL;
@@ -1154,12 +1214,11 @@ void Engine::process(const Params& params, const Transport& transport, float* le
 
     lastVelocity_ = endVel;
 
-    // 4. Publish telemetry snapshot.
     telemetry_.sampleRate = static_cast<float>(sampleRate_);
     telemetry_.qualityFactor = qualityFactor_;
-    telemetry_.active = transport.playing || blockInPeakL > 1.0e-5f || blockInPeakR > 1.0e-5f ||
-                        blockOutPeakL > 1.0e-5f || blockOutPeakR > 1.0e-5f || envClamped > 1.0e-4 ||
-                        !heldKeys_.empty() || stagePadDown_ || midiPadDown_;
+    telemetry_.active = (!first && telemetry_.active) || transport.playing || blockInPeakL > 1.0e-5f ||
+                        blockInPeakR > 1.0e-5f || blockOutPeakL > 1.0e-5f || blockOutPeakR > 1.0e-5f ||
+                        envClamped > 1.0e-4 || !heldKeys_.empty() || stagePadDown_ || midiPadDown_;
     telemetry_.slotEngaged = slotEngaged_;
     telemetry_.activeSlot = activeSlot_;
     telemetry_.queuedSlot = quantPending_ ? queuedSlot_ : -1;
@@ -1185,6 +1244,7 @@ void Engine::process(const Params& params, const Transport& transport, float* le
     telemetry_.played = played.values;
     for (std::size_t i = 0; i < spliceRamps_.size(); ++i)
         telemetry_.played[kSpliceFirst + i] = static_cast<float>(spliceRamps_[i].value);
+    telemetry_.played[kSpliceFirst + scanIndex] = static_cast<float>(scanPosition(spliceRamps_[scanIndex].value));
     for (std::size_t s = 0; s < kModSourceCount; ++s)
         telemetry_.source[s] = static_cast<float>(sources[s]);
     for (int m = 0; m < kModCount; ++m) {

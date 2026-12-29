@@ -237,7 +237,7 @@ inline double evalBandVelocity(const hba::dsp::Curve& timeCurve, double phase, d
     constexpr double eps = 1.0e-3;
     const double p0 = phase - std::floor(phase);
     const double p1 = p0 + eps;
-    if (p1 >= 1.0) {
+    if (p1 >= 1.0 || (scale == BandScale::doubleRate && p0 < 0.5 && p1 >= 0.5)) {
         const double dA =
             evalBandDelayBeats(timeCurve, p0 - eps, cycleQuarters, masterDepth, bandDepth, scale, scrubOffset);
         const double dB = evalBandDelayBeats(timeCurve, p0, cycleQuarters, masterDepth, bandDepth, scale, scrubOffset);

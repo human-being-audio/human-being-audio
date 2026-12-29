@@ -130,7 +130,8 @@
         "spliceEdge": 0.2,
         "spliceOffset": 0.0,
         "spliceSpread": 0.0,
-        "spliceGate": 0.0
+        "spliceGate": 0.0,
+        "padScan": 0.0
     },
     "macroNames": [
         "Warp",

@@ -2,6 +2,7 @@
 #pragma once
 
 #include "theme.h"
+#include "tl/splice.h"
 
 #include <hba/kit/graph.h>
 
@@ -20,6 +21,34 @@ inline constexpr Axis kSpectrumDbAxis{-90.0f, 0.0f};
 inline constexpr Axis kTransferAxis{-1.0f, 1.0f};
 
 float pictureKey(Context& ctx);
+
+inline Scan scanPosition(Context& ctx, bool live = true) {
+    return padScan(hba::kit::choiceOf(ctx, ParamId::spliceSlot),
+                   live ? ctx.model.effective(ParamId::padScan) : ctx.model.get(ParamId::padScan));
+}
+
+inline bool blending(const Scan& scan) { return scan.mix > 0.005 && scan.mix < 0.995; }
+
+inline std::string scanLabel(const Scan& scan) {
+    if (blending(scan))
+        return std::to_string(scan.first + 1) + " + " + std::to_string(scan.second + 1);
+    return std::to_string((scan.mix >= 0.995 ? scan.second : scan.first) + 1);
+}
+
+struct ScanView {
+    const Scan position;
+    const SlotData first, second;
+    explicit ScanView(Context& ctx, bool live = true)
+        : position(scanPosition(ctx, live)), first(ctx.model.slotData(position.first)),
+          second(ctx.model.slotData(position.second)) {}
+
+    Splice apply(Splice splice) const& {
+        splice.next = &second;
+        splice.blend = position.mix;
+        return splice;
+    }
+    Splice apply(Splice) const&& = delete;
+};
 
 void spliceGraph(Context& ctx, Graph& graph);
 void velocityGraph(Context& ctx, Graph& graph);

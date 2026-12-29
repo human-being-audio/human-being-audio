@@ -139,3 +139,49 @@ TEST_CASE("A hard Splice cut never changes velocity ahead of a jump or a donor w
     const auto half = makeSlot("Half", TimeMove::halfTime);
     CHECK(window.velocity(live, half, 0.4995, 4, 1, 1, BandScale::unity, 0) == Catch::Approx(0.5).margin(0.001));
 }
+
+TEST_CASE("Pad Scan walks every slot from its own origin and closes the loop", "[core][scan]") {
+    using namespace tl;
+    const auto& row = spec(ParamId::padScan);
+    CHECK_FALSE(row.featured);
+    CHECK(row.automatable);
+    CHECK(row.versionHint == 3);
+    CHECK(row.modReach == 12.0f);
+    CHECK(formatValue(row, 8.25f) == "8.25");
+    for (int n = 0; n <= kSlotCount; ++n) {
+        const auto scan = padScan(10, n == kSlotCount ? 12.0 : n + 0.25);
+        CHECK(scan.first == (10 + n) % kSlotCount);
+        CHECK(scan.second == (11 + n) % kSlotCount);
+        CHECK(scan.mix == (n == kSlotCount ? 0.0 : 0.25));
+    }
+    Preset patch;
+    patch.params.set(ParamId::padScan, 11.75f);
+    patch.routes[0] = makeRoute(ModSource::window, ParamId::padScan, 0.5f);
+    patch.routes[1] = makeRoute(ModSource::macro8, ParamId::spliceAmount, 0.5f, {}, ModSource::window);
+    const auto restored = parsePreset(serialisePreset(patch));
+    REQUIRE(restored.has_value());
+    CHECK(restored->params[ParamId::padScan] == 11.75f);
+    CHECK(restored->routes == patch.routes);
+    CHECK_FALSE(Matrix::bipolar(ModSource::window));
+}
+
+TEST_CASE("Pad Scan blends both offset curves before the mask and ignores a double-rate wrap", "[core][scan]") {
+    using namespace tl;
+    const auto live = makeSlot("Live", TimeMove::clean);
+    const auto half = makeSlot("Half", TimeMove::halfTime, GateMove::beat4Drop);
+    Splice splice{0.5, 0.0, 0.25, 0.5, -0.125, 0.0, 0.5, &half, 0.25};
+    CHECK(splice.delay(live, live, 0.09375, 4, 1, 1, BandScale::unity, 0) ==
+          Catch::Approx(4 * 0.96875 * 0.5 * 0.25 * 0.5 * 0.5).margin(2.0e-5));
+    CHECK(splice.gain(live, live, 0.09375, 0.8) == Catch::Approx(1.0 - 0.8 * 0.25 * 0.5 * 0.5));
+    splice.width = 1.0;
+    splice.amount = 1.0;
+    CHECK(splice.velocity(live, live, 0.6245, 4, 1, 1, BandScale::doubleRate, 0) == Catch::Approx(0.875).margin(0.001));
+}
+
+TEST_CASE("An unspliced double-rate pad also measures velocity on its own side of half a cycle", "[core][scan]") {
+    using namespace tl;
+    const auto half = makeSlot("Half", TimeMove::halfTime);
+    CHECK(evalBandVelocity(half.timeCurve, 0.4995, 4, 1, 1, BandScale::doubleRate, 0) ==
+          Catch::Approx(0.5).margin(0.001));
+    CHECK(Splice{}.velocity(half, half, 0.4995, 4, 1, 1, BandScale::doubleRate, 0) == Catch::Approx(0.5).margin(0.001));
+}

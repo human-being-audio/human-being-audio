@@ -79,8 +79,8 @@ std::string stationValue(Context& ctx, Focus f) {
                                                                       : ctx.gateLayer ? "  /  Gate"
                                                                                       : "  /  Time");
     case Focus::splice:
-        return "Pad " + std::to_string(hba::kit::choiceOf(ctx, ParamId::spliceSlot) + 1) + "   " +
-               pct(m.effective(ParamId::spliceAmount)) + "  /  " + pct(m.effective(ParamId::spliceGate));
+        return "Pad " + scanLabel(scanPosition(ctx)) + "   " + pct(m.effective(ParamId::spliceAmount)) + "  /  " +
+               pct(m.effective(ParamId::spliceGate));
     case Focus::time:
         return hba::kit::choiceName(ctx, static_cast<int>(ParamId::readMode)) + "  " +
                pct(m.effective(ParamId::timeDepth));
@@ -247,9 +247,9 @@ class SlipCanvas final : public Panel {
         const int beats = countBeats ? static_cast<int>(std::lround(cycQ)) : 4;
 
         using P = ParamId;
-        const auto splice = spliceFrom([&](P id) { return m.effective(id); });
-        const int source = hba::kit::choiceOf(context_, P::spliceSlot);
-        const auto donor = m.slotData(source);
+        const ScanView scan(context_);
+        const auto splice = scan.apply(spliceFrom([&](P id) { return m.effective(id); }));
+        const auto& donor = scan.first;
         const bool multi = m.get(P::multiband) >= 0.5f;
         const bool window = splice.amount > 0.0 || splice.gate > 0.0 || context_.focus == Focus::splice;
         const bool gateVisible = editingGate_ || context_.paired || m.effective(P::gateDepth) > 0.0f;
@@ -425,19 +425,31 @@ class SlipCanvas final : public Panel {
             canvas.circle(headX - px(4.2f), beadYL - px(4.2f), px(8.4f));
         }
 
-        // 5. Crisp top status HUD: active slot name, per-slot pitch/cycle override, edit layer badge, velocity readout.
-        std::string slotTag = "SLOT " + std::to_string(idx + 1) + "  ·  " + std::string(slot.name.view());
-        if (std::abs(slot.pitchOffsetSt) > 0.05f) {
-            char pBuf[24];
-            std::snprintf(pBuf, sizeof pBuf, "  ·  %+.0f st", static_cast<double>(slot.pitchOffsetSt));
-            slotTag += pBuf;
+        const bool compact = area.width < px(610.0f);
+        std::string slotTag = "PAD " + std::to_string(idx + 1);
+        if (!compact) {
+            slotTag += "  ·  " + std::string(slot.name.view());
+            if (std::abs(slot.pitchOffsetSt) > 0.05f) {
+                char pBuf[24];
+                std::snprintf(pBuf, sizeof pBuf, "  ·  %+.0f st", static_cast<double>(slot.pitchOffsetSt));
+                slotTag += pBuf;
+            }
         }
         slotTag += editingGate_ ? "  /  GATE" : "  /  TIME";
-        if (window)
-            slotTag += "     +     SPLICE  " + std::to_string(source + 1) + "   " + std::string(donor.name.view());
         if (m.sounding() && eng.activeSlot != idx)
-            slotTag += "   ·   PLAYING " + std::to_string(eng.activeSlot + 1);
-        const float labelW = std::max(0.0f, area.width - px(168.0f));
+            slotTag += "   ·   PLAY " + std::to_string(eng.activeSlot + 1);
+        if (window) {
+            const auto& pos = scan.position;
+            slotTag += "   ·   FROM  " + scanLabel(pos);
+            if (!compact) {
+                if (blending(pos))
+                    slotTag +=
+                        "    " + pct(static_cast<float>(1 - pos.mix)) + "  /  " + pct(static_cast<float>(pos.mix));
+                else
+                    slotTag += "   " + std::string((pos.mix >= 0.995 ? scan.second : scan.first).name.view());
+            }
+        }
+        const float labelW = std::max(0.0f, area.width - px(compact ? 130.0f : 168.0f));
         caps(canvas, context_, hba::kit::fitCaps(context_, slotTag, labelW, 9.4f), area.x, px(3), px(16), 0.8f, 9.4f,
              visage::Font::kLeft, labelW, editingGate_ ? gateColour() : t.ink);
 
@@ -593,11 +605,23 @@ class SlotMatrix final : public Panel {
         setName("Performance Slots");
         setAcceptsKeystrokes(true);
     }
-    ~SlotMatrix() override { releasePad(); }
+    ~SlotMatrix() override {
+        releaseKey();
+        releasePad();
+    }
+
+    void focusChanged(bool focused, bool clicked) override {
+        focusCue_.changed(focused, clicked);
+        if (!focused)
+            releaseKey();
+        redraw();
+    }
 
     void tick() override {
-        if (!isDrawing())
+        if (!isDrawing()) {
+            releaseKey();
             return;
+        }
         const float k = matrixKey();
         if (k != drawnKey_)
             redraw();
@@ -624,7 +648,7 @@ class SlotMatrix final : public Panel {
         const int p = padAt(e.position.x, e.position.y);
         if (p < 0)
             return;
-        if (pressed_)
+        if (pressed_ || keyboardSlot_ >= 0)
             return;
         if (e.isRightButton()) {
             openPadMenu(p, e.position);
@@ -642,6 +666,11 @@ class SlotMatrix final : public Panel {
             return false;
         using K = visage::KeyCode;
         const auto code = key.keyCode();
+        if (keyboardSlot_ >= 0)
+            return code == K::Return;
+        if (code != K::Return && code != K::Left && code != K::Right && code != K::Up && code != K::Down)
+            return false;
+        focusCue_.keyboardUsed();
         auto& m = context_.model;
         const int cur = std::clamp(static_cast<int>(std::lround(m.get(ParamId::slot))), 0, kSlotCount - 1);
         if (code == K::Return && key.isShiftDown()) {
@@ -653,8 +682,8 @@ class SlotMatrix final : public Panel {
         }
         if (code == K::Return) {
             if (!key.isRepeat()) {
+                keyboardSlot_ = cur;
                 m.pressStagePad(cur, true);
-                m.pressStagePad(cur, false);
                 redraw();
             }
             return true;
@@ -668,12 +697,17 @@ class SlotMatrix final : public Panel {
             next = (cur + kSlotCount - columns()) % kSlotCount;
         else if (code == K::Down)
             next = (cur + columns()) % kSlotCount;
-        else
-            return false;
         m.begin(ParamId::slot);
         m.set(ParamId::slot, static_cast<float>(next));
         m.end(ParamId::slot);
         redraw();
+        return true;
+    }
+
+    bool keyRelease(const visage::KeyEvent& key) override {
+        if (keyboardSlot_ < 0 || key.keyCode() != visage::KeyCode::Return)
+            return false;
+        releaseKey();
         return true;
     }
 
@@ -700,10 +734,9 @@ class SlotMatrix final : public Panel {
         const int queued = eng.queuedSlot;
         const bool showMidi = m.get(ParamId::midiNotes) >= 0.5f;
         const bool gateOn = m.effective(ParamId::gateDepth) > 0.01f || context_.gateLayer || context_.paired;
-        const int donor = context_.focus == Focus::splice || m.effective(ParamId::spliceAmount) > 0.0f ||
-                                  m.effective(ParamId::spliceGate) > 0.0f
-                              ? hba::kit::choiceOf(context_, ParamId::spliceSlot)
-                              : -1;
+        const auto scan = scanPosition(context_);
+        const bool borrow = context_.focus == Focus::splice || m.effective(ParamId::spliceAmount) > 0.0f ||
+                            m.effective(ParamId::spliceGate) > 0.0f;
 
         for (int i = 0; i < kSlotCount; ++i) {
             const auto r = padRect(i);
@@ -738,9 +771,16 @@ class SlotMatrix final : public Panel {
                      px(10.0f), 0.48f, 7.0f, visage::Font::kRight, px(22.0f));
             }
 
-            if (i == donor && r.w >= px(74.0f))
-                caps(canvas, context_, "FROM", r.x, r.y + px(3), px(11), 1.0f, 7.5f, visage::Font::kCenter, r.w,
-                     bandColour(2));
+            const float share = borrow ? static_cast<float>(i == scan.first    ? 1.0 - scan.mix
+                                                            : i == scan.second ? scan.mix
+                                                                               : 0.0)
+                                       : 0.0f;
+            if (share > 0.005f) {
+                hline(canvas, r.x + px(5), r.y, (r.w - px(10)) * share, std::max(1.5f, px(2)), bandColour(2));
+                if (r.w >= px(74.0f))
+                    caps(canvas, context_, share >= 0.995f ? "FROM" : pct(share), r.x, r.y + px(3), px(11), 1.0f, 7.5f,
+                         visage::Font::kCenter, r.w, bandColour(2));
+            }
             const float sx = r.x + px(6.0f);
             const float sy = r.y + px(16.0f);
             const float sw = r.w - px(12.0f);
@@ -772,7 +812,9 @@ class SlotMatrix final : public Panel {
                 canvas.setColor(withAlpha(gateColour(), isSelected ? 0.55f : 0.30f));
                 canvas.stroke(gPath, 0, 0, width(), height(), 1.0f);
             }
-            canvas.setColor(isSelected || isLive ? t.accent : i == donor ? bandColour(2) : t.inkA(0.68f));
+            canvas.setColor(isSelected || isLive ? t.accent
+                            : share > 0.005f     ? withAlpha(bandColour(2), 0.5f + 0.5f * share)
+                                                 : t.inkA(0.68f));
             canvas.stroke(tPath, 0, 0, width(), height(), std::max(1.1f, px(1.35f)), visage::Path::Join::Round,
                           visage::Path::EndCap::Round);
 
@@ -781,9 +823,19 @@ class SlotMatrix final : public Panel {
                  r.y + r.h - px(14.0f), px(12.0f), isSelected || isLive ? 1.0f : 0.84f, 8.6f, visage::Font::kCenter,
                  r.w - px(10.0f), isSelected || isLive ? t.ink : t.inkA(0.85f));
         }
+        if (focusCue_.visible)
+            hba::ui::drawKeyboardFocus(canvas, *this, context_.scale);
     }
 
   private:
+    void releaseKey() {
+        if (keyboardSlot_ >= 0) {
+            context_.model.pressStagePad(keyboardSlot_, false);
+            keyboardSlot_ = -1;
+            redraw();
+        }
+    }
+
     struct Rect {
         float x, y, w, h;
     };
@@ -843,7 +895,7 @@ class SlotMatrix final : public Panel {
         Key k;
         k(context_.gateLayer ? 1 : 0)(context_.paired ? 1 : 0)(static_cast<int>(context_.focus))(
             m.get(ParamId::spliceSlot));
-        k(m.effective(ParamId::spliceAmount))(m.effective(ParamId::spliceGate));
+        k(m.effective(ParamId::spliceAmount))(m.effective(ParamId::spliceGate))(m.effective(ParamId::padScan));
         k(m.get(ParamId::slot))(m.get(ParamId::midiNotes))(m.effective(ParamId::gateDepth));
         k(static_cast<int>(m.slotsRevision() & 0xFFFFu));
         k(m.sounding() ? 1 : 0)(eng.activeSlot)(eng.queuedSlot)(eng.slotEngaged ? 1 : 0)(hover_);
@@ -853,7 +905,7 @@ class SlotMatrix final : public Panel {
     void openPadMenu(int slot, visage::Point pos) {
         const SlotData cur = context_.model.slotData(slot);
         visage::PopupMenu menu;
-        menu.addOption(100, "Use as Splice source");
+        menu.addOption(100, "Start Pad Scan here");
         menu.addOption(101, "Edit shapes on this pad");
         menu.addBreak();
         visage::PopupMenu pMenu("Slot pitch offset");
@@ -894,6 +946,8 @@ class SlotMatrix final : public Panel {
         context_.showMenu(menu, *this, pos);
     }
 
+    hba::ui::FocusVisibility focusCue_;
+    int keyboardSlot_ = -1;
     bool pressed_ = false;
     int pressedSlot_ = -1;
     int hover_ = -1;
@@ -933,9 +987,10 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             ctx, std::vector<int>{static_cast<int>(ModSource::mod1), static_cast<int>(ModSource::mod2),
                                   static_cast<int>(ModSource::mod3), static_cast<int>(ModSource::mod4),
                                   static_cast<int>(ModSource::env), static_cast<int>(ModSource::platter),
-                                  static_cast<int>(ModSource::key), static_cast<int>(ModSource::bend),
-                                  static_cast<int>(ModSource::wheel), static_cast<int>(ModSource::slide),
-                                  static_cast<int>(ModSource::pressure), hba::kit::kNoSource});
+                                  static_cast<int>(ModSource::window), static_cast<int>(ModSource::key),
+                                  static_cast<int>(ModSource::bend), static_cast<int>(ModSource::wheel),
+                                  static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
+                                  hba::kit::kNoSource});
 
         canvas_ = &add<SlipCanvas>(ctx);
         slots_ = &add<SlotMatrix>(ctx);

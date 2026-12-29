@@ -74,6 +74,7 @@ TEST_CASE("Timeslip audio thread performs zero heap allocations across all read 
             p.set(tl::ParamId::spliceWidth, 1.0f);
             p.set(tl::ParamId::spliceAmount, static_cast<float>(blk) / 15.0f);
             p.set(tl::ParamId::spliceGate, static_cast<float>(blk) / 15.0f);
+            p.set(tl::ParamId::padScan, static_cast<float>(blk) * 0.8f);
             const double ppq = static_cast<double>(blk) * 256.0 * (128.0 / 60.0 / 48000.0);
             engine.process(p, {128.0, ppq, true}, L.data(), R.data(), 256);
         }
@@ -664,5 +665,373 @@ TEST_CASE("Swing changes the speed of both the playing pad and a borrowed half-t
         CHECK(engine.telemetry().platterVelocity == Catch::Approx(2.0 / 3.0).margin(0.001));
         engine.process(p, {120.0, 0.425, true}, &left, &right, 1);
         CHECK(engine.telemetry().platterVelocity == Catch::Approx(0.0).margin(0.001));
+    }
+}
+
+TEST_CASE("Pad Scan crosses the twelfth pad on one stereo tape and retains the playing clock", "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[1] = slots[11] = makeSlot("Live", TimeMove::clean);
+    slots[0] = makeSlot("Half", TimeMove::halfTime, GateMove::open, 12.0f, 8);
+    slots[0].gateCurve.points[0].y = -1.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::slot, 1);
+    p.set(P::spliceSlot, 10);
+    p.set(P::padScan, 1.5f);
+    p.set(P::spliceWidth, 1);
+    p.set(P::spliceAmount, 1);
+    p.set(P::spliceGate, 1);
+    p.set(P::gateDepth, 1);
+    p.set(P::cycleLen, 1);
+    p.set(P::stereoSlip, 1);
+    p.set(P::platterInertia, 0);
+    std::vector<float> left(12000), right(left.size());
+    for (std::size_t i = 0; i < left.size(); ++i)
+        left[i] = right[i] =
+            static_cast<float>(0.3 * std::sin(2.0 * std::numbers::pi * 440.0 * static_cast<double>(i) / 48000.0));
+    engine.process(p, {120, 0, true}, left.data(), right.data(), 12000);
+    CHECK(dominantHz(left, 4000, 7000, 48000, 200, 500) == Catch::Approx(330).margin(2));
+    CHECK(engine.telemetry().cycleQuarters == 1);
+    CHECK(engine.telemetry().activeSlot == 1);
+    CHECK(engine.telemetry().platterVelocity == Catch::Approx(0.75).margin(0.001));
+    CHECK(engine.telemetry().readDelayNorm == Catch::Approx(0.125).margin(0.0001));
+    CHECK(engine.telemetry().readDelayNormR == Catch::Approx(0.1875).margin(0.0001));
+    CHECK(engine.telemetry().gateGain == Catch::Approx(0.5));
+}
+
+TEST_CASE("Pad Scan automation crosses the seam in both directions without visiting other pads", "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    for (auto& slot : slots) {
+        slot = makeSlot("Behind", TimeMove::clean);
+        slot.timeCurve.points[0].y = -1.0f;
+    }
+    slots[2] = slots[3] = slots[4] = makeSlot("Here", TimeMove::clean);
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::spliceWidth, 1);
+    p.set(P::spliceAmount, 1);
+    std::array<float, 64> l{}, r{};
+    for (const float endpoint : {11.75f, 0.25f, 11.75f, 12.0f, 0.0f}) {
+        CAPTURE(endpoint);
+        p.set(P::padScan, endpoint);
+        for (int i = 0; i < 4; ++i) {
+            engine.process(p, {120, 0, true}, l.data(), r.data(), 48);
+            const float pos = engine.telemetry().played[static_cast<std::size_t>(P::padScan)];
+            CHECK(pos >= 0.0f);
+            CHECK(pos <= 12.0f);
+            CHECK(engine.telemetry().readDelayNorm == 0.0f);
+            if (i == 0 && endpoint == 0.25f) {
+                CHECK(pos > 11.75f);
+                CHECK(pos < 12.0f);
+            }
+        }
+        CHECK(engine.telemetry().played[static_cast<std::size_t>(P::padScan)] == endpoint);
+    }
+}
+
+TEST_CASE("Window samples the new pad's swung left phase before the matrix, with both Splice amounts off",
+          "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[7].cycleOverride = 1;
+    engine.setSlots(slots);
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::window, P::padScan, 0.5f);
+    routes[1] = makeRoute(ModSource::macro8, P::tilt, 1.0f, {}, ModSource::window);
+    routes[2] = makeRoute(ModSource::window, P::spliceCenter, 0.5f);
+    engine.setRoutes(routes);
+    auto p = Params::defaults();
+    p.set(P::launchQuant, 0);
+    p.set(P::cycleSwing, 0.75f);
+    p.set(P::cyclePhase, 90);
+    p.set(P::stereoSlip, 1);
+    p.set(P::spliceCenter, 0.375f);
+    p.set(P::spliceSpread, 1);
+    p.set(P::spliceWidth, 0.0625f);
+    p.set(P::macro8, 0.5f);
+    std::array<float, 256> l{}, r{};
+    constexpr auto source = static_cast<std::size_t>(ModSource::window);
+    engine.process(p, {120, 0.1875, true}, l.data(), r.data(), 256);
+    CHECK(engine.telemetry().source[source] == 0.0f);
+    engine.setStagePad(7, true);
+    for (int i = 0; i < 2; ++i) {
+        engine.process(p, {120, 0.1875, true}, l.data(), r.data(), 256);
+        const auto& t = engine.telemetry();
+        CHECK(t.source[source] == 1.0f);
+        CHECK(t.route[0] == 0.5f);
+        CHECK(t.route[1] == 0.5f);
+        CHECK(t.played[static_cast<std::size_t>(P::padScan)] == 6.0f);
+        CHECK(t.played[static_cast<std::size_t>(P::tilt)] == 6.0f);
+        CHECK(t.played[static_cast<std::size_t>(P::spliceCenter)] == 0.875f);
+    }
+}
+
+TEST_CASE("A One-Shot shorter than the audio block lasts one cycle at the modulated speed", "[engine][pads]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[1] = makeSlot("Cut", TimeMove::clean, GateMove::open, 0, 0);
+    slots[1].gateCurve.points[0].y = -1.0f;
+    engine.setSlots(slots);
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::macro8, P::cycleSpeed, 1.0f);
+    engine.setRoutes(routes);
+    auto p = Params::defaults();
+    p.set(P::playMode, static_cast<float>(PlayMode::oneShot));
+    p.set(P::launchQuant, 0);
+    p.set(P::macro8, 1);
+    p.set(P::gateDepth, 1);
+    engine.setStagePad(1, true);
+    std::vector<float> left(6144, 0.25f), right(left);
+    engine.process(p, {120, 0, true}, left.data(), right.data(), 6144);
+    CHECK(engine.telemetry().cycleQuarters == 0.125f);
+    CHECK_FALSE(engine.telemetry().slotEngaged);
+    CHECK(rms(left, 2000, 1000) < 0.002);
+    CHECK(rms(left, 4200, 1000) > 0.24);
+}
+
+TEST_CASE("A quantized launch has the same timing across a block boundary and a host loop", "[engine][pads]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = slots[1] = makeSlot("Live", TimeMove::clean);
+    slots[1].gateCurve.points[0].y = -1.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::launchQuant, 1);
+    p.set(P::gateDepth, 1);
+    p.set(P::gateSmooth, 0.5f);
+    constexpr int before = 512, total = 2048;
+    constexpr double ppq = 4.0 - before / 24000.0;
+    std::vector<float> left(total, 0.25f), right(left);
+    engine.setStagePad(1, true);
+    engine.process(p, {120, ppq, true}, left.data(), right.data(), total);
+    CHECK(rms(left, 300, 200) > 0.24);
+    CHECK(rms(left, 900, 500) < 0.002);
+    engine.reset();
+    engine.setStagePad(1, true);
+    std::vector<float> split(total, 0.25f);
+    right = split;
+    engine.process(p, {120, ppq, true}, split.data(), right.data(), before);
+    CHECK(engine.telemetry().activeSlot == 0);
+    engine.process(p, {120, 0, true}, split.data() + before, right.data() + before, total - before);
+    CHECK(engine.telemetry().activeSlot == 1);
+    CHECK(split == left);
+}
+
+TEST_CASE("Pad Scan keeps the reported latency on dry and clean wet paths with Limit off or on", "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = slots[3] = slots[4] = makeSlot("Live", TimeMove::clean);
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::spliceWidth, 1);
+    p.set(P::spliceAmount, 1);
+    p.set(P::padScan, 0.5f);
+    for (int quality : {2, 4, 8}) {
+        engine.prepare(48000.0, quality);
+        for (float limit : {0.0f, 1.0f}) {
+            for (float mix : {0.0f, 1.0f}) {
+                CAPTURE(quality, limit, mix);
+                engine.reset();
+                p.set(P::mix, mix);
+                p.set(P::limit, limit);
+                std::array<float, 2048> left{}, right{};
+                left[0] = right[0] = 0.25f;
+                engine.process(p, {120, 0, true}, left.data(), right.data(), 2048);
+                double sum = 0.0, moment = 0.0;
+                for (std::size_t i = 0; i < left.size(); ++i) {
+                    sum += left[i];
+                    moment += left[i] * static_cast<double>(i);
+                }
+                REQUIRE(sum == Catch::Approx(0.25).margin(1.0e-5));
+                CHECK(std::abs(moment / sum - engine.latencySamples()) < 0.5);
+            }
+        }
+    }
+}
+
+TEST_CASE("Free Motion counts samples played once even when MIDI splits a host block", "[engine][pads]") {
+    using namespace tl;
+    Engine engine;
+    auto p = Params::defaults();
+    p.set(ParamId::mod1Mode, static_cast<float>(ModMode::freeRun));
+    constexpr int count = 256;
+    Transport transport{120, 0, true, count / 48000.0};
+    std::array<float, count> left{}, right{};
+    for (int offset : {0, 64, 128, 192, 256}) {
+        transport.ppq = offset / 24000.0;
+        engine.process(p, transport, left.data(), right.data(), 64);
+    }
+    CHECK(engine.telemetry().modClock[0] == Catch::Approx(count / 48000.0).margin(1.0e-7));
+}
+
+TEST_CASE("Window opens a 2 percent slice even between 1000-sample host boundaries", "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = makeSlot("Cut", TimeMove::clean);
+    slots[0].gateCurve.points[0].y = -1.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::gateDepth, 1);
+    p.set(P::gateSmooth, 0.5f);
+    p.set(P::cycleLen, 1);
+    p.set(P::spliceCenter, 0.0625f);
+    p.set(P::spliceWidth, 0.02f);
+    p.set(P::macro8, 1);
+    for (bool via : {false, true}) {
+        CAPTURE(via);
+        engine.reset();
+        ModRoutes routes{};
+        routes[0] = via ? makeRoute(ModSource::macro8, P::mix, -1.0f, {}, ModSource::window)
+                        : makeRoute(ModSource::window, P::mix, -1.0f);
+        engine.setRoutes(routes);
+        std::vector<float> left(3000, 0.25f), right(left);
+        for (int i = 0; i < 3000; i += 1000)
+            engine.process(p, {120, i / 24000.0, true}, left.data() + i, right.data() + i, 1000);
+        const int latency = engine.latencySamples();
+        CHECK(rms(left, latency + 1100, 100) < 0.001);
+        CHECK(rms(left, latency + 1350, 300) > 0.24);
+        CHECK(rms(left, latency + 1800, 100) < 0.001);
+    }
+}
+
+TEST_CASE("Pad Scan reports the moving tape velocity through inertia and ignores a discontinuous jump",
+          "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[3] = slots[4] = makeSlot("Live", TimeMove::clean);
+    slots[4].timeCurve.points[0].y = 0.0f;
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::spliceWidth, 1);
+    p.set(P::spliceAmount, 1);
+    std::array<float, 144> left{}, right{};
+    for (float inertia : {0.0f, 3.0f}) {
+        engine.reset();
+        p.set(P::cycleLen, 1);
+        p.set(P::padScan, 0);
+        p.set(P::platterInertia, inertia);
+        engine.process(p, {120, 0, true}, left.data(), right.data(), 144);
+        p.set(P::padScan, 0.006f);
+        engine.process(p, {120, 0.006, true}, left.data(), right.data(), 144);
+        const double decay = inertia == 0.0f ? 0.0 : std::exp(-1.0);
+        CHECK(engine.telemetry().platterVelocity == Catch::Approx(0.5 + 0.5 * decay).margin(0.001));
+        engine.process(p, {120, 0.012, true}, left.data(), right.data(), 144);
+        CHECK(engine.telemetry().platterVelocity == Catch::Approx(1.0 - 0.5 * decay * (1 - decay)).margin(0.001));
+        p.set(P::cycleLen, 4);
+        p.set(P::padScan, 1);
+        engine.process(p, {120, 0.018, true}, left.data(), right.data(), 144);
+        CHECK(engine.telemetry().platterVelocity == 1.0f);
+    }
+}
+
+TEST_CASE("Motion sends feed next tick's lane depth via Window and reset on recall", "[engine][scan]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    ModRoutes routes{};
+    routes[0] = makeRoute(ModSource::mod1, P::mod2Depth, 1.0f, {}, ModSource::window);
+    routes[1] = makeRoute(ModSource::mod2, P::padScan, 0.25f);
+    engine.setRoutes(routes);
+    auto p = Params::defaults();
+    p.set(P::motion, 1);
+    p.set(P::mod1Phase, 90);
+    p.set(P::mod1Depth, 1);
+    p.set(P::mod2On, 1);
+    p.set(P::mod2Phase, 90);
+    p.set(P::mod2Depth, 0);
+    p.set(P::spliceWidth, 1);
+    float left = 0, right = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+        engine.clearAudio();
+        engine.process(p, {120, 0, true}, &left, &right, 1);
+        const auto& t = engine.telemetry();
+        CHECK(t.modValue[0] == 1.0f);
+        CHECK(t.route[0] == 0.0f);
+        CHECK(t.played[static_cast<std::size_t>(P::mod2Depth)] == 0.0f);
+        CHECK(t.modValue[1] == 0.0f);
+        engine.process(p, {120, 0, true}, &left, &right, 1);
+        CHECK(t.route[0] == 1.0f);
+        CHECK(t.modValue[1] == 1.0f);
+        CHECK(t.played[static_cast<std::size_t>(P::padScan)] > 0.0f);
+    }
+}
+
+TEST_CASE("A queued One-Shot waits silently after the previous short hit finishes", "[engine][pads]") {
+    using namespace tl;
+    using P = ParamId;
+    Engine engine;
+    auto slots = defaultSlotBank();
+    slots[0] = slots[1] = makeSlot("Live", TimeMove::clean, GateMove::open, 0, 0);
+    engine.setSlots(slots);
+    auto p = Params::defaults();
+    p.set(P::playMode, static_cast<float>(PlayMode::oneShot));
+    p.set(P::cycleSpeed, 4);
+    p.set(P::launchQuant, 3);
+    std::array<float, 4096> left{}, right{};
+    for (bool trigger : {false, true}) {
+        CAPTURE(trigger);
+        engine.reset();
+        p.set(P::slot, 0);
+        engine.setStagePad(0, true);
+        engine.setStagePad(0, false);
+        engine.process(p, {120, 0, true}, left.data(), right.data(), 128);
+        CHECK(engine.telemetry().slotEngaged);
+        if (trigger)
+            engine.setStagePad(1, true);
+        else
+            p.set(P::slot, 1);
+        engine.process(p, {120, 128.0 / 24000.0, true}, left.data(), right.data(), 4096);
+        CHECK_FALSE(engine.telemetry().slotEngaged);
+        CHECK(engine.telemetry().queuedSlot == 1);
+        for (int pos = 4224; pos < 24100; pos += 4096)
+            engine.process(p, {120, pos / 24000.0, true}, left.data(), right.data(), std::min(4096, 24100 - pos));
+        CHECK(engine.telemetry().slotEngaged == trigger);
+        CHECK(engine.telemetry().activeSlot == 1);
+    }
+}
+
+TEST_CASE("Returning to the playing pad cancels a queued switch before the next grid line", "[engine][pads]") {
+    using namespace tl;
+    for (const auto mode : {PlayMode::always, PlayMode::hold}) {
+        CAPTURE(mode);
+        Engine engine;
+        auto p = Params::defaults();
+        p.set(ParamId::playMode, static_cast<float>(mode));
+        p.set(ParamId::launchQuant, 1);
+        p.set(ParamId::releaseQuant, 1);
+        std::array<float, 8192> left{}, right{};
+        engine.setStagePad(0, true);
+        engine.process(p, {120, 0, true}, left.data(), right.data(), 128);
+        engine.setStagePad(1, true);
+        engine.process(p, {120, 128.0 / 24000.0, true}, left.data(), right.data(), 128);
+        CHECK(engine.telemetry().queuedSlot == 1);
+        engine.setStagePad(0, true);
+        engine.process(p, {120, 256.0 / 24000.0, true}, left.data(), right.data(), 8192);
+        CHECK(engine.telemetry().activeSlot == 0);
+        CHECK(engine.telemetry().slotEngaged);
+        if (mode == PlayMode::hold) {
+            engine.setStagePad(0, false);
+            engine.process(p, {120, 8448.0 / 24000.0, true}, left.data(), right.data(), 4096);
+            CHECK_FALSE(engine.telemetry().slotEngaged);
+            CHECK(engine.telemetry().queuedSlot == -1);
+        }
     }
 }

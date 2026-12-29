@@ -1,0 +1,58 @@
+focus 6
+tick 14
+param spliceSlot 11
+param spliceAmount 0.4
+param gateDepth 1
+tick 5
+down 200 603
+up 200 603
+tick 4
+down 526 613
+drag 741 560
+up 741 560
+tick 4
+expect spliceGate 0.75 0.025
+expect spliceAmount 0.4
+expect spliceCenter 0.75 0.025
+expect gestures 0
+shot gate-window.png
+down 293 603
+up 293 603
+tick 4
+down 600 621
+drag 527 674
+up 527 674
+tick 4
+expect padScan 2.5 0.12
+expect spliceCenter 0.25 0.025
+expect spliceGate 0.75 0.025
+expect spliceAmount 0.4
+expect gestures 0
+tick 120
+still 6
+shot scan.png
+down 395 588
+up 395 588
+tick 3
+expect padScan 2.5 0.12
+expect spliceCenter 0.25 0.025
+touch on
+window 1024 768
+focus 6
+tick 14
+touchTargets 44
+finger 1 down 674 535
+finger 2 down 120 478
+finger 2 up 120 478
+finger 1 drag 635 541
+finger 1 up 635 541
+tick 5
+expect gestures 0
+expect spliceAmount 0.4
+expect spliceGate 0.75 0.025
+expect padScan 6 0.1
+shot scan-touch.png
+window 390 844
+tick 16
+touchTargets 44
+shot scan-narrow.png

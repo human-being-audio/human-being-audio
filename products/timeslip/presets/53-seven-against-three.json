@@ -130,7 +130,8 @@
         "spliceEdge": 0.04,
         "spliceOffset": 0.0,
         "spliceSpread": 0.36,
-        "spliceGate": 1.0
+        "spliceGate": 1.0,
+        "padScan": 0.0
     },
     "macroNames": [
         "Fan",

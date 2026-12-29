@@ -183,6 +183,7 @@ enum class ParamId : std::uint8_t {
     spliceOffset,
     spliceSpread,
     spliceGate,
+    padScan,
 
     count
 };
@@ -530,10 +531,12 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
                              detail::amount(P::spliceEdge, "spliceEdge", "Splice Edge", 0.2f, S::splice, 1.0f),
                              detail::bipolar(P::spliceOffset, "spliceOffset", "Splice Offset", 0.0f, S::splice, 1.0f),
                              detail::bipolar(P::spliceSpread, "spliceSpread", "Splice Spread", 0.0f, S::splice, 1.0f),
-                             detail::amount(P::spliceGate, "spliceGate", "Splice Gate", 0.0f, S::splice, 1.0f)};
+                             detail::amount(P::spliceGate, "spliceGate", "Splice Gate", 0.0f, S::splice, 1.0f),
+                             detail::ranged(P::padScan, "padScan", "Pad Scan", 0.0f, kSlotCount, 0.0f, Unit::none, 1.0f,
+                                            S::splice, kSlotCount)};
     for (auto& row : splice) {
         row.featured = false;
-        row.versionHint = 2;
+        row.versionHint = row.id == P::padScan ? 3 : 2;
     }
     return hba::core::joinRows(
         std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}), detail::lane(1, {.rate = 6, .phase = 90.0f}),
@@ -543,9 +546,9 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
 
 inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality", "glide", "envSource"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
-static_assert(kAutomatableCount == 125);
-static_assert(static_cast<int>(ParamId::spliceSlot) == 120 && kParamCount == 128,
-              "Keep Splice after the original 120 controls and add future banks in groups of eight");
+static_assert(kAutomatableCount == 126);
+static_assert(static_cast<int>(ParamId::spliceSlot) == 120 && static_cast<int>(ParamId::padScan) == 128,
+              "Preserve the original controls and Splice bank in saved automation");
 
 constexpr const ParamSpec& spec(ParamId id) noexcept {
     return kParams[std::min(static_cast<std::size_t>(id), static_cast<std::size_t>(kParamCount) - 1)];
