@@ -69,6 +69,56 @@ TEST_CASE("A whole bass cycle stays in reach at high sample rates and short grai
     }
 }
 
+TEST_CASE("Pitch moves a note without speeding up or slowing down its vibrato", "[pitch][vibrato]") {
+    tl::Engine engine;
+    struct Motion {
+        int sr, semitones;
+        double root;
+    };
+    for (auto [sr, st, root] : std::array<Motion, 5>{
+             {{44100, 7, 220.0}, {48000, 12, 220.0}, {48000, -12, 110.0}, {96000, 12, 440.0}, {192000, -12, 220.0}}}) {
+        engine.prepare(sr, 4);
+        engine.setRoutes({});
+        engine.setSlots(straight());
+        constexpr double depth = 40.0, vibrato = 5.0;
+        const double target = root * std::exp2(st / 12.0);
+        std::vector<float> l(static_cast<std::size_t>(sr * 7 / 5));
+        double phase = 0.0;
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            const double cents = depth * std::sin(tau * vibrato * static_cast<double>(i) / sr);
+            phase += tau * root * std::exp2(cents / 1200.0) / sr;
+            l[i] =
+                static_cast<float>(0.13 * (std::sin(phase) + 0.28 * std::sin(2 * phase) + 0.19 * std::sin(3 * phase)));
+        }
+        auto r = l;
+        engine.process(pitch(static_cast<float>(st)), {120.0, 0.0, true}, l.data(), r.data(),
+                       static_cast<int>(l.size()));
+
+        // Measure pitch once per cycle. A correct average note alone misses a change in vibrato rate.
+        double last = 0.0, sine = 0.0, cosine = 0.0;
+        int cycles = 0;
+        for (std::size_t i = static_cast<std::size_t>(sr * 2 / 5); i < l.size(); ++i) {
+            if (l[i - 1] >= 0.0f || l[i] < 0.0f)
+                continue;
+            const double at = (static_cast<double>(i) - l[i] / (l[i] - l[i - 1])) / sr;
+            if (last > 0.0) {
+                const double cents = -1200.0 * std::log2(target * (at - last));
+                const double angle = tau * vibrato * (at + last) * 0.5;
+                sine += cents * std::sin(angle);
+                cosine += cents * std::cos(angle);
+                ++cycles;
+            }
+            last = at;
+        }
+        CAPTURE(sr, st, root, cycles);
+        REQUIRE(std::abs(cycles - target) < 3.0);
+        const double measured = 2.0 * std::hypot(sine, cosine) / cycles;
+        CAPTURE(measured);
+        CHECK(std::abs(measured - depth) < 0.2 * depth);
+        CHECK(2.0 * sine / cycles > 0.55 * depth);
+    }
+}
+
 TEST_CASE("A pitched chord keeps all three notes even when the shared period is longer than a grain", "[pitch][lock]") {
     tl::Engine engine;
     engine.setRoutes({});
@@ -390,6 +440,26 @@ TEST_CASE("Sync Pitch keeps both notes of a held interval in tune and lets the c
         }
         CHECK(std::abs(amplitude(l, rate, frequency(root + transpose)) - 0.119) < 0.012);
         CHECK(std::abs(amplitude(r, rate, frequency(root + distance + transpose)) - 0.119) < 0.012);
+    }
+}
+
+TEST_CASE("The beat of a quieter neighbour stays two notes when transposed", "[pitch][interval][balance]") {
+    tl::Engine engine;
+    engine.setRoutes({});
+    engine.setSlots(straight());
+    for (int st : {12, 24}) {
+        CAPTURE(st);
+        engine.reset();
+        std::vector<float> l(rate);
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            const double t = tau * static_cast<double>(i) / rate;
+            l[i] = static_cast<float>(0.185 * std::sin(144 * t + 0.61) + 0.018 * std::sin(153 * t + 2.44));
+        }
+        auto r = l;
+        engine.process(pitch(static_cast<float>(st)), {120., 0., true}, l.data(), r.data(), rate);
+        const double ratio = std::exp2(st / 12.0);
+        CHECK(std::abs(amplitude(l, rate, 144 * ratio) - 0.185) < 0.01);
+        CHECK(std::abs(amplitude(l, rate, 153 * ratio) - 0.018) < 0.002);
     }
 }
 

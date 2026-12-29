@@ -169,8 +169,12 @@ class Engine {
     struct StereoReads;
     float readSample(std::size_t band, std::size_t ch, StereoReads* paired, double delay,
                      double speed) const noexcept HBA_NONBLOCKING;
+    double localPeriod(const RingBuffer& ring, const RingBuffer* stereo, int anchor, int first, int last,
+                       double& worst) const noexcept HBA_NONBLOCKING;
+    bool movingPeriod(const RingBuffer& ring, const RingBuffer* stereo, int base,
+                      int stride) const noexcept HBA_NONBLOCKING;
     int periodMatch(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference, double headroom,
-                    int local, GrainLock& lock) const noexcept HBA_NONBLOCKING;
+                    int local, int stride, GrainLock& lock) const noexcept HBA_NONBLOCKING;
     double alignGrain(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference,
                       double headroom, double length, GrainLock* lock) const noexcept HBA_NONBLOCKING;
     float processHead(std::size_t band, std::size_t ch, StereoReads* paired, double targetDelay, double targetVel,

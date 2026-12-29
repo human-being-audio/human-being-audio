@@ -5,8 +5,87 @@
 #include <cmath>
 
 namespace tl {
+double Engine::localPeriod(const RingBuffer& ring, const RingBuffer* stereo, int anchor, int first, int last,
+                           double& worst) const noexcept HBA_NONBLOCKING {
+    // Keep the comparison a cycle and a half long. A fixed window can mistake
+    // the changing level of two close bass notes for a change in their pitch.
+    const auto mismatch = [&](int period) noexcept HBA_NONBLOCKING {
+        double error = 0.0, energy = 0.0;
+        const auto measure = [&](const RingBuffer& channel) noexcept HBA_NONBLOCKING {
+            for (int k = 0; k < 24; ++k) {
+                // Stagger taps so an upper partial cannot hide between them.
+                const int at = anchor + (k * 4 + k % 3) * period / 64;
+                const double a = channel.atOffset(at), b = channel.atOffset(at + period);
+                error += (a - b) * (a - b);
+                energy += a * a + b * b;
+            }
+        };
+        measure(ring);
+        if (stereo)
+            measure(*stereo);
+        return energy < 1.0e-10 ? 1.0 : error / energy;
+    };
+    const int step = std::max(1, static_cast<int>(sampleRate_ / 12000.0));
+    double best = 0.12;
+    int match = 0;
+    const auto consider = [&](int period) noexcept HBA_NONBLOCKING {
+        const double value = mismatch(period);
+        if (value < best) {
+            best = value;
+            match = period;
+        }
+    };
+    for (int n = first; n <= last && best >= 0.002; n += step)
+        consider(n);
+    if (!match)
+        return 0.0;
+    const int coarse = match;
+    for (int n = coarse - step; n <= coarse + step; ++n)
+        consider(n);
+    if (match < first || match > last)
+        return 0.0;
+
+    // Require a local minimum. A slow wave near its peak also matches
+    // small offsets, but its best match is at zero.
+    const double a = mismatch(match - 1), b = mismatch(match + 1);
+    if (a <= best || b <= best)
+        return 0.0;
+    const double curvature = std::max(1.0e-12, a + b - 2.0 * best);
+    const double fine = 0.5 * (a - b) / curvature;
+    worst = std::max(worst, best - 0.5 * curvature * fine * fine);
+    return worst < 0.015 ? match + fine : 0.0;
+}
+
+bool Engine::movingPeriod(const RingBuffer& ring, const RingBuffer* stereo, int base,
+                          int stride) const noexcept HBA_NONBLOCKING {
+    // A whole vibrato can repeat more exactly than the note. Compare individual
+    // cycles across the same tape span as the long match, staying near the first
+    // cycle so multiples of a high note cannot masquerade as pitch changes.
+    double worst = 0.0;
+    const int limit = std::min(64 * stride, static_cast<int>(0.020 * sampleRate_));
+    const double now = localPeriod(ring, stereo, base, static_cast<int>(0.0008 * sampleRate_), limit, worst);
+    if (now <= 0.0)
+        return false;
+    const int first = static_cast<int>(0.9 * now);
+    const int last = static_cast<int>(1.1 * now) + std::max(1, static_cast<int>(sampleRate_ / 8500.0));
+    double low = now, high = now;
+    constexpr std::array<double, 4> ages{0.023, 0.053, 0.086, 0.119};
+    for (double age : ages) {
+        const double earlier =
+            localPeriod(ring, stereo, base + static_cast<int>(age * sampleRate_), first, last, worst);
+        if (earlier <= 0.0)
+            return false;
+        low = std::min(low, earlier);
+        high = std::max(high, earlier);
+    }
+    // A quiet second note also nudges each apparent cycle. Trust a bend only
+    // when the change in period stands out above the waveform mismatch.
+    const double spread = (high - low) / now;
+    return spread > 0.007 && spread < 0.096 && spread * spread > 0.80 * worst;
+}
+
 int Engine::periodMatch(const RingBuffer& ring, const RingBuffer* stereo, double desired, double reference,
-                        double headroom, int local, GrainLock& lock) const noexcept HBA_NONBLOCKING {
+                        double headroom, int local, int stride, GrainLock& lock) const noexcept HBA_NONBLOCKING {
     const int base = static_cast<int>(std::ceil(desired));
     const int ref = static_cast<int>(reference);
     const int limit = maxDelaySamples_ - 8;
@@ -97,6 +176,11 @@ int Engine::periodMatch(const RingBuffer& ring, const RingBuffer* stereo, double
                     least = score;
                 }
             }
+        }
+        if (lock.period && movingPeriod(ring, stereo, base, stride)) {
+            lock.period = 0;
+            lock.searchAfter = hits_.frame() + static_cast<std::uint64_t>(0.190 * sampleRate_);
+            return -1;
         }
         lock.searchAfter = hits_.frame() + static_cast<std::uint64_t>((lock.period ? 0.016 : 0.007) * sampleRate_);
     }
@@ -222,7 +306,7 @@ double Engine::alignGrain(const RingBuffer& ring, const RingBuffer* stereo, doub
     tryOffset(0);
     tryOffset(first);
     tryOffset(last);
-    const int repeat = periodMatch(ring, stereo, desired, reference, headroom, base + best, *lock);
+    const int repeat = periodMatch(ring, stereo, desired, reference, headroom, base + best, stride, *lock);
     if (repeat >= 0)
         best = repeat - base;
     else if (bestScore < 0.35)
