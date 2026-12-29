@@ -16,6 +16,28 @@
 #include <thread>
 #include <vector>
 
+#if JUCE_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+TEST_CASE("Preparing the Wakefield worker preserves the Windows host priority class", "[plugin][worker]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    const auto host = GetCurrentProcess();
+    const auto priority = GetPriorityClass(host);
+    REQUIRE(priority != 0);
+    {
+        auto p = std::make_unique<wk::PluginProcessor>();
+        p->prepareToPlay(48000.0, 512);
+        CHECK(GetPriorityClass(host) == priority);
+        p->prepareToPlay(44100.0, 64);
+        CHECK(GetPriorityClass(host) == priority);
+    }
+    CHECK(GetPriorityClass(host) == priority);
+}
+#endif
+
 TEST_CASE("Wakefield plugin loads presets, round-trips session state and processes audio safely", "[plugin]") {
     auto proc = std::make_unique<wk::PluginProcessor>();
     proc->prepareToPlay(48000.0, 256);

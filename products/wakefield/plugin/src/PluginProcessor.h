@@ -28,6 +28,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace wk {
@@ -96,6 +97,7 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         explicit WavefieldWorker(PluginProcessor& owner) : Thread("Wakefield GPU Wavefield"), owner_(owner) {}
 
         void prepare(int gridN, bool forceCpu, double sampleRate);
+        void startWorker();
         void stopWorker();
         void setOffline(bool offline) noexcept { offline_.store(offline, std::memory_order_release); }
         void pumpOffline(Engine& engine);
@@ -121,6 +123,9 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
         std::atomic<std::uint64_t> publishedBatches_{0};
         BatchJob workerJob_{};
         BatchJob offlineJob_{};
+#if JUCE_WINDOWS
+        std::thread windowsThread_;
+#endif
     };
 
     void parameterChanged(const juce::String& id, float value) override;
