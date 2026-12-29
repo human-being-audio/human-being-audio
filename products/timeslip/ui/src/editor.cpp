@@ -24,6 +24,8 @@ int Context::sourcePage(int source) const {
 }
 
 std::optional<Focus> Context::sourceStation(int source) const {
+    if (isTrace(static_cast<ModSource>(source)))
+        return Focus::traces;
     if (source == static_cast<int>(ModSource::env))
         return Focus::output;
     if (source == static_cast<int>(ModSource::tapeHit))

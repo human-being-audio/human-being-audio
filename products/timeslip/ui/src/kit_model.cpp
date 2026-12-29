@@ -17,6 +17,7 @@ ModSourceValues heldMidi(const Visuals& visuals) {
 } // namespace
 
 void Kit::engrave(const hba::kit::Engrave<ParamId>& engrave) {
+    engrave(ParamId::traceDelay, 1.0f, 0.125f);
     engrave(ParamId::padScan, 1.0f, 0.125f);
     engrave(ParamId::pitchShift, 12.0f, 1.0f);
     engrave(ParamId::cyclePhase, 90.0f, 15.0f, 1.2f);
@@ -61,6 +62,8 @@ std::string_view Model::destGroup(int param) const {
         return "Gate";
     case Section::tone:
         return "Tone";
+    case Section::traces:
+        return "Traces";
     case Section::splice:
         return "Splice";
     case Section::motion:
@@ -71,7 +74,7 @@ std::string_view Model::destGroup(int param) const {
 }
 
 std::vector<std::string> Model::destGroupOrder() const {
-    return {"Time", "Splice", "Bands", "Gate", "Tone", "Output", "Motion"};
+    return {"Time", "Splice", "Traces", "Bands", "Gate", "Tone", "Output", "Motion"};
 }
 
 } // namespace tl::ui

@@ -4,6 +4,7 @@
 #include "tl/modulation.h"
 #include "tl/params.h"
 #include "tl/timeslip_math.h"
+#include "tl/traces.h"
 
 #include <hba/dsp/lane_math.h>
 
@@ -30,6 +31,7 @@ struct PitchTrail {
 
 struct TelemetrySnapshot {
     PitchTrail trail{};
+    TraceRoll traces{};
     float sampleRate = 48000.0f;
     int qualityFactor = 4;
     bool active = false;

@@ -64,7 +64,8 @@ def controls(slug: str) -> list[dict]:
         clocks = [f"motion{i}{field}" for i in (1, 2) for field in ("Feel", "Swing", "Shape", "Send")]
     if slug == "timeslip":
         window = "spliceWidth spliceEdge spliceOffset spliceSpread timeDepth gateDepth stereoSlip transientKeep"
-        featured = window.split() + featured
+        readers = "traceHead traceDelay traceGlide hitLead hitTail bodyShift airEdge airReturn"
+        featured = window.split() + readers.split() + featured
     keys = list(dict.fromkeys(front + [k for k in clocks if k in table] + featured + list(table)))[:64]
     return [
         {"name": table[key]["name"], "id": parameter_id(key), "x-slot": i // 4, "y-slot": i % 4}

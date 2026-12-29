@@ -4,6 +4,17 @@ Multiband elastic and tape time-shaper, coupled fader gate, stereo time-slip and
 
 Draw time-offset and volume-gate trajectories directly on a beat-locked stage while playing twelve live slots from the stage pads, host automation or MIDI (`C3`–`B3` when MIDI Notes is enabled).
 
+## Play the recording as modulation
+
+Load **Ghost Cymbals** and play a drum loop for two bars. The audio runs forward. In **Traces**, switch **Head** between Live and Pad 4. On Pad 4, the filter opens to the brightness of cymbals read backwards. Choose **Trace pads** and slide across the stage pads to play just the control head. The amber marker shows the read position within the visible cycle. Leaving Traces returns the pads to normal. MIDI still plays the audio. You can also right-click a pad and choose **Read traces from this pad**. Select a tile and choose **Route** to assign destinations, or drag a tile to a control. All six sources also work in the matrix's Via column.
+
+- **Tape** reads at the left playback head, following the middle band when split. **Live** follows incoming audio. **Pad 1–12** reads the chosen Time curve at full depth on a separate, silent head. Its own length overrides the playing cycle. Changing this control never launches a pad.
+- **Delay** in beats moves all six reads back into the recording. Negative values move towards live input and stop there. **Glide** smooths the result after the read. Both take modulation. In **Receding Ink**, the recorded level moves the reader itself.
+- **Level** follows stereo power from −60 to 0 dBFS. **Bright** measures the high-frequency share above a 2 kHz crossover. **Tone** rises on a repeating waveform and falls on noise.
+- **Pitch** tracks a single dominant note around A3 (220 Hz). At full routing to Pitch, the range is two octaves each way. The first pitch reading takes a few tens of milliseconds. Chords can give ambiguous notes. **Shadow Singer** uses Tone as Via to soften those movements.
+- **Pan** follows energy balance from left to right. **Width** measures the share of side energy. Mono gives zero, a hard pan gives half and opposite polarity gives full width. Try **Split Seam** on a stereo break.
+- Choose one, two or four beats. **Hold view** keeps all six drawings while live routes continue. **Print to M1–M4** replaces that lane’s shape with an editable loop, detaches it from a leader and resets its clock. The depth and existing routes stay in place. One Undo restores the previous lane. You can print several parts of the same gesture by returning to Traces before you resume the view. Only the printed curves travel with the session.
+
 ## Play a splice
 
 Loop a beat and load **Fourth Floor** in the Splice category. The playing pad runs at half speed. Pad 7 supplies a reverse move near the end of the bar. Open **Splice** and drag horizontally across the graph to move the change through the beat. Pull down to get the original timing back. Drag up slowly in Tape mode to hear the speeds between the two moves.
@@ -25,7 +36,7 @@ Load **Chasing Ghosts** and choose **Splice → Scan**. As Motion 1 moves up and
 
 On **Shapes**, select a pad and a bank. **Time** changes its tape move and name. **Gate** replaces just its fader shape. **Pair** writes both. **Fill 12 pads** offers to put the whole bank on the pads, keeping their pitch offsets and cycle lengths. One Undo restores the previous bank. There are eight banks of twelve shapes in each lane, including the original 24 Time and 12 Gate moves.
 
-Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. All eight continuous Splice controls take Motion, macro and performance sources through the matrix. The 73 factory programs keep the original 49 first, followed by eight Splice and four each for Pad Scan, Air Return, Body Shift and Tape Hit.
+Shape edits travel with a saved preset or session. For recordable switches, put the shapes on different pads, then automate **Slot** and **Splice Slot**. All eight continuous Splice controls take Motion, macro and performance sources through the matrix. The 81 factory programs keep the first 73 in order and add eight in Traces.
 
 With the pads focused, use the arrows to select a pad. Hold Return to play it in Hold mode and release to let go. Shift+Return opens its menu.
 

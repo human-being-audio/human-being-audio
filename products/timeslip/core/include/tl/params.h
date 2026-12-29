@@ -33,7 +33,7 @@ using hba::core::ModScale;
 using hba::core::Unit;
 
 enum class ParamKind : std::uint8_t { continuous, toggle, choice };
-enum class Section : std::uint8_t { macro, time, bands, gate, tone, output, motion, setup, splice };
+enum class Section : std::uint8_t { macro, time, bands, gate, tone, output, motion, setup, splice, traces };
 
 enum class ParamId : std::uint8_t {
     // 0..7: Macros (Bank 1 — always first eight automatable parameters)
@@ -189,6 +189,9 @@ enum class ParamId : std::uint8_t {
     bodyShift,
     hitTail,
     hitLead,
+    traceHead,
+    traceDelay,
+    traceGlide,
 
     count
 };
@@ -261,6 +264,9 @@ inline constexpr std::array<std::string_view, kSlotCount> slot{
     "Slot 1", "Slot 2", "Slot 3", "Slot 4",  "Slot 5",  "Slot 6",
     "Slot 7", "Slot 8", "Slot 9", "Slot 10", "Slot 11", "Slot 12",
 };
+inline constexpr std::array<std::string_view, 14> traceHead{"Tape",  "Live",   "Pad 1",  "Pad 2", "Pad 3",
+                                                            "Pad 4", "Pad 5",  "Pad 6",  "Pad 7", "Pad 8",
+                                                            "Pad 9", "Pad 10", "Pad 11", "Pad 12"};
 inline constexpr std::array<std::string_view, 4> playMode{"Always", "Hold", "Latch", "One-Shot"};
 inline constexpr std::array<std::string_view, 6> quant{"Instant", "1/16", "1/8", "1/4", "1/2", "1 Bar"};
 inline constexpr std::array<std::string_view, 10> cycleLen{
@@ -559,16 +565,25 @@ constexpr std::array<ParamSpec, kParamCount> makeParamTable() {
         row.featured = false;
         row.versionHint = 5;
     }
+    auto traces = std::array{detail::choice(P::traceHead, "traceHead", "Trace Head", choices::traceHead, 0, S::traces),
+                             detail::ranged(P::traceDelay, "traceDelay", "Trace Delay", -4.0f, 4.0f, 0.0f, Unit::none,
+                                            1.0f, S::traces, 1.0f),
+                             detail::ranged(P::traceGlide, "traceGlide", "Trace Glide", 0.0f, 500.0f, 8.0f, Unit::ms,
+                                            3.0f, S::traces, 160.0f)};
+    for (auto& row : traces) {
+        row.featured = false;
+        row.versionHint = 6;
+    }
     return hba::core::joinRows(std::to_array(fixed), detail::lane(0, {.on = 1.0f, .rate = 5}),
                                detail::lane(1, {.rate = 6, .phase = 90.0f}),
                                detail::lane(2, {.rate = 7, .phase = 180.0f}),
-                               detail::lane(3, {.rate = 8, .phase = 270.0f}), splice, colour, hit);
+                               detail::lane(3, {.rate = 8, .phase = 270.0f}), splice, colour, hit, traces);
 }
 } // namespace detail
 
 inline constexpr auto kParams = hba::core::hostTable(detail::makeParamTable(), {"quality", "glide", "envSource"});
 inline constexpr int kAutomatableCount = hba::core::automationCount(kParams);
-static_assert(kAutomatableCount == 131);
+static_assert(kAutomatableCount == 134);
 static_assert(static_cast<int>(ParamId::spliceSlot) == 120 && static_cast<int>(ParamId::padScan) == 128,
               "Preserve the original controls and Splice bank in saved automation");
 

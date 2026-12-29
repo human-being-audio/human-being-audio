@@ -1,0 +1,74 @@
+focus 7
+tick 40
+still 12
+note on
+tick 150
+shot main.png
+down 265 606
+up 265 606
+tick 4
+down 950 235
+drag 1148 238
+up 1148 238
+tick 6
+shot read.png
+expect traceHead 7
+expect slot 0
+expect gestures 0
+key Left
+tick 4
+expect traceHead 6
+expect slot 0
+expect gestures 0
+
+down 945 239
+focus 0
+up 945 239
+tick 3
+expect gestures 0
+expect slot 0
+focus 7
+tick 5
+down 944 301
+up 944 301
+tick 5
+expect slot 6
+expect traceHead 5
+down 725 521
+up 725 521
+tick 5
+down 1054 550
+up 1054 550
+tick 5
+down 1110 599
+up 1110 599
+tick 5
+shot held.png
+down 1143 701
+up 1143 701
+tick 9
+shot printed.png
+expect gestures 0
+expect mod4Shape 6
+focus 7
+tick 9
+down 1084 497
+up 1084 497
+tick 8
+shot mapped.png
+expect gestures 0
+focus 7
+tick 10
+down 1090 551
+up 1090 551
+tick 4
+touch on
+window 1024 768
+tick 10
+touchTargets 44
+shot tablet.png
+window 390 844
+tick 12
+touchTargets 44
+shot phone.png
+expect gestures 0

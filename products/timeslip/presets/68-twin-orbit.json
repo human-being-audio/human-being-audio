@@ -136,7 +136,10 @@
         "airEdge": 8000.0,
         "bodyShift": 0.0,
         "hitTail": 180.0,
-        "hitLead": 0.0
+        "hitLead": 0.0,
+        "traceHead": "Tape",
+        "traceDelay": 0.0,
+        "traceGlide": 8.0
     },
     "macroNames": [
         "Radius",

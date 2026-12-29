@@ -88,3 +88,16 @@ TEST_CASE("Returning to a clicked tile leaves transport Space with the host", "[
     CHECK_FALSE(tile->onKeyPress().callback(visage::KeyEvent(visage::KeyCode::Space, 0, true)));
     CHECK(model.slotData(1) == bank);
 }
+
+TEST_CASE("A clicked trace leaves transport to the host when focus returns", "[ui][keys][traces]") {
+    tl::ui::FakeModel model;
+    tl::ui::Context ctx(model);
+    auto page = tl::ui::makeTraces(ctx);
+    auto* tile = findControl(*page, "Tape Width");
+    REQUIRE(tile != nullptr);
+    tile->processFocusChanged(true, true);
+    tile->processFocusChanged(false, false);
+    tile->processFocusChanged(true, false);
+    CHECK_FALSE(tile->onKeyPress().callback(visage::KeyEvent(visage::KeyCode::Space, 0, true)));
+    CHECK(ctx.traceLane == 0);
+}

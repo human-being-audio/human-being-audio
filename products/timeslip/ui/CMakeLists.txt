@@ -14,6 +14,8 @@ add_library(tl_ui STATIC
     src/pictures.cpp
     src/pictures.h
     src/shape_page.cpp
+    src/trace_page.cpp
+    src/tile.h
     src/stage.cpp
     src/theme.h)
 target_include_directories(tl_ui PUBLIC include PRIVATE src)

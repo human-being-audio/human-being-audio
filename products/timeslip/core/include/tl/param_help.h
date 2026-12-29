@@ -8,7 +8,7 @@
 
 namespace tl {
 
-inline constexpr std::array<hba::core::ParamHelp, 85> kParamHelp{{
+inline constexpr std::array<hba::core::ParamHelp, 88> kParamHelp{{
     {"macro{n}", "Moves whatever the matrix routes it to, each destination by its route's amount."},
     {"slot", "Selects which of the twelve editable Time and Gate performance slots is playing."},
     {"playMode", "Sets whether the active slot runs continuously, only while held, toggled on latch or as a one-shot."},
@@ -99,6 +99,11 @@ inline constexpr std::array<hba::core::ParamHelp, 85> kParamHelp{{
     {"airEdge", "Sets the lower edge of the detail Air Return adds, from 1 to 16 kHz."},
     {"bodyShift",
      "Moves resonances up or down independently of pitch, relative to the original sound in Formant mode."},
+    {"traceHead",
+     "Reads six traces at the left tape head, live input or a silent pad playing its Time curve at full depth."},
+    {"traceDelay", "Moves all six traces in beats, positive towards older tape and negative towards live input."},
+    {"traceGlide",
+     "Smooths the six trace sources after the head reads them, including across jumps and changes of pad."},
     {"hitLead", "Starts the Tape Hit rise before a recorded attack, with no advance at the live edge."},
     {"hitTail",
      "Sets how long Tape Hit takes to fade after the left head crosses a recorded attack in either direction."},

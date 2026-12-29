@@ -136,7 +136,10 @@
         "airEdge": 8000.0,
         "bodyShift": -3.0,
         "hitTail": 125.0,
-        "hitLead": 34.0
+        "hitLead": 34.0,
+        "traceHead": "Tape",
+        "traceDelay": 0.0,
+        "traceGlide": 8.0
     },
     "macroNames": [
         "Sustain",

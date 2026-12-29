@@ -1,6 +1,8 @@
 add_library(tl_engine STATIC
     include/tl/engine.h
     include/tl/tape_hits.h
+    include/tl/tape_pitch.h
+    include/tl/tape_traces.h
     src/grain_match.cpp
     src/engine.cpp)
 

@@ -6,6 +6,7 @@ add_library(tl_core STATIC
     include/tl/preset.h
     include/tl/shape_banks.h
     include/tl/splice.h
+    include/tl/traces.h
     include/tl/telemetry.h
     include/tl/timeslip_math.h
     include/tl/wet_tone.h
