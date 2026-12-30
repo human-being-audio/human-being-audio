@@ -1,5 +1,5 @@
 # Repository-wide Python linting, formatting, and type-checking configuration.
-# Pinned tool versions enforced in CI: ruff==0.17.7, ty==1.4.0.
+# Pinned tool versions enforced in CI: ruff==0.17.8, ty==1.5.0.
 # factory/ maintains a bare stdlib-only Python 3.9 contract; film/ is a separate
 # Python 3.12 uv project with its own pyproject.toml and uv.lock.
 

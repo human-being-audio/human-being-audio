@@ -48,7 +48,7 @@ KEPT_FROM_AGENTS = "factory/agent-evals/cases"
 DENIED_TOOLS = ["SendMessage", "ListAgents", "RemoteTrigger", "PushNotification", "CronCreate", "SavePlugin"]
 DENIED_TOOLS += ["WebFetch", "WebSearch", "ScheduleWakeup", "EnterWorktree"]
 # What CI's Python job and the preset tools start through uv; a run has no network to fetch them with.
-UV_TOOLS = [["uvx", "ruff==0.17.7", "--version"], ["uvx", "ty==1.4.0", "--version"]]
+UV_TOOLS = [["uvx", "ruff==0.17.8", "--version"], ["uvx", "ty==1.5.0", "--version"]]
 UV_TOOLS += [["uv", "run", "--no-project", "--with", "numpy", "--with", "scipy", "python", "-c", "import scipy"]]
 UV_TOOLS += [["uv", "run", "--no-project", "--with", "numpy", "--with", "pillow", "python", "-c", "import numpy, PIL"]]
 GIT_AS = ["-c", "user.name=Eval", "-c", "user.email=eval@localhost", "-c", "commit.gpgsign=false"]
@@ -102,13 +102,14 @@ def base_clone() -> Path:
 def uv_cache() -> Path:
     """The evals' own uv cache, so a run never writes to yours."""
     # A session can write to the cache, so the sign that it is made is kept beside it.
-    cache, made = CACHE / "uv", CACHE / "uv-made"
-    if not made.exists():
+    cache, made, tools = CACHE / "uv", CACHE / "uv-made", json.dumps(UV_TOOLS)
+    if not made.exists() or made.read_text() != tools:
+        made.unlink(missing_ok=True)
         shutil.rmtree(cache, ignore_errors=True)
         for command in UV_TOOLS:
             environment = {**os.environ, "UV_CACHE_DIR": str(cache)}
             subprocess.run(command, cwd=CACHE, env=environment, check=True, capture_output=True)
-        made.touch()
+        made.write_text(tools)
     return cache
 
 

@@ -37,6 +37,14 @@ class AgentEvals(unittest.TestCase):
         self.folder = self.outside / "run"
         self.folder.mkdir()
 
+    def test_a_new_tool_version_is_fetched_before_a_run_goes_offline(self) -> None:
+        with unittest.mock.patch.object(run, "CACHE", self.folder), unittest.mock.patch("run.subprocess.run") as fetch:
+            (self.folder / "uv-made").touch()  # As the evals left it before it held the tools' versions.
+            for tools, fetches in ([["uvx", "a==1"]], 1), ([["uvx", "a==1"]], 1), ([["uvx", "a==2"]], 2):
+                with self.subTest(tools=tools), unittest.mock.patch.object(run, "UV_TOOLS", tools):
+                    run.uv_cache()
+                    self.assertEqual(fetch.call_count, fetches)
+
     @unittest.skipUnless(can_sandbox(), "no macOS sandbox to start here")
     def test_scoring_reaches_nothing_but_the_run(self) -> None:
         (self.folder / "way-out").symlink_to(self.outside)
