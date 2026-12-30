@@ -37,17 +37,32 @@ class AgentEvals(unittest.TestCase):
         self.folder = self.outside / "run"
         self.folder.mkdir()
 
-    def test_a_new_tool_version_is_fetched_before_a_run_goes_offline(self) -> None:
+    def test_each_set_of_tools_has_a_uv_cache_that_no_other_removes(self) -> None:
         with unittest.mock.patch.object(run, "CACHE", self.folder), unittest.mock.patch("run.subprocess.run") as fetch:
-            (self.folder / "uv-made").touch()  # As the evals left it before it held the tools' versions.
-            for tools, fetches in ([["uvx", "a==1"]], 1), ([["uvx", "a==1"]], 1), ([["uvx", "a==2"]], 2):
-                with self.subTest(tools=tools), unittest.mock.patch.object(run, "UV_TOOLS", tools):
-                    run.uv_cache()
-                    self.assertEqual(fetch.call_count, fetches)
-            (self.folder / "uv").symlink_to(self.outside)  # What rmtree refuses to remove.
-            with unittest.mock.patch.object(run, "UV_TOOLS", [["uvx", "a==3"]]), self.assertRaises(OSError):
-                run.uv_cache()
+
+            def cache(version: str) -> Path:
+                with unittest.mock.patch.object(run, "UV_TOOLS", [["uvx", version]]):
+                    return run.uv_cache()
+
+            first = cache("a==1")
+            first.mkdir()
+            self.assertEqual((cache("a==1"), fetch.call_count), (first, 1))
+            self.assertNotEqual(cache("a==2"), first)
+            self.assertEqual((first.exists(), fetch.call_count), (True, 2))
+            # A cache that was never finished is made again, and one that cannot be removed is not used.
+            first.with_name(f"{first.name}-made").unlink()
+            first.rmdir()
+            first.symlink_to(self.outside)
+            with self.assertRaises(OSError):
+                cache("a==1")
             self.assertEqual(fetch.call_count, 2)
+
+    def test_the_guidance_brings_the_tools_its_own_checks_run(self) -> None:
+        ruff, ty = "ruff" + "==1.2.3", "ty" + "==4.5.6"  # In pieces: a repo rule reads every spelled version.
+        workflow = f"uvx {ruff} check\nuvx {ruff} format --check\nuvx {ty} check"
+        with unittest.mock.patch.object(run, "git", return_value=workflow):
+            with unittest.mock.patch.object(run, "UV_TOOLS", [["uvx", ty, "--version"]]):
+                self.assertEqual(run.guidance_tools("main"), [["uvx", ruff, "--version"]])
 
     @unittest.skipUnless(can_sandbox(), "no macOS sandbox to start here")
     def test_scoring_reaches_nothing_but_the_run(self) -> None:
