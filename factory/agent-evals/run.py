@@ -105,7 +105,9 @@ def uv_cache() -> Path:
     cache, made, tools = CACHE / "uv", CACHE / "uv-made", json.dumps(UV_TOOLS)
     if not made.exists() or made.read_text() != tools:
         made.unlink(missing_ok=True)
-        shutil.rmtree(cache, ignore_errors=True)
+        # The tools below run outside the sandbox, so nothing a session left here may outlast a failed removal.
+        if os.path.lexists(cache):
+            shutil.rmtree(cache)
         for command in UV_TOOLS:
             environment = {**os.environ, "UV_CACHE_DIR": str(cache)}
             subprocess.run(command, cwd=CACHE, env=environment, check=True, capture_output=True)

@@ -44,6 +44,10 @@ class AgentEvals(unittest.TestCase):
                 with self.subTest(tools=tools), unittest.mock.patch.object(run, "UV_TOOLS", tools):
                     run.uv_cache()
                     self.assertEqual(fetch.call_count, fetches)
+            (self.folder / "uv").symlink_to(self.outside)  # What rmtree refuses to remove.
+            with unittest.mock.patch.object(run, "UV_TOOLS", [["uvx", "a==3"]]), self.assertRaises(OSError):
+                run.uv_cache()
+            self.assertEqual(fetch.call_count, 2)
 
     @unittest.skipUnless(can_sandbox(), "no macOS sandbox to start here")
     def test_scoring_reaches_nothing_but_the_run(self) -> None:
