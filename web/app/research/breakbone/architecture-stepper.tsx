@@ -34,7 +34,7 @@ const DIAGRAM_NODES: readonly NodeSpec[] = [
   {
     index: 2,
     line1: "27-Ch Roll +",
-    line2: "3× FiLM",
+    line2: "4× FiLM",
     roman: "III",
     width: 126,
     x: 320,
