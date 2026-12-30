@@ -1,7 +1,10 @@
-// Illuminated spectral astrolabe crest: 24 drum-band radial ticks, 8 phase-locked stem rings,
+// Illuminated spectral astrolabe crest: 28 drum-band radial ticks, 8 phase-locked stem rings,
 // and a mathematically bounded damped drum transient wave + mirror unity-null curve.
 
-const BAND_ANGLES = Array.from({ length: 24 }, (_, index) => index * 15);
+const BAND_ANGLES = Array.from(
+  { length: 28 },
+  (_, index) => (index * 360) / 28
+);
 const STEM_RADII = [
   { color: "var(--stem-kick)", label: "K", r: 30 },
   { color: "var(--stem-snare)", label: "MS", r: 39 },
@@ -38,14 +41,14 @@ const WAVE_MIRROR = buildWavePath(-1);
 export const CodexCrest = () => (
   <figure className="codex-crest-frame">
     <svg
-      aria-label="Illuminated Breakbone spectral astrolabe diagram showing 24 drum frequency subbands and 8 phase-locked stem rings converging at an exact unity-null center"
+      aria-label="Illuminated Breakbone spectral astrolabe diagram showing 28 drum frequency subbands and 8 phase-locked stem rings converging at an exact unity-null center"
       height="244"
       role="img"
       viewBox="0 0 260 260"
       width="244"
     >
       <title>
-        Breakbone spectral astrolabe: 24 drum subbands and 8 phase-locked stems
+        Breakbone spectral astrolabe: 28 drum subbands and 8 phase-locked stems
       </title>
       {/* Outer manuscript framing reticle */}
       <rect
@@ -70,10 +73,11 @@ export const CodexCrest = () => (
         strokeWidth="1"
       />
 
-      {/* 24 drum-tuned STFT frequency subband radial ticks */}
-      {BAND_ANGLES.map((deg) => {
+      {/* 28 drum-tuned STFT frequency subband radial ticks */}
+      {BAND_ANGLES.map((deg, idx) => {
         const rad = (deg * Math.PI) / 180;
-        const inner = deg % 45 === 0 ? 96 : 103;
+        const isMajor = idx % 7 === 0;
+        const inner = isMajor ? 96 : 103;
         const outer = 112;
         const x1 = 130 + Math.cos(rad) * inner;
         const y1 = 130 + Math.sin(rad) * inner;
@@ -82,9 +86,9 @@ export const CodexCrest = () => (
         return (
           <line
             key={deg}
-            opacity={deg % 45 === 0 ? "0.9" : "0.45"}
+            opacity={isMajor ? "0.9" : "0.45"}
             stroke="var(--codex-gold)"
-            strokeWidth={deg % 45 === 0 ? "1.4" : "0.9"}
+            strokeWidth={isMajor ? "1.4" : "0.9"}
             x1={x1.toFixed(1)}
             x2={x2.toFixed(1)}
             y1={y1.toFixed(1)}
@@ -189,7 +193,7 @@ export const CodexCrest = () => (
         x="244"
         y="22"
       >
-        24 BANDS
+        28 BANDS
       </text>
       <text
         fill="var(--codex-muted)"
@@ -212,7 +216,7 @@ export const CodexCrest = () => (
       </text>
     </svg>
     <figcaption className="codex-crest-caption">
-      FIG. 0 · 24-Band Spectral Astrolabe &amp; 8-Stem Unity Null
+      FIG. 0 · 28-Band Spectral Astrolabe &amp; 8-Stem Unity Null
     </figcaption>
   </figure>
 );

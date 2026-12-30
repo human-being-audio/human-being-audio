@@ -42,24 +42,24 @@ cmake --build build --parallel
 
 const DRUM_BANDS = [
   {
-    bins: "2 bins / band (94 Hz)",
+    bins: "1–2 bins / band (47–94 Hz)",
     label: "Sub & Kick Core",
-    range: "0 – 1.13 kHz (12 bands)",
+    range: "0 – 469 Hz (8 bands)",
   },
   {
-    bins: "4 bins / band (188 Hz)",
+    bins: "3–4 bins / band (141–188 Hz)",
     label: "Snare Shell & Toms",
-    range: "1.13 – 2.63 kHz (4 bands)",
+    range: "469 Hz – 1.50 kHz (6 bands)",
   },
   {
-    bins: "16 bins / band (750 Hz)",
+    bins: "8–14 bins / band (375–656 Hz)",
     label: "Wire Snap & Stick Attack",
-    range: "2.63 – 5.63 kHz (4 bands)",
+    range: "1.50 – 4.03 kHz (5 bands)",
   },
   {
-    bins: "48–193 bins / band",
+    bins: "20–117 bins / band",
     label: "Hats, Ride Wash & Air",
-    range: "5.63 – 24.0 kHz (4 bands)",
+    range: "4.03 – 24.0 kHz (9 bands)",
   },
 ] as const;
 
@@ -124,6 +124,14 @@ const Frontispiece = () => (
           </a>
           <a
             className="codex-pill"
+            href={PAPER_LINKS.browserDemo}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Try in Browser ↗
+          </a>
+          <a
+            className="codex-pill"
             href={PAPER_LINKS.cliRepo}
             rel="noopener noreferrer"
             target="_blank"
@@ -179,7 +187,7 @@ const Frontispiece = () => (
         <div className="codex-kpi__val">23.83 MB</div>
         <div className="codex-kpi__label">BBM2 Hybrid Quantized</div>
         <div className="codex-kpi__note">
-          +0.003 dB drift vs. fp16 · 20.59 Colab units trained ($0 spent)
+          +0.003 dB drift vs. fp16 · 20.47 Colab units trained (22.32 total; $0)
         </div>
       </div>
     </div>
@@ -225,11 +233,11 @@ const AbstractSection = () => (
             8-Stem U-Net Bottleneck De-Mix Band-Split RoFormer with
             Frequency-Indexed Stereo RoPE (FIS-RoPE)
           </strong>{" "}
-          and an optional <code>8×128</code> Global Kit Fingerprint across three
-          factorized Per-Band FiLM depths. A differentiable softmax
-          mixture-consistency projection guarantees mathematically exact
-          phase-coherent unity sum (<code>∑ S̃_k ≡ Z_mix</code>, measured at −125
-          to −138.7 dB null).
+          and an optional <code>8×128</code> Global Kit Fingerprint FiLM across
+          shared Per-Band FiLM and bottleneck Stem-Specific FiLM stages. A
+          differentiable softmax mixture-consistency projection guarantees
+          mathematically exact phase-coherent unity sum (
+          <code>∑ S̃_k ≡ Z_mix</code>, measured at −125 to −138.7 dB null).
         </p>
         <p>
           In an equal-budget controlled architecture gate, the 9.53M De-Mix
@@ -420,10 +428,11 @@ const DataSection = () => (
           neurofunk rolls, flams, tom turnarounds, handclaps, and ghost
           shuffles. Zero training kits overlap with the{" "}
           <strong>37 strictly held-out CC0 evaluation kits</strong> (plus a
-          local-only 10-kit multi-mic studio evaluation suite reserved solely
-          for R3/R6 measurement and never published on this page), covering six
-          evaluation suites: <code>R1</code> (Unseen Clean), <code>R2</code>{" "}
-          (174 BPM Neuro-Slammed), <code>R3</code> (Zero-Shot 10-Kit Studio),{" "}
+          local-only 10-kit studio evaluation suite reserved solely for offline
+          R3/R5/R6 measurement and strictly excluded from both training and the
+          published listening examples on this page), covering six evaluation
+          suites: <code>R1</code> (Unseen Clean), <code>R2</code> (174 BPM
+          Neuro-Slammed), <code>R3</code> (Zero-Shot 10-Kit Studio),{" "}
           <code>R4</code> (60s/70s Vintage Tape), <code>R5</code> (32 s
           Multi-Section Long-Form), and <code>R6</code> (Native 8-Stem Studio +
           Vintage).
@@ -472,12 +481,14 @@ const DataSection = () => (
         <p>
           To keep Stage 2 immune to imperfect real-world transcriptions and
           sparse track breakdowns, training applies aggressive{" "}
-          <strong>conditioning perturbation</strong> — 38% per-event dropout,
-          20% whole-class dropout, 5% false-positive event injections, realistic
-          cross-class confusion swaps (main ↔ ghost snare, ride ↔ hats ↔ clap),
-          and ±1.5 ms timing jitter — plus{" "}
-          <strong>18% sparse breakdown slices</strong> with 3–5 muted stems so
-          long-form arrangements stay clean when drums drop out.
+          <strong>conditioning perturbation</strong> — 38% full-clip
+          conditioning dropout, 20% whole-class dropout, 4–11% per-event
+          dropout, ~6% Poisson phantom hit injections, realistic cross-class
+          confusion swaps (main ↔ ghost snare ↔ clap/rim, hats ↔ ride ↔ aux
+          perc, kick ↔ tom, plus 10% clip-wide hat ↔ ride swap), and ±1.5 ms
+          timing jitter — plus <strong>18% sparse breakdown slices</strong> with
+          3–5 muted stems so long-form arrangements stay clean when drums drop
+          out.
         </p>
       </div>
       <aside aria-label="Data physics marginalia" className="codex-margin">
@@ -536,7 +547,7 @@ const MethodSection = () => (
 
     <div
       className="codex-band-strip"
-      aria-label="24-band acoustic drum partition"
+      aria-label="28-band acoustic drum partition"
     >
       {DRUM_BANDS.map((band) => (
         <div className="codex-band-cell" key={band.label}>
@@ -554,36 +565,39 @@ const MethodSection = () => (
           EQ. 1 · STAGE 1 9-CLASS TRANSCRIPTION OBJECTIVE
         </div>
         <div className="codex-eq__formula">
-          L_trans = L_focal(p_9, y_9; α=0.25, γ=2) + 0.35·L_focal(p_snare,
-          y_snare) + 2.0·L_off(δ, δ*) + 1.5·L_vel(v, v*)
+          L_trans = L_focal(p_10, y_10; γ=2, w_pos=2.6, w_cls, w_poly) +
+          0.8·L_off(δ, δ*) + 0.8·L_vel(v, v*) + 0.35·L_mg(p_main, p_ghost)
         </div>
         <p className="codex-eq__note">
           Evaluated at 375 fps (hop = 128 samples = 2.67 ms at 48 kHz) across
-          nine primary classes (Kick, Main Snare, Ghost Snare, Clap/Rim, Closed
-          Hat, Open Hat, Ride/Crash, Tom, Aux Perc) with zero temporal
-          downsampling. Sub-frame offset δ ∈ [−0.5, +0.5] resolves hit timing
-          below 0.5 ms while an auxiliary <code>any_snare</code> head stabilizes
-          soft backbeat vs. ghost boundaries.
+          ten onset channels (nine primary drum classes plus auxiliary{" "}
+          <code>any_snare</code>) with zero temporal downsampling, per-class
+          balancing weights, and polyphony weighting. L1 sub-frame offset δ ∈
+          [−0.5, +0.5] resolves timing below 0.5 ms, Smooth-L1 (β=0.05) fits
+          strike velocity, and <code>L_mg = (p_main · p_ghost)</code> on snare
+          frames suppresses simultaneous main/ghost double-triggers.
         </p>
       </div>
 
       <div className="codex-eq">
         <div className="codex-eq__title">
-          EQ. 2 · 27-CH PER-BAND FiLM &amp; GLOBAL KIT FINGERPRINT
+          EQ. 2 · 27-CH PER-BAND / STEM FiLM &amp; GLOBAL KIT FINGERPRINT FiLM
         </div>
         <div className="codex-eq__formula">
           h&apos;_(b,t) = (1 + γ_(b,t)) ⊙ h_(b,t) + β_(b,t), &nbsp; [γ, β] =
           E_band(b) ⊙ W_time(C_27(t))
           <br />
-          g_k = Pool_t,b(H_enc, k) ∈ ℝ¹²⁸ &nbsp;→&nbsp; CrossAttn(H_bot,
-          G_8×128)
+          g_k = Pool_t,b(H_bot, w_k) ∈ ℝ¹²⁸ &nbsp;→&nbsp; H&apos;_bot = (1 +
+          tanh(γ_fp)) ⊙ H_bot + β_fp
         </div>
         <p className="codex-eq__note">
           Stage 1&apos;s nine event classes rasterize across three decay scales
-          (impulse, 35 ms attack, 160 ms tail → 27 channels) to modulate all 24
-          subbands at entry, encoder exit, and decoder skip fusion. On long-form
-          tracks, Pass 1 pools an 8×128 Global Kit Fingerprint across windows so
-          the kit&apos;s timbre stays locked across breakdowns and fills.
+          (impulse, 35 ms attack, 160 ms tail → 27 channels). Factorized
+          Per-Band FiLM modulates all 28 subbands at shared encoder entry and
+          exit, while Stem-Specific FiLM gates the 8 bottleneck streams at entry
+          and midpoint. On long-form tracks, Pass 1 pools a hit-weighted 8×128
+          Global Kit Fingerprint injected via zero-initialized residual FiLM so
+          kit timbre stays locked across breakdowns and fills.
         </p>
       </div>
 
@@ -592,7 +606,7 @@ const MethodSection = () => (
           EQ. 3 · U-NET DE-MIX, FIS-RoPE &amp; EXACT 8-STEM PROJECTION
         </div>
         <div className="codex-eq__formula">
-          Attn_DeMix = Time(θ_T=10⁴) → Freq(θ_F=10²) → Stem(8×8, θ_S=32)
+          Attn_DeMix = Time(θ_T=10⁴) → Band(θ_F=256) → Stem(8×8, θ_S=32)
           <br />
           Ŝ_k = 2·tanh(0.5·M_k) ⊙ Z_mix + 0.15·R_k
           <br />
@@ -600,12 +614,14 @@ const MethodSection = () => (
           Z_mix
         </div>
         <p className="codex-eq__note">
-          After a 2-layer full-resolution encoder (D=160), a 2× time-strided
-          bottleneck expands into 8 explicit stem streams (D=128) where 4 layers
-          of Time, Frequency, and 8×8 Cross-Stem Self-Attention with
-          Frequency-Indexed Stereo RoPE resolve overlapping transients directly.
-          Before COLA iSTFT, softmax residual projection enforces exact mixture
-          conservation (−125 to −138.7 dB unity null).
+          After a 4-layer shared full-resolution encoder (D=256, 28 bands, k=7
+          attack conv), a 2× time- and 2× band-paired bottleneck (14
+          macro-bands) expands into 8 explicit stem streams (D=128) where 2
+          joint layers of Time, Macro-Band, and 8×8 Cross-Stem Self-Attention
+          with Frequency-Indexed Stereo RoPE resolve overlapping transients
+          before gated full-resolution U-Net skip fusion (D=64). Before COLA
+          iSTFT, softmax residual projection enforces exact mixture conservation
+          (−125 to −138.7 dB unity null).
         </p>
       </div>
 
@@ -614,15 +630,16 @@ const MethodSection = () => (
           EQ. 4 · STAGE 2 MULTI-RESOLUTION &amp; SILENCE OBJECTIVE
         </div>
         <div className="codex-eq__formula">
-          L_ref = L_MR-STFT(Ŝ, S; N∈&#123;256,512,1024,2048&#125;) +
-          0.30·L_invRMS-SNR + 0.15·L_sil
+          L_ref = 1.60·L_MR-STFT(N∈&#123;256,512,1024,2048&#125;) +
+          0.65·L_wav-L1 + 0.06·L_SI-SDR + 2.50·L_sil
         </div>
         <p className="codex-eq__note">
-          Combines L1 complex + log-magnitude errors across four STFT scales
-          (5.3 ms transient crack through 42.7 ms sub-kick fundamental),
-          inverse-RMS-weighted waveform SNR so quiet ghost snares and rooms
-          receive gradient parity with loud kicks, and a silent-stem leak
-          penalty (−47.9 dB median silence floor on R6).
+          Combines stem-normalized complex + log-magnitude errors (0.65 complex
+          + 0.35 log-mag) across four STFT scales (5.3 ms transient crack
+          through 42.7 ms sub-kick fundamental), normalized active waveform L1,
+          clamped active −SI-SDR with per-stem gradient weights, and a
+          relative-RMS silent-stem leak penalty (−47.9 dB median silence floor
+          on R6).
         </p>
       </div>
     </div>
@@ -658,9 +675,9 @@ const ResultsSection = () => (
           2× time-strided Dilated-Conv U-Net (7.1M parameters) could replace
           dual-axis RoPE attention for faster CPU execution. The verdict was an
           unambiguous <strong>no</strong>: dropping global temporal attention
-          collapsed Hats SI-SDR by −4.66 dB on R4 vintage and dropped R4 average
-          SI-SDR down to +2.94 dB. Cymbal decay tails and cross-bar kit
-          consistency require global attention over the clip.
+          collapsed Hats SI-SDR by −6.17 dB on R4 vintage (+4.99 → −1.18 dB) and
+          dropped R4 average SI-SDR down to +2.94 dB. Cymbal decay tails and
+          cross-bar kit consistency require global attention over the clip.
         </p>
         <h3>
           Gate B — Controlled 6-for-6 Sweep: 9.53M De-Mix vs. 11.57M Control
@@ -669,7 +686,7 @@ const ResultsSection = () => (
           Before spending a single cloud GPU unit on full convergence, we ran a
           strictly controlled equal-budget head-to-head gate on local Apple M4
           Studio MPS (0.00 cloud units): an{" "}
-          <strong>11.57M Scaled Independent RoFormer Control</strong> (D=192, 7
+          <strong>11.57M Scaled Independent RoFormer Control</strong> (D=192, 8
           layers, independent 8-stem output heads) versus our{" "}
           <strong>9.53M Clean-Room U-Net Bottleneck De-Mix + FIS-RoPE</strong>{" "}
           architecture — identical 313-kit corpus, identical Stage 1 roll,
@@ -687,7 +704,7 @@ const ResultsSection = () => (
       <aside aria-label="Benchmark marginalia" className="codex-margin">
         <div className="codex-gloss">
           <span className="codex-gloss__tag">GLOSS · C++20 VS PYTORCH CPU</span>
-          Moving from PyTorch FP32 CPU (28.4 s / 4 s break) to our native C++20
+          Moving from PyTorch FP32 CPU (28.5 s / 4 s break) to our native C++20
           engine with Apple Accelerate BLAS, SIMD, and int8/fp16{" "}
           <code>BBM2</code> weights cut 4 s inference to{" "}
           <strong>1.16 s (3.5× RT)</strong> and full 55 s tracks to{" "}
@@ -699,8 +716,9 @@ const ResultsSection = () => (
           Both Stage 1 (9-class Conformer) and the entire head-to-head
           architecture gate ran locally on Apple M4 Studio MPS at{" "}
           <strong>0.00 cloud units</strong>. Final Stage 2 8-stem convergence
-          consumed <strong>20.59 Colab Ultra units</strong> total — costing $0
-          beyond the existing subscription.
+          consumed <strong>20.47 Colab Ultra units</strong> (22.32 total
+          including aborted provisioning attempts) — costing $0 beyond the
+          existing subscription.
         </div>
       </aside>
     </div>
@@ -738,11 +756,11 @@ const LimitationsSection = () => (
             <strong>Sparse studio Clap / Rim recall:</strong> On dense studio
             kits (R6 Studio), dry rimshots and tight claps overlap spectrally
             with bright snare crack, yielding 0.498 Stage 1 F1 and +0.88 dB
-            studio Clap/Perc SI-SDR (versus +3.65 dB on vintage breaks and
-            +14.11 dB on distinct claps in R5 Clip #2). In the Breakbone DAW
-            plugin, clicking a misclassified event pill re-runs Stage 2 to
-            reassign that transient cleanly, whereas zero-oracle CLI mode relies
-            solely on Stage 1&apos;s initial call.
+            studio Clap/Perc SI-SDR (versus +3.65 dB on vintage breaks and +3.82
+            dB on R5 Clip #9). In the Breakbone DAW plugin, clicking a
+            misclassified event pill re-runs Stage 2 to reassign that transient
+            cleanly, whereas zero-oracle CLI mode relies solely on Stage
+            1&apos;s initial call.
           </li>
           <li>
             <strong>Quiet diffuse Room SI-SDR sensitivity:</strong> Even with
@@ -754,11 +772,11 @@ const LimitationsSection = () => (
           </li>
           <li>
             <strong>Offline vs. zero-latency live insert:</strong> Cross-stem
-            8×8 attention across 24 drum bands runs 3.5× to 7.4× faster than
-            real time on Apple M4 CPU (1.16 s per 4 s break; 7.46 s per 55 s
-            track with <code>-j 8</code>) — fast for offline drag-and-drop DAW
-            decompilation and stem routing, though not a zero-latency live bus
-            insert.
+            8×8 attention across 14 paired macro-bands (28 fine drum bands) runs
+            3.5× to 7.4× faster than real time on Apple M4 CPU (1.16 s per 4 s
+            break; 7.46 s per 55 s track with <code>-j 8</code>) — fast for
+            offline drag-and-drop DAW decompilation and stem routing, though not
+            a zero-latency live bus insert.
           </li>
           <li>
             <strong>Scope boundary (drum tracks, not full mixes):</strong>{" "}

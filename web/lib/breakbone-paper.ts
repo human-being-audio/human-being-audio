@@ -192,7 +192,7 @@ export const AUDIO_DEMOS: readonly AudioDemo[] = [
     kind: "compare",
     mixSrc: `${AUDIO_BASE}/r6-studio/mix.flac`,
     provenance:
-      "Held-out CC0 multi-mic studio kit · Shipping C++20 breakbone-cli + Breakbone-v3.bbm",
+      "Held-out CC0 kit · 8-stem validation break (Clip #2) · Shipping C++20 breakbone-cli + Breakbone-v3.bbm",
     refStems: stemFiles("r6-studio", "ref-"),
     stemMetrics: {
       "clap-perc": { active: true, sisdrDb: 1.79 },
@@ -206,7 +206,7 @@ export const AUDIO_DEMOS: readonly AudioDemo[] = [
     },
     subtitle:
       "Playhead-locked A/B between held-out CC0 8-stem ground truth and unedited zero-oracle C++20 output — highlighting Toms (+5.95 dB), Main Snare (+11.81 dB), and −60.8 dB silent-stem rejection on unused Ride / Crash.",
-    title: "Unseen CC0 Studio Kit (8-Stem Val, Clip #2)",
+    title: "Unseen CC0 Acoustic Kit (8-Stem Val, Clip #2)",
     unityNullDb: -138.7,
   },
   {
@@ -238,32 +238,32 @@ export const AUDIO_DEMOS: readonly AudioDemo[] = [
     unityNullDb: -138.7,
   },
   {
-    avgSisdrDb: 8.75,
+    avgSisdrDb: 4.87,
     benchmarkCode: "8 s Long-Form",
-    detectedEvents: 151,
+    detectedEvents: 211,
     durationSec: 8,
     estStems: stemFiles("r5-longform", "bb-"),
-    evalIndex: 2,
+    evalIndex: 9,
     id: "r5-longform",
     kind: "compare",
     mixSrc: `${AUDIO_BASE}/r5-longform/mix.flac`,
     provenance:
-      "Held-out CC0 kit · 8 s multi-section OLA + Pass-1 Global Kit Fingerprint · C++20 breakbone-cli",
+      "Held-out CC0 kit · 8 s multi-section OLA + Pass-1 Global Kit Fingerprint · C++20 breakbone-cli v0.2.2",
     refStems: stemFiles("r5-longform", "ref-"),
     stemMetrics: {
-      "clap-perc": { active: true, sisdrDb: 14.11 },
-      "ghost-snare": { active: true, sisdrDb: 8.91 },
-      hats: { active: true, sisdrDb: 5.43 },
-      kick: { active: true, sisdrDb: 13.68 },
-      "main-snare": { active: true, sisdrDb: 11.29 },
-      "ride-crash": { active: false, leakDb: -59.6 },
-      room: { active: true, sisdrDb: -0.93 },
-      toms: { active: false, leakDb: -58.1 },
+      "clap-perc": { active: true, sisdrDb: 3.82 },
+      "ghost-snare": { active: true, sisdrDb: 3 },
+      hats: { active: true, sisdrDb: 4.46 },
+      kick: { active: true, sisdrDb: 11.63 },
+      "main-snare": { active: true, sisdrDb: 8.79 },
+      "ride-crash": { active: true, sisdrDb: 6.95 },
+      room: { active: true, sisdrDb: -4.53 },
+      toms: { active: false, leakDb: -27.8 },
     },
     subtitle:
-      "Multi-window overlap-add with Pass-1 Global Kit Fingerprint across a full groove-to-breakdown transition — hitting +13.68 dB Kick, +14.11 dB Clap / Perc, +8.91 dB Ghost, and −58 to −60 dB silence on inactive stems.",
-    title: "Multi-Section Track Excerpt (Bench R5, Clip #2 · 14–22 s)",
-    unityNullDb: -138.7,
+      "Multi-window overlap-add with Pass-1 Global Kit Fingerprint across a 158.5 BPM groove-to-breakdown transition (strictly held-out CC0 kit) — hitting +11.63 dB Kick, +8.79 dB Main Snare, +6.95 dB Ride / Crash, +4.46 dB Hats, and −27.8 dB silent-stem rejection on inactive Toms.",
+    title: "Multi-Section Track Excerpt (Bench R5, Clip #9 · 14–22 s)",
+    unityNullDb: -138.5,
   },
 ] as const;
 
@@ -305,7 +305,7 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
     experiment:
       "Curated a 100% commercially clean CC0 / CC BY 4.0 acoustic corpus and trained a zero-downsampling Macaron Conformer at 375 fps (2.67 ms hop), scaling it to 6 layers and 9 primary drum classes (+ any_snare) across 313 strictly kit-disjoint training kits.",
     finding:
-      "Achieved 0.9418 global F1 @ 20 ms on strictly drummer-disjoint real human GMD audio (Main Snare 0.996, Tom 0.954, 0.46 ms median error on R3 studio) in 16.9 ms on M4 MPS / 114 ms on CPU.",
+      "Achieved 0.9418 global F1 @ 20 ms on strictly drummer-disjoint real human GMD audio (Main Snare 0.996, Tom 0.954, 0.46 ms median error on R3 studio) in 16.9 ms on M4 MPS / 147.3 ms on PyTorch CPU.",
     folio: "III",
     metricBadge: "Stage 1 · 0.942 F1 · 9 classes",
     title: "Sub-Millisecond 9-Class Ghost-Aware Conformer",
@@ -316,7 +316,7 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
     experiment:
       "Trained an initial 6-stem Band-Split RoFormer and ran a strict diagnostic audit plus a controlled B1 Gate ablation (Dilated-Conv U-Net vs. full-resolution RoPE Time Attention) alongside a causal room-physics rewrite (make_diffuse_rir stripping 0–4 ms direct arrival).",
     finding:
-      "Diagnosed 4 hidden ceilings (0–4 ms direct RIR leak, conditioning fragility, narrow kit diversity, and independent output heads) and proved via B1 Gate that global RoPE Time Attention is indispensable (−4.66 dB Hats without it).",
+      "Diagnosed 4 hidden ceilings (0–4 ms direct RIR leak, conditioning fragility, narrow kit diversity, and independent output heads) and proved via B1 Gate that global RoPE Time Attention is indispensable (−6.17 dB Hats on R4 vintage without it).",
     folio: "IV",
     metricBadge: "Physics Fix + B1 Gate Ablation",
     title: "Diagnostic Audit, Causal Room Physics & B1 Gate",
@@ -377,23 +377,23 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
     title: "9-Class Transcriber",
   },
   {
-    costNote: "27 ch · 3-depth FiLM",
+    costNote: "27 ch · Per-Band + Stem FiLM",
     detail:
-      "Decoded sub-millisecond hits are rasterized onto Stage 2's 5.33 ms STFT grid across 3 decay scales per class: onset impulse, 35 ms fast attack envelope, and 160 ms resonance tail (9 × 3 = 27 channels). Factorized Per-Band FiLM modulates hidden states at entry, encoder exit, and decoder skip fusion.",
+      "Decoded sub-millisecond hits are rasterized onto Stage 2's 5.33 ms STFT grid across 3 decay scales per class: onset impulse, 35 ms fast attack envelope, and 160 ms resonance tail (9 × 3 = 27 channels). Factorized Per-Band FiLM modulates the shared encoder at entry and exit, and Stem-Specific FiLM gates all 8 bottleneck streams at entry and midpoint.",
     id: "conditioning",
     roman: "III",
-    summary: "27-Channel Multi-Scale Event Roll & Factorized Per-Band FiLM",
+    summary: "27-Channel Multi-Scale Event Roll & Factorized FiLM",
     tensorShape: "Events → (27, 751) → (γ, β)",
     title: "Event Conditioning Bridge",
   },
   {
     costNote: "9.56M params · 8-stem De-Mix",
     detail:
-      "Partitions the 513 complex STFT bins (n_fft=1024, hop=256, |Z|^0.3 power compression) into 24 drum subbands. A 2-layer shared encoder (D=160, FIS-RoPE: θ_T=10,000, θ_F=100) feeds a 2× time-strided 8-stem U-Net bottleneck (D=128) where 4 layers of alternating Time, Frequency, and 8×8 Cross-Stem Self-Attention (θ_S=32) resolve broadband transient overlaps directly, optionally conditioned by a pooled 8×128 Global Kit Fingerprint before upsampling and 2-layer full-resolution skip refinement.",
+      "Partitions the 513 complex STFT bins (n_fft=1024, hop=256, |Z|^0.3 power compression) into 28 drum-tuned subbands. A 4-layer shared full-resolution encoder (D=256, 8 heads, FIS-RoPE: θ_T=10,000, θ_F=256, k=7 attack conv) feeds a 2× time- and 2× band-paired 8-stem U-Net bottleneck (14 macro-bands, D=128) where 2 joint layers of Time, Macro-Band, and 8×8 Cross-Stem Self-Attention (θ_S=32) resolve broadband transient overlaps directly, optionally conditioned by a pooled 8×128 Global Kit Fingerprint FiLM before gated full-resolution U-Net skip fusion (D=64).",
     id: "roformer",
     roman: "IV",
     summary: "Stage 2: U-Net Bottleneck De-Mix + FIS-RoPE + Global KitFP",
-    tensorShape: "(751, 24, 160) → (376, 24, 8, 128) → (751, 24, 8, 64)",
+    tensorShape: "(751, 28, 256) → (376, 14, 8, 128) → (751, 28, 8, 64)",
     title: "De-Mix Bottleneck Trunk",
   },
   {
@@ -484,7 +484,7 @@ export const TRANSCRIBE_BENCHMARKS: readonly TranscribeBenchRow[] = [
     highlight: true,
     kick: "0.944",
     mainSnare: "0.952",
-    medErrMs: "0.51",
+    medErrMs: "0.73",
     openHat: "0.700",
     rideCrash: "0.782",
     scope: "Native 9-cls",
@@ -496,7 +496,7 @@ export const TRANSCRIBE_BENCHMARKS: readonly TranscribeBenchRow[] = [
     clapRim: "—",
     closedHat: "0.812",
     f1At20ms: "0.7677",
-    ghostSnare: "—",
+    ghostSnare: "0.707",
     highlight: false,
     kick: "0.870",
     mainSnare: "0.955",
@@ -886,12 +886,12 @@ export const RUNTIME_BENCHMARKS: readonly RuntimeRow[] = [
     footprint: "32.2 MB fp16",
     isShipping: false,
     mpsTime: "61.4 ms",
-    notes: "Discarded · −4.66 dB Hats without global RoPE",
-    params: "15.78M",
+    notes: "Discarded · −6.17 dB Hats on R4 without global RoPE",
+    params: "16.01M",
     system: "B1 Gate · Conv-UNet Ablation",
   },
   {
-    cpuTime: "28.4 s (PyTorch FP32)",
+    cpuTime: "28.5 s (PyTorch FP32)",
     footprint: "40.2 MB fp16",
     isShipping: false,
     mpsTime: "151.7 ms (26.4× RT)",
@@ -924,7 +924,7 @@ export const COMPUTE_LEDGER: readonly ComputeRow[] = [
     hardware: "Local Apple M4 Studio MPS",
     job: "Stage 1 · 9-Class Conformer (36 ep)",
     units: "0.00",
-    volume: "46,080 unique breaks · 56m 52s",
+    volume: "46,080 unique breaks · 56m 49s",
   },
   {
     cost: "$0",
@@ -942,21 +942,22 @@ export const COMPUTE_LEDGER: readonly ComputeRow[] = [
   },
   {
     cost: "$0",
-    hardware: "VM provisioning / teardown",
-    job: "Cloud Overhead",
-    units: "0.12",
-    volume: "Single warm-started convergence run",
+    hardware: "Aborted GPU provisioning attempts",
+    job: "Cloud Provisioning Overhead",
+    units: "1.85",
+    volume: "Failed A100/L4 allocations before M4 fallback & L4 run",
   },
   {
     cost: "$0",
     hardware: "Local M4 Studio + Included Colab Quota",
     job: "Total Shipping Model Training Spend",
-    units: "20.59",
-    volume: "1,025.27 included units untouched",
+    units: "22.32",
+    volume: "1,047.59 → 1,025.27 included units (1,025.27 untouched)",
   },
 ] as const;
 
 export const PAPER_LINKS = {
+  browserDemo: "https://huggingface.co/spaces/seandearnaley/breakbone",
   cliRepo: "https://github.com/human-being-audio/breakbone-cli",
   deformerArxiv: "https://arxiv.org/abs/2612.27220",
   deformerRepo: "https://github.com/facebookresearch/DeFormer",
