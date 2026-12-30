@@ -4388,7 +4388,7 @@ def python_tool_drift(files: Iterable[str], root: Path = ROOT) -> list[str]:
     for path in files:
         if path.startswith("docs/") or not path.endswith((".md", ".py", ".sh", ".toml", ".yaml", ".yml")):
             continue
-        for number, line in enumerate(read(root / path).splitlines(), 1):
+        for number, line in enumerate((tracked_text(path, root) or "").splitlines(), 1):
             if any(pins[tool] != version for tool, version in _PYTHON_TOOL.findall(line)):
                 drift.append(f"{path}:{number}: {line.strip()}")
     return drift

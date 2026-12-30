@@ -5059,7 +5059,7 @@ class WorkflowPinTests(unittest.TestCase):
                 "pyproject.toml": f"# {ruff}==0.17.8, {ty}==1.4.0\n",
                 "run.py": f"uvx {ruff}@0.17.7 check\nuvx {ruff}@0.17.8 check\nproperty==1.2.3\n",
             }
-            files = _write_tree(root, tree)
+            files = [*_write_tree(root, tree), "web/AGENTS.md"]  # CI's plan and Python jobs leave most of web/ out.
             self.assertEqual(
                 repo_rules.python_tool_drift(files, root),
                 [
