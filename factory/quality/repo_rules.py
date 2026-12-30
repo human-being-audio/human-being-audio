@@ -4370,6 +4370,30 @@ def windows_pin_hits(files: Iterable[str], root: Path = ROOT) -> list[str]:
     return hits
 
 
+PYTHON_PINS = ".github/workflows/native.yml"
+_PYTHON_TOOL = re.compile(r"\b(ruff|ty)(?:==|@)(\d+(?:\.\d+)+)")
+
+
+def python_tool_pins(root: Path = ROOT) -> dict[str, str]:
+    """The Ruff and ty versions CI's Python job runs."""
+    return dict(re.findall(r"\buvx (ruff|ty)==(\d+(?:\.\d+)+)", read(root / PYTHON_PINS)))
+
+
+def python_tool_drift(files: Iterable[str], root: Path = ROOT) -> list[str]:
+    """Lines outside docs/ that name another version of Ruff or ty than CI's Python job runs."""
+    pins = python_tool_pins(root)
+    if set(pins) != {"ruff", "ty"}:
+        return [f"{PYTHON_PINS}: no `uvx ruff==<version>` or `uvx ty==<version>` line"]
+    drift: list[str] = []
+    for path in files:
+        if path.startswith("docs/") or not path.endswith((".md", ".py", ".sh", ".toml", ".yaml", ".yml")):
+            continue
+        for number, line in enumerate((tracked_text(path, root) or "").splitlines(), 1):
+            if any(pins[tool] != version for tool, version in _PYTHON_TOOL.findall(line)):
+                drift.append(f"{path}:{number}: {line.strip()}")
+    return drift
+
+
 # The release and the bundle each build one product's universal binary, and name it their own way.
 CACHE_KEYS_THAT_DIFFER = ("ccache-universal-release-v1",)
 _CACHE_KEY = re.compile(r"^\s*key:\s*(\S.*?)\s*$")

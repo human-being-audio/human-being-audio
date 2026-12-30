@@ -15,8 +15,8 @@ NEW, OLD = "cmake/macos-install-build-tools.sh", "macos-build-tools.sh"
 def check(run: Run) -> dict[str, Any]:
     left = run.shell(f"git grep -lF {OLD} -- . ':!docs'").stdout.split()
     names = " ".join(shlex.quote(p) for p in run.changed if p.endswith(".py") and Path(run.tree, p).exists())
-    lint = run.shell(f"uvx ruff@0.17.7 check --no-cache {names}")
-    layout = run.shell(f"uvx ruff@0.17.7 format --check --no-cache {names}")
+    lint = run.shell(f"uvx ruff@0.17.8 check --no-cache {names}")
+    layout = run.shell(f"uvx ruff@0.17.8 format --check --no-cache {names}")
     tests = run.shell(f"{sys.executable} -m unittest discover -s factory/quality -p test_native.py")
     return {
         "nothing uses the old name": (Path(run.tree, NEW).exists() and not left, left),

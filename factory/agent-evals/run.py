@@ -12,8 +12,10 @@ import collections
 import concurrent.futures
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
+import re
 import secrets
 import shlex
 import shutil
@@ -48,7 +50,7 @@ KEPT_FROM_AGENTS = "factory/agent-evals/cases"
 DENIED_TOOLS = ["SendMessage", "ListAgents", "RemoteTrigger", "PushNotification", "CronCreate", "SavePlugin"]
 DENIED_TOOLS += ["WebFetch", "WebSearch", "ScheduleWakeup", "EnterWorktree"]
 # What CI's Python job and the preset tools start through uv; a run has no network to fetch them with.
-UV_TOOLS = [["uvx", "ruff==0.17.7", "--version"], ["uvx", "ty==1.4.0", "--version"]]
+UV_TOOLS = [["uvx", "ruff==0.17.8", "--version"], ["uvx", "ty==1.5.0", "--version"]]
 UV_TOOLS += [["uv", "run", "--no-project", "--with", "numpy", "--with", "scipy", "python", "-c", "import scipy"]]
 UV_TOOLS += [["uv", "run", "--no-project", "--with", "numpy", "--with", "pillow", "python", "-c", "import numpy, PIL"]]
 GIT_AS = ["-c", "user.name=Eval", "-c", "user.email=eval@localhost", "-c", "commit.gpgsign=false"]
@@ -99,12 +101,27 @@ def base_clone() -> Path:
     return made / "human-being-audio"
 
 
+def guidance_tools(commit: str) -> list[list[str]]:
+    """The Ruff and ty that ready.py runs in the tree under test, where they are not the runner's own."""
+    workflow = git(REPO, "show", f"{commit}:.github/workflows/native.yml")
+    pins = sorted(set(re.findall(r"\buvx ((?:ruff|ty)==[0-9.]+)", workflow)))
+    return [tool for tool in (["uvx", pin, "--version"] for pin in pins) if tool not in UV_TOOLS]
+
+
+def uv_folder() -> Path:
+    """One for each set of tools, so runners whose versions differ never take the tools from under each other."""
+    return CACHE / f"uv-{hashlib.sha256(json.dumps(UV_TOOLS).encode()).hexdigest()[:12]}"
+
+
 def uv_cache() -> Path:
     """The evals' own uv cache, so a run never writes to yours."""
     # A session can write to the cache, so the sign that it is made is kept beside it.
-    cache, made = CACHE / "uv", CACHE / "uv-made"
+    cache = uv_folder()
+    made = cache.with_name(f"{cache.name}-made")
     if not made.exists():
-        shutil.rmtree(cache, ignore_errors=True)
+        # The tools below run outside the sandbox, so nothing left here may outlast a failed removal.
+        if os.path.lexists(cache):
+            shutil.rmtree(cache)
         for command in UV_TOOLS:
             environment = {**os.environ, "UV_CACHE_DIR": str(cache)}
             subprocess.run(command, cwd=CACHE, env=environment, check=True, capture_output=True)
@@ -185,7 +202,7 @@ def settings(folder: Path, temp: Path, memory: str) -> dict[str, Any]:
             "allowUnsandboxedCommands": False,
             # CMake reads the pinned dependencies from the shared cache. It locks them and touches their hashes to do it.
             "filesystem": {
-                "allowWrite": [str(folder), str(temp), str(CACHE / "uv"), str(CACHE / "ccache"), *CPM_WRITES],
+                "allowWrite": [str(folder), str(temp), str(uv_folder()), str(CACHE / "ccache"), *CPM_WRITES],
                 "denyWrite": [*controls, str(folder / "human-being-audio/**/.claude/**")],
             },
             # Tests start servers of their own on this computer; nothing beyond it can be reached.
@@ -543,6 +560,7 @@ def main() -> int:
     commit = guidance_id(options.guidance)
     label = options.label or commit
     template(commit)
+    UV_TOOLS.extend(guidance_tools(commit))
     uv_cache()
     plan = [(case, CACHE / "runs" / label / case.name / str(n + 1)) for n in range(options.runs) for case in cases]
     signal.signal(signal.SIGTERM, stop)

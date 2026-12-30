@@ -986,11 +986,12 @@ class FactoryPythonTests(unittest.TestCase):
         self.assertIn('target-version = "py39"', pyproject)
         self.assertIn('python-version = "3.9"', pyproject)
         workflow = repo_rules.read(repo_rules.ROOT / ".github/workflows/native.yml")
+        pins = repo_rules.python_tool_pins()
         for required in (
-            "uvx ruff==0.17.7 check",
-            "uvx ruff==0.17.7 format --check",
-            "uvx ty==1.4.0 check",
-            "uv run --project film --locked --with ty==1.4.0 ty check --project film",
+            f"uvx ruff=={pins['ruff']} check",
+            f"uvx ruff=={pins['ruff']} format --check",
+            f"uvx ty=={pins['ty']} check",
+            f"uv run --project film --locked --with ty=={pins['ty']} ty check --project film",
             "uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/quality",
             "uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/release",
             "uv run --project film --locked python film/tests/run_ci.py",
@@ -5036,6 +5037,39 @@ class WorkflowPinTests(unittest.TestCase):
                 "key the caches `llvm-win64-${{ steps.pins.outputs.llvm }}` and "
                 "`ccache-win64-${{ steps.pins.outputs.ccache }}`:\n" + "\n".join(hits)
             )
+
+    def test_every_copy_of_the_ruff_and_ty_versions_is_the_one_ci_runs(self):
+        drift = repo_rules.python_tool_drift(repo_rules.tracked_files())
+        if drift:
+            self.fail(
+                f"The Python job in {repo_rules.PYTHON_PINS} pins Ruff and ty, and ready.py runs what it names. "
+                "The agent evals fetch those versions before a run goes offline. Give these lines the "
+                "workflow's version:\n" + "\n".join(drift)
+            )
+
+    def test_python_tool_drift_names_each_stale_copy(self):
+        # Spelled in pieces, or the rule would read this file's examples as copies.
+        ruff, ty = "ruff", "ty"
+        workflow = f"run: |\n  uvx {ruff}==0.17.8 check\n  uvx {ty}==1.5.0 check\n  uv run --with {ty}==1.4.0 ty\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = {
+                ".github/workflows/native.yml": workflow,
+                "docs/audit.md": f"{ruff}==0.17.7 was behind\n",
+                "pyproject.toml": f"# {ruff}==0.17.8, {ty}==1.4.0\n",
+                "run.py": f"uvx {ruff}@0.17.7 check\nuvx {ruff}@0.17.8 check\nproperty==1.2.3\n",
+            }
+            files = [*_write_tree(root, tree), "web/AGENTS.md"]  # CI's plan and Python jobs leave most of web/ out.
+            self.assertEqual(
+                repo_rules.python_tool_drift(files, root),
+                [
+                    f".github/workflows/native.yml:4: uv run --with {ty}==1.4.0 ty",
+                    f"pyproject.toml:1: # {ruff}==0.17.8, {ty}==1.4.0",
+                    f"run.py:1: uvx {ruff}@0.17.7 check",
+                ],
+            )
+            _write_tree(root, {".github/workflows/native.yml": f"run: uvx {ruff}==0.17.8 check\n"})
+            self.assertEqual(len(repo_rules.python_tool_drift(files, root)), 1)
 
     def test_pin_rules_name_each_problem(self):
         with tempfile.TemporaryDirectory() as tmp:

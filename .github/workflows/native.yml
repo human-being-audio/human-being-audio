@@ -162,16 +162,16 @@ jobs:
           sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.32"
+          version: "0.14.0"
           enable-cache: false
       - name: Lint and format check with Ruff
         run: |
-          uvx ruff==0.17.7 check
-          uvx ruff==0.17.7 format --check
+          uvx ruff==0.17.8 check
+          uvx ruff==0.17.8 format --check
       - name: Type check with ty
         run: |
-          uvx ty==1.4.0 check
-          uv run --project film --locked --with ty==1.4.0 ty check --project film
+          uvx ty==1.5.0 check
+          uv run --project film --locked --with ty==1.5.0 ty check --project film
       - name: Test factory Python 3.9 stdlib contract
         run: |
           uv run --isolated --no-project --python 3.9 factory/quality/run_tests.py factory/quality
