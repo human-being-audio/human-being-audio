@@ -449,6 +449,7 @@ struct Voice : Pass {
     bool choked = false; // fading out: a newer slice choked it
 
     std::array<Grain, stretch::kGrainSlots> grains{};
+    bool playingHits = false;
     int youngest = -1;             // the grain started last
     bool timeDone = false;         // the time head has reached the end of a window played once
     double segA = 0.0, segB = 0.0; // Beats: the hit the head is in, from its transient to the next
@@ -1393,13 +1394,17 @@ struct Engine::Impl {
         v.youngest = slot;
     }
 
+    static void cutGrains(Voice& v, double cutStep) noexcept HBA_NONBLOCKING {
+        for (auto& g : v.grains)
+            if (g.active && g.cutStep <= 0.0)
+                g.cutStep = cutStep;
+    }
+
     // Beats: a hit starting at `at` plays its whole segment, to the next transient, at the key's pitch; the grains
     // before it are cut.
     void startHit(Voice& v, const SampleData& s, double at, double pitchStep, double grainTicks, double cutStep,
                   double fadeInTicks) noexcept HBA_NONBLOCKING {
-        for (auto& g : v.grains)
-            if (g.active && g.cutStep <= 0.0)
-                g.cutStep = cutStep;
+        cutGrains(v, cutStep);
         const int next = s.onsetAfter(at);
         v.segA = at;
         v.segB = next < s.onsetCount ? std::min(static_cast<double>(s.onsets[static_cast<std::size_t>(next)]), v.winB)
@@ -1425,16 +1430,16 @@ struct Engine::Impl {
         }
         const double grainTicks = std::max(stretch::kMinGrainTicks, run.grainMs * 0.001 * clockHz);
         const double cutStep = 1.0 / std::max(1.0, stretch::kCutSeconds * clockHz);
-        // Beats plays its hits forward: Reverse and Ping-Pong stretch.
-        const bool beats = run.time == TimeMode::beats && !run.frozen && run.direction != Direction::reverse &&
-                           run.direction != Direction::pingPong;
+        const bool beats = stretch::grainMode(run.time, run.direction, run.frozen ? 0.0 : run.speed) == TimeMode::beats;
         const auto* young = v.youngest >= 0 ? &v.grains[static_cast<std::size_t>(v.youngest)] : nullptr;
         const bool none = young == nullptr || !young->active;
+        const bool changing = !none && v.playingHits != beats;
+        v.playingHits = beats;
 
         if (beats) {
             const double hitIn = stretch::kHitFadeSeconds * clockHz;
-            if (none && !v.timeDone) {
-                startHit(v, s, before, pitchStep, grainTicks, cutStep, 0.0);
+            if ((none || changing) && !v.timeDone) {
+                startHit(v, s, before, pitchStep, grainTicks, cutStep, changing ? hitIn : 0.0);
             } else if (!v.timeDone && v.pos < before) {
                 // The loop came round: its start is a hit.
                 startHit(v, s, v.pos, pitchStep, grainTicks, cutStep, hitIn);
@@ -1454,10 +1459,12 @@ struct Engine::Impl {
                 spawnGrain(v, std::clamp(at, v.segA, std::max(v.segA, latest)), 1, len, young->out,
                            stretch::kBeatsFadeShare * len, false, true);
             }
-        } else if (!v.timeDone && (none || young->age >= young->len - young->out)) {
+        } else if (!v.timeDone && (none || changing || young->age >= young->len - young->out)) {
+            if (changing)
+                cutGrains(v, cutStep);
             const int dir = run.direction == Direction::reverse ? -1 : v.dir;
             double len = grainTicks;
-            const double in = none ? 0.0 : young->out;
+            const double in = changing ? 1.0 / cutStep : (none ? 0.0 : young->out);
             double at = none ? before : v.pos;
             if (!none && dir > 0)
                 at = aligned(v, s, at, in, pitchStep, stretch::searchRadius(run.smooth, s.rate));
@@ -1826,11 +1833,13 @@ struct Engine::Impl {
                     run.crossfade = stereo ? 0.0 : vp.xfade;
                     run.grainWindow = freeze && !stereo && run.time == TimeMode::varispeed;
                     run.zeroLock = zeroLock;
+                    const bool stopped =
+                        !v.fresh && run.speed == 0.0 && !run.frozen && (stereo || run.time != TimeMode::varispeed);
                     const double previousStart = v.winA;
                     computeWindow(v, run);
-                    if (run.speed == 0.0 && !run.frozen && (stereo || run.time != TimeMode::varispeed) &&
-                        v.winA != previousStart)
-                        v.pos = v.winA;
+                    // A reverse one-shot ends at winA, so scrubbing it there would cut the note.
+                    if (stopped && v.winA != previousStart)
+                        v.pos = run.once && direction == Direction::reverse ? v.winB - 1.0 : v.winA;
                     if (stereo) {
                         cell.configure(v.engine, *s, v.winA, v.winB, run.once, direction == Direction::pingPong,
                                        !offline);

@@ -248,7 +248,7 @@ TEST_CASE("A loop keeps its period through the converter at any key, independent
         }
 }
 
-TEST_CASE("A one-bar ramp on Start scrubs a stopped head and returns on the downbeat", "[engine][cell]") {
+TEST_CASE("A held note follows a one-bar Start ramp up and a two-bar ramp down across the downbeat", "[engine][cell]") {
     auto s = tones();
     for (const auto which :
          {SampleEngine::classic, SampleEngine::granular, SampleEngine::additive, SampleEngine::spectral}) {
@@ -269,13 +269,74 @@ TEST_CASE("A one-bar ramp on Start scrubs a stopped head and returns on the down
         a.strike(p);
         std::array<float, kBlock> left{}, right{};
         constexpr int bar = 96000, block = 192;
-        for (int i = 0; i < bar + bar / 8; i += block) {
+        for (int i = 0; i < 4 * bar + bar / 8; i += block) {
+            const bool down = i >= 2 * bar;
+            if (i == 2 * bar) {
+                p[P::mod1Rate] = 4.0f;
+                p[P::mod1Shape] = static_cast<float>(vn::ModShape::rampDown);
+            }
             a.e.process(p, {120.0, 4.0 * i / bar, true}, {}, left.data(), right.data(), block);
             if (i % (bar / 8) == 0) {
                 CAPTURE(i, a.lead().windowStart);
-                CHECK(a.lead().playhead == Catch::Approx(static_cast<double>(i % bar) / bar).margin(0.01));
+                const int cycle = down ? 2 * bar : bar;
+                const double phase = static_cast<double>(i % cycle) / cycle;
+                CHECK(a.lead().playhead == Catch::Approx(down ? 1.0 - phase : phase).margin(0.01));
+                if (i == 3 * bar) {
+                    float top = 0.0f;
+                    for (int n = 0; n < block; ++n)
+                        top = std::max(top, std::abs(left[static_cast<std::size_t>(n)]));
+                    CHECK(top > 0.005f);
+                }
             }
         }
+    }
+}
+
+TEST_CASE("A stopped reverse slice starts and scrubs from its leading edge, clear of its end fade", "[engine][cell]") {
+    auto s = tones();
+    s->sliceCount = 1;
+    s->slices = {0, s->length};
+    for (const auto which :
+         {SampleEngine::classic, SampleEngine::granular, SampleEngine::additive, SampleEngine::spectral}) {
+        CAPTURE(static_cast<int>(which));
+        Rig a(s);
+        auto p = setting(which);
+        p[P::playMode] = static_cast<float>(PlayMode::slice);
+        p[P::sliceTrigger] = static_cast<float>(vn::SliceTrigger::oneShot);
+        p[P::direction] = static_cast<float>(Direction::reverse);
+        p[P::timeMode] = static_cast<float>(vn::TimeMode::stretch);
+        p[P::timeSpeed] = 0.0f;
+        p[P::loopLength] = 0.4f;
+        p[P::start] = 0.4f;
+        a.strike(p, vn::kSliceBaseNote);
+        for (float start : {0.4f, 0.2f}) {
+            CAPTURE(start);
+            p[P::start] = start;
+            CHECK(peak(render(a.e, p, 48).left, 8192) > 0.005f);
+            const auto& voice = a.lead();
+            CHECK(voice.playhead == Catch::Approx(voice.windowEnd - 1.0 / s->length).margin(0.0001));
+        }
+    }
+}
+
+TEST_CASE("At zero Speed a backward scrub in Beats leaves the old hit behind", "[engine][cell]") {
+    const auto source = silentMiddle();
+    for (float initialSpeed : {0.0f, 1.0f}) {
+        CAPTURE(initialSpeed);
+        Rig a(source);
+        auto p = setting(SampleEngine::classic);
+        p[P::timeMode] = static_cast<float>(vn::TimeMode::beats);
+        p[P::timeSpeed] = initialSpeed;
+        p[P::start] = 0.8f;
+        a.strike(p);
+        CHECK(peak(render(a.e, p, 16).left, 2048) > 0.01f);
+        p[P::timeSpeed] = 0.0f;
+        p[P::start] = 0.35f;
+        CHECK(peak(render(a.e, p, 64).left, 8192) < 0.001f);
+        p[P::start] = 0.0f;
+        CHECK(peak(render(a.e, p, 64).left, 8192) > 0.01f);
+        p[P::timeSpeed] = 1.0f;
+        CHECK(peak(render(a.e, p, 16).left, 2048) > 0.01f);
     }
 }
 

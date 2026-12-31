@@ -15,8 +15,8 @@ expect start 0.25 0.001
 expect timeSpeed 0.5 0.001
 expect timeFit 3
 
-down 265 676
-up 265 676
+down 215 676
+up 215 676
 choose 1 bar  ·  LFO 1 Ramp Up → Start
 tick 18
 expect start 0.5
@@ -29,15 +29,47 @@ expect route.20.source 1
 expect route.20.dest 10
 expect timeFit 0
 shot vn-scrub.png
+note on
+down 215 676
+up 215 676
+marked 1 bar
+choose 2 bars
+tick 12
+expect mod1Rate 4
+expect mod1Shape 2
+down 310 676
+up 310 676
+tick 12
+expect mod1Shape 3
+expect mod1Rate 4
+down 962 508
+up 962 508
+type 75
+expect engineSize 75 0.01
+down 215 676
+up 215 676
+marked 2 bars
+choose 1 bar
+tick 12
+expect mod1Rate 5
+expect mod1Shape 3
+expect engineSize 75 0.01
+note off
 param engine 2
 tick 16
 param engine 3
 tick 16
+down 310 676
+up 310 676
+tick 8
+expect mod1Shape 2
+expect route.20.amount 0.5
+expect route.21.amount 0
 param engine 0
 tick 16
 expect timeMode 0
-down 265 676
-up 265 676
+down 215 676
+up 215 676
 choose Switch Classic to Stretch for scrubbing
 expect timeMode 1
 param playMode 1
@@ -51,8 +83,8 @@ param engine 1
 tick 16
 expect start 0.5
 expect timeSpeed 0
-down 265 676
-up 265 676
+down 215 676
+up 215 676
 choose Edit LFO 1 → Start
 tick 16
 expect route.21.amount 0

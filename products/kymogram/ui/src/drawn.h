@@ -73,6 +73,12 @@ inline Span windowOf(const SampleData* s, const Params& p, int slice) {
     return {static_cast<float>(w.a / len), static_cast<float>(w.b / len)};
 }
 
+inline void setParam(Context& ctx, ParamId id, float value) {
+    ctx.model.begin(id);
+    ctx.model.set(id, value);
+    ctx.model.end(id);
+}
+
 inline bool timeActs(const Context& ctx) {
     return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
 }
