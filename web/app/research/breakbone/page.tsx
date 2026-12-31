@@ -217,18 +217,18 @@ const AbstractSection = () => (
         <p>
           We present <strong>Breakbone</strong>, a two-stage event-conditioned
           8-stem neural drum decompiler built entirely on audited public-domain
-          (CC0), permissive attribution (CC BY 4.0), and studio-owned acoustic
-          recordings across{" "}
-          <strong>313 strictly kit-disjoint training kits</strong>. Stage 1 (
-          <strong>Breakbone-Transcribe</strong>, 10.21M parameters) uses a
-          zero-downsampling 6-layer Macaron Conformer at 375 fps (2.67 ms hop)
-          to detect nine primary percussive classes — explicitly distinguishing{" "}
-          <em>Main Snare</em> from <em>Ghost Snare</em>, plus dedicated{" "}
-          <em>Clap / Rim</em>, <em>Tom</em>, and <em>Aux Perc</em> — reaching
-          0.9418 global F1 @ 20 ms on held-out real human recordings (Main Snare
-          0.996, Tom 0.954). Stage 2 (<strong>Breakbone-Refine</strong>, 9.56M
-          parameters) rasterizes those predicted hits into a 27-channel
-          multi-scale event roll that modulates a clean-room{" "}
+          (CC0), permissive attribution (CC BY 4.0), and studio-owned drum
+          sounds across <strong>313 strictly kit-disjoint training kits</strong>
+          . Stage 1 (<strong>Breakbone-Transcribe</strong>, 10.21M parameters)
+          uses a zero-downsampling 6-layer Macaron Conformer at 375 fps (2.67 ms
+          hop) to detect nine primary percussive classes — explicitly
+          distinguishing <em>Main Snare</em> from <em>Ghost Snare</em>, plus
+          dedicated <em>Clap / Rim</em>, <em>Tom</em>, and <em>Aux Perc</em> —
+          reaching 0.9418 global F1 @ 20 ms on held-out real human recordings
+          (Main Snare 0.996, Tom 0.954). Stage 2 (
+          <strong>Breakbone-Refine</strong>, 9.56M parameters) rasterizes those
+          predicted hits into a 27-channel multi-scale event roll that modulates
+          a clean-room{" "}
           <strong>
             8-Stem U-Net Bottleneck De-Mix Band-Split RoFormer with
             Frequency-Indexed Stereo RoPE (FIS-RoPE)
@@ -410,28 +410,38 @@ const DataSection = () => (
         <p>
           To guarantee commercial safety and honest out-of-domain measurement,
           we scanned and audited publicly available <strong>CC0 1.0</strong>{" "}
-          (public-domain), <strong>CC BY 4.0</strong>, and HBA-owned
-          multi-velocity acoustic drum recordings, vintage single-mic drum kits,
-          16-channel multi-mic live studio kits, and real human expressive drum
-          performances (including the drummer-indexed{" "}
-          <em>Groove MIDI Dataset</em>). Commercial sample libraries and classic
+          (public-domain), <strong>CC BY 4.0</strong>, and HBA-owned acoustic
+          drum recordings, electronic and synthesized drum kits, live studio
+          kits recorded with 13 to 16 microphone channels, and real human
+          expressive drum performances from the drummer-indexed{" "}
+          <em>Groove MIDI Dataset</em>. Commercial sample libraries and classic
           copyrighted breaks were strictly firewalled out of all training
-          manifests.
+          manifests. Every source is credited in{" "}
+          <a
+            href={PAPER_LINKS.credits}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            CREDITS.md
+          </a>
+          .
         </p>
         <p>
           The shipping training pool spans{" "}
-          <strong>313 strictly kit-disjoint acoustic kits</strong> comprising{" "}
-          <strong>4,923 individual multi-mic hit recordings</strong> (including{" "}
-          <strong>1,016 native 16-channel DrumGizmo multi-mic room hits</strong>{" "}
-          paired directly with their close mics), driven by real human groove
-          timelines alongside dynamically synthesized 160–180 BPM jungle and
-          neurofunk rolls, flams, tom turnarounds, handclaps, and ghost
-          shuffles. Zero training kits overlap with the{" "}
-          <strong>37 strictly held-out CC0 evaluation kits</strong> (plus a
-          local-only 10-kit studio evaluation suite reserved solely for offline
-          R3/R5/R6 measurement and strictly excluded from both training and the
-          published listening examples on this page), covering six evaluation
-          suites: <code>R1</code> (Unseen Clean), <code>R2</code> (174 BPM
+          <strong>313 strictly kit-disjoint kits</strong>, acoustic, electronic
+          and synthesized, comprising <strong>4,923 individual hits</strong>{" "}
+          (including{" "}
+          <strong>1,016 DrumGizmo hits with real multi-mic rooms</strong> paired
+          directly with their close mics), driven by real human groove timelines
+          alongside dynamically synthesized 160–180 BPM jungle and neurofunk
+          rolls, flams, tom turnarounds, handclaps, and ghost shuffles. Zero
+          training kits overlap with the{" "}
+          <strong>37 strictly held-out evaluation kits</strong> (13 CC0 kits and
+          24 rendered from HBA&apos;s own synths, plus a local-only 10-kit
+          studio evaluation suite reserved solely for offline R3/R5/R6
+          measurement and strictly excluded from both training and the published
+          listening examples on this page), covering six evaluation suites:{" "}
+          <code>R1</code> (Unseen Clean), <code>R2</code> (174 BPM
           Neuro-Slammed), <code>R3</code> (Zero-Shot 10-Kit Studio),{" "}
           <code>R4</code> (60s/70s Vintage Tape), <code>R5</code> (32 s
           Multi-Section Long-Form), and <code>R6</code> (Native 8-Stem Studio +
@@ -444,8 +454,8 @@ const DataSection = () => (
           reverb generation: exponentially decaying noise RIRs include energy at{" "}
           <code>t = 0 ms</code>, leaking dry transient clicks into the Room
           target stem. In real recording rooms, diffuse reflections arrive only
-          after acoustic path delay. Breakbone combines real 16-channel
-          multi-mic room stems (sampled directly when available) with{" "}
+          after acoustic path delay. Breakbone combines real multi-mic room
+          stems (sampled directly when available) with{" "}
           <code>make_diffuse_rir</code>:
         </p>
         <ul>
@@ -764,11 +774,11 @@ const LimitationsSection = () => (
           </li>
           <li>
             <strong>Quiet diffuse Room SI-SDR sensitivity:</strong> Even with
-            causal 0–4 ms pre-delay and 1,016 native 16-channel DrumGizmo
-            multi-mic room hits, diffuse room tails sit 18–25 dB below close
-            mics. Phase-sensitive SI-SDR remains near 0 dB (+0.06 dB R6, +0.91
-            dB R3, −1.49 dB on 32 s R5) even when close stems isolate cleanly
-            and the 8-stem sum nulls to −138.7 dB.
+            causal 0–4 ms pre-delay and 1,016 DrumGizmo hits with real multi-mic
+            rooms, diffuse room tails sit 18–25 dB below close mics.
+            Phase-sensitive SI-SDR remains near 0 dB (+0.06 dB R6, +0.91 dB R3,
+            −1.49 dB on 32 s R5) even when close stems isolate cleanly and the
+            8-stem sum nulls to −138.7 dB.
           </li>
           <li>
             <strong>Offline vs. zero-latency live insert:</strong> Cross-stem

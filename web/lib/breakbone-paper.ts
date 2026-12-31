@@ -303,7 +303,7 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
     catalyst:
       "Replace anonymous NMFD atoms with sub-millisecond neural drum event localization that explicitly separates main backbeats from quiet ghost shuffles.",
     experiment:
-      "Curated a 100% commercially clean CC0 / CC BY 4.0 acoustic corpus and trained a zero-downsampling Macaron Conformer at 375 fps (2.67 ms hop), scaling it to 6 layers and 9 primary drum classes (+ any_snare) across 313 strictly kit-disjoint training kits.",
+      "Curated a 100% commercially clean corpus of CC0, CC BY 4.0 and studio-owned drums and trained a zero-downsampling Macaron Conformer at 375 fps (2.67 ms hop), scaling it to 6 layers and 9 primary drum classes (+ any_snare) across 313 strictly kit-disjoint training kits.",
     finding:
       "Achieved 0.9418 global F1 @ 20 ms on strictly drummer-disjoint real human GMD audio (Main Snare 0.996, Tom 0.954, 0.46 ms median error on R3 studio) in 16.9 ms on M4 MPS / 147.3 ms on PyTorch CPU.",
     folio: "III",
@@ -334,7 +334,7 @@ export const CHRONICLE_STAGES: readonly ChronicleStage[] = [
   },
   {
     catalyst:
-      "Scale De-Mix to full convergence across 313 clean kits (including live 16-channel multi-mic DrumGizmo rooms), add track-level timbre locking, and ship zero-ML-runtime C++20 binaries.",
+      "Scale De-Mix to full convergence across 313 clean kits (including live multi-mic DrumGizmo rooms), add track-level timbre locking, and ship zero-ML-runtime C++20 binaries.",
     experiment:
       "Warm-started De-Mix + Global Kit Fingerprint (9.56M) on Colab NVIDIA L4 for 40 epochs (61,440 unique breaks, 20.47 units / $0 out of pocket), then built the BBM2 hybrid int8/fp16 format (23.83 MB) and native C++20 runtime powering both breakbone-cli and the 9-bus Breakbone DAW plugin.",
     finding:
@@ -959,6 +959,8 @@ export const COMPUTE_LEDGER: readonly ComputeRow[] = [
 export const PAPER_LINKS = {
   browserDemo: "https://huggingface.co/spaces/seandearnaley/breakbone",
   cliRepo: "https://github.com/human-being-audio/breakbone-cli",
+  credits:
+    "https://github.com/human-being-audio/breakbone-cli/blob/main/CREDITS.md",
   deformerArxiv: "https://arxiv.org/abs/2612.27220",
   deformerRepo: "https://github.com/facebookresearch/DeFormer",
   hfWeights: "https://huggingface.co/seandearnaley/breakbone",
