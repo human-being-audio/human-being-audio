@@ -8,6 +8,7 @@ add_library(tl_ui STATIC
     src/deck.cpp
     src/editor.cpp
     src/kit_model.cpp
+    src/links.cpp
     src/mark.h
     src/pages.cpp
     src/panels.h

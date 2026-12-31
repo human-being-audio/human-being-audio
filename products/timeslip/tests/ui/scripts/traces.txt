@@ -54,6 +54,7 @@ focus 7
 tick 9
 down 1084 497
 up 1084 497
+choose Cutoff
 tick 8
 shot mapped.png
 expect gestures 0

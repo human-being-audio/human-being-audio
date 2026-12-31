@@ -1,0 +1,31 @@
+touch on
+window 1024 768
+focus 7
+tick 12
+tap Tape Width
+tick 12
+shot width.png
+finger 3 down 485 85
+finger 3 drag 550 299
+tick 25
+shot hover.png
+finger 3 drag 972 485
+finger 3 up 972 485
+tick 12
+shot drop.png
+expect route.15.source 28
+expect route.15.dest 19
+expect route.15.amount 0.35
+expect gestures 0
+finger 1 down 1016 88
+finger 1 drag 987 89
+expect gestures 1
+finger 2 down 485 85
+finger 2 drag 977 420
+finger 2 up 977 420
+tick 5
+finger 1 up 987 89
+tick 10
+expect gestures 0
+expect route.16.source 28
+expect route.16.dest 15

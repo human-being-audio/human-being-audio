@@ -52,8 +52,16 @@ hba::kit::LaneReport Model::reportedLane(int m) const {
     return {e.modPhase[i], e.modClock[i], e.modValue[i], e.modTime[i]};
 }
 
+Section Model::destSection(ParamId id) {
+    if (id == ParamId::bodyShift)
+        return Section::time;
+    if (id == ParamId::scrubOffset || id == ParamId::tapeFlutter)
+        return Section::gate;
+    return spec(id).section;
+}
+
 std::string_view Model::destGroup(int param) const {
-    switch (spec(static_cast<ParamId>(param)).section) {
+    switch (destSection(static_cast<ParamId>(param))) {
     case Section::time:
         return "Time";
     case Section::bands:

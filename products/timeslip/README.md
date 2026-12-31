@@ -4,9 +4,15 @@ Multiband elastic and tape time-shaper, coupled fader gate, stereo time-slip and
 
 Draw time-offset and volume-gate trajectories directly on a beat-locked stage while playing twelve live slots from the stage pads, host automation or MIDI (`C3`–`B3` when MIDI Notes is enabled).
 
+## Follow a link across pages
+
+Open **Links** or pick a trace. The top row shows what moves what, and by how much. In **Ghost Cymbals**, choose **Bright** to see it move **Tone · Cutoff**. The destination menu lists every link from that source. Choose **Show Tone** to jump to the control. Drag the signed percentage to change its depth, or open its menu to invert or remove the link. **Curve** opens that link’s response. **Sources** brings back the row of source shortcuts.
+
+For a second destination, drag **Tape Bright** from the top row, pause over **Time** until it opens and drop on **Swing**. You can also choose **+ Link** on any page. The first destination stays connected. On a narrow screen use **+** to add a destination, the destination menu for **Edit response** and **Done** to bring back **Edit** and **MIDI**.
+
 ## Play the recording as modulation
 
-Load **Ghost Cymbals** and play a drum loop for two bars. The audio runs forward. In **Traces**, switch **Head** between Live and Pad 4. On Pad 4, the filter opens to the brightness of cymbals read backwards. Choose **Trace pads** and slide across the stage pads to play just the control head. The amber marker shows the read position within the visible cycle. Leaving Traces returns the pads to normal. MIDI still plays the audio. You can also right-click a pad and choose **Read traces from this pad**. Select a tile and choose **Route** to assign destinations, or drag a tile to a control. All six sources also work in the matrix's Via column.
+Load **Ghost Cymbals** and play a drum loop for two bars. The audio runs forward. In **Traces**, switch **Head** between Live and Pad 4. On Pad 4, the filter opens to the brightness of cymbals read backwards. Choose **Trace pads** and slide across the stage pads to play just the control head. The amber marker shows the read position within the visible cycle. Leaving Traces returns the pads to normal. MIDI still plays the audio. You can also right-click a pad and choose **Read traces from this pad**. All six sources also work in the matrix's Via column.
 
 - **Tape** reads at the left playback head, following the middle band when split. **Live** follows incoming audio. **Pad 1–12** reads the chosen Time curve at full depth on a separate, silent head. Its own length overrides the playing cycle. Changing this control never launches a pad.
 - **Delay** in beats moves all six reads back into the recording. Negative values move towards live input and stop there. **Glide** smooths the result after the read. Both take modulation. In **Receding Ink**, the recorded level moves the reader itself.

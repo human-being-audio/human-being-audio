@@ -19,6 +19,8 @@ namespace tl::ui {
 class FakeModel final : public hba::kit::SnapshotGestures<Model> {
   public:
     FakeModel();
+    hba::core::DepthControls* automation = nullptr;
+    hba::core::DepthControls* depthControls() const override { return automation; }
     ~FakeModel() override;
 
     float get(ParamId id) const override { return params_[id]; }

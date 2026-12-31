@@ -171,6 +171,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
         return false;
     }
 
+    static Section destSection(ParamId id);
     std::string_view destGroup(int param) const final;
     std::vector<std::string> destGroupOrder() const final;
     bool sounding() const final { return visuals().engine.active; }
