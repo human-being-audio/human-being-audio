@@ -227,7 +227,17 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
                  w - 2.0f * in, px(14.0f), 10.5f);
             return;
         }
-        if (ps.empty()) { // below the marks' row, above the steps
+        if (ps.unavailable || ps.missing || ps.loading) {
+            const float cy = waveY + waveH * .5f;
+            if (!ps.loading)
+                drawCross(canvas, in + px(5.0f), cy, px(4.0f), th, t.alert);
+            caps(canvas, ctx_,
+                 ps.loading   ? "Loading"
+                 : ps.missing ? "Missing"
+                              : "Unavailable",
+                 in + (ps.loading ? 0.0f : px(15.0f)), waveY, waveH, .95f, 8.0f, visage::Font::kLeft, 0.0f,
+                 ps.loading ? hba::kit::kInk : t.alert);
+        } else if (ps.empty()) { // below the marks' row, above the steps
             const float y = waveY + px(12.0f);
             text(canvas, ctx_, "Drop a sound", 0.0f, y, w, h - px(14.0f) - y, 10.5f, 0.3f, Weight::regular,
                  visage::Font::kCenter);
@@ -235,7 +245,8 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
             drawWave(canvas, ps, colour, in, waveY, w - 2.0f * in, waveH, level);
         }
         // The engine and the choke group, marked in the waveform's top corner under mute and solo.
-        drawMarks(canvas, w - in, waveY, px(12.0f));
+        if (!ps.unavailable && !ps.missing && !ps.loading)
+            drawMarks(canvas, w - in, waveY, px(12.0f));
         const std::string name = ps.empty() ? "" : hba::kit::fitText(ctx_, ps.name, w - 2.0f * in, 10.5f);
         text(canvas, ctx_, name, in, h - px(28.0f), w - 2.0f * in, px(14.0f), 10.5f, silenced() ? 0.45f : 0.82f);
         drawSteps(canvas, ps, in, h - px(10.0f), w - 2.0f * in);
@@ -356,6 +367,7 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
         const PadSound ps = ctx_.model.padSound(pad_);
         std::string n = std::to_string(pad_ + 1) + " " + std::string(kPadNames[static_cast<std::size_t>(pad_)]) +
                         " pad, " + (ps.empty() ? std::string("empty") : ps.name) + (ps.locked ? ", locked" : "");
+        n += ps.unavailable ? ", unavailable" : ps.missing ? ", missing" : ps.loading ? ", loading" : "";
         const auto engine = static_cast<std::size_t>(choiceOf(PadField::engine));
         if (engine > 0)
             n += ", " + std::string(choices::engine[std::min(engine, choices::engine.size() - 1)]);
@@ -368,7 +380,7 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
     }
 
   private:
-    enum Item { play = 1, showInMap, newSound, lock, copy, paste, clear, reveal, copyPath, swapBase = 100 };
+    enum Item { play = 1, showInMap, newSound, lock, copy, paste, clear, reveal, copyPath, retry, swapBase = 100 };
 
     float px(float v) const { return ctx_.px(v); }
 
@@ -503,8 +515,8 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
         auto& m = ctx_.model;
         const PadSound ps = m.padSound(pad_);
         Key k;
-        k(ps.sound)(ps.name)(ps.locked)(ps.family)(m.peaksRevision())(ctx_.pad)(ctx_.focus)(ctx_.carriedOver)(
-            ctx_.carried)(ctx_.carriedPad);
+        k(ps.sound)(ps.name)(ps.unavailable)(ps.missing)(ps.loading)(ps.locked)(ps.family)(m.peaksRevision())(ctx_.pad)(
+            ctx_.focus)(ctx_.carriedOver)(ctx_.carried)(ctx_.carriedPad);
         k(ctx_.filePad == pad_)(ctx_.fileName);
         const Region r = m.playedRegion(pad_);
         k(r.start)(r.loop)(r.end)(m.played(static_cast<int>(padParam(pad_, PadField::mode))));
@@ -575,12 +587,14 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
         auto& m = ctx_.model;
         const PadSound ps = m.padSound(pad_);
         visage::PopupMenu menu;
-        menu.addOption(Item::play, "Play").enable(!ps.empty());
+        if (ps.unavailable)
+            menu.addOption(Item::retry, "Retry Samples");
+        menu.addOption(Item::play, "Play").enable(!ps.empty() && !ps.unavailable && !ps.missing);
         menu.addOption(Item::showInMap, "Show in Map").enable(ps.sound != kNoSound);
         menu.addOption(Item::newSound, "New Sound").enable(!ps.locked);
         menu.addOption(Item::lock, ps.locked ? "Unlock" : "Lock");
         menu.addBreak();
-        menu.addOption(Item::copy, "Copy").enable(!ps.empty());
+        menu.addOption(Item::copy, "Copy").enable(!ps.empty() && !ps.missing);
         menu.addOption(Item::paste, "Paste").enable(m.canPaste() && !ps.locked);
         menu.addOption(Item::clear, "Clear").enable(!ps.empty() && !ps.locked);
         visage::PopupMenu swap("Swap With");
@@ -600,6 +614,10 @@ class PadPlate final : public PadFileTarget, public Live, public hba::ui::Action
                 return;
             }
             switch (item) {
+            case Item::retry:
+                if (s.unavailable)
+                    model.retrySamples();
+                break;
             case Item::play:
                 ctx_.audition(pad_);
                 break;
@@ -934,6 +952,8 @@ class Stage final : public Panel {
         std::string count;
         if (scan.scanning)
             count = scan.stage + "  " + std::to_string(std::lround(scan.done * 100.0f)) + "%";
+        else if (!m.map().status().empty())
+            count = m.map().status();
         else if (!m.map().sounds.empty())
             count = countText(static_cast<int>(m.map().sounds.size())) + " sounds";
         const float countW = textWidth(context_, count, 11.5f);
@@ -942,7 +962,8 @@ class Stage final : public Panel {
         text(canvas, context_, hba::kit::fitText(context_, name, nameW, 14.0f, Weight::medium), px(kMarginX),
              px(kHeaderY), nameW, px(kHeaderH), 14.0f, 0.95f, Weight::medium);
         text(canvas, context_, count, px(kMarginX) + nameW + px(10.0f), px(kHeaderY) + px(1.0f), countW, px(kHeaderH),
-             11.5f, 0.45f);
+             11.5f, !scan.scanning && !m.map().status().empty() ? 1.0f : 0.45f, Weight::regular, visage::Font::kLeft,
+             !scan.scanning && !m.map().status().empty() ? t.alert : hba::kit::kInk);
 
         // The map's frame, with its header: the Browse station.
         const bool browsing = context_.focus == Focus::browse;

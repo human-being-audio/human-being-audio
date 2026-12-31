@@ -349,8 +349,11 @@ Browser& Processor::browser() {
     const bool first = !instance;
     if (first)
         instance = std::make_unique<Browser>(*this, folder);
-    if (first || recalled)
+    if (first || recalled) {
+        // Restore already builds at the prepared rate. A later timer tick would retry even an offline kit.
+        rebuild.store(false);
         instance->restore();
+    }
     return *instance;
 }
 void Processor::handleAsyncUpdate() {

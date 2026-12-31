@@ -652,7 +652,10 @@ bool readView(const File& file, Library& lib, const MapInfo& map, Refs& refs, co
                 const auto full = Text::fromUTF8(path.data(), static_cast<int>(path.size()));
                 check(File::isAbsolutePath(full));
                 s.path = File(full);
-                check(std::ranges::any_of(map.roots, [&](const auto& root) { return s.path.isAChildOf(root); }));
+                const auto root =
+                    std::ranges::find_if(map.roots, [&](const auto& folder) { return s.path.isAChildOf(folder); });
+                check(root != map.roots.end());
+                s.root = static_cast<Size>(root - map.roots.begin());
                 s.relative = Text::fromUTF8(relative.data(), static_cast<int>(relative.size()));
                 if (open)
                     describe(s);
@@ -755,6 +758,7 @@ std::shared_ptr<Library> Maps::open(const Text& id, const Cancel& cancel) const 
     lib->location = map.roots.front();
     lib->mapName = map.name;
     lib->mapId = id;
+    lib->roots = map.roots;
     lib->mapRevision = map.revision;
     Refs refs;
     if (!readView(revision(base, map), *lib, map, refs, cancel, base))
@@ -790,9 +794,11 @@ std::shared_ptr<Library> Maps::build(MapInfo map, const Cancel& cancel, const Pr
     lib->location = map.roots.front();
     lib->mapName = map.name;
     lib->mapId = map.id;
+    lib->roots = map.roots;
     std::map<Digest, Size> seen;
     Refs refs;
-    for (const auto& root : map.roots) {
+    for (Size index = 0; index < map.roots.size(); ++index) {
+        const auto& root = map.roots[index];
         // A folder that is here may have changed since its list was saved.
         const bool cached =
             mode == Update::cached && !root.isDirectory() && records(base, root).getChildFile("current").existsAsFile();
@@ -817,6 +823,7 @@ std::shared_ptr<Library> Maps::build(MapInfo map, const Cancel& cancel, const Pr
                 continue;
             }
             auto& s = lib->sounds.emplace_back();
+            s.root = index;
             s.path = root.getChildFile("./" + a.relative);
             s.relative = prefix + a.relative;
             s.clip = a.clip;

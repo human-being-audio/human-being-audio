@@ -120,7 +120,10 @@ class SoundList final : public visage::Frame, public Live {
             }
             const float cy = y + rowH * 0.5f, dot = px(3.2f);
             canvas.setColor(familyColour(s->family));
-            canvas.circle(px(8.0f), cy - dot, dot * 2.0f);
+            if (m.map().offline(id))
+                drawCross(canvas, px(8.0f) + dot, cy, dot, px(1.5f), t.alert);
+            else
+                canvas.circle(px(8.0f), cy - dot, dot * 2.0f);
             if (playing) {
                 const float phase = static_cast<float>(std::fmod(ctx_.now * 1.25, 1.0));
                 const float rr = dot + px(5.0f) * phase;
@@ -595,7 +598,7 @@ std::unique_ptr<Page> browsePage(Context& ctx) {
             star.setLabel(ctx.model.starred(s) ? "Unstar" : "Star");
         }
         Key k;
-        k(s)(shown())(ctx.model.peaksRevision())(ctx.model.starred(s))(ctx.model.pinned());
+        k(s)(shown())(ctx.model.map().revision)(ctx.model.peaksRevision())(ctx.model.starred(s))(ctx.model.pinned());
         const bool changed = k.value() != last;
         last = k.value();
         return changed || moved;
@@ -715,8 +718,9 @@ void sampleTab(Page& page, Context& ctx, int pad) {
     g.watch = [&ctx, pad] {
         const PadSound s = ctx.model.padSound(pad);
         Key k;
-        k(s.sound)(s.name)(s.family)(ctx.model.peaksRevision())(ctx.model.padPeaks(pad).bins())(
-            ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)])(ctx.model.reversed(pad));
+        k(s.sound)(s.name)(s.family)(s.unavailable)(s.missing)(s.loading)(ctx.model.peaksRevision())(
+            ctx.model.padPeaks(pad).bins())(ctx.model.visuals().padPosition[static_cast<std::size_t>(pad)])(
+            ctx.model.reversed(pad));
         k(ctx.filePad == pad)(ctx.fileName)(s.locked);
         return k.asFloat();
     };
@@ -732,6 +736,17 @@ void sampleTab(Page& page, Context& ctx, int pad) {
                  graph.px(16.0f), 1.0f, 9.5f, visage::Font::kCenter, graph.plotW(), t.accent);
             text(canvas, ctx, hba::kit::fitText(ctx, ctx.fileName, graph.plotW(), 13.0f), graph.plotX(), y,
                  graph.plotW(), graph.px(22.0f), 13.0f, 0.95f, Weight::regular, visage::Font::kCenter);
+            return;
+        }
+        if (s.missing || s.unavailable || s.loading) {
+            const auto message = s.missing       ? "Missing sample. Open the map that holds it."
+                                 : s.unavailable ? "Sample unavailable. Restore the file and retry."
+                                                 : "Loading sample";
+            const float y = graph.plotY() + graph.plotH() * 0.5f;
+            caps(canvas, ctx, message, graph.plotX(), y - graph.px(21.0f), graph.px(16.0f), 1.0f, 9.5f,
+                 visage::Font::kCenter, graph.plotW(), s.loading ? t.accent : t.alert);
+            text(canvas, ctx, hba::kit::fitText(ctx, s.name, graph.plotW(), 13.0f), graph.plotX(), y, graph.plotW(),
+                 graph.px(22.0f), 13.0f, 0.95f, Weight::regular, visage::Font::kCenter);
             return;
         }
         if (s.empty()) {

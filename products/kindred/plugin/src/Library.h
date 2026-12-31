@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 #include <kd/search.h>
+#include <hba/host/audio_file_loader.h>
 #include <juce_core/juce_core.h>
 #include <algorithm>
 #include <memory>
@@ -34,6 +35,7 @@ struct Sound {
     juce::String relative, title, source, variation, search;
     bool showSource{};
     Clip clip;
+    std::size_t root{};
     Point point;
     Scores scores{};
     std::size_t label() const;
@@ -79,6 +81,7 @@ class FeaturesBySound {
 struct Library {
     juce::File location;
     juce::String mapId, mapName, mapRevision;
+    std::vector<juce::File> roots;
     std::vector<Sound> sounds;
     FeaturesBySound audio;
     std::size_t hits{}, duplicates{}, failures{};
@@ -101,7 +104,8 @@ void describe(Sound& sound);
 void finishLibrary(Library&, const Cancel& = {});
 bool arrange(Library&, const Cancel&, std::span<const Point> previous);
 Digest checksum(const void* data, std::size_t bytes);
-void measure(Analyzer&, Sound&, Analysis&);
+Digest audioDigest(const hba::host::LoadedAudio&);
+void measure(Analyzer&, Sound&, Analysis&, hba::host::LoadedAudio* keep = nullptr);
 float checkOneShot(const Sound&);
 bool current(const Sound& sound);
 } // namespace kd

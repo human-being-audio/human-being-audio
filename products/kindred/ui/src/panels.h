@@ -38,6 +38,12 @@ class Panel : public hba::kit::Panel {
 // "0.84 s", "84 ms": a length as the list and the card show it.
 std::string lengthText(double seconds);
 
+inline void drawCross(visage::Canvas& canvas, float x, float y, float r, float thickness, unsigned colour) {
+    canvas.setColor(colour);
+    canvas.segment(x - r, y - r, x + r, y + r, thickness, true);
+    canvas.segment(x - r, y + r, x + r, y - r, thickness, true);
+}
+
 // A sound's peaks drawn as played between `x` and `x + w`: the part [from, to) of the file (fractions), backwards when
 // `reverse`, as a mirrored column per pixel, in `colour`. `gain` scales the columns (the pad's level).
 void drawPeaks(visage::Canvas& canvas, const Peaks& peaks, double from, double to, bool reverse, float x, float y,

@@ -279,8 +279,16 @@ class MapsSheet final : public visage::Frame, public Live {
             canvas.roundedRectangle(right, by, std::max(px(4.0f), bw * scan.done), px(4.0f), px(2.0f));
         } else {
             const std::string count = map.sounds > 0 ? countWords(map.sounds) : "Not mapped yet";
-            text(canvas, ctx_, count, right, b.y, px(kCountW), px(kRowH), 11.0f, 0.5f, Weight::regular,
-                 visage::Font::kRight);
+            if (map.offline > 0 || map.checking) {
+                const bool all = static_cast<std::size_t>(map.offline) == map.folders.size();
+                caps(canvas, ctx_,
+                     map.checking ? "Checking folders"
+                     : all        ? "Offline"
+                                  : "Partly offline",
+                     right, b.y + px(6.0f), px(18.0f), 1.0f, 9.5f, visage::Font::kRight, px(kCountW), t.alert);
+            }
+            text(canvas, ctx_, count, right, b.y + (map.offline || map.checking ? px(9.0f) : 0.0f), px(kCountW),
+                 px(kRowH), 11.0f, 0.5f, Weight::regular, visage::Font::kRight);
         }
         if (hot && !scan.scanning) {
             drawAction(canvas, b.again, "Map again", action_ == Action::again, false);
@@ -306,7 +314,7 @@ class MapsSheet final : public visage::Frame, public Live {
         const auto& m = ctx_.model;
         Key k;
         for (const auto& map : m.maps()) {
-            k(map.id)(map.name)(map.sounds)(map.open);
+            k(map.id)(map.name)(map.sounds)(map.open)(map.offline)(map.checking);
             for (const auto& f : map.folders)
                 k(f);
         }
@@ -331,14 +339,21 @@ class MapsSheet final : public visage::Frame, public Live {
 class NoticeBar final : public visage::Frame, public Live {
   public:
     explicit NoticeBar(Context& ctx)
-        : ctx_(ctx), rebuild_(
-                         ctx, "Rebuild", [&ctx] { ctx.model.rebuildMap(); }, 11.0f),
+        : ctx_(ctx), action_(
+                         ctx, "Rebuild",
+                         [&ctx] {
+                             if (ctx.model.scan().retry)
+                                 ctx.model.retrySamples();
+                             else
+                                 ctx.model.rebuildMap();
+                         },
+                         11.0f),
           dismiss_(ctx, "Dismiss", [&ctx] { ctx.model.dismissNotice(); }, 11.0f) {
         setName("Notice");
-        rebuild_.setLook(Look::primary);
+        action_.setLook(Look::primary);
         dismiss_.setLook(Look::framed);
-        addChild(&rebuild_);
-        rebuild_.setVisible(false);
+        addChild(&action_);
+        action_.setVisible(false);
         addChild(&dismiss_);
         ctx_.live.push_back(this);
     }
@@ -348,16 +363,18 @@ class NoticeBar final : public visage::Frame, public Live {
         const auto scan = ctx_.model.scan();
         if (isVisible() != !scan.notice.empty())
             setVisible(!scan.notice.empty());
-        const bool offered = rebuild_.isVisible() != scan.rebuild;
+        const bool action = scan.rebuild || scan.retry;
+        const bool offered = action_.isVisible() != action;
+        action_.setLabel(scan.retry ? "Retry" : "Rebuild");
         if (offered)
-            rebuild_.setVisible(scan.rebuild);
+            action_.setVisible(action);
         if ((offered || scan.notice != drawn_) && isVisible())
             redraw();
     }
     void resized() override {
         const float w = ctx_.px(76.0f), y = ctx_.px(4.0f), h = height() - ctx_.px(8.0f);
         dismiss_.setBounds(width() - ctx_.px(6.0f) - w, y, w, h);
-        rebuild_.setBounds(dismiss_.x() - ctx_.px(8.0f) - w, y, w, h);
+        action_.setBounds(dismiss_.x() - ctx_.px(8.0f) - w, y, w, h);
     }
     void draw(visage::Canvas& canvas) override {
         drawn_ = ctx_.model.scan().notice;
@@ -370,14 +387,14 @@ class NoticeBar final : public visage::Frame, public Live {
         canvas.setColor(t.alert);
         const float d = ctx_.px(6.0f);
         canvas.circle(ctx_.px(12.0f), (height() - d) * 0.5f, d);
-        const auto& first = rebuild_.isVisible() ? rebuild_ : dismiss_;
+        const auto& first = action_.isVisible() ? action_ : dismiss_;
         const float tx = ctx_.px(26.0f), tw = first.x() - tx - ctx_.px(8.0f);
         text(canvas, ctx_, hba::kit::fitText(ctx_, drawn_, tw, 11.0f), tx, 0.0f, tw, height(), 11.0f, 0.9f);
     }
 
   private:
     Context& ctx_;
-    hba::kit::TextButton rebuild_, dismiss_;
+    hba::kit::TextButton action_, dismiss_;
     std::string drawn_;
 };
 

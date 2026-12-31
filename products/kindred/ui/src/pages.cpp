@@ -81,7 +81,11 @@ float drawSoundCard(visage::Canvas& canvas, const Context& ctx, SoundId id, floa
     const float pad = ctx.px(12.0f);
     const unsigned colour = familyColour(s->family);
     canvas.setColor(colour);
-    canvas.circle(x + pad, y + pad + ctx.px(4.5f), ctx.px(7.0f));
+    const bool offline = ctx.model.map().offline(id);
+    if (offline)
+        drawCross(canvas, x + pad + ctx.px(3.5f), y + pad + ctx.px(8.0f), ctx.px(3.5f), ctx.px(1.5f), t.alert);
+    else
+        canvas.circle(x + pad, y + pad + ctx.px(4.5f), ctx.px(7.0f));
     const float nameX = x + pad + ctx.px(14.0f);
     const bool star = showStar && ctx.model.starred(id);
     const float nameW = w - (nameX - x) - pad - (star ? ctx.px(16.0f) : 0.0f);
@@ -95,7 +99,8 @@ float drawSoundCard(visage::Canvas& canvas, const Context& ctx, SoundId id, floa
     }
     const std::string detail =
         std::string(kFamilyNames[std::min<std::size_t>(s->family, kFamilyCount - 1)]) + "   " + lengthText(s->seconds);
-    caps(canvas, ctx, detail, nameX, y + pad + ctx.px(18.0f), ctx.px(12.0f), 0.55f, 8.5f, visage::Font::kLeft, nameW);
+    caps(canvas, ctx, offline ? "Folder offline" : detail, nameX, y + pad + ctx.px(18.0f), ctx.px(12.0f),
+         offline ? 1.0f : 0.55f, 8.5f, visage::Font::kLeft, nameW, offline ? t.alert : hba::kit::kInk);
     const float waveY = y + pad + ctx.px(38.0f), waveH = h - (waveY - y) - pad - ctx.px(14.0f);
     canvas.setColor(t.inkA(0.05f));
     canvas.rectangle(x + pad, waveY + waveH * 0.5f, w - 2.0f * pad, std::max(1.0f, ctx.px(1.0f)));

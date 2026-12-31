@@ -3,6 +3,7 @@
 #include "Library.h"
 #include <hba/host/audio_file_loader.h>
 #include <algorithm>
+#include <functional>
 #include <future>
 #include <list>
 #include <mutex>
@@ -12,20 +13,25 @@ namespace kd::preview {
 using Id = std::size_t;
 using Audio = hba::host::LoadedAudio;
 
+struct Changed : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
 inline Audio read(const Sound& sound) {
-    if (!current(sound))
-        throw std::runtime_error((sound.title + " changed or moved. Choose Map again in Maps.").toStdString());
+    // A full-length preview's key covers the whole file. Never fetch the tail just to audition the start.
+    const auto& clip = sound.clip;
+    const bool nearLimit = clip.frames >= (clip.rate - .5) * kPreviewSeconds;
+    const bool unchanged = nearLimit && current(sound);
     auto file = hba::host::loadAudioFile(sound.path, {.maxSeconds = kPreviewSeconds});
     if (!file.ok())
         throw std::runtime_error(file.error);
-    if (!current(sound))
-        throw std::runtime_error("The sample changed while loading. Choose Map again in Maps.");
+    const bool whole = static_cast<double>(file.audio.frames()) < file.audio.sampleRate * kPreviewSeconds;
+    if (whole ? audioDigest(file.audio) != clip.digest : !unchanged || !current(sound))
+        throw Changed((sound.title + " changed. Restore the original or replace it.").toStdString());
     return std::move(file.audio);
 }
 
-// Decoded source frames are independent of both the device rate and the
-// map. Keep the six active pads alive separately from this evictable LRU.
-// Only workers call get(). Never hold the cache lock during share I/O.
+// Only workers touch this cache. The active pads hold their own references outside the LRU.
 using Decoded = std::shared_ptr<const Audio>;
 class Previews {
     struct Item {
@@ -35,9 +41,13 @@ class Previews {
     std::mutex mutex;
     std::list<Item> items, speculative;
     Id used{}, pendingBytes{}, predicted{}, promoted{}, joined{};
-    Digest loading{};
-    juce::File path;
-    std::shared_future<Decoded> inFlight;
+    struct Read {
+        Digest key;
+        juce::File path;
+        std::shared_future<Decoded> result;
+    };
+    std::list<Read> pending;
+    std::function<Audio(const Sound&)> decode;
     // Reserve one maximum prediction even if the demand LRU is full.
     static constexpr Id limit = 64 * 1024 * 1024, reserve = 2 * 1024 * 1024;
     static Id bytes(const Audio& a) { return a.frames() * 2 * sizeof(float); }
@@ -76,67 +86,75 @@ class Previews {
         return lookup(items, key) != items.end() || lookup(speculative, key) != speculative.end();
     }
 
+    void speculate(const Digest& key, const Decoded& audio) {
+        const auto n = bytes(*audio);
+        if (cached(key) || n > reserve)
+            return;
+        while (!speculative.empty() && (full(n) || pendingBytes + n > 8 * 1024 * 1024 || speculative.size() >= 16))
+            dropPrediction();
+        if (!full(n)) {
+            speculative.push_front({key, audio});
+            pendingBytes += n;
+            used += n;
+            ++predicted;
+        }
+    }
+    Decoded retain(const Digest& key, const Decoded& audio) {
+        if (auto hit = find(key))
+            return hit;
+        if (const auto n = bytes(*audio); n <= limit - reserve) {
+            items.push_front({key, audio});
+            used += n;
+            trimDemand();
+        }
+        return audio;
+    }
+
   public:
+    explicit Previews(std::function<Audio(const Sound&)> reader = read) : decode(std::move(reader)) {}
     PreviewStats stats() {
         const std::lock_guard guard(mutex);
         return {predicted, promoted, pendingBytes, used, joined};
     }
-    // Speculation borrows only spare capacity. A miss, a cancellation or a
-    // changed file has no effect on the current audition, bank or kit.
-    void predict(const Sound& s, const Cancel& cancel) {
-        std::packaged_task<Decoded()> task([&] { return std::make_shared<Audio>(read(s)); });
-        {
-            const std::lock_guard guard(mutex);
-            if (cancel() || cached(s.clip.digest))
-                return;
-            loading = s.clip.digest;
-            path = s.path;
-            inFlight = task.get_future().share();
-        }
-        task();
+    void remember(const Sound& s, Audio audio) {
+        auto saved = std::make_shared<Audio>(std::move(audio));
         const std::lock_guard guard(mutex);
-        // Clear the ticket even if decoding failed. LatestRender discards
-        // speculative failures, an explicit listener gets its own error.
-        auto result = std::exchange(inFlight, {});
-        const auto audio = result.get();
-        const auto n = bytes(*audio);
-        // A press cancels any queued hover. Keep a read already completed
-        // through that handoff, even if the player has yet to take the lock.
-        if (cached(s.clip.digest) || n > reserve)
-            return;
-        while (!speculative.empty() && (full(n) || pendingBytes + n > 8 * 1024 * 1024 || speculative.size() >= 16))
-            dropPrediction();
-        if (full(n))
-            return;
-        speculative.push_front({s.clip.digest, audio});
-        pendingBytes += n;
-        used += n;
-        ++predicted;
+        retain(s.clip.digest, saved);
     }
-    Decoded get(const Sound& s) {
-        std::shared_future<Decoded> pending;
-        {
-            const std::lock_guard guard(mutex);
-            if (auto hit = find(s.clip.digest))
-                return hit;
-            if (inFlight.valid() && loading == s.clip.digest && path == s.path) {
-                pending = inFlight;
-                ++joined;
-            }
-        }
-        // Demand workers join only a read of this exact waveform. No lock
-        // during the wait and no unrelated file can delay a request.
-        auto audio = pending.valid() ? pending.get() : std::make_shared<Audio>(read(s));
-        const auto n = bytes(*audio);
-        if (n > limit - reserve)
-            return audio;
-        const std::lock_guard guard(mutex);
-        if (auto hit = find(s.clip.digest))
+    void predict(const Sound& s, const Cancel& cancel) { get(s, cancel); }
+    Decoded get(const Sound& s, const Cancel& prediction = {}) {
+        const auto& key = s.clip.digest;
+        std::unique_lock lock(mutex);
+        if (prediction) {
+            if (prediction() || cached(key))
+                return {};
+        } else if (auto hit = find(key))
             return hit;
-        items.push_front({s.clip.digest, audio});
-        used += n;
-        trimDemand();
-        return audio;
+        // An offline path must never hold up an identical sample on a different volume.
+        for (const auto& other : pending) {
+            if (other.key != key || other.path != s.path)
+                continue;
+            if (prediction)
+                return {};
+            auto result = other.result;
+            ++joined;
+            lock.unlock();
+            const auto audio = result.get();
+            lock.lock();
+            return retain(key, audio);
+        }
+        std::packaged_task<Decoded()> task([&] { return std::make_shared<Audio>(decode(s)); });
+        const auto result = task.get_future().share();
+        const auto ticket = pending.insert(pending.end(), {key, s.path, result});
+        lock.unlock();
+        task();
+        lock.lock();
+        pending.erase(ticket);
+        const auto audio = result.get();
+        if (!prediction)
+            return retain(key, audio);
+        speculate(key, audio);
+        return {};
     }
 };
 
