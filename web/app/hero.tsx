@@ -39,7 +39,7 @@ const Hero = ({ sales }: { sales: Sales }) => {
     <section aria-labelledby="hero-title" className="hero wrap">
       <div className="hero__copy">
         <h1 className="hero__title" id="hero-title">
-          <span>Source-available plugins</span> <span className="thin">by</span>{" "}
+          <span>Creative plugins</span> <span className="thin">by</span>{" "}
           <span>Human Being Audio.</span>
         </h1>
         {PAID_PRODUCTS_LISTED ? (
