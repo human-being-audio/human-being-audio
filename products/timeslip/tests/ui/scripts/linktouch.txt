@@ -1,0 +1,92 @@
+touch on
+window 320 640
+focus 7
+tick 15
+touchTargets 44
+tap Tape Bright
+tick 6
+leaf Controls
+tick 4
+tap Trace pads
+tick 5
+finger 1 down 56 283
+finger 1 drag 235 283
+finger 1 up 235 283
+tick 6
+expect slot 0
+expect traceHead 5
+expect gestures 0
+window 390 844
+tick 10
+touchTargets 44
+tap Tape Bright
+tick 4
+tap Destination
+choose Cutoff
+tick 6
+expect route.15.amount 0.35
+pull 24 0 Link depth
+expect route.15.amount 0.59 0.002
+tap Add link
+greyed Cutoff
+choose Drive
+tick 8
+expect route.16.amount 0.35
+shot linked.png
+tap Destination
+choose Show Tone
+tick 8
+touchTargets 44
+shot dest.png
+tap Link source
+choose Tape Level
+tick 5
+tap Destination
+choose Swing
+tick 5
+expect route.17.amount 0.35
+window 1024 768
+tick 10
+touchTargets 44
+tap Sources
+tick 8
+touchTargets 44
+tap Links
+tick 5
+tap Curve
+tick 12
+touchTargets 44
+shot curves.png
+expect gestures 0
+touch on
+window 320 640
+focus 8 0
+tick 9
+leaf Sources
+tick 8
+focus 7
+tick 8
+tap Add link
+choose Mod 1 Depth
+tick 4
+tap Destination
+choose Show Motion
+tick 9
+shot motion.png
+pull 0 -55 Mod 1 Depth
+expect gestures 0
+focus 4
+tick 12
+leaf Sources
+tick 8
+focus 7
+tick 8
+tap Add link
+choose Mix
+tick 5
+tap Destination
+choose Show Output
+tick 12
+shot out.png
+pull 0 30 Mix
+expect gestures 0

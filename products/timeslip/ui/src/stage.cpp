@@ -639,6 +639,7 @@ class SlotMatrix final : public Panel {
 
     void tick() override {
         if (!isDrawing()) {
+            releasePad();
             releaseKey();
             return;
         }
@@ -876,6 +877,8 @@ class SlotMatrix final : public Panel {
     };
 
     int columns() const {
+        if (context_.narrow)
+            return width() < 6 * 44 + 5 * px(5) + 1 ? 4 : 6;
         if (!context_.touch || height() >= 4 * 44 + 3 * px(5))
             return 3;
         return height() >= 2 * 44 + px(5) ? 6 : 12;
@@ -1045,6 +1048,10 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
                                   static_cast<int>(ModSource::slide), static_cast<int>(ModSource::pressure),
                                   hba::kit::kNoSource});
 
+        linkButton_ = &add<TextButton>(ctx, "Links", [&ctx] { ctx.links = !ctx.links; });
+        linkButton_->setLook(TextButton::Look::framed);
+        links_ = makeLinks(ctx);
+        addChild(links_.get());
         canvas_ = &add<SlipCanvas>(ctx);
         slots_ = &add<SlotMatrix>(ctx);
 
@@ -1077,14 +1084,22 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     }
 
     float rowHeight() const { return std::max(48.0f, px(48.0f)); }
-    float stationsHeight() const override { return 2.0f * rowHeight(); }
-    std::optional<hba::kit::NarrowPicture> narrowPicture(float) const override { return std::nullopt; }
+    bool wrapTabs() const { return context_.narrow && width() < 8 * 44; }
+    float stationsHeight() const override { return (wrapTabs() ? 3.0f : 2.0f) * rowHeight(); }
+    std::optional<hba::kit::NarrowPicture> narrowPicture(float w) const override {
+        if (context_.focus != Focus::traces && context_.focus != Focus::shapes)
+            return std::nullopt;
+        const float h = w < 6 * 44 + 5 * px(5) + 1 ? 3 * 46 + 2 * px(5) : 2 * 46 + px(5);
+        return hba::kit::NarrowPicture{"Pads", {h, h}};
+    }
     float sourcesHeight(float w) override { return rowHeight() * static_cast<float>(sources_->rowsIn(w)); }
 
-    void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds>,
+    void placeNarrow(visage::Bounds stations, std::optional<visage::Bounds> picture,
                      std::optional<visage::Bounds> sources) override {
         canvas_->setVisible(false);
-        slots_->setVisible(false);
+        slots_->setVisible(picture.has_value());
+        if (picture)
+            slots_->setBounds(picture->x(), picture->y(), picture->width(), picture->height());
         readRow_->setVisible(false);
         playRow_->setVisible(false);
         sources_->setVisible(sources.has_value());
@@ -1096,7 +1111,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     void touchButtons(float x, float y, float w, bool showCanvasButtons = true) {
         const float row = rowHeight();
         if (showCanvasButtons) {
-            std::array<TextButton*, 4> topBtns{editTimeBtn_, editGateBtn_, movesBtn_, midiBtn_};
+            std::array<TextButton*, 5> topBtns{editTimeBtn_, editGateBtn_, movesBtn_, midiBtn_, linkButton_};
             const float slotW = w / static_cast<float>(topBtns.size());
             for (std::size_t i = 0; i < topBtns.size(); ++i) {
                 topBtns[i]->setVisible(true);
@@ -1105,17 +1120,23 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         } else {
             editTimeBtn_->setVisible(false);
             editGateBtn_->setVisible(false);
-            std::array<TextButton*, 2> topBtns{movesBtn_, midiBtn_};
+            std::array<TextButton*, 3> topBtns{linkButton_, movesBtn_, midiBtn_};
             const float slotW = w / static_cast<float>(topBtns.size());
             for (std::size_t i = 0; i < topBtns.size(); ++i) {
-                topBtns[i]->setVisible(true);
+                topBtns[i]->setVisible(!context_.links || i == 0);
                 topBtns[i]->setBounds(x + static_cast<float>(i) * slotW + 1.0f, y + 1.0f, slotW - 2.0f, row - 2.0f);
+            }
+            if (context_.links) {
+                linkButton_->setBounds(x + 1, y + 1, 48, row - 2);
+                links_->setBounds(x + 52, y + 1, w - 54, row - 2);
             }
         }
         y += row;
-        const float tabW = w / static_cast<float>(touchTabs_.size());
+        const std::size_t cols = wrapTabs() ? 4 : touchTabs_.size();
+        const float tabW = w / static_cast<float>(cols);
         for (std::size_t i = 0; i < touchTabs_.size(); ++i)
-            touchTabs_[i]->setBounds(x + static_cast<float>(i) * tabW, y + 1.0f, tabW, row - 2.0f);
+            touchTabs_[i]->setBounds(x + static_cast<float>(i % cols) * tabW,
+                                     y + static_cast<float>(i / cols) * row + 1.0f, tabW, row - 2.0f);
     }
 
     void touchLayout(float w) {
@@ -1158,12 +1179,18 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             stations_[i]->setVisible(!context_.touch);
             touchTabs_[i]->setVisible(context_.touch);
         }
-        if (context_.narrow)
+        linked_ = context_.links;
+        linkButton_->setLabel(linked_ ? (context_.narrow ? "Done" : "Sources") : "Links");
+        linkButton_->setActive(linked_);
+        links_->setVisible(linked_);
+        if (context_.narrow) {
+            touchButtons(0, 0, width(), false);
             return;
+        }
         canvas_->setVisible(true);
         slots_->setVisible(true);
         readRow_->setVisible(true);
-        sources_->setVisible(true);
+        sources_->setVisible(!linked_);
         editTimeBtn_->setVisible(true);
         editGateBtn_->setVisible(true);
         movesBtn_->setVisible(true);
@@ -1171,6 +1198,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
 
         if (context_.touch) {
             touchLayout(width());
+            links_->setBounds(sources_->bounds());
             return;
         }
         playRow_->setVisible(true);
@@ -1178,7 +1206,9 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         editTimeBtn_->setBounds(px(kMarginX + 324.0f), px(12.0f), px(52.0f), px(24.0f));
         editGateBtn_->setBounds(px(kMarginX + 380.0f), px(12.0f), px(52.0f), px(24.0f));
         movesBtn_->setBounds(px(kMarginX + 436.0f), px(12.0f), px(64.0f), px(24.0f));
-        sources_->setBounds(px(576.0f), px(12.0f), px(644.0f), px(26.0f));
+        linkButton_->setBounds(px(576), px(10), px(64), px(28));
+        links_->setBounds(px(648), px(10), px(572), px(28));
+        sources_->setBounds(px(643), px(12.0f), px(577), px(26.0f));
 
         canvas_->setBounds(px(kMarginX), px(kHeroY), px(kCanvasW), px(kHeroH));
         playRow_->setBounds(px(kPadX), px(kHeroY), px(kPadW - 54.0f), px(22.0f));
@@ -1194,6 +1224,16 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     void tick() override {
         if (!isDrawing())
             return;
+        if (linked_ != context_.links)
+            resized();
+        followDrag();
+        const auto link = linked_ ? context_.targets(context_.selectedSource) : Context::Targets{};
+        if (link.dest != linkedDest_) {
+            linkedDest_ = link.dest;
+            linkedGroup_ = link.dest < 0 ? std::string_view{} : context_.model.destGroup(link.dest);
+            linkedName_ = link.dest < 0 ? std::string{} : context_.model.destName(link.dest);
+            redraw();
+        }
         const float k = drawKey();
         if (k != syncedKey_) {
             syncedKey_ = k;
@@ -1205,7 +1245,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
         }
         bool moving = false;
         for (std::size_t i = 0; i < glow_.size(); ++i) {
-            glow_[i].target = static_cast<int>(i) == hover_ ? 1.0f : 0.0f;
+            glow_[i].target = static_cast<int>(i) == (context_.dragSource ? dragTab_ : hover_) ? 1.0f : 0.0f;
             moving = glow_[i].step(context_.dt, 0.06f) || moving;
         }
         if (moving || k != drawnKey_ || context_.model.sounding())
@@ -1248,6 +1288,35 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     }
 
   private:
+    void followDrag() {
+        int over = -1;
+        // A finger on a tile is cancelled when that tile's page closes. Only carry between pages from the stage.
+        const bool fromStage = context_.dragFrom.y < touchTabs_.front()->positionInWindow().y;
+        if (context_.dragSource > 0 && (!context_.touch || fromStage)) {
+            context_.finishLinkDepth();
+            for (std::size_t i = 0; i < kStations.size(); ++i) {
+                const visage::Frame* tab = context_.touch ? static_cast<visage::Frame*>(touchTabs_[i])
+                                                          : static_cast<visage::Frame*>(stations_[i]);
+                const auto local = context_.dragAt - tab->positionInWindow();
+                if (local.x >= 0 && local.y >= 0 && local.x < tab->width() && local.y < tab->height()) {
+                    over = static_cast<int>(i);
+                    break;
+                }
+            }
+        }
+        if (over != dragTab_) {
+            dragTab_ = over;
+            dragTime_ = 0;
+        }
+        if (over < 0 || dragTime_ >= 0.3f)
+            return;
+        dragTime_ += context_.dt;
+        if (dragTime_ >= 0.3f) {
+            context_.dropTarget = -1;
+            context_.openStation(kStations[static_cast<std::size_t>(over)].focus);
+        }
+    }
+
     void syncButtons() {
         const bool gate = context_.gateLayer;
         editTimeBtn_->setLook(!gate ? TextButton::Look::primary : TextButton::Look::framed);
@@ -1309,6 +1378,7 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
             const auto st = kStations[i];
             const bool on = context_.focus == st.focus;
             const float x = px(kMarginX) + static_cast<float>(i) * colW;
+            const bool linked = linked_ && linkedGroup_ == st.name;
             const float lift = std::max(on ? 1.0f : 0.0f, glow_[i].value * 0.65f);
             if (on)
                 hline(canvas, x, px(kStationLine), colW - px(24.0f), std::max(1.5f, px(2.0f)), t.accent);
@@ -1317,8 +1387,10 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
 
             caps(canvas, context_, st.name, x, px(kStationLine + 9.0f), px(14.0f), 0.56f + 0.44f * lift, 9.6f,
                  visage::Font::kLeft, colW - px(24.0f), on ? t.accent : t.ink);
-            text(canvas, context_, stationValue(context_, st.focus), x, px(kStationLine + 24.0f), colW - px(24.0f),
-                 px(14.0f), 9.6f, 0.46f + 0.28f * lift, Weight::regular);
+            const auto value = linked ? linkedName_ : stationValue(context_, st.focus);
+            text(canvas, context_, hba::kit::fitText(context_, value, colW - px(24), 9.6f), x, px(kStationLine + 24.0f),
+                 colW - px(24.0f), px(14.0f), 9.6f, linked ? 1.0f : 0.46f + 0.28f * lift, Weight::regular,
+                 visage::Font::kLeft, linked ? t.accent : t.ink);
         }
     }
 
@@ -1328,6 +1400,14 @@ class Stage final : public Panel, public hba::kit::NarrowStage {
     TextButton* editGateBtn_ = nullptr;
     TextButton* movesBtn_ = nullptr;
     TextButton* midiBtn_ = nullptr;
+    int linkedDest_ = -1;
+    std::string_view linkedGroup_;
+    std::string linkedName_;
+    int dragTab_ = -1;
+    float dragTime_ = 0;
+    bool linked_ = false;
+    TextButton* linkButton_ = nullptr;
+    std::unique_ptr<Panel> links_;
     hba::kit::SourceStrip* sources_ = nullptr;
     SlipCanvas* canvas_ = nullptr;
     SlotMatrix* slots_ = nullptr;

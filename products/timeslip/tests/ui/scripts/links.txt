@@ -1,0 +1,89 @@
+focus 7
+tick 50
+down 720 510
+up 720 510
+tick 6
+down 1070 500
+up 1070 500
+offers Cutoff
+choose Cutoff
+tick 5
+shot route.png
+expect route.15.source 24
+expect route.15.amount 0.35
+expect route.15.dest 45
+down 950 78
+drag 928 86
+drag 920 98
+up 920 98
+tick 6
+expect route.15.amount 0.05 0.001
+expect gestures 0
+down 840 79
+up 840 79
+offers Show Tone
+choose Show Tone
+tick 8
+shot jumped.png
+# Pause over Time with Bright in hand, then drop on Swing.
+down 690 81
+drag 500 441
+tick 24
+drag 974 554
+up 974 554
+tick 10
+expect route.16.source 24
+expect route.16.amount 0.35
+expect route.16.dest 15
+shot drag.png
+expect gestures 0
+down 1041 80
+up 1041 80
+greyed Cutoff
+greyed Swing
+dismiss
+down 825 80
+up 825 80
+choose Cutoff
+tick 5
+down 825 80
+up 825 80
+choose Invert depth
+tick 5
+expect route.15.amount -0.05 0.001
+expect route.16.amount 0.35
+down 950 80
+drag 980 80
+cancel 980 80
+tick 5
+expect gestures 0
+down 825 80
+up 825 80
+choose Remove link
+tick 5
+expect route.15.source 0
+expect route.16.amount 0.35
+down 698 76
+up 698 76
+choose Tape Pan
+tick 6
+down 898 78
+up 898 78
+choose Drive
+tick 8
+expect route.15.source 27
+expect route.15.dest 49
+down 1120 80
+up 1120 80
+tick 15
+shot responses.png
+expect gestures 0
+focus 3
+tick 15
+down 690 80
+drag 940 639
+cancel 940 639
+expect route.17.source 0
+expect gestures 0
+tick 100
+still 8

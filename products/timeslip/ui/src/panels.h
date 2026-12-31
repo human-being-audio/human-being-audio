@@ -34,6 +34,8 @@ inline hba::kit::Voicing voicing() {
     return v;
 }
 
+std::unique_ptr<Panel> makeLinks(Context& ctx);
+void addLink(Context& ctx, visage::Frame& anchor, int source);
 std::unique_ptr<visage::Frame> makeTraces(Context& context);
 std::unique_ptr<visage::Frame> makeShapes(Context& context);
 std::unique_ptr<Panel> makeStage(Context& context);

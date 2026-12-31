@@ -54,6 +54,13 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     explicit Context(Model& m)
         : StudioContext(m, kHue, {.home = Focus::shapes, .matrixTab = kMatrixTab, .voicing = Focus::output}) {
         selectedSource = static_cast<int>(ModSource::macro1);
+        for (int i = 0; i < model.routeSlots(); ++i) {
+            const auto route = model.route(i);
+            if (isTrace(static_cast<ModSource>(route.source)) && route.dest >= 0) {
+                selectLink(route.source, i);
+                break;
+            }
+        }
         openSource = [this, open = std::move(openSource)](int source) {
             requested = static_cast<ModSource>(source);
             if (isTrace(requested))
@@ -83,9 +90,59 @@ struct Context : hba::kit::StudioContext<Model, Focus> {
     int shapeBank = 0;
     int traceLane = 0;
     bool tracePads = false;
+    bool openedTracesNarrow = false;
+    bool links = false;
+    std::function<void()> finishLinkDepth = [] {};
+    int linkSlot = -1;
+    void selectLink(int source, int slot = -1) {
+        selectedSource = source;
+        linkSlot = slot;
+        links = true;
+        if (isTrace(static_cast<ModSource>(source)))
+            traceLane = source - static_cast<int>(kTraceFirst);
+        if (focus == Focus::motion && motionTab == kResponsesTab) {
+            mapSource = source;
+            mapSlot = slot;
+        }
+    }
+    struct Targets {
+        int slot = -1, dest = -1, count = 0;
+        bool operator==(const Targets&) const = default;
+    };
+    Targets targets(int source) const {
+        Targets result;
+        if (source <= 0)
+            return result;
+        for (int i = 0; i < model.routeSlots(); ++i) {
+            const auto r = model.route(i);
+            if (r.source != source || r.dest < 0)
+                continue;
+            ++result.count;
+            if (i == linkSlot || result.slot < 0) {
+                result.slot = i;
+                result.dest = r.dest;
+            }
+        }
+        return result;
+    }
+    int linkedSlot(int source) const { return targets(source).slot; }
+    std::string sourceGroup(int source) const override {
+        return isTrace(static_cast<ModSource>(source)) ? "Traces" : "";
+    }
     void focusChanged() override {
         if (focus != Focus::traces)
             tracePads = false;
+        else {
+            if (narrow && !openedTracesNarrow) {
+                openedTracesNarrow = true;
+                if (turnTo.empty())
+                    turnTo = "Traces";
+            }
+            if (!links && !dragSource)
+                selectLink(static_cast<int>(kTraceFirst) + traceLane);
+        }
+        if (focus == Focus::motion && motionTab == kResponsesTab && mapSource > 0)
+            selectLink(mapSource, mapSlot);
     }
     const visage::Frame* pointerTile = nullptr;
     int spliceAxis = 0;

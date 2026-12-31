@@ -33,67 +33,20 @@ std::string valueText(std::size_t lane, float v) {
     return std::to_string(static_cast<int>(std::round(std::abs(v) * 100))) + (lane == 4 ? (v < 0 ? " L" : " R") : "%");
 }
 
-class TraceTile final : public Tile {
+class TraceTile final : public SourceTile {
   public:
     TraceTile(Context& ctx, std::size_t lane, const View& view)
-        : Tile(
-              ctx, [lane] { return std::string(kModSources[kTraceFirst + lane].name); },
-              [&ctx, lane] {
-                  ctx.traceLane = static_cast<int>(lane);
-                  ctx.selectedSource = static_cast<int>(kTraceFirst + lane);
-              }),
+        : SourceTile(
+              ctx, [lane] { return static_cast<int>(kTraceFirst + lane); },
+              [lane] { return std::string(kModSources[kTraceFirst + lane].name); },
+              [&ctx, lane] { ctx.selectLink(static_cast<int>(kTraceFirst + lane)); }),
           lane_(lane), view_(view) {}
-    ~TraceTile() override {
-        if (carrying_)
-            hba::kit::carryCancel(ctx_);
-    }
-    void mouseEnter(const visage::MouseEvent&) override {
-        hover_ = true;
-        ctx_.hoverSource = static_cast<int>(kTraceFirst + lane_);
-        setCursorStyle(visage::MouseCursor::Pointing);
-        redraw();
-    }
-    void mouseExit(const visage::MouseEvent&) override {
-        hover_ = false;
-        if (!carrying_)
-            clearHover();
-        redraw();
-    }
-    void mouseDown(const visage::MouseEvent& e) override {
-        if (!e.isLeftButton() || e.shouldTriggerPopup())
-            return;
-        focusChanged(true, true);
-        press_.hold(e);
-        down_ = e.position;
-        pressed_ = true;
-    }
-    void mouseDrag(const visage::MouseEvent& e) override {
-        if (!pressed_)
-            return;
-        if (!carrying_) {
-            const float slop = ctx_.touch ? hba::ui::TouchRouter::kSlop : ctx_.px(5);
-            if (std::hypot(e.position.x - down_.x, e.position.y - down_.y) < slop)
-                return;
-            carrying_ = hba::kit::carryStart(ctx_, static_cast<int>(kTraceFirst + lane_), positionInWindow() + down_);
+    void refreshTargets() {
+        const auto next = ctx_.targets(static_cast<int>(kTraceFirst + lane_));
+        if (next != targets_) {
+            targets_ = next;
+            redraw();
         }
-        if (carrying_)
-            hba::kit::carryMove(ctx_, positionInWindow() + e.position);
-    }
-    void mouseUp(const visage::MouseEvent& e) override {
-        if (!pressed_ || (!e.isCancelled() && e.button_id != visage::kMouseButtonLeft))
-            return;
-        pressed_ = false;
-        const auto tap = press_.lift(*this, e);
-        if (carrying_) {
-            carrying_ = false;
-            if (e.isCancelled())
-                hba::kit::carryCancel(ctx_);
-            else
-                hba::kit::carryDrop(ctx_);
-            if (!hover_)
-                clearHover();
-        } else if (tap)
-            activate();
     }
     void draw(visage::Canvas& canvas) override {
         const auto& roll = view_.roll(ctx_);
@@ -118,6 +71,22 @@ class TraceTile final : public Tile {
                                ? std::string("–")
                                : valueText(lane_, current);
         text(canvas, ctx_, value, w * 0.5f, 0, w * 0.5f - pad, label, 11, 0.72f, Weight::medium, visage::Font::kRight);
+        if (targets_.count) {
+            const float x = pad + px(8) + hba::kit::textWidth(ctx_, info.tag, 12, Weight::medium);
+            const float available = w - x - pad - px(7) - hba::kit::textWidth(ctx_, value, 11, Weight::medium);
+            std::string to = ctx_.model.destName(targets_.dest);
+            if (targets_.count > 1)
+                to += "  +" + std::to_string(targets_.count - 1);
+            if (hba::kit::textWidth(ctx_, to, 10.5f) > available - px(18))
+                to = std::to_string(targets_.count) + (targets_.count == 1 ? " link" : " links");
+            const float mid = label * 0.5f;
+            canvas.setColor(ink);
+            canvas.segment(x, mid, x + px(10), mid, 1, true);
+            canvas.segment(x + px(7), mid - px(3), x + px(10), mid, 1, true);
+            canvas.segment(x + px(7), mid + px(3), x + px(10), mid, 1, true);
+            text(canvas, ctx_, to, x + px(15), 0, available - px(15), label, 10.5f, 0.94f, Weight::regular,
+                 visage::Font::kLeft, ink);
+        }
         const float centre = info.bipolar ? base - span * 0.5f : base;
         hline(canvas, pad, centre, w - pad * 2, 1, ctx_.theme.inkA(0.18f));
         for (int j = 1; j < view_.beats; ++j)
@@ -155,15 +124,9 @@ class TraceTile final : public Tile {
     }
 
   private:
-    void clearHover() {
-        if (ctx_.hoverSource == static_cast<int>(kTraceFirst + lane_))
-            ctx_.hoverSource = hba::kit::kNoSource;
-    }
+    Context::Targets targets_;
     std::size_t lane_;
     const View& view_;
-    bool pressed_ = false, carrying_ = false, hover_ = false;
-    visage::Point down_{};
-    hba::kit::LiftedPress press_;
 };
 
 struct Controls : View {
@@ -179,6 +142,8 @@ struct Controls : View {
     std::array<Button*, 2> pads{};
     bool refresh(Context& ctx) {
         const auto& r = roll(ctx);
+        for (auto* tile : tiles)
+            tile->refreshTargets();
         if (r.serial == serial && lastLane == ctx.traceLane && lastBeats == beats && frozen == hold &&
             hover == ctx.hoverParam && reading == ctx.tracePads)
             return false;
@@ -203,7 +168,7 @@ struct Controls : View {
             }
         for (auto* b : lanes)
             b->setEnabled(signal && r.count >= n);
-        route->setLabel("Route " + std::string(kModSources[kTraceFirst + index].name));
+        route->setLabel("+ Link " + std::string(kModSources[kTraceFirst + index].tag) + " to…");
         freeze->setEnabled(hold || r.count >= TraceRoll::resolution);
         freeze->setActive(hold);
         freeze->setLabel(hold ? "Resume view" : "Hold view");
@@ -237,7 +202,7 @@ std::unique_ptr<visage::Frame> makeTraces(Context& ctx) {
         return std::string(back);
     });
     auto& p = *page;
-    p.setRole("Route a trace or print it to Motion.");
+    p.setRole("Drag the top source over a tab, then a value.");
     c.pads[0] = &p.own<Button>(ctx, "Play pads", [&ctx] { ctx.tracePads = false; });
     c.pads[1] = &p.own<Button>(ctx, "Trace pads", [&ctx] { ctx.tracePads = true; });
     p.narrowRow({c.pads[0], c.pads[1]}, 44);
@@ -253,11 +218,8 @@ std::unique_ptr<visage::Frame> makeTraces(Context& ctx) {
         if (i % 2)
             p.narrowRow({c.tiles[i - 1], c.tiles[i]}, 82);
     }
-    c.route = &p.own<Button>(ctx, "Route", [&ctx] {
-        const int src = static_cast<int>(kTraceFirst) + ctx.traceLane;
-        ctx.selectedSource = src;
-        ctx.openMapping(src, -1);
-    });
+    c.route = &p.own<Button>(ctx, "Link",
+                             [&ctx, &c] { addLink(ctx, *c.route, static_cast<int>(kTraceFirst) + ctx.traceLane); });
     c.route->setLook(Button::Look::primary);
     c.freeze = &p.own<Button>(ctx, "Hold view", [&ctx, controls] {
         if (!controls->hold)
