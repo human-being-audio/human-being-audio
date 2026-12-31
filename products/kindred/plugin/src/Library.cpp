@@ -53,6 +53,10 @@ Digest signature(const hba::host::LoadedAudio& audio, const File& f) {
         juce::SHA256(f).getRawData().copyTo(d.data(), 0, d.size());
         return d;
     }
+    return audioDigest(audio);
+}
+} // namespace
+Digest audioDigest(const hba::host::LoadedAudio& audio) {
     std::array<Digest, 3> chunks;
     for (Index i = 0; i < 2; ++i)
         chunks[i] = checksum(audio.channels[i].data(), audio.frames() * sizeof(float));
@@ -60,6 +64,7 @@ Digest signature(const hba::host::LoadedAudio& audio, const File& f) {
     return checksum(chunks.data(), sizeof chunks);
 }
 
+namespace {
 // The same mono fold and digital padding convention for full scans and
 // targeted upgrades of an older map.
 std::span<const float> signalOf(hba::host::LoadedAudio& audio) {
@@ -124,7 +129,7 @@ float checkOneShot(const Sound& sound) {
         return kUncheckedShot;
     return evaluateOneShotGate(signal, sound.clip.rate);
 }
-void measure(Analyzer& worker, Sound& sound, Analysis& analysis) {
+void measure(Analyzer& worker, Sound& sound, Analysis& analysis, hba::host::LoadedAudio* keep) {
     auto result = hba::host::loadAudioFile(sound.path, {.maxSeconds = kPreviewSeconds});
     if (!result.ok())
         throw std::invalid_argument(result.error);
@@ -159,6 +164,9 @@ void measure(Analyzer& worker, Sound& sound, Analysis& analysis) {
     }
     // File padding must not set the resampler phase or shift the 5 ms of attack
     // context. Keep quiet samples and the original stereo preview intact.
+    std::vector<float> left;
+    if (keep)
+        left = mono;
     const auto signal = signalOf(audio);
     if (signal.empty())
         throw std::invalid_argument("The mono mix is silent.");
@@ -169,6 +177,10 @@ void measure(Analyzer& worker, Sound& sound, Analysis& analysis) {
         clip.wave[i] = static_cast<std::uint8_t>(std::lround(255.f * std::pow(wave[i] / peak, .48f)));
     if (!current(sound))
         throw std::invalid_argument("Changed during indexing. Choose Map again in Maps to include this file.");
+    if (keep) {
+        mono.swap(left);
+        *keep = std::move(audio);
+    }
 }
 
 namespace {
@@ -467,6 +479,8 @@ std::shared_ptr<Library> scan(const File& root, const File& dir, const Cancel& c
     if (progress)
         progress(Stage::discover, 0, 0);
     lib->sounds = collect(root, cancel, progress);
+    if (!lib->sounds.empty())
+        lib->roots = {root == lib->sounds.front().path ? root.getParentDirectory() : root};
     if (cancel && cancel())
         return {};
     if (lib->sounds.empty())

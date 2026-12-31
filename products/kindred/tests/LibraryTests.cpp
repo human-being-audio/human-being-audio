@@ -4,7 +4,11 @@
 #include <juce_events/juce_events.h>
 #include <hba/core/wav.h>
 #include <catch2/catch_test_macros.hpp>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <future>
+#include <thread>
 #include <filesystem>
 #include <memory>
 #include <system_error>
@@ -577,7 +581,9 @@ TEST_CASE("A full preview cache still predicts new sounds without evicting the m
         kit.sound(s.path.getFileName(), 90 + i, rate);
         s.clip.bytes = s.path.getSize();
         s.clip.modified = s.path.getLastModificationTime().toMilliseconds();
-        s.clip.digest = kd::checksum(&i, sizeof i);
+        auto file = hba::host::loadAudioFile(s.path);
+        REQUIRE(file.ok());
+        s.clip.digest = kd::audioDigest(file.audio);
         return s;
     };
     int n = 520, rate = 8000;
@@ -670,4 +676,67 @@ TEST_CASE("Case-folded duplicate titles and full-text search survive partition b
     REQUIRE(mask.size() == library.sounds.size());
     CHECK(mask.back() == 1);
     CHECK(mask.front() == 0);
+}
+
+TEST_CASE("A saved sound refuses different audio even if a share reports the same size and timestamp", "[network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Kit kit;
+    kit.sound("Source.wav", 120);
+    const auto library = kd::scan(kit.wav, kit.cache, {}, {});
+    REQUIRE(library);
+    REQUIRE(library->sounds.size() == 1);
+    const auto& sound = library->sounds[0];
+    const auto modified = sound.path.getLastModificationTime();
+    kit.sound("Source.wav", 220);
+    REQUIRE(sound.path.setLastModificationTime(modified));
+    REQUIRE(kd::current(sound));
+    kd::preview::Previews cache;
+    REQUIRE_THROWS_AS(cache.get(sound), kd::preview::Changed);
+}
+
+TEST_CASE("The kit and a press share a pending read and can retry a failed one", "[cache][network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Kit kit;
+    kd::Sound s;
+    s.path = kit.wav.getChildFile("Snare.wav");
+    kd::Sound other;
+    other.path = kit.wav.getChildFile("Kick.wav");
+    other.clip.digest[0] = 1;
+    std::promise<void> started, release;
+    const auto gate = release.get_future().share();
+    std::atomic<int> reads{};
+    bool fail = false;
+    SECTION("A single decode") {}
+    SECTION("A failed read leaves no ticket") { fail = true; }
+    kd::preview::Previews previews([&](const kd::Sound& sound) {
+        if (sound.path == s.path && ++reads == 1) {
+            started.set_value();
+            gate.wait();
+            if (fail)
+                throw std::runtime_error("Offline");
+        }
+        return kd::preview::Audio{};
+    });
+    auto first = std::async(std::launch::async, [&] { return previews.get(s); });
+    started.get_future().wait();
+    auto second = std::async(std::launch::async, [&] { return previews.get(s); });
+    auto independent = std::async(std::launch::async, [&] { return previews.get(other); });
+    const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!previews.stats().joined && reads == 1 && std::chrono::steady_clock::now() < limit)
+        std::this_thread::yield();
+    const auto ready = independent.wait_until(limit);
+    release.set_value();
+    CHECK(ready == std::future_status::ready);
+    CHECK(previews.stats().joined == 1);
+    CHECK(reads == 1);
+    if (fail) {
+        REQUIRE_THROWS(first.get());
+        REQUIRE_THROWS(second.get());
+        REQUIRE(previews.get(s));
+        CHECK(reads == 2);
+    } else {
+        CHECK(first.get() == second.get());
+        CHECK(previews.get(s));
+        CHECK(reads == 1);
+    }
 }

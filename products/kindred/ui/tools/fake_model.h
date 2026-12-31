@@ -86,6 +86,16 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
     void dismissNotice() override {
         scan_.notice.clear();
         scan_.rebuild = false;
+        scan_.retry = false;
+    }
+    void retrySamples() override {
+        dismissNotice();
+        map_.offlineRoots.clear();
+        ++map_.revision;
+        maps_[0].offline = 0;
+        maps_[0].folders = {"Samples/Drums", "Samples/One shots"};
+        for (auto& pad : pads_)
+            pad.unavailable = false;
     }
     void rebuildMap() override;
     void chooseFolder() override;

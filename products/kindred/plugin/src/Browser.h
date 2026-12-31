@@ -80,6 +80,12 @@ class Browser final : private juce::Timer {
     void clearNotice();
     bool canRebuild() const;
     void rebuild();
+    void checkFolders(std::span<const MapInfo> catalog = {});
+    bool offline(const juce::File& root) const;
+    bool checking(const juce::File& root) const;
+    bool padUnavailable(Id pad) const;
+    bool canRetry() const;
+    void retrySamples();
     juce::String notice() const;
     Id playing() const;
     bool standalone() const { return host.wrapperType == juce::AudioProcessor::wrapperType_Standalone; }
@@ -168,6 +174,8 @@ class Browser final : private juce::Timer {
     void change(const Kit& next, bool rebuild);
     void replacePads(const std::array<Id, kPads>& next, bool hand = false);
     void warn(juce::String text);
+    void sampleNotice();
+    void missingNotice();
     void start(const juce::File&, Session target, ScanMode mode = ScanMode::open, MapInfo map = {});
     Processor& host;
     Session state;

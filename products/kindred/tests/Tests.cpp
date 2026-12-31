@@ -704,6 +704,9 @@ TEST_CASE("A sound the kit names that no map or reference holds leaves its pad s
     ready(b);
     REQUIRE(b.library());
     CHECK(b.notice().contains("Lost Snare"));
+    kd::PluginModel model(p);
+    CHECK(model.padSound(1).missing);
+    CHECK(model.padSound(1).name == "Lost Snare");
     CHECK_FALSE(b.padSource(1));
     b.assignPin(0);
     CHECK(p.kit.get().pads[1] == original.pads[1]);
@@ -2716,4 +2719,206 @@ TEST_CASE("Every parameter Kindred 1.0.2 had keeps its place in an Audio Unit ho
         else if (i >= kReleased)
             CHECK(i >= kReleased + 9);
     }
+}
+
+TEST_CASE("Dropping an unreachable file reports the read failure and keeps the pad", "[network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    kd::Processor p(f.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    auto& b = p.browser();
+    const auto drop = b.assignFile(0, f.dir.getChildFile("Clip 1.wav"));
+    REQUIRE(untilWorkers([&] { return b.readyDrop(drop).has_value(); }));
+    const auto before = p.kit.get();
+    const auto playing = b.renderedPad(0).source;
+    REQUIRE(playing);
+    const auto lost = b.assignFile(0, f.dir.getChildFile("Offline.wav"));
+    REQUIRE(lost);
+    REQUIRE(untilWorkers([&] { return b.readyDrop(lost).has_value(); }));
+    CHECK(*b.readyDrop(lost) == kd::none);
+    CHECK(b.notice().contains("Offline.wav"));
+    CHECK(p.kit.get() == before);
+    CHECK(b.renderedPad(0).source == playing);
+}
+
+TEST_CASE("Reconnecting the samples of a saved kit needs no map or new assignment", "[network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    const auto cache = f.root.getChildFile("cache");
+    const auto original = f.dir.getChildFile("Clip 1.wav");
+    const auto away = f.root.getChildFile("away.wav");
+    juce::MemoryBlock saved;
+    {
+        kd::Processor p(cache);
+        p.prepareToPlay(48000, 64);
+        auto& b = p.browser();
+        for (std::size_t i = 0; i < 3; ++i) {
+            const auto ticket =
+                b.assignFile(i, f.dir.getChildFile("Clip " + juce::String(static_cast<int>(i)) + ".wav"));
+            REQUIRE(untilWorkers([&] { return b.readyDrop(ticket).has_value(); }));
+            REQUIRE(*b.readyDrop(ticket) == i);
+        }
+        b.lockPad(1, true);
+        p.getStateInformation(saved);
+    }
+    REQUIRE(original.moveFileTo(away));
+    REQUIRE(f.dir.getChildFile("Clip 2.wav").deleteFile());
+    kd::Processor p(cache);
+    p.prepareToPlay(48000, 64);
+    p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    ready(b);
+    const auto working = b.renderedPad(0).source;
+    REQUIRE(working);
+    REQUIRE_FALSE(b.renderedPad(1).source);
+    REQUIRE_FALSE(b.renderedPad(2).source);
+    REQUIRE(b.notice().contains("2, 3"));
+    CHECK(model.padSound(1).unavailable);
+    CHECK(model.padSound(1).name == "Clip 1");
+    CHECK(model.padSound(1).locked);
+    CHECK_FALSE(model.padSound(0).unavailable);
+    CHECK_FALSE(model.padSound(3).unavailable);
+    CHECK(model.padSound(3).empty());
+    CHECK(model.scan().retry);
+    const auto kit = p.kit.get();
+    model.dismissNotice();
+    CHECK(model.scan().notice.empty());
+    CHECK(model.padSound(1).unavailable);
+    REQUIRE(away.moveFileTo(original));
+    model.retrySamples();
+    CHECK(b.kitBusy());
+    CHECK(model.padSound(1).loading);
+    CHECK_FALSE(model.padSound(0).loading);
+    ready(b);
+    CHECK(b.renderedPad(0).source == working);
+    REQUIRE(b.renderedPad(1).source);
+    CHECK_FALSE(model.padSound(1).unavailable);
+    CHECK(model.padSound(2).unavailable);
+    CHECK(model.scan().retry);
+    CHECK(b.notice().contains("Pad 3 is silent"));
+    CHECK(p.kit.get() == kit);
+    CHECK_FALSE(p.history.canUndo());
+    juce::AudioBuffer<float> block(2, 64);
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, kd::kPadNotes[1], 1.f), 0);
+    p.processBlock(block, midi);
+    CHECK(block.getMagnitude(0, 64) > .001f);
+}
+
+TEST_CASE("A saved map shows which folders went away and which pads can still play", "[network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    const auto cache = f.root.getChildFile("cache");
+    const auto other = f.root.getChildFile("other");
+    REQUIRE(other.createDirectory().wasOk());
+    REQUIRE(f.dir.getChildFile("Clip 0.wav").moveFileTo(other.getChildFile("Here.wav")));
+    kd::Processor p(cache);
+    p.prepareToPlay(48000, 64);
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    b.createMap("Mixed", {other, f.dir});
+    ready(b);
+    REQUIRE(b.library());
+    b.assign(0, 1);
+    ready(b);
+    const auto playing = b.renderedPad(0).source;
+    REQUIRE(playing);
+    const auto away = f.root.getChildFile("away");
+    REQUIRE(f.dir.moveFileTo(away));
+    REQUIRE(untilWorkers([&] {
+        model.refreshVisuals();
+        return model.scan().notice.find("offline") != std::string::npos;
+    }));
+    REQUIRE(b.renderedPad(0).source == playing);
+    CHECK_FALSE(model.padSound(0).unavailable);
+    CHECK(model.map().status() == "Partly offline");
+    CHECK_FALSE(model.map().offline(0));
+    CHECK(model.map().offline(1));
+    REQUIRE(model.maps().size() == 1);
+    CHECK(model.maps()[0].offline == 1);
+    CHECK(model.scan().retry);
+    kd::Processor reopened(cache);
+    reopened.prepareToPlay(48000, 64);
+    auto& copy = reopened.browser();
+    copy.openMap(b.session().mapId);
+    ready(copy);
+    kd::PluginModel cold(reopened);
+    REQUIRE(untilWorkers([&] {
+        cold.refreshVisuals();
+        return cold.map().status() == "Partly offline";
+    }));
+    CHECK_FALSE(cold.map().offline(0));
+    CHECK(cold.map().offline(1));
+    copy.assign(0, 1);
+    ready(copy);
+    CHECK(cold.padSound(0).unavailable);
+    CHECK(cold.scan().retry);
+    REQUIRE(away.moveFileTo(f.dir));
+    const auto revision = b.library()->mapRevision;
+    cold.retrySamples();
+    ready(copy);
+    REQUIRE(copy.renderedPad(0).source);
+    CHECK_FALSE(cold.padSound(0).unavailable);
+    model.retrySamples();
+    REQUIRE(untilWorkers([&] {
+        model.refreshVisuals();
+        return model.map().status().empty() && model.scan().notice.empty();
+    }));
+    CHECK(b.library()->mapRevision == revision);
+    CHECK_FALSE(model.scan().retry);
+    CHECK_FALSE(model.map().offline(1));
+    CHECK(b.renderedPad(0).source == playing);
+}
+
+TEST_CASE("A failed pad from another folder and a missing reference each get their own remedy", "[network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    const auto cache = f.root.getChildFile("cache");
+    const auto padFile = f.root.getChildFile("Sample.wav");
+    REQUIRE(f.dir.getChildFile("Clip 0.wav").moveFileTo(padFile));
+    juce::MemoryBlock saved;
+    {
+        kd::Processor p(cache);
+        p.prepareToPlay(48000, 64);
+        auto& b = p.browser();
+        b.createMap("Drums", {f.dir});
+        ready(b);
+        const auto ticket = b.assignFile(0, padFile);
+        REQUIRE(untilWorkers([&] { return b.readyDrop(ticket).has_value(); }));
+        REQUIRE(*b.readyDrop(ticket) == 0);
+        kd::Kit kit;
+        kit.pads[0] = p.kit.get().pads[0];
+        kit.pads[1].sha256 = std::string(64, 'a');
+        kit.pads[1].sound = "Lost Snare";
+        p.kit.set(kit);
+        ready(b);
+        p.getStateInformation(saved);
+    }
+    const auto away = f.root.getChildFile("away.wav");
+    REQUIRE(padFile.moveFileTo(away));
+    REQUIRE(f.dir.moveFileTo(f.root.getChildFile("unplugged")));
+    kd::Processor p(cache);
+    p.prepareToPlay(48000, 64);
+    p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+    auto& b = p.browser();
+    kd::PluginModel model(p);
+    ready(b);
+    REQUIRE(untilWorkers([&] {
+        model.refreshVisuals();
+        return model.map().status() == "Offline";
+    }));
+    CHECK(model.padSound(0).unavailable);
+    CHECK(model.padSound(1).missing);
+    CHECK_FALSE(b.notice().contains(f.dir.getFullPathName()));
+    REQUIRE(away.moveFileTo(padFile));
+    model.retrySamples();
+    ready(b);
+    REQUIRE(b.renderedPad(0).source);
+    if (model.scan().retry)
+        model.dismissNotice();
+    CHECK(b.notice().contains("Lost Snare"));
+    b.clearPad(1);
+    CHECK(model.padSound(1).empty());
+    CHECK_FALSE(b.notice().contains("Lost Snare"));
 }

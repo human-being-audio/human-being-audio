@@ -624,7 +624,9 @@ When a ready file is out of date is each product's own question:
 | scanning | cancel | | idle |
 | any | a session | | every job retired, then recalled |
 | a kit | a pad changed, or a new sample rate | | building |
-| building | done | its ticket | the new kit |
+| building | done | its ticket | the new kit, with an unavailable mark on each pad whose read failed |
+| open map or Maps sheet | folder check completes | latest request | mark offline roots and their sounds, keeping playable pads |
+| unavailable pads | Retry | no build in progress | check folders and build the same kit, reusing decoded pads |
 | any | export the kit | not building, prepared | running → finished or error |
 | any | export the kit | building, or audio stopped | refused, and nothing is offered |
 

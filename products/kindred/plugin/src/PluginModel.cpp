@@ -182,6 +182,7 @@ void PluginModel::follow() {
                 m.y = down(s.point.y);
                 m.family = static_cast<std::uint8_t>(family(s));
                 m.seconds = s.clip.rate > 0 ? static_cast<float>(s.clip.frames) / static_cast<float>(s.clip.rate) : 0.f;
+                m.root = s.root;
                 m.name = utf8(s.title);
                 m.folder = utf8(s.relative.replaceCharacter('\\', '/').upToLastOccurrenceOf("/", false, false));
                 map_.sounds.push_back(std::move(m));
@@ -191,6 +192,22 @@ void PluginModel::follow() {
         allShown_.clear();
     }
 
+    browser_.checkFolders();
+    bool checking = false;
+    if (mapped_) {
+        map_.offlineRoots.resize(mapped_->roots.size());
+        for (std::size_t i = 0; i < mapped_->roots.size(); ++i) {
+            checking |= browser_.checking(mapped_->roots[i]);
+            const bool away = browser_.offline(mapped_->roots[i]);
+            if (map_.offlineRoots[i] != away) {
+                map_.offlineRoots[i] = away;
+                ++map_.revision;
+            }
+        }
+    } else
+        map_.offlineRoots.clear();
+    if (std::exchange(map_.checking, checking) != checking)
+        ++map_.revision;
     const auto& results = browser_.results();
     if (browser_.revision() != browserRevision_ || results.data() != resultsAt_ || results.size() != resultsSize_) {
         browserRevision_ = browser_.revision();
@@ -392,7 +409,7 @@ void PluginModel::copySoundPath(ui::SoundId sound) {
 }
 
 void PluginModel::dragSoundOut(ui::SoundId sound) {
-    if (const auto* s = browser_.sound(sound); s && s->path.existsAsFile())
+    if (const auto* s = browser_.sound(sound); s && !map_.offline(sound) && s->path.existsAsFile())
         hba::host::dragExternalFile(s->path, dragSource_);
 }
 
@@ -400,6 +417,7 @@ ui::ScanStatus PluginModel::scan() const {
     ui::ScanStatus out;
     out.notice = utf8(browser_.notice());
     out.rebuild = browser_.canRebuild();
+    out.retry = browser_.canRetry();
     if (const auto progress = browser_.progress()) {
         out.scanning = true;
         out.done = progress->count > 0 ? static_cast<float>(progress->done) / static_cast<float>(progress->count) : 0.f;
@@ -415,7 +433,7 @@ void PluginModel::chooseFolder() {
     chooser_->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                           [this](const juce::FileChooser& chosen) {
                               const auto folder = chosen.getResult();
-                              if (folder.isDirectory())
+                              if (folder != juce::File{})
                                   browser_.createMap({}, {folder});
                           });
 }
@@ -423,12 +441,18 @@ void PluginModel::chooseFolder() {
 std::vector<ui::MapEntry> PluginModel::maps() const {
     std::vector<ui::MapEntry> out;
     const auto open = browser_.session().mapId;
-    for (const auto& m : browser_.maps().list()) {
+    const auto catalog = browser_.maps().list();
+    browser_.checkFolders(catalog);
+    for (const auto& m : catalog) {
         ui::MapEntry e;
         e.id = utf8(m.id);
         e.name = utf8(m.name);
-        for (const auto& root : m.roots)
-            e.folders.push_back(utf8(root.getFullPathName()));
+        for (const auto& root : m.roots) {
+            const bool offline = browser_.offline(root);
+            e.offline += offline ? 1 : 0;
+            e.checking |= browser_.checking(root);
+            e.folders.push_back((offline ? "[Offline] " : "") + utf8(root.getFullPathName()));
+        }
         e.sounds = static_cast<int>(m.count);
         e.open = m.id == open;
         out.push_back(std::move(e));
@@ -455,6 +479,11 @@ ui::PadSound PluginModel::padSound(int pad) const {
         out.family = static_cast<int>(family(*s));
         out.frames = static_cast<double>(s->clip.frames);
         out.seconds = s->clip.rate > 0 ? out.frames / s->clip.rate : 0.0;
+        out.unavailable = browser_.padUnavailable(i);
+        out.loading = browser_.kitBusy() && !browser_.renderedPad(i).source;
+    } else if (const auto& saved = processor_.kit.get().pads[i]; !saved.sha256.empty()) {
+        out.name = saved.sound.empty() ? "Unknown sample" : saved.sound;
+        out.missing = true;
     }
     return out;
 }

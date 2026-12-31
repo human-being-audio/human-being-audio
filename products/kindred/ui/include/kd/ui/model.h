@@ -18,6 +18,7 @@
 #include "kd/param_help.h"
 #include "kd/params.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -54,6 +55,7 @@ struct MapSound {
     float seconds = 0.0f;     // its length
     std::string name;         // its title, as the list and the card show it ("Kick 014")
     std::string folder;       // the folder it sits in, relative to the map's root ("Drums/Kicks")
+    std::size_t root{};
 };
 
 // The map: every sound, laid out. `revision` changes whenever any of it does (a new map, a rescan).
@@ -61,6 +63,17 @@ struct MapData {
     std::uint64_t revision = 0;
     std::string name; // "Studio", or the folder's
     std::vector<MapSound> sounds;
+    std::vector<bool> offlineRoots;
+    bool checking{};
+    bool offline(SoundId id) const {
+        return id < sounds.size() && sounds[id].root < offlineRoots.size() && offlineRoots[sounds[id].root];
+    }
+    std::string_view status() const {
+        if (checking)
+            return "Checking folders";
+        const auto n = std::count(offlineRoots.begin(), offlineRoots.end(), true);
+        return n == 0 ? "" : static_cast<std::size_t>(n) == offlineRoots.size() ? "Offline" : "Partly offline";
+    }
 };
 
 // How the results list is ordered. Map order walks the map so sounds that sit together sit together in the list.
@@ -111,6 +124,9 @@ struct PadSound {
     double seconds = 0.0;
     double frames = 0.0; // its length in its own samples: the region's shortest length is read in these
     bool locked = false; // New kit leaves it as it is
+    bool unavailable = false;
+    bool missing = false;
+    bool loading = false;
     bool empty() const { return name.empty(); }
 };
 
@@ -173,6 +189,7 @@ struct ScanStatus {
     std::string stage;  // "Reading", "Listening", "Placing"
     std::string notice; // a warning to show until it is dismissed, empty for none
     std::string map;    // the id of the map being made or made again
+    bool retry = false;
     bool rebuild = false; // the notice is of damaged map data that rebuildMap() makes again
 };
 
@@ -182,6 +199,8 @@ struct MapEntry {
     std::vector<std::string> folders;
     int sounds = 0;
     bool open = false;
+    int offline = 0;
+    bool checking{};
 };
 
 // What the studio kit reads of Kindred beyond its tables (hba/kit/typed_model.h).
@@ -250,6 +269,7 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     virtual void dismissNotice() {}
     // Reads and analyses every sound of the damaged map's folders again; nothing unless scan() says it would help.
     virtual void rebuildMap() {}
+    virtual void retrySamples() {}
     // Asks for a folder and maps it (the plug-in: an asynchronous chooser), and maps the same folder again.
     virtual void chooseFolder() {}
     virtual void rescan() {}

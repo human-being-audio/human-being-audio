@@ -1,0 +1,20 @@
+# from: kit:offline
+tick 10
+expect notice 1
+expect pad.0.unavailable 1
+shot reconnect.png
+down 362 81
+up 362 81
+tick 10
+shot offline-folders.png
+key Tab
+key Tab
+focused Map a Folder
+key Tab
+focused Retry
+key Return
+tick 10
+expect notice 0
+expect pad.0.unavailable 0
+expect pad.0.sound 7
+expect scanning -1

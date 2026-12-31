@@ -202,7 +202,10 @@ class SoundMap final : public visage::Frame, public Live {
                 alpha = 0.14f;
             canvas.setColor(familyColour(s.family, alpha));
             const float rr = isNear[i] != 0 ? r * 1.25f : r;
-            canvas.circle(p.x - rr, p.y - rr, rr * 2.0f);
+            if (map.offline(static_cast<SoundId>(i)))
+                drawCross(canvas, p.x, p.y, rr, std::max(px(1.0f), 1.0f), familyColour(s.family, alpha * .52f));
+            else
+                canvas.circle(p.x - rr, p.y - rr, rr * 2.0f);
         }
 
         if (hasPin) {
@@ -210,7 +213,10 @@ class SoundMap final : public visage::Frame, public Live {
             canvas.setColor(t.ink);
             canvas.ring(pin.x - ring, pin.y - ring, ring * 2.0f, std::max(1.0f, px(1.5f)));
             canvas.setColor(familyColour(map.sounds[pinned].family));
-            canvas.circle(pin.x - r * 1.5f, pin.y - r * 1.5f, r * 3.0f);
+            if (map.offline(pinned))
+                drawCross(canvas, pin.x, pin.y, r * 1.5f, px(1.5f), t.alert);
+            else
+                canvas.circle(pin.x - r * 1.5f, pin.y - r * 1.5f, r * 3.0f);
         }
 
         drawListening(canvas, f, r);
@@ -220,7 +226,10 @@ class SoundMap final : public visage::Frame, public Live {
             const auto p = f.toScreen(map.sounds[hovered_].x, map.sounds[hovered_].y);
             const float hr = r * 1.9f;
             canvas.setColor(familyColour(map.sounds[hovered_].family));
-            canvas.circle(p.x - hr, p.y - hr, hr * 2.0f);
+            if (map.offline(hovered_))
+                drawCross(canvas, p.x, p.y, hr, px(1.5f), t.alert);
+            else
+                canvas.circle(p.x - hr, p.y - hr, hr * 2.0f);
             canvas.setColor(t.ink);
             canvas.ring(p.x - hr - px(2.0f), p.y - hr - px(2.0f), (hr + px(2.0f)) * 2.0f, std::max(1.0f, px(1.0f)));
             drawCard(canvas, p);

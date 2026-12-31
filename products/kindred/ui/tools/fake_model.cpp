@@ -693,6 +693,16 @@ void FakeModel::startEmpty() {
 }
 
 bool FakeModel::loadFile(const std::string& path) {
+    if (path == "kit:offline") {
+        map_.offlineRoots = {true};
+        maps_[0].offline = 2;
+        maps_[0].folders = {"[Offline] /Volumes/Studio/Drums", "[Offline] /Volumes/Studio/Hits"};
+        pads_[0].unavailable = true;
+        pads_[1].unavailable = true;
+        scan_.notice = "Pads 1, 2 are silent. Folder offline. Reconnect /Volumes/Studio/Drums.";
+        scan_.retry = true;
+        return true;
+    }
     if (path == "library:empty") {
         startEmpty();
         return true;
@@ -796,6 +806,8 @@ std::optional<float> FakeModel::value(const std::string& key) const {
             return std::nullopt;
         const auto field = key.substr(dot + 1);
         const auto& pad = pads_[static_cast<std::size_t>(p)];
+        if (field == "unavailable")
+            return pad.unavailable ? 1.0f : 0.0f;
         if (field == "sound")
             return pad.sound == kNoSound ? -1.0f : static_cast<float>(pad.sound);
         if (field == "locked")

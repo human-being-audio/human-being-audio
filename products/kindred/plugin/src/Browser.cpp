@@ -4,6 +4,7 @@
 #include <hba/core/hash.h>
 #include <hba/core/history.h>
 #include "PreviewCache.h"
+#include "Parallel.h"
 #include "Favourites.h"
 #include "Listing.h"
 #include <numeric>
@@ -220,7 +221,80 @@ struct Job {
     Group slots{};
     Id play = none;
 };
+// The Maps sheet can include a stalled share. Check the open map independently and publish each root as it answers.
+class FolderWatch {
+    enum class Status { pending, here, away };
+    struct Batch {
+        std::atomic<bool> cancelled{};
+        std::map<Path, std::atomic<Status>> roots;
+    };
+    std::shared_ptr<Batch> pending;
+    std::set<Path> away;
+    double started{};
+    hba::host::LatestRender<std::shared_ptr<Batch>, Batch> worker{[](const auto& batch) {
+        std::vector<decltype(batch->roots.begin())> paths;
+        for (auto it = batch->roots.begin(); it != batch->roots.end(); ++it)
+            paths.push_back(it);
+        parallel(
+            paths.size(), 3, [&] { return batch->cancelled.load(); },
+            [&](Id i) {
+                const auto path = paths[i];
+                path->second.store(path->first.isDirectory() ? Status::here : Status::away);
+            });
+        return batch;
+    }};
+
+  public:
+    ~FolderWatch() { reset(); }
+    void reset() {
+        if (pending)
+            pending->cancelled = true;
+        pending.reset();
+        started = 0;
+    }
+    bool due(double now) const { return !pending && (started == 0 || now - started >= 4000); }
+    void check(double now, const std::set<Path>& roots) {
+        started = now;
+        std::erase_if(away, [&](const auto& root) { return !roots.contains(root); });
+        if (roots.empty())
+            return;
+        pending = std::make_shared<Batch>();
+        for (const auto& root : roots)
+            pending->roots.try_emplace(root, Status::pending);
+        worker.request(pending);
+    }
+    bool update() {
+        if (!pending)
+            return false;
+        bool done = true, moved = false;
+        for (const auto& [root, state] : pending->roots) {
+            switch (state.load()) {
+            case Status::away:
+                moved |= away.insert(root).second;
+                break;
+            case Status::here:
+                moved |= away.erase(root) != 0;
+                break;
+            case Status::pending:
+                done = false;
+                break;
+            }
+        }
+        if (done)
+            pending.reset();
+        return moved;
+    }
+    bool offline(const Path& root) const { return away.contains(root); }
+    bool slow(const Path& root) const {
+        if (!pending || juce::Time::getMillisecondCounterHiRes() - started < 750)
+            return false;
+        const auto it = pending->roots.find(root);
+        return it != pending->roots.end() && it->second.load() == Status::pending;
+    }
+};
 struct Prepared {
+    std::array<bool, kPads> failed{};
+    bool changedFile{};
     KitAudio sounds{};
     Text notice;
     Generation ticket{};
@@ -256,6 +330,7 @@ struct Browser::Work {
     std::atomic<Generation> kitId{};
     bool building{};
     KitAudio rendered{};
+    SoundKeys renderedKeys{};
     std::uint64_t renderedRevision{};
     // The kit worker owns at most one decode per pad, even through a long pitch drag.
     Previews previews;
@@ -278,7 +353,10 @@ struct Browser::Work {
     Session pending;
     Path pendingRoot;
     MapInfo pendingMap;
-    Text headline;
+    Text headline, sampleWarning, auditionError, unresolved;
+    std::array<bool, kPads> failed{};
+    bool changedFile{};
+    FolderWatch active, other;
     std::mutex progressLock;
     ScanState status;
     Id play = none;
@@ -451,7 +529,7 @@ struct Browser::Work {
         auto out = std::make_shared<Prepared>();
         out->ticket = job.ticket;
         try {
-            // A slow remote decode must not delay saving the other five pad references.
+            // A slow remote decode must not delay saving the other pad references.
             for (Id i = 0; i < kPads; ++i) {
                 const auto& ref = job.references[i];
                 if (!ref)
@@ -467,30 +545,39 @@ struct Browser::Work {
             }
             std::array<Audition, kPads> bank{};
             SoundKeys keys{};
+            Pads reads{};
+            Id count = 0;
             for (Id i = 0; i < kPads; ++i) {
-                if (job.ticket != kitId.load())
-                    return out;
-                auto& a = decoded[i];
-                const auto& ref = job.references[i];
-                if (!ref) {
+                if (!job.references[i]) {
                     decodedKeys[i] = {};
-                    a = {};
-                    continue;
+                    decoded[i] = {};
+                } else if (job.prepare) {
+                    keys[i] = job.references[i]->sound.clip.digest;
+                    if (!decoded[i] || keys[i] != decodedKeys[i])
+                        reads[count++] = i;
                 }
-                if (!job.prepare)
-                    continue;
-                const auto& sound = ref->sound;
-                keys[i] = sound.clip.digest;
-                if (keys[i] != decodedKeys[i]) {
-                    try {
-                        a = previews.get(sound);
-                        decodedKeys[i] = keys[i];
-                    } catch (const std::exception& e) {
-                        out->notice = Text::fromUTF8(e.what());
-                        continue;
-                    }
+            }
+            std::array<bool, kPads> replaced{};
+            const auto cancelled = [&] { return job.ticket != kitId.load(); };
+            parallel(count, 3, cancelled, [&](Id index) {
+                const auto i = reads[index];
+                try {
+                    decoded[i] = previews.get(job.references[i]->sound);
+                    decodedKeys[i] = keys[i];
+                } catch (const preview::Changed&) {
+                    replaced[i] = out->failed[i] = true;
+                } catch (const std::exception&) {
+                    out->failed[i] = true;
                 }
-                bank[i] = {a->channels[0], a->channels[1], a->sampleRate, sound.clip.gain};
+            });
+            if (cancelled())
+                return out;
+            out->changedFile = std::ranges::any_of(replaced, [](bool c) { return c; });
+            for (Id i = 0; i < kPads; ++i) {
+                if (!job.prepare || !job.references[i] || out->failed[i])
+                    continue;
+                const auto& a = decoded[i];
+                bank[i] = {a->channels[0], a->channels[1], a->sampleRate, job.references[i]->sound.clip.gain};
             }
             if (job.prepare && !sampler.publish(job.ticket, bank, job.labels, keys, &out->sounds) &&
                 job.ticket == kitId.load())
@@ -522,11 +609,12 @@ struct Browser::Work {
                         auto& a = audio[j];
                         a = previews.get(s);
                         bank[j] = {a->channels[0], a->channels[1], a->sampleRate, s.clip.gain};
-                    } catch (const std::exception& e) {
-                        out->error = Text::fromUTF8(e.what());
+                    } catch (const std::exception&) {
+                        // A background miss is silent. A press tries the file again and reports its own error.
                     }
                 }
-                if (!engine.publishBank(job.bank, bank) && job.ticket == bankId.load() && out->error.isEmpty())
+                if (std::ranges::any_of(audio, [](const auto& a) { return bool(a); }) &&
+                    !engine.publishBank(job.bank, bank) && job.ticket == bankId.load())
                     out->error =
                         "Could not prepare these previews. Check the audio device, then choose Map again in Maps.";
             }
@@ -834,7 +922,10 @@ struct Browser::Files : juce::Timer {
             describe(s);
             auto analysis = std::make_unique<Analysis>();
             Analyzer analyzer(installedModel());
-            measure(analyzer, s, *analysis);
+            preview::Audio audio;
+            measure(analyzer, s, *analysis, &audio);
+            if (job.ticket == fileId.load())
+                owner.work->previews.remember(s, std::move(audio));
             s.scores = analysis->category;
             out->reference = PadReference::of(s, analysis->profile);
         } catch (const std::exception& e) {
@@ -1004,6 +1095,13 @@ void Browser::restore() {
     ++work->queryId;
     work->ranking = work->preparing = false;
     work->headline.clear();
+    work->unresolved.clear();
+    work->sampleWarning.clear();
+    work->auditionError.clear();
+    work->failed = {};
+    work->changedFile = false;
+    work->active.reset();
+    work->other.reset();
     work->commit = work->rebuild = false;
     work->generation = 0;
     ++work->bankId;
@@ -1131,6 +1229,10 @@ void Browser::timerCallback() {
                 work->play = none;
                 host.engine.clear();
                 data = done->library;
+                work->active.reset();
+                work->other.reset();
+                work->auditionError.clear();
+                sampleNotice();
                 shelf->loaded(data);
                 mask.clear();
                 found = data->sounds.size();
@@ -1190,8 +1292,8 @@ void Browser::timerCallback() {
         const auto prep = work->player.latest();
         if (prep && prep->ticket == work->audioId.load()) {
             work->preparing = false;
-            if (prep->error.isNotEmpty())
-                warn(prep->error);
+            work->auditionError = prep->error;
+            ++changed;
         }
     }
     if (work->banking) {
@@ -1207,6 +1309,11 @@ void Browser::timerCallback() {
         if (result && result->ticket == work->kitId.load()) {
             work->building = false;
             work->rendered = result->sounds;
+            for (Id i = 0; i < kPads; ++i)
+                work->renderedKeys[i] = padSource(i) ? padSource(i)->clip.digest : Digest{};
+            work->failed = result->failed;
+            work->changedFile = result->changedFile;
+            sampleNotice();
             ++work->renderedRevision;
             analyse({});
             if (result->notice.isNotEmpty())
@@ -1249,7 +1356,11 @@ void Browser::bank() {
         return;
     work->generation = host.engine.requestBank();
     work->banking = true;
-    work->neighbours.request({++work->bankId, work->generation, 0, data, slots, none});
+    auto warm = slots;
+    for (auto& id : warm)
+        if (const auto* s = sound(id); s && s->root < data->roots.size() && offline(data->roots[s->root]))
+            id = none;
+    work->neighbours.request({++work->bankId, work->generation, 0, data, warm, none});
     startTimerHz(60);
 }
 
@@ -1292,7 +1403,6 @@ void Browser::adopt() {
     auto kit = host.kit.get();
     const auto before = work->references;
     References refs{};
-    juce::StringArray missing;
     bool written = false;
     for (Id i = 0; i < kPads; ++i) {
         auto& pad = kit.pads[i];
@@ -1306,10 +1416,8 @@ void Browser::adopt() {
                 refs[i] = ref;
         if (!refs[i])
             refs[i] = PadReference::recall(work->referenceDirectory(), Text::fromUTF8(pad.reference.c_str()), hash);
-        if (!refs[i]) {
-            missing.add(pad.sound.empty() ? kit::padRole(i, kit.labels, true) : Text::fromUTF8(pad.sound.c_str()));
+        if (!refs[i])
             continue;
-        }
         const auto key = refs[i]->key.toStdString();
         if (pad.reference != key) {
             pad.reference = key;
@@ -1356,16 +1464,25 @@ void Browser::adopt() {
                  return padSource(i) && !work->rendered[i].source;
              }))
         loadKit();
+    missingNotice();
     update();
-    if (!missing.isEmpty() && !scanning()) {
-        const bool one = missing.size() == 1;
-        warn((one ? Text("One sound") : Text(missing.size()) + " sounds") + " of this kit (" +
-             missing.joinIntoString(", ") + ") " + (one ? "is" : "are") + " in no open map. Open the map that holds " +
-             (one ? "it" : "them") + "; until then " + (one ? "its pad is" : "their pads are") + " silent.");
+}
+void Browser::missingNotice() {
+    const auto& kit = host.kit.get();
+    juce::StringArray missing;
+    for (Id i = 0; i < kPads; ++i) {
+        const auto& pad = kit.pads[i];
+        if (!pad.sha256.empty() && !padSource(i))
+            missing.add(pad.sound.empty() ? kit::padRole(i, kit.labels, true) : Text::fromUTF8(pad.sound.c_str()));
     }
+    work->unresolved.clear();
+    if (!missing.isEmpty() && !scanning())
+        work->unresolved = "Open the map with these missing sounds. " + missing.joinIntoString(", ");
 }
 PadAudio Browser::renderedPad(Id index) const {
-    if (index >= kPads || work->building)
+    if (index >= kPads)
+        return {};
+    if (work->building && (!padSource(index) || padSource(index)->clip.digest != work->renderedKeys[index]))
         return {};
     return work->rendered[index];
 }
@@ -1416,6 +1533,10 @@ void Browser::analyse(AnalysisAsks asks) {
         work->analyser.request({work->kitId.load(), work->rendered, work->asked});
 }
 void Browser::loadKit() {
+    work->failed = {};
+    work->changedFile = false;
+    missingNotice();
+    sampleNotice();
     work->built = host.kit.get().labels;
     work->asked = {};
     if (!hasKit()) {
@@ -1578,8 +1699,17 @@ void Browser::put(Id pad, std::shared_ptr<const PadReference> ref) {
     update();
 }
 void Browser::clearPad(Id pad) {
-    if (pad >= kPads || locked(pad) || !padSource(pad))
+    if (pad >= kPads || locked(pad))
         return;
+    if (!padSource(pad)) {
+        auto kit = host.kit.get();
+        if (!kit.pads[pad].sha256.empty()) {
+            kit.pads[pad] = {};
+            change(kit, false);
+            adopt();
+        }
+        return;
+    }
     auto next = work->pads;
     next[pad] = none;
     replacePads(next);
@@ -1661,6 +1791,7 @@ void Browser::anticipate(Id id) {
     work->hover = none;
     const auto* s = sound(id);
     if (!s || !host.prepared() || scanning() || !visible(id) ||
+        (s->root < data->roots.size() && offline(data->roots[s->root])) ||
         std::find(slots.begin(), slots.end(), id) != slots.end())
         return;
     const auto& clip = s->clip;
@@ -1674,6 +1805,7 @@ void Browser::anticipate(Id id) {
 
 void Browser::listen(Id id, bool independent) {
     anticipate(none);
+    work->auditionError.clear();
     if (!sound(id))
         return;
     if (!host.prepared()) {
@@ -1723,15 +1855,105 @@ void Browser::clearNotice() {
     if (host.error().isNotEmpty()) {
         host.clearError();
         ++changed;
-    } else
+    } else if (work->headline.isNotEmpty())
         warn({});
+    else {
+        if (work->sampleWarning.isNotEmpty())
+            work->sampleWarning.clear();
+        else
+            work->unresolved.clear();
+        work->auditionError.clear();
+        ++changed;
+    }
 }
 bool Browser::canRebuild() const { return work->rebuild && host.error().isEmpty(); }
 void Browser::rebuild() {
     if (canRebuild())
         start(work->pendingRoot, work->pending, ScanMode::rebuild, work->pendingMap);
 }
-Text Browser::notice() const { return host.error().isNotEmpty() ? host.error() : work->headline; }
+void Browser::checkFolders(std::span<const MapInfo> catalog) {
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const bool all = !catalog.empty();
+    auto& watch = all ? work->other : work->active;
+    if (watch.update()) {
+        if (!all)
+            sampleNotice();
+        ++changed;
+    }
+    if (!watch.due(now))
+        return;
+    std::set<Path> roots;
+    if (all) {
+        for (const auto& map : catalog)
+            roots.insert(map.roots.begin(), map.roots.end());
+        if (data)
+            for (const auto& root : data->roots)
+                roots.erase(root);
+    } else if (data)
+        roots.insert(data->roots.begin(), data->roots.end());
+    watch.check(now, roots);
+}
+bool Browser::offline(const Path& root) const {
+    const bool active = data && std::ranges::find(data->roots, root) != data->roots.end();
+    return (active ? work->active : work->other).offline(root);
+}
+bool Browser::checking(const Path& root) const {
+    const bool active = data && std::ranges::find(data->roots, root) != data->roots.end();
+    return (active ? work->active : work->other).slow(root);
+}
+bool Browser::padUnavailable(Id pad) const { return pad < kPads && work->failed[pad]; }
+
+void Browser::sampleNotice() {
+    juce::StringArray pads;
+    for (Id i = 0; i < kPads; ++i)
+        if (padUnavailable(i))
+            pads.add(Text(static_cast<int>(i + 1)));
+    Text message;
+    if (data)
+        for (const auto& root : data->roots) {
+            if (!offline(root))
+                continue;
+            if (!pads.isEmpty() && !std::ranges::any_of(std::views::iota(Id{0}, kPads), [&](Id i) {
+                    return padUnavailable(i) && padSource(i) && padSource(i)->path.isAChildOf(root);
+                }))
+                continue;
+            message = "Folder offline. Reconnect " + root.getFullPathName() + ".";
+            break;
+        }
+    if (!pads.isEmpty()) {
+        const auto which = pads.size() == 1 ? "Pad " + pads[0] + " is silent. "
+                                            : "Pads " + pads.joinIntoString(", ") + " are silent. ";
+        if (work->changedFile)
+            message = "Sample changed. Restore the original or replace it.";
+        else if (message.isEmpty())
+            message = "Reconnect the drive or restore the files.";
+        message = which + message;
+    }
+    work->sampleWarning = message;
+}
+bool Browser::canRetry() const {
+    return host.error().isEmpty() && work->headline.isEmpty() && work->sampleWarning.isNotEmpty() && !kitBusy();
+}
+void Browser::retrySamples() {
+    work->active.reset();
+    work->other.reset();
+    work->auditionError.clear();
+    checkFolders();
+    if (!kitBusy() && std::ranges::any_of(work->failed, [](bool f) { return f; }))
+        loadKit();
+    if (!ranking())
+        bank();
+    ++changed;
+}
+Text Browser::notice() const {
+    if (host.error().isNotEmpty())
+        return host.error();
+    if (work->headline.isNotEmpty())
+        return work->headline;
+    if (work->sampleWarning.isNotEmpty())
+        return work->sampleWarning;
+    return work->unresolved.isNotEmpty() ? work->unresolved : work->auditionError;
+}
 
 void Browser::reproject() {
     if (data)
@@ -1752,7 +1974,7 @@ void Browser::assign(Id pad, Id id) {
     replacePads(next, true);
 }
 std::uint64_t Browser::assignFile(Id pad, const Path& file) {
-    if (pad >= kPads || locked(pad) || !file.existsAsFile())
+    if (pad >= kPads || locked(pad) || file == Path())
         return 0;
     files->droppedPad = none;
     files->fileRevision = host.kit.revision();
