@@ -28,7 +28,8 @@ __pycache__/
 # OS and editor clutter
 .DS_Store
 .idea/
-.vscode/
+**/.vscode/*
+!/.vscode/settings.json
 *.user
 *.bak
 
