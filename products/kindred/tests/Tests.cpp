@@ -2871,6 +2871,19 @@ TEST_CASE("A saved map shows which folders went away and which pads can still pl
     CHECK(b.renderedPad(0).source == playing);
 }
 
+TEST_CASE("Opening the browser consumes the pending prepare but a new rate still rebuilds the kit", "[network]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder f;
+    kd::Processor p(f.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    auto& b = p.browser();
+    const auto revision = b.printRevision();
+    hba::host::runMessageThread(.12);
+    REQUIRE(b.printRevision() == revision);
+    p.prepareToPlay(96000, 64);
+    REQUIRE(untilWorkers([&] { return b.printRevision() != revision; }));
+}
+
 TEST_CASE("A failed pad from another folder and a missing reference each get their own remedy", "[network]") {
     const juce::ScopedJuceInitialiser_GUI gui;
     Folder f;
