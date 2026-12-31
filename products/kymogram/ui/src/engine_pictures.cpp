@@ -256,9 +256,40 @@ kit::SpectralSetup spectral(Context& ctx) {
 void populate(hba::kit::PageOf<Context>& p, Context& ctx, visage::Frame& classic) {
     using namespace hba::kit;
     std::array<std::vector<visage::Frame*>, 4> views;
-    views[0] = {&classic, &p.valueAt(ParamId::start, "START", 0, 0),
-                &p.valueAt(ParamId::loopLength, "LOOP LENGTH", 1, 0), &p.valueAt(ParamId::tune, "TUNE", 0, 1),
-                &p.valueAt(ParamId::fine, "FINE", 1, 1)};
+    const auto scanning = [&ctx] { return scansFrames(ctx); };
+    const auto windowed = [scanning] { return !scanning(); };
+    const auto grained = [&ctx] { return classicGrains(ctx); };
+    auto& fade = p.valueAt(ParamId::loopXfade, "CROSSFADE", 0, 0);
+    auto& length = p.valueAt(ParamId::loopLength, "LOOP LENGTH", 1, 0);
+    fade.setRelevant(windowed);
+    length.setRelevant(windowed);
+    const auto choice = [&p](ParamId param, const char* label, int column) -> Tape& {
+        auto& tape = p.valueAt(param, label, column, 2);
+        tape.setGrid([param] {
+            std::vector<Tape::GridTick> ticks;
+            for (auto word : spec(param).choices)
+                ticks.push_back({static_cast<float>(ticks.size()), std::string(word)});
+            return ticks;
+        });
+        return tape;
+    };
+    auto& mode = choice(ParamId::timeMode, "CLASSIC MODE", 0);
+    mode.setRelevant([&ctx] { return timeActs(ctx); });
+    auto& scan = choice(ParamId::scanMode, "SCAN", 1);
+    scan.setRelevant(scanning);
+    auto& grain = p.valueAt(ParamId::timeGrain, "GRAIN", 0, 3);
+    auto& smooth = p.valueAt(ParamId::timeSmooth, "SMOOTH", 1, 3);
+    grain.setRelevant(grained);
+    smooth.setRelevant(grained);
+    views[0] = {&classic,
+                &fade,
+                &length,
+                &p.valueAt(ParamId::tune, "TUNE", 0, 1),
+                &p.valueAt(ParamId::fine, "FINE", 1, 1),
+                &mode,
+                &scan,
+                &grain,
+                &smooth};
     auto add = [&](SampleEngine e, hba::core::SampleEngineBit bit, visage::Frame& picture) {
         p.place(picture, kCentreX, kPlotTop, kCentreW, kPlotH);
         auto& view = views[static_cast<std::size_t>(e)];
@@ -288,7 +319,7 @@ void populate(hba::kit::PageOf<Context>& p, Context& ctx, visage::Frame& classic
     add(SampleEngine::additive, hba::core::kAdditiveBit, p.own<kit::AdditivePicture>(ctx, additive(ctx)));
     add(SampleEngine::spectral, hba::core::kSpectralBit, p.own<kit::SpectralPicture>(ctx, spectral(ctx)));
     p.onTick = [&ctx, views = std::move(views), previous = -1]() mutable {
-        const bool acts = stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+        const bool acts = timeActs(ctx);
         const int selected = acts ? choiceOf(ctx, ParamId::engine) : 0;
         const int key = selected;
         if (previous == key)

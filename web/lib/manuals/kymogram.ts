@@ -94,6 +94,8 @@ const manual: ProductManual = {
       title: "Engine",
       body: [
         "In Chromatic or Slice, pick an engine and play a new note. Held notes keep the engine they started with. Classic plays the mono mix with the Time page’s mode, seam crossfade and converter interpolation. Wavescan and Loop Synth always use Classic. The other engines read stereo, keep pitch independent of Speed and let you scrub a frozen head with Start.",
+        "To scan the sample once a bar, choose Scrub on Engine and pick 1 bar. Hold a new note. Scrub takes a free LFO, syncs Ramp Up to the song and routes it to Start at +50% with Start centred. It turns Fit off, sets Speed to zero and switches Classic Varispeed to Stretch if Classic is selected. Open Scrub again to edit the LFO. Other routes to Start still add to the sweep.",
+        "Start, Speed and Fit stay in place as you switch engines. At zero Speed, drag Start or modulate it to scrub in either direction in Granular, Additive, Spectral, Classic Stretch and Beats. In Slice the sweep covers the slice you play. In Wavescan, Start picks a frame. Wavescan and Loop Synth follow the key, so Speed and Fit dim.",
         "Granular scatters small pieces of the sound around the head. Drag Size to change their length. Choose two or more Taps and drag Spacing to hear several moments at once. Increase Jitter for less regular starts and Spread for a wider image. The moving marks show the grains that actually play.",
         "Additive rebuilds the pitched part of the sound from tracked tones. Drag Partials down to keep fewer of them, then move Shift to offset their frequencies together in Hz. Turn Noise down to uncover the tones, or raise it to bring back breath and attacks.",
         "Spectral draws the recording and the levels coming out of the engine. Drag Low and High to isolate a band. Raise Sift to leave the strongest peaks, then turn Blur up to let them linger. Comb follows the pitch of the note. Spectral and Additive share Formant.",
@@ -172,7 +174,7 @@ const manual: ProductManual = {
     freeze:
       "In Granular, Additive and Spectral, move Start to scrub the frozen sound. Under Classic Varispeed the held window is 40 ms long, or shorter when Loop Length is shorter; under Stretch and Beats the window stays and the grains hold where it starts.",
     timeSpeed:
-      "Drag the time map's handle on the Time page to tilt the time head.",
+      "Drag the time map’s handle, or use Speed beside Start on Engine. For a synced sweep choose Scrub on Engine.",
     timeMode:
       "Sets Classic playback in Chromatic and Slice modes. Wavescan and Loop Synth play at the key’s pitch.",
     zeroLock: "On by default.",

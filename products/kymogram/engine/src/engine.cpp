@@ -1826,7 +1826,11 @@ struct Engine::Impl {
                     run.crossfade = stereo ? 0.0 : vp.xfade;
                     run.grainWindow = freeze && !stereo && run.time == TimeMode::varispeed;
                     run.zeroLock = zeroLock;
+                    const double previousStart = v.winA;
                     computeWindow(v, run);
+                    if (run.speed == 0.0 && !run.frozen && (stereo || run.time != TimeMode::varispeed) &&
+                        v.winA != previousStart)
+                        v.pos = v.winA;
                     if (stereo) {
                         cell.configure(v.engine, *s, v.winA, v.winB, run.once, direction == Direction::pingPong,
                                        !offline);
