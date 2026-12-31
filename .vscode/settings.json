@@ -1,0 +1,8 @@
+{
+  // The website is linted by Oxlint and formatted by oxfmt (`npm run format` in web/). Biome's defaults
+  // disagree with both, and with it off an editor's built-in formatter would rewrite these files on save.
+  "biome.enabled": false,
+  "[javascript][javascriptreact][typescript][typescriptreact][css][html][json][jsonc]": {
+    "editor.formatOnSave": false
+  }
+}
