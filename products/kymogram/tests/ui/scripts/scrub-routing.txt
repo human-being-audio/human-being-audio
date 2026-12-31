@@ -1,0 +1,70 @@
+focus 2
+param engine 1
+tick 12
+right 1
+down 960 498
+up 960 498
+right 0
+choose L1
+tick 12
+expect route.20.source 1
+down 215 676
+up 215 676
+choose 1 bar  ·  LFO 2 Ramp Up → Start
+tick 12
+expect route.21.source 2
+expect route.21.dest 10
+
+param start 0.24
+param mod2Depth 0.65
+down 310 676
+up 310 676
+tick 8
+down 215 676
+up 215 676
+choose 2 bars
+tick 10
+expect mod1Rate 5
+expect mod1Shape 0
+expect mod2Rate 4
+expect mod2Shape 3
+expect mod2Depth 0.65
+expect start 0.24
+expect route.20.amount 0.35 0.01
+expect route.21.amount 0.5
+
+param mod2Speed 2
+tick 12
+down 215 676
+up 215 676
+marked 1 bar
+choose 2 bars
+tick 8
+expect mod2Speed 1
+expect mod2Rate 4
+param mod2Feel 1
+param mod2On 0
+tick 8
+down 215 676
+up 215 676
+choose Turn on LFO 2
+tick 10
+expect mod2On 1
+down 215 676
+up 215 676
+choose 1 bar
+tick 8
+expect mod2Feel 0
+expect mod2Rate 5
+expect mod2Depth 0.65
+expect mod2Shape 3
+
+# Editing the shape in Motion must not offer to stack a new LFO on Start.
+param mod2Shape 1
+tick 10
+down 215 676
+up 215 676
+choose Edit LFO 2 → Start
+tick 8
+expect mod2Shape 1
+expect route.22.amount 0

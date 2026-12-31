@@ -39,12 +39,6 @@ float hzUnit(float hz) {
     return std::clamp(std::log(std::clamp(hz, kLowHz, kHighHz) / kLowHz) / std::log(kHighHz / kLowHz), 0.0f, 1.0f);
 }
 
-void setParam(Context& ctx, ParamId id, float value) {
-    ctx.model.begin(id);
-    ctx.model.set(id, value);
-    ctx.model.end(id);
-}
-
 // ============================================================================
 // The caliper: the source with its window, playheads and slices.
 // ============================================================================
@@ -1161,10 +1155,12 @@ class StereoCard final : public visage::Frame, public Live {
 
         const float vx0 = ctx_.px(20.0f) + side;
         const float vw = std::max(40.0f, w - vx0 - ctx_.px(10.0f));
-        const float cellW = (vw - ctx_.px(9.0f)) / 4.0f, cellH = ctx_.px(16.0f);
+        const int columns = ctx_.touch ? 6 : 4;
+        const float cellW = (vw + ctx_.px(3.0f)) / static_cast<float>(columns) - ctx_.px(3.0f);
+        const float cellH = ctx_.px(16.0f);
         for (int vi = 0; vi < kMaxVoices; ++vi) {
-            const float x = vx0 + static_cast<float>(vi % 4) * (cellW + ctx_.px(3.0f));
-            const float y = top + ctx_.px(4.0f) + static_cast<float>(vi / 4) * (cellH + ctx_.px(4.0f));
+            const float x = vx0 + static_cast<float>(vi % columns) * (cellW + ctx_.px(3.0f));
+            const float y = top + ctx_.px(4.0f) + static_cast<float>(vi / columns) * (cellH + ctx_.px(4.0f));
             const auto& v = snap.voices[static_cast<std::size_t>(vi)];
             const float e = v.active ? std::clamp(v.ampEnv, 0.0f, 1.0f) : 0.0f;
             canvas.setColor(v.active ? withAlpha(sapphireLight(), 0.18f + 0.5f * e) : t.inkA(0.04f));
@@ -1263,7 +1259,14 @@ class StationStrip final : public visage::Frame, public Live {
                 canvas.setColor(active ? withAlpha(light, 0.12f) : t.inkA(0.05f));
                 canvas.roundedRectangle(x, ctx_.px(2.0f), w, h - ctx_.px(4.0f), ctx_.px(5.0f));
             }
-            caps(canvas, ctx_, kNames[static_cast<std::size_t>(i)], x + ctx_.px(8.0f), ctx_.px(7.0f), ctx_.px(10.0f),
+            const char* title = kNames[static_cast<std::size_t>(i)];
+            if (ctx_.touch && w < ctx_.px(80.0f)) {
+                if (static_cast<Focus>(i) == Focus::dac)
+                    title = "DAC";
+                if (static_cast<Focus>(i) == Focus::envelopes)
+                    title = "Envs";
+            }
+            caps(canvas, ctx_, title, x + ctx_.px(8.0f), ctx_.px(7.0f), ctx_.px(10.0f),
                  active ? 0.98f : (hov ? 0.85f : 0.6f), 8.6f, visage::Font::kLeft, 0.0f, active ? light : t.ink);
             text(canvas, ctx_, hba::kit::fitText(ctx_, summary(i), w - ctx_.px(14.0f), 9.5f), x + ctx_.px(8.0f),
                  ctx_.px(19.0f), w - ctx_.px(12.0f), ctx_.px(13.0f), 9.5f, active ? 0.78f : 0.42f);
@@ -1359,13 +1362,16 @@ class StagePanel final : public Panel {
                                     hba::kit::kNoSource})) {}
 
     void resized() override {
-        caliper_.setBounds(px(24.0f), px(12.0f), px(720.0f), px(346.0f));
-        zplane_.setBounds(px(760.0f), px(12.0f), px(496.0f), px(212.0f));
-        converter_.setBounds(px(760.0f), px(234.0f), px(242.0f), px(124.0f));
-        stereo_.setBounds(px(1014.0f), px(234.0f), px(242.0f), px(124.0f));
-        const float sw = std::min(px(616.0f), sources_.contentWidth());
-        strip_.setBounds(px(24.0f), px(366.0f), px(1216.0f) - sw, px(38.0f));
-        sources_.setBounds(px(1256.0f) - sw, px(373.0f), sw, px(26.0f));
+        const float cards = context_.touch ? height() - px(65.0f) : px(346.0f);
+        const float lower = px(context_.touch ? 100.0f : 124.0f);
+        const float row = px(12.0f) + cards - lower;
+        caliper_.setBounds(px(24.0f), px(12.0f), px(720.0f), cards);
+        zplane_.setBounds(px(760.0f), px(12.0f), px(496.0f), cards - lower - px(10.0f));
+        converter_.setBounds(px(760.0f), row, px(242.0f), lower);
+        stereo_.setBounds(px(1014.0f), row, px(242.0f), lower);
+        const float sw = context_.touch ? sources_.touchWidth() : std::min(px(616.0f), sources_.contentWidth());
+        strip_.setBounds(px(24.0f), cards + px(20.0f), px(1216.0f) - sw, px(38.0f));
+        sources_.setBounds(px(1256.0f) - sw, cards + px(27.0f), sw, px(26.0f));
     }
 
     void draw(visage::Canvas& canvas) override {

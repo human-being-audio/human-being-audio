@@ -90,6 +90,14 @@ inline TimeMode timeOf(PlayMode mode, TimeMode set) noexcept HBA_NONBLOCKING {
     return timeActs(mode) ? set : TimeMode::varispeed;
 }
 
+// Keeping a hit whole would play past a stopped head or a scrub back into the previous hit.
+inline TimeMode grainMode(TimeMode mode, Direction direction, double speed) noexcept HBA_NONBLOCKING {
+    if (mode == TimeMode::beats &&
+        (speed == 0.0 || direction == Direction::reverse || direction == Direction::pingPong))
+        return TimeMode::stretch;
+    return mode;
+}
+
 // Freeze shrinks the window to a grain only under Varispeed; Stretch and Beats freeze by holding the time head.
 inline bool freezeShrinks(const Params& p) noexcept HBA_NONBLOCKING {
     return !usesEngine(p) && p.on(ParamId::freeze) &&

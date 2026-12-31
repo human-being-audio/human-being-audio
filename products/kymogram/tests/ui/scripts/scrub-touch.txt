@@ -1,0 +1,18 @@
+touch on
+size 88.5
+tick 16
+tap Engine
+param engine 1
+tick 20
+touchTargets 44
+tap Scrub
+choose 1 bar  ·  LFO 1 Ramp Up → Start
+tick 10
+tap Scrub
+choose 2 bars
+tick 10
+tap Ramp ↑
+tick 10
+expect mod1Rate 4
+expect mod1Shape 3
+touchTargets 44
