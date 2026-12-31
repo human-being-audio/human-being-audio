@@ -22,7 +22,8 @@ Wavescan and Loop Synth use Classic even when another engine is selected.
 | Spectral | Drag Low and High to bracket a band and raise Sift to keep just its peaks. Blur extends their tails. Comb follows the note. |
 
 The three new engines play stereo through the converter and z-plane filter. Speed and Fit move
-the playhead independently of the note's pitch. Speed at zero stops it in place. Freeze pins it
+the playhead independently of the note's pitch. At zero Speed, move Start to scrub or choose
+**Engine → Scrub → 1 bar** to sweep the source in sync. Freeze pins it
 to the leading edge, so moving Start scrubs the sound. Classic owns the interpolation, crossfade
 and Time mode controls. The new engines handle their own joins. If an Additive cut contains no
 complete analysis frame, it reads the audio inside that cut at the note's pitch to keep sound

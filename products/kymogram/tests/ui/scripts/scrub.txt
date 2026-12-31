@@ -1,0 +1,67 @@
+focus 2
+param engine 1
+tick 16
+down 92 718
+up 92 718
+type 25
+down 251 718
+up 251 718
+type 50
+down 96 676
+up 96 676
+choose 1 bar
+tick 8
+expect start 0.25 0.001
+expect timeSpeed 0.5 0.001
+expect timeFit 3
+
+down 265 676
+up 265 676
+choose 1 bar  ·  LFO 1 Ramp Up → Start
+tick 18
+expect start 0.5
+expect timeSpeed 0
+expect mod1Rate 5
+expect mod1Shape 2
+expect mod1Mode 0
+expect route.20.amount 0.5
+expect route.20.source 1
+expect route.20.dest 10
+expect timeFit 0
+shot vn-scrub.png
+param engine 2
+tick 16
+param engine 3
+tick 16
+param engine 0
+tick 16
+expect timeMode 0
+down 265 676
+up 265 676
+choose Switch Classic to Stretch for scrubbing
+expect timeMode 1
+param playMode 1
+param source 3
+tick 14
+shot vn-engine-scan.png
+param playMode 3
+tick 14
+param playMode 2
+param engine 1
+tick 16
+expect start 0.5
+expect timeSpeed 0
+down 265 676
+up 265 676
+choose Edit LFO 1 → Start
+tick 16
+expect route.21.amount 0
+focus 2
+param engine 0
+param timeMode 0
+param mod1Follow 0
+tick 14
+down 962 625
+up 962 625
+choose Beats
+expect timeMode 2

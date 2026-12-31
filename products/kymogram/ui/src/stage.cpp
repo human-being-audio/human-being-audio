@@ -1318,8 +1318,7 @@ class StationStrip final : public visage::Frame, public Live {
         case Focus::time:
             return timeSummary(ctx_, true);
         case Focus::engine:
-            return std::string(
-                choices::engine[usesEngine(ctx_) ? static_cast<std::size_t>(choiceOf(ctx_, ParamId::engine)) : 0]);
+            return engineSummary(ctx_);
         case Focus::dac: {
             char buf[32];
             std::snprintf(buf, sizeof buf, "%g kHz \xc2\xb7 %d bit",

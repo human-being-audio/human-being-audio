@@ -2,8 +2,8 @@
 down 248 437
 up 248 437
 tick 24
-down 130 626
-up 130 626
+down 130 609
+up 130 609
 tick 20
 expect engine 1
 param engineTaps 3
@@ -23,8 +23,8 @@ up 557 689
 tick 10
 expect engineSpacing 0.451 0.008
 note off
-down 185 626
-up 185 626
+down 185 609
+up 185 609
 tick 20
 expect engine 2
 note on
@@ -41,8 +41,8 @@ up 434 592
 tick 10
 expect engineShift 419.62 2
 note off
-down 246 626
-up 246 626
+down 246 609
+up 246 609
 tick 20
 expect engine 3
 param engineSift 0.4

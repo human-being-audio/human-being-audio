@@ -73,9 +73,31 @@ inline Span windowOf(const SampleData* s, const Params& p, int slice) {
     return {static_cast<float>(w.a / len), static_cast<float>(w.b / len)};
 }
 
-inline bool usesEngine(const Context& ctx) {
-    return choiceOf(ctx, ParamId::engine) != 0 &&
-           stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+inline bool timeActs(const Context& ctx) {
+    return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+}
+
+// Whether a voice plays the source's frames (Wavescan on a scan table) rather than a window of it.
+inline bool scansFrames(const SampleData* s, const Params& p) {
+    return s != nullptr && s->scan() && static_cast<PlayMode>(p.choice(ParamId::playMode)) == PlayMode::wavescan;
+}
+
+inline bool scansFrames(const Context& ctx) {
+    const auto rest = ctx.model.restParams();
+    return scansFrames(ctx.model.sourceData(rest.choice(ParamId::source)), rest);
+}
+
+inline bool usesEngine(const Context& ctx) { return choiceOf(ctx, ParamId::engine) != 0 && timeActs(ctx); }
+
+inline std::string engineSummary(const Context& ctx) {
+    if (timeActs(ctx))
+        return std::string(choices::engine[static_cast<std::size_t>(choiceOf(ctx, ParamId::engine))]);
+    return scansFrames(ctx) ? "Wavescan" : "Loop Synth";
+}
+
+inline bool classicGrains(const Context& ctx) {
+    return choiceOf(ctx, ParamId::engine) == 0 && timeActs(ctx) &&
+           static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed;
 }
 
 // How the window plays in time, in a few words: "Stretch · 50%", "Beats · Fit 1 bar", "Follows the key" where Time
@@ -87,6 +109,8 @@ inline std::string timeSummary(const Context& ctx, bool compact = false) {
     std::string text(choices::timeMode[static_cast<std::size_t>(choiceOf(ctx, ParamId::timeMode))]);
     const int fit = choiceOf(ctx, ParamId::timeFit);
     const float speed = ctx.model.get(ParamId::timeSpeed);
+    if (speed == 0.0f && !flagOf(ctx, ParamId::freeze) && (usesEngine(ctx) || classicGrains(ctx)))
+        return "Scrub";
     if (usesEngine(ctx)) {
         if (flagOf(ctx, ParamId::freeze))
             return "Frozen";
@@ -101,11 +125,6 @@ inline std::string timeSummary(const Context& ctx, bool compact = false) {
     else if (!compact || std::abs(speed - 1.0f) > 0.005f)
         text += join + ctx.model.format(ParamId::timeSpeed, speed);
     return text;
-}
-
-// Whether a voice plays the source's frames (Wavescan on a scan table) rather than a window of it.
-inline bool scansFrames(const SampleData* s, const Params& p) {
-    return s != nullptr && s->scan() && static_cast<PlayMode>(p.choice(ParamId::playMode)) == PlayMode::wavescan;
 }
 
 // "32.0 kHz  ·  12-bit µ-law  ·  Cubic"

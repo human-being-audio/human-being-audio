@@ -248,6 +248,37 @@ TEST_CASE("A loop keeps its period through the converter at any key, independent
         }
 }
 
+TEST_CASE("A one-bar ramp on Start scrubs a stopped head and returns on the downbeat", "[engine][cell]") {
+    auto s = tones();
+    for (const auto which :
+         {SampleEngine::classic, SampleEngine::granular, SampleEngine::additive, SampleEngine::spectral}) {
+        CAPTURE(static_cast<int>(which));
+        Rig a(s);
+        auto p = setting(which);
+        p[P::timeMode] = static_cast<float>(vn::TimeMode::stretch);
+        p[P::timeSpeed] = 0.0f;
+        p[P::start] = 0.5f;
+        p[P::mod1On] = 1.0f;
+        p[P::mod1Mode] = static_cast<float>(vn::ModMode::sync);
+        p[P::mod1Shape] = static_cast<float>(vn::ModShape::rampUp);
+        p[P::mod1Rate] = 5.0f;
+        p[P::mod1Depth] = 1.0f;
+        vn::ModRoutes routes{};
+        routes[0] = vn::Matrix::route(vn::ModSource::mod1, P::start, 0.5f);
+        a.e.setRoutes(routes);
+        a.strike(p);
+        std::array<float, kBlock> left{}, right{};
+        constexpr int bar = 96000, block = 192;
+        for (int i = 0; i < bar + bar / 8; i += block) {
+            a.e.process(p, {120.0, 4.0 * i / bar, true}, {}, left.data(), right.data(), block);
+            if (i % (bar / 8) == 0) {
+                CAPTURE(i, a.lead().windowStart);
+                CHECK(a.lead().playhead == Catch::Approx(static_cast<double>(i % bar) / bar).margin(0.01));
+            }
+        }
+    }
+}
+
 TEST_CASE("Freeze scrubs the start in both directions, while zero Speed holds the head where it is", "[engine][cell]") {
     auto s = tones();
     for (const auto which : engines)

@@ -399,11 +399,7 @@ std::unique_ptr<Page> sourcePage(Context& ctx) {
     auto& zero = p.own<hba::kit::Toggle>(ctx, ParamId::zeroLock, "Zero lock");
     p.place(zero, kCentreX, 232.0f, 150.0f, 20.0f);
     // Wavescan on a scan table plays whole single-cycle frames: Start picks the frame, and there is no window.
-    const auto scanning = [&ctx] {
-        const auto mode = static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode));
-        const SampleData* s = ctx.model.sourceData(choiceOf(ctx, ParamId::source));
-        return mode == PlayMode::wavescan && s != nullptr && s->scan();
-    };
+    const auto scanning = [&ctx] { return scansFrames(ctx); };
     auto& scan = p.own<hba::kit::TokenRow>(ctx, ParamId::scanMode, 10.5f, 11.0f, 22.0f);
     scan.setRelevant(scanning);
     p.place(scan, kCentreX + 236.0f, 230.0f, 200.0f, 24.0f);
@@ -484,10 +480,11 @@ std::unique_ptr<Page> timePage(Context& ctx) {
     auto page = std::make_unique<Page>(ctx, "TIME", [&ctx] { return timeSummary(ctx); });
     Page& p = *page;
     p.setRole("Set the playback speed or fit the source to the beat.");
+    const auto acting = [&ctx] { return timeActs(ctx); };
     p.tokens(ParamId::timeMode, "CLASSIC MODE", 10.5f, 11.0f).setRelevant([&ctx] {
-        return !usesEngine(ctx) && stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
+        return !usesEngine(ctx) && timeActs(ctx);
     });
-    p.chooser(ParamId::timeFit, "FIT TO THE TEMPO");
+    p.chooser(ParamId::timeFit, "FIT TO THE TEMPO").setRelevant(acting);
     p.tokens(ParamId::sliceTrigger, "SLICE KEYS", 10.5f, 11.0f).setRelevant([&ctx] {
         return static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice;
     });
@@ -495,11 +492,7 @@ std::unique_ptr<Page> timePage(Context& ctx) {
         return static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice;
     });
 
-    const auto acting = [&ctx] { return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode))); };
-    const auto grained = [&ctx, acting] {
-        return !usesEngine(ctx) && acting() &&
-               static_cast<TimeMode>(choiceOf(ctx, ParamId::timeMode)) != TimeMode::varispeed;
-    };
+    const auto grained = [&ctx] { return classicGrains(ctx); };
     const auto once = [&ctx] {
         return static_cast<Direction>(choiceOf(ctx, ParamId::direction)) == Direction::oneShot ||
                (static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)) == PlayMode::slice &&
@@ -647,7 +640,9 @@ std::unique_ptr<Page> timePage(Context& ctx) {
         const std::string name =
             m.independent ? "INDEPENDENT"
                           : hba::kit::capsText(std::string(choices::timeMode[static_cast<std::size_t>(m.mode)]));
-        if (m.frozen)
+        if (m.speed == 0.0 && !m.frozen && (m.independent || m.mode != TimeMode::varispeed))
+            std::snprintf(cap, sizeof cap, "%s  ·  MOVE START TO SCRUB", name.c_str());
+        else if (m.frozen)
             std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  FROZEN AT THE LEADING EDGE", name.c_str());
         else if (m.speed <= 0.0)
             std::snprintf(cap, sizeof cap, "%s  \xc2\xb7  SPEED 0: TIME STANDS STILL", name.c_str());
@@ -668,18 +663,123 @@ std::unique_ptr<Page> timePage(Context& ctx) {
 }
 
 // ============================================================================
+struct ScrubRoute {
+    int lane = -1;
+    int slot = -1;
+    int existing = -1;
+    bool operator==(const ScrubRoute&) const = default;
+};
+
+ScrubRoute freeScrubRoute(Context& ctx) {
+    ScrubRoute result;
+    std::array<bool, kLfoCount> used{};
+    for (int slot = 0; slot < kModSlotCount; ++slot) {
+        const auto route = ctx.model.route(slot);
+        if (route == hba::kit::Route{} && result.slot < 0)
+            result.slot = slot;
+        for (int lane = 0; lane < kLfoCount; ++lane) {
+            const int source = static_cast<int>(modulatorSource(lane));
+            if (route.source == source && route.dest == static_cast<int>(ParamId::start))
+                result.existing = lane;
+            if (route.source == source || route.via == source ||
+                route.dest == static_cast<int>(modParam(lane, ModField::speed)))
+                used[static_cast<std::size_t>(lane)] = true;
+        }
+    }
+    for (int i = 0; i < kModCount; ++i) {
+        const int follow = choiceOf(ctx, modParam(i, ModField::follow));
+        if (follow > 0 && follow <= kLfoCount)
+            used[static_cast<std::size_t>(follow - 1)] = true;
+    }
+    for (int lane = 0; lane < kLfoCount; ++lane)
+        if (!used[static_cast<std::size_t>(lane)]) {
+            result.lane = lane;
+            break;
+        }
+    return result;
+}
+
+void scrubMenu(Context& ctx, hba::kit::TextButton& button) {
+    const auto target = freeScrubRoute(ctx);
+    visage::PopupMenu menu;
+    if (!timeActs(ctx))
+        menu.addOption(0, "Choose Chromatic or Slice to scrub").enable(false);
+    else if (target.existing >= 0) {
+        const std::string name(modSourceInfo(modulatorSource(target.existing)).name);
+        menu.addOption(1, "Edit " + name + " → Start");
+        if (!usesEngine(ctx) && !classicGrains(ctx))
+            menu.addOption(2, "Switch Classic to Stretch for scrubbing");
+        menu.onSelection() = [&ctx, target](int item) {
+            if (item == 2) {
+                ctx.model.begin(ParamId::timeMode);
+                ctx.model.set(ParamId::timeMode, static_cast<float>(TimeMode::stretch));
+                ctx.model.end(ParamId::timeMode);
+                return;
+            }
+            ctx.setMotion(target.existing);
+            ctx.setFocus(Focus::motion);
+        };
+    } else if (target.slot < 0 || target.lane < 0)
+        menu.addOption(0, target.slot < 0 ? "Free a matrix row to scrub" : "Free an LFO to scrub").enable(false);
+    else {
+        const std::string name(modSourceInfo(modulatorSource(target.lane)).name);
+        for (int rate : {5, 4, 3, 6, 7})
+            menu.addOption(rate, std::string(choices::modRate[static_cast<std::size_t>(rate)]) + "  ·  " + name +
+                                     " Ramp Up → Start");
+        menu.addBreak();
+        menu.addOption(0, usesEngine(ctx) || classicGrains(ctx) ? "Fit off, Speed 0%, Start 50%"
+                                                                : "Stretch, Fit off, Speed 0%, Start 50%")
+            .enable(false);
+        menu.onSelection() = [&ctx, target](int rate) {
+            if (rate < 3 || rate > 7 || !timeActs(ctx) || freeScrubRoute(ctx) != target)
+                return;
+            auto& model = ctx.model;
+            model.beginMatrixEdit();
+            const auto put = [&model](ParamId id, float value) {
+                if (model.get(id) == value)
+                    return;
+                model.beginJoined(id);
+                model.set(id, value);
+                model.end(id);
+            };
+            if (!usesEngine(ctx) && !classicGrains(ctx))
+                put(ParamId::timeMode, static_cast<float>(TimeMode::stretch));
+            put(ParamId::timeFit, 0.0f);
+            put(ParamId::timeSpeed, 0.0f);
+            put(ParamId::start, 0.5f);
+            const auto field = [target](ModField f) { return modParam(target.lane, f); };
+            for (const auto f : {ModField::follow, ModField::phase, ModField::feel, ModField::swing, ModField::speed})
+                put(field(f), spec(field(f)).def);
+            put(field(ModField::on), 1.0f);
+            put(field(ModField::mode), static_cast<float>(ModMode::sync));
+            put(field(ModField::shape), static_cast<float>(ModShape::rampUp));
+            put(field(ModField::rate), static_cast<float>(rate));
+            put(field(ModField::depth), 1.0f);
+            model.setRoute(target.slot,
+                           {static_cast<int>(modulatorSource(target.lane)), static_cast<int>(ParamId::start), 0.5f});
+            model.endMatrixEdit();
+        };
+    }
+    ctx.showMenu(menu, button);
+}
+
 std::unique_ptr<Page> enginePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "ENGINE", [&ctx] {
-        return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)))
-                   ? choiceText(ctx, ParamId::engine)
-                   : std::string("Classic");
-    });
+    auto page = std::make_unique<Page>(ctx, "ENGINE", [&ctx] { return engineSummary(ctx); });
     auto& p = *page;
-    p.setRole("Choose how the next Chromatic or Slice note reads the source.");
-    p.tokens(ParamId::engine, "ENGINE", 11.0f, 12.0f).setRelevant([&ctx] {
-        return stretch::timeActs(static_cast<PlayMode>(choiceOf(ctx, ParamId::playMode)));
-    });
+    p.setRole("Choose Scrub to sweep Start in time.");
+    const auto acting = [&ctx] { return timeActs(ctx); };
+    p.tokens(ParamId::engine, "ENGINE", 11.0f, 12.0f).setRelevant(acting);
     p.tokens(ParamId::playMode, "PLAY MODE", 10.5f, 11.0f);
+    auto& fit = p.own<hba::kit::Chooser>(ctx, ParamId::timeFit, "FIT");
+    fit.setRelevant(acting);
+    auto& scrub = p.own<hba::kit::TextButton>(ctx, "Scrub", [] {});
+    scrub.setMenu(true);
+    scrub.setLook(hba::kit::TextButton::Look::framed);
+    scrub.setOnClick([&ctx, &scrub] { scrubMenu(ctx, scrub); });
+    p.place(fit, kLeftX, 199.0f, hba::kit::kValueW, 22.0f);
+    p.place(scrub, kLeftX + kLeftW - hba::kit::kValueW, 199.0f, hba::kit::kValueW, 22.0f);
+    p.value(ParamId::start, "START", kLeftX, 227.0f);
+    p.value(ParamId::timeSpeed, "SPEED", kLeftX + kLeftW - hba::kit::kValueW, 227.0f).setRelevant(acting);
     auto& seam = p.own<SeamView>(ctx);
     p.place(seam, kCentreX, kPlotTop, kCentreW, kPlotH);
     pictures::populate(p, ctx, seam);
