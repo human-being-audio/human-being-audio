@@ -411,6 +411,38 @@ test("every plug-in page states its facts, offer, files, structured data and ins
 // A free plug-in's page, listed whichever way lib/listing.ts is set.
 const SHOWCASE = "kick-stencil";
 
+test("a failed preview offers a retry and clears the message on playback or a track change", async ({
+  page,
+}) => {
+  const [first] = manifest[SHOWCASE];
+  const clip = `**${first.src}`;
+  await page.route(clip, async (route) => {
+    await route.abort();
+  });
+  await page.goto(pluginPath(SHOWCASE));
+  const deck = page.locator(`figure[data-showcase="${SHOWCASE}"]`);
+  const play = deck.locator(".showcase__play");
+  const problem = deck.getByRole("status");
+  await play.click();
+  await expect(problem).toContainText("Press Play to retry");
+  await expect(deck).toHaveAttribute("data-playing", "false");
+  await page.unroute(clip);
+  await play.click();
+  await expect(deck).toHaveAttribute("data-playing", "true");
+  await expect(problem).toBeEmpty();
+  await play.click();
+  await page.route(clip, async (route) => {
+    await route.abort();
+  });
+  const tracks = deck.locator(".showcase__track");
+  await tracks.nth(1).click();
+  await tracks.first().click();
+  await expect(problem).toContainText("Press Play to retry");
+  await tracks.nth(1).click();
+  await expect(problem).toBeEmpty();
+  await expect(deck).toHaveAttribute("data-playing", "true");
+});
+
 test("a plug-in page's showcase deck decodes, switches tracks and plays only on request", async ({
   page,
 }) => {

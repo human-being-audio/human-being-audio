@@ -113,6 +113,7 @@ const ShowcasePlayer = ({
 }: ShowcasePlayerProps) => {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(tracks[0]?.duration ?? 0);
   const [autoAdvance, setAutoAdvance] = useState(true);
@@ -376,6 +377,9 @@ const ShowcasePlayer = ({
     }
     dispatchPlay(slug);
     ensureAnalyser();
+    if (audio.error) {
+      audio.load();
+    }
     audio.play().catch(ignoreAudioError);
   }, [ensureAnalyser, slug]);
 
@@ -384,7 +388,7 @@ const ShowcasePlayer = ({
     if (audio === null) {
       return;
     }
-    if (audio.paused) {
+    if (audio.paused || audio.error) {
       startPlayback();
     } else {
       audio.pause();
@@ -410,6 +414,7 @@ const ShowcasePlayer = ({
       currentTimeRef.current = 0;
       durationRef.current = nextTrack?.duration ?? 1;
       pendingSeekRef.current = null;
+      setFailed(false);
       setActiveIndex(bounded);
       setCurrentTime(0);
       setDuration(nextTrack?.duration ?? 0);
@@ -507,6 +512,7 @@ const ShowcasePlayer = ({
     const audio = audioRef.current;
 
     const onPlay = () => {
+      setFailed(false);
       playingRef.current = true;
       playingDecks.add(slug);
       setIsPlaying(true);
@@ -561,10 +567,8 @@ const ShowcasePlayer = ({
       }
     };
     const onError = () => {
-      playingRef.current = false;
-      playingDecks.delete(slug);
-      setIsPlaying(false);
-      stopLoop();
+      onPause();
+      setFailed(true);
     };
     const onEnded = () => {
       if (autoAdvance && tracks.length > 1) {
@@ -811,8 +815,13 @@ const ShowcasePlayer = ({
         </div>
 
         <p className="showcase__note">
+          <output>
+            {failed
+              ? "This clip couldn’t load. Press Play to retry or choose another clip."
+              : ""}
+          </output>
           {tracks.map((track) => (
-            <span aria-hidden={track !== activeTrack} key={track.id}>
+            <span aria-hidden={failed || track !== activeTrack} key={track.id}>
               {track.note}
             </span>
           ))}

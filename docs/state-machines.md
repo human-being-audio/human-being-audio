@@ -236,7 +236,6 @@ Reachable, and left as they are. The reason is given for each.
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
 | "Expired" and "invalid" promise a new link that a second request on the same day does not send | By reading | One mail an inbox a day is deliberate |
 | Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By reading | The buyer still reaches the files |
-| A showcase clip that fails to load stops with no message | By reading | Small |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
 | A failed bounce looks like none was made, in Nitride, HBA-G96, Hatflux, Varactor, Vitrelith and Subprint | By reading | The words should match across the six, so it is one design change |
 | HBA-G96 tries a failed bounce again on every move of the mouse, and Nitride ignores an export folder it can't make | By reading | Goes with the row above |
@@ -780,7 +779,7 @@ When a ready file is out of date is each product's own question:
 
 | Machine | States | Invariant |
 |---|---|---|
-| Showcase (`web/app/showcase-player.tsx`) | idle, loading, playing, paused | one plays at a time; the context sleeps when none does |
+| Showcase (`web/app/showcase-player.tsx`) | idle, loading, playing, paused, failed | one plays at a time. The context sleeps when none does. Play retries a failed load |
 | Aligned loop (`web/app/aligned-loop.ts`) | loading, standing in, playing, stopped, error | every track on one clock |
 | Lesson player (`web/app/learn/player.tsx`) | idle, loading, playing, error | what returns after an `await` counts only for the current session |
 | Blind test (`web/app/learn/blind-corner/studio.tsx`) | practice, trials 1 to 5, done | loading never tells which is X |
