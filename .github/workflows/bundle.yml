@@ -19,6 +19,10 @@ on:
     - cron: '23 6 * * *'
   workflow_dispatch:
     inputs:
+      draft_source:
+        description: Private AAX qualification only, full main SHA shared by all product drafts
+        type: string
+        default: ''
       version:
         description: Bundle version (empty for today's UTC date, such as 2026.12.2)
         type: string
@@ -84,6 +88,11 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Keep draft builds separate from store deliveries
+        if: inputs.draft_source != ''
+        env:
+          PRIVATE: ${{ !inputs.deliver && !inputs.nightly && !inputs.allow-unreleased && inputs.edition == '' && inputs.rebuild }}
+        run: test "$PRIVATE" = true
       - name: Check the store target before staging a delivery
         if: inputs.deliver || (github.event_name == 'schedule' || inputs.nightly)
         env:
@@ -159,6 +168,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      attestations: read
     runs-on: ubuntu-26.04
     timeout-minutes: 35
     outputs:
@@ -174,22 +184,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Choose each paid product's newest published release
+      - name: Choose the edition releases
+        env:
+          DRAFT_SOURCE: ${{ inputs.draft_source }}
         id: plan
         run: |
           test "$GITHUB_REF" = refs/heads/main
           python3 -m unittest discover -s factory/release
-          options=()
-          if [[ $ALLOW_UNRELEASED == true ]]; then options+=(--allow-unreleased); fi
-          if [[ -n $EDITION ]]; then options+=(--edition "$EDITION"); fi
-          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name, draft, prerelease}' > "$RUNNER_TEMP/releases.jsonl"
-          python3 factory/release/bundle.py latest --releases "$RUNNER_TEMP/releases.jsonl" "${options[@]}" > "$RUNNER_TEMP/latest"
           mkdir "$RUNNER_TEMP/records"
-          while IFS=$'\t' read -r slug tag; do
-            gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p release.json -O "$RUNNER_TEMP/records/$slug.json"
-          done < "$RUNNER_TEMP/latest"
-          python3 factory/release/bundle.py plan --releases "$RUNNER_TEMP/releases.jsonl" --records "$RUNNER_TEMP/records" \
-            --version "${VERSION:-$(date -u +%Y.%-m.%-d)}" "${options[@]}" > "$RUNNER_TEMP/bundle.json"
+          if [[ -n $DRAFT_SOURCE ]]; then
+            python3 factory/release/bundle.py draft --source "$DRAFT_SOURCE" --records "$RUNNER_TEMP/records" \
+              --version "${VERSION:-$(date -u +%Y.%-m.%-d)}" > "$RUNNER_TEMP/bundle.json"
+          else
+            options=()
+            if [[ $ALLOW_UNRELEASED == true ]]; then options+=(--allow-unreleased); fi
+            if [[ -n $EDITION ]]; then options+=(--edition "$EDITION"); fi
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | {tag_name, draft, prerelease}' > "$RUNNER_TEMP/releases.jsonl"
+            python3 factory/release/bundle.py latest --releases "$RUNNER_TEMP/releases.jsonl" "${options[@]}" > "$RUNNER_TEMP/latest"
+            while IFS=$'\t' read -r slug tag; do
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p release.json -O "$RUNNER_TEMP/records/$slug.json"
+            done < "$RUNNER_TEMP/latest"
+            python3 factory/release/bundle.py plan --releases "$RUNNER_TEMP/releases.jsonl" --records "$RUNNER_TEMP/records" \
+              --version "${VERSION:-$(date -u +%Y.%-m.%-d)}" "${options[@]}" > "$RUNNER_TEMP/bundle.json"
+          fi
           python3 factory/release/bundle.py summary "$RUNNER_TEMP/bundle.json" >> "$GITHUB_STEP_SUMMARY"
           echo "manifest=$(jq -c . "$RUNNER_TEMP/bundle.json")" >> "$GITHUB_OUTPUT"
           echo "products=$(jq -c .products "$RUNNER_TEMP/bundle.json")" >> "$GITHUB_OUTPUT"
@@ -281,7 +298,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.kept.outputs.same != 'true'
         with:
-          ref: refs/tags/${{ matrix.product.tag }}
+          ref: ${{ inputs.draft_source != '' && matrix.product.source || format('refs/tags/{0}', matrix.product.tag) }}
           persist-credentials: false
       - name: Check out the commit the release records
         if: steps.kept.outputs.same != 'true'
