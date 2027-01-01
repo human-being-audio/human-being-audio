@@ -138,15 +138,29 @@ try {
     await sheet.locator(".choice", { hasText: take }).click();
     await sheet.getByRole("button", { name: "Export" }).click();
   };
+  await check("a take rounds into the next minute without showing 60 seconds", async () => {
+    const sound = { file: "minute.wav", channels: 1, rate: 48000 };
+    await fs.writeFile(path.join(home, "takes/minute.take"), JSON.stringify({ take: 1, sound }));
+    await fs.writeFile(path.join(home, "takes/minute.wav"), Buffer.alloc(44 + 4 * 48000 * 59.75));
+    await page.locator("nav button", { hasText: "Export" }).click();
+    assert.equal(await sheet.locator(".choice", { hasText: "minute" }).locator("code").textContent(), "1:00");
+    assert.equal(await sheet.locator(".choice", { hasText: "plain" }).locator("code").textContent(), "no sound");
+  });
   await check("an export that never ends can be stopped, and the sheet goes on to the next", async () => {
     await exportIt("endless");
     await shows("Exporting", 5);
     await new Promise((resolve) => setTimeout(resolve, 3000));
+    const frozen = await sheet.locator(".choice input, .segments button").evaluateAll((controls) => controls.every((control) => control.matches(":disabled")));
     await sheet.getByRole("button", { name: "Stop" }).click({ timeout: 3000 });
     await shows("Stopped.", 5);
     await exportIt("plain");
     await shows(" MB", 30);
     assert.ok((await fs.readdir(path.join(home, "exports"))).includes("plain 1080p60.mp4"));
+    assert.match(await sheet.locator(".row code").textContent(), /60 fps/);
+    await sheet.getByRole("button", { name: "30", exact: true }).click();
+    assert.equal(await sheet.locator(".row code").textContent(), "");
+    assert.equal(await sheet.getByRole("button", { name: "Export" }).count(), 1);
+    assert.ok(frozen, "keep the take, size and frame rate fixed while exporting");
     assert.deepEqual((await fs.readdir(path.join(home, ".drafts"))).filter((name) => name.endsWith(".mp4")), []);
   });
   await check("an export its page forgot does not keep the next one out", async () => {
