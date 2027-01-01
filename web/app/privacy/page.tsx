@@ -142,11 +142,12 @@ const PrivacyPage = async () => {
               details.
             </p>
             <p>
-              When you press Buy, our server sets one strictly necessary{" "}
-              <code>HttpOnly</code> cookie (<code>{BUYER_COOKIE}</code>) for 24
-              hours, scoped to <code>/thanks</code>, so only the browser that
-              started the checkout can open your download link when Polar sends
-              you back there.
+              When you press Buy, our server sets a strictly necessary{" "}
+              <code>HttpOnly</code> cookie for each checkout. Its name starts
+              with <code>{BUYER_COOKIE}</code> and includes the checkout ID. It
+              lasts 24 hours, scoped to <code>/thanks</code>, so only the
+              browser that started the checkout can open your download link when
+              Polar sends you back there.
             </p>
             <p>
               Links we post elsewhere carry tags in their address that say where

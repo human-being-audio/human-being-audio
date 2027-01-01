@@ -232,7 +232,6 @@ Reachable, and left as they are. The reason is given for each.
 | `release.yml` and `bundle.yml` have no `queue: max`, so a third start replaces the one waiting | By reading | The owner edits these workflows |
 | A person's address deleted by hand in Resend comes back with the next daily run, for three days after an order | By run | Unsubscribing lasts and deleting does not. Remembering who was deleted means storing them. Unsubscribe first, delete after three days |
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
-| Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By run with the second nonce | The buyer still reaches the files |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
 | With every voice in use, a new key can take one from a latched chord | By run, 12 voices in use | Something has to give way, and the quietest and oldest goes first |
 | A preset loaded into Kick Stencil while a double-click's second press is down can share its undo step | By injecting a preset between the second press and the pattern write | No host trigger found during that synchronous call |
@@ -738,13 +737,13 @@ When a ready file is out of date is each product's own question:
 |---|---|---|---|
 | request | GET | not offered / not configured | 404 / 503 |
 | request | GET | | creating |
-| creating | Polar answers / fails | | redirect and cookie / 503 |
+| creating | Polar answers / fails | | redirect and a cookie named for this checkout, independent of other tabs / 503 |
 | thanks | load | the nonce differs, or it is unpaid | thanks, with no product |
 | thanks | load | it matches | the product, with a direct link where the customer is new, else the portal |
 
 ### The email list
 
-`web/server/email-list.ts`, `web/server/resend.ts`. **Invariants.** One mail an inbox a UTC day. Both pages read the list setting at request time and explain the daily limit on a bad link. No answer tells whether an address was known. Only a signed, unexpired token adds one. A purchase never resubscribes anyone. One draft a month.
+`web/server/email-list.ts`, `web/server/resend.ts`. **Invariants.** One mail an inbox a UTC day. Both pages read the list setting at request time and explain the daily limit on a bad link. No answer tells whether an address was known. Only a signed, unexpired token adds one. A purchase never resubscribes anyone. One draft a month. [Unsubscribe and counting limits](../factory/release/README.md#when-someone-wants-to-leave-the-list).
 
 | From | Event | Guard | To |
 |---|---|---|---|

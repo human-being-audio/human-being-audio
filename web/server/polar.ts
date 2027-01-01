@@ -98,7 +98,7 @@ export const Checkout = Schema.Struct({
 export type PolarCheckout = typeof Checkout.Type;
 
 // A sale reads only where to send the buyer, so no other field of Polar's answer can stop it.
-const CreatedCheckout = Checkout.mapFields(Struct.pick(["url"]));
+const CreatedCheckout = Checkout.mapFields(Struct.pick(["id", "url"]));
 
 export const Order = Schema.Struct({
   checkout_id: Schema.NullOr(Schema.String),
@@ -196,7 +196,10 @@ export class Polar extends Context.Service<
     // A Buy click: Polar's hosted checkout for one product.
     readonly createCheckout: (
       checkout: CheckoutCreate
-    ) => Effect.Effect<{ readonly url: string }, PolarError>;
+    ) => Effect.Effect<
+      { readonly id: string; readonly url: string },
+      PolarError
+    >;
     readonly checkout: (id: string) => Effect.Effect<PolarCheckout, PolarError>;
     // A customer's first two orders: enough to tell whether they have only one.
     readonly customerOrders: (

@@ -1158,6 +1158,59 @@ const paid: Record<string, unknown> = {
 };
 
 void test(
+  "two Buy tabs keep their own downloads in either return order",
+  PAID_ONLY,
+  async () => {
+    const tabs = await Promise.all(
+      [CHECKOUT, crypto.randomUUID()].map(async (id) => {
+        const store = storeOn(() =>
+          Response.json({ id, url: paid.url }, { status: 201 })
+        );
+        const response = await runWith(
+          store.layer,
+          buy(`https://example.test${checkoutHref(firstPaidSlug)}`)
+        );
+        const body = await sentBody(store.calls[0]);
+        assert.ok(isRecord(body) && isRecord(body.metadata));
+        const cookie = response.headers.get("Set-Cookie");
+        assert.ok(cookie !== null);
+        const [key, value] = cookie.split(";")[0].split("=");
+        assert.ok(key.length > 0 && value.length > 0);
+        return { id, key, value, metadata: body.metadata };
+      })
+    );
+    const jar = new Map(tabs.map(({ key, value }) => [key, value]));
+    assert.equal(jar.size, 2);
+    const check = async (tab: (typeof tabs)[number]) => {
+      const { id, metadata } = tab;
+      const answer = polarFor(
+        { ...paid, id, metadata },
+        {
+          orders: {
+            body: orderPage([polarOrder("2026-12-05T11:05:00Z", id)]),
+            status: 200,
+          },
+        }
+      );
+      const { order } = await thank(answer, [
+        id,
+        jar.get(`${BUYER_COOKIE}_${id}`),
+      ]);
+      assert.equal(order.portal, PORTAL_LINK);
+      const wrong = await thank(answer, [
+        id,
+        tabs.find((other) => other.id !== id)?.value,
+      ]);
+      assert.deepEqual(wrong.order, { product: null, portal: null });
+    };
+    await check(tabs[0]);
+    await check(tabs[1]);
+    await check(tabs[1]);
+    await check(tabs[0]);
+  }
+);
+
+void test(
   "after paying, the thanks page names the purchase and opens the downloads signed in",
   PAID_ONLY,
   async () => {
@@ -1369,7 +1422,7 @@ void test("the thanks page keeps the portal's sign-in as its fallback and counts
   assert.match(page, /referrer: "no-referrer"/u);
   assert.match(
     page,
-    /run\(\s*completedOrder\(\s*checkoutId,\s*cookieStore\.get\(BUYER_COOKIE\)\?\.value\s*\)\s*\)/u
+    /run\(\s*completedOrder\(\s*checkoutId,\s*cookieStore\.get\(buyerCookieName\(checkoutId\)\)\?\.value\s*\?\?\s*cookieStore\.get\(BUYER_COOKIE\)\?\.value\s*\)\s*\)/u
   );
 });
 

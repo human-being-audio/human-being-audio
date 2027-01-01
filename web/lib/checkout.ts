@@ -58,8 +58,15 @@ export const buyerIp = (headers: Headers): string | null => {
 // sends it on Polar's top-level redirect back to /thanks.
 export const BUYER_COOKIE = "hba_buyer";
 
-export const buyerCookie = (nonce: string, secure: boolean): string =>
-  `${BUYER_COOKIE}=${nonce}; Path=/thanks; Max-Age=86400; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
+export const buyerCookieName = (id: unknown): string =>
+  isUuid(id) ? `${BUYER_COOKIE}_${id.toLowerCase()}` : BUYER_COOKIE;
+
+export const buyerCookie = (
+  id: string,
+  nonce: string,
+  secure: boolean
+): string =>
+  `${buyerCookieName(id)}=${nonce}; Path=/thanks; Max-Age=86400; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
 
 // The nonce is a secret, so it comes from the platform's cryptographic generator.
 export const buyerNonce = (): string => crypto.randomUUID();
