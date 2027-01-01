@@ -19,8 +19,8 @@ import release
 import verify_product
 
 HERE = Path(__file__).resolve().parent
-PAID = release.edition_products(release.EDITION)
-FREE = [slug for slug, s in release.PRODUCTS.items() if s["tier"] == "free"]
+INCLUDED = bundle.installer_products(release.EDITION)
+
 SHA = "c" * 40
 
 
@@ -49,7 +49,7 @@ class Planned(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.records = Path(self.tmp.name)
         self.releases = []
-        for index, slug in enumerate(PAID):
+        for index, slug in enumerate(INCLUDED):
             version = f"9.{index}.0"
             self.releases.append(published(slug, version))
             (self.records / f"{slug}.json").write_text(json.dumps(record(slug, version, clap=index % 2 == 0)))
@@ -59,42 +59,42 @@ class Planned(unittest.TestCase):
 
 class LatestTests(unittest.TestCase):
     def test_newest_published_release_wins_by_version_not_by_listing_order(self):
-        slug = PAID[0]
-        releases = [published(s, "1.0.0") for s in PAID] + [
+        slug = INCLUDED[0]
+        releases = [published(s, "1.0.0") for s in INCLUDED] + [
             published(slug, "1.10.0"),
             published(slug, "1.9.0"),
             published(slug, "2.0.0", draft=True),
             published(slug, "3.0.0", prerelease=True),
             dict(tag_name=f"archive/{slug}/tags/v9.0.0", draft=False, prerelease=False),
             dict(tag_name=f"archive/{slug}/v9.0.0", draft=False, prerelease=False),
-            published(FREE[0], "9.0.0"),
+            published("not-in-this-edition", "9.0.0"),
         ]
         chosen, missing = bundle.latest(releases)
         self.assertEqual(chosen[slug], f"{slug}/v1.10.0")
-        self.assertEqual(list(chosen), PAID)
+        self.assertEqual(list(chosen), INCLUDED)
         self.assertEqual(missing, [])
 
     def test_a_paid_product_without_a_published_release_stops_the_bundle_unless_allowed(self):
-        releases = [published(s, "1.0.0") for s in PAID[1:]] + [published(PAID[0], "1.0.0", draft=True)]
-        with self.assertRaisesRegex(ValueError, PAID[0]):
+        releases = [published(s, "1.0.0") for s in INCLUDED[1:]] + [published(INCLUDED[0], "1.0.0", draft=True)]
+        with self.assertRaisesRegex(ValueError, INCLUDED[0]):
             bundle.latest(releases)
         chosen, missing = bundle.latest(releases, allow_unreleased=True)
-        self.assertEqual(missing, [PAID[0]])
-        self.assertNotIn(PAID[0], chosen)
+        self.assertEqual(missing, [INCLUDED[0]])
+        self.assertNotIn(INCLUDED[0], chosen)
         with self.assertRaises(ValueError):
             bundle.latest([], allow_unreleased=True)
 
     def test_releases_read_as_gh_api_json_lines_or_one_array(self):
-        rows = [published(PAID[0], "1.0.0"), published(PAID[1], "2.0.0")]
+        rows = [published(INCLUDED[0], "1.0.0"), published(INCLUDED[1], "2.0.0")]
         lines = "\n".join(json.dumps(row) for row in rows) + "\n"
         self.assertEqual(bundle.read_releases(lines), rows)
         self.assertEqual(bundle.read_releases(json.dumps(rows)), rows)
 
 
 class PlanTests(Planned):
-    def test_manifest_holds_every_paid_product_in_catalogue_order_and_no_free_one(self):
-        self.assertEqual([p["slug"] for p in self.manifest["products"]], PAID)
-        self.assertTrue(PAID)
+    def test_manifest_holds_all_installer_products_in_catalogue_order(self):
+        self.assertEqual([p["slug"] for p in self.manifest["products"]], INCLUDED)
+        self.assertTrue(INCLUDED)
         for index, item in enumerate(self.manifest["products"]):
             settings = release.PRODUCTS[item["slug"]]
             self.assertEqual(item["version"], f"9.{index}.0")
@@ -119,14 +119,14 @@ class PlanTests(Planned):
             self.assertTrue(bundle.is_bundle_file(name))
             self.assertTrue(bundle.is_bundle_file(name, year))
             self.assertFalse(bundle.is_bundle_file(name, year + 1))
-        product = release.product(PAID[0])
+        product = release.product(INCLUDED[0])
         for name in product["assets"].values():
             self.assertFalse(bundle.is_bundle_file(name))
         self.assertFalse(bundle.is_bundle_file(f"Human-Being-Audio-All-Plugins-{year}-2026.12.2.zip"))
         self.assertFalse(bundle.is_bundle_file("Human-Being-Audio-All-Plugins-2026.12.2.pkg"))
 
     def test_an_edition_holds_the_products_whose_first_edition_has_come(self):
-        year, last = release.EDITION, PAID[-1]
+        year, last = release.EDITION, release.edition_products(release.EDITION)[-1]
         with mock.patch.dict(release.PRODUCTS[last], firstEdition=year + 1):
             self.assertNotIn(last, release.edition_products(year))
             self.assertIn(last, release.edition_products(year + 1))
@@ -134,12 +134,12 @@ class PlanTests(Planned):
             self.assertNotIn(last, [p["slug"] for p in manifest["products"]])
             self.assertEqual(manifest["unreleased"], [])
             following = bundle.plan(self.releases, self.records, "2026.12.2", edition=year + 1)
-            self.assertEqual([p["slug"] for p in following["products"]], PAID)
+            self.assertEqual([p["slug"] for p in following["products"]], INCLUDED)
             self.assertEqual(following["name"], f"All Plugins {year + 1}")
 
     def test_record_must_match_its_tag_and_name_a_full_commit(self):
-        slug = PAID[0]
-        for broken in (record(slug, "9.9.9"), record(slug, "9.0.0", source="abc"), record(PAID[1], "9.0.0")):
+        slug = INCLUDED[0]
+        for broken in (record(slug, "9.9.9"), record(slug, "9.0.0", source="abc"), record(INCLUDED[1], "9.0.0")):
             with self.subTest(record=broken):
                 (self.records / f"{slug}.json").write_text(json.dumps(broken))
                 with self.assertRaises(ValueError):
@@ -152,13 +152,13 @@ class PlanTests(Planned):
 
     def test_unreleased_products_are_listed_in_the_summary(self):
         manifest = bundle.plan(self.releases[1:], self.records, "2026.12.2", allow_unreleased=True)
-        self.assertEqual(manifest["unreleased"], [PAID[0]])
-        self.assertNotIn(PAID[0], [p["slug"] for p in manifest["products"]])
-        self.assertIn(release.PRODUCTS[PAID[0]]["name"], bundle.summary(manifest))
+        self.assertEqual(manifest["unreleased"], [INCLUDED[0]])
+        self.assertNotIn(INCLUDED[0], [p["slug"] for p in manifest["products"]])
+        self.assertIn(release.PRODUCTS[INCLUDED[0]]["name"], bundle.summary(manifest))
 
     def test_shell_views_of_the_manifest(self):
         lines = bundle.rows(self.manifest).splitlines()
-        self.assertEqual(len(lines), len(PAID))
+        self.assertEqual(len(lines), len(INCLUDED))
         first = self.manifest["products"][0]
         self.assertEqual(lines[0].split("\t"), [first["slug"], first["name"], first["version"], first["bundle"]])
         self.assertEqual(bundle.field(self.manifest, "files.macos"), self.manifest["files"]["macos"])
@@ -175,7 +175,7 @@ class PlanTests(Planned):
                     ],
                 )
         with self.assertRaises(ValueError):
-            bundle.product_plugins(self.manifest, FREE[0])
+            bundle.product_plugins(self.manifest, "not-in-this-edition")
         env = bundle.env(self.manifest)
         self.assertEqual(env["WINDOWS_FILE"], self.manifest["files"]["windows"])
         self.assertEqual(env["BUNDLE_EDITION"], str(release.EDITION))
@@ -207,7 +207,7 @@ class MacInstallerTests(Planned):
         self.assertEqual(os_version.get("min"), release.macos_min_version())
         outline_el = root.find("choices-outline")
         assert outline_el is not None
-        self.assertEqual([line.get("choice") for line in outline_el], PAID)
+        self.assertEqual([line.get("choice") for line in outline_el], INCLUDED)
         choices = {choice.get("id"): choice for choice in root.findall("choice")}
         expected_ids = []
         for item in self.manifest["products"]:
@@ -282,12 +282,12 @@ class MacInstallerTests(Planned):
                 self.assertEqual(re.search(r"\bMICROPHONE_PERMISSION_ENABLED\s+TRUE\b", cmake) is not None, effect)
 
     def test_choice_changes_select_only_the_chosen_plug_ins(self):
-        changes = plistlib.loads(bundle.choices(self.manifest, [PAID[-1]]))
-        self.assertEqual([c["choiceIdentifier"] for c in changes], PAID)
-        self.assertEqual([c["attributeSetting"] for c in changes], [0] * (len(PAID) - 1) + [1])
+        changes = plistlib.loads(bundle.choices(self.manifest, [INCLUDED[-1]]))
+        self.assertEqual([c["choiceIdentifier"] for c in changes], INCLUDED)
+        self.assertEqual([c["attributeSetting"] for c in changes], [0] * (len(INCLUDED) - 1) + [1])
         self.assertTrue(all(c["choiceAttribute"] == "selected" for c in changes))
         with self.assertRaises(ValueError):
-            bundle.choices(self.manifest, ["kick-stencil"])
+            bundle.choices(self.manifest, ["not-in-this-edition"])
 
     def test_installers_real_choice_listing_passes_and_a_hidden_or_unticked_choice_fails(self):
         # fixtures/bundle-choices.plist is `installer -showChoicesXML` for a locally built bundle.
@@ -348,8 +348,8 @@ class MacInstallerTests(Planned):
             (directory / "distribution.xml").write_text(
                 '<?xml version="1.0"?><installer-gui-script minSpecVersion="1"/>'
             )
-            subprocess.run([sys.executable, str(HERE / "macos-welcome.py"), tmp, PAID[0]], check=True)
-            item = release.product(PAID[0])
+            subprocess.run([sys.executable, str(HERE / "macos-welcome.py"), tmp, INCLUDED[0]], check=True)
+            item = release.product(INCLUDED[0])
             html = (directory / "resources/welcome.html").read_text()
             self.assertIn(f"<h2>{item['name']}</h2><p>Version {item['version']} · {item['license']}</p>", html)
             self.assertIn("Install the Audio Unit, VST3 and CLAP plug-ins and the standalone app.", html)
@@ -364,7 +364,7 @@ class WindowsInstallerTests(Planned):
         script = bundle.nsis(self.manifest)
         sections = re.findall(r'(?m)^Section "([^"]+)" (\S+)$', script)
         self.assertEqual([name for name, _ in sections], [p["name"] for p in self.manifest["products"]])
-        self.assertEqual(len({section for _, section in sections}), len(PAID))
+        self.assertEqual(len({section for _, section in sections}), len(INCLUDED))
         for item in self.manifest["products"]:
             self.assertIn(f'!insertmacro InstallProduct "{item["slug"]}" "{item["name"]}" "{item["version"]}"', script)
             self.assertIn(f'!insertmacro RemoveProduct "{item["slug"]}" "{item["name"]}"', script)
@@ -399,7 +399,7 @@ class WindowsInstallerTests(Planned):
         ):
             self.assertEqual(script.count(block), 1)
         self.assertEqual(script.count("FunctionEnd"), 4)
-        self.assertEqual(script.count("SectionEnd"), len(PAID))
+        self.assertEqual(script.count("SectionEnd"), len(INCLUDED))
 
     def test_a_plug_in_installed_in_a_newer_version_is_never_replaced(self):
         # Rerunning an older bundle after a plug-in's own, newer installer must not put the older one back.
@@ -546,7 +546,7 @@ class WindowsInstallerTests(Planned):
         clap = self.manifest["products"][0]
         self.assertIn(clap["slug"], self.with_clap)
         self.assertIn(f"D:\\a\\_temp\\payloads\\{clap['slug']}\\CLAP\\{clap['name']}.clap", files)
-        name, slug = self.manifest["products"][0]["name"], PAID[0]
+        name, slug = self.manifest["products"][0]["name"], INCLUDED[0]
         self.assertEqual(
             files[:2],
             [
@@ -586,13 +586,13 @@ class CurrentTests(Planned):
                 (year, "2026.12.10", ["x.pkg"]),
                 (year + 1, "2027.1.1", ["bundle.json"]),
             ),
-            published(PAID[0], "9.0.0"),
+            published(INCLUDED[0], "9.0.0"),
         ]
         self.assertEqual(bundle.delivered(archived), (f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10", "2026.12.10", False))
         next_edition = bundle.delivered(archived, year + 1)
         assert next_edition is not None
         self.assertEqual(next_edition[1:], ("2027.1.1", True))
-        self.assertIsNone(bundle.delivered([published(PAID[0], "1.0.0")]))
+        self.assertIsNone(bundle.delivered([published(INCLUDED[0], "1.0.0")]))
         self.assertTrue(f"{bundle.ARCHIVE_TAG}-{year}/v2026.12.10".startswith("all-plugins-"))
 
     def test_a_bundle_holding_every_newest_release_stays(self):
@@ -601,7 +601,7 @@ class CurrentTests(Planned):
         self.assertIn("newest release", reason)
 
     def test_a_newer_release_delivers_a_bundle_and_names_what_changed(self):
-        slug, name = PAID[1], release.PRODUCTS[PAID[1]]["name"]
+        slug, name = INCLUDED[1], release.PRODUCTS[INCLUDED[1]]["name"]
         releases = [*self.releases, published(slug, "9.1.1")]
         due, version, reason = bundle.stale(releases, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"])
         self.assertTrue(due)
@@ -609,14 +609,14 @@ class CurrentTests(Planned):
         self.assertIn(f"{name} 9.1.0 is now 9.1.1", reason)
         due, _, reason = bundle.stale(releases[1:], "2026.12.3", "2026.12.2", self.manifest, allow_unreleased=True)
         self.assertTrue(due)
-        self.assertIn(f"{release.PRODUCTS[PAID[0]]['name']} has no published release now", reason)
+        self.assertIn(f"{release.PRODUCTS[INCLUDED[0]]['name']} has no published release now", reason)
 
     def test_a_renamed_product_holds_the_bundle_until_its_release_under_the_new_slug(self):
         # Bundle run 51080746498 delivered All Plugins 2027 2026.12.29 without the four paid plug-ins
         # whose slugs had changed since their releases.
-        slug, name = PAID[0], release.PRODUCTS[PAID[0]]["name"]
+        slug, name = INCLUDED[0], release.PRODUCTS[INCLUDED[0]]["name"]
         former = {slug: [{"slug": "old-name", "name": "Old Name"}]}
-        before = [published("old-name", "9.0.0"), *self.releases[1:], published(PAID[1], "9.1.1")]
+        before = [published("old-name", "9.0.0"), *self.releases[1:], published(INCLUDED[1], "9.1.1")]
         with mock.patch.object(release.catalog, "former", return_value=former):
             due, _, reason = bundle.stale(
                 before, "2026.12.3", "2026.12.2", self.manifest, ["2026.12.2"], allow_unreleased=True
@@ -645,7 +645,7 @@ class CurrentTests(Planned):
     def test_a_change_is_delivered_the_same_night_under_the_next_free_version(self):
         # A taken day's version once made the nightly wait for the next date, and a hand-started delivery
         # under a later date made it wait again: a paid release sat out of the bundle for days.
-        releases = [*self.releases, published(PAID[0], "9.0.1")]
+        releases = [*self.releases, published(INCLUDED[0], "9.0.1")]
         for delivered_version, taken, expected in (
             ("2026.12.2", (), "2026.12.3"),
             ("2026.12.1", ["2026.12.2"], "2026.12.3"),
@@ -736,7 +736,7 @@ class LinuxArchiveTests(Planned):
 
 class VerifyVersionTests(unittest.TestCase):
     def test_an_expected_version_replaces_the_catalogues(self):
-        slug = PAID[0]
+        slug = INCLUDED[0]
         config = release.product(slug)
         processor, controller = verify_product.class_ids(slug)
         publisher = release.STUDIO["publisher"]
@@ -1029,7 +1029,7 @@ class BundleCliAndValidationTests(Planned):
             return out.getvalue(), err.getvalue()
 
         out, _ = invoke("latest", "--releases", str(releases_file))
-        self.assertIn(PAID[0], out)
+        self.assertIn(INCLUDED[0], out)
         out, _ = invoke(
             "plan", "--releases", str(releases_file), "--records", str(self.records), "--version", "2026.12.2"
         )
@@ -1042,8 +1042,8 @@ class BundleCliAndValidationTests(Planned):
         for cmd in ("rows", "plugins", "summary", "distribution", "install-txt", "install-list"):
             out, _ = invoke(cmd, str(manifest_file))
             self.assertTrue(out.strip(), cmd)
-        out, _ = invoke("product-plugins", str(manifest_file), PAID[0])
-        self.assertIn(PAID[0], out)
+        out, _ = invoke("product-plugins", str(manifest_file), INCLUDED[0])
+        self.assertIn(INCLUDED[0], out)
         out, _ = invoke("field", str(manifest_file), "version")
         self.assertEqual(out.strip(), "2026.12.2")
         _, err = invoke("check-choices", str(manifest_file), str(choices_file))

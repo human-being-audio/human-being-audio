@@ -41,6 +41,7 @@ import json
 import os
 import plistlib
 import re
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
@@ -161,6 +162,17 @@ def _newest(releases: Sequence[ReleaseEntry]) -> dict[str, str]:
     return {slug: tag for slug, (_, tag) in newest.items()}
 
 
+def installer_products(edition: int, *, private: bool = False) -> list[str]:
+    paid = release.edition_products(edition)
+    include_free = edition >= 2027 and (private or release.catalog.paid_listed())
+    return [
+        slug
+        for slug, item in release.PRODUCTS.items()
+        if slug in paid
+        or (include_free and item["tier"] == "free" and release.catalog.stage(item) == release.catalog.RELEASED)
+    ]
+
+
 def renamed_since_release(releases: Sequence[ReleaseEntry], edition: int = release.EDITION) -> str:
     """Why no bundle can be made while one of the edition's products has published releases under its former slugs
     only, and "" when none has. The bundle builds each release from products/<slug> at its tag, which an old tag
@@ -168,7 +180,7 @@ def renamed_since_release(releases: Sequence[ReleaseEntry], edition: int = relea
     newest, former = _newest(releases), release.catalog.former()
     waiting = [
         f"{release.PRODUCTS[slug]['name']} ({newest[old['slug']]})"
-        for slug in release.edition_products(edition)
+        for slug in installer_products(edition)
         if slug not in newest
         for old in former.get(slug, [])
         if old["slug"] in newest
@@ -185,7 +197,7 @@ def latest(
     if renamed := renamed_since_release(releases, edition):
         raise ValueError(renamed)
     newest = _newest(releases)
-    products = release.edition_products(edition)
+    products = installer_products(edition)
     chosen = {slug: newest[slug] for slug in products if slug in newest}
     missing = [slug for slug in products if slug not in newest]
     if missing and not allow_unreleased:
@@ -209,6 +221,71 @@ def plan(
     """The bundle manifest: each chosen release checked against its own release.json."""
     check_version(version)
     chosen, missing = latest(releases, allow_unreleased, edition)
+    return assemble(chosen, missing, records, version, edition)
+
+
+def draft_plan(records: Path, version: str, source: str) -> BundleManifest:
+    check_version(version)
+    if not re.fullmatch("[0-9a-f]{40}", source):
+        raise ValueError("Expected the full main commit of the private releases")
+    repo = release.STUDIO["repository"].removeprefix("https://github.com/")
+    chosen = {}
+    for slug in installer_products(release.EDITION, private=True):
+        tag = release.product(slug)["tag"]
+        path = records / f"{slug}.json"
+        draft = subprocess.run(
+            [
+                "gh",
+                "release",
+                "view",
+                tag,
+                "--repo",
+                repo,
+                "--json",
+                "isDraft,targetCommitish",
+                "--jq",
+                ".isDraft, .targetCommitish",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        if draft.stdout.splitlines() != ["true", source]:
+            raise ValueError(f"{tag} is not a private draft at {source}")
+        subprocess.run(
+            ["gh", "release", "download", tag, "--repo", repo, "-p", "release.json", "-O", str(path)], check=True
+        )
+        metadata = json.loads(path.read_bytes())
+        workflow = metadata.get("workflowSource", source)
+        if not isinstance(workflow, str) or not re.fullmatch("[0-9a-f]{40}", workflow):
+            raise ValueError(f"Invalid workflow source for {tag}")
+        subprocess.run(
+            [
+                "gh",
+                "attestation",
+                "verify",
+                str(path),
+                "--repo",
+                repo,
+                "--signer-workflow",
+                repo + "/.github/workflows/release.yml",
+                "--source-ref",
+                "refs/heads/main",
+                "--source-digest",
+                workflow,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        if metadata.get("source") != source or metadata.get("formats") != [*release.FORMATS, "AAX"]:
+            raise ValueError(f"{tag} needs all formats and the approved source")
+        chosen[slug] = tag
+    return assemble(chosen, [], records, version, release.EDITION)
+
+
+def assemble(
+    chosen: dict[str, str], missing: list[str], records: str | Path, version: str, edition: int
+) -> BundleManifest:
     products: list[BundleProduct] = []
     for slug, tag in chosen.items():
         metadata = json.loads((Path(records) / f"{slug}.json").read_text())
@@ -717,6 +794,10 @@ def note(manifest: BundleManifest, template: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
+    draft = commands.add_parser("draft")
+    draft.add_argument("--records", type=Path, required=True)
+    draft.add_argument("--version", required=True)
+    draft.add_argument("--source", required=True)
     for name in ("latest", "plan", "delivered", "stale"):
         command = commands.add_parser(name)
         command.add_argument("--releases", type=Path, required=True)
@@ -775,6 +856,9 @@ def main() -> None:
 
 
 def run(args: argparse.Namespace) -> None:
+    if args.command == "draft":
+        print(json.dumps(draft_plan(args.records, args.version, args.source)))
+        return
     if args.command in ("latest", "plan", "delivered", "stale"):
         releases = read_releases(args.releases.read_text())
         if args.command == "delivered":
