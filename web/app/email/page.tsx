@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import type { SignupStatus } from "../../lib/email-list.ts";
-import { isSignupStatus } from "../../lib/email-list.ts";
+import { isSignupStatus, LINK_RECOVERY } from "../../lib/email-list.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { SUPPORT_EMAIL } from "../../lib/store.ts";
 import { emailListOn } from "../../server/email-list.ts";
@@ -45,7 +45,7 @@ const STATUS: Record<
     title: "You’re subscribed",
   },
   expired: {
-    body: "The link in that email has expired. Enter your address again and we’ll send a new one.",
+    body: LINK_RECOVERY,
     form: true,
     title: "That link has expired",
   },
@@ -60,7 +60,7 @@ const STATUS: Record<
     title: "That didn’t work",
   },
   invalid: {
-    body: "That link isn’t one we sent, or it was cut short. Enter your address again and we’ll send a new one.",
+    body: LINK_RECOVERY,
     form: true,
     title: "That link doesn’t work",
   },
