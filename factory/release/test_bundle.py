@@ -804,13 +804,16 @@ class WorkflowTests(unittest.TestCase):
         ):
             self.assertIn(expected, shared)
         self.assertEqual(sum(key.startswith("uses: actions/cache@") for key in shared), 4)
-        checkout = next(body for key, body in payload_steps.items() if key.startswith("uses: actions/checkout@"))
-        self.assertIn(
-            "sparse-checkout: |\n            /*\n            !/web/public/\n          sparse-checkout-cone-mode: false",
-            checkout,
-            "Leave only web/public out of a payload's checkout: the whole tree takes a macOS runner over a minute more, "
-            "and release.py manual reads the rest of web/",
-        )
+        for workflow, job in (("bundle.yml", payload_steps), ("release.yml", release_steps)):
+            checkout = next(body for key, body in job.items() if key.startswith("uses: actions/checkout@"))
+            with self.subTest(workflow=workflow):
+                self.assertIn(
+                    "sparse-checkout: |\n            /*\n            !/web/public/\n"
+                    "          sparse-checkout-cone-mode: false",
+                    checkout,
+                    "Leave only web/public out of this checkout: the whole tree takes a macOS runner over a minute "
+                    "more, and release.py manual reads the rest of web/",
+                )
         # The payload checks out each product's release tag and asks that tag's own script for its Windows toolchain
         # pins, which a tag cut before the script printed them names only in its download file names.
         self.assertIn("id: pins #0", shared)
