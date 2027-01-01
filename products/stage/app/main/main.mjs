@@ -177,7 +177,7 @@ app.whenReady().then(async () => {
       const stamp = new Date();
       const pad = (value) => String(value).padStart(2, "0");
       const name = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}.${pad(stamp.getMinutes())}.${pad(stamp.getSeconds())}`;
-      return hub.record(library.file("takes"), name, soundId, { set: { file: setFile, ...set } }).then(() => ({ name }), saidWhy);
+      return hub.record(library.file("takes"), name, soundId, { set: { file: setFile, ...set } }).then((recorded) => ({ name: recorded }), saidWhy);
     },
     "take:finish": () => hub.finish().catch(saidWhy),
     "take:recording": () => hub.began,

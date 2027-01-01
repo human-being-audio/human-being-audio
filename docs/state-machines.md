@@ -246,7 +246,6 @@ Reachable, and left as they are. The reason is given for each.
 | Varactor: two keys held in Mono, then Poly or Para: letting go of the sounding key leaves the other silent | By reading | Press again |
 | With every voice in use, a new key can take one from a latched chord | By reading | Something has to give way, and the quietest and oldest goes first |
 | A preset loaded into Kick Stencil while a double-click's second press is down can share its undo step | Suspected | No trigger found |
-| Stage: two takes begun in the same second share a name | By reading | The first is under a second long |
 | Stage: the page's clock after the Mac sleeps | Suspected | Testing it means putting the Mac to sleep |
 | Livecut Redux drops a latched pad when its Mode is swapped, which needs the host stopped | By reading | The stream is rebuilt whole |
 | Livecut Redux's Hold may not start in a one-bar loop with the spectral engine on | By reading | Its warm-up after a wrap drops the bar being recorded |
@@ -712,11 +711,11 @@ When a ready file is out of date is each product's own question:
 
 ### A take
 
-`products/stage/app/main/hub.mjs`. **Invariants.** One take at a time. Every take's file has a true header. Each frame of sound is at its own place.
+`products/stage/app/main/hub.mjs`. **Invariants.** One take at a time. Recording never replaces an existing file. Every take's file has a true header. Each frame of sound is at its own place.
 
 | From | Event | To |
 |---|---|---|
-| idle | Record | recording |
+| idle | Record | recording under a fresh name if a file already exists |
 | recording | Record | the first finished whole, then a new one |
 | recording | sound missing | silence of the same length |
 | recording | sound sent again | kept once |
