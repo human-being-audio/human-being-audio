@@ -18,6 +18,8 @@
 
 namespace hba::host {
 
+class PendingWav;
+
 inline constexpr int kKeptExports = 8; // in a product's temporary export folder, whatever their age
 
 inline juce::File uniqueExportFile(const juce::File& target) {
@@ -207,6 +209,7 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
     }
 
   private:
+    friend class PendingWav;
     template <typename Fn> static RenderFn wrap(Fn&& fn) {
         if constexpr (std::invocable<Fn&, const RequestT&, const RenderCancel&>)
             return RenderFn(std::forward<Fn>(fn));

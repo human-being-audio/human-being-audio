@@ -28,6 +28,7 @@ class Bouncer {
     juce::File file() const { return worker_.file(); }
 
   private:
+    friend class hba::host::PendingWav;
     hba::host::OfflineWavWorker<OneShotRequest, ui::BounceState> worker_;
     std::uint64_t key_ = 0;
     juce::File directory_ = directory();

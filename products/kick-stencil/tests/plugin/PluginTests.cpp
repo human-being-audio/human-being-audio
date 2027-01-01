@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include <hba/host/pending_wav.h>
 #include "PluginModel.h"
 #include "PluginProcessor.h"
 #include <hba/host/render_quality_probe.h>
@@ -452,18 +453,24 @@ TEST_CASE("An export asked for while the other one renders is made", "[plugin][e
         processor.resampler.setDirectory(folder);
         dt::PluginModel model(processor);
 
-        model.startExport(first);
-        REQUIRE(model.exportState(first) == ExportState::rendering);
-        model.startExport(second);
-        CHECK(model.exportState(first) == ExportState::idle);
-        CHECK(model.exportState(second) == ExportState::rendering);
+        {
+            const hba::host::PendingWav pending(processor.resampler);
+            model.startExport(first);
+            REQUIRE(model.exportState(first) == ExportState::rendering);
+            model.startExport(second);
+            CHECK(model.exportState(first) == ExportState::idle);
+            CHECK(model.exportState(second) == ExportState::rendering);
+        }
         CHECK(exportReaches(model, second, ExportState::ready));
         CHECK(processor.resampler.file().getFileName().contains("bpm_loop") == (second == ExportKind::loop));
 
         // The last of several is the one made.
-        model.startExport(first);
-        model.startExport(second);
-        model.startExport(first);
+        {
+            const hba::host::PendingWav pending(processor.resampler);
+            model.startExport(first);
+            model.startExport(second);
+            model.startExport(first);
+        }
         CHECK(exportReaches(model, first, ExportState::ready));
         CHECK(processor.resampler.file().getFileName().contains("bpm_loop") == (first == ExportKind::loop));
     }
@@ -485,8 +492,11 @@ TEST_CASE("Dragging an export whose file is gone makes it again", "[plugin][expo
         model.startExport(ExportKind::loop);
         REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
         REQUIRE(processor.resampler.file().deleteFile());
-        model.dragExport(ExportKind::loop);
-        CHECK(model.exportState(ExportKind::loop) == ExportState::rendering);
+        {
+            const hba::host::PendingWav pending(processor.resampler);
+            model.dragExport(ExportKind::loop);
+            CHECK(model.exportState(ExportKind::loop) == ExportState::rendering);
+        }
         REQUIRE(exportReaches(model, ExportKind::loop, ExportState::ready));
         CHECK(processor.resampler.file().existsAsFile());
     }

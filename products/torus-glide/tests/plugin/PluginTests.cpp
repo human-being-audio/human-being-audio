@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include <hba/host/pending_wav.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -874,8 +875,11 @@ TEST_CASE("Dragging a loop whose file is gone bounces it again", "[plugin][expor
         model.startResample();
         REQUIRE(resampleReaches(model, ResampleState::ready, [](int) {}));
         REQUIRE(proc->resampler.file().deleteFile());
-        model.dragResampledWav();
-        CHECK(model.resampleState() == ResampleState::rendering);
+        {
+            const hba::host::PendingWav pending(proc->resampler);
+            model.dragResampledWav();
+            CHECK(model.resampleState() == ResampleState::rendering);
+        }
         REQUIRE(resampleReaches(model, ResampleState::ready, [](int) {}));
         CHECK(proc->resampler.file().existsAsFile());
     }

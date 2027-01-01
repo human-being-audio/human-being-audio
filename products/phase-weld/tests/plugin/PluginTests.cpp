@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include <hba/host/pending_wav.h>
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
@@ -616,10 +617,13 @@ TEST_CASE("A second press while a WAV renders does not pass that WAV off as the 
     cd::PluginProcessor proc;
     proc.prepareToPlay(48000.0, 512);
     cd::PluginModel model(proc);
-    model.bounceExport();
-    hba::host::setParameter(proc, "force", 0.7f);
-    REQUIRE(proc.exporter.state() == cd::ui::ExportState::rendering);
-    model.bounceExport();
+    {
+        const hba::host::PendingWav pending(proc.exporter);
+        model.bounceExport();
+        hba::host::setParameter(proc, "force", 0.7f);
+        REQUIRE(proc.exporter.state() == cd::ui::ExportState::rendering);
+        model.bounceExport();
+    }
     REQUIRE(hba::host::runMessageThreadUntil([&] { return proc.exporter.state() == cd::ui::ExportState::ready; }));
     CHECK(model.exportState() == cd::ui::ExportState::idle);
     proc.exporter.readyFile().deleteFile();

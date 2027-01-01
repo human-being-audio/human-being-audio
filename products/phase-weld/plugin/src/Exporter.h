@@ -32,6 +32,7 @@ class Exporter {
     static juce::File directory();
 
   private:
+    friend class hba::host::PendingWav;
     ExportRequest request_{};
     hba::host::OfflineWavWorker<ExportRequest, ui::ExportState> worker_;
 };
