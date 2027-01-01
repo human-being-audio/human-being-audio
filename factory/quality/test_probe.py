@@ -2,16 +2,63 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import probe
 
 
 class Probe(unittest.TestCase):
+    def test_ftlc_builds_the_whole_experiment_then_passes_arguments_and_status(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "try me.cpp"
+            source.write_text("int main() {}")
+            with patch("probe.shutil.which", return_value="/tools/ftlc"), patch("probe.subprocess.run") as run:
+                run.side_effect = [subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 7)]
+                args = [str(source), "--product", "diptych", "--compiler", "ftlc", "--", "--check", "two words"]
+                self.assertEqual(probe.main(args), 7)
+            build, execute = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(build[0], "/tools/ftlc")
+            self.assertNotIn("-c", build)
+            self.assertNotIn("-framework", build)
+            self.assertIn(str(source), build)
+            for path in probe.sources("diptych"):
+                self.assertIn(str(path), build)
+            self.assertEqual(execute, [build[build.index("-o") + 1], "--check", "two words"])
+            self.assertFalse(Path(execute[0]).parent.exists())
+
+    def test_ftlc_failure_never_runs_a_program_or_retries_with_clang(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "try.cpp"
+            source.write_text("invalid")
+            args = [str(source), "--compiler", "ftlc"]
+            with patch("probe.shutil.which", return_value=None), patch("probe.subprocess.run") as run:
+                with self.assertRaisesRegex(SystemExit, "ftlc.*PATH"):
+                    probe.main(args)
+                run.assert_not_called()
+            with patch("probe.shutil.which", return_value="ftlc"), patch("probe.subprocess.run") as run:
+                run.return_value = subprocess.CompletedProcess([], 1)
+                self.assertEqual(probe.main(args), 1)
+                run.assert_called_once()
+
+    def test_ftlc_cannot_replace_clang_for_checks_or_catch2(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, patch("probe.subprocess.run") as run:
+            source = Path(folder) / "try.cpp"
+            for body, flags in [("int main() {}", ["--check"]), ("#include <catch2/catch_test_macros.hpp>", [])]:
+                source.write_text(body)
+                error = io.StringIO()
+                with contextlib.redirect_stderr(error), self.assertRaises(SystemExit):
+                    probe.main([str(source), "--compiler", "ftlc", *flags])
+                self.assertIn("Clang", error.getvalue())
+            run.assert_not_called()
+
     def test_every_product_brings_its_core_and_engine(self) -> None:
         for product in ("diptych", "kindred", "livecut-redux"):
             with self.subTest(product=product):
