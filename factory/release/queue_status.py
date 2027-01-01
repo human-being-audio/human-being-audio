@@ -33,7 +33,7 @@ alarm is the issue rather than a failed run every quarter hour. --build-main sta
 (gh workflow run native.yml --ref main) when main's head has no finished build, none is building or
 waiting, and the newest started BUILD_EVERY_MINUTES ago or more (MAIN_YIELDS_MINUTES while pull requests
 wait in the queue): GitHub's own timers ran 7 to 12 hours late on this repository, or never (measured
-2026-12-06 and 12-07). --start-daily starts each of DAILY's workflows when its newest run on main started a day ago
+2026-12-06 and 12-07). --start-daily starts each of DAILY's workflows when its newest daily check on main started a day ago
 or more, the bundle only once the queue is empty or MAIN_YIELDS_MINUTES later still: their timers ran 7 to 17
 hours late (measured 2026-12-06 to 12-13). --dry-run prints the issue, build and comment commands instead of
 running them. Times are printed on the owner's clock, America/New_York.
@@ -376,6 +376,18 @@ def main_build_due(snapshot: Snapshot) -> bool:
     return minutes_since(parse_time(newest["created"]), snapshot["now"]) >= every
 
 
+def latest_daily(workflow: str, runs: Sequence[RunInfo]) -> RunInfo | None:
+    return max(
+        (
+            run
+            for run in runs
+            if workflow != "bundle.yml" or run["event"] == "schedule" or run.get("title") == "Keep All Plugins current"
+        ),
+        key=lambda run: run["created"],
+        default=None,
+    )
+
+
 def daily_due(snapshot: Snapshot) -> list[str]:
     """The DAILY workflows to start now: each whose runs on main were read, none running or waiting, the newest started
     DAILY_MINUTES ago or more, and one in DAILY_YIELDS only once the queue is empty or MAIN_YIELDS_MINUTES later still.
@@ -386,7 +398,9 @@ def daily_due(snapshot: Snapshot) -> list[str]:
     for workflow, runs in (snapshot.get("daily") or {}).items():
         if not runs or any(run["status"] != "completed" for run in runs):
             continue
-        newest = max(runs, key=lambda run: run["created"])
+        newest = latest_daily(workflow, runs)
+        if newest is None:
+            continue
         after = DAILY_MINUTES + (MAIN_YIELDS_MINUTES if workflow in DAILY_YIELDS and snapshot["queue"] != [] else 0)
         if minutes_since(parse_time(newest["created"]), snapshot["now"]) >= after:
             due.append(workflow)
@@ -581,7 +595,9 @@ def daily_line(workflow: str, runs: Sequence[RunInfo] | None, now: datetime.date
         return f"{workflow} unread"
     if not runs:
         return f"{workflow} never ran on main"
-    newest = max(runs, key=lambda run: run["created"])
+    newest = latest_daily(workflow, runs)
+    if newest is None:
+        return f"{workflow} no recent nightly check"
     return (
         f"{workflow} started {minutes_since(parse_time(newest['created']), now) // 60} hours ago "
         f"({newest.get('conclusion') or newest['status']})"
@@ -866,7 +882,7 @@ def read(repo: str, now: datetime.datetime, run: GhRunner = gh) -> Snapshot:
                         "--branch",
                         "main",
                         "--limit",
-                        "5",
+                        "100" if workflow == "bundle.yml" else "5",
                         "--json",
                         RUN_FIELDS,
                     )
@@ -1018,9 +1034,10 @@ def start_daily(
     for workflow in daily_due(snapshot):
         runs = daily_map[workflow]
         assert runs
-        newest = max(runs, key=lambda found: found["created"])
+        newest = latest_daily(workflow, runs)
+        assert newest is not None
         hours = minutes_since(parse_time(newest["created"]), snapshot["now"]) // 60
-        what = f"{workflow}, whose newest run on main started {hours} hours ago"
+        what = f"{workflow}, whose newest daily check on main started {hours} hours ago"
         started = dispatch(workflow, DAILY[workflow], what, snapshot, repo, dry_run, run, wait) and started
     return started
 
