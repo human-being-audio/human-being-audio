@@ -92,8 +92,10 @@ const sourceList = (
   assert.ok(lists.length < 2, `${slug} lists its matrix sources twice`);
   return lists[0]
     ?.replaceAll(/ \([^)]*\)/gu, "")
-    .replaceAll(/, (?:each|the|how) [^;]*(?=;)/gu, (aside, at, whole: string) =>
-      whole.indexOf(";") < whole.lastIndexOf(";") ? "" : aside
+    .replaceAll(
+      /, (?:each|the|how) [^;]*(?=;)/gu,
+      (aside, _at, whole: string) =>
+        whole.indexOf(";") < whole.lastIndexOf(";") ? "" : aside
     )
     .replaceAll(
       /\b(?<name>[A-Z][a-z]* ?)(?<from>\d)(?:–| to \k<name>?)(?<to>\d)/gu,
