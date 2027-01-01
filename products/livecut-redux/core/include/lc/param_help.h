@@ -39,7 +39,7 @@ inline constexpr std::array<hba::core::ParamHelp, 177> kParamHelp{{
     {"grid", "Sets how many units a bar is divided into, the grid CutProc11 and WarpCut count their cuts in."},
     {"play", "Always cuts whenever the host plays; Held cuts only while Cut is held or latched."},
     {"held", "While on, Held play cuts, as holding the stage or a MIDI note does; undo and A/B leave it alone."},
-    {"latch", "Keeps Held play cutting after Cut is let go, until Latch is turned off."},
+    {"latch", "Keeps Held play cutting until you turn Latch off or send All Notes Off or All Sound Off."},
     {"quantize", "In Held play, stops cutting on the next beat or the next bar after Cut is let go."},
     {"mix", "Blends the dry input with the cuts and their effects."},
     {"output", "Sets the level of everything that leaves, dry and cut, from -24 to +24 dB, before the limiter."},

@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -97,6 +98,35 @@ TEST_CASE("LatestRender keeps the last result when a render throws or returns no
     std::this_thread::sleep_for(5ms);
     REQUIRE(worker.latest() != nullptr);
     CHECK(*worker.latest() == 7);
+}
+
+TEST_CASE("LatestRender reports an exception only for the newest request, until retried") {
+    Gate obsolete, retry;
+    hba::host::LatestRender<int, int> worker([&](const int& r) -> std::shared_ptr<const int> {
+        if (r == 1)
+            return std::make_shared<const int>(r);
+        if (r == 2)
+            obsolete.render(r);
+        if (r == 3)
+            return retry.render(r);
+        throw std::bad_alloc{};
+    });
+    worker.request(1);
+    REQUIRE(eventually([&] { return worker.latest() != nullptr; }));
+    worker.request(2);
+    CHECK(eventually([&] { return obsolete.waiting() == 1; }));
+    worker.request(3);
+    obsolete.release();
+    CHECK(eventually([&] { return retry.waiting() == 1; }));
+    CHECK_FALSE(worker.failed());
+    retry.release();
+    REQUIRE(eventually([&] { return *worker.latest() == 3; }));
+    worker.request(4);
+    REQUIRE(eventually([&] { return worker.failed(); }));
+    CHECK(*worker.latest() == 3);
+    worker.request(1);
+    CHECK_FALSE(worker.failed());
+    REQUIRE(eventually([&] { return *worker.latest() == 1; }));
 }
 
 TEST_CASE("LatestRender rests between renders when asked to, and stops while it rests") {

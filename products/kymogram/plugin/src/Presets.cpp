@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "Presets.h"
+#include "SampleStore.h"
 
 #include "KymogramPresetsData.h"
 
@@ -25,6 +26,7 @@ int PresetTraits::categoryRank(const std::string& category) {
 }
 
 void PresetTraits::apply(Stores& stores, const Preset& preset) {
+    stores.samples.keepPresetSource();
     for (std::size_t i = 0; i < kParamCount; ++i) {
         if (!presetCarries(static_cast<ParamId>(i)))
             continue;

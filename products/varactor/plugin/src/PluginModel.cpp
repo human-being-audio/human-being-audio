@@ -138,7 +138,7 @@ void PluginModel::startWavDrag() {
 
 void PluginModel::prepareMidi() {
     const auto sound = bounceRequest();
-    if (pressed_ == sound)
+    if (pressed_ == sound && !sequenceFiles_.failed())
         return;
     pressed_ = sound;
     sequenceFiles_.request({sound, ++press_});

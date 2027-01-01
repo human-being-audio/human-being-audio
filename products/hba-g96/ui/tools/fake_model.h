@@ -120,6 +120,10 @@ class FakeModel final : public hba::kit::SnapshotGestures<Model> {
         engine_.setTouchPlayState(active, x, y, midiNote, chordMode);
     }
 
+    BounceState bounceState() const override { return attempts == 0 ? BounceState::idle : BounceState::failed; }
+    void prepareWavBounce(bool) override { ++attempts; }
+    int attempts = 0;
+
     std::string presetName() const override { return presetName_; }
     std::vector<PresetInfo> presets() const override {
         std::vector<PresetInfo> out;

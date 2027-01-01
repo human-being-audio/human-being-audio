@@ -46,6 +46,7 @@ bool SampleStore::load(const juce::File& file) {
     const std::uint32_t token = request_.fetch_add(1, std::memory_order_acq_rel) + 1;
     {
         const std::lock_guard<std::mutex> guard(lock_);
+        selectWhenReady_ = true;
         note_ = "Reading " + file.getFileName().toStdString();
     }
     loader_.addJob([this, file, token] {
@@ -151,9 +152,17 @@ void SampleStore::publish(std::shared_ptr<const SampleData> sample, const juce::
         packed_ = packed;
         note_ = std::move(note);
         engine_.setUserSample(current_, generation_);
-        if (loaded)
+        if (loaded) {
+            selectLoaded_.store(selectWhenReady_, std::memory_order_release);
             loads_.fetch_add(1, std::memory_order_acq_rel);
+        }
     }
+}
+
+void SampleStore::keepPresetSource() {
+    const std::lock_guard<std::mutex> guard(lock_);
+    selectWhenReady_ = false;
+    selectLoaded_.store(false, std::memory_order_release);
 }
 
 void SampleStore::appendState(juce::ValueTree& session) const {

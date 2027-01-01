@@ -16,6 +16,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -851,12 +852,29 @@ TEST_CASE("A sample loaded as the editor closes is the source when it opens agai
         again.refreshVisuals();
         CHECK(source() == before);
     }
-    // A session opened after the load keeps the source it was saved with.
-    loadAndClose();
-    p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    vn::PluginModel recalled(p);
-    recalled.refreshVisuals();
-    CHECK(source() == before);
+    SECTION("A host program selected while closed wins even if the load finishes later") {
+        const auto loads = p.samples.loads();
+        REQUIRE(vn::PluginModel(p).loadSampleFile(path));
+        const bool waitForCompletion = GENERATE(false, true);
+        if (waitForCompletion)
+            REQUIRE(waitForLoads(p.samples, loads + 1));
+        p.setCurrentProgram(5);
+        REQUIRE(p.getCurrentProgram() == 5);
+        const auto chosen = source();
+        REQUIRE(chosen != vn::kUserSource);
+        REQUIRE(waitForLoads(p.samples, loads + 1));
+        vn::PluginModel reopened(p);
+        reopened.refreshVisuals();
+        CHECK(source() == chosen);
+        CHECK(p.samples.current() != nullptr);
+    }
+    SECTION("A session opened after the load keeps its source") {
+        loadAndClose();
+        p.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
+        vn::PluginModel recalled(p);
+        recalled.refreshVisuals();
+        CHECK(source() == before);
+    }
 }
 
 TEST_CASE("Kymogram replays the saved Additive analysis and rebuilds a damaged one from the embedded audio",

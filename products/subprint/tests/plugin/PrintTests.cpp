@@ -12,10 +12,12 @@
 #include <hba/host/message_thread.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <functional>
 #include <limits>
 #include <memory>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -623,6 +625,35 @@ TEST_CASE("Prints asked for faster than they are made are all made, in order", "
     s.model->clearPrint();
     s.settle();
     CHECK_FALSE(s.processor->printStore.hasPrint());
+}
+
+TEST_CASE("A failed print keeps the last good sound and the worker accepts a retry", "[plugin][prints]") {
+    std::atomic<int> attempts{0};
+    ln::PrintStore store([&](const ln::PrintStore::Playing&) {
+        if (++attempts == 2)
+            throw std::bad_alloc{};
+    });
+    ln::PrintRecipe recipe;
+    recipe.bpm = 300.0;
+    recipe.params[Id::printBars] = 0.0f;
+    store.print(recipe, false);
+    REQUIRE(store.waitForIdle(5000));
+    const auto first = store.playing();
+    REQUIRE(first);
+    recipe.params[Id::drive] = 0.9f;
+    store.print(recipe, false);
+    REQUIRE(store.waitForIdle(5000));
+    CHECK(store.state() == ln::ui::PrintState::failed);
+    CHECK(store.playing() == first);
+    REQUIRE(store.tiles().size() == 1);
+    CHECK_FALSE(store.tiles().front().rendering);
+    CHECK(attempts.load() == 2);
+
+    store.print(recipe, false);
+    REQUIRE(store.waitForIdle(5000));
+    CHECK(store.state() == ln::ui::PrintState::ready);
+    CHECK(store.playing() != first);
+    CHECK(attempts.load() == 3);
 }
 
 TEST_CASE("Sounds past what Undo keeps are made again, the same", "[plugin][prints]") {

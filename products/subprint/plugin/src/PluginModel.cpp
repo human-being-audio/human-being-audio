@@ -298,7 +298,7 @@ bool PluginModel::loadAudioFile(const juce::File& file) {
 
 void PluginModel::resample() {
     // What plays until the prints are made is the audio from before the edit.
-    if (printState() == ui::PrintState::printing)
+    if (!canResample())
         return;
     const auto req = exportRequest();
     // The file offered is already this note.
@@ -309,7 +309,7 @@ void PluginModel::resample() {
 }
 
 void PluginModel::dragResampledFile() {
-    if (resampleState() != ui::ResampleState::ready)
+    if (!canResample() || resampleState() != ui::ResampleState::ready)
         return;
     const auto file = processor_.resampler.file();
     if (!file.existsAsFile())

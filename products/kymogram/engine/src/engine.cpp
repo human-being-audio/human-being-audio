@@ -983,14 +983,13 @@ struct Engine::Impl {
         lastGlideMode = static_cast<GlideMode>(params.choice(ParamId::glideMode));
     }
 
-    // Poly keeps a voice per key and mono one voice over a stack of keys, so notes held under one cannot be
-    // released by the other: a change of mode lets go of every note. A latched Touch Play chord starts again in the
-    // new mode.
+    // Mono and Legato share a stack of keys. Only crossing to or from Poly changes who can release each note.
     void changeVoiceMode(VoiceMode mode) noexcept HBA_NONBLOCKING {
-        if (mode == lastVoiceMode)
+        const bool crossed = (mode == VoiceMode::poly) != (lastVoiceMode == VoiceMode::poly);
+        lastVoiceMode = mode;
+        if (!crossed)
             return;
         releaseAllNotes(false);
-        lastVoiceMode = mode;
         touchWasActive = false;
         touchNoteCount = 0;
         for (auto& note : touchNotes)

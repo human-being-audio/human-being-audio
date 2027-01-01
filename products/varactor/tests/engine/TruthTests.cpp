@@ -907,6 +907,28 @@ TEST_CASE("A Touch Play chord and the keyboard each hold their own notes", "[eng
         engine.setTouchPlayState(false, 60);
         CHECK(rig.sounding().empty());
 
+        if (!poly(mode)) {
+            for (const auto next : {VoiceMode::poly, VoiceMode::para}) {
+                CAPTURE(static_cast<int>(next));
+                for (const int low : {48, 60}) {
+                    CAPTURE(low);
+                    Rig keys(mode);
+                    keys.engine.syncParams(keys.params);
+                    keys.engine.noteOn(low, 0.6f, 2);
+                    keys.engine.noteOn(55, 0.7f, 3);
+                    keys.engine.noteOn(60, 0.8f, 4);
+                    keys.engine.noteOff(55, 3);
+                    REQUIRE(keys.sounding() == Notes{60});
+                    keys.set(next);
+                    CHECK(keys.sounding() == Notes{low, 60});
+                    keys.engine.noteOff(60, 4);
+                    CHECK(keys.sounding() == Notes{low});
+                    keys.engine.noteOff(low, 2);
+                    CHECK(keys.sounding().empty());
+                }
+            }
+        }
+
         // A held chord plays on in whichever mode is chosen next, and once the sequencer has played it.
         const auto chord = [&](VoiceMode m) { return poly(m) ? Notes{60, 63, 67, 70} : Notes{70}; };
         for (const auto next : kModes) {

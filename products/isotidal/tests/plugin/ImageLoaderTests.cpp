@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <new>
 #include <numbers>
 #include <thread>
 #include <vector>
@@ -126,21 +127,61 @@ TEST_CASE("Only the newest import can replace an image, and a preset change canc
         }
         return false;
     };
-    model.importFile(missing.getFile());
-    model.importFile(png.getFile());
-    REQUIRE(completed());
-    REQUIRE(model.importStatus().empty());
-    const auto first = model.image();
-    REQUIRE(first);
-    model.importFile(missing.getFile());
-    REQUIRE(completed());
-    CHECK_FALSE(model.importStatus().empty());
-    CHECK(model.image() == first);
-    model.importFile(png.getFile());
-    model.loadPreset(1);
-    model.refreshVisuals();
-    CHECK(model.importStatus().empty());
-    CHECK_FALSE(model.image());
+    SECTION("Closing the editor preserves the import and reopening applies it once") {
+        auto other = std::make_unique<so::PluginProcessor>();
+        so::PluginModel(*other).importFile(png.getFile());
+        so::PluginModel reopened(*other);
+        REQUIRE(hba::host::runMessageThreadUntil(
+            [&] {
+                reopened.refreshVisuals();
+                return reopened.image() != nullptr;
+            },
+            3.0));
+        reopened.undo();
+        reopened.refreshVisuals();
+        CHECK_FALSE(reopened.image());
+    }
+    SECTION("A failed analysis keeps the playing image and a new import can succeed") {
+        model.importFile(png.getFile());
+        REQUIRE(completed());
+        const auto before = model.image();
+        REQUIRE(before);
+        using Import = so::PluginProcessor::ImageImport;
+        proc->imageImport.analysis.emplace(
+            [](const Import::Request&) -> std::shared_ptr<const Import::Result> { throw std::bad_alloc{}; });
+        model.importFile(png.getFile());
+        REQUIRE(completed());
+        CHECK_FALSE(model.importStatus().empty());
+        CHECK(model.image() == before);
+        model.importFile(png.getFile());
+        REQUIRE(completed());
+        CHECK(model.importStatus().empty());
+        CHECK_FALSE(proc->imageImport.analysis);
+    }
+    SECTION("A later drop or preset cancels the first drop") {
+        model.importFile(missing.getFile());
+        model.importFile(png.getFile());
+        REQUIRE(completed());
+        REQUIRE(model.importStatus().empty());
+        const auto first = model.image();
+        REQUIRE(first);
+        model.importFile(missing.getFile());
+        REQUIRE(completed());
+        CHECK_FALSE(model.importStatus().empty());
+        CHECK(model.image() == first);
+        model.importFile(png.getFile());
+        model.loadPreset(1);
+        model.refreshVisuals();
+        CHECK(model.importStatus().empty());
+        CHECK_FALSE(model.image());
+        REQUIRE(hba::host::runMessageThreadUntil(
+            [&] {
+                model.refreshVisuals();
+                return !proc->imageImport.analysis;
+            },
+            3.0));
+        CHECK_FALSE(model.image());
+    }
 }
 
 TEST_CASE("An import lands through an Undo, Redo or A/B that leaves the image alone", "[plugin][image]") {

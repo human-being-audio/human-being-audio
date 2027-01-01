@@ -308,6 +308,21 @@ def juce_plugins(slug):
 class InstallerPluginTests(unittest.TestCase):
     """Every plug-in a product builds is in its installers: each packager installs what release.plugins() lists."""
 
+    def test_macos_validators_cover_every_built_target_including_development_companions(self):
+        for slug in release.PRODUCTS:
+            item = release.product(slug)
+            built = juce_plugins(slug)
+            targets = {plugin["artifacts"]: plugin for plugin in release.validation_plugins(item)}
+            with self.subTest(product=slug):
+                self.assertEqual(set(targets), set(built), f"Check every plug-in built for {slug} on macOS")
+                for path, (_, target, args, _) in built.items():
+                    companion = item.get("companions", {}).get(target)
+                    if companion:
+                        self.assertEqual(targets[path]["name"], companion["name"])
+                        formats = FORMATS.search(args)
+                        assert formats is not None, f"List the formats built for {target}"
+                        self.assertEqual(targets[path]["formats"], formats[1].split())
+
     def test_every_plug_in_target_a_product_builds_is_in_its_installers(self):
         for slug in release.PRODUCTS:
             item = release.product(slug)

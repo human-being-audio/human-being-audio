@@ -451,6 +451,7 @@
       "stage": "development",
       "companions": {
         "StageSound": {
+          "artifacts": "sound/StageSound_artefacts/Release",
           "name": "Stage Sound",
           "bundle": "com.humanbeingmusic.stagesound",
           "pluginCode": "Stsd"

@@ -2,12 +2,15 @@
 #pragma once
 
 #include "Bouncer.h"
+#include "ImageLoader.h"
+#include <hba/host/latest_render.h>
 #include "so/params.h"
 #include "Presets.h"
 #include "RouteStore.h"
 #include "Telemetry.h"
 #include "so/engine.h"
 
+#include <optional>
 #include <hba/core/history.h>
 #include <hba/host/cpu_load.h>
 #include <hba/host/host_programs.h>
@@ -79,6 +82,19 @@ class PluginProcessor final : public hba::host::StudioProcessor<PluginProcessor>
     CurveStore curves;
     RouteStore modulation;
     ImageStore images;
+    struct ImageImport {
+        struct Request {
+            juce::File file;
+            std::uint64_t id;
+        };
+        struct Result {
+            ImageResult data;
+            std::uint64_t id;
+        };
+        std::uint64_t next = 0, pending = 0, revision = 0;
+        std::string status;
+        std::optional<hba::host::LatestRender<Request, Result>> analysis;
+    } imageImport;
     Bouncer bouncer;
     Presets presets;
     hba::host::HostPrograms programs{*this, presets, [this] { bouncer.invalidate(); }};

@@ -34,10 +34,8 @@ class SampleStore {
     std::uint32_t loads() const noexcept { return loads_.load(std::memory_order_acquire); }
     // True once after the player loads a file, so the editor can switch to it, and one opened after its analysis can
     // too. A session recalled since is left as it was saved.
-    bool takeLoad() noexcept {
-        const auto now = loads();
-        return taken_.exchange(now, std::memory_order_acq_rel) != now;
-    }
+    bool takeLoad() noexcept { return selectLoaded_.exchange(false, std::memory_order_acq_rel); }
+    void keepPresetSource();
 
     void appendState(juce::ValueTree& session) const;
     // Takes the saved sample out of `session` (it never belongs in the parameters' state) and rebuilds it here; a
@@ -68,7 +66,9 @@ class SampleStore {
     std::uint32_t generation_ = 0;
 
     std::atomic<std::uint32_t> request_{0};
-    std::atomic<std::uint32_t> loads_{0}, taken_{0};
+    std::atomic<std::uint32_t> loads_{0};
+    bool selectWhenReady_ = false;
+    std::atomic<bool> selectLoaded_{false};
     juce::ThreadPool loader_{juce::ThreadPoolOptions{}.withThreadName("Kymogram sample loader").withNumberOfThreads(1)};
     std::unique_ptr<juce::FileChooser> chooser_;
     std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

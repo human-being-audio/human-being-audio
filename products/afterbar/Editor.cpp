@@ -1361,16 +1361,21 @@ class Editor final : public AudioProcessorEditor, public Timer, public FileDragA
     }
     void history(bool redoAction) {
         stopPreview();
-        if (redoAction)
-            p.book.redo();
-        else
-            p.book.undo();
+        bool sent;
+        auto restored = [&] {
+            std::lock_guard lock(p.stateLock);
+            if (redoAction)
+                p.book.redo();
+            else
+                p.book.undo();
+            auto song = p.book.get();
+            sent = syncOutput(song);
+            if (!sent)
+                p.book.amend(song);
+            return song;
+        }();
         p.updateHostDisplay(AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged(true));
-        auto restored = p.book.get();
         receipt = restored.receipt;
-        auto sent = syncOutput(restored);
-        if (!sent)
-            p.book.amend(restored);
         page = restoredPage(restored);
         if (restored.mode == Mode::vary)
             listening = Listen::mix;

@@ -57,6 +57,36 @@ TEST_CASE("A host restore with conflicting MIDI channels keeps the takes and rep
     untilUI([&] { return ed->getDescription().contains("MIDI out"); });
 }
 
+TEST_CASE("Undo reports the recovered MIDI routing when the host saves during notification", "[history-output]") {
+    juce::ScopedJuceInitialiser_GUI gui;
+    Processor p;
+    Song conflict;
+    conflict.send = Send::all;
+    for (int i : {1, 2}) {
+        conflict.lanes[size_t(i)].add({conflict.grid, 1, {{0, 60 + i, 96, 90}}}, "Saved");
+        conflict.lanes[size_t(i)].channel = 1;
+    }
+    p.book.restore(conflict);
+    p.book.push(exampleSong());
+    Window editor(p.createEditor());
+    struct Host final : juce::AudioProcessorListener {
+        juce::MemoryBlock saved;
+        void audioProcessorChanged(juce::AudioProcessor* processor, const ChangeDetails& details) override {
+            if (details.nonParameterStateChanged)
+                processor->getStateInformation(saved);
+        }
+        void audioProcessorParameterChanged(juce::AudioProcessor*, int, float) override {}
+    } host;
+    p.addListener(&host);
+    control<juce::TextButton>(*editor, "Undo").onClick();
+    p.removeListener(&host);
+    REQUIRE(p.book.get().send == Send::off);
+    REQUIRE(host.saved.getSize() > 0);
+    const auto saved = readSong({static_cast<const std::uint8_t*>(host.saved.getData()), host.saved.getSize()});
+    CHECK(saved.send == Send::off);
+    CHECK(saved.lanes[2].takes.size() == 1);
+}
+
 TEST_CASE("The effect passes audio dry and reports no tail", "[host]") {
     afterbar::Processor processor;
     processor.prepareToPlay(48000, 128);

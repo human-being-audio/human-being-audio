@@ -191,6 +191,23 @@ def plugins(item: ProductItem) -> list[PluginSpec]:
     ]
 
 
+def validation_plugins(item: ProductItem) -> list[PluginSpec]:
+    """macOS checks also cover development companions before they have installers."""
+    found = plugins(item)
+    for target, companion in item.get("companions", {}).items():
+        found.append(
+            {
+                "key": target,
+                "name": companion["name"],
+                "bundle": companion["bundle"],
+                "pluginCode": companion["pluginCode"],
+                "artifacts": companion["artifacts"],
+                "formats": ["VST3", "AU"],
+            }
+        )
+    return found
+
+
 def plugin_named(item: ProductItem, name: str) -> PluginSpec:
     """The product's plug-in, checked against the name an installed bundle's file name gives it."""
     if name != item["name"]:

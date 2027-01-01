@@ -1008,7 +1008,12 @@ def catalogue_products(studio: object) -> dict[str, dict[str, object]]:
         if (
             item.keys() - known - required
             or not isinstance(companions, dict)
-            or any(not has_strings(c, companion) or c.keys() != companion for c in companions.values())
+            or any(
+                not has_strings(c, companion)
+                or c.keys() - companion - {"artifacts"}
+                or ("artifacts" in c and not has_strings(c, {"artifacts"}))
+                for c in companions.values()
+            )
         ):
             raise ValueError(f"unrecognised product fields in studio.json for {slug}")
         if slug in items:

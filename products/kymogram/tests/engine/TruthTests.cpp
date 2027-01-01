@@ -210,6 +210,42 @@ TEST_CASE("The converter takes every tick at a low host rate, so the pitch holds
     }
 }
 
+TEST_CASE("Mono and Legato keep the sounding key and its return note when switched", "[engine][mono]") {
+    using enum vn::VoiceMode;
+    for (const auto first : {mono, legato}) {
+        CAPTURE(static_cast<int>(first));
+        const auto phrase = [first](vn::VoiceMode next) {
+            vn::Engine engine;
+            engine.prepare(48000.0, kBlock);
+            auto p = dryParams();
+            p[vn::ParamId::source] = 4.0f;
+            p[vn::ParamId::ampRelease] = 20.0f;
+            p[vn::ParamId::voiceMode] = static_cast<float>(first);
+            engine.setNoteParams(p);
+            engine.noteOn(48, 0.7f, 2);
+            (void)render(engine, p, 10);
+            engine.noteOn(60, 0.8f, 3);
+            (void)render(engine, p, 10);
+            p[vn::ParamId::voiceMode] = static_cast<float>(next);
+            auto held = render(engine, p, 40);
+            CHECK(engine.telemetry().activeVoices == 1);
+            CHECK(engine.telemetry().voices[0].midiNote == 60);
+            engine.noteOff(60, 3);
+            (void)render(engine, p, 40);
+            CHECK(engine.telemetry().activeVoices == 1);
+            CHECK(engine.telemetry().voices[0].midiNote == 48);
+            engine.noteOff(48, 2);
+            (void)render(engine, p, 40);
+            CHECK(engine.telemetry().activeVoices == 0);
+            return held;
+        };
+        const auto unchanged = phrase(first);
+        const auto switched = phrase(first == mono ? legato : mono);
+        CHECK(std::ranges::equal(switched.left, unchanged.left));
+        CHECK(std::ranges::equal(switched.right, unchanged.right));
+    }
+}
+
 TEST_CASE("Changing voice mode with keys held leaves no note sounding once they are let go", "[engine]") {
     const auto sounding = [](const vn::Engine& e) { return e.telemetry().activeVoices; };
     auto p = dryParams();

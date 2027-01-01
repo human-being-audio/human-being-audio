@@ -42,6 +42,7 @@ template <class Request, class Result> class LatestRender {
         {
             const std::lock_guard<std::mutex> lock(lock_);
             pending_ = std::move(next);
+            failed_ = false;
         }
         wake_.notify_one();
     }
@@ -50,6 +51,12 @@ template <class Request, class Result> class LatestRender {
     std::shared_ptr<const Result> latest() const {
         const std::lock_guard<std::mutex> lock(lock_);
         return latest_;
+    }
+
+    // Only an exception from the newest request counts. A render may deliberately return nothing.
+    bool failed() const {
+        const std::lock_guard<std::mutex> lock(lock_);
+        return failed_;
     }
 
   private:
@@ -66,13 +73,15 @@ template <class Request, class Result> class LatestRender {
             }
             const auto started = std::chrono::steady_clock::now();
             std::shared_ptr<const Result> rendered;
+            bool threw = false;
             try {
                 rendered = render_(job);
             } catch (...) {
-                rendered = nullptr;
+                threw = true;
             }
             const auto took = std::chrono::steady_clock::now() - started;
             std::unique_lock<std::mutex> lock(lock_);
+            failed_ = threw && !pending_;
             if (rendered)
                 latest_ = std::move(rendered);
             if (rest_.count() > 0)
@@ -87,6 +96,7 @@ template <class Request, class Result> class LatestRender {
     std::condition_variable wake_;
     std::optional<Request> pending_;
     std::shared_ptr<const Result> latest_;
+    bool failed_ = false;
     bool stop_ = false;
     std::thread thread_; // last: started once everything it reads exists
 };
