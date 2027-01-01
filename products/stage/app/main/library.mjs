@@ -18,9 +18,10 @@ const exists = (file) => fs.access(file).then(() => true, () => false);
 
 export async function openLibrary(home, starter) {
   for (const folder of ["library/scenes", "library/cuts", "library/looks", "sets", "takes", "exports", ".drafts"]) await fs.mkdir(path.join(home, folder), { recursive: true });
+  const sets = async () => (await fs.readdir(path.join(home, "sets"))).filter((name) => name.endsWith(".json")).sort();
   // First run: the starter set and the files it uses. It is the first run again when every set is gone, so a file that
   // is there, which the person may have changed, stays.
-  if (!(await fs.readdir(path.join(home, "sets"))).length) await fs.cp(starter, home, { recursive: true, force: false });
+  if (!(await sets()).length) await fs.cp(starter, home, { recursive: true, force: false });
 
   const file = (...parts) => path.join(home, ...parts);
 
@@ -75,9 +76,7 @@ export async function openLibrary(home, starter) {
       }
       return all;
     },
-    async sets() {
-      return (await fs.readdir(file("sets"))).filter((name) => name.endsWith(".json")).sort();
-    },
+    sets,
     // A new, empty set: two layers, the first Cut in the library, no Look. Returns its file name.
     async createSet() {
       const taken = new Set(await fs.readdir(file("sets")));
@@ -98,8 +97,15 @@ export async function openLibrary(home, starter) {
     // Which set was open last, so the app comes back to it. If it cannot be read, the first that can, or a new one.
     async lastSet() {
       const remembered = await fs.readFile(file(".stage.json"), "utf8").then((text) => JSON.parse(text).set).catch(() => null);
-      const whole = (await this.listSets()).filter((set) => !set.error).map((set) => set.file);
-      return whole.includes(remembered) ? remembered : (whole[0] ?? this.createSet());
+      const names = await sets();
+      const at = names.indexOf(remembered);
+      if (at > 0) names.unshift(...names.splice(at, 1));
+      for (const name of names) {
+        const set = await this.readSet(name).catch(() => null);
+        if (set) return { file: name, set };
+      }
+      const created = await this.createSet();
+      return { file: created, set: await this.readSet(created) };
     },
     rememberSet: (name) => saveFile(file(".stage.json"), JSON.stringify({ set: name })),
     async readSet(name) {

@@ -47,11 +47,11 @@ test("a new set is empty, never reuses a file name, and is remembered once opene
   assert.equal(set.name, "Untitled");
   assert.deepEqual(set.layers.map((layer) => Object.keys(layer.scenes).length), [0, 0]);
   await fs.access(library.resolve(set.cut));
-  assert.equal(await library.lastSet(), "night-drive.json");
+  assert.equal((await library.lastSet()).file, "night-drive.json");
   await library.rememberSet(second);
-  assert.equal(await library.lastSet(), second);
+  assert.equal((await library.lastSet()).file, second);
   await fs.rm(library.file("sets", second));
-  assert.equal(await library.lastSet(), "night-drive.json");   // a remembered set that is gone falls back
+  assert.equal((await library.lastSet()).file, "night-drive.json");   // a remembered set that is gone falls back
 });
 test("a scene that cannot be read is listed under its file name with what is wrong, and hides no other", async () => {
   const library = await fresh();
@@ -82,14 +82,14 @@ test("a malformed set never stops the app opening, and its file is left as it wa
   await fs.writeFile(library.file("sets/list.json"), "[]");
   for (const name of ["mine.json", "list.json"]) {
     await library.rememberSet(name);
-    assert.equal(await library.lastSet(), "night-drive.json");
+    assert.equal((await library.lastSet()).file, "night-drive.json");
   }
   assert.deepEqual((await library.listSets()).map(({ file, name, error }) => [file, name, Boolean(error)]), [["list.json", "List", true], ["mine.json", "Mine", true], ["night-drive.json", "Night Drive", false]]);
   await fs.writeFile(library.file(".stage.json"), "{");
-  assert.equal(await library.lastSet(), "night-drive.json");
+  assert.equal((await library.lastSet()).file, "night-drive.json");
   // With no set left that reads, a new one is made beside them.
   await fs.rm(library.file("sets/night-drive.json"));
-  const made = await library.lastSet();
+  const made = (await library.lastSet()).file;
   assert.equal((await library.readSet(made)).name, "Untitled");
   assert.equal(await fs.readFile(library.file("sets/mine.json"), "utf8"), text);
 });
@@ -100,7 +100,7 @@ test("saves of a set that meet leave the last one, whole", async () => {
     const long = { name: "Long".repeat(n * 10), layers: [] }, last = { name: `Set ${n}`, layers: [] };
     await Promise.all([library.writeSet(name, long), library.writeSet(name, last), library.rememberSet("x".repeat(n)), library.rememberSet(name)]);
     assert.deepEqual(await library.readSet(name), last);
-    assert.equal(await library.lastSet(), name);
+    assert.equal((await library.lastSet()).file, name);
   }
   assert.deepEqual(await library.sets(), [name]);
 });
@@ -143,4 +143,28 @@ test("the take being recorded is listed as that, not as one to export", async ()
   const recording = async (name) => (await library.takes(name)).filter((take) => take.recording).map((take) => take.name);
   assert.deepEqual(await recording("going"), ["going"]);
   assert.deepEqual(await recording(null), []);
+});
+
+test("Finder metadata and a leftover save do not count as sets", async (t) => {
+  const library = await fresh();
+  t.after(() => fs.rm(library.home, { recursive: true, force: true }));
+  await fs.rm(library.file("sets/night-drive.json"));
+  const files = [".DS_Store", "draft.json.saving"];
+  for (const file of files) await fs.writeFile(library.file("sets", file), "keep");
+  const again = await openLibrary(library.home, starter);
+  assert.deepEqual(await again.sets(), ["night-drive.json"]);
+  for (const file of files) assert.equal(await fs.readFile(library.file("sets", file), "utf8"), "keep");
+});
+
+test("reopening the last good set reads no other sets", async (t) => {
+  const library = await fresh();
+  t.after(() => fs.rm(library.home, { recursive: true, force: true }));
+  const name = await library.createSet();
+  await library.rememberSet(name);
+  const read = t.mock.method(fs, "readFile");
+  const last = await library.lastSet();
+  assert.equal(last.file, name);
+  assert.equal(last.set.name, "Untitled");
+  const files = read.mock.calls.map(({ arguments: [file] }) => file).filter((file) => path.dirname(file) === library.file("sets"));
+  assert.deepEqual(files, [library.file("sets", name)]);
 });
