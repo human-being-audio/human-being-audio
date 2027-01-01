@@ -232,7 +232,6 @@ Reachable, and left as they are. The reason is given for each.
 | `release.yml` and `bundle.yml` have no `queue: max`, so a third start replaces the one waiting | By reading | The owner edits these workflows |
 | A person's address deleted by hand in Resend comes back with the next daily run, for three days after an order | By run | Unsubscribing lasts and deleting does not. Remembering who was deleted means storing them. Unsubscribe first, delete after three days |
 | The release list can miss one row for up to a minute | By run, with the caches skewed by hand | Needs more than 100 releases and the row at a page's edge |
-| A bundle started by hand puts the queue watcher's own nightly start back a day | By run | The workflow's timer still starts it |
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
 | Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By reading | The buyer still reaches the files |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
@@ -824,6 +823,7 @@ Success and refusals are kept 60 s, other failures 5 s. When GitHub is down, a l
 | Machine | States | Invariant |
 |---|---|---|
 | Archive (`factory/release/archive.py`) | none, release, filled | a name never holds two contents; a half-uploaded file is replaced |
+| Nightly bundle check | waiting, due, running | Only a scheduled or nightly run resets its clock. A manual bundle blocks it while queued or running. |
 | Bundle (`factory/release/bundle.py`) | idle, planned, built, archived, listed | archived but not listed is delivered again under a new version |
 | Payloads (`factory/release/payloads.py`) | none, shelved, indexed | the index names only what is there; a half-uploaded one counts as none |
 

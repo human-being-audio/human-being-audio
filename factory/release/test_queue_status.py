@@ -649,6 +649,24 @@ class DailyTests(unittest.TestCase):
             queue_status.daily_due(self.case([daily(day - 1)], [daily(day, "failure")], queue=[])), ["store-watch.yml"]
         )
 
+    def test_a_manual_bundle_only_blocks_the_nightly_check_while_running(self):
+        day = queue_status.DAILY_MINUTES
+        for title in ("Qualify All Plugins on sale from main", "Deliver All Plugins 2027 from main"):
+            manual = daily(5)
+            manual.update(event="workflow_dispatch", title=title)
+            for status in ("queued", "in_progress", "completed"):
+                with self.subTest(title=title, status=status):
+                    runs = [dict(manual, status=status), daily(day)]
+                    self.assertEqual(
+                        queue_status.daily_due(self.case(runs, queue=[])),
+                        ["bundle.yml"] if status == "completed" else [],
+                    )
+            self.assertIn("24 hours ago", queue_status.daily_line("bundle.yml", [manual, daily(day)], NOW))
+            self.assertEqual(queue_status.daily_due(self.case([manual], queue=[])), [])
+            nightly = dict(manual, title="Keep All Plugins current")
+            self.assertEqual(queue_status.daily_due(self.case([manual, nightly, daily(day)], queue=[])), [])
+            self.assertEqual(queue_status.daily_due(self.case([], [manual, daily(day)], queue=[])), [])
+
     def test_one_running_or_waiting_unread_or_never_run_is_not_started(self):
         day = queue_status.DAILY_MINUTES
         for runs in (
@@ -696,7 +714,7 @@ class DailyTests(unittest.TestCase):
                 ("workflow", "run", "store-watch.yml", "-R", "o/r", "--ref", "main"),
             ],
         )
-        self.assertIn("Started bundle.yml, whose newest run on main started 26 hours ago.", printed.getvalue())
+        self.assertIn("Started bundle.yml, whose newest daily check on main started 26 hours ago.", printed.getvalue())
 
     def test_the_screen_says_when_each_daily_workflow_last_started(self):
         case = self.case([daily(25 * 60, "failure")], None)
