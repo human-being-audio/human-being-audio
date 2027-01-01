@@ -127,7 +127,7 @@ A retired product's code is deleted, and its final release is given away free to
 
 The bundle sells in yearly editions, paid once: **All Plugins 2027** holds every paid product whose `firstEdition` in `studio.json` is 2027 or earlier, which is every paid plug-in released so far and every one released during 2027. A product stays in every edition from its `firstEdition` on, so an edition's owners get each later version of its plug-ins. A plug-in first released in 2028 has `"firstEdition": 2028` and comes with All Plugins 2028 onwards. `store.bundle.edition` in `studio.json` names the edition on sale; the website sells it, and `bundle.py` and `store.py` default to it. Each edition is its own Polar product with its own downloadables benefit, keyed `edition-<year>` in `POLAR_BENEFITS` and in the website's `POLAR_PRODUCT_IDS`.
 
-Buyers of an All Plugins edition get one installer per platform holding every paid plug-in, and tick the ones they want: Installer's Installation Type screen on macOS (one preselected checkbox per plug-in), the components page on Windows. Each plug-in installs exactly what its own installer installs, in the same places and under the same macOS package identifiers and Windows uninstall entry, so a product's own installer and the bundle update and remove each other's copies. On Windows each plug-in gets its own entry in Installed apps. On Linux the archive holds one directory per plug-in and an `INSTALL.txt`.
+Buyers of an All Plugins edition get one installer per platform holding every paid plug-in in the edition plus the released free plug-ins from 2027 while the store is open, and tick the ones they want: Installer's Installation Type screen on macOS (one preselected checkbox per plug-in), the components page on Windows. Each plug-in installs exactly what its own installer installs, in the same places and under the same macOS package identifiers and Windows uninstall entry, so a product's own installer and the bundle update and remove each other's copies. On Windows each plug-in gets its own entry in Installed apps. On Linux the archive holds one directory per plug-in and an `INSTALL.txt`.
 
 1. Release each paid product first. The bundle takes every product in the edition's newest published release (its highest `<product>/vX.Y.Z` tag that is neither a draft nor a prerelease) and stops if one has none, unless dispatched with **allow-unreleased**, which leaves such products out and lists them in the run summary.
 2. In GitHub Actions open **All Plugins bundle**, select **Run workflow** on **main**, or run `gh workflow run bundle.yml -R human-being-audio/human-being-audio --ref main`. The edition defaults to the one on sale; pass `-f edition=2027` to rebuild an earlier edition's installers, for example after one of its products ships a fix. The version defaults to today's UTC date (`2026.12.2`); pass `-f version=2026.12.3` to make a second bundle the same day, since the store lists every delivered file by name.
@@ -462,6 +462,15 @@ require inspection. A receipt whose bundle is gone is deleted, and the installat
 upgrades at a fixed destination. These components are for local qualification only. Installer
 signing, notarization where applicable, notices, clean-machine installation, upgrade and removal checks,
 and retail Pro Tools validation still precede public distribution.
+
+### Test All Plugins from private AAX drafts
+
+After all products qualify on the same approved source, use
+`gh workflow run bundle.yml --ref main -f draft_source="$APPROVED_SHA" -f rebuild=true -f deliver=false`.
+Use the current product versions on main. This run includes released free products even before the storefront opens.
+It refuses partial editions, checks each private release record against its main workflow attestation and the approved
+source, then builds from that commit. It cannot deliver to the store. Test the resulting private staging installers
+before publishing individual releases. Free products retain their separate public downloads and need no paid benefit.
 
 ### Qualify a batch while main advances
 
