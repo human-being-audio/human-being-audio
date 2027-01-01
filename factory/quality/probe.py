@@ -3,6 +3,7 @@
 
 python3 factory/quality/probe.py "$TMPDIR/try.cpp"                     the headers of modules/ and every product
 python3 factory/quality/probe.py "$TMPDIR/try.cpp" --product diptych   and Diptych's core and engine linked in
+python3 factory/quality/probe.py "$TMPDIR/try.cpp" --compiler ftlc     optional fast build for a DSP experiment
 python3 factory/quality/probe.py modules/dsp/tests/GainTests.cpp        a file of Catch2 tests, with Catch2's main
 python3 factory/quality/probe.py "$TMPDIR/try.cpp" --check             only compile it, as CI's clang does: clang 22,
                                                                        warnings, and what [[clang::nonblocking]] may call
@@ -52,9 +53,13 @@ def sources(product: str) -> list[Path]:
     ]
 
 
+def uses_catch2(source: Path) -> bool:
+    return bool(re.search(r"#include\s*<catch2/", source.read_text(encoding="utf-8")))
+
+
 def catch2(source: Path, folder: Path) -> tuple[list[str], list[Path]]:
     """The includes and the source a file of Catch2 tests needs, from the version the build pins."""
-    if not re.search(r"#include\s*<catch2/", source.read_text(encoding="utf-8")):
+    if not uses_catch2(source):
         return [], []
     pinned = re.search(
         r"NAME Catch2\s+VERSION ([\d.]+)", (ROOT / "cmake/StudioDependencies.cmake").read_text(encoding="utf-8")
@@ -81,6 +86,19 @@ def check(source: Path, product: str | None) -> int:
         tests, _ = catch2(source, Path(folder))
         command = [clang, "-std=c++20", "-fsyntax-only", *sdk, *WARNINGS, *includes(product), *tests, str(source)]
         return subprocess.run(command, check=False).returncode
+
+
+def run_ftlc(source: Path, product: str | None, arguments: Sequence[str]) -> int:
+    ftlc = shutil.which("ftlc")
+    if not ftlc:
+        sys.exit("probe.py: ftlc not found on PATH. Install FTLC or omit --compiler ftlc to use Clang.")
+    with tempfile.TemporaryDirectory() as folder:
+        program = str(Path(folder) / "probe")
+        files = [source, *(sources(product) if product else [])]
+        command = [ftlc, "-j4", "-std=c++20", "-O2", *includes(product), *map(str, files), "-o", program]
+        if subprocess.run(command, check=False).returncode:
+            return 1
+        return subprocess.run([program, *arguments], check=False).returncode
 
 
 def run(source: Path, product: str | None, arguments: Sequence[str]) -> int:
@@ -110,11 +128,20 @@ def main(argv: Sequence[str]) -> int:
     parser.add_argument(
         "--product", choices=sorted(path.parent.parent.name for path in ROOT.glob("products/*/core/src"))
     )
-    parser.add_argument("--check", action="store_true", help="only compile it, as strictly as CI")
+    parser.add_argument(
+        "--compiler",
+        choices=("clang", "ftlc"),
+        default="clang",
+        help="Clang by default. FTLC is for standalone experiments only and does not enforce nonblocking checks.",
+    )
+    parser.add_argument("--check", action="store_true", help="only compile it, as strictly as CI with Clang")
     options = parser.parse_args(own.split("\0") if own else [])
+    if options.compiler == "ftlc" and (options.check or uses_catch2(options.source)):
+        parser.error("--check and Catch2 tests require Clang. Omit --compiler ftlc.")
     if options.check:
         return check(options.source, options.product)
-    return run(options.source, options.product, rest.split("\0") if rest else [])
+    execute = run_ftlc if options.compiler == "ftlc" else run
+    return execute(options.source, options.product, rest.split("\0") if rest else [])
 
 
 if __name__ == "__main__":
