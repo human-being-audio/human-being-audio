@@ -28,10 +28,13 @@ jobs:
         with:
           # The release tags: test_released_names.py reads the names a release newer than its fixture shipped.
           fetch-depth: 0
-          # Native jobs never read web/. A sparse checkout is also a blob-less clone, so its media is never downloaded.
+          # The bundle reads the listing switch. Leave the site's media out of the checkout.
           sparse-checkout: |
             /*
-            !/web/
+            !/web/*
+            /web/lib/
+            !/web/lib/*
+            /web/lib/listing.ts
           sparse-checkout-cone-mode: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
