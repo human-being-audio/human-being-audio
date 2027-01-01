@@ -833,8 +833,10 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             } else if (newEpoch)
                 discontinuity(i);
         }
-        if (key.panic)
-            resources.pads.letGo(); // stopped or playing
+        if (key.panic) {
+            resources.pads.letGo();
+            gate.unlatch();
+        }
         const auto raw = resources.cutter.rawInputFrame(*rendered);
         if (!raw) {
             failStream();

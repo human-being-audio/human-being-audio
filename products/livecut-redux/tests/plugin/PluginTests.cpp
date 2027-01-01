@@ -664,7 +664,12 @@ TEST_CASE("Play Held with Latch holds after the note lets go", "[plugin][play]")
     CHECK(session.processor->getCutter().isCutting());
     CHECK(session.processor->telemetry.read().engaged);
     // Unlatched, it lets go at the next beat: from there (and the fade) the input passes, exactly.
-    setParam(*session.processor, P::latch, 0.0f);
+    const bool panic = GENERATE(false, true);
+    if (panic) {
+        session.play(beat / 4, message(juce::MidiMessage::allSoundOff(1)));
+        CHECK(session.processor->getCutter().isCutting());
+    } else
+        setParam(*session.processor, P::latch, 0.0f);
     session.play(2 * beat - session.frame % beat + 512);
     const auto start = session.frame;
     const auto out = session.play(beat);
@@ -716,7 +721,8 @@ TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again
         session.head.info.setIsLooping(false);
         session.play(beat / 4);
         REQUIRE(session.ppq == Catch::Approx(1.75));
-        session.play(beat, {}, false);
+        const bool panic = GENERATE(false, true);
+        session.play(beat, panic ? message(juce::MidiMessage::allNotesOff(1)) : juce::MidiBuffer{}, false);
         const bool changeMode = GENERATE(false, true);
         if (changeMode) {
             setParam(processor, P::mode, 1.f);
@@ -724,7 +730,12 @@ TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again
             REQUIRE(processor.activeMode() == livecut::ProcessingMode::studio);
             session.play(processor.getLatencySamples());
         }
-        cutsFromTheNextUnit();
+        if (panic) {
+            session.play(beat);
+            CHECK_FALSE(processor.getCutter().isCutting());
+            CHECK_FALSE(processor.telemetry.read().engaged);
+        } else
+            cutsFromTheNextUnit();
     }
 }
 
