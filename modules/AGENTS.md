@@ -177,6 +177,7 @@ What `modules/` holds, for finding a class, helper or test probe before writing 
   - shared timing, cancellation, stereo output, notes that outlast their keys, release tails and fades for offline WAV exports (`stereo_bounce.h`, in `hba_host_core`)
   - the probes the products' plug-in tests share are `hba_plugin_host_testing`, under `modules/plugin-host/testing/include`, which only tests link:
     - a session an earlier release saved, read from `factory/release/fixtures` (`recall_fixture.h`)
+    - a WAV export held in progress while a test makes a second request (`pending_wav.h`: `PendingWav`)
     - one key held on two channels, let go of in either order, and a release of a key nobody holds (`held_keys_probe.h`: `heldKeyFaults`, which every effect with a key runs)
     - a chord held on an instrument's stage through a host's reset and a new prepare (`held_touch_probe.h`: `heldTouchFaults`, which every instrument whose Touch Play plays notes runs)
     - the message thread run until what a test waits for holds (`message_thread.h`)

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include <hba/host/pending_wav.h>
 #include "PluginEditor.h"
 #include "PluginModel.h"
 #include "PluginProcessor.h"
@@ -872,8 +873,11 @@ TEST_CASE("Dragging a resampled file that is gone bounces it again", "[plugin][e
     model.resample();
     REQUIRE(rendered());
     REQUIRE(proc.resampler.file().deleteFile());
-    model.dragResampledFile();
-    CHECK(model.resampleState() == ResampleState::rendering);
+    {
+        const hba::host::PendingWav pending(proc.resampler);
+        model.dragResampledFile();
+        CHECK(model.resampleState() == ResampleState::rendering);
+    }
     REQUIRE(rendered());
     CHECK(proc.resampler.file().deleteFile());
 }
@@ -899,8 +903,11 @@ TEST_CASE("A bounce keeps the note it was made from while others play, and the n
     const auto bounceWhilePlaying = [&](int note) {
         play(note);
         const int sounding = ln::soundingMidiFor(note, proc.currentParams());
-        model.resample();
-        REQUIRE(model.resampleState() == ln::ui::ResampleState::rendering);
+        {
+            const hba::host::PendingWav pending(proc.resampler);
+            model.resample();
+            REQUIRE(model.resampleState() == ln::ui::ResampleState::rendering);
+        }
         REQUIRE(hba::host::runMessageThreadUntil(
             [&] {
                 play(43);

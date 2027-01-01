@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+#include <hba/host/pending_wav.h>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -672,8 +673,11 @@ TEST_CASE("Dragging a bounce whose file is gone renders it again", "[plugin][exp
         model.startBounce();
         REQUIRE(bounceReaches(model, BounceState::ready, [](int) {}));
         REQUIRE(proc->bouncer.file().deleteFile());
-        model.dragBouncedWav();
-        CHECK(model.bounceState() == BounceState::rendering);
+        {
+            const hba::host::PendingWav pending(proc->bouncer);
+            model.dragBouncedWav();
+            CHECK(model.bounceState() == BounceState::rendering);
+        }
         REQUIRE(bounceReaches(model, BounceState::ready, [](int) {}));
         CHECK(proc->bouncer.file().existsAsFile());
     }

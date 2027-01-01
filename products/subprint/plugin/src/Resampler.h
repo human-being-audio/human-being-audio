@@ -47,6 +47,7 @@ class Resampler {
     bool plays(const ExportRequest& request) const noexcept;
 
   private:
+    friend class hba::host::PendingWav;
     hba::host::OfflineWavWorker<ExportRequest, ui::ResampleState> worker_;
     ExportRequest made_;
     int note_ = -1;

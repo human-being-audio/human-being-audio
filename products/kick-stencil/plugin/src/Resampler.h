@@ -42,6 +42,7 @@ class Resampler {
     juce::File file() const { return worker_.file(); }
 
   private:
+    friend class hba::host::PendingWav;
     hba::host::OfflineWavWorker<ExportRequest, ui::ExportState> worker_;
     ui::ExportKind kind_ = ui::ExportKind::hit;
     std::uint64_t key_ = 0;

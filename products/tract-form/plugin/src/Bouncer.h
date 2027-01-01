@@ -35,6 +35,7 @@ class Bouncer {
     juce::File file() const { return worker_.file(); }
 
   private:
+    friend class hba::host::PendingWav;
     static std::vector<float> renderAudio(const BounceRequest& req, const hba::host::RenderCancel& cancel);
 
     hba::host::OfflineWavWorker<BounceRequest, ui::BounceState> worker_;
