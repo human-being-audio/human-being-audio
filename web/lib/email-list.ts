@@ -16,6 +16,9 @@ export { normalizeEmail } from "./email-input.ts";
 // The slug of the unticked checkbox the owner adds to every product's checkout in Polar.
 export const OPT_IN_FIELD = "email-updates";
 export const SIGNING_SECRET_MIN = 32;
+export const LINK_RECOVERY =
+  "Check our latest email or sign up again. We send one link per inbox per day. If you already asked today, try again tomorrow.";
+
 export const TOKEN_DAYS = 3;
 
 export const DAY_MS = 86_400_000;

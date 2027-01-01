@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { LINK_RECOVERY } from "../../../lib/email-list.ts";
 import { pageMeta } from "../../../lib/metadata.ts";
 import { emailListOn, tokenCheck } from "../../../server/email-list.ts";
 import { run } from "../../../server/runtime.ts";
@@ -28,11 +29,10 @@ interface ConfirmPageProps {
 // The link in the confirmation mail opens this page, and its button joins the list: opening the
 // link alone, as a mail scanner does, adds no one.
 const ConfirmPage = async ({ searchParams }: ConfirmPageProps) => {
-  // Before the link's query is read, so a build without the list prerenders the 404.
+  const { token } = await searchParams;
   if (!(await run(emailListOn))) {
     notFound();
   }
-  const { token } = await searchParams;
   const check = await run(tokenCheck(token));
   return (
     <main className="page" id="main">
@@ -48,7 +48,7 @@ const ConfirmPage = async ({ searchParams }: ConfirmPageProps) => {
                   email a month, plus one when a new plugin comes out.
                 </>
               ) : (
-                "Sign up again and we’ll send you a new link."
+                LINK_RECOVERY
               )}
             </p>
           </header>

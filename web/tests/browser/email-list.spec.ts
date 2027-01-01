@@ -10,6 +10,12 @@ import type { Page } from "@playwright/test";
 import { Effect } from "effect";
 
 import { PRODUCTS } from "../../lib/catalog.ts";
+import {
+  confirmLink,
+  DAY_MS,
+  signToken,
+  TOKEN_DAYS,
+} from "../../lib/email-list.ts";
 import { pluginPath } from "../../lib/structured-data.ts";
 import { emailListOn } from "../../server/email-list.ts";
 import { contrastOf, fitsTheScreen, runSequentially } from "./helpers.ts";
@@ -175,6 +181,38 @@ test.describe("when the email list is configured", () => {
     if (child.exitCode === null) {
       child.kill("SIGKILL");
     }
+  });
+
+  test("a list enabled at runtime accepts a valid link and still waits for Confirm", async ({
+    page,
+  }) => {
+    const email = "subscriber@example.test";
+    const secret = TEST_LIST_ENV.EMAIL_SIGNING_SECRET;
+    await page.goto(
+      confirmLink(configuredUrl, signToken(email, secret, Date.now()))
+    );
+    await expect(page.getByRole("button", { name: "Confirm" })).toBeVisible();
+    await expect(page.locator("main")).toContainText(email);
+    const past = Date.now() - (TOKEN_DAYS + 2) * DAY_MS;
+    await page.goto(confirmLink(configuredUrl, signToken(email, secret, past)));
+    await expect(
+      page.getByRole("heading", { name: "That link has expired" })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Confirm" })).toHaveCount(0);
+    await expect(page.locator("main")).not.toContainText(email);
+  });
+
+  test("recovery explains the daily limit on both pages", async ({ page }) => {
+    const check = async (route: string) => {
+      await page.goto(`${configuredUrl}${route}`);
+      await expect(page.locator("main")).toContainText(
+        "one link per inbox per day"
+      );
+      await expect(page.locator("main")).toContainText("tomorrow");
+    };
+    await check("/email/confirm?token=broken");
+    await check("/email?status=invalid");
+    await check("/email?status=expired");
   });
 
   test("starts empty, masks input with caret preservation, completes domains, rescues typos and clears cleanly", async ({

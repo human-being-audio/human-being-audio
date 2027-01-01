@@ -234,7 +234,6 @@ Reachable, and left as they are. The reason is given for each.
 | The release list can miss one row for up to a minute | By run, with the caches skewed by hand | Needs more than 100 releases and the row at a page's edge |
 | A bundle started by hand puts the queue watcher's own nightly start back a day | By run | The workflow's timer still starts it |
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
-| "Expired" and "invalid" promise a new link that a second request on the same day does not send | By reading | One mail an inbox a day is deliberate |
 | Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By reading | The buyer still reaches the files |
 | A showcase clip that fails to load stops with no message | By reading | Small |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
@@ -752,7 +751,7 @@ When a ready file is out of date is each product's own question:
 
 ### The email list
 
-`web/server/email-list.ts`, `web/server/resend.ts`. **Invariants.** One mail an inbox a UTC day. No answer tells whether an address was known. Only a signed, unexpired token adds one. A purchase never resubscribes anyone. One draft a month.
+`web/server/email-list.ts`, `web/server/resend.ts`. **Invariants.** One mail an inbox a UTC day. Both pages read the list setting at request time and explain the daily limit on a bad link. No answer tells whether an address was known. Only a signed, unexpired token adds one. A purchase never resubscribes anyone. One draft a month.
 
 | From | Event | Guard | To |
 |---|---|---|---|
