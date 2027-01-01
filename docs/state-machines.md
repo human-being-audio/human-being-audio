@@ -726,6 +726,7 @@ When a ready file is out of date is each product's own question:
 | Machine | States | Invariant |
 |---|---|---|
 | Startup | remembered, fallback, new | Try the remembered set first. Stop at the first readable set. With no set files, restore the starter without replacing edited scenes. |
+| Scene pads | space on the layer, full | New scenes fill the first free note from 60 through 127. A full layer still allows edits and cuts. |
 | Set name | saved, editing | Escape discards the draft. Enter or leaving the field saves a changed, nonempty name. |
 | Claude's job | idle, working, checking, done, failed, stopped | one at a time; a stop reaches the check too; a late job fills only its own draft |
 | Export | idle, working, done, failed, stopped | settings stay fixed while exporting. Changing them clears the last result. A stop ends the export and a failure keeps the last video |

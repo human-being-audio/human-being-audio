@@ -25,7 +25,7 @@ await fs.writeFile(path.join(home, "sets/a-plain.json"), JSON.stringify(setOf("P
 await fs.writeFile(path.join(home, "sets/b-stuck.json"), JSON.stringify(setOf("Stuck", "plain", "stuck")));
 
 const software = process.env.STAGE_SOFTWARE ? ["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader"] : [];
-const app = await electron.launch({ args: ["--use-mock-keychain", ...software, here], env: { ...process.env, STAGE_HOME: home, STAGE_DATA: data } });
+const app = await electron.launch({ args: ["--use-mock-keychain", ...software, here], env: { ...process.env, ANTHROPIC_API_KEY: "sk-ant-test", STAGE_HOME: home, STAGE_DATA: data } });
 const page = await app.firstWindow();
 const engine = () => page.frames().find((frame) => frame.url().startsWith("stage://output/index.html"));
 const until = async (what, seconds, ask) => {
@@ -70,6 +70,48 @@ try {
     await field.fill("Plain");
     await field.press("Tab");
     await until("Tab saves the name", 5, async () => (await saved()) === "Plain");
+  });
+  await check("a layer fills the last playable gap and leaves a full layer unchanged", async () => {
+    const full = setOf("Full", "plain");
+    const scenes = full.layers[0].scenes;
+    for (let note = 60; note <= 127; ++note) if (note !== 75) scenes[note] = scenes[60];
+    const file = path.join(home, "sets/full.json");
+    await fs.writeFile(file, JSON.stringify(full));
+    try {
+      const saved = await page.evaluate(async () => {
+        await window.stage.call("set:open", { file: "full.json" });
+        const add = { layer: 0, url: "/home/library/scenes/plain.html" };
+        await window.stage.call("set:assign", add);
+        await window.stage.call("set:assign", add);
+        await window.stage.call("set:assign", { ...add, note: 128 });
+        return (await window.stage.call("set:get")).layers[0].scenes;
+      });
+      scenes[75] = scenes[60];
+      assert.deepEqual(saved, scenes);
+      assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")).layers[0].scenes, scenes);
+      await page.reload();
+      await page.getByText("Layer full. Choose another layer to add a scene.").waitFor({ timeout: 5000 });
+      assert.equal(await page.getByLabel("Add a scene to Back").count(), 0);
+      const prompt = page.locator(".prompt input").first();
+      await prompt.waitFor({ timeout: 5000 });
+      assert.ok(await prompt.isDisabled());
+      const pads = page.locator(".pad[aria-pressed]");
+      await pads.first().click();
+      assert.ok(await page.getByLabel("Change plain").isEnabled());
+      await pads.nth(1).click();
+      assert.ok(await page.getByLabel("Make a cut from plain to plain").isEnabled());
+      await page.getByRole("button", { name: "Library" }).click();
+      const tile = page.getByRole("button", { name: "plain, add to Back", exact: true });
+      await tile.waitFor({ timeout: 5000 });
+      assert.ok(await tile.isDisabled());
+      await page.locator(".layer-name").nth(1).click();
+      assert.ok(await page.getByRole("button", { name: "plain, add to Front", exact: true }).isEnabled());
+    } finally {
+      await page.evaluate(() => window.stage.call("set:open", { file: "a-plain.json" }));
+      await fs.rm(file);
+      await page.reload();
+      await until("the original set", 20, playing);
+    }
   });
   await check("the picture comes back when the graphics process dies", async () => {
     await mark();

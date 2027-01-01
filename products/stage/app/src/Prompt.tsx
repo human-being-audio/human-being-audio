@@ -28,7 +28,7 @@ export function Prompt({ placeholder, busy, onSubmit, children }: { placeholder:
   );
 }
 
-export function Making({ draft, names, keepLabel, onKeep, onDiscard }: { draft: Draft; names: Map<string, Item>; keepLabel: string; onKeep(): void; onDiscard(): void }) {
+export function Making({ draft, names, keepLabel, onKeep, onDiscard }: { draft: Draft; names: Map<string, Item>; keepLabel: string | null; onKeep(): void; onDiscard(): void }) {
   const { made } = draft;
   if (!made) {
     const last = draft.events.at(-1);
@@ -48,7 +48,7 @@ export function Making({ draft, names, keepLabel, onKeep, onDiscard }: { draft: 
         {made.kind === "cuts" && <Check ok={(checks?.errors?.length ?? 1) === 0}>Compiles</Check>}
         <Check ok={checks?.sameTwice === true}>Same every render</Check>
         <code>{Math.round(made.seconds)} s</code>
-        <div className="actions"><button onClick={onDiscard}>Discard</button><button className="primary" onClick={onKeep}>{keepLabel}</button></div>
+        <div className="actions"><button onClick={onDiscard}>Discard</button><button className="primary" disabled={keepLabel === null} onClick={onKeep}>{keepLabel ?? "Layer full"}</button></div>
       </div>
     </div>
   );

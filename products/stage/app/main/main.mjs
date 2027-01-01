@@ -15,6 +15,7 @@ import { app, BrowserWindow, ipcMain, powerMonitor, safeStorage, session, shell 
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startHub } from "./hub.mjs";
+import { freePads } from "./pads.mjs";
 import { openLibrary } from "./library.mjs";
 import { createChecker, createCutChecker } from "./check.mjs";
 import { openClaude } from "./claude.mjs";
@@ -111,11 +112,11 @@ app.whenReady().then(async () => {
       return { file: setFile, ...set };
     },
     "library:list": () => library.list(),
-    // Put a scene on a pad: the note given, or the lowest free one from C3 up.
     async "set:assign"({ layer, note, url }) {
       const scenes = set.layers[layer].scenes;
-      let target = note ?? 60;
-      while (note === undefined && scenes[target]) target += 1;
+      const target = note ?? freePads(scenes)[0];
+      // Older sets can have pads above G8. Their scenes can still be edited.
+      if (!Number.isInteger(target) || (target < 0 || target > 127) && !Object.hasOwn(scenes, target)) return { file: setFile, ...set };
       scenes[target] = url;
       await library.writeSet(setFile, set);
       return { file: setFile, ...set };
