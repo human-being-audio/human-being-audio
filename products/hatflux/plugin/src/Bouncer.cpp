@@ -13,8 +13,6 @@ Bouncer::Bouncer() : worker_("HatfluxWavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
     const auto target = hba::host::exportFile("Hatflux", presetName, ".wav");
-    if (target == juce::File{})
-        return false;
     return worker_.start(req, target, hba::host::StereoBounce::rate(req.sampleRate));
 }
 

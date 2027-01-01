@@ -44,11 +44,12 @@ public:
         phase = 0.0;
         currentState = requested ? State::waiting : State::live;
     }
+    static bool keepsBar(double shiftBeats) noexcept HBA_NONBLOCKING { return std::abs(shiftBeats) < 1.0e-3; }
     // The host went back round its loop, its place in the bar moved by `shiftBeats`. What is held plays on, in time
     // with it, and a bar that kept its place is whole at its end: in a loop of one bar no other ever is.
     void loopedBack(double shiftBeats) noexcept HBA_NONBLOCKING {
         recording = false;
-        seamless = std::abs(shiftBeats) < 1.0e-3;
+        seamless = keepsBar(shiftBeats);
         if (!seamless)
             dropBar();
         if (frozen()) {

@@ -182,11 +182,15 @@ template <typename RequestT, typename StateT> class OfflineWavWorker final : pri
         const juce::ScopedLock guard(lock_);
         if (isThreadRunning())
             return false;
+        const std::uint64_t gen = generation_.fetch_add(1, std::memory_order_acq_rel) + 1u;
+        activeGen_.store(gen, std::memory_order_release);
+        if (target == juce::File{}) {
+            state_.store(StateT::failed, std::memory_order_release);
+            return false;
+        }
         request_ = request;
         target_ = uniqueExportFile(target);
         sampleRate_ = sampleRate;
-        const std::uint64_t gen = generation_.fetch_add(1, std::memory_order_acq_rel) + 1u;
-        activeGen_.store(gen, std::memory_order_release);
         state_.store(StateT::rendering, std::memory_order_release);
         if (startThread())
             return true;

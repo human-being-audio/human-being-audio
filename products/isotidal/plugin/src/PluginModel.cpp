@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <exception>
+#include <utility>
 #include <vector>
 
 namespace so {
@@ -57,15 +59,28 @@ void PluginModel::chooseImage() {
 }
 
 void PluginModel::importFile(juce::File file) {
-    revision_ = processor_.images.revision();
-    pending_ = ++next_;
-    status_ = "Analysing…";
-    analysis_.request({std::move(file), pending_});
+    auto& job = processor_.imageImport;
+    job.revision = processor_.images.revision();
+    if (!job.analysis) {
+        using Import = PluginProcessor::ImageImport;
+        try {
+            job.analysis.emplace([](const Import::Request& req) {
+                return std::make_shared<Import::Result>(Import::Result{loadImage(req.file), req.id});
+            });
+        } catch (const std::exception&) {
+            job.status = "Could not start analysis. Try again.";
+            return;
+        }
+    }
+    job.pending = ++job.next;
+    job.status = "Analysing…";
+    job.analysis->request({std::move(file), job.pending});
 }
 
 void PluginModel::setImage(ImagePtr next) {
-    pending_ = 0;
-    status_.clear();
+    auto& job = processor_.imageImport;
+    job.pending = 0;
+    job.status.clear();
     if (next == image())
         return;
     beginEdit();
@@ -77,17 +92,24 @@ void PluginModel::setImage(ImagePtr next) {
 }
 
 void PluginModel::refreshVisuals() {
-    if (!status_.empty() && revision_ != processor_.images.revision()) {
-        status_.clear();
-        pending_ = 0;
+    auto& job = processor_.imageImport;
+    if (!job.status.empty() && job.revision != processor_.images.revision()) {
+        job.status.clear();
+        job.pending = 0;
     }
-    if (pending_ && !editing()) {
-        if (const auto ready = analysis_.latest(); ready && ready->id == pending_) {
-            pending_ = 0;
-            if (ready->data.image)
-                setImage(ready->data.image);
-            else
-                status_ = ready->data.error;
+    if (job.analysis && !editing()) {
+        if (job.analysis->failed()) {
+            job.analysis.reset();
+            if (std::exchange(job.pending, 0))
+                job.status = "Could not analyse this file. Try again.";
+        } else if (const auto ready = job.analysis->latest(); ready && ready->id == job.next) {
+            job.analysis.reset();
+            if (std::exchange(job.pending, 0)) {
+                if (ready->data.image)
+                    setImage(ready->data.image);
+                else
+                    job.status = ready->data.error;
+            }
         }
     }
     visuals_ = processor_.telemetry.read();

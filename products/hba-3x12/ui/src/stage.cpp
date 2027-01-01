@@ -68,7 +68,8 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
                         return std::string("Audition chord, ") + chordNames[static_cast<std::size_t>(touch_.chord())];
                     if (ci == barsChip)
                         return "Export length, " + lengthLabel();
-                    return "Bounce and drag WAV stem";
+                    return ctx_.model.bounceState() == BounceState::failed ? "WAV failed. Retry bounce"
+                                                                           : "Bounce and drag WAV stem";
                 },
                 [this, ci]() { activateChip(ci); });
             spot->setRow(&chipRow_);
@@ -537,7 +538,7 @@ class HarmonicField final : public visage::Frame, public Live, public hba::ui::T
                 wavPressed_ = true;
                 wavDragged_ = false;
                 wavPressAt_ = e.position;
-                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
+                if (ctx_.model.bounceState() == BounceState::idle)
                     ctx_.model.prepareWavBounce(false);
                 redraw();
                 return;

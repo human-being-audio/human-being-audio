@@ -40,12 +40,16 @@ class PadKeys {
                     last = i;
         }
     }
-    void clear() noexcept HBA_NONBLOCKING {
+    void releaseKeys() noexcept HBA_NONBLOCKING {
         notes = {};
         keys = {};
         held = 0;
+    }
+    void clear() noexcept HBA_NONBLOCKING {
+        releaseKeys();
         panic = true;
     }
+    bool pendingPanic() const noexcept HBA_NONBLOCKING { return panic; }
     PadInput take(float pressure, float slide) noexcept HBA_NONBLOCKING {
         auto key = keys[last];
         const PadInput input{key.time ? static_cast<int>(last % 8) : -1,

@@ -74,7 +74,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                                kChordNames[touch_.chord()];
                     if (ci == 1)
                         return touch_.held() ? "Hold audition chord, on" : "Hold audition chord, off";
-                    return "Bounce and drag WAV stem";
+                    return ctx_.model.bounceState() == BounceState::failed ? "WAV failed. Retry bounce"
+                                                                           : "Bounce and drag WAV stem";
                 },
                 [this, ci]() { activateChip(ci); });
             spot->setRow(&chipRow_);
@@ -365,6 +366,8 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 if (bState == BounceState::rendering) {
                     label = "BOUNCING…";
                     active = true;
+                } else if (bState == BounceState::failed) {
+                    label = "RETRY WAV";
                 } else if (bState == BounceState::ready) {
                     label = "DRAG WAV ↗";
                     active = true;
@@ -474,7 +477,7 @@ class WavetablePrismCanvas final : public visage::Frame, public Live {
                 wavPressed_ = true;
                 wavDragged_ = false;
                 wavPressAt_ = e.position;
-                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
+                if (ctx_.model.bounceState() == BounceState::idle)
                     ctx_.model.prepareWavBounce(false);
                 redraw();
                 return;

@@ -57,8 +57,7 @@ void PhrasePads::resync(std::int64_t frame) noexcept HBA_NONBLOCKING {
         reset(frame);
         return;
     }
-    if (active >= 0 && active == manual)
-        latchedFrom = lastIndex + 1 - phase;
+    latchedFrom = latchOrigin();
     const int latched = release ? -1 : manual, waiting = queued, key = lastKey;
     const unsigned strike = lastStrike;
     reset(frame);
@@ -66,6 +65,17 @@ void PhrasePads::resync(std::int64_t frame) noexcept HBA_NONBLOCKING {
     queued = waiting;
     lastKey = key;
     lastStrike = strike;
+}
+
+void PhrasePads::resumeLatch(const PhrasePads& source) noexcept HBA_NONBLOCKING {
+    if (!source.on || source.settings.choice(P::padTrigger) != 1 || source.release || source.manual < 0)
+        return;
+    configure(source.settings);
+    manual = source.manual;
+    latchedFrom = source.latchOrigin();
+    strength = source.strength;
+    lastKey = source.lastKey;
+    lastStrike = source.lastStrike;
 }
 
 void PhrasePads::letGo() noexcept HBA_NONBLOCKING {

@@ -2,8 +2,6 @@
 #pragma once
 
 #include "PluginProcessor.h"
-#include "ImageLoader.h"
-#include <hba/host/latest_render.h>
 #include "so/ui/model.h"
 
 #include <hba/host/studio_plugin_model.h>
@@ -30,7 +28,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
     void importFile(juce::File file);
     void chooseImage() override;
     void clearImage() override { setImage({}); }
-    std::string importStatus() const override { return status_; }
+    std::string importStatus() const override { return processor_.imageImport.status; }
     bool dropHover = false;
     bool dropping() const override { return dropHover; }
     PluginProcessor::HistorySnapshot captureSnapshot() const override;
@@ -56,19 +54,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
         invalidateRest();
     }
 
-    struct Request {
-        juce::File file;
-        std::uint64_t id = 0;
-    };
-    struct Result {
-        ImageResult data;
-        std::uint64_t id;
-    };
     std::unique_ptr<juce::FileChooser> chooser_;
-    std::uint64_t next_ = 0, pending_ = 0, revision_ = 0;
-    std::string status_;
-    hba::host::LatestRender<Request, Result> analysis_{
-        [](const Request& req) { return std::make_shared<Result>(Result{loadImage(req.file), req.id}); }};
     BounceRequest bounceRequest() const;
     std::optional<BounceRequest> prepared_;
     bool missingFile_ = false;

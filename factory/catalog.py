@@ -36,7 +36,11 @@ Stage = Literal["released", "development", "experiment"]
 PlatformKey = Literal["macos", "windows", "linux"]
 
 
-class CompanionRecord(TypedDict):
+class _CompanionOptional(TypedDict, total=False):
+    artifacts: str
+
+
+class CompanionRecord(_CompanionOptional):
     name: str
     bundle: str
     pluginCode: str

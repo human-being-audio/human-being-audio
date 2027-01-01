@@ -102,7 +102,7 @@ runs:
         import sys
         sys.path.insert(0, sys.argv[1])
         import release
-        for p in release.plugins(release.product(sys.argv[2])):
+        for p in release.validation_plugins(release.product(sys.argv[2])):
             art = "build/ci/" + p["artifacts"]
             print(p["name"], art, sep="\t")
         PY
@@ -123,7 +123,7 @@ runs:
         import sys
         sys.path.insert(0, sys.argv[1])
         import release
-        for p in release.plugins(release.product(sys.argv[2])):
+        for p in release.validation_plugins(release.product(sys.argv[2])):
             art = "build/ci/" + p["artifacts"]
             print(p["name"], art, ",".join(p["formats"]), sep="\t")
         PY
@@ -145,7 +145,7 @@ runs:
         import sys
         sys.path.insert(0, sys.argv[1])
         import release
-        for p in release.plugins(release.product(sys.argv[2])):
+        for p in release.validation_plugins(release.product(sys.argv[2])):
             if "AU" in p["formats"]:
                 print("build/ci/" + p["artifacts"] + "/AU/" + p["name"] + ".component")
         PY

@@ -33,6 +33,8 @@ public:
     // but keeps a latched Hold so the next process() reopens at once when Hold
     // is still on.
     void resync() noexcept HBA_NONBLOCKING;
+    // Leave a running cut to release on its beat or bar, with the usual fade.
+    void unlatch() noexcept HBA_NONBLOCKING { latch = false; }
     // A switch from Classic over cuts in progress: an armed release at full
     // gain, as if a finger had just lifted, so the cuts carry on to the
     // boundary and fade rather than cutting to the input.

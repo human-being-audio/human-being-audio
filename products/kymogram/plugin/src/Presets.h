@@ -15,12 +15,15 @@ namespace vn {
 
 using CurveStore = hba::host::CurveStore<kModCount>;
 
+class SampleStore;
+
 struct PresetTraits {
     using Preset = vn::Preset;
     struct Stores {
         juce::AudioProcessorValueTreeState& state;
         CurveStore& curves;
         RouteStore& routes;
+        SampleStore& samples;
     };
     static constexpr const char* nameProperty = "KymogramPresetName";
     static constexpr std::string_view opening = "";

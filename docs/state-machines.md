@@ -99,7 +99,7 @@ Ranked by what the fault costs a player, then by how many products share it and 
 | A preview can't be stopped or started under bypass | Bypass the plug-in with a preview playing | By run: the button said Stop beside "Preview stopped." |
 | The account says it holds a key the vault does not | The key removed by another plug-in format before the first request | By run: three attempts, three failed reads |
 
-**Fix.** `Book::amend` changes the song in place without clearing its history. Recovered takes are a queue. A review waits on the processor until it is answered. The preview rests at the message thread's word. `Account::key` asks whether the key exists whenever it has not read it itself.
+**Fix.** `Book::amend` changes the song in place without clearing its history. Recovered takes are a queue. A review waits on the processor until it is answered. The preview rests at the message thread's word. Undo and Redo hold the processor state lock through output selection and song amendment, then notify the host outside it. `Account::key` asks whether the key exists whenever it has not read it itself.
 
 **Tests.** `products/afterbar/tests/ClipTests.cpp`, `products/afterbar/tests/ComposerTests.cpp` and `products/afterbar/tests/AccountTests.cpp`: the five cases tagged for these.
 
@@ -112,7 +112,7 @@ Ranked by what the fault costs a player, then by how many products share it and 
 | A bar tile clicked under bypass plays when the bypass ends | Click a tile while bypassed | By run: silent for 10 s, then 0.5 with nothing clicked |
 | A cut-off bar is marked complete | A slow bar above 192 kHz | By run: 4.35 s kept of a 5 s bar at 352.8 kHz |
 
-**Fix.** `PhrasePads` keeps what the player latched when the transport moves, as `PadGate::resync` already did for Cut. `StreamResources::appendContext` tells a loop's wrap from a seek, and `WetHold::loopedBack` carries on over it. Both bypass paths discard a waiting tile. `RollingBarCapture` remembers that it cut a bar.
+**Fix.** `PhrasePads` keeps what the player latched when the transport moves, as `PadGate::resync` already did for Cut. `StreamResources::appendContext` tells a loop's wrap from a seek, and `WetHold::loopedBack` carries on over it. A stopped Mode swap keeps manual pad and Cut latches. All Notes Off releases both, even across a delayed swap. A seamless whole-bar wrap keeps the spectral stream warm. Both bypass paths discard a waiting tile. `RollingBarCapture` remembers that it cut a bar.
 
 **Decision.** The 0.4.0 notes say that looping drops held audio. The help text now shipped promises that Hold loops "in time with the host until off", and a one-bar loop could never keep that. So a loop is seamless. A stop, a seek or a change of meter still lets go.
 
@@ -143,7 +143,7 @@ An MPE controller, or two tracks playing one effect, can hold one pitch on two c
 | Kymogram: a loaded file is not the source | Close the editor while it loads | By run: loaded, with Source still on the old one |
 | A drag of a file since deleted does nothing | The system empties the temporary folder, or another copy of the plug-in clears old exports. Then drag | By run in Torus Glide, Subprint, Kick Stencil, HBA-3X12, Tract Form and Strike Body |
 
-**Fix.** Torus Glide's file is keyed by its tempo and rate as well. An offline Phase Weld engine (`EngineUse::offline`) never touches a bus. Subprint's bounce goes stale only once a change has held for 150 ms, as its siblings' do. A refused kit export offers nothing. An Undo leaves an unchanged image alone. The later of Kick Stencil's two exports replaces the first. Kymogram's store remembers a load no editor has acted on. A missing file is rendered again.
+**Fix.** Torus Glide's file is keyed by its tempo and rate as well. An offline Phase Weld engine (`EngineUse::offline`) never touches a bus. Subprint's bounce goes stale only once a change has held for 150 ms, as its siblings' do. A refused kit export offers nothing. An Undo leaves an unchanged image alone. The later of Kick Stencil's two exports replaces the first. Kymogram remembers the load but leaves a later program's Source selected. Isotidal keeps a pending analysis in the processor until an editor can apply it. A missing file is rendered again.
 
 **Tests.** In each product's `tests/plugin/PluginTests.cpp`:
 - Torus Glide: "A loop bounced at another tempo or sample rate…"
@@ -232,28 +232,18 @@ Reachable, and left as they are. The reason is given for each.
 | `release.yml` and `bundle.yml` have no `queue: max`, so a third start replaces the one waiting | By reading | The owner edits these workflows |
 | A person's address deleted by hand in Resend comes back with the next daily run, for three days after an order | By run | Unsubscribing lasts and deleting does not. Remembering who was deleted means storing them. Unsubscribe first, delete after three days |
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
-| Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By reading | The buyer still reaches the files |
+| Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By run with the second nonce | The buyer still reaches the files |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
-| A failed bounce looks like none was made, in Nitride, HBA-G96, Hatflux, Varactor, Vitrelith and Subprint | By reading | The words should match across the six, so it is one design change |
-| HBA-G96 tries a failed bounce again on every move of the mouse, and Nitride ignores an export folder it can't make | By reading | Goes with the row above |
-| Closing Isotidal's editor drops a running import | By reading | The worker belongs to the editor |
-| Kymogram: a host program picked after a load with the editor closed is switched to the loaded sample when it opens | By reading | Needs both, with the editor closed |
-| Subprint's print thread, and a Kindred job that throws, have nobody to tell | By reading | Needs memory to run out. The first would end the host, the second would show as working for good |
-| Varactor: two keys held in Mono, then Poly or Para: letting go of the sounding key leaves the other silent | By reading | Press again |
-| With every voice in use, a new key can take one from a latched chord | By reading | Something has to give way, and the quietest and oldest goes first |
-| A preset loaded into Kick Stencil while a double-click's second press is down can share its undo step | Suspected | No trigger found |
-| Stage: the page's clock after the Mac sleeps | Suspected | Testing it means putting the Mac to sleep |
-| Livecut Redux drops a latched pad when its Mode is swapped, which needs the host stopped | By reading | The stream is rebuilt whole |
-| Livecut Redux's Hold may not start in a one-bar loop with the spectral engine on | By reading | Its warm-up after a wrap drops the bar being recorded |
+| With every voice in use, a new key can take one from a latched chord | By run, 12 voices in use | Something has to give way, and the quietest and oldest goes first |
+| A preset loaded into Kick Stencil while a double-click's second press is down can share its undo step | By injecting a preset between the second press and the pattern write | No host trigger found during that synchronous call |
+| Stage: the page's clock after the Mac sleeps | Simulated resume passed | A real sleep and wake remain to check |
 | Livecut Redux's Hold, pressed again soon after its release, replays the earlier phrase | By run | Documented in the 0.4.0 notes |
-| Afterbar's `history()` does not take `stateLock` | Suspected | Needs a host that restores off the message thread between two lines |
-| Removing the last Afterbar with a vault prompt open may block the message thread | Suspected | Not reproduced |
-| Skewline's Key glides to centre on every release, and Diptych, Pole Field and Drive Braid hold it | By reading | In development. To be decided by ear |
-| Outside MPE, Hitglide and Torus Glide still keep one entry per pitch across channels | By reading | They play one line. Not reproduced |
-| Varactor's pedal does not hold arp or sequencer keys outside MPE, and it ignores a 17th key | By reading | A difference from HBA-3X12, not a hang |
-| HBA-3X12 and Tract Form forget keys still held when the host stops with the arp or pattern on | By reading | Press again |
-| Kymogram lets go of held notes on Mono ↔ Legato, where its siblings cross only to and from Poly | By run | Its comment says so |
-| A preset loaded during a drag takes the rest of the drag into its own step | By run | One Undo returns to the sound before both |
+| Removing the last Afterbar with a vault prompt open may block the message thread | By run, with a simulated 300 ms vault wait | The worker must finish before its plug-in can unload |
+| Skewline's Key glides to centre on every release, and Diptych, Pole Field and Drive Braid hold it | By run, releasing key 84 | To be decided by ear |
+| Outside MPE, Hitglide and Torus Glide still keep one entry per pitch across channels | By run, two note-ons and one release | They play one line |
+| Varactor's pedal does not hold arp or sequencer keys outside MPE, and it ignores a 17th key | By run | A difference from HBA-3X12, not a hang |
+| HBA-3X12 and Tract Form forget keys still held when the host stops with the arp or pattern on | By run | Press again |
+| A preset loaded during a drag takes the rest of the drag into its own step | By run | One Undo returns to the sound at the preset change. A second undoes the earlier drag |
 | Menu callbacks and typed values that outlive their control, a mouse drag while the editor closes, MIDI learn cancelled as a controller arrives | Suspected | No trigger found |
 
 ## Shared machines
@@ -410,7 +400,7 @@ HBA-3X12, Tract Form, Isotidal, Nitride, Vitrelith, Kymogram, HBA-G96, Varactor,
 | any | the host resets or prepares | | free, pedals up; a latched touch chord starts again |
 | releasing | the envelope ends | | free |
 
-Kymogram also lets go on Mono ↔ Legato. Subprint has its pad and drone as a gate beside the keys.
+Kymogram keeps the lead and its fallback key on Mono ↔ Legato. Varactor restores physically held keys when switching from Mono or Legato to Poly or Para, up to its voice limit. Subprint has its pad and drone as a gate beside the keys.
 
 ### The arpeggiator and patterns
 
@@ -507,7 +497,7 @@ Resolvent also latches the chord let go of within a short window. Prism Vein kee
 | Event | Guard | To |
 |---|---|---|
 | first input, start or stop, a jump, a changed Input Offset | | a new epoch |
-| the song goes back | it had reached the loop's end, in the same meter | a new epoch, marked as looped |
+| the song goes back | it had reached the loop's end, in the same meter | a new epoch, marked as looped. The spectral stream keeps its epoch on a seamless whole-bar wrap |
 | a fault | | silent until the next prepare or swap of Mode |
 
 ### Phrase pads
@@ -523,7 +513,7 @@ Resolvent also latches the chord let go of within a short window. Prism Vein kee
 | manual | key up | Hold | release armed |
 | queued | the Launch line | | manual |
 | release armed | the Release line, or the pattern ends (Once) | | auto, or resting |
-| manual, latched | a new epoch or a stop | | manual |
+| manual, latched | a new epoch, a stop or a stopped Mode or Spectral swap | | manual |
 | queued, or release armed | a new epoch or a stop | | not started / let go |
 | any | All Notes Off, Trigger or pad mode changed | | resting |
 
@@ -566,11 +556,12 @@ Resolvent also latches the chord let go of within a short window. Prism Vein kee
 
 | From | Event | Guard | To |
 |---|---|---|---|
-| idle, ready, failed | start | | rendering |
+| idle, ready | start | | rendering |
 | rendering | start | | refused |
 | rendering | invalidated | | rendering until the thread ends, then idle |
 | rendering | done | the same generation | ready |
 | rendering | nothing heard, an error or a throw | | failed |
+| failed | the player asks again | | rendering |
 | ready, failed | invalidated | | idle |
 | ready | dragged | the file is there / is gone | ready / rendering again (Isotidal says it is missing) |
 | any | destroyed | | cancelled and joined |
@@ -585,26 +576,28 @@ When a ready file is out of date is each product's own question:
 
 ### The newest request wins
 
-`modules/plugin-host/core/include/hba/host/latest_render.h`. Resting, pending, running, with the last result kept. A new request replaces the one pending. A job that throws leaves the old result and no word, so its owner must catch.
+`modules/plugin-host/core/include/hba/host/latest_render.h`. Resting, pending, running, with the last result kept. A new request replaces the one pending. A job that throws leaves the old result. The newest request reports failure until a new request clears it.
 
 ### Imports
 
 | Product | Where the job lives | A newer load, or a session | A failure |
 |---|---|---|---|
-| Kymogram | the processor | its token retires the older one | the old sample stays, the reason is shown |
-| Isotidal | the editor's model | retires it, unless the image did not change | the reason is shown |
+| Kymogram | the processor | a newer load retires the older one. A later preset keeps its Source | the old sample stays, the reason is shown |
+| Isotidal | the processor, applied by the next open editor | retires it, unless the image did not change | the reason is shown |
 | Hitglide, Kick Stencil, Pole Field, Subprint | none: loaded at once | | the old sample stays, the reason is returned |
 | HBA-G96 | none: loaded at once, one load or restore at a time | the last to start is the one kept | the same |
 
 ### Subprint's prints
 
-`products/subprint/plugin/src/PrintStore.cpp`. Idle, printing, ready. **Invariant.** The print heard changes only when the whole new chain is made.
+`products/subprint/plugin/src/PrintStore.cpp`. Idle, printing, ready, failed. **Invariant.** The print heard changes only when the whole new chain is made.
 
 | From | Event | Guard | To |
 |---|---|---|---|
 | any | print, stack | | printing, the old print still heard |
 | printing | an edit | rested 150 ms | the job replaced |
 | printing | a job ends | more are missing / the chain is whole | the next / ready |
+| printing | worker throws | current job | failed, last playable print kept, export unavailable |
+| failed | edit or new print | | recompute the chain |
 | any | step back, clear | | recomputed / idle |
 | any | a session, or the host goes offline | | waits up to 30 s for the chain |
 
@@ -619,9 +612,11 @@ When a ready file is out of date is each product's own question:
 | scanning | cancel | | idle |
 | any | a session | | every job retired, then recalled |
 | a kit | a pad changed, or a new sample rate | | building |
+| waiting for a scan, search, audition, build, sort, file or export | worker throws | newest request | stop waiting, report the failure and allow a retry |
 | building | done | its ticket | the new kit, with an unavailable mark on each pad whose read failed |
 | open map or Maps sheet | folder check completes | latest request | mark offline roots and their sounds, keeping playable pads |
 | unavailable pads | Retry | no build in progress | check folders and build the same kit, reusing decoded pads |
+| any | export the kit | output folder unavailable | failed, previous folder hidden until a new export succeeds |
 | any | export the kit | not building, prepared | running → finished or error |
 | any | export the kit | building, or audio stopped | refused, and nothing is offered |
 

@@ -221,6 +221,8 @@ class SubPhaseServo {
         leadRad_ = 0.0;
         missRe_ = 0.0;
         missIm_ = 0.0;
+        unsteady_ = startupDiscount_ = 1.0;
+        earlyRe_ = earlyIm_ = learnedAge_ = 0.0;
         rRe_ = 0.0;
         rIm_ = 0.0;
         eM_ = 0.0;
@@ -331,7 +333,12 @@ class SubPhaseServo {
         }
         const double trialLagRad = heldErrRad + leadRad_;
         stepUnitPhasor(trialRotRe_, trialRotIm_, std::cos(trialLagRad), std::sin(trialLagRad), slewAlpha_);
-        const double learnedRad = std::atan2(missIm_, missRe_);
+        // A tiny first reading has a full angle. Discount the part heard while the servo settles, then fade
+        // back to the undisturbed estimate over the third quarter of the three-second learning time.
+        if (gate > 0.0 && startupDiscount_ > 0.0)
+            startupDiscount_ = 1.0 - smoothstep01(0.5, 0.75, learnedAge_);
+        const double learnedRad =
+            std::atan2(missIm_ - startupDiscount_ * earlyIm_, missRe_ - startupDiscount_ * earlyRe_);
 
         // Compute target lag phasor and slew the applied rotation phasor smoothly on S^1!
         // Eliminates both +-180 deg branch-cut clicks for 0 < subLock < 1 and engagement nulls!
@@ -363,8 +370,16 @@ class SubPhaseServo {
         const double trial = cTrial * mI - sTrial * mQ;
         const double trialI = trialApI_.process(trial);
         const double trialQ = trialApQ_.process(trial);
-        missRe_ += missAlpha_ * gate * ((trialI * kRawI + trialQ * kRawQ) - missRe_);
-        missIm_ += missAlpha_ * gate * ((trialI * kRawQ - trialQ * kRawI) - missIm_);
+        const double errorRe = trialI * kRawI + trialQ * kRawQ;
+        const double errorIm = trialI * kRawQ - trialQ * kRawI;
+        if (learnedAge_ < 0.75 && (gate > 0.0 || learnedAge_ > 0.0)) {
+            learnedAge_ += missAlpha_;
+            unsteady_ -= corrAlpha * gate * unsteady_;
+            earlyRe_ += missAlpha_ * gate * (unsteady_ * errorRe - earlyRe_);
+            earlyIm_ += missAlpha_ * gate * (unsteady_ * errorIm - earlyIm_);
+        }
+        missRe_ += missAlpha_ * gate * (errorRe - missRe_);
+        missIm_ += missAlpha_ * gate * (errorIm - missIm_);
 
         if (smRotBlend_ > 1.0e-5) {
             const double rotL = cPhi * mIL - sPhi * mQL;
@@ -430,6 +445,7 @@ class SubPhaseServo {
     double trialRotRe_ = 1.0, trialRotIm_ = 0.0;
     double leadRad_ = 0.0;
     double missRe_ = 0.0, missIm_ = 0.0;
+    double unsteady_ = 1.0, startupDiscount_ = 1.0, earlyRe_ = 0.0, earlyIm_ = 0.0, learnedAge_ = 0.0;
 
     double rRe_ = 0.0, rIm_ = 0.0;
     double eM_ = 0.0, eK_ = 0.0;

@@ -327,12 +327,10 @@ void PrintStore::change(Snapshot next, bool edited) {
 
 // What plays, and what the editor is told, after any change.
 void PrintStore::refresh() {
-    if (!making_)
-        finished_ = nullptr;
-    else if (making_->sound->audio)
-        finished_ = making_->sound->audio;
-
-    Playing next{finished_, nullptr, PrintKind::first};
+    auto finished = making_ ? making_->sound->audio : nullptr;
+    if (making_ && !finished)
+        finished = finished_;
+    Playing next{finished, nullptr, PrintKind::first};
     bool waiting = lowestMissing(current_.prints) != nullptr;
     if (const auto* open = solo_ ? at(current_.open) : nullptr) {
         if (!lowestMissing(open->below))
@@ -341,9 +339,10 @@ void PrintStore::refresh() {
             waiting = true;
     }
     if (next != played_) {
+        onPlay_(next);
         played_ = std::move(next);
-        onPlay_(played_);
     }
+    finished_ = std::move(finished);
     state_.store(waiting     ? ui::PrintState::printing
                  : finished_ ? ui::PrintState::ready
                              : ui::PrintState::idle,
@@ -376,38 +375,46 @@ void PrintStore::trim() {
 
 void PrintStore::run() {
     while (!threadShouldExit()) {
-        PrintHandle input;
-        Recipe recipe;
-        {
-            const juce::ScopedLock sl(lock_);
-            rendering_ = nextJob();
-            cancelAt_.store(letGoAt(rendering_.get()), std::memory_order_release);
-            if (rendering_) {
-                recipe = rendering_->recipe;
-                input = rendering_->below ? rendering_->below->sound->audio : nullptr;
-            }
-        }
-        if (!recipe) {
+        const juce::ScopedLock sl(lock_);
+        rendering_ = state() == ui::PrintState::failed ? nullptr : nextJob();
+        if (!rendering_ || !rendering_->recipe) {
+            const juce::ScopedUnlock unlock(lock_);
             wakeEvent_.wait();
             continue;
         }
+
+        cancelAt_.store(letGoAt(rendering_.get()), std::memory_order_release);
+        const auto input = rendering_->below ? rendering_->below->sound->audio : nullptr;
         const auto cancelled = [&] {
             return threadShouldExit() || nowMs() >= cancelAt_.load(std::memory_order_acquire);
         };
-        auto print = Engine::renderPrint(*recipe, input.get(), cancelled);
-
-        const juce::ScopedLock sl(lock_);
-        const auto done = std::exchange(rendering_, nullptr);
-        if (!print.valid()) {
+        const auto& sound = rendering_->sound;
+        try {
+            PrintBuffer print;
+            {
+                const juce::ScopedUnlock unlock(lock_);
+                print = Engine::renderPrint(*rendering_->recipe, input.get(), cancelled);
+            }
+            if (print.valid()) {
+                std::erase_if(sounds_, [&](const auto& held) { return held.lock() == sound; });
+                sounds_.push_back(sound);
+                sound->audio = std::make_shared<const PrintBuffer>(std::move(print));
+                refresh();
+                sound->peaks = sound->audio->peaks;
+                trim();
+            } else {
+                making_ = current_.prints;
+            }
+        } catch (...) {
+            sound->audio = nullptr;
             making_ = current_.prints;
-            continue;
+            // A superseded job must not stall the edit that replaced it.
+            if (const auto pending = nextJob(); pending && pending->sound == sound) {
+                state_.store(ui::PrintState::failed, std::memory_order_release);
+                revision_.fetch_add(1, std::memory_order_release);
+            }
         }
-        done->sound->audio = std::make_shared<const PrintBuffer>(std::move(print));
-        done->sound->peaks = done->sound->audio->peaks;
-        std::erase_if(sounds_, [&](const auto& sound) { return sound.lock() == done->sound; });
-        sounds_.push_back(done->sound);
-        refresh();
-        trim();
+        rendering_ = nullptr;
     }
 }
 
@@ -456,7 +463,7 @@ std::vector<ui::PrintTile> PrintStore::tiles() const {
     }
     std::reverse(tiles.begin(), tiles.end());
     // A print below a finished one is made again only when it is wanted: nothing is waiting for it.
-    if (!tiles.empty() && !tiles.back().rendering)
+    if (!tiles.empty() && (!tiles.back().rendering || state() == ui::PrintState::failed))
         for (auto& tile : tiles)
             tile.rendering = false;
     return tiles;

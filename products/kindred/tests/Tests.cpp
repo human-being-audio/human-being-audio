@@ -2028,6 +2028,34 @@ TEST_CASE("The beat's MIDI and WAV hold what plays: no pad muted, or left out by
     CHECK(model.exportState(kd::ui::ExportKind::wav) == kd::ui::ExportState::idle);
 }
 
+TEST_CASE("A blocked kit export folder reports failure and can be retried", "[export]") {
+    using kd::ui::ExportKind;
+    using kd::ui::ExportState;
+    const juce::ScopedJuceInitialiser_GUI gui;
+    Folder fixture;
+    kd::Processor p(fixture.root.getChildFile("cache"));
+    p.prepareToPlay(48000, 64);
+    kd::PluginModel model(p);
+    auto& b = p.browser();
+    b.open(fixture.dir);
+    ready(b);
+    b.assignPin(0);
+    ready(b);
+    const auto kits = fixture.root.getChildFile("Kits");
+    REQUIRE(kits.replaceWithText("keep"));
+    model.renderKit(kits);
+    model.refreshVisuals();
+    CHECK(model.exportState(ExportKind::kit) == ExportState::failed);
+    CHECK(kits.loadFileAsString() == "keep");
+    REQUIRE(kits.deleteFile());
+    model.renderKit(kits);
+    REQUIRE(untilWorkers([&] { return model.exportState(ExportKind::kit) != ExportState::working; }));
+    REQUIRE(model.exportState(ExportKind::kit) == ExportState::ready);
+    model.renderKit({});
+    CHECK(model.exportState(ExportKind::kit) == ExportState::failed);
+    CHECK(b.exportState().folder.isDirectory());
+}
+
 TEST_CASE("A kit export that is refused offers no folder of an earlier kit", "[export]") {
     using kd::ui::ExportKind;
     using kd::ui::ExportState;

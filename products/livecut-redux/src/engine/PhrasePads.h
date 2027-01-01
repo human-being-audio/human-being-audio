@@ -26,6 +26,7 @@ class PhrasePads {
     void reset(std::int64_t frame) noexcept HBA_NONBLOCKING;
     // The transport moved or stopped: what sounded from before is gone, and a latched pad goes on from the next step.
     void resync(std::int64_t frame) noexcept HBA_NONBLOCKING;
+    void resumeLatch(const PhrasePads& source) noexcept HBA_NONBLOCKING;
     // Every pad let go of at once: All Notes Off, or a host's reset.
     void letGo() noexcept HBA_NONBLOCKING;
     // The place moves by `beats` though the host plays on (Cutter::beginRenderContext's step).
@@ -42,6 +43,9 @@ class PhrasePads {
     bool hasTake = false;
 
   private:
+    int latchOrigin() const noexcept HBA_NONBLOCKING {
+        return active >= 0 && active == manual ? lastIndex + 1 - phase : latchedFrom;
+    }
     void analyse(StereoFrame input, std::int64_t frame, double beat, double step) noexcept HBA_NONBLOCKING;
     static constexpr std::size_t kSteps = 16;
     void launch(int pad, float velocity, int index, std::int64_t frame) noexcept HBA_NONBLOCKING;

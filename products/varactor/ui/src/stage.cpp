@@ -160,6 +160,8 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                         return std::string("Sequencer mode, ") +
                                std::string(
                                    choices::seqMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::seqMode))]);
+                    if (i == 4 && ctx_.model.bounceState() == BounceState::failed)
+                        return "WAV failed. Retry bounce";
                     if (i == 4)
                         return ctx_.model.bounceState() == BounceState::ready ? "Drag WAV loop, ready"
                                                                               : "Bounce WAV loop";
@@ -294,7 +296,9 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
             "PING",
             seqMode == SeqMode::off ? "SEQ"
                                     : (seqMode == SeqMode::seq ? "SEQ" : (seqMode == SeqMode::arp ? "ARP" : "LOCK")),
-            bState == BounceState::rendering ? "..." : "WAV",
+            bState == BounceState::rendering ? "..."
+            : bState == BounceState::failed  ? "RETRY"
+                                             : "WAV",
             waitsForMidi() ? "..." : "MIDI",
         };
         const std::array<bool, 6> chipOn{
@@ -558,8 +562,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
         if (hit != hoveredChip_) {
             hoveredChip_ = hit;
             ctx_.leaveTip(*this);
-            if (hit == 4 &&
-                (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)) {
+            if (hit == 4 && ctx_.model.bounceState() == BounceState::idle) {
                 ctx_.model.prepareWavBounce(false);
             }
             redraw();
@@ -608,7 +611,7 @@ class PleatManifoldCanvas final : public visage::Frame, public Live {
                 wavPressed_ = true;
                 wavDragged_ = false;
                 filePressAt_ = e.position;
-                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
+                if (ctx_.model.bounceState() == BounceState::idle)
                     ctx_.model.prepareWavBounce(false);
                 redraw();
                 return;

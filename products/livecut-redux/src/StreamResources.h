@@ -173,6 +173,7 @@ struct StreamResources : private engine::Cutter::SourceContext
 
     // A held key must never be coalesced with a neighbouring settings change, even in Studio.
     std::vector<engine::PadInput> keyDelay;
+    std::int64_t lastPanic = -1;
     engine::PhrasePads pads;
     engine::Cutter cutter;
     engine::OnsetDetector detector;
@@ -200,7 +201,7 @@ struct StreamResources : private engine::Cutter::SourceContext
     double loopEnd = std::numeric_limits<double>::infinity(), expectedBeats = 0.0, lastBeatsPerBar = 0.0;
     // A tempo that moves inside a callback turns the host a little before or after where it was led to.
     static constexpr double kLoopEndSlack = 0.125;
-    std::uint64_t inputEpoch = 0, renderEpoch = 0;
+    std::uint64_t inputEpoch = 0, renderEpoch = 0, spectralEpoch = 0;
     bool haveInput = false, lastRunning = false, fault = false;
     std::int64_t silentBefore = 0; // what came in before this frame is not heard
 

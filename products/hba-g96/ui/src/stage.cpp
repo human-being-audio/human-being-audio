@@ -461,6 +461,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 if (bState == BounceState::rendering) {
                     label = "BOUNCING…";
                     active = true;
+                } else if (bState == BounceState::failed) {
+                    label = "RETRY WAV";
                 } else if (bState == BounceState::ready) {
                     label = "DRAG WAV ↗";
                     active = true;
@@ -567,7 +569,7 @@ class VoronoiCanvas final : public visage::Frame, public Live {
 
     void mouseMove(const visage::MouseEvent& e) override {
         hoverChip_ = chipAt(e.position.x, e.position.y);
-        if (hoverChip_ == 7)
+        if (hoverChip_ == 7 && ctx_.model.bounceState() == BounceState::idle)
             ctx_.model.prepareWavBounce(false);
         if (hoverChip_ >= 0) {
             hoveredCell_ = -1;
@@ -634,7 +636,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                 wavPressed_ = true;
                 wavDragged_ = false;
                 wavPressPos_ = e.position;
-                ctx_.model.prepareWavBounce(false);
+                if (ctx_.model.bounceState() == BounceState::idle)
+                    ctx_.model.prepareWavBounce(false);
             }
             redraw();
             return;
@@ -879,6 +882,8 @@ class VoronoiCanvas final : public visage::Frame, public Live {
                     return std::string("Freeze cell, ") + (flagOf(ctx_, ParamId::freeze) ? "on" : "off");
                 if (i == 6)
                     return "Load audio sample";
+                if (ctx_.model.bounceState() == BounceState::failed)
+                    return "WAV failed. Retry bounce";
                 return ctx_.model.bounceState() == BounceState::ready ? "WAV stem, ready" : "Render WAV stem";
             };
             auto pressFn = [this, i] {

@@ -81,7 +81,7 @@ KeyAndBass kickOverBass(double sr, int samples, double fromHz, double toHz, cons
     return s;
 }
 
-Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
+std::vector<float> renderLocked(const cd::Params& p, double sr, const KeyAndBass& s) {
     cd::Engine eng;
     eng.setParams(p);
     eng.prepare(sr, 256);
@@ -90,9 +90,15 @@ Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
     for (int at = 0; at + 256 <= n; at += 256)
         eng.process(s.bass.data() + at, s.bass.data() + at, outL.data() + at, outR.data() + at, 256, {}, {},
                     s.key.data() + at, s.key.data() + at);
+    outL.resize(static_cast<std::size_t>(n - 256));
+    outL.erase(outL.begin(), outL.begin() + latency);
+    return outL;
+}
+
+Landing measure(const KeyAndBass& s, const std::vector<float>& output, int from, int end) {
     double inStep = 0.0, quarter = 0.0, power = 0.0;
-    for (int i = from; i + latency < n - 256; ++i) {
-        const double y = outL[static_cast<std::size_t>(i + latency)], k = s.key[static_cast<std::size_t>(i)];
+    for (int i = from; i < end; ++i) {
+        const double y = output[static_cast<std::size_t>(i)], k = s.key[static_cast<std::size_t>(i)];
         inStep += y * k;
         quarter += y * static_cast<double>(s.turnedKey[static_cast<std::size_t>(i)]);
         // The bass counts as loud as it is while the kick sounds.
@@ -100,6 +106,11 @@ Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
         power += (kickLevel > 0.05 ? y * y : 0.0) + k * k;
     }
     return {std::atan2(quarter, inStep) * 180.0 / cd::law::kPi, 10.0 * std::log10(1.0 + 2.0 * inStep / power)};
+}
+
+Landing landing(const cd::Params& p, double sr, const KeyAndBass& s, int from) {
+    const auto output = renderLocked(p, sr, s);
+    return measure(s, output, from, static_cast<int>(output.size()));
 }
 
 cd::Params locked(float servoMs) {
@@ -286,6 +297,34 @@ TEST_CASE("Sub Lock lands at 0 degrees while the Key holds another pitch than th
         }
 }
 
+TEST_CASE("Sub Lock improves the first eight kicks without moving the settled angle", "[engine][truth]") {
+    constexpr int beat = 24000;
+    struct Kick {
+        double hz, steadyDeg, fallingDeg;
+    };
+    // Beat 24 before discounting the servo's first readings. Beats 1-8 averaged 0.77657 with five over 90 degrees.
+    constexpr std::array kicks{Kick{46.25, 4.06, -1.77},  Kick{48.5, 5.99, -0.84}, Kick{51.75, 2.67, -4.31},
+                               Kick{54.25, 1.56, -12.59}, Kick{56.5, 5.22, 11.04}, Kick{59.25, -43.65, -99.46}};
+    double total = 0.0;
+    int opposed = 0;
+    for (const auto& kick : kicks)
+        for (const bool falling : {false, true}) {
+            INFO("kick " << kick.hz << " Hz, falling " << falling);
+            const auto s = kickOverBass(48000., 25 * beat, kick.hz + (falling ? 38. : 0.), kick.hz, {50.});
+            const auto output = renderLocked(locked(38.f), 48000., s);
+            REQUIRE(output.size() >= 24 * beat);
+            for (int i = 0; i < 8; ++i) {
+                const double angle = measure(s, output, i * beat, (i + 1) * beat).angleDeg;
+                total += std::cos(angle * cd::law::kPi / 180.0);
+                opposed += std::abs(angle) > 90.0;
+            }
+            const double settled = measure(s, output, 23 * beat, 24 * beat).angleDeg;
+            CHECK(std::abs(settled - (falling ? kick.fallingDeg : kick.steadyDeg)) < 2.0);
+        }
+    CHECK(total / (16 * kicks.size()) > 0.78);
+    CHECK(opposed < 5);
+}
+
 TEST_CASE("Sub Lock lines a held bass up with a kick that falls in pitch", "[engine][truth]") {
     constexpr double sr = 48000.0;
     for (const double noteHz : {43.65, 49.0, 55.0})
@@ -356,6 +395,17 @@ TEST_CASE("Sub Lock keeps the overtones it adds to a bass 33 dB under it", "[eng
     for (const double hz : {150.0, 200.0, 250.0, 300.0})
         added = std::hypot(added, toneRms(outL, hz, sr, 4 * 48000, 5 * 48000));
     CHECK(toDb(added / bass) < -33.0);
+}
+
+TEST_CASE("Sub Lock holds its first correction when the Key stops after one kick", "[engine][truth]") {
+    for (const double hz : {53., 57.}) {
+        auto s = kickOverBass(48000., 7 * 24000, hz, hz, {50.});
+        std::fill(s.key.begin() + 24000, s.key.end(), 0.f);
+        const auto turned = turns(locked(45.f), s.bass, s.key, 48000., 0.2, From::off);
+        CAPTURE(hz, turned);
+        REQUIRE(turned.size() == 6);
+        CHECK(std::abs(std::remainder(turned[5] - turned[2], 360.)) < 1.);
+    }
 }
 
 TEST_CASE("Sub Lock holds the bass still once the Key stops, whatever the bass plays next", "[engine][truth]") {

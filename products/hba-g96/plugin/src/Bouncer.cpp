@@ -12,8 +12,6 @@ Bouncer::Bouncer() : worker_("HBAG96WavBounce", &Bouncer::renderAudio) {}
 
 bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
     const auto target = hba::host::exportFile("HBA-G96", juce::String(presetName), ".wav");
-    if (target == juce::File{})
-        return false;
     return worker_.start(req, target, hba::host::StereoBounce::rate(req.sampleRate));
 }
 

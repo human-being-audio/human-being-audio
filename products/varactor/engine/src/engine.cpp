@@ -526,6 +526,22 @@ struct Engine::Impl {
         const auto oneVoice = [](VoiceMode mode) noexcept HBA_NONBLOCKING {
             return mode == VoiceMode::mono || mode == VoiceMode::legato;
         };
+        if (curSeqMode == SeqMode::off && oneVoice(prevVoiceMode) && !oneVoice(curVoiceMode)) {
+            // The sequencer tracks the keyboard even in direct play. Keep the sounding voice and restore the
+            // other fingers without changing the Key modulation source or reviving a released note.
+            const int last = lastPlayedMidiNote;
+            const auto& lead = voices[0];
+            int room = kMaxVoices - (lead.gate ? 1 : 0);
+            for (int i = seq.heldCount; i > 0 && room > 0; --i) {
+                const auto& key = seq.held[static_cast<std::size_t>(i - 1)];
+                if (!key.down || key.member == hba::dsp::MemberNotes::kAudition ||
+                    (lead.gate && lead.memberChannel == key.member && lead.midiNote == key.note))
+                    continue;
+                voiceNoteOn(key.note, key.velocity, key.member);
+                --room;
+            }
+            lastPlayedMidiNote = last;
+        }
         if (curSeqMode == SeqMode::off &&
             (prevSeqMode != SeqMode::off || oneVoice(prevVoiceMode) != oneVoice(curVoiceMode)))
             for (int i = 0; i < touchNoteCount; ++i)
