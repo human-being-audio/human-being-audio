@@ -368,6 +368,8 @@ TEST_CASE("Measure a stereo master, the new bass workflow and an odd-meter band"
             REQUIRE(hba::core::writeWavFloat((dir / (name + ".wav")).string(), audio, 1, 48000));
             for (int i : p.targets) {
                 auto& l = out.lanes[size_t(i)];
+                INFO(l.name << " " << bill.warning);
+                REQUIRE(l.selected());
                 auto& clip = *l.selected();
                 CHECK(clip.bars == p.bars);
                 CHECK(readMidi(midiFile(clip), {}).notes == clip.notes);
@@ -379,7 +381,8 @@ TEST_CASE("Measure a stereo master, the new bass workflow and an odd-meter band"
             std::cout << bill.calls.size() << " calls USD " << bill.total() << " " << bill.warning << std::endl;
             return out;
         } catch (const std::exception& e) {
-            std::cout << bill.calls.size() << " calls USD " << bill.total() << " rejected " << e.what() << std::endl;
+            std::cout << bill.calls.size() << " calls USD " << bill.total() << " rejected " << e.what() << " "
+                      << bill.warning << std::endl;
             throw;
         }
     };
