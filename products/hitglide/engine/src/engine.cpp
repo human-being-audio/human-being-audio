@@ -203,7 +203,7 @@ struct Engine::Impl {
     Matrix::Sends modSends{};
     Params played = Params::defaults();
 
-    hba::dsp::NoteStack noteStack{};
+    hba::dsp::HeldKeys noteStack{};
     bool noteHeld = false;
     int activeMidiNote = 41;
     bool midiTriggerPending = false;
@@ -1349,10 +1349,10 @@ void Engine::selectHitSlot(int slot) noexcept {
 
 void Engine::auditionHit() noexcept { impl_->auditionReqSeq.fetch_add(1, std::memory_order_release); }
 
-void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
+void Engine::noteOn(int midiNote, int channel) noexcept HBA_NONBLOCKING {
     const int clamped = std::clamp(midiNote, 0, 127);
     const bool wasEmpty = impl_->noteStack.empty();
-    impl_->noteStack.push(clamped);
+    impl_->noteStack.press(clamped, channel);
     impl_->noteHeld = true;
     impl_->noteAgeSec = 0.0;
     impl_->noteAgePpq = 0.0;
@@ -1366,8 +1366,9 @@ void Engine::noteOn(int midiNote) noexcept HBA_NONBLOCKING {
     impl_->midiTriggerPending = true;
 }
 
-void Engine::noteOff(int midiNote) noexcept HBA_NONBLOCKING {
-    impl_->noteStack.remove(std::clamp(midiNote, 0, 127));
+void Engine::noteOff(int midiNote, int channel) noexcept HBA_NONBLOCKING {
+    if (!impl_->noteStack.release(std::clamp(midiNote, 0, 127), channel))
+        return;
     if (impl_->noteStack.empty()) {
         impl_->noteHeld = false;
         impl_->releaseNotePpq = impl_->noteAgePpq;

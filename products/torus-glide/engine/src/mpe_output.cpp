@@ -8,7 +8,7 @@
 
 namespace tg {
 
-void Engine::noteOn(int note, float velocity, bool allowKeySwitch) noexcept HBA_NONBLOCKING {
+void Engine::noteOn(int note, float velocity, bool allowKeySwitch, int channel) noexcept HBA_NONBLOCKING {
     const int n = std::clamp(note, 0, 127);
     if (allowKeySwitch && n >= 12 && n <= 15) {
         // Low-octave C0..D#0 keyswitches glide straight to Scene A, B, C, or D without transposing root!
@@ -16,8 +16,7 @@ void Engine::noteOn(int note, float velocity, bool allowKeySwitch) noexcept HBA_
         return;
     }
     const bool wasClosed = !gateOpen_;
-    keysDown_[static_cast<std::size_t>(n)] = true;
-    heldNotes_.push(n);
+    heldNotes_.press(n, channel);
     currentNote_ = n;
     velocity_ = std::clamp(velocity, 0.05f, 1.0f);
     gateOpen_ = true;
@@ -43,13 +42,9 @@ void Engine::openNoteClock() noexcept HBA_NONBLOCKING {
     noteRandom_ = noteRandomLevel(noteCounter_);
 }
 
-void Engine::noteOff(int note) noexcept HBA_NONBLOCKING {
+void Engine::noteOff(int note, int channel) noexcept HBA_NONBLOCKING {
     const int n = std::clamp(note, 0, 127);
-    if (n >= 12 && n <= 15 && !keysDown_[static_cast<std::size_t>(n)])
-        return;
-    keysDown_[static_cast<std::size_t>(n)] = false;
-    heldNotes_.remove(n);
-    if (sustainDown_)
+    if (!heldNotes_.release(n, channel) || sustainDown_)
         return;
 
     // Last-note priority: fall back to the key pressed before this one.
@@ -71,8 +66,6 @@ void Engine::sustain(bool down) noexcept HBA_NONBLOCKING {
 }
 
 void Engine::allNotesOff() noexcept HBA_NONBLOCKING {
-    for (auto& x : keysDown_)
-        x = false;
     heldNotes_.clear();
     fingers_.channels = {};
     for (auto& f : fingers_.lanes) {

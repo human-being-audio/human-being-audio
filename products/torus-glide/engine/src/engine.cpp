@@ -85,8 +85,6 @@ void Engine::prepare(double sampleRate, int /*maxBlockSize*/, int oversamplingFa
 }
 
 void Engine::reset() noexcept HBA_NONBLOCKING {
-    for (auto& x : keysDown_)
-        x = false;
     heldNotes_.clear();
     fingers_ = {};
     pitchBendSt_ = 0;
@@ -899,7 +897,7 @@ void Engine::render(const Params& params, const Transport& transport, float* out
     // The held notes (up to the 5 lowest), for Live Chord Capture.
     int heldCount = 0;
     for (int k = 0; k < 128 && heldCount < kVoiceCount; ++k) {
-        if (keysDown_[static_cast<std::size_t>(k)] ||
+        if (heldNotes_.holds(k) ||
             std::any_of(fingers_.lanes.begin(), fingers_.lanes.end(),
                         [k](const Finger& f) noexcept { return f.channel != 0 && f.down && f.note == k; }))
             telemetry_.heldNotes[static_cast<std::size_t>(heldCount++)] = k;

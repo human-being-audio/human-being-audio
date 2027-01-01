@@ -125,7 +125,7 @@ Ranked by what the fault costs a player, then by how many products share it and 
 
 An MPE controller, or two tracks playing one effect, can hold one pitch on two channels. Backplane, Phase Weld, Peak Mantle and Resolvent counted presses, so a repeated note-on left a key down for good. The other eight kept one entry per pitch, so the first note-off released a key still held. Lumenverb's gate fell silent (0.289 → 0) and Sendust's choke lifted (0 → 0.242) with the key down. Skewline also replayed its Envelope on a stray note-off.
 
-**Fix.** `hba::dsp::HeldKeys` (`modules/dsp/include/hba/dsp/note_stack.h`) keeps, for each key, the set of channels holding it. All twelve effects use it.
+**Fix.** `hba::dsp::HeldKeys` (`modules/dsp/include/hba/dsp/note_stack.h`) keeps, for each key, the set of channels holding it. The twelve effects below use it. Hitglide and Torus Glide also use it for ordinary MIDI. Their processor tests play the same pitch on channels 1 and 16 and release them in both orders.
 
 **Tests.** "A key is down until every channel holding it lets go, and a stray release changes nothing", from `modules/plugin-host/testing/include/hba/host/held_keys_probe.h`, in Backplane, Diptych, Drive Braid, Lumenverb, Orbit Tension, Peak Mantle, Phase Weld, Pole Field, Resolvent, Sendust, Skewline and Stage. It failed in all twelve before. Stage's failure was at least partly the probe's own: its host stood still, and Stage's lanes rest while nothing plays. The probe's host has rolled since, and unfixed Stage was not run again. `modules/dsp/tests/VoiceTests.cpp` covers `HeldKeys` itself.
 
@@ -239,7 +239,6 @@ Reachable, and left as they are. The reason is given for each.
 | Livecut Redux's Hold, pressed again soon after its release, replays the earlier phrase | By run | Documented in the 0.4.0 notes |
 | Removing the last Afterbar with a vault prompt open may block the message thread | By run, with a simulated 300 ms vault wait | The worker must finish before its plug-in can unload |
 | Skewline's Key glides to centre on every release, and Diptych, Pole Field and Drive Braid hold it | By run, releasing key 84 | To be decided by ear |
-| Outside MPE, Hitglide and Torus Glide still keep one entry per pitch across channels | By run, two note-ons and one release | They play one line |
 | Varactor's pedal does not hold arp or sequencer keys outside MPE, and it ignores a 17th key | By run | A difference from HBA-3X12, not a hang |
 | HBA-3X12 and Tract Form forget keys still held when the host stops with the arp or pattern on | By run | Press again |
 | Menu callbacks and typed values that outlive their control, a mouse drag while the editor closes, MIDI learn cancelled as a controller arrives | Suspected | No trigger found |
