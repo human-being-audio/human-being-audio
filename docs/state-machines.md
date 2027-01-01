@@ -728,6 +728,7 @@ When a ready file is out of date is each product's own question:
 
 | Machine | States | Invariant |
 |---|---|---|
+| Set name | saved, editing | Escape discards the draft. Enter or leaving the field saves a changed, nonempty name. |
 | Claude's job | idle, working, checking, done, failed, stopped | one at a time; a stop reaches the check too; a late job fills only its own draft |
 | Export | idle, working, done, failed, stopped | a stop ends it, and a failure keeps the last video |
 | Notes in the picture (`products/stage/app/engine/link.js`) | held, over | the plug-in's list of held notes ends any it does not name |

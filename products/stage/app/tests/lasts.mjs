@@ -53,6 +53,24 @@ const check = async (name, body) => {
 
 try {
   await until("the first picture", 30, playing);
+  await check("Escape discards the set name, Enter and leaving the field save it", async () => {
+    const field = page.getByLabel("Set name");
+    const saved = async () => JSON.parse(await fs.readFile(path.join(home, "sets/a-plain.json"), "utf8")).name;
+    await field.fill("Discard this");
+    await field.press("Escape");
+    assert.equal(await page.evaluate(async () => (await window.stage.call("set:get")).name), "Plain");
+    assert.equal(await field.inputValue(), "Plain");
+    assert.equal(await saved(), "Plain");
+    await field.fill("  Room  ");
+    await field.press("Enter");
+    await until("Enter saves the name", 5, async () => (await saved()) === "Room" && (await field.inputValue()) === "Room");
+    await field.fill(" Room ");
+    await field.press("Tab");
+    assert.equal(await field.inputValue(), "Room");
+    await field.fill("Plain");
+    await field.press("Tab");
+    await until("Tab saves the name", 5, async () => (await saved()) === "Plain");
+  });
   await check("the picture comes back when the graphics process dies", async () => {
     await mark();
     await app.evaluate(({ app: stage }) => process.kill(stage.getAppMetrics().find(({ type }) => type === "GPU").pid, "SIGKILL"));
