@@ -31,7 +31,7 @@ permissions:
 
 concurrency:
   group: studio-release-${{ inputs.product }}
-  cancel-in-progress: false
+  queue: max
 
 env:
   PRODUCT: ${{ inputs.product }}
