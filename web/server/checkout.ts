@@ -66,7 +66,11 @@ export const startCheckout = Effect.fn("startCheckout")(function* (
     headers: {
       "Cache-Control": "no-store",
       Location: checkout.value.url,
-      "Set-Cookie": buyerCookie(nonce, url.protocol === "https:"),
+      "Set-Cookie": buyerCookie(
+        checkout.value.id,
+        nonce,
+        url.protocol === "https:"
+      ),
     },
     status: 303,
   });

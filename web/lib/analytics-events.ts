@@ -14,7 +14,7 @@ interface AnalyticsCatalogue {
   checkout_started: { readonly product: string; readonly source?: string };
   // A request to join the email list: the plug-in page and the visit's utm_source the form sent.
   signup: { readonly product?: string; readonly source?: string };
-  // A Confirm that puts an address on the list.
+  // A Confirm that verifiably added an address. A lost reply can leave the count low.
   subscribed: Readonly<Record<string, never>>;
 }
 

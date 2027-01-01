@@ -276,6 +276,12 @@ Polar doesn't email buyers when a benefit gets a new file, so the site keeps an 
 6. Check it: sign up on `/email` with your own address, press Confirm in the mail, and see the contact in the segment in Resend. Vercel's **Settings → Cron Jobs** runs either scheduled route on demand.
 7. Send each draft by hand. On the 1st a "What's new" appears under **Broadcasts** as a draft (none in a month without releases): open it, read it, send a test to yourself, then **Send**. For a new plug-in's launch mail, from `web/` run `vercel env pull --environment=production .env.production.local`, then `node --env-file=.env.production.local scripts/launch-draft.ts <slug>`, delete `.env.production.local`, and send the draft the same way.
 
+### When someone wants to leave the list
+
+Mark the contact unsubscribed in Resend. The daily import looks back three days for paid orders with the email box ticked. It respects an unsubscribe, but deleting the contact during that window lets the next import create it again. For a deletion request, check when the last opted-in order leaves the import window and verify the address stays absent after the next run. Keep addresses out of tickets and logs.
+
+Use Resend to check list membership. The website counts a new subscription only when it can confirm the change. If Resend adds a contact and the reply is lost, the retry finds an existing member and the count can be low.
+
 ## Scripts in this directory
 
 The release workflow (`.github/workflows/release.yml`) runs these from the repository root. They read the product from environment variables that `release.py env` exports (`PRODUCT`, `NAME`, `VERSION`, `TAG`, `PUBLISHER`, `WEBSITE`, `BUNDLE`, `ARTIFACTS`, `PAYLOAD`, `MACOS_FILE`, `WINDOWS_FILE`, `LINUX_FILE`).

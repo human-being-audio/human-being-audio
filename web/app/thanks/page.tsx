@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { STUDIO } from "../../lib/catalog.ts";
-import { BUYER_COOKIE } from "../../lib/checkout.ts";
+import { BUYER_COOKIE, buyerCookieName } from "../../lib/checkout.ts";
 import { REFUND_DAYS } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { BUNDLE, nameOf, PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
@@ -34,7 +34,11 @@ const ThanksPage = async ({ searchParams }: ThanksPageProps) => {
   const { checkout_id: checkoutId } = await searchParams;
   const cookieStore = await cookies();
   const order = await run(
-    completedOrder(checkoutId, cookieStore.get(BUYER_COOKIE)?.value)
+    completedOrder(
+      checkoutId,
+      cookieStore.get(buyerCookieName(checkoutId))?.value ??
+        cookieStore.get(BUYER_COOKIE)?.value
+    )
   );
   return (
     <main className="page" id="main">
