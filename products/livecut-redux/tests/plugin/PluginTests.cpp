@@ -25,6 +25,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -674,6 +675,7 @@ TEST_CASE("Play Held with Latch holds after the note lets go", "[plugin][play]")
 
 TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again from the next unit",
           "[plugin][play]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
     Session session(240);
     useDefaults(*session.processor);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
@@ -715,11 +717,19 @@ TEST_CASE("A latched Cut survives a loop wrap, a seek and a stop, and cuts again
         session.play(beat / 4);
         REQUIRE(session.ppq == Catch::Approx(1.75));
         session.play(beat, {}, false);
+        const bool changeMode = GENERATE(false, true);
+        if (changeMode) {
+            setParam(processor, P::mode, 1.f);
+            processor.applyRequestedMode();
+            REQUIRE(processor.activeMode() == livecut::ProcessingMode::studio);
+            session.play(processor.getLatencySamples());
+        }
         cutsFromTheNextUnit();
     }
 }
 
 TEST_CASE("A latched pad survives a loop wrap, a seek and a stop, and its next press turns it off", "[plugin][play]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
     Session session(240);
     useDefaults(*session.processor);
     setParam(*session.processor, P::padMode, 1.0f);
@@ -757,30 +767,44 @@ TEST_CASE("A latched pad survives a loop wrap, a seek and a stop, and its next p
         session.head.info.setIsLooping(false);
         session.play(beat, {}, false);
     }
-    session.play(beat);
+    SECTION("The host changes Mode while stopped") {
+        session.head.info.setIsLooping(false);
+        session.play(beat, {}, false);
+        setParam(processor, P::mode, 1.f);
+        processor.applyRequestedMode();
+        REQUIRE(processor.activeMode() == livecut::ProcessingMode::studio);
+    }
+    session.play(beat + processor.getLatencySamples());
     CHECK(pad() == 2);
     tap();
-    session.play(beat);
+    session.play(beat + processor.getLatencySamples());
     CHECK(pad() == between);
 }
 
 TEST_CASE("All Notes Off lets a latched pad go, played or stopped", "[plugin][play]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
     Session session(240);
     useDefaults(*session.processor);
     setParam(*session.processor, P::padMode, 1.0f);
     setParam(*session.processor, P::midiNotes, 1.0f);
     setParam(*session.processor, P::padTrigger, 1.0f);
     setParam(*session.processor, P::play, static_cast<float>(lc::Play::held));
+    const auto [stopped, changeMode] = GENERATE(std::pair{false, false}, std::pair{true, false}, std::pair{true, true});
+    setParam(*session.processor, P::mode, changeMode ? 1.f : 0.f);
     session.prepare();
     const auto beat = static_cast<std::int64_t>(session.framesPerBeat());
     const auto pad = [&] { return session.processor->telemetry.read().activePad; };
     session.play(beat / 4, message(juce::MidiMessage::noteOn(1, 38, 1.0f)));
-    session.play(beat, message(juce::MidiMessage::noteOff(1, 38)));
+    session.play(beat + session.processor->getLatencySamples(), message(juce::MidiMessage::noteOff(1, 38)));
     REQUIRE(pad() == 2);
-    const bool stopped = GENERATE(false, true);
     if (stopped)
         session.play(beat, {}, false);
     session.play(beat / 4, message(juce::MidiMessage::allNotesOff(1)), !stopped);
+    if (changeMode) {
+        setParam(*session.processor, P::mode, 0.f);
+        session.processor->applyRequestedMode();
+        REQUIRE(session.processor->activeMode() == livecut::ProcessingMode::live);
+    }
     session.play(beat);
     CHECK(pad() == -1);
 }
@@ -1532,11 +1556,17 @@ TEST_CASE("Legacy v3 session strips reader and fade after migrating so later edi
 
 TEST_CASE("Hold goes round the host's loop, a loop of one bar included, and a seek still lets go", "[plugin][hold]") {
     using Hold = livecut::engine::WetHold::State;
-    const int bars = GENERATE(1, 2, 4);
+    const auto [bars, spectral, studio] =
+        GENERATE(std::tuple{1, false, false}, std::tuple{2, false, false}, std::tuple{4, false, false},
+                 std::tuple{1, true, false}, std::tuple{1, true, true});
+    CAPTURE(spectral, studio);
     const int spill = GENERATE(0, 96); // a host that wraps on a block edge, and one whose block runs on past the end
     INFO(bars << " bars, " << spill << " frames past the end");
     Session session(240);
     useDefaults(*session.processor);
+    setParam(*session.processor, P::spectral, spectral ? 1.0f : 0.0f);
+    setParam(*session.processor, P::mode, studio ? 1.0f : 0.0f);
+    session.processor->setNonRealtime(spectral);
     setParam(*session.processor, P::phraseMin, 1.0f);
     setParam(*session.processor, P::phraseMax, 1.0f);
     session.prepare();
@@ -1572,7 +1602,7 @@ TEST_CASE("Hold goes round the host's loop, a loop of one bar included, and a se
     CHECK(apart == 0);
 
     session.ppq = 37.25;
-    session.play(session.blockSize);
+    session.play(processor.getLatencySamples() + session.blockSize);
     CHECK(processor.getDisplayState().hold.load() == Hold::waiting);
 }
 

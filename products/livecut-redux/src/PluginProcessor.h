@@ -167,7 +167,7 @@ class LivecutAudioProcessor final : public hba::host::StudioProcessor<LivecutAud
     void publishStopHandle();
     void beforeEffects(float&, float&) noexcept HBA_NONBLOCKING override;
     void processOutput(int, float dryLeft, float dryRight, float& left, float& right) noexcept HBA_NONBLOCKING override;
-    void resetPlayState(lc::Play play, double sampleRate);
+    void resetPlayState(lc::Play play, double sampleRate, bool keepLatch = false);
 
     livecut::ParameterReader reader;
     livecut::spectral::TestHooks* spectralTestHooks = nullptr;

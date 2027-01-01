@@ -129,14 +129,17 @@ LivecutAudioProcessor::~LivecutAudioProcessor() {
     retired.reset();
 }
 
-void LivecutAudioProcessor::resetPlayState(lc::Play play, double sampleRate) {
+void LivecutAudioProcessor::resetPlayState(lc::Play play, double sampleRate, bool keepLatch) {
     clearSliceDisplay();
-    gate.prepare(sampleRate);
+    if (keepLatch && play == lc::Play::held && renderPlay == play)
+        gate.resync();
+    else
+        gate.prepare(sampleRate);
     alwaysEntryGain = 1.0f;
     alwaysEntryStep = 1.0f / static_cast<float>(std::max(1L, std::lround(.005 * sampleRate)));
     renderPlay = play;
     gateGain = play == lc::Play::held ? 0.0f : 1.0f;
-    keys.clear();
+    keys.releaseKeys();
 }
 
 void LivecutAudioProcessor::prepareToPlay(double sampleRate, int) {
@@ -436,7 +439,12 @@ void LivecutAudioProcessor::tryApplyMode() {
         wetHold.interrupt();
         const auto params = reader.read();
         const auto play = static_cast<lc::Play>(params.choice(P::play));
-        resetPlayState(play, rate);
+        // A stop can reach the swap before Studio renders the host's All Notes Off.
+        const bool keepLatch = !retired->fault && retired->haveInput && !retired->lastRunning && !keys.pendingPanic() &&
+                               retired->lastPanic < retired->nextRender;
+        if (keepLatch)
+            stream->pads.resumeLatch(retired->pads);
+        resetPlayState(play, rate, keepLatch && !params.flag(P::padMode));
         stream->cutter.setIdle(play == lc::Play::held);
         stream->cutter.setBlockSettingsSource(&runtime);
         runtime.prepare(rate);
@@ -757,6 +765,8 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             handleMidiInput(*event++);
         auto& delay = resources.keyDelay;
         auto liveKey = keys.take(midiPressure, midiSlide);
+        if (liveKey.panic)
+            resources.lastPanic = physical;
         if (!input.inputs.params.flag(P::midiNotes)) {
             liveKey.pad = -1;
             liveKey.strike = 0;
@@ -805,8 +815,12 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             const auto& context = resources.rendering->context;
             const auto newEpoch = resources.renderEpoch != resources.rendering->transportEpoch;
             resources.renderEpoch = resources.rendering->transportEpoch;
-            if (newEpoch)
+            if (newEpoch) {
                 resources.cutter.resetRendering();
+                // Repriming the FFT on every whole-bar wrap would disqualify every bar in a one-bar loop.
+                if (!context.looped || !livecut::engine::WetHold::keepsBar(context.step))
+                    resources.spectralEpoch = resources.renderEpoch;
+            }
             beginRenderBlock(context, *rendered, newEpoch);
             if (!resources.spectral)
                 processingRunning = context.running;
@@ -828,8 +842,8 @@ void LivecutAudioProcessor::process(juce::AudioBuffer<float>& buffer, const juce
             break;
         }
         const auto& context = resources.rendering->context;
-        packet.epoch = resources.rendering->transportEpoch;
         if (resources.spectral) {
+            packet.epoch = resources.spectralEpoch;
             packet.raw = {raw->left, raw->right};
             packet.spectral = {renderSettings.spectralFreeze, renderSettings.spectralSmearMs,
                                spectralMix.getNextValue()};
