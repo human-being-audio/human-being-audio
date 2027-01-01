@@ -9,6 +9,7 @@ export function SetMenu({ set, onChange }: { set: StageSet; onChange(next: Stage
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const fresh = useRef(false);
+  const cancel = useRef(false);
 
   useEffect(() => setName(set.name), [set.file, set.name]);
   // A set just made: select its name, ready to be typed over. This waits for the field to show the
@@ -27,7 +28,12 @@ export function SetMenu({ set, onChange }: { set: StageSet; onChange(next: Stage
     return () => { removeEventListener("pointerdown", shut); removeEventListener("keydown", shut); };
   }, [sets]);
 
-  const rename = () => { if (name.trim() && name !== set.name) window.stage.call("set:rename", { name }).then(onChange); else setName(set.name); };
+  const rename = () => {
+    const next = cancel.current ? set.name : name.trim() || set.name;
+    cancel.current = false;
+    setName(next);
+    if (next !== set.name) window.stage.call("set:rename", { name: next }).then(onChange);
+  };
   const open = (file: string) => { setSets(null); window.stage.call("set:open", { file }).then(onChange); };
   const create = () => { setSets(null); fresh.current = true; window.stage.call("set:new").then(onChange); };
 
@@ -35,7 +41,11 @@ export function SetMenu({ set, onChange }: { set: StageSet; onChange(next: Stage
     <div className="set" ref={box}>
       <input ref={field} aria-label="Set name" value={name} size={Math.max(4, name.length)} spellCheck={false}
         onChange={(event) => setName(event.target.value)} onBlur={rename}
-        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setName(set.name); event.currentTarget.blur(); } }} />
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
+          cancel.current = event.key === "Escape";
+          event.currentTarget.blur();
+        }} />
       <button aria-label="Sets" aria-haspopup="menu" aria-expanded={sets !== null} onClick={() => (sets ? setSets(null) : window.stage.call("set:list").then(setSets))}>
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
       </button>
