@@ -229,7 +229,6 @@ Reachable, and left as they are. The reason is given for each.
 
 | What | Evidence | Why it is left |
 |---|---|---|
-| `release.yml` and `bundle.yml` have no `queue: max`, so a third start replaces the one waiting | By reading | The owner edits these workflows |
 | A person's address deleted by hand in Resend comes back with the next daily run, for three days after an order | By run | Unsubscribing lasts and deleting does not. Remembering who was deleted means storing them. Unsubscribe first, delete after three days |
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
@@ -816,6 +815,7 @@ Success and refusals are kept 60 s, other failures 5 s. Each release page after 
 | Machine | States | Invariant |
 |---|---|---|
 | Archive (`factory/release/archive.py`) | none, release, filled | a name never holds two contents; a half-uploaded file is replaced |
+| Release and bundle requests | waiting, running | Each product has its own release queue. Bundles share one. A third start keeps the waiting run, up to [100 waiting per group](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#example-queueing-multiple-pending-runs). |
 | Nightly bundle check | waiting, due, running | Only a scheduled or nightly run resets its clock. A manual bundle blocks it while queued or running. |
 | Bundle (`factory/release/bundle.py`) | idle, planned, built, archived, listed | archived but not listed is delivered again under a new version |
 | Payloads (`factory/release/payloads.py`) | none, shelved, indexed | the index names only what is there; a half-uploaded one counts as none |

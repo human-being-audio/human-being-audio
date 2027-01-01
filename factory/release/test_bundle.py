@@ -782,6 +782,16 @@ def steps(workflow, job):
 
 
 class WorkflowTests(unittest.TestCase):
+    def test_another_start_keeps_the_waiting_release_or_bundle(self):
+        for name, group in (("release.yml", "studio-release-${{ inputs.product }}"), ("bundle.yml", "studio-bundle")):
+            with self.subTest(workflow=name):
+                text = (release.ROOT / ".github/workflows" / name).read_text()
+                block = re.search(r"(?m)^concurrency:\n((?:  .*\n)+)", text)
+                assert block is not None, "The whole workflow must queue before its jobs start"
+                lines = block[1].splitlines()
+                self.assertIn(f"  group: {group}", lines)
+                self.assertIn("  queue: max", lines, "Keep waiting runs when a third request arrives")
+
     def test_bundle_builds_each_product_with_the_release_build_steps(self):
         release_steps, payload_steps = steps("release.yml", "package"), steps("bundle.yml", "payload")
         shared = [key for key in release_steps if key in payload_steps]
