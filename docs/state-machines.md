@@ -231,7 +231,6 @@ Reachable, and left as they are. The reason is given for each.
 |---|---|---|
 | `release.yml` and `bundle.yml` have no `queue: max`, so a third start replaces the one waiting | By reading | The owner edits these workflows |
 | A person's address deleted by hand in Resend comes back with the next daily run, for three days after an order | By run | Unsubscribing lasts and deleting does not. Remembering who was deleted means storing them. Unsubscribe first, delete after three days |
-| The release list can miss one row for up to a minute | By run, with the caches skewed by hand | Needs more than 100 releases and the row at a page's edge |
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
 | Two Buy tabs share a cookie, so the first tab's thanks page falls back to the portal | By reading | The buyer still reaches the files |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
@@ -787,7 +786,7 @@ When a ready file is out of date is each product's own question:
 
 ### Reading the store and the releases
 
-Success and refusals are kept 60 s, other failures 5 s. When GitHub is down, a live page keeps what it had and a build shows "unavailable". Requests go again only where repeating is safe, or after a 429.
+Success and refusals are kept 60 s, other failures 5 s. Each release page after the first uses the previous page’s last published tag in its cache key, so a new release can push a row across the boundary without hiding it. When GitHub is down, a live page keeps what it had and a build shows "unavailable". Requests go again only where repeating is safe, or after a 429.
 
 ## Release tooling
 

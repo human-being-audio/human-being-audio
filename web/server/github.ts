@@ -181,9 +181,16 @@ export const GithubLive = Layer.effect(
 
     // Each row is read on its own: one the site can't read costs no other row its place.
     const releasePage = Effect.fn("Github.releasePage")(
-      function* (page: number) {
+      function* ({ page, after }: { page: number; after: string }) {
+        // Next keys a cached fetch on its headers. A publication that pushes the last
+        // tag onto the next page must also retire the cached continuation.
         const rows = yield* client
-          .get("/releases", { urlParams: { page, per_page: PER_PAGE } })
+          .get("/releases", {
+            headers: after
+              ? { "X-HBA-After": encodeURIComponent(after.toWellFormed()) }
+              : {},
+            urlParams: { page, per_page: PER_PAGE },
+          })
           .pipe(
             Effect.flatMap(HttpClientResponse.schemaBodyJson(ReleaseList)),
             revalidate(60)
@@ -193,7 +200,12 @@ export const GithubLive = Layer.effect(
           .filter(({ draft }) => !draft);
         return [
           published,
-          rows.length < PER_PAGE ? Option.none() : Option.some(page + 1),
+          rows.length < PER_PAGE
+            ? Option.none()
+            : Option.some({
+                page: page + 1,
+                after: published.at(-1)?.tag ?? "",
+              }),
         ] as const;
       },
       Effect.mapError((cause) => new GithubError({ cause }))
@@ -235,7 +247,10 @@ export const GithubLive = Layer.effect(
       Effect.mapError((cause) => new GithubError({ cause }))
     );
 
-    const publishedReleases = Stream.paginate(1, releasePage).pipe(
+    const publishedReleases = Stream.paginate(
+      { page: 1, after: "" },
+      releasePage
+    ).pipe(
       Stream.tapError((error) =>
         Option.isSome(manifests)
           ? Effect.die(
