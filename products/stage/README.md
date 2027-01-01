@@ -17,7 +17,7 @@ In development: built and tested in CI, released nowhere. [A product's stage](..
 ## Playing it in Live
 
 1. Open Stage Screen. Every plug-in finds it by itself, within a second.
-2. Put **Stage** on a MIDI track. A new one takes the lowest layer no other Stage plays; its Track page changes that. Each note plays the scene on its pad (C3 and up), and two overlapping notes cut from one scene to the next.
+2. Put **Stage** on a MIDI track. A new one takes the lowest layer no other Stage plays; its Track page changes that. Each note plays the scene on its pad (68 pads per layer, C3 to G8), and two overlapping notes cut from one scene to the next.
 3. Put another **Stage** on a MIDI track that gets your drum notes, and set it to **Drums**. Kick 36, snare 38 and hat 42 become hits every scene can follow.
 4. Put **Stage Sound** last on the main track, so scenes hear the whole song and takes keep its sound.
 5. To let one part move one layer, choose its track as that Stage's sidechain. Carry **Low**, **Bright** or **Pitch** onto a knob.

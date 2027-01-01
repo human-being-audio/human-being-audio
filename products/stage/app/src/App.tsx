@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Claude, Library, Showing, StageSet } from "./stage.d";
+import { freePads } from "../main/pads.mjs";
 import { useHub } from "./useHub";
 import { OUTPUT, Output, type Audition, type OutputHandle } from "./Output";
 import { Rail, noteName, type Pad } from "./Rail";
@@ -56,6 +57,9 @@ export function App() {
     ? `${OUTPUT}/index.html?live=port&fx=0&layers=${encodeURIComponent(preview)}`
     : `${OUTPUT}/index.html?live=port&fx=${set.look ? 1 : 0}&set=${encodeURIComponent(`/home/sets/${encodeURIComponent(set.file)}`)}&v=${version}`;
 
+  const free = freePads(set.layers[layer]?.scenes ?? {})[0] ?? null;
+  const target = draft?.target?.note ?? free;
+  const full = free === null;
   const pick = (pad: Pad) => {
     setLayer(pad.layer);
     setPicked((now) => (now.some((p) => p.layer === pad.layer && p.note === pad.note) ? now.filter((p) => !(p.layer === pad.layer && p.note === pad.note)) : [...now, pad].slice(-2)));
@@ -75,7 +79,7 @@ export function App() {
     refresh(next);
   };
   const keep = async () => {
-    if (!made) return;
+    if (!made || (made.kind === "scenes" && target === null)) return;
     const next = made.kind === "cuts"
       ? await window.stage.call("set:choose", { cut: made.url })
       : await window.stage.call("set:assign", { layer: draft?.target?.layer ?? layer, note: draft?.target?.note, url: made.url });
@@ -96,7 +100,6 @@ export function App() {
     setRecording(starting && why === null ? Date.now() : null);
   };
 
-  const free = (() => { let note = 60; while (set.layers[layer]?.scenes[note]) note += 1; return note; })();
   const asks = picked.length === 2 ? `Make a cut from ${names.get(picked[0]!.url)?.name} to ${names.get(picked[1]!.url)?.name}`
     : picked.length === 1 ? `Change ${names.get(picked[0]!.url)?.name}` : "Make a scene";
 
@@ -120,6 +123,7 @@ export function App() {
       </header>
       {notRecorded && <p className="unread notice" role="alert">{notRecorded}</p>}
 
+      {full && <p className="notice" role="status">Layer full. Choose another layer to add a scene.</p>}
       <div className="body">
         <Rail set={set} names={names} showing={showing} transport={transport} layer={layer} picked={picked} landing={made?.kind === "scenes" && !draft?.target ? free : null}
           onLayer={setLayer} onPick={pick} onEmpty={(index) => { setLayer(index); setView("library"); }}
@@ -128,14 +132,14 @@ export function App() {
 
         <main className="main">
           {view === "library"
-            ? <LibraryView library={library} layerName={set.layers[layer]?.name ?? ""} cut={set.cut}
+            ? <LibraryView library={library} full={full} layerName={set.layers[layer]?.name ?? ""} cut={set.cut}
                 onScene={(url) => window.stage.call("set:assign", { layer, url }).then((next) => { refresh(next); setView("stage"); })}
                 onCut={(url) => window.stage.call("set:choose", { cut: url }).then(refresh)} />
             : <Output ref={output} src={src} audition={audition} onShowing={(layers, sound) => { setShowing(layers); setHears(sound); }} />}
           {draft
-            ? <Making draft={draft} names={names} keepLabel={made?.kind === "cuts" ? "Keep as the cut" : `Keep on ${noteName(draft.target?.note ?? free)}`} onKeep={keep} onDiscard={discard} />
+            ? <Making draft={draft} names={names} keepLabel={made?.kind === "cuts" ? "Keep as the cut" : target === null ? null : `Keep on ${noteName(target)}`} onKeep={keep} onDiscard={discard} />
             : <Knobs title={set.layers[layer]?.name ?? ""} scene={names.get(set.layers[layer]?.scenes[showing[layer]?.to ?? -1] ?? "")?.name ?? ""} names={showing[layer]?.knobs ?? []} values={transport.knobs[layer + 1] ?? []} />}
-          {claude && <Prompt placeholder={claude.source ? asks : "Sign in to make scenes with Claude"} busy={(draft !== null && draft.made === null) || !claude.source} onSubmit={make}>
+          {claude && <Prompt placeholder={claude.source ? asks : "Sign in to make scenes with Claude"} busy={(full && picked.length === 0) || (draft !== null && draft.made === null) || !claude.source} onSubmit={make}>
             <ModelMenu claude={claude} onChange={setClaude} />
           </Prompt>}
         </main>

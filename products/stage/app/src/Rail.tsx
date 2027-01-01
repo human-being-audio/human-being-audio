@@ -2,6 +2,7 @@
 // note is a scene, so this is the whole map from what you play to what you see.
 import type { Item, Showing, StageSet } from "./stage.d";
 import type { Transport } from "./useHub";
+import { freePads } from "../main/pads.mjs";
 import { OUTPUT } from "./Output";
 
 export type Pad = { layer: number; note: number; url: string };
@@ -26,9 +27,9 @@ export function Rail({ set, names, showing, transport, layer, picked, landing, o
       {set.layers.map((entry, index) => {
         const notes = Object.keys(entry.scenes).map(Number).sort((a, b) => a - b);
         const next = index === layer && landing !== null ? landing : null;
-        // Always at least one empty pad to fill, rounded up to whole rows of four.
-        const used = notes.length + (next === null ? 0 : 1);
-        const empty = Math.ceil((used + 1) / 4) * 4 - used;
+        const preview = next === null ? 0 : 1;
+        const row = 4 - (notes.length + preview) % 4;
+        const empty = freePads(entry.scenes, row + preview).length - preview;
         const playing = showing[index]?.to ?? null;
         return (
           <section key={entry.name} className="layer">
