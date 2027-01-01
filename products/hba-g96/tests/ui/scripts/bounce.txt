@@ -1,0 +1,9 @@
+tick 3
+move 820 85
+expect wav.attempts 1
+move 822 85
+move 826 85
+expect wav.attempts 1
+down 825 85
+up 825 85
+expect wav.attempts 2

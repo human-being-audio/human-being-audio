@@ -153,7 +153,8 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
                         return touch_.held() ? "Hold audition chord, on" : "Hold audition chord, off";
                     if (ci == 2)
                         return recArmed_ ? "Record Free EG gesture, armed" : "Record Free EG gesture, off";
-                    return "Bounce and drag WAV stem";
+                    return ctx_.model.bounceState() == BounceState::failed ? "WAV failed. Retry bounce"
+                                                                           : "Bounce and drag WAV stem";
                 },
                 [this, ci]() { activateChip(ci); });
             spot->setRow(&chipRow_);
@@ -542,7 +543,10 @@ class ResonanceChamberCanvas final : public visage::Frame, public Live {
                 const auto bs = ctx_.model.bounceState();
                 active = (bs == BounceState::ready);
                 ac = (bs == BounceState::rendering) ? amberLight() : tealLight();
-                lbl = (bs == BounceState::rendering) ? "WAIT" : ((bs == BounceState::ready) ? "WAV ↗" : "WAV");
+                lbl = bs == BounceState::rendering ? "WAIT"
+                      : bs == BounceState::failed  ? "RETRY"
+                      : bs == BounceState::ready   ? "WAV ↗"
+                                                   : "WAV";
             }
             canvas.setColor(active ? hba::ui::colour::withAlpha(ac, 0.22f) : (hov ? t.inkA(0.10f) : t.inkA(0.04f)));
             canvas.roundedRectangle(c.x, c.y, c.w, c.h, ctx_.px(4.0f));

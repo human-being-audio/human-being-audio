@@ -157,7 +157,8 @@ class CymbalDiscStage final : public visage::Frame, public Live {
                                std::string(
                                    choices::grooveMode[static_cast<std::size_t>(choiceOf(ctx_, ParamId::grooveMode))]);
                     if (i == 5)
-                        return "Export rendered WAV top-loop or hit";
+                        return ctx_.model.bounceState() == BounceState::failed ? "WAV failed. Retry bounce"
+                                                                               : "Export rendered WAV top-loop or hit";
                     return "Export 4-lane GM MIDI clip";
                 },
                 [this, i]() { activateChip(i); });
@@ -455,7 +456,9 @@ class CymbalDiscStage final : public visage::Frame, public Live {
             "HOLD",
             "HIT",
             gMode == 0 ? "LOOP" : (gMode == 1 ? "LOOP ON" : "LATCH"),
-            bState == BounceState::rendering ? "WAV..." : "WAV",
+            bState == BounceState::rendering ? "WAV..."
+            : bState == BounceState::failed  ? "RETRY"
+                                             : "WAV",
             "MIDI",
         };
         const std::array<bool, 7> chipLit{

@@ -621,6 +621,7 @@ class Stage final : public Panel {
             return "LOAD AUDIO";
         case Act::bounce:
             return wav == ResampleState::rendering ? "RENDER..."
+                   : wav == ResampleState::failed  ? "RETRY WAV"
                    : wav == ResampleState::ready   ? "DRAG " + resampledNote() + " WAV \xe2\x86\x97"
                                                    : "BOUNCE WAV";
         default:
@@ -645,6 +646,8 @@ class Stage final : public Panel {
         case Act::load:
             return "Load audio";
         default:
+            if (context_.model.resampleState() == ResampleState::failed)
+                return "WAV failed. Retry bounce";
             return context_.model.resampleState() == ResampleState::ready
                        ? resampledNote() + " WAV ready to drag. Press to bounce the note played now"
                        : "Bounce WAV";

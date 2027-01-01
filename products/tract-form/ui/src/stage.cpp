@@ -52,6 +52,8 @@ class FormantField final : public visage::Frame, public Live {
                         return std::string("Audition chord, ") + chordNames[static_cast<std::size_t>(touch_.chord())];
                     if (ci == barsChip)
                         return "Export length, " + lengthLabel();
+                    if (ctx_.model.bounceState() == BounceState::failed)
+                        return "WAV failed. Retry bounce";
                     return ctx_.model.bounceState() == BounceState::needsCapture ? "Open Fseq to capture for WAV export"
                                                                                  : "Bounce and drag WAV stem";
                 },
@@ -452,7 +454,7 @@ class FormantField final : public visage::Frame, public Live {
                 wavPressed_ = true;
                 wavDragged_ = false;
                 wavPressAt_ = e.position;
-                if (ctx_.model.bounceState() == BounceState::idle || ctx_.model.bounceState() == BounceState::failed)
+                if (ctx_.model.bounceState() == BounceState::idle)
                     ctx_.model.prepareWavBounce(false);
                 redraw();
                 return;

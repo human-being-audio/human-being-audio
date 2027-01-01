@@ -17,8 +17,6 @@ bool Bouncer::start(const BounceRequest& req, const std::string& presetName) {
                                               " " + juce::String(hba::core::midiNoteName(req.audition.note)) + " " +
                                                   juce::String(req.audition.bars) +
                                                   (req.audition.bars == 1 ? " bar.wav" : " bars.wav"));
-    if (target == juce::File{})
-        return false;
     return worker_.start(req, target, static_cast<int>(std::lround(std::clamp(req.sampleRate, 8000.0, 192000.0))));
 }
 

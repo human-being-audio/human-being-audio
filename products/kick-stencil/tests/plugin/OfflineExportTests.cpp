@@ -24,6 +24,27 @@ template <typename Predicate> bool waitFor(Predicate predicate) {
 }
 } // namespace
 
+TEST_CASE("An unavailable WAV folder replaces ready with failed until a successful retry", "[plugin][export]") {
+    const auto product = "HBA Export Test " + juce::Uuid().toString();
+    const auto folder = hba::host::exportRoot().getChildFile(product);
+    Worker worker("Export test", [](int) { return std::vector<float>{0.25f, -0.25f}; });
+    const auto bounce = [&] { return worker.start(0, hba::host::exportFile(product, "Test", ".wav"), 48000); };
+    REQUIRE(bounce());
+    REQUIRE(waitFor([&] { return worker.state() == State::ready; }));
+    REQUIRE(worker.file().deleteFile());
+    REQUIRE(folder.deleteFile());
+    REQUIRE(folder.replaceWithText("keep"));
+    CHECK_FALSE(bounce());
+    CHECK(worker.state() == State::failed);
+    CHECK(worker.file() == juce::File{});
+    CHECK(folder.loadFileAsString() == "keep");
+    REQUIRE(folder.deleteFile());
+    REQUIRE(bounce());
+    REQUIRE(waitFor([&] { return worker.state() == State::ready; }));
+    CHECK(worker.file().existsAsFile());
+    CHECK(folder.deleteRecursively());
+}
+
 TEST_CASE("An offline render failure can be retried from the same worker", "[plugin][export]") {
     Worker worker("Export test", [](int request) -> std::vector<float> {
         if (request == 0)
