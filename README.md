@@ -84,7 +84,7 @@ Read [why the studio exists](https://humanbeingaudio.com/about) and [what every 
 
 ## The rest of the range
 
-The other 24 aren't on sale yet. Their source is here to read, and you can [build them yourself](#build-from-source) for noncommercial use.
+The other 24 are on sale at [Human Being Audio](https://humanbeingaudio.com/plugins). Their source is here to read, and you can [build them yourself](#build-from-source) for noncommercial use.
 
 <table>
 <tr>
