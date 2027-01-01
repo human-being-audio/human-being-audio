@@ -241,6 +241,44 @@ void test("empty studio, drafts, previews and archive tags supply no download", 
   );
 });
 
+void test("a new release cannot strand the old hundredth row behind a cached second page", async () => {
+  const ordinary = fixture();
+  const boundary = fixture("pole-field", "0.2.0");
+  const newer = fixture("livecut-redux", "1.0.2");
+  const cache = new Map<string, MockRow[]>();
+  const rows = Array.from({ length: 99 }, () => ordinary.row);
+  rows.push(boundary.row);
+  const github = githubAnswering((url, request) => {
+    if (!isApi(url)) {
+      if (url.includes("pole-field")) {
+        return boundary.record;
+      }
+      return url.includes("1.0.2") ? newer.record : ordinary.record;
+    }
+    if (pageOf(url) === "1") {
+      return rows.slice(0, 100);
+    }
+    const key = JSON.stringify([url, ...request.headers]);
+    const cached = cache.get(key) ?? rows.slice(100);
+    cache.set(key, cached);
+    return cached;
+  });
+  const products = async () => {
+    const { releases } = await runWith(github.layer, readCatalog);
+    return releases.map(({ product }) => product);
+  };
+  const both = ["livecut-redux", "pole-field"];
+  assert.deepEqual(await products(), both);
+  rows.unshift(newer.row);
+  assert.deepEqual(await products(), both);
+  assert.deepEqual(await products(), both);
+  assert.equal(
+    cache.size,
+    2,
+    "Only a moved boundary needs a different cache entry"
+  );
+});
+
 void test("each product resolves to its highest public numeric version across pages", async () => {
   const older = fixture();
   const newer = fixture("livecut-redux", "1.0.10");
