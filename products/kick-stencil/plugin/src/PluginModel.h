@@ -100,7 +100,6 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, PluginP
 
     TelemetrySnapshot visuals_{};
     int editing_ = 0;              // pattern or curve edits open
-    bool joined_ = false;          // the edit open joins the step of the press before it
     Snapshot editStart_{};         // the state a pattern or curve edit began on
     bool lastEditChanged_ = false; // the last pattern or curve edit changed something (a double-click joins it)
 

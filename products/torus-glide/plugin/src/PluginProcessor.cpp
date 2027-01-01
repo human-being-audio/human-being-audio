@@ -193,11 +193,12 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
         std::atomic<int>& lastNote;
         bool allowKS;
         int member;
+        int channel;
         void onNoteOn(int note, float velocity) noexcept {
             if (member && !(allowKS && note >= 12 && note <= 15))
                 engine.memberOn(member, note, velocity);
             else
-                engine.noteOn(note, velocity, allowKS);
+                engine.noteOn(note, velocity, allowKS, channel);
             if (!(allowKS && note >= 12 && note <= 15))
                 lastNote.store(note, std::memory_order_relaxed);
         }
@@ -205,7 +206,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
             if (member)
                 engine.memberOff(member, note, lift);
             else
-                engine.noteOff(note);
+                engine.noteOff(note, channel);
         }
         void onPitchBend(float semitones) noexcept {
             if (member)
@@ -259,7 +260,8 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message, bool allowKey
         }
     };
     const int ch = message.getChannel();
-    midiParser_.process(message, Sink{engine_, lastNote_, allowKeySwitch, midiParser_.isMemberChannel(ch) ? ch : 0});
+    midiParser_.process(message,
+                        Sink{engine_, lastNote_, allowKeySwitch, midiParser_.isMemberChannel(ch) ? ch : 0, ch});
 }
 
 void PluginProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) {

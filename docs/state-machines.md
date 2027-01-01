@@ -41,13 +41,14 @@ Ranked by what the fault costs a player, then by how many products share it and 
 | Undo mid-drag loses a sound | 1200 → 600 by an edit, drag to 400, Cmd+Z, let go at 250. The next Undo gives 1200 | By run: 600 was in neither direction, and the host heard begin, begin, end, end |
 | The same with a route, a curve, Cutline's grid or Kindred's pattern | Undo or A/B while painting or dragging | By run |
 | A held control that Undo skips swallows another's step | Hold Hitglide's FIRE, move a knob | By run, with a parameter the history leaves out |
+| A preset and the rest of a drag share a step | Load a preset or step to the next while holding a control. Also reproduced by injecting a preset during the second press of a Kick Stencil double-click | By run |
 | A flick joins the next edit | Flick one tape, drag another before the first rests: one Undo reverts both | By run |
 | A curve drag overwrites a new preset | The host changes program while a Motion point is dragged: the next move writes the old curve over the new one | By run |
 
-**Fix.** `ParameterGestureModel` (`modules/plugin-host/include/hba/host/parameter_gestures.h`) counts only edits the history records. `moveThroughHistory` closes the step, moves, then `History::resume`s the edit, so what the hand moves from there is a step of its own. `glide` ends a coasting control when another edit begins. `openEdit` and `closeEdit` keep the matrix, a curve and a pattern open or closed, however many presses ask. The curve editor lets go of a curve it did not write.
+**Fix.** A preset selection closes the current step and resumes any held edit from the new preset. Kick Stencil keeps the second press in the first press’s step until interrupted. `ParameterGestureModel` (`modules/plugin-host/include/hba/host/parameter_gestures.h`) counts only edits the history records. `moveThroughHistory` closes the step, moves, then `History::resume`s the edit, so what the hand moves from there is a step of its own. `glide` ends a coasting control when another edit begins. `openEdit` and `closeEdit` keep the matrix, a curve and a pattern open or closed, however many presses ask. The curve editor lets go of a curve it did not write.
 
 **Tests.**
-- `modules/plugin-host/tests/UndoTests.cpp`, which every product runs: "Undo pressed while a control is held…", "Undo pressed while a route or a curve is dragged…", "An edit begun while a flicked control still glides…", "A control the history leaves out…"
+- `modules/plugin-host/tests/UndoTests.cpp`, which every product runs: "A preset during a drag…", "Undo pressed while a control is held…", "Undo pressed while a route or a curve is dragged…", "An edit begun while a flicked control still glides…", "A control the history leaves out…"
 - `modules/visage-ui/tests/OpenGestureTests.cpp`: the flicked tape and the replaced curve
 - `modules/core/tests/HistoryTests.cpp`: "An edit resumed after Undo…"
 - Cutline's and Kindred's own painted-stroke cases
@@ -124,7 +125,7 @@ Ranked by what the fault costs a player, then by how many products share it and 
 
 An MPE controller, or two tracks playing one effect, can hold one pitch on two channels. Backplane, Phase Weld, Peak Mantle and Resolvent counted presses, so a repeated note-on left a key down for good. The other eight kept one entry per pitch, so the first note-off released a key still held. Lumenverb's gate fell silent (0.289 → 0) and Sendust's choke lifted (0 → 0.242) with the key down. Skewline also replayed its Envelope on a stray note-off.
 
-**Fix.** `hba::dsp::HeldKeys` (`modules/dsp/include/hba/dsp/note_stack.h`) keeps, for each key, the set of channels holding it. All twelve effects use it.
+**Fix.** `hba::dsp::HeldKeys` (`modules/dsp/include/hba/dsp/note_stack.h`) keeps, for each key, the set of channels holding it. The twelve effects below use it. Hitglide and Torus Glide also use it for ordinary MIDI. Their processor tests play the same pitch on channels 1 and 16 and release them in both orders.
 
 **Tests.** "A key is down until every channel holding it lets go, and a stray release changes nothing", from `modules/plugin-host/testing/include/hba/host/held_keys_probe.h`, in Backplane, Diptych, Drive Braid, Lumenverb, Orbit Tension, Peak Mantle, Phase Weld, Pole Field, Resolvent, Sendust, Skewline and Stage. It failed in all twelve before. Stage's failure was at least partly the probe's own: its host stood still, and Stage's lanes rest while nothing plays. The probe's host has rolled since, and unfixed Stage was not run again. `modules/dsp/tests/VoiceTests.cpp` covers `HeldKeys` itself.
 
@@ -233,15 +234,12 @@ Reachable, and left as they are. The reason is given for each.
 | `subscribed` is not counted when Resend's answer is lost | By run | Analytics only. The address joins the list |
 | Holding a finger still on Kindred's pads, Sendust's perform pads, Hitglide's FIRE or Cutline's PLAY pad opens a menu and cuts the sound | By reading | None has an iPad app yet. Each menu is reached only that way by touch, so it is a choice for that app |
 | With every voice in use, a new key can take one from a latched chord | By run, 12 voices in use | Something has to give way, and the quietest and oldest goes first |
-| A preset loaded into Kick Stencil while a double-click's second press is down can share its undo step | By injecting a preset between the second press and the pattern write | No host trigger found during that synchronous call |
 | Stage: the page's clock after the Mac sleeps | Simulated resume passed | A real sleep and wake remain to check |
 | Livecut Redux's Hold, pressed again soon after its release, replays the earlier phrase | By run | Documented in the 0.4.0 notes |
 | Removing the last Afterbar with a vault prompt open may block the message thread | By run, with a simulated 300 ms vault wait | The worker must finish before its plug-in can unload |
 | Skewline's Key glides to centre on every release, and Diptych, Pole Field and Drive Braid hold it | By run, releasing key 84 | To be decided by ear |
-| Outside MPE, Hitglide and Torus Glide still keep one entry per pitch across channels | By run, two note-ons and one release | They play one line |
 | Varactor's pedal does not hold arp or sequencer keys outside MPE, and it ignores a 17th key | By run | A difference from HBA-3X12, not a hang |
 | HBA-3X12 and Tract Form forget keys still held when the host stops with the arp or pattern on | By run | Press again |
-| A preset loaded during a drag takes the rest of the drag into its own step | By run | One Undo returns to the sound at the preset change. A second undoes the earlier drag |
 | Menu callbacks and typed values that outlive their control, a mouse drag while the editor closes, MIDI learn cancelled as a controller arrives | Suspected | No trigger found |
 
 ## Shared machines

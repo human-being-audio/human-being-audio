@@ -95,6 +95,13 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
         }
     }
 
+    // The second press of a double-click continues the first step until a different sound interrupts it.
+    void beginJoinedEdit() {
+        endGlides();
+        if (depth_++ == 0 && !applyingSnapshot_)
+            pushed_ = true;
+    }
+
     void endEdit() { close(); }
 
     // The one edit of a kind (the matrix's, a curve's) is open or it is not, however many presses ask: a press whose
@@ -111,7 +118,15 @@ template <class Model, class Id, class Snapshot, std::size_t Count> class Parame
     // Whether an edit the history records is open.
     bool editing() const noexcept { return depth_ > 0; }
 
-    // Undo, Redo and A/B: `move` takes the history to another sound and restores it.
+    template <class Load> void changePreset(Load load) {
+        moveThroughHistory([&] {
+            recordUndoBoundary();
+            load();
+            dropIfUnchanged();
+        });
+    }
+
+    // Undo, Redo, preset selection and A/B: `move` takes the history to another sound and restores it.
     template <class Move> void moveThroughHistory(Move move) {
         endGlides();
         closeStep(); // a press that has moved nothing yet is no step for Undo to take

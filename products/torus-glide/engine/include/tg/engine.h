@@ -95,8 +95,8 @@ class Engine {
 
     // Real-time MIDI / expression input (audio thread, nonblocking). The wheel, pressure and slide are modulation
     // sources: they move what the matrix routes them to.
-    void noteOn(int note, float velocity, bool allowKeySwitch = false) noexcept HBA_NONBLOCKING;
-    void noteOff(int note) noexcept HBA_NONBLOCKING;
+    void noteOn(int note, float velocity, bool allowKeySwitch = false, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int note, int channel = 1) noexcept HBA_NONBLOCKING;
     void clearKeySwitch() noexcept HBA_NONBLOCKING { keySwitchScene_ = -1; }
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING { pitchBendSt_ = semitones; }
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING { modWheel_ = std::clamp(norm01, 0.0f, 1.0f); }
@@ -224,8 +224,7 @@ class Engine {
     SceneMatrix matrix_ = matrixForPack(0);
 
     // Note / envelope / expression state
-    std::array<bool, 128> keysDown_{};
-    hba::dsp::NoteStack heldNotes_; // last-note priority
+    hba::dsp::HeldKeys heldNotes_; // last-note priority
     bool sustainDown_ = false;
     bool gateOpen_ = false;
     int currentNote_ = 41; // F2 default

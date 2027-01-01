@@ -141,19 +141,19 @@ template <class Model, class Processor, class Id> class StudioModelCore : public
     void loadPreset(int index) override {
         if (index < 0 || index >= std::ssize(processor_.presets.all()))
             return;
-        this->recordUndoBoundary();
-        processor_.presets.load(index);
-        restored();
-        this->dropIfUnchanged();
+        this->changePreset([this, index] {
+            processor_.presets.load(index);
+            restored();
+        });
     }
 
     void stepPreset(int delta) override {
         if (delta == 0 || processor_.presets.all().empty())
             return;
-        this->recordUndoBoundary();
-        processor_.presets.step(delta);
-        restored();
-        this->dropIfUnchanged();
+        this->changePreset([this, delta] {
+            processor_.presets.step(delta);
+            restored();
+        });
     }
 
     void savePreset() override { savePresetAs({}); }

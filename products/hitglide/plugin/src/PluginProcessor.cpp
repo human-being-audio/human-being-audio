@@ -84,8 +84,9 @@ Transport PluginProcessor::readTransport() const {
 void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
     struct Sink {
         Engine& engine;
-        void onNoteOn(int note, float) noexcept { engine.noteOn(note); }
-        void onNoteOff(int note) noexcept { engine.noteOff(note); }
+        int channel;
+        void onNoteOn(int note, float) noexcept { engine.noteOn(note, channel); }
+        void onNoteOff(int note) noexcept { engine.noteOff(note, channel); }
         void onPitchBend(float semitones) noexcept { engine.pitchBend(semitones); }
         void onPitchBendRange(float) noexcept {}
         void onModWheel(float norm01) noexcept { engine.setModWheel(norm01); }
@@ -101,7 +102,7 @@ void PluginProcessor::handleMidi(const juce::MidiMessage& message) noexcept {
         }
         void onAllNotesOff() noexcept { engine.allNotesOff(); }
     };
-    midiParser_.process(message, Sink{engine_});
+    midiParser_.process(message, Sink{engine_, message.getChannel()});
 }
 
 void PluginProcessor::reset() {

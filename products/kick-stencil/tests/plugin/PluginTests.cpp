@@ -667,3 +667,28 @@ TEST_CASE("Kick Stencil comes back from a bypass with none of the hit it was pla
     midi.addEvent(juce::MidiMessage::noteOn(1, 36, static_cast<juce::uint8>(110)), 0);
     CHECK(play(10, false) > 0.1f);
 }
+
+TEST_CASE("A preset interrupts the second press of a pattern double-click", "[plugin][history][preset-drag]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    dt::PluginProcessor processor;
+    dt::PluginModel model(processor);
+    auto pattern = model.pattern();
+    const auto start = pattern.steps[0].velocity;
+    model.beginPatternEdit();
+    pattern.steps[0].velocity = 111;
+    model.setPattern(pattern);
+    model.endPatternEdit();
+    model.beginJoinedPatternEdit();
+    model.loadPreset(5);
+    pattern = model.pattern();
+    const auto loaded = pattern.steps[0].velocity;
+    pattern.steps[0].velocity = 0;
+    model.setPattern(pattern);
+    model.endPatternEdit();
+    model.undo();
+    CHECK(model.pattern().steps[0].velocity == loaded);
+    model.undo();
+    CHECK(model.pattern().steps[0].velocity == 111);
+    model.undo();
+    CHECK(model.pattern().steps[0].velocity == start);
+}

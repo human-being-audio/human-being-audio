@@ -684,3 +684,38 @@ TEST_CASE("Returning a Motion point to its starting position preserves Redo", "[
     model.undo();
     CHECK(model.curve(0) == base);
 }
+
+TEST_CASE("A preset during a drag leaves the rest of the drag its own undo step", "[history][preset-drag]") {
+    const auto ids = recordedParams(1);
+    Session s;
+    auto& model = *s.model;
+    if (ids.empty() || model.presets().size() < 2)
+        SKIP("needs a recorded parameter and two presets");
+    const int id = ids.front();
+    const auto& info = model.param(id);
+    model.loadPreset(0);
+    const float start = model.get(id);
+    model.begin(id);
+    model.set(id, farEnd(info, start));
+    const float before = model.get(id);
+    SECTION("Load") { model.loadPreset(1); }
+    SECTION("Step") { model.stepPreset(1); }
+    const float loaded = model.get(id);
+    const auto name = model.presetName();
+    model.set(id, farEnd(info, loaded));
+    model.end(id);
+    const float finish = model.get(id);
+    REQUIRE(finish != loaded);
+    model.undo();
+    CHECK(model.presetName() == name);
+    CHECK(model.get(id) == loaded);
+    model.undo();
+    CHECK(model.get(id) == before);
+    model.undo();
+    CHECK(model.get(id) == start);
+    model.redo();
+    model.redo();
+    CHECK(model.get(id) == loaded);
+    model.redo();
+    CHECK(model.get(id) == finish);
+}

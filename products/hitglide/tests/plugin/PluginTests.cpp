@@ -881,3 +881,27 @@ TEST_CASE("The dragged phrase plays both bars exactly as Auto Bar, including gat
         CHECK(error < 1.e-5);
     }
 }
+
+TEST_CASE("One pitch stays down until both ordinary MIDI channels release it", "[plugin][two-channels]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    rc::ui::Visuals visuals;
+    juce::AudioBuffer<float> audio(2, 256);
+    const auto held = [&](const juce::MidiMessage& message) {
+        juce::MidiBuffer midi;
+        midi.addEvent(message, 0);
+        audio.clear();
+        proc->processBlock(audio, midi);
+        proc->analysis.update(visuals, 0.01f);
+        return visuals.engine.noteHeld;
+    };
+    for (int first : {1, 16}) {
+        CHECK(held(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+        CHECK(held(juce::MidiMessage::noteOn(16, 60, 0.8f)));
+        CHECK(held(juce::MidiMessage::noteOff(first, 60)));
+        CHECK_FALSE(held(juce::MidiMessage::noteOff(17 - first, 60)));
+    }
+    CHECK(held(juce::MidiMessage::noteOn(2, 60, 0.8f)));
+    CHECK(held(juce::MidiMessage::noteOn(2, 60, 0.8f)));
+    CHECK_FALSE(held(juce::MidiMessage::noteOff(2, 60)));
+}

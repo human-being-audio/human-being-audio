@@ -1012,3 +1012,27 @@ TEST_CASE("A held touch chord plays through a host's reset and a new prepare, an
     tg::PluginModel model(*proc);
     CHECK(hba::host::heldTouchFaults(*proc, [&](bool on) { model.setAudition(on); }) == "");
 }
+
+TEST_CASE("One pitch stays down until both ordinary MIDI channels release it", "[plugin][two-channels]") {
+    const juce::ScopedJuceInitialiser_GUI gui;
+    auto proc = makeProcessor();
+    proc->prepareToPlay(48000.0, 256);
+    REQUIRE_FALSE(proc->mpe.on());
+    juce::AudioBuffer<float> audio(2, 256);
+    const auto held = [&](const juce::MidiMessage& message) {
+        juce::MidiBuffer midi;
+        midi.addEvent(message, 0);
+        audio.clear();
+        proc->processBlock(audio, midi);
+        return proc->telemetry.read().heldNoteCount == 1;
+    };
+    for (int first : {1, 16}) {
+        CHECK(held(juce::MidiMessage::noteOn(1, 60, 0.8f)));
+        CHECK(held(juce::MidiMessage::noteOn(16, 60, 0.8f)));
+        CHECK(held(juce::MidiMessage::noteOff(first, 60)));
+        CHECK_FALSE(held(juce::MidiMessage::noteOff(17 - first, 60)));
+    }
+    CHECK(held(juce::MidiMessage::noteOn(2, 60, 0.8f)));
+    CHECK(held(juce::MidiMessage::noteOn(2, 60, 0.8f)));
+    CHECK_FALSE(held(juce::MidiMessage::noteOff(2, 60)));
+}

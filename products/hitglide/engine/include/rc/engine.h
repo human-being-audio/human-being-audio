@@ -58,8 +58,8 @@ class Engine {
     void auditionHit() noexcept;
 
     // MIDI expression (audio thread): Key, Bend, Wheel, Slide (CC74), Pressure.
-    void noteOn(int midiNote) noexcept HBA_NONBLOCKING;
-    void noteOff(int midiNote) noexcept HBA_NONBLOCKING;
+    void noteOn(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
+    void noteOff(int midiNote, int channel = 1) noexcept HBA_NONBLOCKING;
     void pitchBend(float semitones) noexcept HBA_NONBLOCKING;
     void setModWheel(float norm01) noexcept HBA_NONBLOCKING;
     void setTimbre(float norm01) noexcept HBA_NONBLOCKING;
