@@ -67,8 +67,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   const library = await openLibrary(process.env.STAGE_HOME ?? path.join(app.getPath("music"), "Stage"), path.join(ROOT, "starter"));
-  let setFile = await library.lastSet();
-  let set = await library.readSet(setFile);
+  let { file: setFile, set } = await library.lastSet();
   const inTurn = takeTurns();   // or a set slow to read opens over the one asked for after it
   const open = (name) => inTurn(async () => {
     if (!(await library.sets()).includes(name)) throw new Error("no such set");
