@@ -60,7 +60,7 @@ struct Visuals {
     ModulationState mod{};
 };
 
-enum class PrintState { idle, printing, ready };
+enum class PrintState { idle, printing, ready, failed };
 
 // One generation of the Strata's prints, as its tile shows it.
 struct PrintTile {
@@ -103,6 +103,10 @@ class Model : public hba::kit::TypedModel<Model, Kit> {
     }
 
     virtual PrintState printState() const { return PrintState::idle; }
+    bool canResample() const {
+        const auto state = printState();
+        return state == PrintState::idle || state == PrintState::ready;
+    }
     virtual std::uint64_t printRevision() const { return 0; }
     // The print the Strata's controls read: the last one, or the one below a stacked print while that one is open.
     virtual std::string printLabel() const { return "GEN 1 LIVE"; }

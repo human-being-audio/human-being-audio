@@ -632,7 +632,7 @@ class Stage final : public Panel {
     std::string actName(Act which) const {
         switch (which) {
         case Act::print:
-            return "Print";
+            return context_.model.printState() == PrintState::failed ? "Print failed. Make a new print" : "Print";
         case Act::stack:
             return "Stack a print";
         case Act::back:
@@ -729,7 +729,7 @@ class Stage final : public Panel {
         case Act::clear:
             return model.hasClearablePrint() || model.printState() == PrintState::printing;
         case Act::bounce:
-            return model.resampleState() != ResampleState::rendering && model.printState() != PrintState::printing;
+            return model.resampleState() != ResampleState::rendering && model.canResample();
         default:
             return which != Act::count;
         }
@@ -941,12 +941,13 @@ class Stage final : public Panel {
 
         // Header: whose sound the controls show + route mode
         const auto& tiles = context_.model.prints();
-        const bool printing = context_.model.printState() == PrintState::printing;
+        const auto state = context_.model.printState();
         caps(canvas, context_, open ? "EDITING" : "STRATA", card.x + px(12.0f), card.y + px(11.0f), px(12.0f),
              open ? 0.95f : 0.55f);
         const std::string badge =
-            open ? tiles[static_cast<std::size_t>(context_.model.openPrint() - tiles.front().generation)].label
-                 : (printing ? std::string("PRINTING...") : context_.model.printLabel());
+            state == PrintState::failed ? std::string("PRINT FAILED")
+            : open ? tiles[static_cast<std::size_t>(context_.model.openPrint() - tiles.front().generation)].label
+                   : (state == PrintState::printing ? std::string("PRINTING...") : context_.model.printLabel());
         text(canvas, context_, badge, card.x + px(open ? 76.0f : 70.0f), card.y + px(9.0f), px(168.0f), px(16.0f),
              10.5f, 0.94f, Weight::semibold);
         const std::string routeLabel = open ? std::string{} : choiceOf(context_, ParamId::strataRoute);
