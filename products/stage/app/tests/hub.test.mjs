@@ -208,3 +208,30 @@ test("the hub names the take it is recording", async (t) => {
   await hub.finish();
   assert.equal(hub.recording, null);
 });
+test("two starts with the same clock reading keep both recordings", async (t) => {
+  const { hub, folder, stream, wav, header } = await open(t);
+  const playing = await stream(48000, 0);
+  const first = await hub.record(folder, "same", "song", { set: "first" });
+  await playing.play(12, 0.25);
+  const second = await hub.record(folder, "same", "song", { set: "second" });
+  await playing.play(8, 0.5);
+  await hub.finish();
+  assert.equal((await header("same")).set, "first");
+  assert.deepEqual([first, second], ["same", "same 2"]);
+  assert.equal((await header(second)).sound.file, second + ".wav");
+  assert.deepEqual(await wav(first), { sized: true, rate: 48000, values: [0.25], frames: 12 });
+  assert.deepEqual(await wav(second), { sized: true, rate: 48000, values: [0.5], frames: 8 });
+});
+
+test("a sound file on its own is kept, even when two recordings start together", async (t) => {
+  const { hub, folder, stream, header } = await open(t);
+  await stream(48000, 0);
+  const original = path.join(folder, "old.wav");
+  await fs.writeFile(original, "original");
+  const names = await Promise.all([hub.record(folder, "old", "song"), hub.record(folder, "old", null)]);
+  await hub.finish();
+  assert.equal(await fs.readFile(original, "utf8"), "original");
+  assert.deepEqual(names, ["old 2", "old"]);
+  assert.equal((await header("old 2")).sound.file, "old 2.wav");
+  assert.equal((await header("old")).sound, null);
+});

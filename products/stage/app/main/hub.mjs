@@ -12,8 +12,29 @@ import { once } from "node:events";
 import { takeTurns } from "./job.mjs";
 
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
-const opened = async (file) => { const stream = fs.createWriteStream(file); await once(stream, "open"); return stream; };
+const opened = async (file) => { const stream = fs.createWriteStream(file, { flags: "wx" }); await once(stream, "open"); return stream; };
 const finished = (stream) => new Promise((resolve) => stream.end(resolve));
+
+async function drop(stream) {
+  stream.destroy();
+  await fs.promises.rm(stream.path, { force: true });
+}
+
+async function openTake(folder, stamp, withSound) {
+  for (let n = 1; ; n += 1) {
+    const name = n === 1 ? stamp : `${stamp} ${n}`;
+    let events;
+    try {
+      events = await opened(path.join(folder, `${name}.take`));
+      const wav = withSound ? await opened(path.join(folder, `${name}.wav`)) : null;
+      return { name, events, wav };
+    } catch (error) {
+      if (events) await drop(events);
+      if (error.code !== "EEXIST") throw error;
+      if ((await fs.promises.lstat(error.path)).isDirectory()) throw new Error(`EISDIR: expected a file at ${error.path}`);
+    }
+  }
+}
 
 // A size past what the header's 32 bits count is written as all ones, which readers take as "to the end of the file".
 const size32 = (bytes) => Math.min(bytes, 0xffffffff);
@@ -125,13 +146,10 @@ export async function startHub(file, deliver, ended = () => {}) {
     // plugin the app names (it knows which tracks are playing; the hub never parses lines).
     // `about` goes into the header, so a take says which set it was played on. One is recorded at a time: a take
     // still open is finished first, as when the page was reloaded and forgot it.
-    record: (folder, name, soundId, about = {}) => inTurn(async () => {
+    record: (folder, stamp, soundId, about = {}) => inTurn(async () => {
       await end()?.catch(() => {});   // what became of that one must not stop this one
       await fs.promises.mkdir(folder, { recursive: true });
-      const files = { take: path.join(folder, `${name}.take`), wav: path.join(folder, `${name}.wav`) };
-      const drop = async (stream, made) => { stream.destroy(); await fs.promises.rm(made, { force: true }); };
-      const events = await opened(files.take);
-      const wav = sources.has(soundId) ? await opened(files.wav).catch(async (error) => { await drop(events, files.take); throw error; }) : null;
+      const { name, events, wav } = await openTake(folder, stamp, sources.has(soundId));
       // From here to the take nothing waits, so no sound arrives in between.
       const source = wav && sources.get(soundId);
       const frameBytes = source ? source.channels * 4 : 0;
@@ -141,7 +159,8 @@ export async function startHub(file, deliver, ended = () => {}) {
       if (source) wav.write(wavHeader(source.rate, source.channels, Infinity));   // until `close`, so a crash leaves a file that plays
       const mine = take = { name, began: Date.now(), folder, events, wav: source ? wav : null, lines: 0, sound: source && { id: source.id, from, bytes: 0, frameBytes, rate: source.rate, channels: source.channels, file: header.sound.file } };
       for (const stream of [events, wav]) stream?.on("error", (error) => lost(mine, error));
-      if (wav && !source) await drop(wav, files.wav);   // its plug-in left as the file opened
+      if (wav && !source) await drop(wav);   // its plug-in left as the file opened
+      return name;
     }),
     finish: () => inTurn(end),
     // The name of the take being recorded, or null.
