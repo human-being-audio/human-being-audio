@@ -598,7 +598,7 @@ ui::ExportState PluginModel::exportState(ui::ExportKind kind) const {
         const auto state = browser_.exportState();
         if (state.running)
             return ui::ExportState::working;
-        if (state.error.isNotEmpty())
+        if (kitFolderFailed_ || state.error.isNotEmpty())
             return ui::ExportState::failed;
         return kitExport_ != juce::File() && state.folder.isDirectory() ? ui::ExportState::ready
                                                                         : ui::ExportState::idle;
@@ -619,14 +619,25 @@ void PluginModel::renderExport(ui::ExportKind kind) {
     // A folder of its own each time: the export never writes over a file, and a drag may still be reading the last.
     const auto exports = hba::host::exportFolder("Kindred");
     if (exports == juce::File())
-        return;
+        return renderKit({});
     const auto kits = exports.getChildFile("Kits");
     for (const auto& old : kits.findChildFiles(juce::File::findDirectories, false))
         if (old != kitExport_ &&
             old.getLastModificationTime() < juce::Time::getCurrentTime() - juce::RelativeTime::days(1))
             old.deleteRecursively();
+    renderKit(kits);
+}
+
+void PluginModel::renderKit(const juce::File& kits) {
+    if (browser_.exportState().running)
+        return;
+    kitExport_ = juce::File();
+    exported_.reset();
+    kitFolderFailed_ = kits == juce::File() || hba::host::ensureDirectory(kits).failed();
+    if (kitFolderFailed_)
+        return;
     const auto folder = kits.getChildFile(juce::Uuid().toString());
-    if (hba::host::ensureDirectory(kits).wasOk() && browser_.exportKit(folder)) {
+    if (browser_.exportKit(folder)) {
         kitExport_ = folder;
         exported_ = browser_.printRevision();
     }

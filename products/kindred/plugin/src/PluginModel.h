@@ -110,6 +110,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
 
     ui::ExportState exportState(ui::ExportKind kind) const override;
     void renderExport(ui::ExportKind kind) override;
+    void renderKit(const juce::File& kits);
     void dragExport(ui::ExportKind kind) override;
 
     void savePreset() override { savePresetAs("My Kit"); }
@@ -165,6 +166,7 @@ class PluginModel final : public hba::host::StudioPluginModel<ui::Model, Process
     std::unique_ptr<juce::FileChooser> chooser_;
     // The kit's folder last exported, and the kit it holds: a later edit makes it out of date.
     juce::File kitExport_;
+    bool kitFolderFailed_ = false;
     std::optional<std::uint64_t> exported_;
 };
 
