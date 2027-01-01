@@ -7,6 +7,7 @@
 #include "Parallel.h"
 #include "Favourites.h"
 #include "Listing.h"
+#include <new>
 #include <numeric>
 #include <hba/host/latest_render.h>
 #include "KitFile.h"
@@ -280,7 +281,7 @@ class FolderWatch {
                 break;
             }
         }
-        if (done)
+        if (done || worker.failed())
             pending.reset();
         return moved;
     }
@@ -328,7 +329,8 @@ struct Browser::Work {
     KitSelector::Cycle cycle;
     std::uint64_t rng = static_cast<std::uint64_t>(juce::Random::getSystemRandom().nextInt64());
     std::atomic<Generation> kitId{};
-    bool building{};
+    bool building{}, buildFailed{};
+    bool kitCurrent() const { return !building && !buildFailed; }
     KitAudio rendered{};
     SoundKeys renderedKeys{};
     std::uint64_t renderedRevision{};
@@ -566,6 +568,8 @@ struct Browser::Work {
                     decodedKeys[i] = keys[i];
                 } catch (const preview::Changed&) {
                     replaced[i] = out->failed[i] = true;
+                } catch (const std::bad_alloc&) {
+                    throw;
                 } catch (const std::exception&) {
                     out->failed[i] = true;
                 }
@@ -582,6 +586,8 @@ struct Browser::Work {
             if (job.prepare && !sampler.publish(job.ticket, bank, job.labels, keys, &out->sounds) &&
                 job.ticket == kitId.load())
                 out->error = "Kit could not be prepared. Check the audio device, then choose Map again in Maps.";
+        } catch (const std::bad_alloc&) {
+            throw;
         } catch (const std::exception& e) {
             out->error = Text::fromUTF8(e.what());
         }
@@ -782,7 +788,12 @@ struct Browser::Files : juce::Timer {
     std::shared_ptr<const Drags> drag(const DragJob& job) {
         auto out = std::make_shared<Drags>();
         out->ticket = job.ticket;
-        const auto instances = hba::host::exportFolder("Kindred").getChildFile("Drag");
+        const auto exports = hba::host::exportFolder("Kindred");
+        if (exports == Path()) {
+            out->failed = job.wanted;
+            return out;
+        }
+        const auto instances = exports.getChildFile("Drag");
         const auto root = instances.getChildFile(instance);
         if (!root.createDirectory()) {
             out->failed = job.wanted;
@@ -935,6 +946,12 @@ struct Browser::Files : juce::Timer {
     }
 
     void timerCallback() override {
+        if (reader.failed()) {
+            stopTimer();
+            if (fileRevision == owner.host.kit.revision())
+                owner.warn("Could not read this sound. Drop the file again.");
+            return;
+        }
         const auto done = reader.latest();
         if (!done || done->ticket != fileId.load() || owner.editing ||
             (owner.editingParameters && owner.editingParameters()))
@@ -1006,17 +1023,25 @@ struct Browser::Shelf final : private juce::Timer {
         wanted = nullptr;
     }
     void loaded(const MapData& library) {
+        stopTimer();
         search.clear();
         ready.reset();
         readyFor = nullptr;
         wanted = library.get();
-        if (library) {
-            sorter.request({library});
-            startTimerHz(30);
-        }
+        if (library)
+            requestSort(library);
         ++version;
     }
+    void requestSort(const MapData& library) {
+        sorter.request({library});
+        startTimerHz(30);
+    }
     void timerCallback() override {
+        if (sorter.failed()) {
+            stopTimer();
+            owner.warn("Could not sort these sounds. Choose the order again.");
+            return;
+        }
         const auto done = sorter.latest();
         if (!done || done->library.get() != wanted.load())
             return;
@@ -1079,7 +1104,7 @@ void Browser::restore() {
     work->rendered = {};
     ++work->renderedRevision;
     work->kitId = 0;
-    work->building = false;
+    work->building = work->buildFailed = false;
     work->pads.fill(none);
     work->references = {};
     work->selector = {};
@@ -1208,10 +1233,13 @@ std::optional<ScanState> Browser::progress() const {
 void Browser::timerCallback() {
     if (scanning()) {
         const auto done = work->loader.latest();
-        if (done && done->ticket == work->scanId.load()) {
+        if (work->loader.failed()) {
+            work->scanning = false;
+            warn("Could not finish opening this map. Open it again.");
+        } else if (done && done->ticket == work->scanId.load()) {
             work->scanning = false;
             ++changed;
-            if (!done->library) {
+            if (!done->library || done->error.isNotEmpty()) {
                 adopt();
                 warn(done->error);
                 work->rebuild = done->rebuild;
@@ -1271,7 +1299,10 @@ void Browser::timerCallback() {
     }
     if (ranking()) {
         const auto result = work->finder.latest();
-        if (result && result->ticket == work->queryId.load()) {
+        if (work->finder.failed()) {
+            work->ranking = work->commit = false;
+            warn("Could not finish the search. Try the search again.");
+        } else if (result && result->ticket == work->queryId.load()) {
             work->ranking = false;
             slots = result->slots;
             shelf->search = result->mask;
@@ -1290,7 +1321,11 @@ void Browser::timerCallback() {
     }
     if (work->preparing) {
         const auto prep = work->player.latest();
-        if (prep && prep->ticket == work->audioId.load()) {
+        if (work->player.failed()) {
+            work->preparing = false;
+            work->auditionError = "Could not play this sound. Try again.";
+            ++changed;
+        } else if (prep && prep->ticket == work->audioId.load()) {
             work->preparing = false;
             work->auditionError = prep->error;
             ++changed;
@@ -1298,7 +1333,10 @@ void Browser::timerCallback() {
     }
     if (work->banking) {
         const auto ready = work->neighbours.latest();
-        if (ready && ready->ticket == work->bankId.load()) {
+        if (work->neighbours.failed()) {
+            work->banking = false;
+            warn("Could not prepare nearby sounds. Select a sound to try again.");
+        } else if (ready && ready->ticket == work->bankId.load()) {
             work->banking = false;
             if (ready->error.isNotEmpty())
                 warn(ready->error);
@@ -1306,7 +1344,12 @@ void Browser::timerCallback() {
     }
     if (work->building) {
         const auto result = work->builder.latest();
-        if (result && result->ticket == work->kitId.load()) {
+        if (work->builder.failed()) {
+            work->building = false;
+            work->buildFailed = true;
+            sampleNotice();
+            ++changed;
+        } else if (result && result->ticket == work->kitId.load()) {
             work->building = false;
             work->rendered = result->sounds;
             for (Id i = 0; i < kPads; ++i)
@@ -1482,7 +1525,7 @@ void Browser::missingNotice() {
 PadAudio Browser::renderedPad(Id index) const {
     if (index >= kPads)
         return {};
-    if (work->building && (!padSource(index) || padSource(index)->clip.digest != work->renderedKeys[index]))
+    if (!work->kitCurrent() && (!padSource(index) || padSource(index)->clip.digest != work->renderedKeys[index]))
         return {};
     return work->rendered[index];
 }
@@ -1529,10 +1572,11 @@ void Browser::applyKit() {
 }
 void Browser::analyse(AnalysisAsks asks) {
     work->asked |= asks;
-    if (work->asked && !work->building && work->kitId.load() != 0)
+    if (work->asked && work->kitCurrent() && work->kitId.load() != 0)
         work->analyser.request({work->kitId.load(), work->rendered, work->asked});
 }
 void Browser::loadKit() {
+    work->buildFailed = false;
     work->failed = {};
     work->changedFile = false;
     missingNotice();
@@ -1768,6 +1812,8 @@ void Browser::filter(const Text& query) {
 void Browser::acceptSearch() {
     if (!data || state.query.trim().isEmpty())
         return;
+    if (!ranking() && work->finder.failed())
+        rank();
     if (ranking()) {
         work->commit = true;
         return;
@@ -1904,6 +1950,10 @@ bool Browser::checking(const Path& root) const {
 bool Browser::padUnavailable(Id pad) const { return pad < kPads && work->failed[pad]; }
 
 void Browser::sampleNotice() {
+    if (work->buildFailed) {
+        work->sampleWarning = "Could not prepare this kit. Choose Retry to try again.";
+        return;
+    }
     juce::StringArray pads;
     for (Id i = 0; i < kPads; ++i)
         if (padUnavailable(i))
@@ -1939,7 +1989,7 @@ void Browser::retrySamples() {
     work->other.reset();
     work->auditionError.clear();
     checkFolders();
-    if (!kitBusy() && std::ranges::any_of(work->failed, [](bool f) { return f; }))
+    if (!kitBusy() && (work->buildFailed || std::ranges::any_of(work->failed, [](bool f) { return f; })))
         loadKit();
     if (!ranking())
         bank();
@@ -1989,7 +2039,9 @@ std::optional<Id> Browser::readyDrop(std::uint64_t ticket) const {
     if (files->isTimerRunning() || work->building)
         return std::nullopt;
     const auto pad = files->droppedPad;
-    return pad < kPads && files->droppedKit == work->kitId.load() && work->rendered[pad].source ? pad : none;
+    return !work->buildFailed && pad < kPads && files->droppedKit == work->kitId.load() && work->rendered[pad].source
+               ? pad
+               : none;
 }
 void Browser::groove(std::size_t index) {
     if (index >= kGrooves.size())
@@ -2059,7 +2111,7 @@ std::uint64_t Browser::printRevision() const {
     return key(host.state.state.getProperty(PresetTraits::nameProperty).toString().hashCode64()).value();
 }
 Browser::Print Browser::print(Id what) const {
-    if (!files || what > kPads || work->building)
+    if (!files || what > kPads || !work->kitCurrent())
         return Print::none;
     const auto revision = printRevision();
     const auto& now = files->job(*this, revision);
@@ -2071,12 +2123,15 @@ Browser::Print Browser::print(Id what) const {
         return Print::ready;
     const auto done = files->drags.latest();
     const bool answered = done && done->ticket >= files->asked.ticket;
-    if (files->asked.ticket && files->asked.wanted[what])
+    if (files->asked.ticket && files->asked.wanted[what]) {
+        if (files->drags.failed())
+            return files->askedAt == revision ? Print::failed : Print::none;
         return !answered ? Print::working : done->failed[what] ? Print::failed : Print::none;
+    }
     return Print::none;
 }
 void Browser::askPrint(Id what) {
-    if (!files || what > kPads || work->building || !host.prepared())
+    if (!files || what > kPads || !work->kitCurrent() || !host.prepared())
         return;
     const auto current = print(what);
     const auto revision = printRevision();
@@ -2088,7 +2143,7 @@ void Browser::askPrint(Id what) {
     auto job = now;
     const auto done = files->drags.latest();
     // A render still running for an earlier ask is replaced by this one, which makes its prints too.
-    if (files->asked.ticket && !(done && done->ticket >= files->asked.ticket))
+    if (files->asked.ticket && !files->drags.failed() && !(done && done->ticket >= files->asked.ticket))
         job.wanted = files->asked.wanted;
     job.wanted[what] = true;
     job.ticket = ++files->dragId;
@@ -2135,7 +2190,7 @@ Path Browser::patternFile() const {
 }
 
 bool Browser::exportKit(const Path& parent) {
-    if (!hasKit() || work->building || !host.prepared()) {
+    if (!hasKit() || !work->kitCurrent() || !host.prepared()) {
         warn("Export the kit once its sounds are prepared and the audio device is running.");
         return false;
     }
@@ -2171,7 +2226,9 @@ Browser::ExportState Browser::exportState() const {
     ExportState out;
     const auto done = files->exporter.latest();
     const bool finished = done && done->ticket == files->exportAsked;
-    out.running = files->exportAsked && !finished;
+    if (files->exportAsked && files->exporter.failed())
+        out.error = "Could not finish the export. Check the destination and try again.";
+    out.running = files->exportAsked && !finished && out.error.isEmpty();
     out.done = files->exportDone.load();
     out.count = files->exportCount.load();
     if (finished) {
@@ -2231,6 +2288,8 @@ void Browser::starredOnly(bool only) {
     refilter();
 }
 void Browser::sort(Sort order) {
+    if (data && shelf->sorter.failed())
+        shelf->requestSort(data);
     if (state.sort == order)
         return;
     state.sort = order;
