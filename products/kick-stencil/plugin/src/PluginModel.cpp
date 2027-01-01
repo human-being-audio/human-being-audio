@@ -92,16 +92,14 @@ void PluginModel::endPatternEdit() {
     editing_ = std::max(0, editing_ - 1);
     const Snapshot now = captureSnapshot();
     lastEditChanged_ = !(now == editStart_);
-    if (std::exchange(joined_, false))
-        dropIfUnchanged();
-    else
-        endEdit();
+    endEdit();
 }
 
 // The first press's step is the one undo reverts; only when that press changed nothing is there none to join.
 void PluginModel::beginJoinedPatternEdit() {
-    joined_ = lastEditChanged_;
-    if (!joined_)
+    if (lastEditChanged_)
+        beginJoinedEdit();
+    else
         beginEdit();
     editStart_ = captureSnapshot();
     ++editing_;

@@ -343,23 +343,23 @@ std::vector<lc::ui::PresetEntry> PluginModel::presets() const {
 
 void PluginModel::loadPreset(int index) {
     // One undo step: everything the preset carries (a Studio or Spectral one asks for its stream at once).
-    recordUndoBoundary();
-    processor_.presets.load(index);
-    processor_.applyRequestedMode();
-    readMatrix();
-    seedHistory_.clear();
-    seedHistoryIndex_ = -1;
-    dropIfUnchanged();
+    changePreset([this, index] {
+        processor_.presets.load(index);
+        processor_.applyRequestedMode();
+        readMatrix();
+        seedHistory_.clear();
+        seedHistoryIndex_ = -1;
+    });
 }
 
 void PluginModel::stepPreset(int delta) {
-    recordUndoBoundary();
-    processor_.presets.step(delta);
-    processor_.applyRequestedMode();
-    readMatrix();
-    seedHistory_.clear();
-    seedHistoryIndex_ = -1;
-    dropIfUnchanged();
+    changePreset([this, delta] {
+        processor_.presets.step(delta);
+        processor_.applyRequestedMode();
+        readMatrix();
+        seedHistory_.clear();
+        seedHistoryIndex_ = -1;
+    });
 }
 
 PluginModel::Snapshot PluginModel::captureSnapshot() const {
