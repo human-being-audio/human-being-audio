@@ -300,6 +300,11 @@ jobs:
         with:
           ref: ${{ inputs.draft_source != '' && matrix.product.source || format('refs/tags/{0}', matrix.product.tag) }}
           persist-credentials: false
+          # Most of the repository is the website's media, which no build reads. The manual is written from web/'s code.
+          sparse-checkout: |
+            /*
+            !/web/public/
+          sparse-checkout-cone-mode: false
       - name: Check out the commit the release records
         if: steps.kept.outputs.same != 'true'
         env:
