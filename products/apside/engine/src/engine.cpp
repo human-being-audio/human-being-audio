@@ -24,9 +24,16 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <memory>
+
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#elif defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+#include <xmmintrin.h>
+#endif
 
 namespace aps {
 
@@ -52,8 +59,113 @@ inline float fastTanh(float x) noexcept HBA_NONBLOCKING {
     return xc * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
-inline float fastSigmoid(float x) noexcept HBA_NONBLOCKING {
-    return 1.0f / (1.0f + std::exp(-std::clamp(x, -16.0f, 16.0f)));
+// Minimax degree-4 2^f with IEEE-754 exponent scaling (< 1.5e-5 relative error on [-16, 16], SIMD-friendly).
+inline float fastExp(float x) noexcept HBA_NONBLOCKING {
+    const float xc = std::clamp(x, -16.0f, 16.0f);
+    const float z = xc * 1.4426950408889634f;
+    const int k = static_cast<int>(z + (z >= 0.0f ? 0.5f : -0.5f));
+    const float f = z - static_cast<float>(k);
+    const float p = 1.0f + f * (0.69314718f + f * (0.24022651f + f * (0.05550411f + f * 0.00961813f)));
+    const float scale = std::bit_cast<float>(static_cast<std::uint32_t>((k + 127) << 23));
+    return p * scale;
+}
+
+inline float fastSigmoid(float x) noexcept HBA_NONBLOCKING { return 1.0f / (1.0f + fastExp(-x)); }
+
+inline float simdDot48(const float* w, const float* x, float bias) noexcept HBA_NONBLOCKING {
+#if defined(__aarch64__)
+    float32x4_t a0 = vdupq_n_f32(0.0f);
+    float32x4_t a1 = vdupq_n_f32(0.0f);
+    for (int j = 0; j < 48; j += 8) {
+        a0 = vfmaq_f32(a0, vld1q_f32(w + j), vld1q_f32(x + j));
+        a1 = vfmaq_f32(a1, vld1q_f32(w + j + 4), vld1q_f32(x + j + 4));
+    }
+    return bias + vaddvq_f32(vaddq_f32(a0, a1));
+#elif defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+    __m128 a0 = _mm_setzero_ps();
+    __m128 a1 = _mm_setzero_ps();
+    for (int j = 0; j < 48; j += 8) {
+        a0 = _mm_add_ps(a0, _mm_mul_ps(_mm_loadu_ps(w + j), _mm_loadu_ps(x + j)));
+        a1 = _mm_add_ps(a1, _mm_mul_ps(_mm_loadu_ps(w + j + 4), _mm_loadu_ps(x + j + 4)));
+    }
+    const __m128 sum = _mm_add_ps(a0, a1);
+    float tmp[4];
+    _mm_storeu_ps(tmp, sum);
+    return bias + (tmp[0] + tmp[1]) + (tmp[2] + tmp[3]);
+#else
+    float a0 = bias, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+    for (int j = 0; j < 48; j += 4) {
+        a0 += w[j] * x[j];
+        a1 += w[j + 1] * x[j + 1];
+        a2 += w[j + 2] * x[j + 2];
+        a3 += w[j + 3] * x[j + 3];
+    }
+    return (a0 + a1) + (a2 + a3);
+#endif
+}
+
+inline void simdDot48Stereo(const float* w, const float* xL, const float* xR, float bias, float& outL,
+                            float& outR) noexcept HBA_NONBLOCKING {
+#if defined(__aarch64__)
+    float32x4_t l0 = vdupq_n_f32(0.0f), l1 = vdupq_n_f32(0.0f);
+    float32x4_t r0 = vdupq_n_f32(0.0f), r1 = vdupq_n_f32(0.0f);
+    for (int j = 0; j < 48; j += 8) {
+        const float32x4_t w0 = vld1q_f32(w + j);
+        const float32x4_t w1 = vld1q_f32(w + j + 4);
+        l0 = vfmaq_f32(l0, w0, vld1q_f32(xL + j));
+        l1 = vfmaq_f32(l1, w1, vld1q_f32(xL + j + 4));
+        r0 = vfmaq_f32(r0, w0, vld1q_f32(xR + j));
+        r1 = vfmaq_f32(r1, w1, vld1q_f32(xR + j + 4));
+    }
+    outL = bias + vaddvq_f32(vaddq_f32(l0, l1));
+    outR = bias + vaddvq_f32(vaddq_f32(r0, r1));
+#elif defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+    __m128 l0 = _mm_setzero_ps(), l1 = _mm_setzero_ps();
+    __m128 r0 = _mm_setzero_ps(), r1 = _mm_setzero_ps();
+    for (int j = 0; j < 48; j += 8) {
+        const __m128 w0 = _mm_loadu_ps(w + j);
+        const __m128 w1 = _mm_loadu_ps(w + j + 4);
+        l0 = _mm_add_ps(l0, _mm_mul_ps(w0, _mm_loadu_ps(xL + j)));
+        l1 = _mm_add_ps(l1, _mm_mul_ps(w1, _mm_loadu_ps(xL + j + 4)));
+        r0 = _mm_add_ps(r0, _mm_mul_ps(w0, _mm_loadu_ps(xR + j)));
+        r1 = _mm_add_ps(r1, _mm_mul_ps(w1, _mm_loadu_ps(xR + j + 4)));
+    }
+    float tmpL[4], tmpR[4];
+    _mm_storeu_ps(tmpL, _mm_add_ps(l0, l1));
+    _mm_storeu_ps(tmpR, _mm_add_ps(r0, r1));
+    outL = bias + (tmpL[0] + tmpL[1]) + (tmpL[2] + tmpL[3]);
+    outR = bias + (tmpR[0] + tmpR[1]) + (tmpR[2] + tmpR[3]);
+#else
+    outL = simdDot48(w, xL, bias);
+    outR = simdDot48(w, xR, bias);
+#endif
+}
+
+inline void simdDot10Stereo(const float* w, const float* xL, const float* xR, float biasL, float biasR, float& outL,
+                            float& outR) noexcept HBA_NONBLOCKING {
+#if defined(__aarch64__)
+    const float32x4_t w0 = vld1q_f32(w);
+    const float32x4_t w1 = vld1q_f32(w + 4);
+    const float32x4_t l0 = vfmaq_f32(vmulq_f32(w0, vld1q_f32(xL)), w1, vld1q_f32(xL + 4));
+    const float32x4_t r0 = vfmaq_f32(vmulq_f32(w0, vld1q_f32(xR)), w1, vld1q_f32(xR + 4));
+    outL = biasL + vaddvq_f32(l0) + w[8] * xL[8] + w[9] * xL[9];
+    outR = biasR + vaddvq_f32(r0) + w[8] * xR[8] + w[9] * xR[9];
+#elif defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+    const __m128 w0 = _mm_loadu_ps(w);
+    const __m128 w1 = _mm_loadu_ps(w + 4);
+    const __m128 l0 = _mm_add_ps(_mm_mul_ps(w0, _mm_loadu_ps(xL)), _mm_mul_ps(w1, _mm_loadu_ps(xL + 4)));
+    const __m128 r0 = _mm_add_ps(_mm_mul_ps(w0, _mm_loadu_ps(xR)), _mm_mul_ps(w1, _mm_loadu_ps(xR + 4)));
+    float tmpL[4], tmpR[4];
+    _mm_storeu_ps(tmpL, l0);
+    _mm_storeu_ps(tmpR, r0);
+    outL = biasL + (tmpL[0] + tmpL[1]) + (tmpL[2] + tmpL[3]) + w[8] * xL[8] + w[9] * xL[9];
+    outR = biasR + (tmpR[0] + tmpR[1]) + (tmpR[2] + tmpR[3]) + w[8] * xR[8] + w[9] * xR[9];
+#else
+    outL = biasL + w[0] * xL[0] + w[1] * xL[1] + w[2] * xL[2] + w[3] * xL[3] + w[4] * xL[4] + w[5] * xL[5] +
+           w[6] * xL[6] + w[7] * xL[7] + w[8] * xL[8] + w[9] * xL[9];
+    outR = biasR + w[0] * xR[0] + w[1] * xR[1] + w[2] * xR[2] + w[3] * xR[3] + w[4] * xR[4] + w[5] * xR[5] +
+           w[6] * xR[6] + w[7] * xR[7] + w[8] * xR[8] + w[9] * xR[9];
+#endif
 }
 
 inline float softplusFast(float x) noexcept HBA_NONBLOCKING { return (x > 20.0f) ? x : std::log(1.0f + std::exp(x)); }
@@ -85,6 +197,82 @@ inline double echoDelaySeconds(bool sync, int div, double timeMs, double bpm) no
 // =================================================================================================
 // 1. 4D PITCH-LOCKED DRIVEN LIMIT-CYCLE OSCILLATOR (Bet 1 — 8 GPU-trained species)
 // =================================================================================================
+struct SpeciesEval {
+    float pinchFreqBase = 0.0f;
+    float pinchFreqSpan = 0.0f;
+    float pinchFoldScale = 0.0f;
+    float catchCurlScale = 0.0f;
+    float w2Tor = 0.0f;
+    float bifDriveScale = 0.0f;
+    float bifFoldScale = 0.0f;
+    float torusDepthScale = 0.0f;
+    float warpGain = 1.0f;
+
+    static SpeciesEval make(const weights::LimitCycleSpecies& sp) noexcept HBA_NONBLOCKING {
+        SpeciesEval e{};
+        e.pinchFreqBase = softplusFast(sp.pinch_freq_base);
+        e.pinchFreqSpan = softplusFast(sp.pinch_freq_span);
+        e.pinchFoldScale = 1.2f + 1.05f * fastSigmoid(sp.pinch_fold);
+        e.catchCurlScale = 2.4f * fastSigmoid(sp.catch_curl);
+        e.w2Tor = 0.06f + 0.34f * fastSigmoid(sp.torus_ratio);
+        e.bifDriveScale = 1.05f + 1.15f * fastSigmoid(sp.bif_drive);
+        e.bifFoldScale = 1.05f + 0.95f * fastSigmoid(sp.bif_fold);
+        e.torusDepthScale = 1.35f + 1.15f * fastSigmoid(sp.torus_depth);
+        e.warpGain = std::clamp(softplusFast(sp.warp_gain), 0.5f, 4.0f);
+        return e;
+    }
+};
+
+struct OscStepEval {
+    float cBif = 0.0f;
+    float cPinch = 0.0f;
+    float cTorus = 0.0f;
+    float pinDamp = 1.58f;
+    float pinchTwistGain = 0.0f;
+    float catchCurlScale = 0.0f;
+    float actBt = 0.0f;
+    float w2 = 2.0f;
+    float mu2Drive = 0.0f;
+    float mathieuGain = 0.0f;
+    float pinchExcScale = 0.0f;
+    float bifBack = 0.0f;
+    float torBack = 0.0f;
+    float warpGain = 1.0f;
+    float rw[4]{};
+    float bias1[16]{};
+
+    static OscStepEval make(const weights::LimitCycleSpecies& sp, const SpeciesEval& se, float cBif, float cPinch,
+                            float cTorus) noexcept HBA_NONBLOCKING {
+        OscStepEval p{};
+        p.cBif = cBif;
+        p.cPinch = cPinch;
+        p.cTorus = cTorus;
+        p.pinDamp = 1.58f - 0.68f * std::clamp(cPinch + 0.45f * cBif, 0.0f, 1.0f);
+        p.pinchTwistGain = cPinch * se.pinchFoldScale;
+        p.catchCurlScale = se.catchCurlScale;
+        p.actBt = std::clamp(cBif + cTorus, 0.0f, 1.0f);
+        const float denom = cBif + cTorus + 1.0e-4f;
+        const float w2Bt = (cBif * 0.5f + cTorus * se.w2Tor) / denom;
+        const float pW = se.pinchFreqBase + se.pinchFreqSpan * cPinch;
+        p.w2 = (1.0f - p.actBt) * (2.0f + 6.2f * fastSigmoid((pW - 5.0f) * 0.35f)) + p.actBt * w2Bt;
+        p.mu2Drive = 1.30f * cBif + 1.45f * cTorus;
+        p.mathieuGain = cBif * se.bifDriveScale;
+        p.pinchExcScale = (1.0f - p.actBt) * cPinch * (4.6f + 3.2f * cPinch);
+        p.bifBack = cBif * se.bifFoldScale;
+        p.torBack = cTorus * se.torusDepthScale;
+        p.warpGain = se.warpGain;
+
+        const float gate = std::clamp(cBif + cPinch + cTorus, 0.0f, 1.0f);
+        for (int o = 0; o < 4; ++o) {
+            const float acc = cBif * sp.readout_c[0][o] + cPinch * sp.readout_c[1][o] + cTorus * sp.readout_c[2][o];
+            p.rw[o] = (1.0f - gate) * (o == 0 ? 1.0f : 0.0f) + gate * (sp.readout_w[o] + 0.50f * fastTanh(acc));
+        }
+        for (int j = 0; j < 16; ++j)
+            p.bias1[j] = sp.b1[j] + cBif * sp.w1[6][j] + cPinch * sp.w1[7][j] + cTorus * sp.w1[8][j];
+        return p;
+    }
+};
+
 struct LimitCycleCore {
     float x[4] = {1.0f, 0.0f, 0.28f, 0.14f};
     float cPh = 1.0f;
@@ -119,8 +307,8 @@ struct LimitCycleCore {
         x[3] = 0.14f + kick * sp.catch_init[3];
     }
 
-    static void rhs(const weights::LimitCycleSpecies& sp, const float s[4], float cosT, float sinT, float cBif,
-                    float cPinch, float cTorus, float eCat, float out[4]) noexcept HBA_NONBLOCKING {
+    static void rhs(const weights::LimitCycleSpecies& sp, const OscStepEval& ev, const float s[4], float cosT,
+                    float sinT, float eCat, float out[4]) noexcept HBA_NONBLOCKING {
         const float x1 = s[0], x2 = s[1], x3 = s[2], x4 = s[3];
 
         const float r1sq = x1 * x1 + x2 * x2;
@@ -130,64 +318,58 @@ struct LimitCycleCore {
         const float outer1 = std::max(0.0f, r1sq - 1.55f) / (1.0f + 0.35f * r1sq);
         const float outer2 = std::max(0.0f, r2sq - 1.55f) / (1.0f + 0.35f * r2sq);
 
-        const float pinDamp = 1.58f - 0.68f * std::clamp(cPinch + 0.45f * cBif, 0.0f, 1.0f);
-        const float pW = softplusFast(sp.pinch_freq_base) + softplusFast(sp.pinch_freq_span) * cPinch;
-        const float pinchTwist =
-            cPinch * (1.2f + 1.05f * fastSigmoid(sp.pinch_fold)) * fastTanh(x1 * x1 - x2 * x2 + 0.75f * x3);
-        const float catchTwist = 2.4f * fastSigmoid(sp.catch_curl) * fastTanh(outer1 + outer2 + 1.4f * eCat);
+        const float pinchTwist = ev.pinchTwistGain * fastTanh(x1 * x1 - x2 * x2 + 0.75f * x3);
+        const float catchTwist = ev.catchCurlScale * fastTanh(outer1 + outer2 + 1.4f * eCat);
         const float w1Inst = 1.0f + pinchTwist + catchTwist;
 
         const float spiralDamp = 0.72f * outer1;
-        const float dx1Base = -w1Inst * x2 + pinDamp * (cosT - x1) - (0.35f * sat1 + spiralDamp) * x1;
-        const float dx2Base = +w1Inst * x1 + pinDamp * (sinT - x2) - (0.35f * sat1 + spiralDamp) * x2;
+        const float dx1Base = -w1Inst * x2 + ev.pinDamp * (cosT - x1) - (0.35f * sat1 + spiralDamp) * x1;
+        const float dx2Base = +w1Inst * x1 + ev.pinDamp * (sinT - x2) - (0.35f * sat1 + spiralDamp) * x2;
 
-        const float actBt = std::clamp(cBif + cTorus, 0.0f, 1.0f);
-        const float denom = cBif + cTorus + 1.0e-4f;
-        const float w2Tor = 0.06f + 0.34f * fastSigmoid(sp.torus_ratio);
-        const float w2Bt = (cBif * 0.5f + cTorus * w2Tor) / denom;
-        const float w2 = (1.0f - actBt) * (2.0f + 6.2f * fastSigmoid((pW - 5.0f) * 0.35f)) + actBt * w2Bt;
-
-        const float mu2 =
-            (-0.42f - 0.55f * outer2) * (1.0f - actBt) + (1.30f * cBif + 1.45f * cTorus) * (1.0f - 0.75f * sat2);
-        const float mathieuGain = cBif * (1.05f + 1.15f * fastSigmoid(sp.bif_drive));
+        const float mu2 = (-0.42f - 0.55f * outer2) * (1.0f - ev.actBt) + ev.mu2Drive * (1.0f - 0.75f * sat2);
         const float invR2 = 1.0f / (1.0f + 0.35f * r2sq);
-        const float mathieu3 = mathieuGain * (cosT * x3 + sinT * x4) * invR2;
-        const float mathieu4 = mathieuGain * (sinT * x3 - cosT * x4) * invR2;
+        const float mathieu3 = ev.mathieuGain * (cosT * x3 + sinT * x4) * invR2;
+        const float mathieu4 = ev.mathieuGain * (sinT * x3 - cosT * x4) * invR2;
 
         const float dc = cosT - 1.0f;
         const float d2 = dc * dc + sinT * sinT;
         const float pulse = (d2 < 2.2f) ? std::exp(-6.0f * d2) : 0.0f;
-        const float pinchExc = (1.0f - actBt) * cPinch * (4.6f + 3.2f * cPinch) * (pulse - 0.18f);
+        const float pinchExc = ev.pinchExcScale * (pulse - 0.18f);
 
-        const float dx3Base = -w2 * x4 + mu2 * x3 + mathieu3 + pinchExc;
-        const float dx4Base = +w2 * x3 + mu2 * x4 + mathieu4;
+        const float dx3Base = -ev.w2 * x4 + mu2 * x3 + mathieu3 + pinchExc;
+        const float dx4Base = +ev.w2 * x3 + mu2 * x4 + mathieu4;
 
-        const float gate = std::clamp(cBif + cPinch + cTorus + 0.5f * outer1 + 0.85f * eCat, 0.0f, 1.0f);
-        const float inp[10] = {x1, x2, x3, x4, cosT, sinT, cBif, cPinch, cTorus, 0.0f};
+        const float gate = std::clamp(ev.cBif + ev.cPinch + ev.cTorus + 0.5f * outer1 + 0.85f * eCat, 0.0f, 1.0f);
+        const float inp6[6] = {x1, x2, x3, x4, cosT, sinT};
         float h[16];
-        for (int j = 0; j < 16; ++j) {
-            float acc = sp.b1[j];
-            for (int i = 0; i < 10; ++i)
-                acc += inp[i] * sp.w1[i][j];
-            h[j] = fastTanh(acc);
-        }
-        float g[4];
-        for (int o = 0; o < 4; ++o) {
-            float acc = sp.b2[o];
+        for (int j = 0; j < 16; ++j)
+            h[j] = ev.bias1[j];
+        for (int i = 0; i < 6; ++i) {
+            const float vi = inp6[i];
+            const float* wRow = sp.w1[i];
             for (int j = 0; j < 16; ++j)
-                acc += h[j] * sp.w2[j][o];
-            g[o] = 2.8f * fastTanh(acc);
+                h[j] += vi * wRow[j];
         }
+        for (int j = 0; j < 16; ++j)
+            h[j] = fastTanh(h[j]);
+
+        float g[4] = {sp.b2[0], sp.b2[1], sp.b2[2], sp.b2[3]};
+        for (int j = 0; j < 16; ++j) {
+            const float hj = h[j];
+            const float* wRow = sp.w2[j];
+            for (int o = 0; o < 4; ++o)
+                g[o] += hj * wRow[o];
+        }
+        for (int o = 0; o < 4; ++o)
+            g[o] = 2.8f * fastTanh(g[o]);
 
         const float z2Sym = fastTanh(1.5f * (x3 + x4));
-        const float shadowGScale = (1.0f - actBt) * 0.65f + cBif * 0.25f * z2Sym + cTorus * 0.14f;
+        const float shadowGScale = (1.0f - ev.actBt) * 0.65f + ev.cBif * 0.25f * z2Sym + ev.cTorus * 0.14f;
 
-        const float bifBack = cBif * (1.05f + 0.95f * fastSigmoid(sp.bif_fold));
-        const float torBack = cTorus * (1.35f + 1.15f * fastSigmoid(sp.torus_depth));
-        const float cross1 = bifBack * fastTanh(1.7f * x3 * x1 - 1.4f * x4 * x2 + 0.85f * x3) -
-                             torBack * fastTanh(1.4f * x3 * x2 + 0.9f * x4 * x1);
-        const float cross2 = bifBack * fastTanh(1.7f * x3 * x2 + 1.4f * x4 * x1 + 0.85f * x4) +
-                             torBack * fastTanh(1.4f * x3 * x1 - 0.9f * x4 * x2);
+        const float cross1 = ev.bifBack * fastTanh(1.7f * x3 * x1 - 1.4f * x4 * x2 + 0.85f * x3) -
+                             ev.torBack * fastTanh(1.4f * x3 * x2 + 0.9f * x4 * x1);
+        const float cross2 = ev.bifBack * fastTanh(1.7f * x3 * x2 + 1.4f * x4 * x1 + 0.85f * x4) +
+                             ev.torBack * fastTanh(1.4f * x3 * x1 - 0.9f * x4 * x2);
 
         const float esc1 = 0.75f * std::max(0.0f, r1sq - 5.5f) / (1.0f + 0.25f * r1sq);
         const float esc2 = 0.75f * std::max(0.0f, r2sq - 5.5f) / (1.0f + 0.25f * r2sq);
@@ -198,27 +380,11 @@ struct LimitCycleCore {
         out[3] = dx4Base + gate * shadowGScale * g[3] - esc2 * x4 + eCat * 0.85f * sp.catch_init[3] * sinT;
     }
 
-    float tickOversampled(const weights::LimitCycleSpecies& sp, float freqHz, float effectiveSr, float cBif,
-                          float cPinch, float cTorus, float eCatchDecay, float dcCoeff,
-                          int minSubSteps) noexcept HBA_NONBLOCKING {
+    float tickPrepared(const weights::LimitCycleSpecies& sp, const OscStepEval& ev, int subSteps, float h, float ch,
+                       float sh, float eCatchDecay, float dcCoeff) noexcept HBA_NONBLOCKING {
         eCatch *= eCatchDecay;
         if (eCatch < 1.0e-5f)
             eCatch = 0.0f;
-
-        const float clampedHz = std::clamp(freqHz, 8.0f, 0.42f * effectiveSr);
-        const float dTauFull = kTwoPiF * clampedHz / effectiveSr;
-        const int subSteps = std::clamp(static_cast<int>(std::ceil(dTauFull / 0.095f)), minSubSteps, 8);
-        const float h = dTauFull / static_cast<float>(subSteps);
-        const float ch = std::cos(h);
-        const float sh = std::sin(h);
-
-        const float gate = std::clamp(cBif + cPinch + cTorus, 0.0f, 1.0f);
-        float rw[4];
-        for (int o = 0; o < 4; ++o) {
-            const float acc = cBif * sp.readout_c[0][o] + cPinch * sp.readout_c[1][o] + cTorus * sp.readout_c[2][o];
-            rw[o] = (1.0f - gate) * (o == 0 ? 1.0f : 0.0f) + gate * (sp.readout_w[o] + 0.50f * fastTanh(acc));
-        }
-        const float wg = std::clamp(softplusFast(sp.warp_gain), 0.5f, 4.0f);
 
         float ySum = 0.0f;
         for (int step = 0; step < subSteps; ++step) {
@@ -230,10 +396,10 @@ struct LimitCycleCore {
             float k1[4];
             float mid[4];
             float k2[4];
-            rhs(sp, x, c0, s0, cBif, cPinch, cTorus, eCatch, k1);
+            rhs(sp, ev, x, c0, s0, eCatch, k1);
             for (int i = 0; i < 4; ++i)
                 mid[i] = x[i] + h * k1[i];
-            rhs(sp, mid, c1, s1, cBif, cPinch, cTorus, eCatch, k2);
+            rhs(sp, ev, mid, c1, s1, eCatch, k2);
             for (int i = 0; i < 4; ++i) {
                 const float nx = x[i] + 0.5f * h * (k1[i] + k2[i]);
                 x[i] = std::isfinite(nx) ? std::clamp(nx, -6.0f, 6.0f) : 0.0f;
@@ -241,14 +407,15 @@ struct LimitCycleCore {
             cPh = c1;
             sPh = s1;
 
-            const float lin = x[0] * rw[0] + x[1] * rw[1] + x[2] * rw[2] + x[3] * rw[3];
+            const float lin = x[0] * ev.rw[0] + x[1] * ev.rw[1] + x[2] * ev.rw[2] + x[3] * ev.rw[3];
             const float rsq = x[0] * x[0] + x[1] * x[1] + 0.5f * (x[2] * x[2] + x[3] * x[3]);
             const float outer = std::max(0.0f, rsq - 1.9f) / (1.0f + 0.4f * rsq) + eCatch;
-            const float foldArg = cPinch * (1.2f + wg) * x[2] +
-                                  cBif * (1.3f + wg) * (x[0] * x[2] + 0.7f * x[1] * x[3]) +
-                                  cTorus * (1.2f + 0.85f * wg) * (x[0] * x[2] - x[1] * x[3]) +
+            const float foldArg = ev.cPinch * (1.2f + ev.warpGain) * x[2] +
+                                  ev.cBif * (1.3f + ev.warpGain) * (x[0] * x[2] + 0.7f * x[1] * x[3]) +
+                                  ev.cTorus * (1.2f + 0.85f * ev.warpGain) * (x[0] * x[2] - x[1] * x[3]) +
                                   outer * 3.5f * (x[0] * x[2] + x[1] * x[3] + 0.6f * x[1] * x[1]);
-            const float bloom = std::clamp(0.82f * cPinch + 0.82f * cBif + 0.78f * cTorus + 1.15f * outer, 0.0f, 1.25f);
+            const float bloom =
+                std::clamp(0.82f * ev.cPinch + 0.82f * ev.cBif + 0.78f * ev.cTorus + 1.15f * outer, 0.0f, 1.25f);
             ySum += lin + bloom * std::sin(std::clamp(foldArg, -4.8f, 4.8f)) * 0.72f;
         }
 
@@ -267,6 +434,15 @@ struct LimitCycleCore {
         dcX = raw;
         dcY = std::isfinite(yDc) ? yDc : 0.0f;
         return fastTanh(dcY * 0.62f);
+    }
+
+    float tickOversampled(const weights::LimitCycleSpecies& sp, const OscStepEval& ev, float freqHz, float effectiveSr,
+                          float eCatchDecay, float dcCoeff, int minSubSteps) noexcept HBA_NONBLOCKING {
+        const float clampedHz = std::clamp(freqHz, 8.0f, 0.42f * effectiveSr);
+        const float dTauFull = kTwoPiF * clampedHz / effectiveSr;
+        const int subSteps = std::clamp(static_cast<int>(std::ceil(dTauFull / 0.095f)), minSubSteps, 8);
+        const float h = dTauFull / static_cast<float>(subSteps);
+        return tickPrepared(sp, ev, subSteps, h, std::cos(h), std::sin(h), eCatchDecay, dcCoeff);
     }
 };
 
@@ -459,50 +635,40 @@ struct NeuralJawariChannel {
         chunkImpCurve = 0.45f + 0.35f * curve;
     }
 
-    float processSample(float inSample, const JawariChunkParams& p) noexcept HBA_NONBLOCKING {
-        if (p.mix <= 1.0e-5f) {
-            lastBPos *= 0.995f;
-            lastImpact *= 0.98f;
-            return inSample;
-        }
+    struct PreStep {
+        float uDrv = 0.0f;
+        float bPos = 0.0f;
+        float pen = 0.0f;
+        float pen15 = 0.0f;
+        float dynIn[10]{};
+    };
 
-        const float uDrv = std::clamp(inSample * p.driveGain, -6.0f, 6.0f);
-        uRing[uPos] = uDrv;
+    PreStep prepareSample(float inSample, const JawariChunkParams& p) noexcept HBA_NONBLOCKING {
+        PreStep st{};
+        st.uDrv = std::clamp(inSample * p.driveGain, -6.0f, 6.0f);
+        uRing[uPos] = st.uDrv;
 
         const float modeW[3] = {1.0f, 0.72f, 0.48f};
-        const float bPos = (b[0] * modeW[0] + b[1] * modeW[1] + b[2] * modeW[2]) * chunkCoupling;
-        const float dbPos = std::clamp((bPos - prevBPos) * srTo48k, -4.0f, 4.0f);
-        prevBPos = bPos;
-        lastBPos = bPos;
+        st.bPos = (b[0] * modeW[0] + b[1] * modeW[1] + b[2] * modeW[2]) * chunkCoupling;
+        const float dbPos = std::clamp((st.bPos - prevBPos) * srTo48k, -4.0f, 4.0f);
+        prevBPos = st.bPos;
+        lastBPos = st.bPos;
 
-        const float pen = std::max(0.0f, bPos - chunkGap - uDrv);
-        const float pen15 = std::sqrt(pen * pen * pen + 1.0e-8f);
+        st.pen = std::max(0.0f, st.bPos - chunkGap - st.uDrv);
+        st.pen15 = std::sqrt(st.pen * st.pen * st.pen + 1.0e-8f);
 
-        float dynIn[10];
         for (int t = 0; t < 6; ++t)
-            dynIn[t] = uRing[(uPos - scaledTaps[t]) & kRingMask];
-        dynIn[6] = bPos;
-        dynIn[7] = dbPos;
-        dynIn[8] = pen;
-        dynIn[9] = pen15;
+            st.dynIn[t] = uRing[(uPos - scaledTaps[t]) & kRingMask];
+        st.dynIn[6] = st.bPos;
+        st.dynIn[7] = dbPos;
+        st.dynIn[8] = st.pen;
+        st.dynIn[9] = st.pen15;
         uPos = (uPos + 1) & kRingMask;
+        return st;
+    }
 
-        float gi[3 * H];
-        float gh[3 * H];
-        for (int r = 0; r < 3 * H; ++r) {
-            const float* wRowI = weights::jawari::kWih[r];
-            float accI = paramBias[r];
-            for (int i = 0; i < 10; ++i)
-                accI += wRowI[i] * dynIn[i];
-            gi[r] = accI;
-
-            const float* wRowH = weights::jawari::kWhh[r];
-            float accH = weights::jawari::kBhh[r];
-            for (int j = 0; j < H; ++j)
-                accH += wRowH[j] * h[j];
-            gh[r] = accH;
-        }
-
+    float finishSample(float inSample, const JawariChunkParams& p, const PreStep& st, const float gi[3 * H],
+                       const float gh[3 * H]) noexcept HBA_NONBLOCKING {
         for (int j = 0; j < H; ++j) {
             const float rGate = fastSigmoid(gi[j] + gh[j]);
             const float zGate = fastSigmoid(gi[H + j] + gh[H + j]);
@@ -511,13 +677,11 @@ struct NeuralJawariChannel {
             h[j] = std::isfinite(nextH) ? std::clamp(nextH, -1.5f, 1.5f) : 0.0f;
         }
 
-        const float skip[4] = {pen, pen15, uDrv, bPos};
+        const float skip[4] = {st.pen, st.pen15, st.uDrv, st.bPos};
         float outRaw[2] = {weights::jawari::kHeadB[0], weights::jawari::kHeadB[1]};
         for (int o = 0; o < 2; ++o) {
             const float* hw = weights::jawari::kHeadW[o];
-            float acc = outRaw[o];
-            for (int j = 0; j < H; ++j)
-                acc += hw[j] * h[j];
+            float acc = simdDot48(hw, h, outRaw[o]);
             for (int s = 0; s < 4; ++s)
                 acc += hw[H + s] * skip[s];
             outRaw[o] = acc;
@@ -527,8 +691,6 @@ struct NeuralJawariChannel {
         inEnv = (absIn > inEnv) ? absIn : (inEnv * envDecay);
         if (inEnv < 1.0e-7f)
             inEnv = 0.0f;
-        // Scale passive contact radiation cleanly out of silence while preserving full bridge
-        // character on quiet plucks and narrow-band voices; passiveGain enforces energy bounds.
         const float sigGate = std::clamp(inEnv / 0.04f, 0.0f, 1.0f);
         const float activeGate = chunkPGate * sigGate;
 
@@ -537,6 +699,7 @@ struct NeuralJawariChannel {
         const float jKick = std::max(0.0f, jKickRaw - 0.00055f);
         lastImpact = std::max(jKick * 12.0f, lastImpact * 0.992f);
 
+        const float modeW[3] = {1.0f, 0.72f, 0.48f};
         const float dvBase = chunkDvScale * jKick;
         const float impRad = fastTanh(jKick * 3.5f) * chunkImpCurve;
         const float radW[3] = {0.00095f, 0.00085f, 0.00072f};
@@ -554,10 +717,8 @@ struct NeuralJawariChannel {
             radSum += fastTanh(rd);
         }
         const float yBrid = hpfBrid.process(radSum * (1.0f / static_cast<float>(kSub))) * activeGate;
-        const float rawWet = (uDrv + 1.15f * yScat + 0.90f * yBrid) * chunkOutTrim / std::max(0.25f, p.driveGain);
+        const float rawWet = (st.uDrv + 1.15f * yScat + 0.90f * yBrid) * chunkOutTrim / std::max(0.25f, p.driveGain);
 
-        // Passive energy conservation: a curved bridge scatters string energy into harmonics and
-        // bridge modes without creating unbounded gain jumps across Press, Curve, or Recoil sweeps.
         inLvl = (absIn > inLvl) ? (inLvl + atkAlpha * (absIn - inLvl)) : (inLvl * relDecay);
         if (inLvl < 1.0e-7f)
             inLvl = 0.0f;
@@ -573,6 +734,62 @@ struct NeuralJawariChannel {
         const float wet = static_cast<float>(hba::dsp::softClip(static_cast<double>(rawWet * passiveGain), 0.88, 1.45));
         const float out = inSample + p.mix * (wet - inSample);
         return std::isfinite(out) ? out : inSample;
+    }
+
+    float processSample(float inSample, const JawariChunkParams& p) noexcept HBA_NONBLOCKING {
+        static_assert(H == 48);
+        if (p.mix <= 1.0e-5f) {
+            lastBPos *= 0.995f;
+            lastImpact *= 0.98f;
+            return inSample;
+        }
+        const PreStep st = prepareSample(inSample, p);
+        float gi[3 * H];
+        float gh[3 * H];
+        for (int r = 0; r < 3 * H; ++r) {
+            const float* wRowI = weights::jawari::kWih[r];
+            const float i0 = paramBias[r] + wRowI[0] * st.dynIn[0] + wRowI[1] * st.dynIn[1] + wRowI[2] * st.dynIn[2] +
+                             wRowI[3] * st.dynIn[3];
+            const float i1 = wRowI[4] * st.dynIn[4] + wRowI[5] * st.dynIn[5] + wRowI[6] * st.dynIn[6] +
+                             wRowI[7] * st.dynIn[7] + wRowI[8] * st.dynIn[8] + wRowI[9] * st.dynIn[9];
+            gi[r] = i0 + i1;
+            gh[r] = simdDot48(weights::jawari::kWhh[r], h, weights::jawari::kBhh[r]);
+        }
+        return finishSample(inSample, p, st, gi, gh);
+    }
+
+    static void processStereo(NeuralJawariChannel& L, NeuralJawariChannel& R, float inL, float inR,
+                              const JawariChunkParams& pL, const JawariChunkParams& pR, float& outL,
+                              float& outR) noexcept HBA_NONBLOCKING {
+        static_assert(H == 48);
+        if (pL.mix <= 1.0e-5f && pR.mix <= 1.0e-5f) {
+            L.lastBPos *= 0.995f;
+            L.lastImpact *= 0.98f;
+            R.lastBPos *= 0.995f;
+            R.lastImpact *= 0.98f;
+            outL = inL;
+            outR = inR;
+            return;
+        }
+        if (pL.mix <= 1.0e-5f || pR.mix <= 1.0e-5f) {
+            outL = L.processSample(inL, pL);
+            outR = R.processSample(inR, pR);
+            return;
+        }
+
+        const PreStep stL = L.prepareSample(inL, pL);
+        const PreStep stR = R.prepareSample(inR, pR);
+
+        float giL[3 * H], ghL[3 * H];
+        float giR[3 * H], ghR[3 * H];
+        for (int r = 0; r < 3 * H; ++r) {
+            simdDot10Stereo(weights::jawari::kWih[r], stL.dynIn, stR.dynIn, L.paramBias[r], R.paramBias[r], giL[r],
+                            giR[r]);
+            simdDot48Stereo(weights::jawari::kWhh[r], L.h, R.h, weights::jawari::kBhh[r], ghL[r], ghR[r]);
+        }
+
+        outL = L.finishSample(inL, pL, stL, giL, ghL);
+        outR = R.finishSample(inR, pR, stR, giR, ghR);
     }
 };
 
@@ -1176,6 +1393,7 @@ struct Engine::Impl {
         const int subOctShift = (params.choice(ParamId::subOctave) == 0) ? -12 : 0;
         const int speciesIdx = std::clamp(params.choice(ParamId::oscSpecies), 0, kSpeciesCount - 1);
         const auto& species = weights::kSpecies[speciesIdx];
+        const SpeciesEval speciesEval = SpeciesEval::make(species);
         const int uniCount =
             kUnisonCounts[static_cast<std::size_t>(std::clamp(params.choice(ParamId::unisonVoices), 0, 3))];
         const auto toneModel = static_cast<ToneModel>(params.choice(ParamId::toneModel));
@@ -1480,24 +1698,33 @@ struct Engine::Impl {
 
                     const double glideOffset = v.currentPitch - v.targetPitch;
                     const double baseFreq = tuning.noteToHz(v.midiNote, glideOffset + basePitchOffset);
-                    const float cBifF = static_cast<float>(v.sm.bifurcate);
-                    const float cPinchF = static_cast<float>(v.sm.pinch);
-                    const float cTorusF = static_cast<float>(v.sm.torus);
+                    const OscStepEval stepEval =
+                        OscStepEval::make(species, speciesEval, static_cast<float>(v.sm.bifurcate),
+                                          static_cast<float>(v.sm.pinch), static_cast<float>(v.sm.torus));
 
                     float osBufL[hba::dsp::kMaxOversampling];
                     float osBufR[hba::dsp::kMaxOversampling];
                     for (int k = 0; k < osFactor; ++k) {
-                        double accL = 0.0;
-                        double accR = 0.0;
-                        for (int u = 0; u < uniCount; ++u) {
-                            const float fHz = static_cast<float>(baseFreq * uniRatio[static_cast<std::size_t>(u)]);
-                            const float y = v.osc[static_cast<std::size_t>(u)].tickOversampled(
-                                species, fHz, effectiveSrF, cBifF, cPinchF, cTorusF, eCatchDecay, dcCoeff, minSubSteps);
-                            accL += static_cast<double>(y) * uniGainL[static_cast<std::size_t>(u)];
-                            accR += static_cast<double>(y) * uniGainR[static_cast<std::size_t>(u)];
+                        osBufL[k] = 0.0f;
+                        osBufR[k] = 0.0f;
+                    }
+                    for (int u = 0; u < uniCount; ++u) {
+                        const float fHz = static_cast<float>(baseFreq * uniRatio[static_cast<std::size_t>(u)]);
+                        const float clampedHz = std::clamp(fHz, 8.0f, 0.42f * effectiveSrF);
+                        const float dTauFull = kTwoPiF * clampedHz / effectiveSrF;
+                        const int subSteps = std::clamp(static_cast<int>(std::ceil(dTauFull / 0.095f)), minSubSteps, 8);
+                        const float hStep = dTauFull / static_cast<float>(subSteps);
+                        const float chStep = std::cos(hStep);
+                        const float shStep = std::sin(hStep);
+                        const float gL = static_cast<float>(uniGainL[static_cast<std::size_t>(u)]);
+                        const float gR = static_cast<float>(uniGainR[static_cast<std::size_t>(u)]);
+                        auto& osc = v.osc[static_cast<std::size_t>(u)];
+                        for (int k = 0; k < osFactor; ++k) {
+                            const float y = osc.tickPrepared(species, stepEval, subSteps, hStep, chStep, shStep,
+                                                             eCatchDecay, dcCoeff);
+                            osBufL[k] += y * gL;
+                            osBufR[k] += y * gR;
                         }
-                        osBufL[k] = static_cast<float>(accL);
-                        osBufR[k] = static_cast<float>(accR);
                     }
 
                     double decL = static_cast<double>(osBufL[0]);
@@ -1647,8 +1874,10 @@ struct Engine::Impl {
                         inR += static_cast<double>(scR) * smoothExtIn;
                 }
 
-                const float brgOutL = jawariL.processSample(static_cast<float>(inL), jpL);
-                const float brgOutR = jawariR.processSample(static_cast<float>(inR), jpR);
+                float brgOutL = 0.0f;
+                float brgOutR = 0.0f;
+                NeuralJawariChannel::processStereo(jawariL, jawariR, static_cast<float>(inL), static_cast<float>(inR),
+                                                   jpL, jpR, brgOutL, brgOutR);
 
                 if (++waveDecim >= 3) {
                     waveDecim = 0;
@@ -1976,6 +2205,8 @@ void Engine::sampleRestingOrbit(int speciesIdx, float pinch, float bifurcate, fl
                                 std::array<float, kTelemetryOrbitPts>& x1, std::array<float, kTelemetryOrbitPts>& x2,
                                 std::array<float, kTelemetryOrbitPts>& x3, std::array<float, kTelemetryOrbitPts>& x4) {
     const auto& sp = weights::kSpecies[std::clamp(speciesIdx, 0, kSpeciesCount - 1)];
+    const SpeciesEval se = SpeciesEval::make(sp);
+    const OscStepEval ev = OscStepEval::make(sp, se, bifurcate, pinch, torus);
     LimitCycleCore core;
     core.reset(0.0);
     // Warm up 6 cycles (~384 samples at 750 Hz / 48 kHz) so the displayed loop sits squarely on the attractor.
@@ -1985,9 +2216,9 @@ void Engine::sampleRestingOrbit(int speciesIdx, float pinch, float bifurcate, fl
     const float eDecay = std::exp(-1.0f / (0.050f * kSr));
     const float dc = 1.0f - (kTwoPiF * 15.0f / kSr);
     for (int i = 0; i < 384; ++i)
-        (void)core.tickOversampled(sp, kFreq, kSr, bifurcate, pinch, torus, eDecay, dc, 2);
+        (void)core.tickOversampled(sp, ev, kFreq, kSr, eDecay, dc, 2);
     for (int i = 0; i < kTelemetryOrbitPts; ++i) {
-        (void)core.tickOversampled(sp, kFreq, kSr, bifurcate, pinch, torus, eDecay, dc, 2);
+        (void)core.tickOversampled(sp, ev, kFreq, kSr, eDecay, dc, 2);
         const auto idx = static_cast<std::size_t>(i);
         x1[idx] = core.x[0];
         x2[idx] = core.x[1];
