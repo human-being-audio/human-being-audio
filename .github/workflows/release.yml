@@ -143,6 +143,11 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ env.HBA_RELEASE_SOURCE }}
+          # Most of the repository is the website's media, which no build reads. The manual is written from web/'s code.
+          sparse-checkout: |
+            /*
+            !/web/public/
+          sparse-checkout-cone-mode: false
       # Every installer carries the product's manual, which release.py manual writes with Node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
