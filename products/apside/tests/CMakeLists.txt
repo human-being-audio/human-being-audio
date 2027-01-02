@@ -1,7 +1,8 @@
 add_executable(aps_core_tests core/CoreTests.cpp core/ParameterReferenceTests.cpp)
 hba_build_for_host_only(aps_core_tests)
 target_link_libraries(aps_core_tests PRIVATE aps_core hba_core_testing Catch2::Catch2WithMain aps_warnings)
-target_compile_definitions(aps_core_tests PRIVATE APS_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json")
+target_compile_definitions(aps_core_tests PRIVATE APS_PARAMETER_REFERENCE="${PROJECT_SOURCE_DIR}/docs/parameters.json"
+                                                  APS_PRESET_DIR="${PROJECT_SOURCE_DIR}/presets")
 catch_discover_tests(aps_core_tests DISCOVERY_MODE PRE_TEST)
 
 add_executable(aps_engine_tests engine/TruthTests.cpp)

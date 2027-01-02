@@ -115,7 +115,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.15
+            "amount": -0.18
         },
         {
             "source": "Macro 3",
@@ -210,7 +210,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.2
+            "amount": -0.28
         },
         {
             "source": "Macro 7",
@@ -256,6 +256,16 @@
             "source": "Macro 8",
             "dest": "outputGain",
             "amount": -0.1
+        },
+        {
+            "source": "Pressure",
+            "dest": "bifurcate",
+            "amount": 0.36
+        },
+        {
+            "source": "Slide",
+            "dest": "toneCutoff",
+            "amount": 0.42
         }
     ]
 }

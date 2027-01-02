@@ -55,11 +55,25 @@ offers Reset to default
 dismiss
 right 0
 expect gestures 0
-# Step through every station page, Motion, Matrix, Responses, and Library
+# Step through every station page (dragging deck displays too), Motion, Matrix, Responses, and Library
+focus 0
+tick 8
+down 560 590
+drag 660 540
+up 660 540
+expect gestures 0
 focus 1
 tick 8
+down 560 570
+drag 650 530
+up 650 530
+expect gestures 0
 focus 2
 tick 8
+down 560 580
+drag 680 540
+up 680 540
+expect gestures 0
 focus 3
 tick 8
 focus 4

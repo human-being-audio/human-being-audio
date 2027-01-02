@@ -1,0 +1,280 @@
+{
+    "schemaVersion": 1,
+    "product": "apside",
+    "name": "Sitar Reese Ripped",
+    "category": "Bass",
+    "macroNames": [
+        "Tear",
+        "Halve",
+        "Orbit",
+        "Press",
+        "Arch",
+        "Buzz",
+        "Filter",
+        "Wide"
+    ],
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscSpecies": "Acid Fold",
+        "pinch": 0.52,
+        "bifurcate": 0.38,
+        "torus": 0.22,
+        "catchAmt": 0.28,
+        "oscLevel": 0.85,
+        "unisonVoices": "3",
+        "unisonDetune": 0.38,
+        "jawariPress": 0.64,
+        "jawariCurve": 0.72,
+        "jawariYield": 0.2,
+        "jawariRecoil": 0.62,
+        "jawariHz": 460.0,
+        "jawariSpan": 0.68,
+        "jawariDrive": 0.56,
+        "jawariMix": 1.0,
+        "toneModel": "LP 12",
+        "toneCutoff": 3200.0,
+        "toneRes": 0.26,
+        "toneEnvAmt": 0.32,
+        "jawariEnvAmt": 0.22,
+        "subLevel": 0.36,
+        "subOctave": "-1 Oct",
+        "jawariTilt": 0.42,
+        "ampAttack": 6.0,
+        "ampDecay": 640.0,
+        "ampSustain": 0.88,
+        "ampRelease": 210.0,
+        "brgAttack": 4.0,
+        "brgDecay": 480.0,
+        "brgSustain": 0.3,
+        "brgRelease": 340.0,
+        "modAttack": 14.0,
+        "modDecay": 420.0,
+        "modSustain": 0.0,
+        "modRelease": 320.0,
+        "chorusMix": 0.18,
+        "echoMix": 0.1,
+        "monoBelow": 125.0,
+        "outputGain": -2.0,
+        "chorusDepth": 0.42,
+        "echoTime": 375.0,
+        "echoFeedback": 0.36,
+        "echoDiffusion": 0.46,
+        "jawariKeyTrack": 0.55,
+        "extInput": 0.0,
+        "subToBridge": true,
+        "unisonSpread": 0.82,
+        "oscOctave": -1.0,
+        "toneKeyTrack": 0.5,
+        "velToAmp": 0.62,
+        "velToBridge": 0.38,
+        "motion": 1.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "echoDamp": 0.42,
+        "voiceMode": "Legato",
+        "glideMode": "Legato",
+        "glideMs": 55.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0.0,
+        "chorusRate": 0.55,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "limit": true,
+        "ceiling": -0.5,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0,
+        "mod1On": true,
+        "mod1Rate": "1 bar",
+        "mod1Shape": "Sine",
+        "mod1Depth": 0.65
+    },
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "pinch",
+            "amount": 0.489
+        },
+        {
+            "source": "Macro 1",
+            "dest": "toneCutoff",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bifurcate",
+            "amount": 0.644
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 3",
+            "dest": "torus",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 3",
+            "dest": "unisonDetune",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariPress",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariDrive",
+            "amount": 0.518
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariSpan",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariHz",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariTilt",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariCurve",
+            "amount": -0.78
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariYield",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariSpan",
+            "amount": -0.52
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariHz",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariTilt",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.24
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariRecoil",
+            "amount": -0.689
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariHz",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariYield",
+            "amount": 0.54
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariTilt",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.28
+        },
+        {
+            "source": "Macro 7",
+            "dest": "toneCutoff",
+            "amount": 0.46
+        },
+        {
+            "source": "Macro 7",
+            "dest": "toneRes",
+            "amount": 0.28
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.22
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.66
+        },
+        {
+            "source": "Macro 8",
+            "dest": "jawariTilt",
+            "amount": 0.56
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Mod 1",
+            "dest": "jawariCurve",
+            "amount": 0.3
+        },
+        {
+            "source": "Mod 1",
+            "dest": "jawariTilt",
+            "amount": 0.32
+        },
+        {
+            "source": "Pressure",
+            "dest": "jawariPress",
+            "amount": 0.34
+        },
+        {
+            "source": "Slide",
+            "dest": "pinch",
+            "amount": 0.38
+        }
+    ]
+}

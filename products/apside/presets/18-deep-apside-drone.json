@@ -119,7 +119,7 @@
         {
             "source": "Macro 2",
             "dest": "outputGain",
-            "amount": -0.15
+            "amount": -0.18
         },
         {
             "source": "Macro 3",
@@ -214,7 +214,7 @@
         {
             "source": "Macro 6",
             "dest": "outputGain",
-            "amount": -0.2
+            "amount": -0.28
         },
         {
             "source": "Macro 7",
@@ -270,6 +270,16 @@
             "source": "Mod 1",
             "dest": "jawariHz",
             "amount": 0.28
+        },
+        {
+            "source": "Pressure",
+            "dest": "bifurcate",
+            "amount": 0.38
+        },
+        {
+            "source": "Slide",
+            "dest": "jawariPress",
+            "amount": 0.4
         }
     ]
 }
