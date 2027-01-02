@@ -812,6 +812,7 @@ DESCRIBED_PRODUCTS = (
     "stage",
     "wakefield",
     "timeslip",
+    "apside",
 )
 DESCRIPTIONS_TO_DO: tuple[str, ...] = ()
 DESCRIPTION_MAX_CHARS = 120
@@ -3533,6 +3534,7 @@ _MOTION_EYEBROW = re.compile(r'"MOTION\s+(?:\\xc2\\xb7|·)')
 # page has no room left in its column, Backplane's lane and master pages have none written. Every entry must stay
 # live (role_line_gaps reports one that has a role line or is gone).
 ROLE_LINE_EXEMPT: tuple[tuple[str, str], ...] = (
+    ("products/apside/ui/src/deck.cpp", "envelopesPage"),
     ("products/backplane/ui/src/deck.cpp", "lanePage"),
     ("products/backplane/ui/src/deck.cpp", "masterPage"),
     ("products/nitride/ui/src/deck.cpp", "envelopesPage"),

@@ -1,0 +1,17 @@
+# Verify live redraw while sounding and zero idle repaints once silent.
+note on
+tick 60
+time 5
+focus 1
+tick 40
+time 5
+note off
+tick 120
+expect sounding 0
+tick 119
+time 1
+still 120
+focus 5 0
+tick 129
+time 1
+still 120

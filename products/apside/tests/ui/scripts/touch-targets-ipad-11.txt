@@ -1,0 +1,21 @@
+# Verify 44-point touch targets on 11-inch iPad landscape across all 5 station pages.
+touch on
+size 93.3
+tick 10
+focus 0
+tick 4
+touchTargets 44
+focus 1
+tick 4
+touchTargets 44
+focus 2
+tick 4
+touchTargets 44
+focus 3
+tick 4
+touchTargets 44
+focus 4
+tick 4
+touchTargets 44
+touch off
+tick 4

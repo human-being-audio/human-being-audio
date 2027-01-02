@@ -1,0 +1,251 @@
+{
+    "schemaVersion": 1,
+    "product": "apside",
+    "name": "Orbital Brass Swell",
+    "category": "Pads",
+    "macroNames": [
+        "Horns",
+        "Split",
+        "Shimmer",
+        "Press",
+        "Slope",
+        "Ring",
+        "Rise",
+        "Hall"
+    ],
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscSpecies": "Brass Lip",
+        "pinch": 0.44,
+        "bifurcate": 0.16,
+        "torus": 0.36,
+        "catchAmt": 0.34,
+        "oscLevel": 0.85,
+        "unisonVoices": "3",
+        "unisonDetune": 0.28,
+        "jawariPress": 0.4,
+        "jawariCurve": 0.5,
+        "jawariYield": 0.52,
+        "jawariRecoil": 0.36,
+        "jawariHz": 540.0,
+        "jawariSpan": 0.46,
+        "jawariDrive": 0.32,
+        "jawariMix": 1.0,
+        "toneModel": "LP 24",
+        "toneCutoff": 2600.0,
+        "toneRes": 0.2,
+        "toneEnvAmt": 0.52,
+        "jawariEnvAmt": 0.3,
+        "subLevel": 0.22,
+        "subOctave": "-1 Oct",
+        "jawariTilt": 0.32,
+        "ampAttack": 320.0,
+        "ampDecay": 1500.0,
+        "ampSustain": 0.84,
+        "ampRelease": 1500.0,
+        "brgAttack": 460.0,
+        "brgDecay": 1300.0,
+        "brgSustain": 0.44,
+        "brgRelease": 340.0,
+        "modAttack": 14.0,
+        "modDecay": 420.0,
+        "modSustain": 0.0,
+        "modRelease": 320.0,
+        "chorusMix": 0.34,
+        "echoMix": 0.32,
+        "monoBelow": 110.0,
+        "outputGain": -2.5,
+        "chorusDepth": 0.42,
+        "echoTime": 375.0,
+        "echoFeedback": 0.48,
+        "echoDiffusion": 0.74,
+        "jawariKeyTrack": 0.65,
+        "extInput": 0.0,
+        "subToBridge": false,
+        "unisonSpread": 0.8,
+        "oscOctave": 0.0,
+        "toneKeyTrack": 0.5,
+        "velToAmp": 0.62,
+        "velToBridge": 0.38,
+        "motion": 1.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "echoDamp": 0.42,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0.0,
+        "chorusRate": 0.55,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "limit": true,
+        "ceiling": -0.5,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0
+    },
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "pinch",
+            "amount": 0.578
+        },
+        {
+            "source": "Macro 1",
+            "dest": "toneCutoff",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bifurcate",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 3",
+            "dest": "torus",
+            "amount": 0.667
+        },
+        {
+            "source": "Macro 3",
+            "dest": "unisonDetune",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariPress",
+            "amount": 0.667
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariDrive",
+            "amount": 0.76
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariCurve",
+            "amount": 0.511
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariYield",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariSpan",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariPress",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariTilt",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariRecoil",
+            "amount": 0.667
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariHz",
+            "amount": -0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariPress",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariTilt",
+            "amount": -0.48
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampAttack",
+            "amount": -0.56
+        },
+        {
+            "source": "Macro 7",
+            "dest": "toneCutoff",
+            "amount": 0.38
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoDiffusion",
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 8",
+            "dest": "jawariTilt",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.1
+        }
+    ]
+}
