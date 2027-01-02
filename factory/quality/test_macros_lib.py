@@ -52,6 +52,7 @@ class RouteTests(unittest.TestCase):
             "isotidal": 32,
             "tract-form": 48,
             "hba-g96": 32,
+            "apside": 48,
         }
         # A shared effects return may follow the newest key. Each finger must shape its own voice too.
         shared = ("tank", "phaser", "echo", "chorus", "arp", "delay", "reverb", "room")

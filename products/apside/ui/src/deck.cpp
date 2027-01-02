@@ -193,13 +193,22 @@ std::unique_ptr<Page> orbitPage(Context& ctx) {
         k.add(ctx.model.get(ParamId::catchAmt));
         return k.asFloat();
     };
-    g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
+    g.animate = [&ctx] { return ctx.model.sounding(); };
+
+    struct OrbitCache {
+        std::array<float, 4> key{-1.0f, -1.0f, -1.0f, -1.0f};
+        std::array<float, kTelemetryOrbitPts> x1{}, x2{}, x3{}, x4{};
+    };
+    auto orbitCache = std::make_shared<OrbitCache>();
+    g.onPaint = [&ctx, orbitCache](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
+        const auto& snap = ctx.model.visuals();
+        const bool sounding = snap.active;
         const Params played = ctx.model.playedParams();
         const int spIdx = played.choice(ParamId::oscSpecies);
-        const float pinch = std::clamp(played[ParamId::pinch], 0.0f, 1.0f);
-        const float bif = std::clamp(played[ParamId::bifurcate], 0.0f, 1.0f);
-        const float tor = std::clamp(played[ParamId::torus], 0.0f, 1.0f);
+        const float pinch = sounding ? snap.effectivePinch : std::clamp(played[ParamId::pinch], 0.0f, 1.0f);
+        const float bif = sounding ? snap.effectiveBifurcate : std::clamp(played[ParamId::bifurcate], 0.0f, 1.0f);
+        const float tor = sounding ? snap.effectiveTorus : std::clamp(played[ParamId::torus], 0.0f, 1.0f);
 
         char cap[96];
         std::snprintf(cap, sizeof cap, "%s  ·  DRAG PINCH/BIFURCATE OR TORUS/CATCH",
@@ -211,18 +220,29 @@ std::unique_ptr<Page> orbitPage(Context& ctx) {
         hline(canvas, px0, midY, pw, graph.px(0.9f), t.inkA(0.08f));
         vline(canvas, px0 + pw * 0.5f, py0, ph, graph.px(0.8f), t.inkA(0.05f));
 
-        std::array<float, kTelemetryOrbitPts> x1{}, x2{}, x3{}, x4{};
-        Engine::sampleRestingOrbit(spIdx, pinch, bif, tor, x1, x2, x3, x4);
+        const std::array<float, kTelemetryOrbitPts>* wave1 = &orbitCache->x1;
+        const std::array<float, kTelemetryOrbitPts>* wave3 = &orbitCache->x3;
+        if (sounding && snap.activeVoices > 0) {
+            wave1 = &snap.orbitX1;
+            wave3 = &snap.orbitX3;
+        } else {
+            const std::array<float, 4> key{static_cast<float>(spIdx), pinch, bif, tor};
+            if (orbitCache->key != key) {
+                orbitCache->key = key;
+                Engine::sampleRestingOrbit(spIdx, pinch, bif, tor, orbitCache->x1, orbitCache->x2, orbitCache->x3,
+                                           orbitCache->x4);
+            }
+        }
 
         // Two-period time waveform of the 4D limit cycle (visually exposes period-2 bifurcation asymmetry!)
         float ox = 0.0f, oy = 0.0f;
         for (int i = 0; i < kTelemetryOrbitPts; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kTelemetryOrbitPts - 1);
             const float wx = px0 + u * pw;
-            const float wy = std::clamp(midY - x1[static_cast<std::size_t>(i)] * ph * 0.34f, py0, py0 + ph);
+            const float wy = std::clamp(midY - (*wave1)[static_cast<std::size_t>(i)] * ph * 0.34f, py0, py0 + ph);
             if (i > 0) {
-                canvas.setColor(hba::ui::colour::withAlpha(copperLight(), 0.90f));
-                canvas.segment(ox, oy, wx, wy, graph.px(1.8f), true);
+                canvas.setColor(hba::ui::colour::withAlpha(copperLight(), sounding ? 0.96f : 0.88f));
+                canvas.segment(ox, oy, wx, wy, graph.px(1.85f), true);
             }
             ox = wx;
             oy = wy;
@@ -231,9 +251,9 @@ std::unique_ptr<Page> orbitPage(Context& ctx) {
         for (int i = 0; i < kTelemetryOrbitPts; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kTelemetryOrbitPts - 1);
             const float wx = px0 + u * pw;
-            const float wy = std::clamp(midY - x3[static_cast<std::size_t>(i)] * ph * 0.28f, py0, py0 + ph);
+            const float wy = std::clamp(midY - (*wave3)[static_cast<std::size_t>(i)] * ph * 0.28f, py0, py0 + ph);
             if (i > 0) {
-                canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.48f));
+                canvas.setColor(hba::ui::colour::withAlpha(iceLight(), sounding ? 0.58f : 0.45f));
                 canvas.segment(ox, oy, wx, wy, graph.px(1.25f), true);
             }
             ox = wx;
@@ -287,6 +307,30 @@ std::unique_ptr<Page> bridgePage(Context& ctx) {
         };
         g.addHandle(std::move(h));
     }
+    {
+        Graph::Handle h2;
+        h2.name = "Recoil Hz · Recoil";
+        h2.x = static_cast<int>(ParamId::jawariHz);
+        h2.y = static_cast<int>(ParamId::jawariRecoil);
+        h2.place = [&ctx](bool played) {
+            const auto& hzSpec = spec(ParamId::jawariHz);
+            const float hz = played
+                                 ? (ctx.model.visuals().active ? ctx.model.visuals().effectiveRecoilHz
+                                                               : ctx.model.played(static_cast<int>(ParamId::jawariHz)))
+                                 : ctx.model.restParams()[ParamId::jawariHz];
+            const float rec = played ? ctx.model.played(static_cast<int>(ParamId::jawariRecoil))
+                                     : ctx.model.restParams()[ParamId::jawariRecoil];
+            return visage::Point{std::clamp(toNormalized(hzSpec, hz), 0.0f, 1.0f), std::clamp(rec, 0.0f, 1.0f)};
+        };
+        h2.pick = [&ctx](visage::Point u) {
+            const auto& hzSpec = spec(ParamId::jawariHz);
+            const float hz = fromNormalized(hzSpec, std::clamp(u.x, 0.0f, 1.0f));
+            ctx.model.set(ParamId::jawariHz, ctx.model.throughRoutes(ParamId::jawariHz, hz));
+            ctx.model.set(ParamId::jawariRecoil,
+                          ctx.model.throughRoutes(ParamId::jawariRecoil, std::clamp(u.y, 0.0f, 1.0f)));
+        };
+        g.addHandle(std::move(h2));
+    }
     g.watch = [&ctx] {
         Key k;
         k.add(ctx.model.wiredKey());
@@ -298,36 +342,94 @@ std::unique_ptr<Page> bridgePage(Context& ctx) {
         k.add(ctx.model.get(ParamId::jawariSpan));
         return k.asFloat();
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
+        const auto& snap = ctx.model.visuals();
+        const bool sounding = snap.active;
         const Params played = ctx.model.playedParams();
-        const float press = std::clamp(played[ParamId::jawariPress], 0.0f, 1.0f);
+        const float press = sounding ? snap.effectivePress : std::clamp(played[ParamId::jawariPress], 0.0f, 1.0f);
         const float curve = std::clamp(played[ParamId::jawariCurve], 0.0f, 1.0f);
+        const float yield = std::clamp(played[ParamId::jawariYield], 0.0f, 1.0f);
+        const float recoil = std::clamp(played[ParamId::jawariRecoil], 0.0f, 1.0f);
         const float span01 = std::clamp(played[ParamId::jawariSpan], 0.0f, 1.0f);
-        const float hz = played[ParamId::jawariHz];
+        const float hz = sounding ? snap.effectiveRecoilHz : played[ParamId::jawariHz];
+        const float bPos = sounding ? 0.5f * (snap.bridgePosL + snap.bridgePosR) : 0.0f;
+        const float impact = sounding ? std::clamp(snap.bridgeImpact, 0.0f, 1.0f) : 0.0f;
 
-        char cap[96];
-        std::snprintf(cap, sizeof cap, "CURVED BRIDGE PROFILE  ·  RECOIL %.0f HZ  ·  DRAG CURVE / PRESS",
+        char cap[112];
+        std::snprintf(cap, sizeof cap, "CURVED BRIDGE  ·  RECOIL %.0f HZ  ·  DRAG CURVE/PRESS OR RECOIL",
                       static_cast<double>(hz));
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
         const float midY = py0 + ph * 0.46f;
+        const float ampY = ph * 0.36f;
         hline(canvas, px0, midY, pw, graph.px(0.85f), t.inkA(0.08f));
 
+        // Subtle 3-mode Recoil resonance guide lines across log Recoil Hz axis
+        const auto& hzSpec = spec(ParamId::jawariHz);
+        const std::array<float, 3> modes{hz, hz * (2.37f + 0.42f * curve), hz * (4.85f + 0.85f * yield)};
+        for (int m = 0; m < 3; ++m) {
+            const float mf = modes[static_cast<std::size_t>(m)];
+            if (mf < hzSpec.min || mf > hzSpec.max)
+                continue;
+            const float mx = px0 + toNormalized(hzSpec, mf) * pw;
+            const float alpha = (m == 0 ? 0.22f : (m == 1 ? 0.12f : 0.07f)) * (0.35f + 0.65f * recoil);
+            vline(canvas, mx, py0, ph, graph.px(m == 0 ? 1.1f : 0.8f), hba::ui::colour::withAlpha(sparkLight(), alpha));
+        }
+
+        // Shaded curved Jawari solid bridge surface
         constexpr int kN = 64;
-        float prevX = 0.0f, prevY = 0.0f;
+        std::array<float, kN> bx{}, by{};
         for (int i = 0; i < kN; ++i) {
             const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
-            const float surf = jawariBridgeSurfaceY(press, curve, span01, 0.0f, u);
-            const float x = px0 + u * pw;
-            const float y = std::clamp(midY - surf * ph * 0.38f, py0, py0 + ph);
-            if (i > 0) {
-                canvas.setColor(iceLight());
-                canvas.segment(prevX, prevY, x, y, graph.px(2.0f), true);
+            const float surf = jawariBridgeSurfaceY(press, curve, span01, bPos * 0.65f, u);
+            bx[static_cast<std::size_t>(i)] = px0 + u * pw;
+            by[static_cast<std::size_t>(i)] = std::clamp(midY - surf * ampY, py0 + graph.px(2.0f), py0 + ph);
+        }
+        const float botY = py0 + ph;
+        for (int i = 0; i + 1 < kN; ++i) {
+            const auto i0 = static_cast<std::size_t>(i);
+            const float colW = (bx[i0 + 1] - bx[i0]) + 0.6f;
+            const float graz = std::max(0.0f, 1.0f - static_cast<float>(i) / 32.0f);
+            canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.05f + 0.06f * graz + 0.09f * impact * graz));
+            canvas.rectangle(bx[i0], by[i0], colW, std::max(0.0f, botY - by[i0]));
+        }
+        for (int i = 0; i + 1 < kN; ++i) {
+            const auto i0 = static_cast<std::size_t>(i);
+            const float u = static_cast<float>(i) / static_cast<float>(kN - 1);
+            const float hot = std::clamp((1.0f - u * 1.4f) * (0.20f + 0.80f * impact), 0.0f, 1.0f);
+            canvas.setColor(
+                hba::ui::colour::withAlpha(hot > 0.45f ? sparkLight() : iceLight(), 0.60f + 0.40f * (1.0f - 0.5f * u)));
+            canvas.segment(bx[i0], by[i0], bx[i0 + 1], by[i0 + 1], graph.px(2.0f + 0.6f * hot), true);
+        }
+
+        // Grazing string waveform overlay (live telemetry when sounding, clean grazing preview at rest)
+        for (int i = 0; i + 1 < kTelemetryWavePts; ++i) {
+            const float u0 = static_cast<float>(i) / static_cast<float>(kTelemetryWavePts - 1);
+            const float u1 = static_cast<float>(i + 1) / static_cast<float>(kTelemetryWavePts - 1);
+            float v0 = 0.0f, v1 = 0.0f;
+            if (sounding) {
+                v0 = std::clamp(snap.bridgeWaveOut[static_cast<std::size_t>(i)] * 1.8f, -1.1f, 1.1f);
+                v1 = std::clamp(snap.bridgeWaveOut[static_cast<std::size_t>(i + 1)] * 1.8f, -1.1f, 1.1f);
+            } else {
+                const float s0 = 0.48f * std::sin(6.2831853f * 2.0f * u0);
+                const float s1 = 0.48f * std::sin(6.2831853f * 2.0f * u1);
+                const float br0 = jawariBridgeSurfaceY(press, curve, span01, 0.0f, u0);
+                const float br1 = jawariBridgeSurfaceY(press, curve, span01, 0.0f, u1);
+                v0 = std::max(s0, br0 + 0.05f * (1.0f - yield) * std::max(0.0f, br0 - s0));
+                v1 = std::max(s1, br1 + 0.05f * (1.0f - yield) * std::max(0.0f, br1 - s1));
             }
-            prevX = x;
-            prevY = y;
+            const float x0 = px0 + u0 * pw;
+            const float x1 = px0 + u1 * pw;
+            const float y0 = std::clamp(midY - v0 * ampY, py0, py0 + ph);
+            const float y1 = std::clamp(midY - v1 * ampY, py0, py0 + ph);
+            const float surfY = by[static_cast<std::size_t>(u0 * static_cast<float>(kN - 1))];
+            const bool grazing = (y0 >= surfY - graph.px(3.0f)) && press > 0.02f;
+            canvas.setColor(
+                hba::ui::colour::withAlpha(grazing ? sparkLight() : copperLight(), sounding ? 0.90f : 0.62f));
+            canvas.segment(x0, y0, x1, y1, graph.px(grazing ? 1.9f : 1.4f), true);
         }
     };
 
@@ -391,15 +493,20 @@ std::unique_ptr<Page> tonePage(Context& ctx) {
         k.add(ctx.model.get(ParamId::toneModel));
         k.add(ctx.model.get(ParamId::toneCutoff));
         k.add(ctx.model.get(ParamId::toneRes));
+        k.add(ctx.model.get(ParamId::monoBelow));
         return k.asFloat();
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [&ctx](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
+        const auto& snap = ctx.model.visuals();
         const Params played = ctx.model.playedTone();
+        const float monoHz = std::clamp(played[ParamId::monoBelow], 20.0f, 300.0f);
         const auto modelName = upper(choices::toneModel[static_cast<std::size_t>(played.choice(ParamId::toneModel))]);
-        char cap[96];
-        std::snprintf(cap, sizeof cap, "%s  ·  %s  ·  DRAG CUTOFF / RES", modelName.c_str(),
-                      ctx.model.format(ParamId::toneCutoff, played[ParamId::toneCutoff]).c_str());
+        char cap[112];
+        std::snprintf(cap, sizeof cap, "%s  ·  %s  ·  MONO < %.0f HZ  ·  DRAG CUTOFF / RES", modelName.c_str(),
+                      ctx.model.format(ParamId::toneCutoff, played[ParamId::toneCutoff]).c_str(),
+                      static_cast<double>(monoHz));
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();
@@ -410,6 +517,28 @@ std::unique_ptr<Page> tonePage(Context& ctx) {
         hline(canvas, px0, dbY(0.0f), pw, graph.px(1.0f), t.inkA(0.10f));
         for (float hz : {100.0f, 1000.0f, 10000.0f})
             vline(canvas, px0 + freqToUnit(hz) * pw, py0, ph, graph.px(0.8f), t.inkA(0.05f));
+
+        // Live 48-bin spectrum behind filter curve when playing
+        if (snap.active) {
+            for (int b = 0; b < kTelemetrySpecBins; ++b) {
+                const float hz0 = spectrumBinHz(static_cast<float>(b) - 0.5f);
+                const float hz1 = spectrumBinHz(static_cast<float>(b) + 0.5f);
+                const float x0 = px0 + freqToUnit(hz0) * pw;
+                const float x1 = px0 + freqToUnit(hz1) * pw;
+                const float mag = std::clamp(snap.spectrum[static_cast<std::size_t>(b)], 0.0f, 1.0f);
+                if (mag <= 0.01f)
+                    continue;
+                const float bh = mag * ph * 0.88f;
+                canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.12f + 0.22f * mag));
+                canvas.rectangle(x0, py0 + ph - bh, std::max(1.0f, x1 - x0 - 0.8f), bh);
+            }
+        }
+
+        // LR4 Mono Below shaded low band
+        const float mx = px0 + freqToUnit(monoHz) * pw;
+        canvas.setColor(hba::ui::colour::withAlpha(iceLight(), 0.06f));
+        canvas.rectangle(px0, py0, std::max(0.0f, mx - px0), ph);
+        vline(canvas, mx, py0, ph, graph.px(1.0f), hba::ui::colour::withAlpha(iceLight(), 0.45f));
 
         constexpr int kN = 128;
         float ox = 0.0f, oy = 0.0f;
@@ -511,7 +640,15 @@ std::unique_ptr<Page> envelopesPage(Context& ctx) {
 // 5. SPACE & OUTPUT PAGE (LR4 Sub-Mono, Ensemble, Hadamard Echo, Output Limiter)
 // ============================================================================
 std::unique_ptr<Page> spacePage(Context& ctx) {
-    auto page = std::make_unique<Page>(ctx, "SPACE  ·  OUTPUT", [] { return std::string("Orbital Space"); });
+    auto page = std::make_unique<Page>(ctx, "SPACE  ·  OUTPUT", [&ctx] {
+        const float echo = ctx.model.get(ParamId::echoMix);
+        if (echo > 0.005f)
+            return std::string("Echo ") + ctx.model.format(ParamId::echoMix, echo);
+        const float ens = ctx.model.get(ParamId::chorusMix);
+        if (ens > 0.005f)
+            return std::string("Ensemble ") + ctx.model.format(ParamId::chorusMix, ens);
+        return std::string("Dry");
+    });
     Page& p = *page;
     p.setRole("LR4 sub-mono crossover, three-phase ensemble, 8-tap Hadamard echo, and protective ceiling.");
     for (const char* part : {"Echo", "Ensemble", "Output"})
@@ -569,17 +706,24 @@ std::unique_ptr<Page> spacePage(Context& ctx) {
             k.add(static_cast<float>(reinterpret_cast<std::uintptr_t>(echo->picture.get()) & 0xFFFFu));
         return k.asFloat();
     };
+    g.animate = [&ctx] { return ctx.model.sounding(); };
     g.onPaint = [&ctx, echo](visage::Canvas& canvas, Graph& graph) {
         const auto& t = ctx.theme;
+        const auto& snap = ctx.model.visuals();
         const Params played = ctx.model.playedParams();
         const double bpm = ctx.model.tempo();
         const bool synced = played.on(ParamId::echoSync);
         const float eMix = std::clamp(played[ParamId::echoMix], 0.0f, 1.0f);
         const auto [beats, spanSec] = echoAxis(played, bpm);
 
-        char cap[96];
-        std::snprintf(cap, sizeof cap, "HADAMARD CRYSTAL ECHO  ·  MONO < %.0f HZ",
-                      static_cast<double>(played[ParamId::monoBelow]));
+        char cap[112];
+        if (snap.active && snap.limiterGrDb < -0.1f) {
+            std::snprintf(cap, sizeof cap, "HADAMARD CRYSTAL ECHO  ·  MONO < %.0f HZ  ·  LIM %.1f DB",
+                          static_cast<double>(played[ParamId::monoBelow]), static_cast<double>(snap.limiterGrDb));
+        } else {
+            std::snprintf(cap, sizeof cap, "HADAMARD CRYSTAL ECHO  ·  MONO < %.0f HZ",
+                          static_cast<double>(played[ParamId::monoBelow]));
+        }
         hba::kit::drawCaption(canvas, graph, cap);
 
         const float px0 = graph.plotX(), py0 = graph.plotY(), pw = graph.plotW(), ph = graph.plotH();

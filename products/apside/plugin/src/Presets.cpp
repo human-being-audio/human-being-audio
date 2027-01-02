@@ -17,8 +17,8 @@ hba::host::FactoryPresets PresetTraits::factory() {
 }
 
 int PresetTraits::categoryRank(const std::string& category) {
-    static constexpr std::array<std::string_view, 8> kOrder{
-        "Init", "Bass", "Leads", "Plucks", "Pads", "Chords", "Keys", "Textures",
+    static constexpr std::array<std::string_view, 11> kOrder{
+        "Init", "Bass", "Leads", "Plucks", "Pads", "Keys", "Chords", "Percussion", "Motion", "Textures", "Bridge FX",
     };
     return static_cast<int>(std::find(kOrder.begin(), kOrder.end(), category) - kOrder.begin());
 }

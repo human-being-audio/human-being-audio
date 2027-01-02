@@ -46,6 +46,66 @@ PRESET_NAMES: dict[str, str] = {
     "Fracture Dub Chord": "Dark Split Drift Press Curve Chatter Tail Dub",
     "Torus Chatter Cloud": "Swarm Split Orbit Press Curve Rattle Filter Cloud",
     "Jawari Bridge FX": "Pinch Split Drift Press Curve Chatter Tone Space",
+    # 25..34 Bass
+    "Mathieu Neuro Growl": "Growl Fracture Swirl Press Curve Chatter Bite Width",
+    "Sitar Reese Ripped": "Tear Halve Orbit Press Arch Buzz Filter Wide",
+    "Half Step Sub Split": "Weight Suboctave Drift Press Slope Thump Punch Space",
+    "Foghorn Brass Lip": "Blare Fracture Warp Press Curve Snarl Bright Hall",
+    "Liquid Torus Sub": "Silk Split Float Press Slope Glow Open Wide",
+    "Hydraulic Acid Squelch": "Acid Growl Twist Press Curve Bite Squelch Dub",
+    "Vocal Formant Wobble": "Talk Halve Wobble Press Arch Chatter Formant Width",
+    "Plasma Mid Tearer": "Shred Split Curl Press Edge Rattle Cut Spread",
+    "Hollow Donk Bass": "Donk Fracture Knock Press Slope Ping Snap Room",
+    "Sub Bridge Crawler": "Crawl Suboctave Drift Press Curve Rumble Tone Wide",
+    # 35..40 Leads
+    "Periapsis Bowed Lead": "Bow Split Vibrato Press Arch Rosin Express Hall",
+    "Molten Copper Sync": "Copper Fracture Orbit Press Edge Sing Glide Echo",
+    "Sarod Glide Solo": "Sarod Split Bend Press Arch Twang Glide Room",
+    "Acid Horn Screamer": "Scream Growl Warp Press Curve Blare Cut Dub",
+    "Glass Whistle Orbit": "Whistle Split Float Press Slope Chime Glide Cloud",
+    "Bifurcate Octave Lead": "Edge Suboctave Drift Press Curve Ring Glide Echo",
+    # 41..46 Plucks
+    "Sitar Jawari Twang": "Twang Split Drift Press Arch Shimmer Decay Room",
+    "Koto Bridge Snap": "Koto Split Shimmer Press Slope Ping Decay Echo",
+    "Acid Marimba Pulse": "Mallet Growl Flutter Press Curve Wood Decay Dub",
+    "Copper Harp Shimmer": "Harp Split Float Press Arch Halo Tail Cloud",
+    "Neuro Pluck Arp": "Spike Fracture Orbit Press Edge Rattle Decay Dub",
+    "Plasma Zither Spark": "Zither Split Curl Press Arch Spark Tail Echo",
+    # 47..52 Pads
+    "Apside Cathedral Pad": "Hymn Split Float Press Arch Bloom Swell Vault",
+    "Tanpura Horizon Drone": "Drone Split Drift Press Arch Shimmer Rise Cloud",
+    "Torus Aurora Wash": "Aurora Split Orbit Press Slope Halo Swell Space",
+    "Copper Nebula Strings": "Strings Split Warmth Press Curve Bow Rise Hall",
+    "Fracture Dark Abyss": "Gloom Suboctave Drift Press Slope Rumble Swell Vault",
+    "Plasma Ion Halo": "Ion Split Shimmer Press Arch Spark Rise Cloud",
+    # 53..57 Keys
+    "Jawari Clavinet Funk": "Clav Split Bark Press Curve Snap Bite Room",
+    "Orbital Electric Piano": "Tine Split Float Press Slope Warmth Release Hall",
+    "Reed Organ Chamber": "Organ Split Breathe Press Curve Knock Open Room",
+    "Brass Tine Celesta": "Celesta Split Shimmer Press Arch Bell Tail Cloud",
+    "Siren Velvet Wurli": "Wurli Split Warmth Press Slope Bark Release Room",
+    # 58..61 Chords
+    "Dub Techno Orbit Stab": "Stab Fracture Drift Press Curve Grit Filter Dub",
+    "Liquid Jazz Seventh": "Velvet Split Float Press Slope Glow Open Cloud",
+    "Rave Plasma Chord": "Rave Fracture Curl Press Edge Buzz Bright Dub",
+    "Recoil Metal Chord": "Anvil Split Warp Press Arch Ring Tone Hall",
+    # 62..66 Percussion
+    "Neuro Snare Body": "Crack Fracture Grit Press Curve Wire Decay Room",
+    "Jawari Tabla Knock": "Tabla Split Pitch Press Slope Knock Decay Room",
+    "Metallic Bell Hit": "Clang Split Shimmer Press Arch Ring Tail Hall",
+    "Turbine Sub Kick": "Thump Suboctave Punch Press Slope Knock Decay Space",
+    "Spring Wire Perc": "Spring Growl Warp Press Curve Boing Decay Dub",
+    # 67..70 Motion
+    "Bar Locked Neuro Pulse": "Pulse Fracture Swirl Press Curve Chatter Motion Dub",
+    "Polyrhythm Jawari Seq": "Poly Growl Orbit Press Arch Rattle Motion Echo",
+    "Torus Step Arpeggio": "Step Split Float Press Slope Bell Motion Cloud",
+    "Siren Breathing Gate": "Breath Split Orbit Press Curve Halo Motion Vault",
+    # 71..72 Textures
+    "Orbital Radio Static": "Static Fracture Chaos Press Edge Chatter Filter Cloud",
+    "Sub Hull Groan": "Hull Suboctave Creep Press Curve Rumble Open Vault",
+    # 73..74 Bridge FX
+    "Break Snare Wire FX": "Snare Split Grit Press Curve Wire Filter Room",
+    "Sitar Bus Shimmer FX": "Sitar Split Float Press Arch Shimmer Tone Cloud",
 }
 
 
@@ -95,10 +155,10 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     if bif > 0.54:
         add(2, "bifurcate", -min(0.78, bif / 0.90))
         add(2, "pinch", 0.30 if pinch < 0.60 else -0.30)
-        add(2, "outputGain", -0.14)
+        add(2, "outputGain", -0.18)
     else:
         add(2, "bifurcate", min(0.78, max(0.44, (0.96 - bif) / 0.90)))
-        add(2, "outputGain", -0.15)
+        add(2, "outputGain", -0.18)
 
     # Macro 3: 2-Torus Quasiperiodic Drift & Unison Detune Motion
     if torus > 0.54:
@@ -123,7 +183,8 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
         add(4, "jawariTilt", 0.48 if float(params.get("jawariTilt", 0.20)) < 0.35 else -0.48)
     if jmix < 0.6:
         add(4, "jawariMix", 0.52)
-    add(4, "outputGain", -0.34 if recoil > 0.70 else (-0.24 if press >= 0.48 else -0.18))
+    m4_trim = -0.22 if cat == "Percussion" else (-0.34 if recoil > 0.70 else (-0.24 if press >= 0.48 else -0.18))
+    add(4, "outputGain", m4_trim)
 
     # Macro 5: Jawari Curved Slope & Compliance Contour (keep contact active so curve sweeps across both halves)
     if curve > 0.58:
@@ -157,14 +218,21 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     else:
         add(6, "jawariYield", -0.48 if float(params.get("jawariYield", 0.32)) > 0.35 else 0.54)
     add(6, "jawariTilt", 0.44 if float(params.get("jawariTilt", 0.20)) < 0.25 else -0.48)
-    add(6, "outputGain", -0.20)
+    add(6, "outputGain", -0.28)
 
-    # Macro 7: Category-Tailored Tone / Envelope / Glide Gesture
-    if cat == "Plucks":
+    # Macro 7: Category-Tailored Tone / Envelope / Glide / Motion Gesture
+    if cat in ("Plucks", "Percussion"):
         add(7, "ampDecay", 0.60 if amp_dec < 900.0 else -0.50)
         add(7, "brgDecay", 0.62 if float(params.get("brgDecay", 480.0)) < 900.0 else -0.50)
-        add(7, "ampSustain", 0.34)
-        add(7, "outputGain", -0.10)
+        add(7, "ampSustain", 0.34 if cat == "Plucks" else 0.24)
+        if cat == "Plucks":
+            add(7, "ampRelease", 0.54)
+            add(7, "toneCutoff", -0.34 if tone_cut > 4500.0 else 0.34)
+        add(7, "outputGain", -0.12)
+    elif cat == "Motion":
+        add(7, "motion", -0.85)
+        add(7, "toneCutoff", 0.44 if tone_cut < 3800.0 else -0.50)
+        add(7, "outputGain", -0.14 if tone_cut < 3800.0 else -0.08)
     elif cat == "Pads" and amp_atk >= 180.0:
         add(7, "ampAttack", -0.56)
         add(7, "toneCutoff", 0.38 if tone_cut < 4500.0 else -0.46)
@@ -172,7 +240,8 @@ def build_macro_routes(preset: dict) -> tuple[list[str], list[Route]]:
     elif cat == "Leads" and voice_mode != "Poly":
         add(7, "glideMs", 0.65)
         add(7, "toneCutoff", -0.48 if tone_cut > 3000.0 else 0.42)
-        add(7, "outputGain", -0.10 if tone_cut > 3000.0 else -0.18)
+        res = float(params.get("toneRes", 0.16))
+        add(7, "outputGain", (-0.24 if res >= 0.35 else -0.14) if tone_cut > 3000.0 else -0.22)
     elif cat == "Bass" and tone_cut < 1200.0:
         add(7, "toneCutoff", 0.62)
         add(7, "toneRes", 0.36)

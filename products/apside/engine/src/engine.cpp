@@ -1215,6 +1215,26 @@ struct Engine::Impl {
         if (transport.playing)
             internalPpq = transport.ppq;
 
+        bool hasPerVoicePressRoute = false;
+        bool hasPerVoiceSlideRoute = false;
+        for (int ri = 0; ri < kModSlotCount; ++ri) {
+            const auto& rt = routes[static_cast<std::size_t>(ri)];
+            if (rt.source == ModSource::off || std::abs(rt.amount) <= 1.0e-4f)
+                continue;
+            const ParamId destParam = Matrix::destInfo(rt.dest).param;
+            const bool perVoiceDest = destParam == ParamId::pinch || destParam == ParamId::bifurcate ||
+                                      destParam == ParamId::torus || destParam == ParamId::oscLevel ||
+                                      destParam == ParamId::subLevel || destParam == ParamId::toneCutoff ||
+                                      destParam == ParamId::toneRes || destParam == ParamId::toneEnvAmt ||
+                                      destParam == ParamId::unisonDetune || destParam == ParamId::unisonSpread;
+            if (!perVoiceDest)
+                continue;
+            if (rt.source == ModSource::pressure)
+                hasPerVoicePressRoute = true;
+            else if (rt.source == ModSource::slide)
+                hasPerVoiceSlideRoute = true;
+        }
+
         int pos = 0;
         while (pos < numSamples) {
             const int chunk = std::min(kControlBlock, numSamples - pos);
@@ -1271,6 +1291,23 @@ struct Engine::Impl {
                 globalSources[static_cast<std::size_t>(ModSource::key)] =
                     std::clamp((lv.currentPitch - 60.0) / 48.0, -1.0, 1.0);
                 globalSources[static_cast<std::size_t>(ModSource::voiceRnd)] = static_cast<double>(lv.voiceRnd);
+                const int leadCh = (lv.memberChannel >= 2 && lv.memberChannel <= 16) ? lv.memberChannel : 0;
+                if (leadCh) {
+                    const double leadChBendSt = static_cast<double>(memberBendSt[static_cast<std::size_t>(leadCh)]);
+                    globalSources[static_cast<std::size_t>(ModSource::bend)] = std::clamp(
+                        (masterBendSt + leadChBendSt) / std::max(1.0, static_cast<double>(memberBendRangeSt)), -1.0,
+                        1.0);
+                    globalSources[static_cast<std::size_t>(ModSource::slide)] = std::clamp(
+                        static_cast<double>(expression.slide + memberSlide[static_cast<std::size_t>(leadCh)]), -1.0,
+                        1.0);
+                    globalSources[static_cast<std::size_t>(ModSource::pressure)] =
+                        std::max(static_cast<double>(expression.pressure),
+                                 std::max(static_cast<double>(memberPressure[static_cast<std::size_t>(leadCh)]),
+                                          static_cast<double>(lv.notePressure)));
+                } else {
+                    globalSources[static_cast<std::size_t>(ModSource::pressure)] =
+                        std::max(static_cast<double>(expression.pressure), static_cast<double>(lv.notePressure));
+                }
             }
 
             const Params busMod = Matrix::apply(params, Matrix::sums(routes, globalSources));
@@ -1301,7 +1338,7 @@ struct Engine::Impl {
                 if (!v.active)
                     continue;
 
-                ModSourceValues vSrc = globalSources;
+                ModSourceValues vSrc = modSources;
                 vSrc[static_cast<std::size_t>(ModSource::brgEnv)] = v.brgEnv.level();
                 vSrc[static_cast<std::size_t>(ModSource::modEnv)] = v.modEnv.level();
                 vSrc[static_cast<std::size_t>(ModSource::vel)] = v.playedVelocity;
@@ -1336,24 +1373,29 @@ struct Engine::Impl {
                 const double targetDet = static_cast<double>(vp[ParamId::unisonDetune]);
                 const double targetSpread = static_cast<double>(vp[ParamId::unisonSpread]);
 
-                // MPE member fingers touch the oscillator and tone filter directly even on patches
-                // with no explicit Pressure/Slide matrix routes.
+                // MPE member fingers touch the oscillator and tone filter directly when no explicit
+                // per-voice Pressure or Slide matrix route already owns that expression axis.
                 if (mCh) {
-                    const double mPress =
-                        v.held ? std::max(static_cast<double>(memberPressure[static_cast<std::size_t>(mCh)]),
-                                          static_cast<double>(v.notePressure))
-                               : 0.0;
-                    const double touchAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.009 * sampleRate));
-                    if (v.held) {
-                        v.slideTravel +=
-                            (static_cast<double>(memberSlide[static_cast<std::size_t>(mCh)]) - v.slideTravel) *
-                            touchAlpha;
+                    if (!hasPerVoicePressRoute) {
+                        const double mPress =
+                            v.held ? std::max(static_cast<double>(memberPressure[static_cast<std::size_t>(mCh)]),
+                                              static_cast<double>(v.notePressure))
+                                   : 0.0;
+                        targetPinch = std::clamp(targetPinch + (1.0 - targetPinch) * (0.45 * mPress), 0.0, 1.0);
+                        targetBif = std::clamp(targetBif + (1.0 - targetBif) * (0.28 * mPress), 0.0, 1.0);
                     }
-                    const double mSlide = v.slideTravel;
-                    targetPinch = std::clamp(targetPinch + (1.0 - targetPinch) * (0.45 * mPress), 0.0, 1.0);
-                    targetBif = std::clamp(targetBif + (1.0 - targetBif) * (0.28 * mPress), 0.0, 1.0);
-                    targetTorus = std::clamp(targetTorus + (1.0 - targetTorus) * (0.35 * std::abs(mSlide)), 0.0, 1.0);
-                    targetLogCut = std::clamp(targetLogCut + 1.8 * mSlide, std::log2(20.0), std::log2(20000.0));
+                    if (!hasPerVoiceSlideRoute) {
+                        const double touchAlpha = 1.0 - std::exp(-static_cast<double>(chunk) / (0.009 * sampleRate));
+                        if (v.held) {
+                            v.slideTravel +=
+                                (static_cast<double>(memberSlide[static_cast<std::size_t>(mCh)]) - v.slideTravel) *
+                                touchAlpha;
+                        }
+                        const double mSlide = v.slideTravel;
+                        targetTorus =
+                            std::clamp(targetTorus + (1.0 - targetTorus) * (0.35 * std::abs(mSlide)), 0.0, 1.0);
+                        targetLogCut = std::clamp(targetLogCut + 1.8 * mSlide, std::log2(20.0), std::log2(20000.0));
+                    }
                 }
 
                 if (!v.sm.init) {

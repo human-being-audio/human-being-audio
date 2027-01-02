@@ -319,4 +319,112 @@ TEST_CASE("Apside Jawari multi-rate parity, mono return-to-held, and mid-note ov
             CHECK(peak > 1.0e-3f);
         }
     }
+
+    // 4. External sidechain FX path processes audio onto the Jawari bridge with 0 MIDI notes active
+    //    and drops to exact silence when bypassed.
+    {
+        constexpr double kSr = 48000.0;
+        constexpr int kBlock = 256;
+        constexpr int kBlocks = 48; // 12288 samples (~256 ms)
+        aps::Engine eng;
+        eng.prepare(kSr, kBlock);
+        aps::Params p;
+        p[aps::ParamId::extInput] = 1.0f;
+        p[aps::ParamId::jawariPress] = 0.72f;
+        p[aps::ParamId::jawariCurve] = 0.65f;
+        p[aps::ParamId::jawariRecoil] = 0.70f;
+        p[aps::ParamId::jawariDrive] = 0.65f;
+        p[aps::ParamId::jawariMix] = 1.0f;
+        p[aps::ParamId::chorusMix] = 0.0f;
+        p[aps::ParamId::echoMix] = 0.0f;
+
+        std::vector<float> outL(kBlock), outR(kBlock), sc(kBlock);
+        std::vector<float> captured;
+        captured.reserve(static_cast<std::size_t>(kBlock * kBlocks));
+        for (int b = 0; b < kBlocks; ++b) {
+            for (int i = 0; i < kBlock; ++i) {
+                const double t = static_cast<double>(b * kBlock + i) / kSr;
+                sc[static_cast<std::size_t>(i)] = static_cast<float>(0.6 * std::sin(6.283185307179586 * 80.0 * t));
+            }
+            eng.process(p, {120.0, 0.0, true}, {}, outL.data(), outR.data(), kBlock, {false, sc.data(), sc.data()});
+            captured.insert(captured.end(), outL.begin(), outL.end());
+        }
+        CHECK(eng.telemetry().active);
+        CHECK(eng.telemetry().activeVoices == 0);
+        std::vector<float> tail(captured.begin() + 4096, captured.end());
+        double harmEnergy = 0.0;
+        for (int k = 3; k <= 12; ++k)
+            harmEnergy += toneEnergyAt(tail, kSr, 80.0 * k);
+        const double fundEnergy = toneEnergyAt(tail, kSr, 80.0);
+        CHECK(fundEnergy > 1.0e-5);
+        CHECK(harmEnergy > 0.025 * fundEnergy);
+
+        // Dry sidechain bypass of Jawari (jawariMix = 0) produces near-zero upper harmonics on a pure sine
+        aps::Engine dryEng;
+        dryEng.prepare(kSr, kBlock);
+        aps::Params dryP = p;
+        dryP[aps::ParamId::jawariMix] = 0.0f;
+        std::vector<float> dryCap;
+        dryCap.reserve(static_cast<std::size_t>(kBlock * kBlocks));
+        for (int b = 0; b < kBlocks; ++b) {
+            for (int i = 0; i < kBlock; ++i) {
+                const double t = static_cast<double>(b * kBlock + i) / kSr;
+                sc[static_cast<std::size_t>(i)] = static_cast<float>(0.6 * std::sin(6.283185307179586 * 80.0 * t));
+            }
+            dryEng.process(dryP, {120.0, 0.0, true}, {}, outL.data(), outR.data(), kBlock,
+                           {false, sc.data(), sc.data()});
+            dryCap.insert(dryCap.end(), outL.begin(), outL.end());
+        }
+        std::vector<float> dryTail(dryCap.begin() + 4096, dryCap.end());
+        double dryHarm = 0.0;
+        for (int k = 3; k <= 12; ++k)
+            dryHarm += toneEnergyAt(dryTail, kSr, 80.0 * k);
+        CHECK(harmEnergy > 100.0 * dryHarm);
+
+        eng.process(p, {120.0, 0.0, true}, {}, outL.data(), outR.data(), kBlock, {true, sc.data(), sc.data()});
+        float bypassPeak = 0.0f;
+        for (int i = 0; i < kBlock; ++i)
+            bypassPeak = std::max(bypassPeak, std::max(std::abs(outL[static_cast<std::size_t>(i)]),
+                                                       std::abs(outR[static_cast<std::size_t>(i)])));
+        CHECK(bypassPeak == 0.0f);
+    }
+
+    // 5. MPE member-channel Slide and Pressure reach bus-level Jawari destinations via the lead voice
+    //    while keeping neighbour member channels isolated.
+    {
+        constexpr double kSr = 48000.0;
+        constexpr int kBlock = 128;
+        aps::Params p;
+        p[aps::ParamId::jawariPress] = 0.30f;
+        p[aps::ParamId::jawariRecoil] = 0.25f;
+
+        aps::ModRoutes routes{};
+        routes[0] = {.source = aps::ModSource::slide, .dest = *aps::findModDest("jawariPress"), .amount = 0.50f};
+        routes[1] = {.source = aps::ModSource::pressure, .dest = *aps::findModDest("jawariRecoil"), .amount = 0.45f};
+
+        auto runCase = [&](int exprChannel, float slideVal, float pressVal) {
+            aps::Engine eng;
+            eng.prepare(kSr, kBlock);
+            eng.setRoutes(routes);
+            eng.noteOn(53, 0.8f, 2);
+            std::vector<float> outL(kBlock), outR(kBlock);
+            for (int b = 0; b < 8; ++b) {
+                if (b == 3 && exprChannel > 0) {
+                    eng.setChannelSlide(exprChannel, slideVal);
+                    eng.setChannelPressure(exprChannel, pressVal);
+                }
+                eng.process(p, {120.0, 0.0, false}, {}, outL.data(), outR.data(), kBlock);
+            }
+            return eng.telemetry();
+        };
+
+        const auto base = runCase(0, 0.0f, 0.0f);
+        const auto ch2 = runCase(2, 0.90f, 0.85f);
+        const auto ch3 = runCase(3, 0.90f, 0.85f);
+
+        CHECK(ch2.modulated[aps::ParamId::jawariPress] > base.modulated[aps::ParamId::jawariPress] + 0.30f);
+        CHECK(ch2.modulated[aps::ParamId::jawariRecoil] > base.modulated[aps::ParamId::jawariRecoil] + 0.25f);
+        CHECK(ch3.modulated[aps::ParamId::jawariPress] == base.modulated[aps::ParamId::jawariPress]);
+        CHECK(ch3.modulated[aps::ParamId::jawariRecoil] == base.modulated[aps::ParamId::jawariRecoil]);
+    }
 }

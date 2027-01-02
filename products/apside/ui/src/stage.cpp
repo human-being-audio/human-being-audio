@@ -543,6 +543,7 @@ class JawariBridgeCanvas final : public visage::Frame, public Live {
         k.add(ctx_.model.get(ParamId::jawariHz));
         k.add(ctx_.model.get(ParamId::jawariSpan));
         k.add(ctx_.model.get(ParamId::jawariMix));
+        k.add(ctx_.model.get(ParamId::extInput));
         k.add(ctx_.model.get(ParamId::subToBridge));
         k.add(hoverSub_ ? 1.0f : 0.0f);
         if (snap.active) {
@@ -681,8 +682,21 @@ class JawariBridgeCanvas final : public visage::Frame, public Live {
         caps(canvas, ctx_, hzStr, padX + ctx_.px(ctx_.narrow ? 124.0f : 164.0f), topY, ctx_.px(11.0f), 0.88f, 8.2f,
              visage::Font::kLeft, ctx_.px(ctx_.narrow ? 96.0f : 190.0f), iceLight());
 
-        // Sub -> Bridge routing chip at top right
+        // Sub -> Bridge routing chip at top right (+ External Sidechain Feed badge when active)
         layoutSubChip();
+        const float extVal = std::clamp(played[ParamId::extInput], 0.0f, 1.0f);
+        if (!ctx_.narrow && extVal > 0.01f) {
+            const float ew = ctx_.px(62.0f);
+            const float ex = subChip_.x - ew - ctx_.px(6.0f);
+            canvas.setColor(hba::ui::colour::withAlpha(sparkLight(), 0.16f));
+            canvas.roundedRectangle(ex, subChip_.y, ew, subChip_.h, ctx_.px(4.0f));
+            canvas.setColor(hba::ui::colour::withAlpha(sparkLight(), 0.62f));
+            canvas.roundedRectangleBorder(ex, subChip_.y, ew, subChip_.h, ctx_.px(4.0f), 1.0f);
+            char extLbl[24];
+            std::snprintf(extLbl, sizeof extLbl, "EXT %.0f%%", static_cast<double>(extVal * 100.0f));
+            caps(canvas, ctx_, extLbl, ex, subChip_.y + (subChip_.h - ctx_.px(10.0f)) * 0.5f, ctx_.px(10.0f), 0.94f,
+                 7.2f, visage::Font::kCenter, ew, sparkLight());
+        }
         const bool subIn = flagOf(ctx_, ParamId::subToBridge);
         canvas.setColor(subIn ? hba::ui::colour::withAlpha(copperLight(), 0.22f)
                               : (hoverSub_ ? t.inkA(0.10f) : t.inkA(0.05f)));
@@ -932,13 +946,21 @@ class ToneSpectrumCard final : public visage::Frame, public Live {
         canvas.setColor(copperLight());
         canvas.ring(cutX - hr, cutY - hr, hr * 2.0f, ctx_.px(1.4f));
 
-        // Header
+        // Header (+ live stereo correlation readout on wide stage when sounding)
         const auto mName = upper(choices::toneModel[static_cast<std::size_t>(played.choice(ParamId::toneModel))]);
         char hdr[96];
         std::snprintf(hdr, sizeof hdr, "TONE %s  ·  %s  ·  MONO < %.0f HZ", mName.c_str(),
                       ctx_.model.format(ParamId::toneCutoff, played[ParamId::toneCutoff]).c_str(),
                       static_cast<double>(monoHz));
-        caps(canvas, ctx_, hdr, ctx_.px(14.0f), ctx_.px(9.0f), ctx_.px(11.0f), 0.62f, 8.0f, visage::Font::kLeft, pw);
+        caps(canvas, ctx_, hdr, ctx_.px(14.0f), ctx_.px(9.0f), ctx_.px(11.0f), 0.62f, 8.0f, visage::Font::kLeft,
+             ctx_.narrow ? pw : std::max(0.0f, pw - ctx_.px(92.0f)));
+        if (snap.active && !ctx_.narrow) {
+            char corr[32];
+            std::snprintf(corr, sizeof corr, "CORR %+.2f", static_cast<double>(snap.stereoCorr));
+            const unsigned corrCol = snap.stereoCorr < 0.0f ? sparkLight() : iceLight();
+            caps(canvas, ctx_, corr, px0 + pw - ctx_.px(86.0f), ctx_.px(9.0f), ctx_.px(11.0f), 0.72f, 7.8f,
+                 visage::Font::kRight, ctx_.px(86.0f), corrCol);
+        }
 
         canvas.setColor(t.inkA(0.08f));
         canvas.roundedRectangleBorder(0.5f, 0.5f, w - 1.0f, h - 1.0f, r, 1.0f);

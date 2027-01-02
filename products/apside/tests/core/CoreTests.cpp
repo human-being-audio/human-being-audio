@@ -5,10 +5,16 @@
 #include "aps/params.h"
 #include "aps/preset.h"
 
+#include <hba/core/preset_json.h>
+
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 TEST_CASE("Apside parameter table invariants hold", "[core]") {
@@ -68,4 +74,73 @@ TEST_CASE("Apside preset serialization round-trips parameters, routes, curves, a
     CHECK(parsed->routes[0].source == aps::ModSource::macro1);
     CHECK(parsed->routes[0].amount == Catch::Approx(0.55f).margin(1.0e-3f));
     CHECK(parsed->routes[1].via == aps::ModSource::macro4);
+}
+
+TEST_CASE("Every factory preset's parameter choices, routes, and custom curves parse without silent drops", "[core]") {
+    const std::filesystem::path presetDir{APS_PRESET_DIR};
+    REQUIRE(std::filesystem::is_directory(presetDir));
+    int count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(presetDir)) {
+        if (entry.path().extension() != ".json")
+            continue;
+        ++count;
+        const std::string name = entry.path().filename().string();
+        std::ifstream in(entry.path());
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        const std::string raw = ss.str();
+
+        const auto doc = nlohmann::json::parse(raw);
+        INFO("preset: " << name);
+        REQUIRE(doc.contains("params"));
+        for (const auto& [key, val] : doc.at("params").items()) {
+            INFO("param key: " << key);
+            const auto id = aps::findParam(key);
+            REQUIRE(id.has_value());
+            const auto& spec = aps::spec(*id);
+            if (val.is_string()) {
+                const auto parsedVal = aps::parseValue(spec, val.get<std::string>());
+                INFO("invalid choice string '" << val.get<std::string>() << "' for " << key
+                                               << " (for dotted/triplet rates, set modNRate + modNFeel separately)");
+                REQUIRE(parsedVal.has_value());
+            }
+        }
+
+        if (doc.contains("modMatrix")) {
+            for (const auto& r : doc.at("modMatrix")) {
+                INFO("route: " << r.dump());
+                REQUIRE(aps::findModSource(r.at("source").get<std::string>()).has_value());
+                REQUIRE(aps::findModDest(r.at("dest").get<std::string>()).has_value());
+                if (r.contains("via") && !r.at("via").get<std::string>().empty())
+                    REQUIRE(aps::findModSource(r.at("via").get<std::string>()).has_value());
+            }
+        }
+
+        std::string err;
+        const auto preset = aps::parsePreset(raw, &err);
+        INFO("parsePreset error: " << err);
+        REQUIRE(preset.has_value());
+
+        if (doc.contains("curves")) {
+            REQUIRE(doc.at("curves").is_object());
+            for (const auto& [cKey, cVal] : doc.at("curves").items()) {
+                int lane = -1;
+                for (int i = 0; i < aps::kModCount; ++i)
+                    if (cKey == hba::core::curveKey(i))
+                        lane = i;
+                INFO("invalid curve key '" << cKey << "': use lane1Curve..lane4Curve");
+                REQUIRE(lane >= 0);
+                REQUIRE(cVal.is_array());
+                for (const auto& pt : cVal) {
+                    REQUIRE(pt.is_array());
+                    REQUIRE(pt.size() >= 4u);
+                    const std::string seg = pt.at(3).get<std::string>();
+                    INFO("invalid curve segment '" << seg << "': use 'line', 'smooth', or 'hold'");
+                    REQUIRE((seg == "line" || seg == "smooth" || seg == "hold"));
+                }
+                CHECK(preset->curves[static_cast<std::size_t>(lane)].count == static_cast<int>(cVal.size()));
+            }
+        }
+    }
+    CHECK(count == 75);
 }
