@@ -1,0 +1,251 @@
+{
+    "schemaVersion": 1,
+    "product": "apside",
+    "name": "Reed Kalimba",
+    "category": "Plucks",
+    "macroNames": [
+        "Wood",
+        "Split",
+        "Flutter",
+        "Press",
+        "Slope",
+        "Knock",
+        "Decay",
+        "Room"
+    ],
+    "params": {
+        "macro1": 0.0,
+        "macro2": 0.0,
+        "macro3": 0.0,
+        "macro4": 0.0,
+        "macro5": 0.0,
+        "macro6": 0.0,
+        "macro7": 0.0,
+        "macro8": 0.0,
+        "oscSpecies": "Hollow Reed",
+        "pinch": 0.36,
+        "bifurcate": 0.12,
+        "torus": 0.16,
+        "catchAmt": 0.62,
+        "oscLevel": 0.85,
+        "unisonVoices": "1",
+        "unisonDetune": 0.24,
+        "jawariPress": 0.44,
+        "jawariCurve": 0.46,
+        "jawariYield": 0.58,
+        "jawariRecoil": 0.42,
+        "jawariHz": 510.0,
+        "jawariSpan": 0.46,
+        "jawariDrive": 0.36,
+        "jawariMix": 1.0,
+        "toneModel": "BP 12",
+        "toneCutoff": 880.0,
+        "toneRes": 0.3,
+        "toneEnvAmt": 0.42,
+        "jawariEnvAmt": 0.22,
+        "subLevel": 0.16,
+        "subOctave": "-1 Oct",
+        "jawariTilt": 0.22,
+        "ampAttack": 1.0,
+        "ampDecay": 380.0,
+        "ampSustain": 0.05,
+        "ampRelease": 320.0,
+        "brgAttack": 1.0,
+        "brgDecay": 220.0,
+        "brgSustain": 0.06,
+        "brgRelease": 340.0,
+        "modAttack": 14.0,
+        "modDecay": 420.0,
+        "modSustain": 0.0,
+        "modRelease": 320.0,
+        "chorusMix": 0.2,
+        "echoMix": 0.26,
+        "monoBelow": 110.0,
+        "outputGain": 10.0,
+        "chorusDepth": 0.42,
+        "echoTime": 375.0,
+        "echoFeedback": 0.36,
+        "echoDiffusion": 0.46,
+        "jawariKeyTrack": 0.85,
+        "extInput": 0.0,
+        "subToBridge": false,
+        "unisonSpread": 0.68,
+        "oscOctave": 0.0,
+        "toneKeyTrack": 0.5,
+        "velToAmp": 0.62,
+        "velToBridge": 0.38,
+        "motion": 1.0,
+        "mod1Speed": 1.0,
+        "mod2Speed": 1.0,
+        "echoDamp": 0.42,
+        "voiceMode": "Poly",
+        "glideMode": "Legato",
+        "glideMs": 18.0,
+        "bendRange": "\u00b12 st",
+        "octave": 0.0,
+        "chorusRate": 0.55,
+        "echoSync": true,
+        "echoDiv": "1/8D",
+        "limit": true,
+        "ceiling": -0.5,
+        "mod3Speed": 1.0,
+        "mod4Speed": 1.0
+    },
+    "modMatrix": [
+        {
+            "source": "Macro 1",
+            "dest": "pinch",
+            "amount": 0.667
+        },
+        {
+            "source": "Macro 1",
+            "dest": "toneCutoff",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 1",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 2",
+            "dest": "bifurcate",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 2",
+            "dest": "outputGain",
+            "amount": -0.15
+        },
+        {
+            "source": "Macro 3",
+            "dest": "torus",
+            "amount": 0.78
+        },
+        {
+            "source": "Macro 3",
+            "dest": "unisonDetune",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 3",
+            "dest": "outputGain",
+            "amount": -0.14
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariPress",
+            "amount": 0.622
+        },
+        {
+            "source": "Macro 4",
+            "dest": "jawariDrive",
+            "amount": 0.753
+        },
+        {
+            "source": "Macro 4",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariCurve",
+            "amount": 0.556
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariYield",
+            "amount": -0.54
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariSpan",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariPress",
+            "amount": 0.42
+        },
+        {
+            "source": "Macro 5",
+            "dest": "jawariTilt",
+            "amount": 0.48
+        },
+        {
+            "source": "Macro 5",
+            "dest": "outputGain",
+            "amount": -0.18
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariRecoil",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariHz",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariPress",
+            "amount": 0.4
+        },
+        {
+            "source": "Macro 6",
+            "dest": "jawariTilt",
+            "amount": 0.44
+        },
+        {
+            "source": "Macro 6",
+            "dest": "outputGain",
+            "amount": -0.2
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampDecay",
+            "amount": 0.6
+        },
+        {
+            "source": "Macro 7",
+            "dest": "brgDecay",
+            "amount": 0.62
+        },
+        {
+            "source": "Macro 7",
+            "dest": "ampSustain",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 7",
+            "dest": "outputGain",
+            "amount": -0.1
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoMix",
+            "amount": 0.64
+        },
+        {
+            "source": "Macro 8",
+            "dest": "chorusMix",
+            "amount": 0.58
+        },
+        {
+            "source": "Macro 8",
+            "dest": "echoFeedback",
+            "amount": 0.34
+        },
+        {
+            "source": "Macro 8",
+            "dest": "jawariTilt",
+            "amount": 0.36
+        },
+        {
+            "source": "Macro 8",
+            "dest": "outputGain",
+            "amount": -0.1
+        }
+    ]
+}

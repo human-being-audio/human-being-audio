@@ -1,0 +1,77 @@
+# Exercise 4D Limit-Cycle Orbit drag, Neural Jawari Bridge drag, Sub-Bridge chip, Tone Spectrum drag, and all pages.
+tick 5
+expect touchPlay 0
+# Dragging on Orbit canvas updates Pinch & Bifurcate without sounding while Touch Play is off
+down 320 220
+tick 8
+expect sounding 0
+drag 460 150
+up 460 150
+expect gestures 0
+# Click PLAY chip to turn Touch Play on, press canvas -> sounds, click PLAY again -> off
+down 486 385
+up 486 385
+expect touchPlay 1
+down 320 220
+tick 10
+expect sounding 1
+up 320 220
+down 486 385
+up 486 385
+expect touchPlay 0
+tick 200
+expect sounding 0
+# Click HOLD chip to latch chord, then release
+down 544 385
+up 544 385
+tick 10
+expect sounding 1
+down 544 385
+up 544 385
+tick 5
+# Drag on Jawari Bridge canvas (Curve x Press) & toggle Sub -> Bridge chip
+note on
+tick 20
+down 900 180
+drag 1040 120
+up 1040 120
+expect gestures 0
+expect subToBridge 0
+down 1190 85
+up 1190 85
+expect subToBridge 1
+down 1190 85
+up 1190 85
+expect subToBridge 0
+# Right-click context menu on Orbit & Jawari canvases
+right 1
+down 320 220
+up 320 220
+offers Reset to default
+dismiss
+down 900 180
+up 900 180
+offers Reset to default
+dismiss
+right 0
+expect gestures 0
+# Step through every station page, Motion, Matrix, Responses, and Library
+focus 1
+tick 8
+focus 2
+tick 8
+focus 3
+tick 8
+focus 4
+tick 8
+focus 5 0
+tick 8
+focus 5 4
+tick 8
+focus 5 5
+tick 8
+focus 6
+tick 8
+note off
+tick 20
+expect gestures 0

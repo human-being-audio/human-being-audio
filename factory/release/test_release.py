@@ -234,6 +234,7 @@ class ProductIdentityTests(unittest.TestCase):
             "stage": ("ABCDEF019182FAEB48626D7553746765", "ABCDEF011234ABCD48626D7553746765"),
             "wakefield": ("ABCDEF019182FAEB48626D75576B6664", "ABCDEF011234ABCD48626D75576B6664"),
             "timeslip": ("ABCDEF019182FAEB48626D75546D736C", "ABCDEF011234ABCD48626D75546D736C"),
+            "apside": ("ABCDEF019182FAEB48626D7541707364", "ABCDEF011234ABCD48626D7541707364"),
         }
         self.assertEqual(set(expected), set(release.PRODUCTS))
         for slug, pair in expected.items():

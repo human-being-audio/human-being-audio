@@ -479,6 +479,16 @@
       "tier": "paid",
       "stage": "development"
     },
+    "apside": {
+      "name": "Apside",
+      "artifacts": "plugin/Apside_artefacts/Release",
+      "bundle": "com.humanbeingmusic.apside",
+      "manufacturerCode": "Hbmu",
+      "pluginCode": "Apsd",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "tier": "paid",
+      "stage": "development"
+    },
     "afterbar": {
       "name": "Afterbar",
       "kind": "composer",
