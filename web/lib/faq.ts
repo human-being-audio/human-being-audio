@@ -11,12 +11,13 @@ export const FAQ_CREDIT_PATH = `${FAQ_PATH}#credit`;
 // PLATFORM_FORMATS, which tests/faq.test.ts keeps this equal to.
 export const INSTALLER_FORMATS: Record<Platform, readonly string[]> = {
   linux: ["VST3", "CLAP", "Standalone"],
-  macos: ["VST3", "AU", "CLAP", "Standalone"],
-  windows: ["VST3", "CLAP", "Standalone"],
+  macos: ["VST3", "AU", "CLAP", "Standalone", "AAX"],
+  windows: ["VST3", "CLAP", "Standalone", "AAX"],
 };
 
 const FORMAT_NAMES: Record<string, string> = {
-  AU: "Audio Unit",
+  AAX: "AAX (Pro Tools)",
+  AU: "Audio Unit (AUv2)",
   Standalone: "standalone app",
   VST3: "VST3",
 };

@@ -105,7 +105,11 @@ const Hero = ({ sales }: { sales: Sales }) => {
               <b>{formatPrice(priceOf(BUNDLE))}</b>
             </li>
           )}
-          <li>{ALL_FORMATS.join(" · ")}</li>
+          <li>
+            {ALL_FORMATS.map((format) =>
+              format === "AAX" ? "AAX (Pro Tools)" : format
+            ).join(" · ")}
+          </li>
           <li>macOS · Windows · Ubuntu</li>
         </ul>
       </div>

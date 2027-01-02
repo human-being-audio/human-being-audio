@@ -39,6 +39,7 @@ import { FACTORY_PRESETS } from "../../../lib/presets.ts";
 import type { ProductRelease } from "../../../lib/releases.ts";
 import {
   ALL_FORMATS,
+  releaseFormats,
   formatNames,
   SYSTEM_NAMES,
 } from "../../../lib/requirements.ts";
@@ -132,7 +133,7 @@ interface ProductHeroProps {
 }
 
 const productFormats = (aax: boolean): string =>
-  formatNames(aax ? [...ALL_FORMATS, "AAX"] : ALL_FORMATS).replace(
+  formatNames(releaseFormats(ALL_FORMATS, aax)).replace(
     "Audio Unit",
     "Audio Unit (macOS)"
   );
@@ -205,7 +206,7 @@ const ProductHero = ({
             </dd>
           </div>
           <div>
-            <dt>Formats</dt>
+            <dt>Formats{release && ` · v${release.version}`}</dt>
             <dd>{productFormats(release?.aax === true)}</dd>
           </div>
           <div>

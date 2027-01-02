@@ -3,6 +3,7 @@ import type { KnownIssue } from "../../lib/known-issues.ts";
 import { KNOWN_ISSUES_URL } from "../../lib/known-issues.ts";
 import {
   notOffered,
+  PRO_TOOLS_TEST,
   PLATFORM_NAMES,
   requirementsFor,
   testedHosts,
@@ -24,6 +25,9 @@ const SystemRequirements = ({
 }: SystemRequirementsProps) => {
   const requirements = requirementsFor(product, aax);
   const hosts = testedHosts(product);
+  if (aax) {
+    hosts.push(PRO_TOOLS_TEST);
+  }
   const groupName = `requirements-platform-${product.slug}`;
   return (
     <section

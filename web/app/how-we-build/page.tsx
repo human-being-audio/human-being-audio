@@ -8,7 +8,7 @@ import { readEvidence } from "../../lib/evidence-fs.ts";
 import { REFUND_DAYS, SUPPORT_REPLY_DAYS } from "../../lib/legal.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import { FOUNDER, licenceSentence } from "../../lib/press.ts";
-import { RUNNER_NAMES } from "../../lib/requirements.ts";
+import { PRO_TOOLS_TEST, RUNNER_NAMES } from "../../lib/requirements.ts";
 import { PORTAL, SUPPORT_EMAIL } from "../../lib/store.ts";
 import { aboutJsonLd, pluginPath } from "../../lib/structured-data.ts";
 import JsonLd from "../json-ld.tsx";
@@ -126,6 +126,10 @@ const HowWeBuildPage = () => {
           </p>
           <ol>
             <li>The plugin is built for release and its tests run again.</li>
+            <li>
+              The Mac and Windows installers include PACE-signed AAX Native
+              plugins. {PRO_TOOLS_TEST}.
+            </li>
             <li>
               The macOS installer is signed and notarized, and the Windows
               installer and plugins are signed.

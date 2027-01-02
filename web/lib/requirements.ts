@@ -55,6 +55,14 @@ export interface Requirement {
   details: string[];
 }
 
+export const releaseFormats = (
+  formats: readonly string[],
+  aax: boolean
+): readonly string[] => formats.filter((format) => aax || format !== "AAX");
+
+export const PRO_TOOLS_ANSWER =
+  "Yes. The latest Mac and Windows installers include AAX Native for Pro Tools. Quit Pro Tools before installing. On Mac, select AAX in the installer. On Windows, AAX installs automatically. Reopen Pro Tools and look for the plugin in the insert menu. Older downloads may not include AAX.";
+
 const requirements = (
   drawnWithGpu: boolean,
   aax = false
@@ -62,9 +70,7 @@ const requirements = (
   {
     details: [
       `Universal: ${list(platforms.macos.architectures.map((a) => ARCHITECTURE_NAMES[a] ?? a))}`,
-      formatNames(
-        aax ? [...platforms.macos.formats, "AAX"] : platforms.macos.formats
-      ),
+      formatNames(releaseFormats(platforms.macos.formats, aax)),
       ...(drawnWithGpu ? [`Draws with ${platforms.macos.graphics}`] : []),
     ],
     platform: "macos",
@@ -75,9 +81,7 @@ const requirements = (
       list(
         platforms.windows.architectures.map((a) => ARCHITECTURE_NAMES[a] ?? a)
       ),
-      formatNames(
-        aax ? [...platforms.windows.formats, "AAX"] : platforms.windows.formats
-      ),
+      formatNames(releaseFormats(platforms.windows.formats, aax)),
       ...(drawnWithGpu ? [`Draws with ${platforms.windows.graphics}`] : []),
     ],
     platform: "windows",
@@ -98,14 +102,16 @@ const requirements = (
   },
 ];
 
-export const REQUIREMENTS = requirements(true);
+export const REQUIREMENTS = requirements(true, true);
 
 // A composer's editor is JUCE's own and needs no graphics driver; every other one is Visage's.
 export const requirementsFor = (
   { slug }: Pick<Product, "slug">,
   aax = false
 ): readonly Requirement[] =>
-  aax || isComposer(slug) ? requirements(!isComposer(slug), aax) : REQUIREMENTS;
+  aax && !isComposer(slug)
+    ? REQUIREMENTS
+    : requirements(!isComposer(slug), aax);
 
 // macOS, Windows, then Linux: the order every list of systems on the site uses.
 export const SYSTEM_NAMES: readonly string[] = REQUIREMENTS.map(
@@ -117,7 +123,7 @@ export const SYSTEMS = `${SYSTEM_NAMES.slice(0, -1).join(", ")} and ${SYSTEM_NAM
 
 export const notOffered = (aax: boolean): string =>
   formatNames(
-    STUDIO.formatsNotOffered.filter((format) => !aax || format !== "AAX")
+    aax ? STUDIO.formatsNotOffered : ["AAX", ...STUDIO.formatsNotOffered]
   );
 
 export const TROUBLESHOOTING_PATH = "/support#troubleshooting";
@@ -132,13 +138,18 @@ export interface HostVerificationRow {
   readonly detail: string;
 }
 
-// What release.yml actually validates on every release, and which DAW is checked directly.
-// Kept honest: hosts outside Ableton Live 12 rely on spec compliance and the automated validators.
+export const PRO_TOOLS_TEST =
+  "We tested AAX Native audio processing, automation and session recall in Pro Tools Intro 2026.11.2 on macOS and Windows";
 export const HOST_VERIFICATION: readonly HostVerificationRow[] = [
   {
     detail: `Ableton Live 12 on macOS, where most of our editor footage is recorded.`,
     scope: "Direct DAW testing",
     target: "Ableton Live 12 (macOS)",
+  },
+  {
+    detail: `${PRO_TOOLS_TEST}.`,
+    scope: "AAX Native",
+    target: "Pro Tools Intro (macOS and Windows)",
   },
   {
     detail: `pluginval at strictness 10 on every VST3 and macOS Audio Unit on ${runners}.`,

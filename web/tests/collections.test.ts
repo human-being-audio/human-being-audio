@@ -57,7 +57,7 @@ void test("every collection hub meets snippet budgets, has no slug collision and
           description.length <= MAX_DESCRIPTION_LENGTH,
         `${collection.slug}: description length ${description.length} outside 120..${MAX_DESCRIPTION_LENGTH}`
       );
-      for (const term of ["VST3", "CLAP", "macOS", "Windows", "Linux"]) {
+      for (const term of ["VST3", "CLAP", "AAX", "macOS", "Windows", "Linux"]) {
         assert.ok(
           description.includes(term),
           `${collection.slug}: description missing "${term}"`

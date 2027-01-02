@@ -18,8 +18,7 @@ import {
 import { PAID_PRODUCTS_LISTED } from "../../lib/listing.ts";
 import { pageMeta } from "../../lib/metadata.ts";
 import {
-  ALL_FORMATS,
-  formatNames,
+  PRO_TOOLS_ANSWER,
   HOST_VERIFICATION,
   TROUBLESHOOTING_PATH,
 } from "../../lib/requirements.ts";
@@ -50,10 +49,6 @@ const free = new Intl.ListFormat("en").format(
   PRODUCTS.filter((p) => p.tier === "free").map((p) => p.name)
 );
 
-const pluginFormats = formatNames(
-  ALL_FORMATS.filter((f) => f !== "Standalone")
-).replace("Audio Unit", "Audio Units on macOS");
-
 interface QuestionProps {
   id: string;
   question: string;
@@ -73,11 +68,11 @@ const faqSchemaItems = (bundle: string): FaqItem[] => [
     question: "What do I get?",
   },
   {
-    answer: `No. There is no AAX version, the format Pro Tools loads. The plugins target ${pluginFormats}, and each plugin also comes as a standalone app. If you need AAX, tell us at ${SUPPORT_EMAIL}.`,
+    answer: PRO_TOOLS_ANSWER,
     question: "Does it work in Pro Tools?",
   },
   {
-    answer: `We record most of our editor footage directly in Ableton Live 12 on macOS, and every release runs automated format checks (${HOST_VERIFICATION.map(({ scope }) => scope).join(", ")}) on macOS, Windows and Ubuntu before it ships. Other VST3, Audio Unit and CLAP hosts rely on spec compliance and these validators.`,
+    answer: `${HOST_VERIFICATION.map(({ detail }) => detail).join(" ")} Other VST3, Audio Unit and CLAP hosts rely on spec compliance and these validators.`,
     question: "Which hosts are tested?",
   },
   {
@@ -180,18 +175,13 @@ const FaqPage = () => {
           </Question>
 
           <Question id="pro-tools" question="Does it work in Pro Tools?">
-            <p>
-              No. There is no AAX version, the format Pro Tools loads. The
-              plugins target {pluginFormats}, and each plugin also comes as a
-              standalone app. If you need AAX, tell us at {email}.
-            </p>
+            <p>{PRO_TOOLS_ANSWER}</p>
           </Question>
 
           <Question id="hosts" question="Which hosts are tested?">
             <p>
-              We record most of our editor footage directly in{" "}
-              <b>Ableton Live 12 on macOS</b>, and every release runs automated
-              format checks on macOS, Windows and Ubuntu before it ships:
+              Here’s what we checked in music software and what our automated
+              tests cover.
             </p>
             <ul>
               {HOST_VERIFICATION.map(({ scope, detail }) => (

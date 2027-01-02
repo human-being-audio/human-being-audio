@@ -39,9 +39,7 @@ import { PolarLive } from "../server/polar.ts";
 import { storeStatus } from "../server/store-status.ts";
 import { environment, fakeFetch, runWith } from "./effect.ts";
 
-// npm test runs this file twice: as lib/listing.ts is set, and with paid plug-ins listed
-// (tests/paid-listed.ts). Each test holds in both.
-
+// npm test runs the suite with paid products both listed and hidden.
 const isPaid = (slug: ProductSlug): boolean =>
   STUDIO.products[slug].tier === "paid";
 const HIDDEN = RELEASED_SLUGS.filter((slug) => !PRODUCT_SLUGS.includes(slug));

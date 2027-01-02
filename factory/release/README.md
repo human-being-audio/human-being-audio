@@ -46,7 +46,7 @@ Each product in `studio.json` has an optional `stage`. It decides what releases 
 | none (released) | yes | yes | when its `tier` is `paid` | its page, manual and changelog |
 | retired (in `studio.json`'s `archive`) | no: its code is deleted | no | no: archived in Polar | on `/archive` |
 
-`PAID_PRODUCTS_LISTED` in `web/lib/listing.ts` decides whether the website lists the released `tier: paid` products at all. It is `false` until 2027: none of them has a page, card, manual, changelog, price or Buy link, nothing links to one, `/api/checkout` refuses them and the All Plugins edition, and **Store watch** expects nothing on sale. They are still built, tested and released, and their installers still reach their Polar benefits. `factory/catalog.py` reads the same line (`paid_listed()`), so the factory scripts follow the site. To list them again:
+`PAID_PRODUCTS_LISTED` in `web/lib/listing.ts` decides whether the website lists the released `tier: paid` products at all. When it is `false`, none of them has a page, card, manual, changelog, price or Buy link, nothing links to one, `/api/checkout` refuses them and the All Plugins edition, and **Store watch** expects nothing on sale. They are still built, tested and released, and their installers still reach their Polar benefits. `factory/catalog.py` reads the same line (`paid_listed()`), so the factory scripts follow the site. To open sales after private qualification:
 
 1. In Polar, under **Products**, show the archived products and unarchive every paid plug-in and the All Plugins edition on sale.
 2. In one pull request, set `PAID_PRODUCTS_LISTED` to `true`. `npm test` in `web/` already runs every test both ways, so the pages, the store and the bundle are tested before the switch moves.

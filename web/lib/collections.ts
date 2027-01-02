@@ -49,20 +49,20 @@ export interface StockedCollection extends CollectionDefinition {
 export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   {
     description:
-      "Download free, source-available VST3, Audio Unit, CLAP & standalone audio plugins for macOS, Windows & Linux — no account, no DRM, no trial limits.",
+      "Download free, source-available VST3, AU, AAX, CLAP & standalone audio plugins for macOS, Windows & Linux — no account, no DRM, no trial limits.",
     eyebrow: "Free plugins",
     intro:
-      "Every free plugin installs on macOS, Windows and Ubuntu Linux in VST3, Audio Unit, CLAP and standalone formats — public source code, zero accounts, zero DRM.",
+      "Every free plugin comes as VST3, CLAP and a standalone app on macOS, Windows and Ubuntu Linux. Mac users also get Audio Units. Pro Tools users get AAX Native on Mac and Windows.",
     kind: "tier",
     match: (product) => product.tier === "free",
     name: "Free audio plugins",
     shortLabel: "Free",
     slug: "free",
-    title: "Free VST3, AU & CLAP audio plugins",
+    title: "Free VST3, AU, AAX & CLAP audio plugins",
   },
   {
     description:
-      "Synthesizers, bass instruments, drum synths and samplers in VST3, Audio Unit, CLAP & standalone formats for macOS, Windows & Linux.",
+      "Synthesizers, bass instruments, drum synths and samplers in VST3, AU, AAX, CLAP & standalone formats for macOS, Windows & Linux.",
     eyebrow: "Instruments",
     intro:
       "Playable synthesizers, bass instruments, synthesized drums and sample instruments with MPE support, native macOS/Windows/Linux builds and public source.",
@@ -74,16 +74,16 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     title: "Synthesizer & drum instrument plugins",
     whileFree: {
       description:
-        "Kick Stencil: a free kick drum synthesizer with sidechain alignment in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Kick Stencil: a free kick drum synthesizer with sidechain alignment in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "A kick synthesizer that draws the hit as it sounds and lines it up with your bass — free, with public source and native macOS, Windows and Linux builds.",
       name: "Instrument plugins",
-      title: "Free kick synth plugin (VST3, AU & CLAP)",
+      title: "Free kick synth (VST3, AU, AAX & CLAP)",
     },
   },
   {
     description:
-      "Morphing filters, tape echo, reverb, break slicers, multiband shaping and mastering effects in VST3, AU, CLAP & standalone for macOS, Windows & Linux.",
+      "Morphing filters, tape echo, reverb, break slicers, multiband shaping and mastering effects in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "Effects",
     intro:
       "Audio effects built around tactile visual controls — from Z-plane morphing filters and WDF tape echo to live break slicing, reverb and mastering tools.",
@@ -92,10 +92,10 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     name: "Effect plugins",
     shortLabel: "Effects",
     slug: "effects",
-    title: "Audio effect plugins (VST3, AU & CLAP)",
+    title: "Audio effects (VST3, AU, AAX & CLAP)",
     whileFree: {
       description:
-        "Free morphing filter, tape echo and break slicer plugins in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Free morphing filter, tape echo and break slicer plugins in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "Audio effects built around tactile visual controls: a Z-plane morphing filter, a physically modelled tape echo and a live break slicer.",
       name: "Effect plugins",
@@ -104,10 +104,10 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "MIDI effect plugins for drum sequencing and audio-to-MIDI composition in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      "MIDI effect plugins for drum sequencing and audio-to-MIDI composition in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "MIDI",
     intro:
-      "Sequencing and MIDI composition plugins that output clean MIDI to your DAW instruments and hardware — in Audio Unit, VST3, CLAP and standalone.",
+      "Sequencing and MIDI composition plugins that output clean MIDI to your DAW instruments and hardware — in Audio Unit, VST3, AAX Native, CLAP and standalone formats.",
     kind: "family",
     match: (product) => product.family === "midi",
     name: "Sequencing & MIDI plugins",
@@ -116,7 +116,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     title: "MIDI sequencer & composer plugins",
     whileFree: {
       description:
-        "Afterbar: free audio-to-MIDI transcription and composition in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Afterbar: free audio-to-MIDI transcription and composition in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "Turn a recording into editable MIDI, then ask for the next part. The notes play your own instruments.",
       name: "MIDI plugins",
@@ -125,7 +125,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Polyphonic, wavetable, granular, additive, spectral and physical-modeling synth plugins in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      "Polyphonic, wavetable, granular, additive, spectral and physical-modeling synth plugins in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "Shelf · Instruments",
     intro:
       "Polyphonic synthesizers spanning virtual-analog, wavetable, FM, Voronoi granular, additive, spectral, wavefolding and physical-modeling engines with per-note MPE.",
@@ -134,11 +134,11 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     name: "Synthesizer plugins",
     shortLabel: "Synths",
     slug: "synths",
-    title: "Synthesizer plugins (VST3, AU & CLAP)",
+    title: "Synth plugins (VST3, AU, AAX & CLAP)",
   },
   {
     description:
-      "Source-available neurofunk, formant and Reese bass synthesizer plugins in VST3, Audio Unit, CLAP & standalone formats for macOS, Windows & Linux.",
+      "Source-available neurofunk, formant and Reese bass synthesizer plugins in VST3, AU, AAX, CLAP & standalone formats for macOS, Windows & Linux.",
     eyebrow: "Shelf · Instruments",
     intro:
       "Dedicated bass synthesizers engineered to hold a mono-safe sub underneath moving vocal formants, wide Reese layers and club-ready distortion.",
@@ -151,7 +151,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Synthesized kick, snare, cymbal and sample-map drum plugins in VST3, Audio Unit, CLAP & standalone formats for macOS, Windows & Linux.",
+      "Synthesized kick, snare, cymbal and sample-map drum plugins in VST3, AU, AAX, CLAP & standalone formats for macOS, Windows & Linux.",
     eyebrow: "Shelf · Instruments",
     intro:
       "Synthesized kicks, modal snares, bronze hi-hat/cymbal plates and local-folder sample-map drum kits built for transient precision and live MPE playability.",
@@ -163,7 +163,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     title: "Drum, kick & percussion synth plugins",
     whileFree: {
       description:
-        "Kick Stencil: a free kick drum synthesizer with transient import and sidechain alignment in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Kick Stencil: a free kick drum synthesizer with transient import and sidechain alignment in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "Kicks synthesized from scratch, from tight 808s to club thump, and lined up against your sub.",
       name: "Kick drum plugins",
@@ -172,7 +172,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Morphing vowel Z-plane filters, dual modulation filters and chord resonators in VST3, Audio Unit, CLAP & standalone formats for macOS, Windows & Linux.",
+      "Morphing vowel Z-plane filters, dual modulation filters and chord resonators in VST3, AU, AAX, CLAP & standalone formats for macOS, Windows & Linux.",
     eyebrow: "Shelf · Effects",
     intro:
       "Filters and tuned resonators that turn static bass notes, drums or pads into talking vowels, animated dual-filter sweeps and ringing chords.",
@@ -184,7 +184,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     title: "Morphing filter & resonator plugins",
     whileFree: {
       description:
-        "Pole Field: a free morphing filter that makes any sound talk, in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Pole Field: a free morphing filter that makes any sound talk, in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "A 14-pole morphing filter that turns static bass notes, drums or pads into talking vowels and moving sweeps.",
       name: "Filter plugins",
@@ -193,7 +193,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Physical tape echo, playable shimmer reverb and nonlinear space effect plugins in VST3, Audio Unit, CLAP & standalone formats for macOS, Windows & Linux.",
+      "Physical tape echo, playable shimmer reverb and nonlinear space effect plugins in VST3, AU, AAX, CLAP & standalone formats for macOS, Windows & Linux.",
     eyebrow: "Shelf · Effects",
     intro:
       "Time and space effects grounded in physical models — WDF magnetic tape saturation, four-head dub echo, velvet shimmer reverb and spring-morphing space.",
@@ -205,7 +205,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     title: "Reverb, tape echo & space FX plugins",
     whileFree: {
       description:
-        "Sendust: a free physically modelled tape echo and tape saturator in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Sendust: a free physically modelled tape echo and tape saturator in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "A tape machine modelled from its magnetic head up: saturation, wow and flutter, and a four-head dub echo.",
       name: "Echo & space plugins",
@@ -214,7 +214,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Harmonic pitch-gliding echoes and multiband transient/tonal/noise shaping plugins in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      "Harmonic pitch-gliding echoes and multiband transient/tonal/noise shaping plugins in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "Shelf · Effects",
     intro:
       "Spectral and multiband processors for separating transient, tonal and noise layers or gliding chords and echoes cleanly into a chosen scale.",
@@ -227,7 +227,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Mastering loudness chains, dispersive limiters and phase-locked track separation plugins in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+      "Mastering loudness chains, dispersive limiters and phase-locked track separation plugins in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "Shelf · Effects",
     intro:
       "Mix bus and mastering processors for phase-aligned sub carving, dispersive peak control, Bark masking clipping and transparent safety limiting.",
@@ -240,7 +240,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
   },
   {
     description:
-      "Live beat slicers and ballistic rhythm-to-pitch plugins for drum breaks, fills and club drops in VST3, AU, CLAP & standalone for macOS, Windows & Linux.",
+      "Live beat slicers and ballistic rhythm-to-pitch plugins for drum breaks, fills and club drops in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
     eyebrow: "Shelf · Effects",
     intro:
       "Rhythmic processors built for drum breaks, stutters, ratchets and tempo-locked fills — from live jungle break slicing to ballistic pitch-drop engines.",
@@ -252,7 +252,7 @@ export const ALL_COLLECTIONS: readonly CollectionDefinition[] = [
     title: "Break slicer & rhythm FX plugins",
     whileFree: {
       description:
-        "Livecut Redux: a free live beat slicer for drum breaks, fills and drops in VST3, Audio Unit, CLAP & standalone for macOS, Windows & Linux.",
+        "Livecut Redux: a free live beat slicer for drum breaks, fills and drops in VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.",
       intro:
         "Drop it on any drum loop to stutter, roll, ratchet and re-edit the break in time with your song.",
       name: "Break slicer plugins",

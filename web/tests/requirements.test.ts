@@ -225,6 +225,15 @@ void test("macOS install notes explain format customization and how to uninstall
     assert.ok(macos !== undefined, "the install notes lost their macOS note");
     const text = macos.paragraphs.map(plainText).join("\n");
     assert.match(text, /Customize/u);
+    assert.ok(
+      text.includes("/Library/Application Support/Avid/Audio/Plug-Ins")
+    );
+    for (const note of installNotes(product)) {
+      assert.equal(
+        note.paragraphs.map(plainText).join(" ").includes("AAX Native"),
+        note.id === "windows" || note.id === "macos"
+      );
+    }
     assert.match(text, /\/Library\/Audio\/Plug-Ins\/Components/u);
     assert.match(text, /\/Library\/Audio\/Plug-Ins\/VST3/u);
     assert.match(text, /\/Library\/Audio\/Plug-Ins\/CLAP/u);

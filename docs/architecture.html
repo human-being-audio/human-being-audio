@@ -2430,11 +2430,11 @@
           title: "DAW Host & OS Audio/Window Layer",
           badge: "Host Runtime",
           pillClass: "pill-host",
-          summary: "External music production software (Ableton Live, Logic Pro, Reaper, Bitwig, FL Studio) or the plugin's own Standalone app. Hosts load plugin binaries via VST3, Audio Unit (macOS), or CLAP, feed audio/MIDI buffers on a high-priority real-time thread, and supply a native OS window handle (NSView / HWND / X11) for the editor.",
+          summary: "External music production software (Ableton Live, Logic Pro, Reaper, Bitwig, FL Studio) or the plugin's own Standalone app. Hosts load plugin binaries via VST3, Audio Unit (macOS), AAX Native (Pro Tools on macOS and Windows) or CLAP, feed audio/MIDI buffers on a high-priority real-time thread, and supply a native OS window handle (NSView / HWND / X11) for the editor.",
           thread: "OS real-time audio callback thread + OS main GUI thread",
           files: "studio.json (platforms), cmake/StudioProduct.cmake (hba_clap_plugins, hba_standalone_devices)",
           connects: ["prod-plugin", "prod-ui"],
-          note: "AAX and LV2 are explicitly listed in studio.json formatsNotOffered. Every macOS bundle is ad-hoc sealed after JUCE writes moduleinfo.json so hosts never reject broken signatures."
+          note: "The current Mac and Windows releases include PACE-signed AAX Native plug-ins for Pro Tools. LV2 is not offered."
         },
         "prod-plugin": {
           title: "products/<slug>/plugin/ — Host Bridge Layer",

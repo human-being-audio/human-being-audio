@@ -83,7 +83,7 @@ void test("the press kit names every format on the systems that build it", () =>
   }
   assert.equal(
     line,
-    "VST3, CLAP and standalone app on macOS, Windows and Ubuntu 26.04; Audio Unit on macOS"
+    "VST3, CLAP and standalone app on macOS, Windows and Ubuntu 26.04; Audio Unit on macOS; AAX (Pro Tools) on macOS and Windows"
   );
 });
 

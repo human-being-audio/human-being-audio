@@ -130,7 +130,12 @@ export const productJsonLd = (
     datePublished: nonEmpty(release?.firstDate) ?? modified,
     description: product.tagline,
     ...(downloadUrl === undefined ? {} : { downloadUrl }),
-    featureList: product.features.map(([title]) => title),
+    featureList: [
+      ...product.features.map(([title]) => title),
+      ...(release?.aax === true
+        ? ["AAX Native for Pro Tools on macOS and Windows"]
+        : []),
+    ],
     image:
       image !== undefined && image.length > 0 ? absolute(image) : undefined,
     isAccessibleForFree: product.tier === "free",
@@ -146,7 +151,10 @@ export const productJsonLd = (
       "@type": "CreativeWork",
       url: absolute(`${path}/manual`),
     },
-    softwareRequirements: "VST3, Audio Unit (macOS), CLAP, or standalone host",
+    softwareRequirements:
+      release?.aax === true
+        ? "VST3, Audio Unit (macOS), AAX Native (Pro Tools on macOS and Windows), CLAP, or standalone app"
+        : "VST3, Audio Unit (macOS), CLAP, or standalone host",
     softwareVersion: release?.version,
     url,
   };

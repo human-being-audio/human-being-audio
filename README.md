@@ -20,7 +20,7 @@
   <sub>Kick Stencil, free to download. Drag the end of the curve to set the kick's length and note, or its start for more punch.</sub>
 </p>
 
-The studio makes 29 plugins. They are synths, drum instruments, filters, echoes, reverbs and mix tools, made for bass music, breaks and sound design. They run on macOS, Windows and Ubuntu as VST3, CLAP and standalone apps, and as Audio Units on macOS. The source of every one is in this repository.
+The studio makes 29 plugins. They are synths, drum instruments, filters, echoes, reverbs and mix tools, made for bass music, breaks and sound design. They run on macOS, Windows and Ubuntu as VST3, CLAP and standalone apps, as Audio Units on macOS and as AAX Native plugins for Pro Tools on macOS and Windows. The source of every one is in this repository.
 
 ## Start with the free ones
 
@@ -84,7 +84,7 @@ Read [why the studio exists](https://humanbeingaudio.com/about) and [what every 
 
 ## The rest of the range
 
-The other 24 aren't on sale yet. Their source is here to read, and you can [build them yourself](#build-from-source) for noncommercial use.
+The other 24 are on sale at [Human Being Audio](https://humanbeingaudio.com/plugins). Their source is here to read, and you can [build them yourself](#build-from-source) for noncommercial use.
 
 <table>
 <tr>
@@ -136,11 +136,11 @@ The other 24 aren't on sale yet. Their source is here to read, and you can [buil
 
 | System | What you get |
 | --- | --- |
-| macOS 12 or later, Apple Silicon or Intel | A signed, notarized installer with VST3, Audio Unit, CLAP and the app |
-| Windows 10 version 1607 or later, x64 | A signed installer with VST3, CLAP and the app |
+| macOS 12 or later, Apple Silicon or Intel | A signed, notarized installer with VST3, Audio Unit, CLAP, AAX Native and the app |
+| Windows 10 version 1607 or later, x64 | A signed installer with VST3, CLAP, AAX Native and the app |
 | Ubuntu 26.04, x86_64 | An archive with VST3, CLAP, the app and an install script |
 
-There is no AAX version for Pro Tools. Every [release](https://github.com/human-being-audio/human-being-audio/releases) carries checksums and a build attestation, so `gh attestation verify FILE --repo human-being-audio/human-being-audio` proves a download came from this source.
+For Pro Tools, select AAX in the Mac installer. The Windows installer includes AAX automatically. Every [release](https://github.com/human-being-audio/human-being-audio/releases) carries checksums and a build attestation, so `gh attestation verify FILE --repo human-being-audio/human-being-audio` proves a download came from this source.
 
 ## Build from source
 

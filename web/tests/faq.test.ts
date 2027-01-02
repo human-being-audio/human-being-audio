@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { STUDIO } from "../lib/catalog.ts";
 import { FAQ_PATH, INSTALLER_FORMATS } from "../lib/faq.ts";
+import { requirementsFor } from "../lib/requirements.ts";
 
 const app = new URL("../app/", import.meta.url);
 const read = (file: string): string =>
@@ -45,14 +47,32 @@ void test("every Buy area links the buyers' questions", () => {
   );
 });
 
-void test("the FAQ's Pro Tools answer restates the support page's", () => {
+void test("the FAQ and support share the Pro Tools answer", () => {
   for (const file of ["faq/page.tsx", "support/page.tsx"]) {
-    assert.match(
-      read(file),
-      /no AAX version[^]*?If\s+you\s+need\s+AAX,\s+tell\s+us\s+at/u,
-      `app/${file} must say there is no AAX version and ask who needs it to tell us: the FAQ only restates the support page`
+    assert.match(read(file), /\{PRO_TOOLS_ANSWER\}/u);
+    assert.doesNotMatch(read(file), /no AAX version/iu);
+  }
+  assert.match(read("faq/page.tsx"), /answer: PRO_TOOLS_ANSWER/u);
+});
+
+void test("AAX is offered once on Mac and Windows and only on signed releases", () => {
+  for (const { platform, details } of requirementsFor(
+    { slug: "nitride" },
+    true
+  )) {
+    assert.deepEqual(
+      STUDIO.platforms[platform].formats,
+      INSTALLER_FORMATS[platform]
+    );
+    assert.equal(
+      details.join(" ").match(/AAX/gu)?.length ?? 0,
+      platform === "linux" ? 0 : 1
     );
   }
+  for (const { details } of requirementsFor({ slug: "nitride" }, false)) {
+    assert.doesNotMatch(details.join(" "), /AAX/u);
+  }
+  assert.ok(!STUDIO.formatsNotOffered.includes("AAX"));
 });
 
 void test("the FAQ's no-demo answer restates the support page's refund answer", () => {
