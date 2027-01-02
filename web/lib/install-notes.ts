@@ -77,6 +77,8 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
       ", ",
       { code: "/Library/Audio/Plug-Ins/CLAP" },
       ", ",
+      { code: "/Library/Application Support/Avid/Audio/Plug-Ins" },
+      ", ",
       { code: "/Applications" },
       " and ",
       { code: SUPPORT },
@@ -91,6 +93,10 @@ const macosUninstall = (product: InstallProduct | undefined): Paragraph => {
     { code: `/Library/Audio/Plug-Ins/VST3/${name}.vst3` },
     ", ",
     { code: `/Library/Audio/Plug-Ins/CLAP/${name}.clap` },
+    ", ",
+    {
+      code: `/Library/Application Support/Avid/Audio/Plug-Ins/${name}.aaxplugin`,
+    },
     ", ",
     { code: `/Applications/${name}.app` },
     " and ",
@@ -110,7 +116,7 @@ const macosNotes = (product: InstallProduct | undefined): Paragraph[] => {
       : `${product.name} requires ${MACOS} and contains`;
   const notes: Paragraph[] = [
     [
-      `Close your host and open the signed, notarized PKG. It installs the ${audioUnit}, the VST3 and the CLAP in the system Audio Plug-Ins folder and the standalone in Applications — click Customize on the Installation Type screen to pick formats. ${requires} universal Apple Silicon and Intel binaries.`,
+      `Close your host and open the signed, notarized PKG. It installs the ${audioUnit}, the VST3 and the CLAP in the system Audio Plug-Ins folder and the standalone in Applications — click Customize on the Installation Type screen to pick formats. For Pro Tools, select AAX Native. ${requires} universal Apple Silicon and Intel binaries.`,
     ],
     macosUninstall(product),
   ];
@@ -130,6 +136,8 @@ const macosNotes = (product: InstallProduct | undefined): Paragraph[] => {
       "Before it installs, the PKG removes Livecut 0.1.0 to 1.0.0-beta.1 from ",
       { code: "/Library/Audio/Plug-Ins" },
       " and ",
+      { code: "/Library/Application Support/Avid/Audio/Plug-Ins" },
+      ", ",
       { code: "/Applications" },
       ", since Livecut Redux has the same plug-in IDs and a host would list it twice. Anything else called Livecut, such as the original 2004 Livecut, stays.",
     ]);
@@ -144,7 +152,7 @@ export const installNotes = (product?: InstallProduct): InstallNote[] => [
     id: "windows",
     paragraphs: [
       [
-        `Close your host and run the signed x64 installer. It puts the VST3 and CLAP plug-ins in the system VST3 and CLAP folders and adds the standalone to the ${STUDIO.publisher} Start menu folder. Use Installed apps to uninstall.`,
+        `Close your host and run the signed x64 installer. It puts the VST3 and CLAP plug-ins in the system VST3 and CLAP folders and adds the standalone to the ${STUDIO.publisher} Start menu folder. It also installs AAX Native for Pro Tools in the Avid Plug-Ins folder. Use Installed apps to uninstall.`,
       ],
     ],
     title: "Windows",

@@ -116,6 +116,11 @@ void test("productJsonLd gates paid offers on store sales, enriches SoftwareAppl
       sold: true,
     }
   );
+  const withAax = productJsonLd(product, { ...release, aax: true }, undefined);
+  assert.match(
+    String(withAax.softwareRequirements),
+    /AAX Native .*Pro Tools on macOS and Windows/u
+  );
   assert.equal(released["@id"], softwareId("tract-form"));
   assert.equal(released.datePublished, "2026-09-14");
   assert.equal(released.dateModified, "2026-12-06");

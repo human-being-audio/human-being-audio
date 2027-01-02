@@ -13,6 +13,7 @@ import { pageMeta } from "../../lib/metadata.ts";
 import {
   CLAP_FOLDERS,
   HOST_VERIFICATION,
+  PRO_TOOLS_ANSWER,
   TROUBLESHOOTING_PATH,
 } from "../../lib/requirements.ts";
 import {
@@ -479,11 +480,26 @@ const SupportPage = () => (
             <details>
               <summary>Pro Tools</summary>
               <div className="faq__body">
+                <p>{PRO_TOOLS_ANSWER}</p>
                 <p>
-                  There is no AAX version, the format Pro Tools loads. If you
-                  need AAX, tell us at{" "}
-                  <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+                  If the plugin is missing, check for its{" "}
+                  <code>.aaxplugin</code> folder in the system Avid Plug-Ins
+                  directory.
                 </p>
+                <ul>
+                  <li>
+                    macOS{" "}
+                    <code>
+                      /Library/Application Support/Avid/Audio/Plug-Ins
+                    </code>
+                  </li>
+                  <li>
+                    Windows{" "}
+                    <code>
+                      C:\Program Files\Common Files\Avid\Audio\Plug-Ins
+                    </code>
+                  </li>
+                </ul>
               </div>
             </details>
             <details>

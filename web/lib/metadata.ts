@@ -31,15 +31,15 @@ export const siteDescription = (
   paidListed: boolean = PAID_PRODUCTS_LISTED
 ): string =>
   paidListed
-    ? "Source-available audio plugins for macOS, Windows and Ubuntu: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone."
-    : "Free, source-available audio plugins: break slicer, kick synth, filter, tape echo & MIDI composer. VST3, AU, CLAP & standalone (macOS, Windows, Ubuntu).";
+    ? "Synths, drums and effects for macOS, Windows and Ubuntu. VST3, CLAP and standalone, plus AU on Mac and AAX Native for Pro Tools on Mac and Windows."
+    : "Free, source-available audio plugins: break slicer, kick synth, filter, tape echo & MIDI composer. VST3, AU, AAX, CLAP & standalone (macOS, Windows, Ubuntu).";
 
 export const pluginsPageDescription = (
   paidListed: boolean = PAID_PRODUCTS_LISTED
 ): string =>
   paidListed
-    ? "Browse all source-available audio plugins: synths, drums, filters and effects in VST3, Audio Unit, CLAP and standalone for macOS, Windows and Ubuntu."
-    : "Browse all free, source-available audio plugins: break slicer, kick synth, morphing filter, tape echo and MIDI composer in VST3, AU, CLAP and standalone.";
+    ? "Browse all source-available audio plugins: synths, drums, filters and effects in VST3, AU, AAX, CLAP and standalone for macOS, Windows and Ubuntu."
+    : "Browse all free, source-available audio plugins: break slicer, kick synth, morphing filter, tape echo and MIDI composer in VST3, AU, AAX, CLAP and standalone.";
 
 export const SITE_DESCRIPTION = siteDescription();
 export const TITLE_SUFFIX = ` · ${STUDIO.publisher}`;
@@ -198,10 +198,11 @@ export const productPageDescription = (product: Product): string => {
     ? "open source"
     : "source-available";
   const candidates = [
-    `${product.tagline} ${price}, ${openness}. VST3, AU, CLAP & standalone for macOS, Windows & Linux.`,
-    `${product.tagline} ${price}, ${openness} VST3/AU/CLAP for macOS, Windows & Linux.`,
-    `${product.tagline} ${price} VST3/AU/CLAP plugin for macOS, Windows & Linux.`,
-    `${product.tagline} ${price}, ${openness} — VST3, AU, CLAP & standalone.`,
+    `${product.tagline} ${price}, ${openness}. VST3, AU, AAX, CLAP & standalone for macOS, Windows & Linux.`,
+    `${product.tagline} ${price}, ${openness} VST3/AU/AAX/CLAP for macOS, Windows & Linux.`,
+    `${product.tagline} ${price} VST3/AU/AAX/CLAP plugin for macOS, Windows & Linux.`,
+    `${product.tagline} ${price}, ${openness} — VST3, AU, AAX, CLAP & standalone.`,
+    `${product.tagline} ${price}. AAX Native for Pro Tools on Mac and Windows.`,
     product.tagline,
   ];
   for (const candidate of candidates) {

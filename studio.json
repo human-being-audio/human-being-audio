@@ -31,7 +31,8 @@
         "VST3",
         "AU",
         "CLAP",
-        "Standalone"
+        "Standalone",
+        "AAX"
       ],
       "graphics": "Metal",
       "runner": "macos-26"
@@ -45,7 +46,8 @@
       "formats": [
         "VST3",
         "CLAP",
-        "Standalone"
+        "Standalone",
+        "AAX"
       ],
       "graphics": "Direct3D 11",
       "asioProduct": "livecut-redux",
@@ -115,7 +117,6 @@
     }
   },
   "formatsNotOffered": [
-    "AAX",
     "LV2"
   ],
   "aaxManufacturerCode": "Hbmu",
